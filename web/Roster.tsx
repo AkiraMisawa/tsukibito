@@ -1,0 +1,128 @@
+import type { ChatSummary } from "../shared/chat.ts";
+import { explain } from "../shared/problems.ts";
+import type { PricedUsage } from "../shared/usage.ts";
+import { Face } from "./Face.tsx";
+import { useLanguage, useTexts } from "./language.ts";
+import { usePeople } from "./people.ts";
+import { chatLink, expertLink, homeLink, pageLink, type Place } from "./place.ts";
+import { byUrgency, isOpen, needsUser } from "./requests.ts";
+import { StateChip } from "./State.tsx";
+import { formatSpent, spent } from "./usageTable.ts";
+import type { Overview } from "./useOverview.ts";
+
+type Props = {
+  overview: Overview;
+  place: Place;
+  /** The expert whose page or conversation is open, or null for tsukibito */
+  current: string | null;
+  /** What was used in this month */
+  usage: PricedUsage[];
+  onNavigate: () => void;
+};
+
+/** tsukibito and the experts, with how they are getting on */
+export function Roster({ overview: { chats, experts }, place, current, usage, onNavigate }: Props) {
+  const allTexts = useTexts();
+  const texts = allTexts.sidebar;
+  const language = useLanguage();
+  const people = usePeople();
+  const { kind } = place;
+  const waiting = chats.filter(needsUser).length;
+  const atManager = current === null && kind !== "settings" && kind !== "new-expert";
+
+  return (
+    <nav className="roster" aria-label={texts.label} onClick={onNavigate}>
+      <p className="brand">
+        <Mark />
+        tsukibito
+      </p>
+      <a
+        className="person"
+        href={homeLink}
+        aria-label={people().name}
+        aria-describedby="news-of-manager"
+        aria-current={atManager ? "page" : undefined}
+      >
+        <Face />
+        <span id="news-of-manager">
+          <b>{people().name}</b>
+          <span className="news">
+            {waiting > 0 ? texts.waiting(waiting) : texts.nothingWaiting}
+          </span>
+        </span>
+      </a>
+      <h2>{texts.experts}</h2>
+      <ul>
+        {experts.map(({ id, description, problem }) => {
+          const { name, shape } = people(id);
+          const latest = findLatest(chats, id);
+          const { state, conclusion } = latest?.request ?? {};
+          return (
+            <li key={id}>
+              <a
+                className="person"
+                href={linkToExpert(chats, id)}
+                aria-label={name}
+                aria-describedby={`news-of-${id}`}
+                aria-current={current === id ? "page" : undefined}
+              >
+                <Face shape={shape} state={state} />
+                <span id={`news-of-${id}`}>
+                  <b>{name}</b>
+                  <span className={problem ? "news alert" : "news"}>
+                    {problem ? explain(allTexts, problem) : (conclusion ?? latest?.title ?? description)}
+                  </span>
+                </span>
+                {state && state !== "done" && <StateChip state={state} />}
+              </a>
+            </li>
+          );
+        })}
+        <li>
+          <a
+            className="person"
+            href={pageLink("new-expert")}
+            aria-current={kind === "new-expert" ? "page" : undefined}
+          >
+            <svg className="add" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+              <circle cx="22" cy="22" r="20" />
+              <path d="M22 15v14M15 22h14" />
+            </svg>
+            <span className="dim">{texts.newExpert}</span>
+          </a>
+        </li>
+      </ul>
+      <div className="foot">
+        <a href={pageLink("usage")}>
+          <span className="dim">{texts.monthUsage}</span>
+          <b>{formatSpent(spent(usage), allTexts, language)}</b>
+        </a>
+        <a href={pageLink("settings")} aria-current={kind === "settings" ? "page" : undefined}>
+          <span className="dim">{texts.settings}</span>
+        </a>
+      </div>
+    </nav>
+  );
+}
+
+/** Goes to what is open. Without that it starts a new request, so that none continues an old one by accident. */
+export function linkToExpert(chats: ChatSummary[], expert: string): string {
+  const latest = findLatest(chats, expert);
+  return latest && isOpen(latest) ? chatLink(latest.id) : expertLink(expert);
+}
+
+/** The request that matters most: what is open first, then the newest */
+function findLatest(chats: ChatSummary[], expert: string): ChatSummary | undefined {
+  const own = byUrgency(chats.filter(({ request }) => request?.expert === expert));
+  return own.find(isOpen) ?? own[0];
+}
+
+/** Two bars, as in the icon of the page */
+function Mark() {
+  return (
+    <svg viewBox="0 0 18 20" width="18" height="20" fill="currentColor" aria-hidden="true">
+      <rect width="9" height="20" rx="2" />
+      <rect x="12" y="10" width="6" height="10" rx="1.5" opacity="0.55" />
+    </svg>
+  );
+}

@@ -1,70 +1,31 @@
-import {
-  createContext,
-  lazy,
-  memo,
-  Suspense,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import Markdown, { type Components, type ExtraProps } from "react-markdown";
+import { lazy, memo, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { Message } from "../shared/chat.ts";
-import { useTexts } from "./language.ts";
-import { markdownPlugins } from "./markdown.ts";
-import { readTable } from "./table.ts";
+import { Face } from "./Face.tsx";
+import { usePeople, type Person } from "./people.ts";
+import { ReplyText } from "./ReplyText.tsx";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
-const TableGrid = lazy(() => import("./TableGrid.tsx"));
 
 const FOLLOW_DISTANCE_PX = 80;
 
-const components: Components = {
-  a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-  img: ImageLink,
-  table: TableView,
-};
-
-/** Whether the reply is still being written */
-const WritingContext = createContext(false);
-
-/** Tables with numbers become a grid once they are complete. Others wrap long text better as they are. */
-function TableView({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
-  const writing = useContext(WritingContext);
-  const table = useMemo(() => (writing ? null : readTable(node!)), [writing, node]);
-  const plain = <table {...props} />;
-  return table ? (
-    <Suspense fallback={plain}>
-      <TableGrid table={table} />
-    </Suspense>
-  ) : (
-    plain
-  );
-}
-
-/** External images don't load by themselves (see imgSrc in server/app.ts). The user may open them. */
-function ImageLink({ src = "", alt }: ComponentProps<"img">) {
-  return (
-    <a href={src} target="_blank" rel="noreferrer">
-      {useTexts().chats.image(alt || src)}
-    </a>
-  );
-}
-
 type Props = {
   messages: Message[];
+  /** Who replies */
+  person: Person;
   running: boolean;
   /** What is happening, while a reply is in progress */
   activity: string | null;
-  /** Stays above the messages */
-  heading: ReactNode;
+  /** Who wrote the first message, if not the user. For work that started by itself, what started it */
+  opening: "manager" | { event: string } | null;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
+  /** Questions to the user, which come last */
+  children: ReactNode;
 };
 
-export function Messages({ messages, running, activity, heading, renderRequest }: Props) {
+export function Messages(props: Props) {
+  const { messages, person, running, activity, opening, renderRequest, children } = props;
+  const people = usePeople();
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -102,58 +63,101 @@ export function Messages({ messages, running, activity, heading, renderRequest }
     lastTop.current = scrollTop;
   }
 
+  const renderMessage = (message: Message, index: number) => {
+    if (message.role === "user") {
+      if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} />;
+      if (opening === "manager") {
+        return (
+          <Line key={message.id} person={people()}>
+            <p className="order">{message.text}</p>
+          </Line>
+        );
+      }
+      return (
+        <details key={message.id} className="event">
+          <summary>
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true">
+              <path d="M7.2.8L2.2 7h3l-.6 4.2L9.8 5H6.7z" />
+            </svg>
+            {opening.event}
+          </summary>
+          <p className="order">{message.text}</p>
+        </details>
+      );
+    }
+    return (
+      <Line key={message.id} person={person} goesOn={(messages[index - 1]?.role ?? "user") !== "user"}>
+        {message.role === "request" ? (
+          renderRequest(message)
+        ) : (
+          <Reply message={message} writing={running && index === messages.length - 1} />
+        )}
+      </Line>
+    );
+  };
+
   return (
     <main ref={scroller} onScroll={onScroll}>
-      {heading}
-      <div className="messages" aria-live="polite" ref={content}>
-        {messages.map((message, index) =>
-          message.role === "request" ? (
-            <div key={message.id} className="message">
-              {renderRequest(message)}
-            </div>
-          ) : (
-            <MessageView
-              key={message.id}
-              message={message}
-              writing={running && index === messages.length - 1}
-            />
-          ),
+      <div className="column" aria-live="polite" ref={content}>
+        {messages.map(renderMessage)}
+        {activity && (
+          <div className="line activity">
+            <Face shape={person.shape} state="working" />
+            <p className="dim">{activity}…</p>
+          </div>
         )}
-        {activity && <p className="activity">{activity}…</p>}
+        {children}
       </div>
     </main>
   );
 }
 
-type MessageProps = { message: Message; writing: boolean };
+type LineProps = {
+  person: Person;
+  /** Whether the same person has just spoken. The face and the name are then left out */
+  goesOn?: boolean;
+  children: ReactNode;
+};
 
-const MessageView = memo(function MessageView({ message, writing }: MessageProps) {
-  if (message.role === "user") {
-    return (
-      <div className="message user">
-        {message.files?.map((name, index) => (
-          <span key={index} className="file">
-            {name}
-          </span>
-        ))}
-        {message.text}
+/** What someone other than the user says */
+export function Line({ person: { name, shape }, goesOn = false, children }: LineProps) {
+  return (
+    <div className="line">
+      {goesOn ? <span /> : <Face shape={shape} />}
+      <div>
+        {!goesOn && <p className="name">{name}</p>}
+        {children}
       </div>
-    );
-  }
-  if (message.graph) {
+    </div>
+  );
+}
+
+function OwnMessage({ message: { files, text } }: { message: Message }) {
+  return (
+    <div className="message user">
+      {files?.map((name, index) => (
+        <span key={index} className="file">
+          {name}
+        </span>
+      ))}
+      {text}
+    </div>
+  );
+}
+
+type ReplyProps = { message: Message; writing: boolean };
+
+const Reply = memo(function Reply({ message: { text, graph }, writing }: ReplyProps) {
+  if (graph) {
     return (
-      <Suspense fallback={<p className="activity">{message.text}</p>}>
-        <GraphView title={message.text} graph={message.graph} />
+      <Suspense fallback={<p className="dim">{text}</p>}>
+        <GraphView title={text} graph={graph} />
       </Suspense>
     );
   }
   return (
     <div className="message assistant">
-      <WritingContext value={writing}>
-        <Markdown remarkPlugins={markdownPlugins} components={components}>
-          {message.text}
-        </Markdown>
-      </WritingContext>
+      <ReplyText text={text} writing={writing} />
     </div>
   );
 });

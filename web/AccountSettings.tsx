@@ -45,20 +45,19 @@ export function AccountSettings({ onChange, onError }: Props) {
   const { accounts, signInUrl, problem } = view;
   return (
     <section className="accounts">
-      <h3>{texts.settings.accounts}</h3>
-      {accounts.length === 0 && <p className="none">{texts.settings.noAccount}</p>}
+      <h2>{texts.settings.accounts}</h2>
+      {accounts.length === 0 && <p className="dim">{texts.settings.noAccount}</p>}
       <ul>
         {accounts.map(({ id, login, host, active, canUse, problem }) => (
           <li key={id ?? login}>
             <span>
               {login} <small>{host}</small>
             </span>
-            {active && <span className="state">{texts.settings.active}</span>}
+            {active && <span className="chip done">{texts.settings.active}</span>}
             {problem && <small>{texts.settings.accountProblem(problem)}</small>}
             {id && !active && canUse && (
               <button
                 type="button"
-                className="quiet"
                 disabled={changing}
                 onClick={() => void change(() => activateAccount(id))}
               >
@@ -68,7 +67,6 @@ export function AccountSettings({ onChange, onError }: Props) {
             {id && (
               <button
                 type="button"
-                className="quiet"
                 disabled={changing}
                 onClick={() => void change(() => signOut(id))}
               >
@@ -78,7 +76,7 @@ export function AccountSettings({ onChange, onError }: Props) {
           </li>
         ))}
       </ul>
-      {problem && <p className="notice">{explain(texts, problem)}</p>}
+      {problem && <p className="notice error">{explain(texts, problem)}</p>}
       {signInUrl ? (
         <p>
           <a href={signInUrl} target="_blank" rel="noreferrer">
@@ -89,7 +87,7 @@ export function AccountSettings({ onChange, onError }: Props) {
       ) : (
         <button
           type="button"
-          className={accounts.length > 0 ? "quiet" : undefined}
+          className={accounts.length > 0 ? undefined : "main"}
           disabled={changing}
           onClick={() => void startSignIn().then(setView, onError)}
         >

@@ -74,7 +74,7 @@ test("adds up by expert, conversation, model or day", () => {
   const experts = [{ id: "dev", name: "Development", description: "", model: null, effort: null, problem: null }];
   const chats = [{ id: "b", title: "Fix it", updatedAt: "" }];
   const rows = (by: Parameters<typeof usageTable>[1]) =>
-    usageTable(records, by, { texts: en.usagePage, chats, experts }).rows.map(({ texts, numbers }) => [
+    usageTable(records, by, { texts: en, chats, experts }).rows.map(({ texts, numbers }) => [
       ...texts.slice(0, -6),
       ...numbers.slice(-6),
     ]);
@@ -91,4 +91,8 @@ test("adds up by expert, conversation, model or day", () => {
   ]);
   expect(rows("model").map(([model]) => model)).toEqual(["y", "x", "z"]);
   expect(rows("day").map(([day]) => day)).toEqual(["2026-12-01", "2026-12-02"]);
+
+  const unpriced = records.map((record) => ({ ...record, cost: null }));
+  const { columns } = usageTable(unpriced, "model", { texts: en, chats, experts });
+  expect(columns.map(({ header }) => header)).toEqual(["Model", "Tokens", "Tokens (you)", "Tokens (automatic)"]);
 });

@@ -2,6 +2,7 @@ import type { Texts } from "./en.ts";
 
 export const ja: Texts = {
   languageName: "日本語",
+  manager: "付き人",
 
   problems: {
     "attachment-too-large": (name) => `${name} は大きすぎます。1つ10MBまでです`,
@@ -27,6 +28,7 @@ export const ja: Texts = {
     "mcp-server-unknown": (names) => `config.jsonにないMCPサーバーです: ${names}`,
     "mcp-variable-missing": (variable) => `MCPサーバーに使う環境変数 ${variable} がありません`,
     "mcp-needs-sign-in": () => "ブラウザでのログインが必要なサーバーにはまだ対応していません",
+    "note-not-found": (file) => `${file} はもうありません`,
     "no-model": () => "使えるモデルがありません",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>
@@ -66,10 +68,9 @@ export const ja: Texts = {
 
   approval: {
     label: "確認",
-    from: (expert, question) => `${expert}から: ${question}`,
     page: "このページを開いてもいいですか?",
-    tool: (tool, server) => `${server} の ${tool} を実行してもいいですか?`,
-    write: (files) => `${files} に書き込んでもいいですか?`,
+    tool: "このツールを実行してもいいですか?",
+    write: "この内容を書き込んでもいいですか?",
     expert: (name) => `専門家「${name}」を作ってもいいですか?`,
     trigger: (expert) => `${expert}がこの仕事を自動で始めるようにしてもいいですか?`,
     allow: "許可",
@@ -91,11 +92,19 @@ export const ja: Texts = {
     paused: "すべての自動実行を止めています。止めている間の分は、再開しても実行しません",
     notify: "通知を受け取る",
     notifyDenied: "ブラウザがこの画面の通知を止めています。ブラウザの設定で許可してください",
-    enabled: "有効",
+    ask: "会話で頼んで増やす",
+    draft: "夜間バッチが終わったら、",
+    enabled: (title) => `「${title}」を自動で始める`,
     runNow: "今すぐ実行",
+    running: "実行中",
     edit: "変更",
-    next: (time) => `次回 ${time}`,
-    last: (time) => `前回 ${time}`,
+    trigger: "きっかけ",
+    limit: "上限",
+    next: "次回",
+    last: "前回",
+    never: "まだ動いていません",
+    notPlanned: "予定なし",
+    recent: "最近の自動実行",
     limits: (tokens, runs) => `1回${tokens}トークン、1日${runs}回まで`,
     schedule: (days, time) => `${days} ${time}`,
     effort: (level) => `エフォート: ${level}`,
@@ -122,11 +131,12 @@ export const ja: Texts = {
 
   composer: {
     label: "メッセージ",
-    placeholder: "メッセージを入力(Shift+Enterで改行)",
     attach: "添付",
     detach: (name) => `${name} を外す`,
     send: "送る",
     stop: "止める",
+    askManager: "付き人に頼む",
+    askExpert: (name) => `${name}に直接頼む`,
     model: "モデル",
     autoModel: "自動",
   },
@@ -146,67 +156,109 @@ export const ja: Texts = {
   },
 
   sidebar: {
-    label: "会話と専門家",
+    label: "付き人と専門家",
     toggle: "一覧",
-    newChat: "新しい会話",
-    search: "会話と依頼を検索",
-    notFound: "見つかりませんでした",
     experts: "専門家",
     newExpert: "専門家を作る",
-    chats: "会話",
+    monthUsage: "今月の使用量",
+    settings: "設定",
+    waiting: (count) => `確認待ちが${count}件あります`,
+    nothingWaiting: "確認待ちはありません",
+  },
+
+  tabs: {
+    label: "表示",
+    talk: "会話",
+    allRequests: "すべての依頼",
+    requests: "依頼",
     triggers: "自動実行",
     usage: "使用量",
+    knowledge: "覚えていること",
     settings: "設定",
-    waiting: (count) => `確認待ち ${count}件`,
   },
 
   chats: {
-    delete: (title) => `「${title}」を削除`,
+    delete: "削除",
     deleteWarning: "消すと元に戻せません",
     confirmDelete: "消す",
     cancel: "やめる",
 
     image: (description) => `画像: ${description}`,
     finish: "完了にする",
-    automatic: "自動",
-    request: (title) => `依頼: ${title}`,
+    new: "新しい会話",
+    newRequest: "新しい依頼",
+    startedByItself: "自動で始めました",
+  },
+
+  requests: {
+    label: "依頼",
+    search: "依頼と会話を検索",
+    notFound: "見つかりませんでした",
+    none: "依頼はまだありません",
+    columns: {
+      state: "状態",
+      expert: "専門家",
+      title: "依頼",
+      conclusion: "わかったこと",
+      origin: "依頼元",
+      updatedAt: "更新",
+      tokens: "トークン",
+    },
+    origins: { user: "自分", automatic: "自動実行" },
   },
 
   home: {
-    greeting: "今日は何から片付けますか?",
-    openRequests: "進んでいる依頼",
-    ended: "終わった自動実行",
+    decisions: (count) =>
+      count === 0
+        ? "いま決めてほしいことはありません。"
+        : `決めてほしいことが${count}件あります。`,
+    asks: (expert, question) => `${expert}から: ${question}`,
+    awaitsReply: (expert) => `${expert}が返事を待っています。`,
+    working: (expert) => `${expert}が作業中です。`,
+    earlier: "これまでの会話",
+    earlierRequests: "最近の依頼",
+    all: "すべての依頼を見る",
     noModels: "使えるモデルがありません。設定でGitHubにログインするか、Azure OpenAIを登録してください。",
     openSettings: "設定を開く",
     serverProblem: (server, reason) => `MCPサーバー ${server} につながりません: ${reason}`,
   },
 
   expert: {
-    filter: "状態で絞り込む",
-    all: "すべて",
-    noRequests: "依頼はまだありません。下から直接頼めます",
-    noMatches: "当てはまる依頼はありません",
     problem: (reason) => `この専門家は使えません。${reason}`,
+    description: "任せる仕事",
+    descriptionHint: (path) => `名前、任せる仕事、読めるフォルダーは ${path} で変えられます。`,
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
   },
 
+  knowledge: {
+    label: "覚えていること",
+    intro: "確かめた事実と手順を、専門家が書き残したものです。仕事の前に自分で読みます。",
+    none: "まだ何も書き残していません。",
+    columns: { title: "項目", kind: "種類", file: "ファイル", updatedAt: "更新" },
+    kinds: { knowledge: "知識", skills: "手順" },
+    close: "閉じる",
+  },
+
   usage: {
-    summary: (sent, cached, received) =>
-      `この会話のトークン: 送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
+    tokens: (count) => `${count}トークン`,
+    detail: (sent, cached, received) =>
+      `送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
     credits: (credits) => `${credits} AIクレジット`,
   },
 
   usagePage: {
-    title: "使用量",
     month: "月",
     groupBy: "分け方",
     groups: { expert: "専門家", chat: "会話", model: "モデル", day: "日" },
     none: "この月の記録はありません",
-    amount: (tokens, cost) => (cost ? `${cost}、${tokens}トークン` : `${tokens}トークン`),
-    total: (amount) => `合計は${amount}です。`,
-    automaticPart: (amount) => `そのうち、自動で始まった仕事は${amount}です。`,
+    tokens: (count) => `${count}トークン`,
+    costByExpert: "専門家ごとの金額",
+    tokensByExpert: "専門家ごとのトークン",
+    own: "自分の依頼",
+    automatic: "自動実行",
+    others: "その他",
     columns: {
       cost: "金額",
       yourCost: "金額（自分）",
@@ -296,7 +348,6 @@ export const ja: Texts = {
   },
 
   settings: {
-    title: "設定",
     language: "言語",
     languageAuto: "ブラウザに合わせる",
     accounts: "GitHub Copilotのアカウント",
@@ -309,6 +360,7 @@ export const ja: Texts = {
     accountProblem: (reason) => `使えません: ${reason}`,
     continueSignIn: "GitHubの画面に進む",
     signInWaiting: "開いた画面で許可してください。終わるとこの画面が変わります。",
+    conversations: "会話",
     instructions: "毎回の会話に効かせる指示",
     instructionsHint: "口調や前提など。",
     defaultModel: "新しい会話で使うモデル",

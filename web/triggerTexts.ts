@@ -2,18 +2,27 @@ import type { Texts } from "../shared/locales/index.ts";
 import type { TriggerDraft } from "../shared/triggers.ts";
 
 /** When it starts, and its limits */
-export function describeTrigger(
-  { when, effort, maxTokens, maxRunsPerDay }: TriggerDraft,
-  allTexts: Texts,
+export function describeTrigger(trigger: TriggerDraft, texts: Texts, language: string): string[] {
+  return [describeStart(trigger, texts, language), ...describeLimits(trigger, texts, language)];
+}
+
+export function describeStart(
+  { when }: TriggerDraft,
+  { triggers: texts }: Texts,
+  language: string,
+): string {
+  return when.kind === "files"
+    ? texts.files(when.path)
+    : texts.schedule(describeDays(when.days, texts, language), when.time);
+}
+
+export function describeLimits(
+  { effort, maxTokens, maxRunsPerDay }: TriggerDraft,
+  { triggers: texts, effort: { levels } }: Texts,
   language: string,
 ): string[] {
-  const texts = allTexts.triggers;
-  const start =
-    when.kind === "files"
-      ? texts.files(when.path)
-      : texts.schedule(describeDays(when.days, texts, language), when.time);
   const limits = texts.limits(maxTokens.toLocaleString(language), maxRunsPerDay);
-  return [start, limits, ...(effort ? [texts.effort(allTexts.effort.levels[effort])] : [])];
+  return [limits, ...(effort ? [texts.effort(levels[effort])] : [])];
 }
 
 function describeDays(days: number[], texts: Texts["triggers"], language: string): string {

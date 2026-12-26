@@ -1,78 +1,59 @@
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
 import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import type { Trigger, TriggerDraft } from "../shared/triggers.ts";
+import type { PricedUsage } from "../shared/usage.ts";
 import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts";
-import { expertName, formatDate, StateBadge } from "./ChatList.tsx";
+import { formatMoment } from "./dates.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { chatLink } from "./place.ts";
-import { describeTrigger, weekdayNames } from "./triggerTexts.ts";
+import { usePeople } from "./people.ts";
+import { chatLink, pageLink } from "./place.ts";
+import type { RequestColumn } from "./RequestGrid.tsx";
+import { describeLimits, describeStart, weekdayNames } from "./triggerTexts.ts";
+import { spent } from "./usageTable.ts";
 import type { Overview } from "./useOverview.ts";
+
+const RequestGrid = lazy(() => import("./RequestGrid.tsx"));
+
+const MAX_RECENT_RUNS = 50;
+const COLUMNS: RequestColumn[] = ["updatedAt", "expert", "title", "conclusion", "state", "tokens"];
+const COLUMNS_OF_ONE = COLUMNS.filter((name) => name !== "expert");
 
 type Props = {
   overview: Overview;
+  /** Only the work of this expert */
+  expert?: Expert;
   models: ModelOption[];
+  /** What was used in this month */
+  usage: PricedUsage[];
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
 };
 
-/** The automatic work of all experts */
-export function TriggersPage(props: Props) {
+/** What the experts start by themselves, and how it went */
+export function TriggersPage({ overview, expert, models, usage, onChange, onError }: Props) {
   const texts = useTexts().triggers;
-  const { overview, onChange, onError } = props;
-  const { paused, triggers } = overview.triggers;
-  return (
-    <main>
-      <div className="page">
-        <h2>{texts.title}</h2>
-        <p>{texts.intro}</p>
-        <div className="choices">
-          {triggers.length > 0 && (
-            <button
-              type="button"
-              className={paused ? undefined : "quiet"}
-              onClick={() => void pauseTriggers(!paused).then(onChange).catch(onError)}
-            >
-              {paused ? texts.resume : texts.pause}
-            </button>
-          )}
-          <NotificationButton />
-        </div>
-        <TriggerList {...props} />
-      </div>
-    </main>
-  );
-}
-
-/** Browsers show their question only after a click. */
-function NotificationButton() {
-  const texts = useTexts().triggers;
+  const { chats, experts, triggers: all } = overview;
+  const { paused } = all;
+  /** The id of the one that is being changed, or "new" */
+  const [editing, setEditing] = useState<string | null>(null);
   const [permission, setPermission] = useState(() =>
     "Notification" in window ? Notification.permission : "granted",
   );
-  if (permission === "granted") return null;
-  if (permission === "denied") return <small>{texts.notifyDenied}</small>;
-  return (
-    <button
-      type="button"
-      className="quiet"
-      onClick={() => void Notification.requestPermission().then(setPermission)}
-    >
-      {texts.notify}
-    </button>
-  );
-}
-
-/** The automatic work of one expert, or of all of them */
-export function TriggerList(props: Props & { expert?: Expert }) {
-  const { overview, models, expert, onChange, onError } = props;
-  const texts = useTexts().triggers;
-  const { chats, experts, triggers: all } = overview;
-  /** The id of the one that is being changed, or "new" */
-  const [editing, setEditing] = useState<string | null>(null);
   const shown = all.triggers.filter((trigger) => !expert || trigger.expert === expert.id);
-  const choices = expert ? [expert] : experts.filter(({ problem }) => !problem);
+  const choices = (expert ? [expert] : experts).filter(({ problem }) => !problem);
+  const runs = useMemo(
+    () =>
+      chats
+        .filter(({ request }) => request?.trigger && (!expert || request.expert === expert.id))
+        .slice(0, MAX_RECENT_RUNS),
+    [chats, expert],
+  );
+  const tokens = useMemo(() => {
+    const byChat = Map.groupBy(usage, ({ chatId }) => chatId);
+    return new Map([...byChat].map(([id, records]) => [id, spent(records).tokens]));
+  }, [usage]);
 
   /** Returns whether it worked. */
   async function change(action: Promise<void>): Promise<boolean> {
@@ -100,112 +81,171 @@ export function TriggerList(props: Props & { expert?: Expert }) {
   );
 
   return (
-    <section className="triggers" aria-label={texts.title}>
-      {all.paused && shown.length > 0 && <p className="notice">{texts.paused}</p>}
-      {!expert && shown.length === 0 && <p className="none">{texts.none}</p>}
-      {shown.map((trigger) =>
-        editing === trigger.id ? (
-          <div key={trigger.id}>{form(trigger)}</div>
-        ) : (
-          <TriggerCard
-            key={trigger.id}
-            trigger={trigger}
-            expert={expert ? undefined : expertName(experts, trigger.expert)}
-            lastChat={chats.find(({ id }) => id === trigger.lastRun?.chatId)}
-            onChange={change}
-            onEdit={() => setEditing(trigger.id)}
-          />
-        ),
-      )}
-      {editing === "new"
-        ? form()
-        : choices.length > 0 && (
-            <button type="button" className="quiet" onClick={() => setEditing("new")}>
-              {texts.add}
-            </button>
-          )}
-    </section>
+    <main>
+      <section className="column wide" aria-label={texts.title}>
+        <div className="lead">
+          <div className="dim small">
+            <p>{texts.intro}</p>
+            {permission === "denied" && <p>{texts.notifyDenied}</p>}
+          </div>
+          <div className="choices">
+            {!expert && all.triggers.length > 0 && (
+              <button
+                type="button"
+                className={paused ? "main" : undefined}
+                onClick={() => void change(pauseTriggers(!paused))}
+              >
+                {paused ? texts.resume : texts.pause}
+              </button>
+            )}
+            {permission === "default" && (
+              // Browsers show their question only after a click.
+              <button
+                type="button"
+                onClick={() => void Notification.requestPermission().then(setPermission)}
+              >
+                {texts.notify}
+              </button>
+            )}
+            {choices.length > 0 && editing !== "new" && (
+              <>
+                <button type="button" onClick={() => setEditing("new")}>
+                  {texts.add}
+                </button>
+                <a className="button" href={pageLink("new-trigger")}>
+                  {texts.ask}
+                </a>
+              </>
+            )}
+          </div>
+        </div>
+        {paused && shown.length > 0 && <p className="notice">{texts.paused}</p>}
+        {editing === "new" && form()}
+        {shown.length === 0 && editing !== "new" && <p className="dim">{texts.none}</p>}
+        <ul className="triggers">
+          {shown.map((trigger) => (
+            <li key={trigger.id}>
+              {editing === trigger.id ? (
+                form(trigger)
+              ) : (
+                <TriggerRow
+                  trigger={trigger}
+                  lastChat={chats.find(({ id }) => id === trigger.lastRun?.chatId)}
+                  onChange={change}
+                  onEdit={() => setEditing(trigger.id)}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+        {runs.length > 0 && (
+          <>
+            <h2>{texts.recent}</h2>
+            <Suspense>
+              <RequestGrid
+                label={texts.recent}
+                chats={runs}
+                columns={expert ? COLUMNS_OF_ONE : COLUMNS}
+                tokens={tokens}
+                maxRows={MAX_RECENT_RUNS}
+              />
+            </Suspense>
+          </>
+        )}
+      </section>
+    </main>
   );
 }
 
-type CardProps = {
+type RowProps = {
   trigger: Trigger;
-  /** Name of the expert, if the list has several */
-  expert?: string;
   /** The conversation of the last run, if it still exists */
   lastChat?: ChatSummary;
   onChange: (action: Promise<void>) => Promise<boolean>;
   onEdit: () => void;
 };
 
-function TriggerCard({ trigger, expert, lastChat, onChange, onEdit }: CardProps) {
+function TriggerRow({ trigger, lastChat, onChange, onEdit }: RowProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
   const language = useLanguage();
+  const { name } = usePeople()(trigger.expert);
   const [deleting, setDeleting] = useState(false);
   const { id, title, enabled, running, nextRun, lastRun, problem } = trigger;
   const reason = problem ?? lastRun?.problem;
+  const { state, conclusion } = lastChat?.request ?? {};
+  const last = [
+    lastRun ? formatMoment(lastRun.at, language) : texts.never,
+    conclusion ?? (state && allTexts.states[state]),
+  ].join(" ");
 
   return (
-    <div className="trigger">
-      <div className="heading-line">
-        <strong>{expert ? `${expert}: ${title}` : title}</strong>
-        <label>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={() => void onChange(saveTrigger(draftOf(trigger), !enabled, id))}
-          />
-          {texts.enabled}
-        </label>
+    <div className={enabled ? "trigger" : "trigger off"}>
+      <button
+        type="button"
+        role="switch"
+        className="switch"
+        aria-checked={enabled}
+        aria-label={texts.enabled(title)}
+        onClick={() => void onChange(saveTrigger(draftOf(trigger), !enabled, id))}
+      />
+      <div className="what">
+        <b>{title}</b>
+        <span className="dim small">{name}</span>
       </div>
-      {describeTrigger(trigger, allTexts, language).map((line) => (
-        <span key={line} className="line">
-          {line}
-        </span>
-      ))}
-      <span className="line">
-        {lastChat && <StateBadge state={lastChat.request!.state} />}
-        {nextRun && texts.next(formatTime(nextRun, language))}
-        {nextRun && lastRun && " · "}
-        {lastRun &&
-          (lastChat ? (
-            <a href={chatLink(lastChat.id)}>{texts.last(formatDate(lastRun.at, language))}</a>
-          ) : (
-            texts.last(formatDate(lastRun.at, language))
-          ))}
-      </span>
-      {reason && <p className="notice">{explain(allTexts, reason)}</p>}
-      <div className="choices">
-        {deleting ? (
+      <dl>
+        <dt>{texts.trigger}</dt>
+        <dd>{describeStart(trigger, allTexts, language)}</dd>
+        <dt>{texts.limit}</dt>
+        {describeLimits(trigger, allTexts, language).map((line) => (
+          <dd key={line}>{line}</dd>
+        ))}
+      </dl>
+      <dl>
+        <dt>{texts.last}</dt>
+        <dd>{lastChat ? <a href={chatLink(lastChat.id)}>{last}</a> : last}</dd>
+        {trigger.when.kind === "schedule" && (
           <>
-            <span>{allTexts.chats.deleteWarning}</span>
-            <button type="button" onClick={() => void onChange(deleteTrigger(id))}>
-              {allTexts.chats.confirmDelete}
-            </button>
-            <button type="button" className="quiet" onClick={() => setDeleting(false)}>
-              {allTexts.chats.cancel}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="quiet"
-              disabled={running}
-              onClick={() => void onChange(runTrigger(id))}
-            >
-              {texts.runNow}
-            </button>
-            <button type="button" className="quiet" onClick={onEdit}>
-              {texts.edit}
-            </button>
-            <button type="button" className="quiet" onClick={() => setDeleting(true)}>
-              {allTexts.chats.confirmDelete}
-            </button>
+            <dt>{texts.next}</dt>
+            <dd>{nextRun ? formatMoment(nextRun, language) : texts.notPlanned}</dd>
           </>
         )}
+      </dl>
+      <div className="acts">
+        <button
+          type="button"
+          className={running ? "running" : undefined}
+          disabled={running}
+          onClick={() => void onChange(runTrigger(id))}
+        >
+          {running ? texts.running : texts.runNow}
+        </button>
+        {deleting ? (
+          <span>
+            <button
+              type="button"
+              className="plain alert"
+              title={allTexts.chats.deleteWarning}
+              onClick={() => void onChange(deleteTrigger(id))}
+            >
+              {allTexts.chats.confirmDelete}
+            </button>
+            <button type="button" className="plain" onClick={() => setDeleting(false)}>
+              {allTexts.chats.cancel}
+            </button>
+          </span>
+        ) : (
+          <span>
+            <button type="button" className="plain" onClick={onEdit}>
+              {texts.edit}
+            </button>
+            <button type="button" className="plain" onClick={() => setDeleting(true)}>
+              {allTexts.chats.delete}
+            </button>
+          </span>
+        )}
       </div>
+      {reason && <p className="notice error">{explain(allTexts, reason)}</p>}
     </div>
   );
 }
@@ -243,7 +283,7 @@ function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) 
   }
 
   return (
-    <form className="settings trigger" onSubmit={submit}>
+    <form className="settings card" onSubmit={submit}>
       {experts.length > 1 && (
         <label>
           {texts.expert}
@@ -354,8 +394,10 @@ function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) 
         />
       </label>
       <div className="choices">
-        <button type="submit">{texts.save}</button>
-        <button type="button" className="quiet" onClick={onCancel}>
+        <button type="submit" className="main">
+          {texts.save}
+        </button>
+        <button type="button" onClick={onCancel}>
           {allTexts.chats.cancel}
         </button>
       </div>
@@ -366,8 +408,4 @@ function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) 
 function draftOf(trigger: Trigger): TriggerDraft {
   const { expert, title, message, when, effort, maxTokens, maxRunsPerDay } = trigger;
   return { expert, title, message, when, effort, maxTokens, maxRunsPerDay };
-}
-
-function formatTime(iso: string, language: string): string {
-  return new Date(iso).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
 }

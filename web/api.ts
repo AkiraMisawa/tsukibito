@@ -7,6 +7,7 @@ import type {
   UploadedFile,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, Settings, SettingsView } from "../shared/settings.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
@@ -113,6 +114,15 @@ export async function setExpertModel(
   effort: Effort | null,
 ): Promise<void> {
   await send("PUT", `/api/experts/${encodeURIComponent(id)}/model`, { model, effort });
+}
+
+export async function fetchNotes(expert: string): Promise<Note[]> {
+  return (await request(`/api/experts/${encodeURIComponent(expert)}/notes`)).json();
+}
+
+export async function fetchNote(expert: string, file: string): Promise<string> {
+  const query = new URLSearchParams({ file });
+  return (await request(`/api/experts/${encodeURIComponent(expert)}/note?${query}`)).text();
 }
 
 /** With a query, only the conversations that contain its words. */

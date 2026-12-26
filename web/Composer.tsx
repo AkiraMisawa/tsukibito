@@ -9,15 +9,19 @@ import {
 import { useTexts } from "./language.ts";
 
 type Props = {
+  /** Says who will get the message */
+  placeholder: string;
   initialText?: string;
   running: boolean;
   disabled: boolean;
   onSend: (text: string, files: File[]) => Promise<boolean>;
   onStop: () => void;
+  /** Choices for the message, below it */
   children: ReactNode;
 };
 
-export function Composer({ initialText = "", running, disabled, onSend, onStop, children }: Props) {
+export function Composer(props: Props) {
+  const { placeholder, initialText = "", running, disabled, onSend, onStop, children } = props;
   const texts = useTexts().composer;
   const [text, setText] = useState(initialText);
   const [files, setFiles] = useState<File[]>([]);
@@ -81,33 +85,23 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
         void submit();
       }}
     >
-      {files.length > 0 && (
-        <ul className="files">
-          {files.map((file, index) => (
-            <li key={index} className="file">
-              {file.name}
-              <button
-                type="button"
-                aria-label={texts.detach(file.name)}
-                onClick={() => setFiles(files.filter((other) => other !== file))}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <textarea
-        autoFocus
-        rows={1}
-        value={text}
-        placeholder={texts.placeholder}
-        aria-label={texts.label}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-      />
-      <div className="controls">
+      <div className="pill">
+        {files.length > 0 && (
+          <ul className="files">
+            {files.map((file, index) => (
+              <li key={index} className="file">
+                {file.name}
+                <button
+                  type="button"
+                  aria-label={texts.detach(file.name)}
+                  onClick={() => setFiles(files.filter((other) => other !== file))}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <input
           ref={filePicker}
           type="file"
@@ -119,20 +113,62 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
             event.target.value = "";
           }}
         />
-        <button type="button" className="quiet" onClick={() => filePicker.current?.click()}>
-          {texts.attach}
+        <button
+          type="button"
+          className="round"
+          aria-label={texts.attach}
+          title={texts.attach}
+          onClick={() => filePicker.current?.click()}
+        >
+          <Icon path="M9 3v12M3 9h12" />
         </button>
-        {children}
+        <textarea
+          autoFocus
+          rows={1}
+          value={text}
+          placeholder={placeholder}
+          aria-label={texts.label}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
         {running ? (
-          <button type="button" onClick={onStop}>
-            {texts.stop}
+          <button
+            type="button"
+            className="round main"
+            aria-label={texts.stop}
+            title={texts.stop}
+            onClick={onStop}
+          >
+            <Icon path="M5 5h8v8H5z" filled />
           </button>
         ) : (
-          <button type="submit" disabled={!canSend}>
-            {texts.send}
+          <button
+            type="submit"
+            className="round main"
+            aria-label={texts.send}
+            title={texts.send}
+            disabled={!canSend}
+          >
+            <Icon path="M9 15V3M4 8l5-5 5 5" />
           </button>
         )}
       </div>
+      <div className="choices">{children}</div>
     </form>
+  );
+}
+
+function Icon({ path, filled = false }: { path: string; filled?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      width="18"
+      height="18"
+      fill={filled ? "currentColor" : "none"}
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
   );
 }
