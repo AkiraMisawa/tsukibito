@@ -23,5 +23,6 @@ export default defineConfig({
     // On Windows the first reply of the SDK can take more than 5 seconds.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    expect: { poll: { timeout: 10_000 } },
   },
 });

@@ -52,7 +52,7 @@ test("work goes to several experts at the same time", { tags: ["EXPERT-4"] }, as
   await post(`/api/chats/${id}/messages`, { text: "Both, please", model: FIRST });
 
   const states = async () => (await requests()).map(({ request }) => request!.state);
-  await expect.poll(states, { timeout: 5000 }).toEqual(["working", "working"]);
+  await expect.poll(states).toEqual(["working", "working"]);
   const { messages } = await watchUntil(id, (s) => !s.running);
   expect(messages.map(({ role }) => role)).toEqual(["user", "request", "request", "assistant"]);
 });
