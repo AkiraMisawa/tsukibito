@@ -80,8 +80,10 @@ test("asks before it cuts off a reply", { tags: ["APP-5"] }, async () => {
       return asked;
     }, response);
 
-  await window.getByRole("textbox", { name: "Message" }).fill("A long story");
-  await window.getByRole("button", { name: "Send" }).click();
+  const message = window.getByRole("textbox", { name: "Message" });
+  await message.fill("A long story");
+  await window.getByRole("button", { name: "Send", disabled: false }).waitFor();
+  await message.press("Enter");
   await window.locator(".message.assistant").getByText("a").waitFor();
   expect(await answer(1)).toEqual(["Quit anyway", "Cancel"]);
   expect(await isVisible(electron)).toBe(true);

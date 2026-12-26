@@ -33,15 +33,6 @@ jobs:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}', github.run_number) }}
           BUILDS_URL: ${{ vars.BUILDS_URL || format('{0}/{1}/releases/latest/download', github.server_url, github.repository) }}
       - run: node test/installed.ts
-      - if: failure() && runner.os == 'macOS'
-        run: |
-          ls -la ~/Applications ~/.tsukibito ~/.tsukibito/window | head -40
-          codesign -dv --verbose=4 ~/Applications/tsukibito.app 2>&1 | head -20
-          codesign --verify --deep ~/Applications/tsukibito.app 2>&1 | head
-          pgrep -fl tsukibito || true
-          screencapture -x -t jpg /tmp/s.jpg && sips -Z 1000 /tmp/s.jpg >/dev/null && base64 -b 3000 -i /tmp/s.jpg | sed 's/^/PIC mac /'
-          pkill -f Applications/tsukibito.app || true
-          (~/Applications/tsukibito.app/Contents/MacOS/tsukibito & sleep 15; curl -s localhost:4321/api/settings | head -c 300)
       - uses: actions/upload-artifact@v7
         with:
           name: tsukibito-${{ runner.os }}
