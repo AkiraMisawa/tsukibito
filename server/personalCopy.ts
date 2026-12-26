@@ -143,16 +143,20 @@ export class PersonalCopy implements Copy {
     return [...new Set([...chosen, ...folders.filter((id) => existsSync(join(directory, id, ".git")))])];
   }
 
-  /** Uses what another computer has saved. Where this one has something else, it is put aside. */
+  /**
+   * Uses what another computer has saved. Where this one has something else, it is put aside. If
+   * that fails halfway, it begins again the next time, because the copy has no commit until the end.
+   */
   async #adopt(news: string): Promise<void> {
     const { home } = this.#place;
-    await this.#git.run(["reset", "--quiet", news]);
+    await this.#git.run(["read-tree", news]);
     const saved = await this.#git.list(["ls-tree", "--name-only", news, SETTINGS, `${EXPERTS}/`]);
     const aside = join(home, "replaced", new Date().toISOString().replaceAll(":", "-"));
     for (const path of saved) {
       const here = join(home, path);
-      const changed = await this.#git.run(["status", "--porcelain", "--", path]);
-      if (!existsSync(here) || !changed || (path === SETTINGS && this.#isNew())) continue;
+      const differing = ["ls-files", "--modified", "--others", "--exclude-standard", "--", path];
+      const isSame = (await this.#git.list(differing)).length === 0;
+      if (!existsSync(here) || isSame || (path === SETTINGS && this.#isNew())) continue;
       const target = join(aside, path);
       mkdirSync(dirname(target), { recursive: true });
       if (path === SETTINGS) copyFileSync(here, target);
@@ -160,6 +164,9 @@ export class PersonalCopy implements Copy {
       writeFileSync(this.#noteFile("replaced"), aside);
     }
     if (saved.length > 0) await this.#git.run(["checkout", "--quiet", "--", ...saved]);
+    await this.#git.run(["update-ref", "HEAD", news]);
+    // Marks the files that don't belong here, so that Git doesn't take them for deleted.
+    await this.#git.run(["reset", "--quiet"]);
   }
 
   /** Whether the settings say nothing but which repository to use */

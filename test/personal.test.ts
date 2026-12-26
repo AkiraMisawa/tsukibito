@@ -165,6 +165,26 @@ test("what the repository has counts on a new computer, and nothing is lost", { 
   expect(onLaptop!.personal.view(({ replaced }) => ({ replaced }))).toMatchObject({ replaced: null });
 });
 
+test("taking over the repository begins again if it failed halfway", { tags: ["OWN-2", "OWN-8"] }, async () => {
+  for (const id of ["plan", "stock"]) addExpert(id);
+  await use();
+  const saved = git(remote, "rev-parse", "main");
+  addExpert("stock", "Old stock", laptop);
+  // Nothing can be put aside there.
+  write(join(laptop, "replaced"), "x");
+  write(configPath(laptop), JSON.stringify({ personalRepository: remote }));
+  onLaptop = await Host.start(laptop);
+  await onLaptop.personal.update();
+  expect(onLaptop.personal.view(() => ({}))!.problem).not.toBeNull();
+  expect(read(join(laptop, "experts/stock/EXPERT.md"))).toBe(profile("Old stock"));
+
+  rmSync(join(laptop, "replaced"));
+  await updateLaptop();
+  expect(read(join(laptop, "experts/stock/EXPERT.md"))).toBe(profile("stock"));
+  expect(git(remote, "rev-parse", "main")).toBe(saved);
+  expect(branches()).toEqual(["main"]);
+});
+
 test("changes are saved by themselves, with their history and nothing else", { tags: ["OWN-3"] }, async () => {
   addExpert("stock");
   write(join(home, "experts/.DS_Store"), "x");
