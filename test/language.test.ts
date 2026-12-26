@@ -7,7 +7,7 @@ import { languages, locales, pickLanguage } from "../shared/locales/index.ts";
 const MULTILINGUAL = /^(shared\/locales\/|test\/multilingual\.ts$)/;
 const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{Letter}/u;
 
-test("keeps the code base in English", () => {
+test("keeps the code base in English", { tags: ["repo"] }, () => {
   const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"]);
   const files = listed.toString().trim().split("\n");
   expect(files).toContain("AGENTS.md");

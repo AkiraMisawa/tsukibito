@@ -11,7 +11,7 @@ import {
 import { changeSetting } from "../server/configFile.ts";
 
 describe("config", () => {
-  test("uses the defaults without a file", () => {
+  test("uses the defaults without a file", { tags: ["CONF-18"] }, () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,
