@@ -4,6 +4,7 @@ import { useTexts } from "./language.ts";
 const GROUPS = [
   { provider: "azure", label: "Azure OpenAI" },
   { provider: "copilot", label: "GitHub Copilot" },
+  { provider: "claude", label: "Claude" },
 ] as const;
 
 type Props = {

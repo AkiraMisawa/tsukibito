@@ -1,4 +1,3 @@
-import type { MessageOptions } from "@github/copilot-sdk";
 import type { UploadedFile } from "../shared/chat.ts";
 import { UserError } from "./errors.ts";
 import { decodeText } from "./files.ts";
@@ -20,21 +19,22 @@ const BINARY_TYPES = [
   { mimeType: "application/pdf", matches: (b: Buffer) => b.toString("latin1", 0, 5) === "%PDF-" },
 ];
 
-export type Attachment = NonNullable<MessageOptions["attachments"]>[number];
+export type Attachment = {
+  name: string;
+  mimeType: string;
+  /** Base64 */
+  data: string;
+};
 
 export function toAttachment({ name, data }: UploadedFile): Attachment {
   const bytes = Buffer.from(data, "base64");
   if (bytes.length > MAX_FILE_BYTES) throw new UserError("attachment-too-large", name);
 
   const binary = BINARY_TYPES.find(({ matches }) => matches(bytes));
-  if (binary) return blob(name, binary.mimeType, bytes);
+  if (binary) return { name, mimeType: binary.mimeType, data };
 
   const text = decodeText(bytes);
   if (text === null) throw new UserError("attachment-unreadable", name);
   if (text.length > MAX_TEXT_CHARACTERS) throw new UserError("attachment-too-long", name);
-  return blob(name, "text/plain", Buffer.from(text));
-}
-
-function blob(displayName: string, mimeType: string, bytes: Buffer): Attachment {
-  return { type: "blob", displayName, mimeType, data: bytes.toString("base64") };
+  return { name, mimeType: "text/plain", data: Buffer.from(text).toString("base64") };
 }

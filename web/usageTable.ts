@@ -70,19 +70,28 @@ export function spent(records: PricedUsage[]): Spent {
 
 /** The cost, or the tokens if no price is known */
 export function formatSpent({ cost, tokens }: Spent, texts: Texts, language: string): string {
-  if (cost !== null) return formatNumber(cost, { ...DOLLARS, decimals: 2 });
+  if (cost !== null) return formatDollars(cost);
   return texts.usagePage.tokens(tokens.toLocaleString(language));
+}
+
+export function formatDollars(amount: number, decimals = 2): string {
+  return formatNumber(amount, { ...DOLLARS, decimals });
+}
+
+/** What the use that a Claude plan covers would have cost otherwise */
+export function coveredByPlan(records: PricedUsage[]): number {
+  return sum(records.map(({ plan, dollars = 0 }) => (plan ? dollars : 0)));
 }
 
 export type Bar = { name: string; own: number; automatic: number };
 
-/** The experts that used the most, and the rest as one. In dollars if every price is known, otherwise in tokens */
+/** The experts that used the most, and the rest as one. In dollars if they say how much each used, otherwise in tokens */
 export function usageBars(
   records: PricedUsage[],
   { texts, experts }: Names,
   most = 7,
 ): { inDollars: boolean; bars: Bar[] } {
-  const inDollars = records.every(({ cost }) => cost !== null);
+  const inDollars = records.every(({ cost, plan }) => cost !== null && !plan);
   const amount = (records: PricedUsage[]) => {
     const { cost, tokens } = spent(records);
     return inDollars ? (cost ?? 0) : tokens;

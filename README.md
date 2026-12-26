@@ -1,6 +1,6 @@
 # tsukibito
 
-A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer, in a window of its own or in the browser.
+A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer and you use it in the browser.
 
 What it can do:
 
@@ -22,31 +22,17 @@ What it can do:
 You need Node.js 22.18 or later.
 
 ```sh
-npm ci
-npm run setup
+npm install
+npm start
 ```
 
-This opens the app. Go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
+Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Claude. You can use all of them side by side.
 
 - **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. The sign-in of the GitHub CLI (`gh`) is not used. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
-- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart with `npm run setup`.
+- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
+- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere, and doesn't use the connectors of your account. Claude Code tells the model the email address of the account, and has no setting against that.
 
-### Icon, updates and removal
-
-`npm run setup` puts an icon into the start menu of Windows or into `~/Applications` on a Mac. It also starts the app in the background, now and each time you log in. The icon shows the app in a window of Edge or Chrome without tabs. You can close the window, and the app goes on.
-
-| Command | What it does |
-| --- | --- |
-| `npm run setup` | Makes the icon and starts the app. Run it again if you move the folder or Node.js |
-| `npm run open` | Does the same as the icon |
-| `npm stop` | Ends the app until the next login or click on the icon |
-| `npm run update` | Fetches the latest version with Git, builds it and starts the app again. Not the same as `npm update` |
-| `npm run remove` | Removes the icon and the start at login. Your data stays |
-| `npm start` | Runs the app in the terminal instead, at <http://localhost:4321> |
-
-On Linux there is no icon, but the commands work. Everything that the app is built from comes from npm, including programs such as the runtime of Copilot. If your company has a mirror of npm, set it as the `registry` of npm, and nothing else is needed besides Node.js and Git.
-
-If the icon can't start the app, it shows the reason, which is also in `~/.tsukibito/app.log`. On a Mac, the window belongs to the browser in the Dock, and an app started by the icon or at login knows only the `PATH` of your terminal. Put other variables into `.env`.
+You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
 
 ## Experts
 
@@ -80,7 +66,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `description` | The work it takes. tsukibito reads this to choose an expert | Required |
 | `folders` | Folders it may read, such as code and result files | Only its own folder |
 | `mcpServers` | MCP servers it uses | All of them |
-| `model` | Model it uses, such as `azure/gpt-5` | The one of the conversation that asks |
+| `model` | Model it uses, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
 | `effort` | How much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
 
 There are three ways to **create** an expert:
@@ -95,6 +81,8 @@ For small questions tsukibito looks into the knowledge of all experts and past c
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
 
+On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
+
 If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
 
 ## Model and effort
@@ -107,7 +95,7 @@ Work differs in how clever a model it takes and how much the model has to think.
 
 tsukibito can raise or lower the effort when it asks an expert, if a task is unusually hard or simple. Automatic work can have an effort of its own too.
 
-If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot tells the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
+If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot and Claude tell the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
 
 ## Automatic work
 
@@ -116,7 +104,7 @@ An expert can start by itself. Tell tsukibito what to do and when, or add it in 
 - **At a set time**, on every day or on some days of the week
 - **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
 
-Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as a window or tab with the app is open.
+Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as the app is open in a tab.
 
 A run stops when it has used its number of tokens. It can go slightly over, because the count arrives after each reply of the model. There is also a limit for the runs per day.
 
@@ -138,18 +126,20 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | --- | --- | --- |
 | `language` | Language of the UI: `en` or `ja` | The one of the browser |
 | `instructions` | Tone or background for every conversation | None |
-| `defaultModel` | Model for new conversations, such as `azure/gpt-5` or `auto` | Azure OpenAI, then GitHub Copilot |
+| `defaultModel` | Model for new conversations, such as `azure/gpt-5`, `claude/opus` or `auto` | Azure OpenAI, then GitHub Copilot, then Claude |
 | `defaultEffort` | How much models think, unless an expert or a message says otherwise | The default of the model |
 | `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
 | `mcpServers` | MCP servers, see below | None |
 | `port` | Port of the app | `4321` |
-| `browser` | Path of the browser that shows the app. It has to be based on Chromium | Edge or Chrome |
 | `copilot.host` | Address of GitHub | `https://github.com` |
 | `azure.baseUrl` | Endpoint of Azure OpenAI | None |
 | `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs. `efforts` lists the levels of effort it takes | None |
 | `azure.wireApi` | `responses` or `completions` | `responses` |
 | `azure.apiVersion` | API version | The v1 API |
 | `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
+| `claude.enabled` | Whether Claude is offered | `false` |
+| `claude.apiKeyEnv` | Environment variable with an API key for Claude | None, for the sign-in |
+| `claude.baseUrl` | Address of a gateway for Claude | The one of Anthropic |
 | `prices` | US dollars per million tokens of an Azure OpenAI model, by its `id`: `{ "gpt-5": { "input": 0, "cached": 0, "output": 0 } }`. The usage page needs them to show the cost | None |
 
 ### MCP servers
@@ -176,7 +166,7 @@ Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of V
 
 ### Behind a proxy
 
-Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later, and `NODE_USE_ENV_PROXY` has no effect in `.env`. On a Mac, start the app from a terminal then.
+Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
 
 ### Where things are kept
 
@@ -188,14 +178,14 @@ Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`.
 npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # Uses the real SDK, a fake Azure OpenAI and Google Chrome. Needs no network access
+npm test             # Uses the real SDKs, fake models and Google Chrome. Needs no network access
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 
-[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. [docs/adr/](docs/adr/README.md) explains why it is built this way. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
+[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. [docs/adr/](docs/adr/README.md) explains why it is built this way. The tests that depend on the engine run once with Copilot and once with Claude; `npm test -- --project claude` picks one. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
-- `cli/`: the commands for the icon, the background and updates
-- `server/`: runs the Copilot SDK and offers an API to the UI
+- `server/`: runs the conversations and offers an API to the UI
+- `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK, and only `server/claude/` the Claude Agent SDK
 - `web/`: the UI
 - `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
 

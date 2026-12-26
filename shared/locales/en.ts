@@ -18,8 +18,16 @@ export const en = {
     "bad-request": () => "The request was not in the expected form.",
     busy: () => "A conversation is still running. Wait for it to finish or stop it, then try again.",
     "chat-not-found": () => "This conversation doesn't exist.",
+    "claude-failed": (reason: string) => `Claude can't be used: ${reason}`,
+    "claude-key-missing": (variable: string) =>
+      `Set the environment variable ${variable} to your Anthropic API key, then restart.`,
+    "claude-needs-sign-in": () =>
+      "Claude needs a sign-in. Run `npm run login:claude` in a terminal, then reload this page.",
+    "claude-off": () => "Claude is switched off in the settings.",
     "config-invalid": (reason: string) => `The settings are not valid. ${reason}`,
     "copilot-failed": (reason: string) => `GitHub Copilot can't be used: ${reason}`,
+    "engine-fixed": () =>
+      "A conversation can't change between Claude and other models. Start a new one instead.",
     "expert-exists": (id: string) => `There is already an expert called "${id}".`,
     "expert-not-found": (id: string) => `There is no folder for the expert "${id}".`,
     "expert-profile-invalid": (reason: string) => `EXPERT.md is not valid. ${reason}`,
@@ -225,7 +233,7 @@ export const en = {
     earlierRequests: "Recent requests",
     all: "See all requests",
     noModels:
-      "No model is available. Sign in to GitHub or set up Azure OpenAI in the settings.",
+      "No model is available. Sign in to GitHub, set up Azure OpenAI or switch on Claude in the settings.",
     openSettings: "Open settings",
     serverProblem: (server: string, reason: string) =>
       `The MCP server ${server} is not connected: ${reason}`,
@@ -254,6 +262,7 @@ export const en = {
     detail: (sent: string, cached: string, received: string) =>
       `${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+    dollars: (dollars: string) => `${dollars} at API prices`,
   },
 
   usagePage: {
@@ -278,7 +287,8 @@ export const en = {
     deletedChat: "Deleted conversation",
     noPrice: (models: string, path: string) =>
       `The cost doesn't include ${models}, because the price is not known. Set it under "prices" in ${path}.`,
-    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. Tokens include what is sent again with every message.",
+    coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
+    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
   },
 
   graph: {
@@ -388,6 +398,11 @@ export const en = {
     azureKeySet: (variable: string) => `The API key is read from ${variable}.`,
     azureKeyMissing: (variable: string) =>
       `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
+    claude: "Claude",
+    claudeOn: "Use Claude",
+    claudeReady: "Ready",
+    claudeHint: (path: string) =>
+      `Run \`npm run login:claude\` in a terminal once to use your Claude plan. To pay by use instead, name the environment variable with an API key as claude.apiKeyEnv in ${path}.`,
     other: (path: string) => `MCP servers and other settings are in ${path}.`,
     save: "Save",
     saved: "Saved",

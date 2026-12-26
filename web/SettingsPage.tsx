@@ -18,6 +18,7 @@ export function SettingsPage({ view, onChange }: Props) {
   const [defaultModel, setDefaultModel] = useState(settings.defaultModel ?? "");
   const [defaultEffort, setDefaultEffort] = useState(settings.defaultEffort);
   const [expertsDirectory, setExpertsDirectory] = useState(settings.expertsDirectory ?? "");
+  const [claude, setClaude] = useState(settings.claude);
   const [azureUrl, setAzureUrl] = useState(settings.azure?.baseUrl ?? "");
   const [azureModels, setAzureModels] = useState(formatModels(settings.azure));
   const [models, setModels] = useState<Models | null>(null);
@@ -50,6 +51,7 @@ export function SettingsPage({ view, onChange }: Props) {
       defaultModel: defaultModel || null,
       defaultEffort,
       expertsDirectory: expertsDirectory.trim() || null,
+      claude,
       azure: azureUrl.trim() || models.length > 0 ? { baseUrl: azureUrl, models } : null,
     });
     await loadModels();
@@ -148,6 +150,20 @@ export function SettingsPage({ view, onChange }: Props) {
           </section>
 
           <section>
+            <h2>{texts.settings.claude}</h2>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={claude}
+                onChange={(event) => setClaude(event.target.checked)}
+              />
+              {texts.settings.claudeOn}
+            </label>
+            {settings.claude && models && <ClaudeState models={models} />}
+            <small>{texts.settings.claudeHint(configPath)}</small>
+          </section>
+
+          <section>
             {problem && (
               <p className="notice error" role="alert">
                 {explain(texts, problem)}
@@ -164,6 +180,19 @@ export function SettingsPage({ view, onChange }: Props) {
         </form>
       </div>
     </main>
+  );
+}
+
+/** Whether Claude can be used, or what is missing */
+function ClaudeState({ models: { options, problems } }: { models: Models }) {
+  const texts = useTexts();
+  const problem = problems.find(({ code }) => code.startsWith("claude-"));
+  if (problem) return <p className="notice">{explain(texts, problem)}</p>;
+  if (!options.some(({ provider }) => provider === "claude")) return null;
+  return (
+    <p>
+      <span className="chip done">{texts.settings.claudeReady}</span>
+    </p>
   );
 }
 

@@ -1,4 +1,3 @@
-import type { SystemMessageConfig } from "@github/copilot-sdk";
 import type { Expert } from "../shared/chat.ts";
 import type { ExpertProfile } from "./experts.ts";
 
@@ -21,15 +20,10 @@ Your folder is the current directory. knowledge/ holds confirmed facts and skill
 6. Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
 
 /** Instructions for tsukibito itself, which manages the experts */
-export function managerInstructions(
-  experts: Expert[],
-  servers: string[],
-  extra: string,
-): SystemMessageConfig {
+export function managerInstructions(experts: Expert[], servers: string[]): string {
   const available = experts.filter(({ problem }) => !problem);
   const list = available.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`);
-  return systemMessage(
-    `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
+  return `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
 ${MANNERS}
 - When you notice something the user is likely to need next, mention it in a sentence
 ${timeZone()}
@@ -43,20 +37,13 @@ When an expert should start by itself, at set times or once files such as the re
 Create experts with save_expert.
 - When the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
 - If there are documents to read, ask the new expert with ask_expert to read them and write down the knowledge
-- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert`,
-    extra,
-  );
+- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert`;
 }
 
 /** `automatic` is for requests that started by themselves. */
-export function expertInstructions(
-  expert: ExpertProfile,
-  automatic: boolean,
-  extra: string,
-): SystemMessageConfig {
+export function expertInstructions(expert: ExpertProfile, automatic: boolean): string {
   const folders = expert.folders.map((folder) => `- ${folder}`);
-  return systemMessage(
-    `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
+  return `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
 Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
@@ -67,51 +54,11 @@ ${folders.length > 0 ? `Other folders you can read:\n${folders.join("\n")}\n` : 
 ${expert.instructions}
 
 # Index of knowledge (knowledge/index.md)
-${expert.index || "Nothing yet."}`,
-    extra,
-  );
+${expert.index || "Nothing yet."}`;
 }
 
-/** The SDK tells the model the time in UTC, so it also needs the user's time zone. */
+/** The model is told the time in UTC, so it also needs the user's time zone. */
 function timeZone(): string {
   const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
   return `- The user's time zone is ${timeZone}. Give dates and times in it`;
-}
-
-/** Parts of the SDK's instructions that this app has no use for. They would be sent every time */
-const UNUSED_BLOCKS = [
-  // About tools we don't offer, and usage that the tool descriptions already cover
-  "gh_cli_preference",
-  "code_search_tools",
-  "view",
-  "edit",
-  "grep",
-  // Asks for frequent progress updates, and to go ahead without asking
-  "user_updates_spec",
-  "solution_persistence",
-  // About features we don't use
-  "system_notifications",
-  "session_context",
-];
-const UNUSED = new RegExp(`<(${UNUSED_BLOCKS.join("|")})>.*?</\\1>\\s*`, "gs");
-
-/** The SDK's instructions are for coding. We keep only safety and the list of skills. */
-function systemMessage(identity: string, extra: string): SystemMessageConfig {
-  const remove = { action: "remove" } as const;
-  const trim = { action: (content: string) => content.replace(UNUSED, "") };
-  return {
-    mode: "customize",
-    sections: {
-      identity: { action: "replace", content: identity },
-      tone: remove,
-      tool_efficiency: remove,
-      environment_context: remove,
-      code_change_rules: remove,
-      guidelines: remove,
-      tool_instructions: trim,
-      runtime_instructions: trim,
-      last_instructions: remove,
-    },
-    ...(extra && { content: extra }),
-  };
 }

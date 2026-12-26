@@ -1,7 +1,7 @@
 import type { CopilotClient, CopilotSession } from "@github/copilot-sdk";
-import type { Account, Accounts } from "../shared/settings.ts";
-import type { Problem } from "../shared/problems.ts";
-import { toProblem, UserError } from "./errors.ts";
+import type { Account, Accounts } from "../../shared/settings.ts";
+import type { Problem } from "../../shared/problems.ts";
+import { toProblem, UserError } from "../errors.ts";
 
 const GITHUB = "https://github.com";
 

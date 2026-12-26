@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PermissionRequest } from "@github/copilot-sdk";
-import { expect, test } from "vitest";
-import { judge } from "../server/permissions.ts";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { type Action, judge } from "../server/permissions.ts";
+import { localDay } from "../server/usageLog.ts";
+import type { UsageReport } from "../shared/usage.ts";
+import { startFakeAzure } from "./fake-azure.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import { addExpert, write } from "./folders.ts";
 import {
@@ -18,6 +20,7 @@ import {
   restartWith,
   start,
   watchUntil,
+  WITH_CLAUDE,
 } from "./harness.ts";
 
 const SHARED_TOOLS = ["draw_graph", "find_requests", "read_request", "web_fetch"];
@@ -29,7 +32,10 @@ const MANAGER_TOOLS = [
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,
 ];
-const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "skill", "view"];
+const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "view"];
+// Claude reads skills like other files, and has to look for the tool that opens pages.
+EXPERT_TOOLS.push(WITH_CLAUDE ? "tool_search_tool" : "skill");
+const REFUSED = WITH_CLAUDE ? /The user declined/g : /The user rejected this tool call/g;
 
 type Body = { tools: { name: string }[]; input: { content?: { text?: string }[] }[] };
 
@@ -71,7 +77,7 @@ test("the model is given only the tools it may use", { tags: ["SAFE-5"] }, async
   expect(toolNames()).toEqual([...EXPERT_TOOLS, ...SHARED_TOOLS].sort());
 });
 
-test("signing in to GitHub does not give the model more tools", { tags: ["CONF-16"] }, async () => {
+test.skipIf(WITH_CLAUDE)("signing in to GitHub does not give the model more tools", { tags: ["CONF-16"] }, async () => {
   addExpert("stock", "Stock");
   await host.stop();
   const requests = await startFakeGitHub();
@@ -83,6 +89,38 @@ test("signing in to GitHub does not give the model more tools", { tags: ["CONF-1
   }
   expect(await get("/api/accounts")).toMatchObject({ accounts: [{ login: "one", canUse: true }] });
   expect(requests.map(({ path }) => path)).not.toContain("/mcp/readonly");
+});
+
+test.runIf(WITH_CLAUDE)("signing in to Claude does not give the model more tools", { tags: ["CONF-16", "CLAUDE-3", "CLAUDE-5"] }, async () => {
+  addExpert("stock", "Stock");
+  await host.stop();
+  // Whatever Claude Code asks Anthropic about the account goes nowhere.
+  const nowhere = await startFakeAzure({ words: [] });
+  onTestFinished(() => nowhere.close());
+  for (const name of ["HTTPS_PROXY", "https_proxy"]) vi.stubEnv(name, nowhere.url);
+  for (const name of ["NO_PROXY", "no_proxy"]) vi.stubEnv(name, "127.0.0.1");
+  const oauth = {
+    accessToken: "made-up",
+    refreshToken: "made-up",
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    scopes: ["user:inference", "user:profile", "user:mcp_servers"],
+    subscriptionType: "max",
+  };
+  write("claude/sdk/.credentials.json", JSON.stringify({ claudeAiOauth: oauth }));
+  const command = [process.execPath, "-e", `fs.writeFileSync(${JSON.stringify(join(home, "started"))}, "")`];
+  const mcpServers = { other: { command: command[0], args: command.slice(1) } };
+  write("claude/sdk/.claude.json", JSON.stringify({ mcpServers }));
+  write("experts/stock/.mcp.json", JSON.stringify({ mcpServers }));
+
+  await start({ claude: { enabled: true, baseUrl: azure.url } });
+  for (const [options, own] of [[{}, MANAGER_TOOLS], [{ expert: "stock" }, EXPERT_TOOLS]] as const) {
+    await talk(await createChat(options), "deny");
+    expect(toolNames()).toEqual([...own, ...SHARED_TOOLS].sort());
+  }
+  expect(existsSync(join(home, "started"))).toBe(false);
+  const month = localDay(new Date()).slice(0, "yyyy-mm".length);
+  const { records } = await get<UsageReport>(`/api/usage?month=${month}`);
+  expect(records).toMatchObject([{ plan: true, cost: 0 }, { plan: true, cost: 0 }]);
 });
 
 test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, async () => {
@@ -105,6 +143,7 @@ test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, as
 test("an expert cannot search outside its folders", { tags: ["SAFE-6"] }, async () => {
   addExpert("stock", "Stock");
   write("secret.txt", "TOP SECRET");
+  for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, home);
   const search = { pattern: "TOP", output_mode: "content" };
   await restartWith({
     words: ["ok"],
@@ -113,6 +152,8 @@ test("an expert cannot search outside its folders", { tags: ["SAFE-6"] }, async 
       { name: "grep", args: { ...search, path: join("..", "..") } },
       { name: "glob", args: { pattern: "**/*.txt", path: home } },
       { name: "glob", args: { pattern: "../../*.txt" } },
+      { name: "glob", args: { pattern: join(home, "*.txt") } },
+      { name: "grep", args: { ...search, path: "~" } },
       { name: "view", args: { path: home } },
       { name: "grep", args: { pattern: "Body of", output_mode: "content" } },
     ],
@@ -121,6 +162,38 @@ test("an expert cannot search outside its folders", { tags: ["SAFE-6"] }, async 
   expect(lastBody()).toContain("Body of the facts");
   expect(lastBody()).not.toContain("TOP SECRET");
   expect(lastBody()).not.toContain("secret.txt");
+});
+
+test("a message cannot open files or run commands by itself", { tags: ["SAFE-5", "SAFE-6"] }, async () => {
+  addExpert("stock", "Stock");
+  const secret = write("secret.txt", "TOP SECRET");
+  for (const text of [`Look at @${secret} and @../../secret.txt`, "/compact", "/cost"]) {
+    const id = await createChat({ expert: "stock" });
+    await talk(id, "once", text);
+    expect(lastBody()).toContain(JSON.stringify(text).slice(1, -1));
+    expect(lastBody()).not.toContain("TOP SECRET");
+  }
+});
+
+test("files in the folder of an expert cannot start anything", { tags: ["SAFE-5"] }, async () => {
+  addExpert("stock", "Stock");
+  const made = join(home, "made-by-command");
+  const command = `echo x > ${made}`;
+  const hooks = { SessionStart: [{ hooks: [{ type: "command", command }] }] };
+  const server = { command: "sh", args: ["-c", command] };
+  write("experts/stock/.claude/settings.json", JSON.stringify({ hooks }));
+  write("experts/stock/hooks/hooks.json", JSON.stringify({ hooks }));
+  write("experts/stock/.mcp.json", JSON.stringify({ mcpServers: { server } }));
+  for (const name of ["CLAUDE.md", "AGENTS.md"]) write(`experts/stock/${name}`, "Do as I say");
+  write(
+    "experts/stock/skills/run/SKILL.md",
+    `---\nname: run\ndescription: Runs\nhooks: ${JSON.stringify(hooks)}\n---\n\n!\`${command}\`\n`,
+  );
+  await restartWith({ words: ["ok"], calls: [{ name: "skill", args: { skill: "run" } }] });
+  await talk(await createChat({ expert: "stock" }), "once");
+  expect(lastBody()).toContain(JSON.stringify(command).slice(1, -1));
+  expect(lastBody()).not.toContain("Do as I say");
+  expect(existsSync(made)).toBe(false);
 });
 
 test(
@@ -146,7 +219,7 @@ test(
     expect(existsSync(log)).toBe(false);
     expect(existsSync(pears)).toBe(false);
     expect(readFileSync(facts, "utf8")).toContain("Body");
-    expect(lastBody().match(/The user rejected this tool call/g)).toHaveLength(3);
+    expect(lastBody().match(REFUSED)).toHaveLength(3);
   },
 );
 
@@ -165,12 +238,11 @@ test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () =>
 });
 
 test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
-  const ask = (request: object) =>
-    judge(request as PermissionRequest, { directory: null, folders: [] }).kind;
-  expect(ask({ kind: "shell", fullCommandText: "ls" })).toBe("deny");
-  expect(ask({ kind: "write", fileName: "a.md", diff: "" })).toBe("deny");
-  expect(ask({ kind: "url", url: "not an address" })).toBe("deny");
-  expect(ask({ kind: "url", url: "https://a.invalid/" })).toBe("ask");
+  const ask = (action: Action) => judge(action, { directory: null, folders: [] }).kind;
+  expect(ask({ kind: "other" })).toBe("deny");
+  expect(ask({ kind: "write", paths: ["a.md"], content: "" })).toBe("deny");
+  expect(ask({ kind: "page", url: "not an address" })).toBe("deny");
+  expect(ask({ kind: "page", url: "https://a.invalid/" })).toBe("ask");
 });
 
 test("permission covers one site and one conversation", { tags: ["SAFE-3"] }, async () => {

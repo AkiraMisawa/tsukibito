@@ -10,6 +10,7 @@ import {
   azure,
   createChat,
   FIRST,
+  FIRST_NAME,
   get,
   home,
   host,
@@ -17,8 +18,10 @@ import {
   put,
   restartWith,
   SECOND,
+  SECOND_NAME,
   start,
   watchUntil,
+  WITH_CLAUDE,
 } from "./harness.ts";
 
 const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
@@ -60,10 +63,11 @@ test("changes the effort from message to message, and never sends it to a model 
   expect(await ask(id, FIRST)).toMatchObject({ model: FIRST, effort: null });
   await ask(id, FIRST, "low");
   expect(sent()).toEqual([
-    ["first", "high"],
-    ["second", undefined],
-    ["first", "medium"],
-    ["first", "low"],
+    [FIRST_NAME, "high"],
+    // This one has no levels with Azure OpenAI, but all of them with Claude.
+    [SECOND_NAME, WITH_CLAUDE ? "medium" : undefined],
+    [FIRST_NAME, "medium"],
+    [FIRST_NAME, "low"],
   ]);
 
   await restartWith({ words: ["Yes"] });
@@ -83,8 +87,9 @@ test("uses the effort of the expert, which tsukibito can change for one request"
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST, effort: "medium" });
   await watchUntil(id, (s) => !s.running && s.messages.length === 4);
-  // The model has no "max", so the first request gets the closest level.
-  expect(sent().map(([, effort]) => effort)).toEqual(["medium", "high", "medium", "low", "medium"]);
+  // If the model has no "max", the first request gets the closest level.
+  const highest = WITH_CLAUDE ? "max" : "high";
+  expect(sent().map(([, effort]) => effort)).toEqual(["medium", highest, "medium", "low", "medium"]);
 });
 
 test("uses the general effort for automatic work, unless the work has its own", { tags: ["CONF-11"] }, async () => {
@@ -108,8 +113,8 @@ test("uses the general effort for automatic work, unless the work has its own", 
   expect((await put(`/api/triggers/${id}`, { ...draft, effort: "high" })).status).toBe(204);
   await run();
   expect(sent()).toEqual([
-    ["first", "low"],
-    ["first", "high"],
+    [FIRST_NAME, "low"],
+    [FIRST_NAME, "high"],
   ]);
 });
 
@@ -128,7 +133,7 @@ test("changes the model of an expert and keeps the rest of its profile", { tags:
   expect((await put("/api/experts/nobody/model", { model: null, effort: null })).status).toBe(400);
 });
 
-test("offers the levels from the file, and keeps them when the settings are saved", { tags: ["CONF-7", "CONF-12"] }, async () => {
+test.skipIf(WITH_CLAUDE)("offers the levels from the file, and keeps them when the settings are saved", { tags: ["CONF-7", "CONF-12"] }, async () => {
   const levels = async () => {
     const { options } = await get<Models>("/api/models");
     return options.map(({ id, efforts }) => [id, efforts]);

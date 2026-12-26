@@ -31,6 +31,7 @@ export class UsageLog {
       same.cached += added.cached;
       same.output += added.output;
       same.credits += added.credits;
+      if (added.dollars) same.dollars = (same.dollars ?? 0) + added.dollars;
     } else {
       records.push(added);
     }
@@ -56,6 +57,9 @@ export class UsageLog {
 
 export function withCost(record: UsageRecord, prices: Config["prices"]): PricedUsage {
   if (record.provider === "copilot") return { ...record, cost: record.credits * CREDIT_PRICE };
+  if (record.provider === "claude") {
+    return { ...record, cost: record.plan ? 0 : (record.dollars ?? 0) };
+  }
   const price = prices[record.model];
   if (!price) return { ...record, cost: null };
   const { input, cached, output } = record;
@@ -68,6 +72,6 @@ export function localDay(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function keyOf({ day, chatId, model, provider, automatic }: UsageRecord): string {
-  return JSON.stringify([day, chatId, model, provider, automatic]);
+function keyOf({ day, chatId, model, provider, plan, automatic }: UsageRecord): string {
+  return JSON.stringify([day, chatId, model, provider, plan, automatic]);
 }

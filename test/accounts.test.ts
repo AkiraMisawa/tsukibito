@@ -4,7 +4,7 @@ import { chmodSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import type { CopilotClient } from "@github/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { CopilotAccounts } from "../server/accounts.ts";
+import { CopilotAccounts } from "../server/copilot/accounts.ts";
 import { Agent } from "../server/agent.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import { write } from "./folders.ts";
