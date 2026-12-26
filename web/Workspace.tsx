@@ -55,11 +55,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, experts } = overview;
-  useNotifications(overview === emptyOverview ? undefined : chats);
   const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
 
   const inSettings = place.kind === "settings";
   const chatId = place.kind === "chat" ? place.id : null;
+  useNotifications(overview === emptyOverview ? undefined : chats, chatId);
   const chat = chats.find(({ id }) => id === chatId);
   const partner = started?.id === chatId ? started.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;

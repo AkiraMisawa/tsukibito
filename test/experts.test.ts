@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { write } from "./folders.ts";
-import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, settle, watchUntil } from "./harness.ts";
 
 const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
 const EXPERT = JSON.stringify(`You are "Stock keeper"`).slice(1, -1);
@@ -73,12 +73,15 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { ta
   expect(existsSync(path("pear.md"))).toBe(false);
   await post(`/api/chats/${asking.id}/approvals/${asking.request!.approvals[0]!.id}`, { decision: "once" });
 
-  const { messages } = await watchUntil(id, (s) => !s.running && s.messages.length === 3);
+  await settle();
+  const { messages, queue } = await watchUntil(id, () => true);
   expect(messages.map(({ role, text }) => [role, text])).toEqual([
     ["user", "Count the apples"],
     ["request", "Apple count"],
     ["assistant", "Three boxes"],
   ]);
+  const results = [{ id: asking.id, title: "Apple count", state: "done", text: "Three boxes" }];
+  expect(queue).toMatchObject([{ role: "report", results }]);
   expect(messages[1]!.id).toBe(asking.request!.askedBy!.callId);
   // On Windows the SDK writes new files with CRLF.
   expect(readFileSync(path("pear.md"), "utf8").trimEnd()).toBe("Count pears by the bag");
@@ -91,7 +94,12 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { ta
   expect(first).toContain("There are two warehouses");
   expect(first).toContain("[Apples](apple.md)");
   expect(JSON.stringify(sentTo(EXPERT)[1]!.body)).toContain("Count apples by the box");
-  expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("State: done");
+
+  await post(`/api/chats/${id}/messages`, { text: "Thanks", model: FIRST });
+  const after = await watchUntil(id, (s) => !s.running && s.messages.length === 5);
+  expect(after.messages[3]).toMatchObject({ role: "user", text: "Thanks", results });
+  expect(after.queue).toEqual([]);
+  expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain('state=\\\"done\\\"');
 });
 
 test("lets tsukibito look into the knowledge of all experts, but not outside of it", { tags: ["KNOW-3", "SAFE-5"] }, async () => {
@@ -344,25 +352,6 @@ test("creates an expert drafted by tsukibito only if the user agrees", { tags: [
   await post(`/api/chats/${direct}/messages`, { text: "Please", model: FIRST });
   await watchUntil(direct, (s) => !s.running && s.messages.length === 2);
   expect(JSON.stringify(sentTo(EXPERT)[0]!.body)).toContain("When counting");
-});
-
-test("stops the expert together with the conversation that asked", { tags: ["EXPERT-7", "REQ-2"] }, async () => {
-  addStockExpert();
-  await restartWith({
-    words: ["a", "b", "c", "d", "e"],
-    delayMs: 1000,
-    calls: [
-      { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Long work", message: "Please" } },
-    ],
-  });
-  const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
-  await requestThat(({ request }) => request!.state === "working");
-  await post(`/api/chats/${id}/stop`, {});
-  const stopped = await requestThat(({ request }) => request!.state === "waiting");
-  const { messages } = await watchUntil(stopped.id, () => true);
-  expect(messages.at(-1)!.text).not.toBe("abcde");
-  await watchUntil(id, (s) => !s.running);
 });
 
 test("shows the user what an expert knows, but nothing else from its folder", { tags: ["KNOW-4"] }, async () => {

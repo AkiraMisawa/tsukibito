@@ -27,8 +27,8 @@ export function Composer(props: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
-  const canSend =
-    !disabled && !running && !sending && (text.trim() !== "" || files.length > 0);
+  const hasContent = text.trim() !== "" || files.length > 0;
+  const canSend = !disabled && !sending && hasContent;
 
   function attach(list: FileList) {
     // A FileList changes with the next choice, so copy it first.
@@ -132,17 +132,18 @@ export function Composer(props: Props) {
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        {running ? (
+        {running && (
           <button
             type="button"
-            className="round main"
+            className={hasContent ? "round" : "round main"}
             aria-label={texts.stop}
             title={texts.stop}
             onClick={onStop}
           >
             <Icon path="M5 5h8v8H5z" filled />
           </button>
-        ) : (
+        )}
+        {(!running || hasContent) && (
           <button
             type="submit"
             className="round main"

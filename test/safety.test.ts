@@ -29,6 +29,7 @@ const MANAGER_TOOLS = [
   "ask_expert",
   "save_expert",
   "save_trigger",
+  "stop_request",
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,
 ];

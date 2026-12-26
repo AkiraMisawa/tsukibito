@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { globSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
@@ -21,6 +21,8 @@ import { ownName, ownServer, SEARCH_TOOL, toSdkServers } from "./tools.ts";
 
 /** Tells the conversations of this engine from others. The rest of the id is the one of the SDK. */
 const ID_PREFIX = "claude-";
+/** Part of what Claude Code writes down for a message */
+const USER_ENTRY = '"type":"user"';
 
 /** Built-in tools. The model loads rarely used ones and those of MCP servers with the last one. */
 const COMMON_TOOLS = ["WebFetch", SEARCH_TOOL];
@@ -101,8 +103,11 @@ export class ClaudeEngine implements Engine {
     }
   }
 
-  async create(role: Role, model: string): Promise<Session> {
-    const id = `${ID_PREFIX}${randomUUID()}`;
+  newId(): string {
+    return `${ID_PREFIX}${randomUUID()}`;
+  }
+
+  async create(id: string, role: Role, model: string): Promise<Session> {
     const chosen: SavedEvent = { type: "model", model, effort: null };
     this.#chats.add(id, chosen);
     return this.#open(id, role, [chosen]);
@@ -161,7 +166,7 @@ export class ClaudeEngine implements Engine {
     const managerTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
     const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox()));
-    const [saved] = globSync(join("projects", "*", `${sdkId(id)}.jsonl`), { cwd: this.#sdkDirectory });
+    const saved = this.#findConversation(sdkId(id));
 
     return {
       cwd,
@@ -222,6 +227,18 @@ export class ClaudeEngine implements Engine {
       strictMcpConfig: true,
       settings: SETTINGS,
     };
+  }
+
+  /** Whether Claude Code can go on with a conversation */
+  #findConversation(id: string): boolean {
+    const [file] = globSync(join("projects", "*", `${id}.jsonl`), { cwd: this.#sdkDirectory });
+    if (file === undefined) return false;
+    const path = join(this.#sdkDirectory, file);
+    if (readFileSync(path, "utf8").includes(USER_ENTRY)) return true;
+    // The app was closed before Claude Code had written down the first message. It would neither
+    // resume this conversation nor begin another one with the same id.
+    rmSync(path);
+    return false;
   }
 
   get #sdkDirectory(): string {

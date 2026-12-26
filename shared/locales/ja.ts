@@ -40,6 +40,7 @@ export const ja: Texts = {
     "mcp-variable-missing": (variable) => `MCPサーバーに使う環境変数 ${variable} がありません`,
     "mcp-needs-sign-in": () => "ブラウザでのログインが必要なサーバーにはまだ対応していません",
     "note-not-found": (file) => `${file} はもうありません`,
+    "message-sent": () => "このメッセージはもう送られています",
     "no-model": () => "使えるモデルがありません",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>
@@ -74,7 +75,8 @@ export const ja: Texts = {
     open_repository: "リポジトリを取得しています",
     propose_change: "プルリクエストを準備しています",
     skill: "手順を確かめています",
-    ask_expert: "専門家の返事を待っています",
+    ask_expert: "専門家に頼んでいます",
+    stop_request: "専門家を止めています",
     save_expert: "専門家を作っています",
     save_trigger: "自動実行を準備しています",
     draw_graph: "グラフを描いています",
@@ -162,7 +164,7 @@ export const ja: Texts = {
     save: "保存",
   },
 
-  states: { working: "作業中", waiting: "確認待ち", done: "完了" },
+  states: { queued: "順番待ち", working: "作業中", waiting: "確認待ち", done: "完了" },
 
   composer: {
     label: "メッセージ",
@@ -224,6 +226,10 @@ export const ja: Texts = {
     new: "新しい会話",
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
+    results: { done: "が終わりました。", waiting: "が返事を待っています。", failed: "は途中で止まりました。" },
+    resumed: "途中でアプリが閉じられたので、続きから再開しました。",
+    afterReply: "この返事のあとに送ります",
+    takeBack: "取り消す",
   },
 
   requests: {
@@ -251,6 +257,7 @@ export const ja: Texts = {
     asks: (expert, question) => `${expert}から: ${question}`,
     awaitsReply: (expert) => `${expert}が返事を待っています。`,
     working: (expert) => `${expert}が作業中です。`,
+    queued: (expert) => `ほかの依頼が終わりしだい、${expert}が始めます。`,
     noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
     earlier: "これまでの会話",
     earlierRequests: "最近の依頼",
@@ -456,6 +463,10 @@ export const ja: Texts = {
       expertsDirectory: {
         title: "専門家のフォルダーを置く場所",
         help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。",
+      },
+      parallelRequests: {
+        title: "同時に進める依頼の数",
+        help: "専門家への依頼を、同時に何件まで進めるかです。残りは順番を待ちます。増やすとメモリを多く使い、トークンも早く減ります。",
       },
       "sharing.repository": {
         title: "共有の専門家のリポジトリ",

@@ -42,6 +42,7 @@ export const en = {
       `An MCP server needs the environment variable ${variable}, which is not set.`,
     "mcp-needs-sign-in": () => "Servers that need a browser sign-in are not supported yet.",
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
+    "message-sent": () => "This message is on its way already.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
@@ -76,7 +77,8 @@ export const en = {
     open_repository: "Getting the repository",
     propose_change: "Preparing the pull request",
     skill: "Checking the procedure",
-    ask_expert: "Waiting for the expert",
+    ask_expert: "Asking an expert",
+    stop_request: "Stopping an expert",
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",
     draw_graph: "Drawing a graph",
@@ -165,7 +167,7 @@ export const en = {
     save: "Save",
   },
 
-  states: { working: "Working", waiting: "Needs you", done: "Done" },
+  states: { queued: "In line", working: "Working", waiting: "Needs you", done: "Done" },
 
   composer: {
     label: "Message",
@@ -228,6 +230,10 @@ export const en = {
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
+    results: { done: "is finished.", waiting: "needs a reply.", failed: "could not be finished." },
+    resumed: "The app was closed in the middle of this. The work goes on from there.",
+    afterReply: "Goes out after this reply",
+    takeBack: "Take back",
   },
 
   requests: {
@@ -257,6 +263,7 @@ export const en = {
     asks: (expert: string, question: string) => `${expert} asks: ${question}`,
     awaitsReply: (expert: string) => `${expert} is waiting for your reply.`,
     working: (expert: string) => `${expert} is working on it.`,
+    queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
     earlier: "Earlier conversations",
     earlierRequests: "Recent requests",
@@ -465,6 +472,10 @@ export const en = {
       expertsDirectory: {
         title: "Folder for experts",
         help: "Your own experts and what they know about your work. Choose a place where that is allowed to be.",
+      },
+      parallelRequests: {
+        title: "Requests at the same time",
+        help: "How many requests to experts are in progress at once. The others wait in line. More need more memory, and use up the tokens faster.",
       },
       "sharing.repository": {
         title: "Repository with shared experts",

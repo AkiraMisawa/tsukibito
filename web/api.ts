@@ -171,6 +171,11 @@ export async function sendMessage(
   });
 }
 
+/** Takes back a message that hasn't been sent to the model yet. */
+export async function takeBackMessage(chatId: string, messageId: string): Promise<void> {
+  await request(`/api/chats/${chatId}/queue/${messageId}`, { method: "DELETE" });
+}
+
 function encode(file: File): Promise<UploadedFile> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
