@@ -25,6 +25,8 @@
     "@ex-grid/core": "^0.6.0",
     "@ex-grid/data": "^0.6.0",
     "@ex-grid/react": "^0.6.0",
+    "@fontsource-variable/m-plus-2": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
     "@github/copilot-sdk": "^1.0.34",
     "@hono/node-server": "^2.2.0",
     "hono": "^5.0.6",

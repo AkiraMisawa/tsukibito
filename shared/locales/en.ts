@@ -1,6 +1,8 @@
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
   languageName: "English",
+  /** The name of the agent that manages the experts, as opposed to the app */
+  manager: "tsukibito",
 
   problems: {
     "attachment-too-large": (name: string) => `${name} is too large. Each file can be up to 10 MB.`,
@@ -36,6 +38,7 @@ export const en = {
     "mcp-variable-missing": (variable: string) =>
       `An MCP server needs the environment variable ${variable}, which is not set.`,
     "mcp-needs-sign-in": () => "Servers that need a browser sign-in are not supported yet.",
+    "note-not-found": (file: string) => `${file} doesn't exist any more.`,
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
@@ -75,10 +78,9 @@ export const en = {
 
   approval: {
     label: "Question",
-    from: (expert: string, question: string) => `${expert}: ${question}`,
     page: "May I open this page?",
-    tool: (tool: string, server: string) => `May I run ${tool} on ${server}?`,
-    write: (files: string) => `May I write to ${files}?`,
+    tool: "May I run this tool?",
+    write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
     allow: "Allow",
@@ -99,11 +101,19 @@ export const en = {
     paused: "All automatic work is stopped. What is missed now is not made up for later.",
     notify: "Turn on notifications",
     notifyDenied: "The browser blocks notifications from this page. Allow them in its settings.",
-    enabled: "On",
+    ask: "Ask for a new one",
+    draft: "When the night batch ends, ",
+    enabled: (title: string) => `Start "${title}" automatically`,
     runNow: "Run now",
+    running: "Running",
     edit: "Edit",
-    next: (time: string) => `Next: ${time}`,
-    last: (time: string) => `Last: ${time}`,
+    trigger: "Starts",
+    limit: "Limits",
+    next: "Next",
+    last: "Last",
+    never: "Not run yet",
+    notPlanned: "Not planned",
+    recent: "Recent automatic runs",
     limits: (tokens: string, runs: number) =>
       `Up to ${tokens} tokens per run and ${runs} runs per day`,
     schedule: (days: string, time: string) => `${days} at ${time}`,
@@ -131,11 +141,12 @@ export const en = {
 
   composer: {
     label: "Message",
-    placeholder: "Type a message (Shift+Enter for a new line)",
     attach: "Attach",
     detach: (name: string) => `Remove ${name}`,
     send: "Send",
     stop: "Stop",
+    askManager: "Ask tsukibito",
+    askExpert: (name: string) => `Ask ${name} directly`,
     model: "Model",
     autoModel: "Auto",
   },
@@ -155,36 +166,72 @@ export const en = {
   },
 
   sidebar: {
-    label: "Conversations and experts",
+    label: "tsukibito and the experts",
     toggle: "Menu",
-    newChat: "New conversation",
-    search: "Search conversations",
-    notFound: "Nothing found",
     experts: "Experts",
     newExpert: "Create an expert",
-    chats: "Conversations",
+    monthUsage: "Usage this month",
+    settings: "Settings",
+    waiting: (count: number) =>
+      count === 1 ? "1 request needs your decision" : `${count} requests need your decision`,
+    nothingWaiting: "Nothing needs you",
+  },
+
+  tabs: {
+    label: "Views",
+    talk: "Conversation",
+    allRequests: "All requests",
+    requests: "Requests",
     triggers: "Automatic work",
     usage: "Usage",
+    knowledge: "What it knows",
     settings: "Settings",
-    waiting: (count: number) => `${count} need you`,
   },
 
   chats: {
-    delete: (title: string) => `Delete "${title}"`,
+    delete: "Delete",
     deleteWarning: "This can't be undone.",
     confirmDelete: "Delete",
     cancel: "Cancel",
 
     image: (description: string) => `Image: ${description}`,
     finish: "Mark as done",
-    automatic: "Automatic",
-    request: (title: string) => `Request: ${title}`,
+    new: "New conversation",
+    newRequest: "New request",
+    startedByItself: "Started by itself",
+  },
+
+  requests: {
+    label: "Requests",
+    search: "Search requests and conversations",
+    notFound: "Nothing found",
+    none: "No requests yet",
+    columns: {
+      state: "State",
+      expert: "Expert",
+      title: "Request",
+      conclusion: "Finding",
+      origin: "Asked by",
+      updatedAt: "Updated",
+      tokens: "Tokens",
+    },
+    origins: { user: "You", automatic: "Automatic" },
   },
 
   home: {
-    greeting: "What shall we take care of first?",
-    openRequests: "Open requests",
-    ended: "Finished automatic work",
+    decisions: (count: number) =>
+      count === 0
+        ? "Nothing needs your decision now."
+        : count === 1
+          ? "1 thing needs your decision."
+          : `${count} things need your decision.`,
+    asks: (expert: string, question: string) => `${expert} asks: ${question}`,
+    awaitsReply: (expert: string) => `${expert} is waiting for your reply.`,
+    working: (expert: string) => `${expert} is working on it.`,
+    noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
+    earlier: "Earlier conversations",
+    earlierRequests: "Recent requests",
+    all: "See all requests",
     noModels:
       "No model is available. Sign in to GitHub or set up Azure OpenAI in the settings.",
     openSettings: "Open settings",
@@ -193,33 +240,41 @@ export const en = {
   },
 
   expert: {
-    filter: "Filter by state",
-    all: "All",
-    noRequests: "No requests yet. You can ask directly below.",
-    noMatches: "No requests match.",
     problem: (reason: string) => `This expert can't be used. ${reason}`,
+    description: "What it takes care of",
+    descriptionHint: (path: string) => `Its name, description and folders are in ${path}.`,
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
     newExpertDraft: "I want a new expert. It should take care of ",
   },
 
+  knowledge: {
+    label: "What it knows",
+    intro: "Confirmed facts and procedures that the expert has written down. It reads them before it works.",
+    none: "Nothing has been written down yet.",
+    columns: { title: "Item", kind: "Kind", file: "File", updatedAt: "Updated" },
+    kinds: { knowledge: "Knowledge", skills: "Procedure" },
+    close: "Close",
+  },
+
   usage: {
-    summary: (sent: string, cached: string, received: string) =>
-      `Tokens in this conversation: ${sent} sent (${cached} at the cached rate), ${received} received`,
+    tokens: (count: string) => `${count} tokens`,
+    detail: (sent: string, cached: string, received: string) =>
+      `${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
   },
 
   usagePage: {
-    title: "Usage",
     month: "Month",
     groupBy: "Show by",
     groups: { expert: "Expert", chat: "Conversation", model: "Model", day: "Day" },
     none: "Nothing was used in this month.",
-    /** The cost is missing if no price is known */
-    amount: (tokens: string, cost?: string) =>
-      cost ? `${cost} for ${tokens} tokens` : `${tokens} tokens`,
-    total: (amount: string) => `In total: ${amount}.`,
-    automaticPart: (amount: string) => `Of that, started by itself: ${amount}.`,
+    tokens: (count: string) => `${count} tokens`,
+    costByExpert: "Cost by expert",
+    tokensByExpert: "Tokens by expert",
+    own: "You",
+    automatic: "Automatic",
+    others: "Others",
     columns: {
       cost: "Cost",
       yourCost: "Cost (you)",
@@ -311,7 +366,6 @@ export const en = {
   } as Record<string, string>,
 
   settings: {
-    title: "Settings",
     language: "Language",
     languageAuto: "Same as the browser",
     accounts: "GitHub Copilot account",
@@ -324,6 +378,7 @@ export const en = {
     accountProblem: (reason: string) => `Can't be used: ${reason}`,
     continueSignIn: "Continue on GitHub",
     signInWaiting: "Open the page and allow access. This screen updates when you are done.",
+    conversations: "Conversations",
     instructions: "Instructions for every conversation",
     instructionsHint: "Tone, background or anything else to keep in mind.",
     defaultModel: "Model for new conversations",

@@ -109,7 +109,10 @@ export class Agent {
       : this.history.list());
     return found.map((chat) => {
       const record = this.requests.get(chat.id);
-      if (!record) return chat;
+      if (!record) {
+        const { approvals = [] } = this.#chats.get(chat.id)?.state ?? {};
+        return approvals.length > 0 ? { ...chat, questions: approvals } : chat;
+      }
       return { ...chat, title: record.title ?? chat.title, request: this.#progress(chat.id, record) };
     });
   }

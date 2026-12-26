@@ -101,6 +101,10 @@ export function defaultExpertsDirectory(home: string): string {
   return join(home, "experts");
 }
 
+export function facesPath(home: string): string {
+  return join(home, "faces.json");
+}
+
 export function expertsDirectory(config: Config, home: string): string {
   return config.expertsDirectory
     ? resolvePath(config.expertsDirectory, home)

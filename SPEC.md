@@ -19,7 +19,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-4** A conversation continues where it left off after a restart, or after being closed for lack of use.
 - **CHAT-5** When the model fails, the reason is shown and the conversation can go on.
 - **CHAT-6** The user's own instructions reach tsukibito and every expert.
-- **CHAT-7** The list shows conversations from newest to oldest, by the time of the last message, and leaves out empty ones.
+- **CHAT-7** The list shows what needs the user first, then what is in progress, then the rest, each from newest to oldest by the time of the last message. It leaves out empty conversations.
 - **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 
@@ -79,6 +79,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-8** The user can talk to an expert directly.
 - **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
+- **EXPERT-11** Every expert keeps its face, whichever experts are added or removed. The first eight look different.
 
 ## Requests
 
@@ -86,12 +87,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
+- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and what ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 
 ## Knowledge
 
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.
 - **KNOW-2** An expert can use the skills in its folder.
 - **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
+- **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
 
 ## Automatic work
 
@@ -141,6 +144,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
+- **SCREEN-10** Every page fits a narrow screen.
 
 ## Judgment
 

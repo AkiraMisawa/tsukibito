@@ -16,7 +16,8 @@ const CLAUDE_TESTS = "test/claude.test.ts";
 export default defineConfig({
   root: "web",
   plugins: [react()],
-  build: { outDir: "../dist", emptyOutDir: true },
+  // The security policy of the page allows no fonts written into the CSS (see server/app.ts).
+  build: { outDir: "../dist", emptyOutDir: true, assetsInlineLimit: 0 },
   server: {
     proxy: { "/api": { target: server, changeOrigin: true, headers: { origin: server } } },
   },

@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
-import { azure, createChat, FIRST, get, home, post, restartWith, watchUntil } from "./harness.ts";
+import type { Note } from "../shared/notes.ts";
+import { app, azure, createChat, FIRST, get, home, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
 
 const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
 const EXPERT = JSON.stringify(`You are "Stock keeper"`).slice(1, -1);
@@ -256,9 +257,14 @@ test("creates an expert drafted by tsukibito only if the user agrees", { tags: [
     (s) => s.approvals.length > 0 && s.approvals[0]!.id !== refused.approvals[0]!.id,
   );
   expect(await get("/api/experts")).toEqual([]);
+  // The SDK lists a new conversation a little later.
+  await vi.waitFor(async () =>
+    expect(await get("/api/chats")).toMatchObject([{ id, questions: [{ kind: "expert" }] }]),
+  );
   await post(`/api/chats/${id}/approvals/${again.approvals[0]!.id}`, { decision: "once" });
 
   await watchUntil(id, (s) => !s.running);
+  expect(await get("/api/chats")).not.toMatchObject([{ questions: expect.anything() }]);
   expect(await get("/api/experts")).toMatchObject([{ id: "stock", name: "Stock keeper", problem: null }]);
   // The third call fails without a question, because the expert exists.
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("There is already an expert");
@@ -287,6 +293,54 @@ test("stops the expert together with the conversation that asked", { tags: ["EXP
   const { messages } = await watchUntil(stopped.id, () => true);
   expect(messages.at(-1)!.text).not.toBe("abcde");
   await watchUntil(id, (s) => !s.running);
+});
+
+test("shows the user what an expert knows, but nothing else from its folder", { tags: ["KNOW-4"] }, async () => {
+  addStockExpert();
+  writeExpert("stock/skills/count/SKILL.md", "---\nname: count\n---\n\n# Count the stock\n\n1. Start\n");
+  writeExpert("stock/knowledge/shelves/high.md", "# High shelves #\n\nUse the ladder\n");
+  writeExpert("stock/skills/count/notes.md", "# Not a skill\n");
+  writeFileSync(join(home, "secret.md"), "# Secret\n");
+  symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
+  // Windows lets only administrators make links to files.
+  if (process.platform !== "win32") {
+    symlinkSync(join(home, "secret.md"), join(home, "experts", "stock", "knowledge", "secret.md"));
+  }
+  await restartWith({ words: ["Yes"] });
+
+  const notes = await get<Note[]>("/api/experts/stock/notes");
+  expect(notes.map(({ file, kind, title }) => [file, kind, title])).toEqual([
+    ["knowledge/apple.md", "knowledge", "apple"],
+    ["knowledge/index.md", "knowledge", "index"],
+    ["knowledge/shelves/high.md", "knowledge", "High shelves"],
+    ["skills/count/SKILL.md", "skills", "Count the stock"],
+  ]);
+  const read = (file: string) =>
+    app.request(`${ORIGIN}/api/experts/stock/note?${new URLSearchParams({ file })}`);
+  expect(await (await read("skills/count/SKILL.md")).text()).toBe("\n# Count the stock\n\n1. Start\n");
+  for (const file of ["EXPERT.md", "knowledge/../EXPERT.md", "knowledge/link/secret.md"]) {
+    expect((await read(file)).status).toBe(404);
+  }
+});
+
+test("gives each expert a face of its own and never changes it", { tags: ["EXPERT-11"] }, async () => {
+  const profile = "---\nname: Someone\ndescription: Something\n---\n";
+  const faces = async () => {
+    const experts = await get<Expert[]>("/api/experts");
+    return Object.fromEntries(experts.map(({ id, face }) => [id, face]));
+  };
+  const add = (ids: string[]) => ids.forEach((id) => writeExpert(`${id}/EXPERT.md`, profile));
+
+  add(["m", "n", "o", "p"]);
+  const first = await faces();
+  add(["a", "b", "c", "d"]);
+  const all = await faces();
+  expect(all).toMatchObject(first);
+  expect(Object.values(all).toSorted()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+  await restartWith({ words: ["Yes"] });
+  add(["e"]);
+  expect(await faces()).toMatchObject(all);
 });
 
 test("lists experts that can't be read, with the reason", { tags: ["EXPERT-2"] }, async () => {

@@ -4,8 +4,9 @@ import { parse, parseDocument, stringify } from "yaml";
 import { z } from "zod";
 import type { Expert } from "../shared/chat.ts";
 import { efforts, type Effort } from "../shared/effort.ts";
-import { expertsDirectory, type Config } from "./config.ts";
+import { expertsDirectory, facesPath, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
+import { Faces } from "./faces.ts";
 import { readIfExists, resolvePath } from "./files.ts";
 
 const PROFILE = "EXPERT.md";
@@ -87,21 +88,26 @@ export type DraftFile = { path: string; content: string };
 export class Experts {
   readonly #directory: string;
   readonly #servers: Set<string>;
+  readonly #faces: Faces;
 
   constructor(config: Config, home: string) {
     this.#directory = expertsDirectory(config, home);
     this.#servers = new Set(Object.keys(config.mcpServers));
+    this.#faces = new Faces(facesPath(home));
   }
 
   /** Includes experts that can't be read, with the reason. */
   list(): Expert[] {
-    return this.#ids().map((id) => {
+    const ids = this.#ids();
+    const faces = this.#faces.of(ids);
+    return ids.map((id, index) => {
+      const face = faces[index]!;
       try {
         const { name, description, model = null, effort = null } = this.#read(id);
-        return { id, name, description, model, effort, problem: null };
+        return { id, name, description, face, model, effort, problem: null };
       } catch (error) {
         const problem = toProblem(error);
-        return { id, name: id, description: "", model: null, effort: null, problem };
+        return { id, name: id, description: "", face, model: null, effort: null, problem };
       }
     });
   }
