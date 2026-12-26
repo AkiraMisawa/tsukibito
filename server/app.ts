@@ -9,10 +9,11 @@ import { efforts } from "../shared/effort.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
+import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
-import { settingsSchema, viewSettings } from "./settings.ts";
+import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
@@ -87,11 +88,23 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ error: toProblem(error) }, status);
   });
 
-  app.get("/api/settings", (c) => c.json(viewSettings(host.home)));
+  app.get("/api/settings", (c) => {
+    host.refresh();
+    return c.json(viewSettings(host));
+  });
 
-  app.put("/api/settings", async (c) => {
-    await host.changeSettings(await readBody(c, settingsSchema));
-    return c.json(viewSettings(host.home));
+  app.patch("/api/settings", async (c) => {
+    const { path, value } = await readBody(c, settingChangeSchema);
+    await host.changeSetting(path, value);
+    return c.json(viewSettings(host));
+  });
+
+  app.get("/api/settings/file", (c) => c.text(readConfigText(host.home)));
+
+  app.put("/api/settings/file", async (c) => {
+    const { text, base } = await readBody(c, fileChangeSchema);
+    await host.changeFile(text, base);
+    return c.json(viewSettings(host));
   });
 
   app.get("/api/accounts", async (c) => c.json(await host.read((agent) => agent.accounts.view())));

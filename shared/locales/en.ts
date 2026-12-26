@@ -15,6 +15,7 @@ export const en = {
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
       `Set the environment variable ${variable} to your Azure OpenAI API key, then restart.`,
+    "azure-incomplete": () => "Azure OpenAI needs an endpoint and at least one model in the settings.",
     "bad-request": () => "The request was not in the expected form.",
     busy: () => "A conversation is still running. Wait for it to finish or stop it, then try again.",
     "chat-not-found": () => "This conversation doesn't exist.",
@@ -24,6 +25,8 @@ export const en = {
     "claude-needs-sign-in": () =>
       "Claude needs a sign-in. Run `npm run login:claude` in a terminal, then reload this page.",
     "claude-off": () => "Claude is switched off in the settings.",
+    "config-changed": () =>
+      "The file was changed somewhere else in the meantime. Load it again and repeat your changes.",
     "config-invalid": (reason: string) => `The settings are not valid. ${reason}`,
     "copilot-failed": (reason: string) => `GitHub Copilot can't be used: ${reason}`,
     "engine-fixed": () =>
@@ -368,9 +371,94 @@ export const en = {
   } as Record<string, string>,
 
   settings: {
-    language: "Language",
+    views: { label: "Ways to edit", page: "Page", json: "JSON" },
+    search: "Search settings",
+    notFound: "No setting matches.",
+    parts: "Parts of the settings",
+    groups: {
+      general: "General",
+      models: "Models",
+      copilot: "GitHub Copilot",
+      azure: "Azure OpenAI",
+      claude: "Claude",
+      experts: "Experts",
+      tools: "Tools",
+      app: "App",
+    },
+    /** The settings of `shared/config.ts`. Editors show these texts too, for config.json. */
+    items: {
+      language: { title: "Language", help: "The language of the app: `en` or `ja`." },
+      instructions: {
+        title: "Instructions for every conversation",
+        help: "Tone, background or anything else to keep in mind.",
+      },
+      defaultModel: { title: "Model for new conversations", help: "Experts can have their own." },
+      defaultEffort: {
+        title: "Effort",
+        help: "How much the model thinks. More takes longer and uses more tokens. Experts and messages can have their own.",
+      },
+      prices: {
+        title: "Prices of the models",
+        help: 'US dollars per million tokens of the Azure OpenAI models, for the usage page: { "gpt-5": { "input": 0, "cached": 0, "output": 0 } }',
+      },
+      "copilot.host": {
+        title: "Address of GitHub",
+        help: "Only if your company has an address of its own.",
+      },
+      "azure.baseUrl": { title: "Endpoint", help: "Such as https://example.openai.azure.com." },
+      "azure.models": {
+        title: "Models",
+        help: "The `id` is the name of the model. `deployment` is for a deployment with a different name, and `efforts` lists the levels of effort if they are not the usual ones.",
+      },
+      "azure.apiKeyEnv": {
+        title: "Variable with the API key",
+        help: "The name of the environment variable. The key itself is never saved in the settings.",
+      },
+      "azure.wireApi": { title: "API", help: "Chat completions are for older models." },
+      "azure.apiVersion": { title: "API version", help: "Only for the API before v1." },
+      "claude.enabled": {
+        title: "Use Claude",
+        help: "Run `npm run login:claude` in a terminal once to use your Claude plan.",
+      },
+      "claude.apiKeyEnv": {
+        title: "Variable with an API key",
+        help: "To pay by use instead of using a plan. The name of the environment variable, not the key.",
+      },
+      "claude.baseUrl": { title: "Address of a gateway", help: "Only if requests go through one." },
+      expertsDirectory: {
+        title: "Folder for experts",
+        help: "Work knowledge is kept here. Choose a place where it is allowed to be, such as a company repository.",
+      },
+      mcpServers: {
+        title: "MCP servers",
+        help: 'Tools of other programs, in the same form as "servers" in the mcp.json of VS Code.',
+      },
+      port: { title: "Port", help: "Part of the address of the app. Applies after a restart." },
+    },
+
     languageAuto: "Same as the browser",
-    accounts: "GitHub Copilot account",
+    defaultModelAuto: "Choose automatically",
+    /** For a setting whose default has no name */
+    notSet: "Not set",
+    azureModelsHint:
+      "One per line. If the deployment has a different name, write it after an equals sign: gpt-5 = my-deployment",
+    azureKeySet: (variable: string) => `The API key is read from ${variable}.`,
+    azureKeyMissing: (variable: string) =>
+      `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
+    claudeReady: "Ready",
+    reset: "Reset",
+    editJson: "Edit as JSON",
+    waiting: "The changes are saved. They apply when the replies in progress are done.",
+    mistake: "Until this is fixed, the app keeps the last settings that worked.",
+
+    openEditor: "Open in VS Code",
+    save: "Save",
+    saved: "Saved",
+    unsaved: "Not saved yet",
+    loadAgain: "Load the file again",
+    line: (line: number, mistake: string) => `Line ${line}: ${mistake}`,
+
+    accounts: "Accounts",
     noAccount: "You are not signed in.",
     active: "In use",
     use: "Use this account",
@@ -380,32 +468,6 @@ export const en = {
     accountProblem: (reason: string) => `Can't be used: ${reason}`,
     continueSignIn: "Continue on GitHub",
     signInWaiting: "Open the page and allow access. This screen updates when you are done.",
-    conversations: "Conversations",
-    instructions: "Instructions for every conversation",
-    instructionsHint: "Tone, background or anything else to keep in mind.",
-    defaultModel: "Model for new conversations",
-    defaultModelAuto: "Choose automatically",
-    effortHint:
-      "How much the model thinks. More takes longer and uses more tokens. Experts and messages can have their own.",
-    expertsDirectory: "Folder for experts",
-    expertsDirectoryHint:
-      "Work knowledge is kept here. Choose a place where it is allowed to be, such as a company repository.",
-    azure: "Azure OpenAI",
-    azureUrl: "Endpoint",
-    azureModels: "Models",
-    azureModelsHint:
-      "One per line. If the deployment has a different name, write it after an equals sign: gpt-5 = my-deployment",
-    azureKeySet: (variable: string) => `The API key is read from ${variable}.`,
-    azureKeyMissing: (variable: string) =>
-      `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
-    claude: "Claude",
-    claudeOn: "Use Claude",
-    claudeReady: "Ready",
-    claudeHint: (path: string) =>
-      `Run \`npm run login:claude\` in a terminal once to use your Claude plan. To pay by use instead, name the environment variable with an API key as claude.apiKeyEnv in ${path}.`,
-    other: (path: string) => `MCP servers and other settings are in ${path}.`,
-    save: "Save",
-    saved: "Saved",
   },
 };
 

@@ -1,29 +1,43 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { pickLanguage } from "../shared/locales/index.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import { fetchSettings } from "./api.ts";
 import { LanguageContext } from "./language.ts";
+import { askBeforeLeaving, useReturn } from "./leaving.ts";
 import { Workspace } from "./Workspace.tsx";
+
+/** How often to look whether changed settings are in use */
+const WAITING_CHECK_MS = 2000;
 
 export function App() {
   /** undefined while loading, null if the settings can't be read */
   const [settings, setSettings] = useState<SettingsView | null>();
-  const language = settings?.settings.language ?? pickLanguage(navigator.languages);
+  const language = settings?.values.language ?? pickLanguage(navigator.languages);
 
   useEffect(() => {
     fetchSettings().then(setSettings, () => setSettings(null));
   }, []);
 
+  const check = useCallback(() => {
+    const update = (next: SettingsView) =>
+      setSettings((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    fetchSettings().then(update, () => {});
+  }, []);
+  // The user may have changed the settings file in another editor.
+  useReturn(check);
+
+  const waiting = settings?.waiting;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(check, WAITING_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [waiting, check]);
+
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
-  // The browser asks in its own words whether to leave the page.
-  useEffect(() => {
-    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    addEventListener("beforeunload", onBeforeUnload);
-    return () => removeEventListener("beforeunload", onBeforeUnload);
-  }, []);
+  useEffect(askBeforeLeaving, []);
 
   // Waiting keeps the page from appearing in the wrong language first.
   if (settings === undefined) return null;

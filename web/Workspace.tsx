@@ -9,12 +9,22 @@ import { ExpertSettings } from "./ExpertSettings.tsx";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { meet, PeopleContext } from "./people.ts";
-import { expertLink, homeLink, pageLink, usePlace, type ExpertTab } from "./place.ts";
+import {
+  expertLink,
+  homeLink,
+  pageLink,
+  settingsFileLink,
+  settingsLink,
+  usePlace,
+  type ExpertTab,
+} from "./place.ts";
 import { RequestsPage } from "./RequestsPage.tsx";
 import { needsUser, stateOf } from "./requests.ts";
 import { linkToExpert, Roster } from "./Roster.tsx";
+import { SettingsFile } from "./SettingsFile.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
-import { StageHeader, type Tab } from "./StageHeader.tsx";
+import { StageHeader } from "./StageHeader.tsx";
+import { Tabs, type Tab } from "./Tabs.tsx";
 import { Talk } from "./Talk.tsx";
 import { TriggersPage } from "./Triggers.tsx";
 import { UsagePage } from "./UsagePage.tsx";
@@ -91,6 +101,14 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     ];
   }
 
+  function settingsTabs(): Tab[] {
+    const json = place.kind === "settings" && place.json;
+    return [
+      { label: texts.settings.views.page, link: settingsLink, current: !json },
+      { label: texts.settings.views.json, link: settingsFileLink(), current: json },
+    ];
+  }
+
   function renderPage() {
     const automaticWork = {
       overview,
@@ -100,7 +118,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       onError: report,
     };
     if (place.kind === "settings") {
-      return settings && <SettingsPage view={settings} onChange={onSettingsChange} />;
+      if (!settings) return null;
+      const View = place.json ? SettingsFile : SettingsPage;
+      return <View view={settings} setting={place.setting} onChange={onSettingsChange} />;
     }
     if (place.kind === "requests") return <RequestsPage chats={chats} onError={report} />;
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
@@ -146,7 +166,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         draft={drafts[place.kind]}
         overview={overview}
         models={models}
-        settings={settings?.settings}
+        settings={settings?.values}
         problem={problem}
         onProblem={setProblem}
         onStart={(id) => setStarted({ id, expert: expertId })}
@@ -191,7 +211,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
               {texts.sidebar.toggle}
             </button>
             {inSettings ? (
-              <h1>{texts.sidebar.settings}</h1>
+              <>
+                <h1>{texts.sidebar.settings}</h1>
+                <Tabs label={texts.settings.views.label} tabs={settingsTabs()} />
+              </>
             ) : (
               <StageHeader
                 person={people(expertId)}

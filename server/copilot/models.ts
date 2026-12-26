@@ -16,23 +16,21 @@ type AzureModels = { providers?: NamedProviderConfig[]; models?: ProviderModelCo
  * "azure/<model>", and a conversation can switch between the two at any time.
  */
 export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env): AzureModels {
-  const { azure } = config;
-  if (!azure) return {};
-
-  const apiKey = env[azure.apiKeyEnv];
-  if (!apiKey) return {};
+  const { baseUrl, models, apiKeyEnv, wireApi, apiVersion } = config.azure;
+  const apiKey = env[apiKeyEnv];
+  if (!baseUrl || models.length === 0 || !apiKey) return {};
   return {
     providers: [
       {
         name: AZURE,
         type: "azure",
-        baseUrl: azure.baseUrl,
+        baseUrl,
         apiKey,
-        wireApi: azure.wireApi,
-        ...(azure.apiVersion && { azure: { apiVersion: azure.apiVersion } }),
+        wireApi,
+        ...(apiVersion && { azure: { apiVersion } }),
       },
     ],
-    models: azure.models.map(({ id, deployment }) => ({
+    models: models.map(({ id, deployment }) => ({
       provider: AZURE,
       id,
       wireModel: deployment ?? id,
@@ -42,10 +40,11 @@ export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env
 
 /** Throws the reason if the models are configured but can't be used. */
 export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.env): ModelOption[] {
-  const { azure } = config;
-  if (!azure) return [];
-  if (!env[azure.apiKeyEnv]) throw new UserError("api-key-missing", azure.apiKeyEnv);
-  return azure.models.map(({ id, efforts }) => ({
+  const { baseUrl, models, apiKeyEnv } = config.azure;
+  if (!baseUrl && models.length === 0) return [];
+  if (!baseUrl || models.length === 0) throw new UserError("azure-incomplete");
+  if (!env[apiKeyEnv]) throw new UserError("api-key-missing", apiKeyEnv);
+  return models.map(({ id, efforts }) => ({
     id: `${AZURE}/${id}`,
     name: id,
     provider: "azure",
