@@ -1,0 +1,56 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { programFolders, secretVariables, type Workspace } from "../sandbox.ts";
+
+const run = promisify(execFile);
+
+/** Whether Claude Code can run commands in a sandbox on this computer. It can't on Windows. */
+export async function hasSandbox(): Promise<boolean> {
+  if (process.platform !== "linux") return process.platform === "darwin";
+  try {
+    // What it uses on Linux. It makes one sandbox inside of another, which Ubuntu doesn't allow by
+    // itself. Then every command would fail.
+    const outer = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-net"];
+    await run("bwrap", [...outer, "unshare", "--map-root-user", "true"]);
+    await run("socat", ["-V"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Claude Code runs this before each command. The sandbox closes the home folder of the user, where
+ * npm and others have their caches. On macOS they fail then, and on Linux they start from nothing.
+ */
+export const BEFORE_COMMANDS = `if [ -n "$SANDBOX_RUNTIME" ]; then
+  export npm_config_cache="$TMPDIR/npm" XDG_CACHE_HOME="$TMPDIR/cache" PIP_CACHE_DIR="$TMPDIR/pip"
+  export GOCACHE="$TMPDIR/go-build" GOMODCACHE="$TMPDIR/go-mod"
+  export NUGET_PACKAGES="$TMPDIR/nuget" DOTNET_CLI_HOME="$TMPDIR/dotnet"
+fi
+`;
+
+/** `cwd` is the folder of the expert. */
+export function sandboxOptions(workspace: Workspace, cwd: string): NonNullable<Options["sandbox"]> {
+  const { directory, readable, hidden } = workspace;
+  return {
+    enabled: true,
+    // Fails rather than running commands without it.
+    failIfUnavailable: true,
+    // To leave it, a command has to ask, which permissions.ts passes on to the user.
+    allowUnsandboxedCommands: true,
+    filesystem: {
+      allowWrite: [directory],
+      // Otherwise commands could write there without asking.
+      denyWrite: [cwd],
+      denyRead: hidden,
+      allowRead: [directory, ...readable, ...programFolders()],
+    },
+    // Without `network`, it asks for every site, and nothing on this computer can be reached.
+    credentials: {
+      preset: "standard",
+      envVars: secretVariables().map((name) => ({ name, mode: "deny" as const })),
+    },
+  };
+}

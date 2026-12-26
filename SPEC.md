@@ -71,9 +71,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-2** An MCP tool runs only after the user allows it.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
-- **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
-- **SAFE-6** An expert reads only its own folder and the folders that its `EXPERT.md` names and the user has allowed, whichever tool it uses and even through links.
-- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it.
+- **SAFE-5** Only an expert with repositories can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
+- **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories are the exception.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
@@ -104,6 +104,19 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why.
 - **SHARE-5** A new expert belongs to the user alone. An own expert counts more than a shared one with the same folder name.
 - **SHARE-6** The app finds Git by itself, or uses the one that the settings name.
+
+## Development
+
+- **DEV-1** An expert can change the code of the Git repositories that its `EXPERT.md` names. It gets a copy of the latest commit for each request, so the user's own files and other requests stay as they are.
+- **DEV-2** A repository is downloaded only after the user has allowed its address, once on each computer. An address with a password is refused.
+- **DEV-3** Inside its copies, an expert changes files without asking. Commands run without asking in a sandbox, where they can write only to these copies and to temporary files.
+- **DEV-4** Commands in the sandbox see neither the conversations, settings and sign-ins of the app nor keys in environment variables. In the home folder of the user, they see only programs.
+- **DEV-5** A command runs outside of the sandbox only after the user allows it. On a computer without a sandbox, that is every command.
+- **DEV-6** Commands in the sandbox reach a web site only after the user allows it, and no server on this computer. With GitHub Copilot, they have to leave the sandbox to reach a site.
+- **DEV-7** A change leaves the computer only after the user has seen it file by file and allowed it. It becomes a pull request that the conversation leads to, or a branch if the server takes no pull requests from the app. The app never merges.
+- **DEV-8** Further changes in the same request go into the same pull request.
+- **DEV-9** The copies are deleted with the conversation.
+- **DEV-10** Whatever a command leaves in a copy, the app never starts it.
 
 ## Requests
 
@@ -167,7 +180,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
 - **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
-- **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back.
+- **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.

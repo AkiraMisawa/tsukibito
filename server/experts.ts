@@ -8,6 +8,7 @@ import { expertsDirectory, facesPath, sharedExperts, type Config } from "./confi
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { Faces } from "./faces.ts";
 import { readIfExists, resolvePath } from "./files.ts";
+import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
 
 const PROFILE = "EXPERT.md";
 const INDEX = join("knowledge", "index.md");
@@ -30,6 +31,9 @@ const settingsSchema = z.strictObject({
     .optional()
     .describe("Names of the MCP servers to use. Defaults to all of them"),
   folders: z.array(z.string().min(1)).default([]),
+  repositories: addressesSchema
+    .default([])
+    .describe("Addresses of the Git repositories whose code it may change"),
 });
 
 const fileName = z
@@ -83,6 +87,8 @@ export type ExpertProfile = {
   chosen: ModelChoice;
   mcpServers?: string[];
   folders: ExpertFolder[];
+  /** Whose code it may change */
+  repositories: Repository[];
   instructions: string;
   /** The content of knowledge/index.md */
   index: string;
@@ -183,7 +189,8 @@ export class Experts {
     if (!settings.success) {
       throw new UserError("expert-profile-invalid", z.prettifyError(settings.error));
     }
-    const { name, description, mcpServers, folders, model = null, effort = null } = settings.data;
+    const { name, description, mcpServers, folders, repositories } = settings.data;
+    const { model = null, effort = null } = settings.data;
     this.#checkServers(mcpServers);
     const chosen = { model: null, effort: null, ...this.#choices.read()[id] };
     return {
@@ -192,6 +199,7 @@ export class Experts {
       recommended: { model, effort },
       chosen: { model: chosen.model, effort: chosen.effort },
       folders: folders.map((folder) => this.#locate(folder, id, directory)),
+      repositories: repositories.map((address) => toRepository(address, directory)),
       instructions: instructions.trim(),
       index: readIfExists(join(directory, INDEX))?.trim() ?? "",
     };
@@ -241,10 +249,14 @@ export function describeDraft(draft: ExpertDraft): string {
 }
 
 function draftFiles(draft: ExpertDraft): { path: string; content: string }[] {
-  const { id: _, instructions, skills, knowledge, folders, ...settings } = draft;
-  const names = folders.length > 0 && { folders: folders.map(({ name }) => name) };
+  const { id: _, instructions, skills, knowledge, folders, repositories, ...others } = draft;
+  const settings = {
+    ...others,
+    ...(folders.length > 0 && { folders: folders.map(({ name }) => name) }),
+    ...(repositories.length > 0 && { repositories }),
+  };
   return [
-    { path: PROFILE, content: withFrontMatter({ ...settings, ...names }, instructions) },
+    { path: PROFILE, content: withFrontMatter(settings, instructions) },
     ...skills.map(({ name, description, body }) => ({
       path: `skills/${name}/SKILL.md`,
       content: withFrontMatter({ name, description }, body),

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-type Options = {
+export type GitOptions = {
   directory?: string;
   /** Added to the environment of the app */
   env?: Record<string, string>;
@@ -12,7 +12,7 @@ type Options = {
 export type GitOutput = { stdout: Buffer; stderr: string };
 
 /** Runs the Git of the user, with their sign-ins and settings. Throws what Git says went wrong. */
-export async function git(args: string[], options: Options = {}): Promise<GitOutput> {
+export async function git(args: string[], options: GitOptions = {}): Promise<GitOutput> {
   const { directory, env, input = "", program = "git" } = options;
   const process = spawn(program, args, {
     cwd: directory,
