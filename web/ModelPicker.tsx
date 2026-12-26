@@ -12,13 +12,14 @@ type Props = {
   value: string | undefined;
   /** If given, there is also a choice with this label and an empty value */
   noneLabel?: string;
+  label?: string;
   onChange: (id: string) => void;
 };
 
-export function ModelPicker({ options, value, noneLabel, onChange }: Props) {
+export function ModelPicker({ options, value, noneLabel, label: name, onChange }: Props) {
   const texts = useTexts().composer;
   return (
-    <select aria-label={texts.model} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select aria-label={name ?? texts.model} value={value} onChange={(event) => onChange(event.target.value)}>
       {noneLabel && <option value="">{noneLabel}</option>}
       {value && !options.some(({ id }) => id === value) && <option value={value}>{value}</option>}
       {GROUPS.map(({ provider, label }) => {
