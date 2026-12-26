@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
@@ -200,6 +200,26 @@ test("shows what an edit changes and doesn't ask again once allowed", { tags: ["
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "session" });
   await watchUntil(id, (s) => !s.running);
   expect(readFileSync(path, "utf8")).toBe("Count apples by the piece\n");
+});
+
+// Claude names files by their real path, whatever path to the folder it was given.
+test("names a file by its place in the expert's folder, also behind a link", { tags: ["SAFE-7"] }, async () => {
+  addStockExpert();
+  const expertsDirectory = join(home, "linked");
+  symlinkSync(join(home, "experts"), expertsDirectory, "junction");
+  const knowledge = join(realpathSync.native(home), "experts", "stock", "knowledge");
+  const create = (name: string) => ({
+    name: "create",
+    args: { path: join(knowledge, name), file_text: "Count pears one by one" },
+  });
+  await restartWith({ words: ["Yes"], calls: [create("pear.md")] }, { expertsDirectory });
+  const id = await createChat({ expert: "stock" });
+  await post(`/api/chats/${id}/messages`, { text: "Note it", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(approvals).toMatchObject([{ kind: "write", files: [join("knowledge", "pear.md")] }]);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+  expect(readFileSync(join(knowledge, "pear.md"), "utf8")).toContain("Count pears one by one");
 });
 
 test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7"] }, async () => {

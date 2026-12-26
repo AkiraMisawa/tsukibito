@@ -69,7 +69,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
 - **SAFE-6** An expert reads only its own folder and the folders listed in its `EXPERT.md`, whichever tool it uses and even through links.
-- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen the content and allowed it.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.

@@ -55,25 +55,42 @@ export function judge(action: Action, { directory, folders }: Access): Judgement
     }
     case "write": {
       if (!directory) break;
-      const paths = action.paths.map((path) => resolve(directory, path));
-      const writable = WRITABLE.map((name) => join(directory, name));
-      if (!paths.every((path) => writable.some((folder) => isInside(path, folder)))) {
-        return { kind: "deny", reason: `Only files in ${writable.join(" and ")} can be written.` };
+      const files = new Set<string>();
+      for (const path of action.paths) {
+        const file = writablePlace(resolve(directory, path), directory);
+        if (file === null) {
+          const writable = WRITABLE.map((name) => join(directory, name)).join(" and ");
+          return { kind: "deny", reason: `Only files in ${writable} can be written.` };
+        }
+        files.add(file);
       }
-      const files = [...new Set(paths.map((path) => relative(directory, path)))];
-      return { kind: "ask", question: { kind: "write", files, content: action.content } };
+      return { kind: "ask", question: { kind: "write", files: [...files], content: action.content } };
     }
   }
   return { kind: "deny", reason: "This is not available." };
 }
 
+/** Names a file as "knowledge/a.md" for the user, or gives null where an expert can't write. */
+function writablePlace(path: string, directory: string): string | null {
+  for (const name of WRITABLE) {
+    const route = routeInside(path, join(directory, name));
+    if (route !== null) return join(name, route);
+  }
+  return null;
+}
+
 /** Whether a path is inside a folder, also after following symbolic links. */
 export function isInside(path: string, folder: string): boolean {
+  return routeInside(path, folder) !== null;
+}
+
+/** The way from a folder to a path inside it, after following symbolic links. Null outside. */
+function routeInside(path: string, folder: string): string | null {
   const target = realPath(path);
   const root = realPath(folder);
-  if (target === null || root === null) return false;
+  if (target === null || root === null) return null;
   const route = relative(root, target);
-  return route !== ".." && !route.startsWith(`..${sep}`) && !isAbsolute(route);
+  return route === ".." || route.startsWith(`..${sep}`) || isAbsolute(route) ? null : route;
 }
 
 /** For a file that doesn't exist yet, follows the parents that do. Null for a dangling link. */
