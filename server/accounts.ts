@@ -94,7 +94,9 @@ export class CopilotAccounts {
   async #list() {
     const { enumerate } = await this.#rpc();
     const result = await enumerate({ query: { kind: "accounts" } });
-    return result.kind === "accounts" ? result.items : [];
+    const items = result.kind === "accounts" ? result.items : [];
+    // The sign-in of the GitHub CLI is meant for something else.
+    return items.filter(({ authSource }) => authSource !== "gh");
   }
 
   /** The SDK offers accounts only inside a session, so one without any tools is kept for them. */

@@ -50,7 +50,6 @@ describe("config", () => {
       PATH: "d",
       COPILOT_HOME: join("home", "copilot"),
       COPILOT_GH_HOST: "https://github.com",
-      GH_CONFIG_DIR: join("home", "copilot", "gh"),
     });
   });
 });
