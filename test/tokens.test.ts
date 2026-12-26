@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { addExpert } from "./folders.ts";
 import { azure, createChat, FIRST, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
 
-type Body = { instructions: string; tools: object[] };
+type Body = { instructions: string; tools: object[]; input: { role?: string }[] };
 
 async function talk(id: string, text: string): Promise<void> {
   await post(`/api/chats/${id}/messages`, { text, model: FIRST });
@@ -11,13 +11,14 @@ async function talk(id: string, text: string): Promise<void> {
 
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
-// About 1,850, 2,360 and 3,900 tokens when this was written, plus a tenth for small edits. Raise a
-// limit only if what was added is worth sending with every message.
+// About 1,850, 2,360 and 3,900 tokens when this was written, plus a tenth for small edits. With
+// Claude, the last one is 7,500, because Claude Code explains its sandbox. Raise a limit only if what
+// was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 8700],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
-  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 14_600 : 12_900],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 20_000 : 21_000],
+  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 15_500 : 12_900],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 33_000 : 21_000],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
@@ -26,8 +27,11 @@ test.for([
     addExpert("sales", "Sales");
     addExpert("dev", "Developer", "repositories: [https://github.com/acme/pricer.git]\n");
     await talk(await createChat(options), "Hello");
-    const { instructions, tools } = azure.requests[0]!.body as unknown as Body;
-    expect(instructions.length + JSON.stringify(tools).length).toBeLessThan(limit);
+    const { instructions, tools, input } = azure.requests[0]!.body as unknown as Body;
+    // Claude Code explains its sandbox and the computer here.
+    const more = input.filter(({ role }) => role === "system");
+    const size = instructions.length + JSON.stringify([tools, more]).length;
+    expect(size).toBeLessThan(limit);
   },
 );
 

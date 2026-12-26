@@ -361,7 +361,7 @@ test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"
   expect(existsSync(copy("two.txt"))).toBe(true);
 });
 
-test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tags: ["DEV-6"] }, async () => {
+test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tags: ["DEV-6", "TOKEN-8"] }, async () => {
   let visits = 0;
   const server = createServer((_, res) => void res.end(`visit ${++visits}`));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -377,7 +377,7 @@ test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tag
   // Copilot asks to leave the sandbox instead.
   expect(questions.filter(({ kind }) => kind !== "command")).toEqual([]);
 
-  const sites = ["a.invalid", "a.invalid", "b.invalid"].map((site) => command(visit(site)));
+  const sites = ["a.invalid", "a.invalid", "b.invalid"].map((site) => command(`cd "${copy()}"; ${visit(site)}`));
   await restartWith({ words: ["ok"], calls: sites });
   const { questions: others } = await talk(id);
   if (WITH_CLAUDE) {
@@ -388,6 +388,9 @@ test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tag
   } else {
     expect(others.map(({ kind }) => kind)).toEqual(["command", "command", "command"]);
   }
+  await talk(id);
+  const input = azure.requests.at(-1)!.body.input as { role?: string }[];
+  expect(input.filter(({ role }) => role === "system")).toHaveLength(WITH_CLAUDE ? 1 : 0);
 });
 
 test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] }, async () => {

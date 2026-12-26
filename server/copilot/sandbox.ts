@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CopilotClient, SandboxConfig } from "@github/copilot-sdk";
@@ -15,6 +15,8 @@ export function sandboxConfig({ directory, readable, hidden }: Workspace): Sandb
   const deniedPaths = hidden
     .filter((folder) => folder !== homedir())
     .flatMap((folder) => around([directory, ...readable], folder));
+  // The SDK opens the usual places of programs by itself, but not this one.
+  const programs = ["/nix/store"].filter((path) => existsSync(path));
   return {
     enabled: true,
     // Lets a command ask to leave the sandbox, which permissions.ts passes on to the user.
@@ -23,7 +25,7 @@ export function sandboxConfig({ directory, readable, hidden }: Workspace): Sandb
     // They work outside of the copies, and ask for permission before each call.
     sandboxMcpServers: false,
     userPolicy: {
-      filesystem: { readwritePaths: [directory], readonlyPaths: readable, deniedPaths },
+      filesystem: { readwritePaths: [directory], readonlyPaths: [...readable, ...programs], deniedPaths },
       network: { allowOutbound: false, allowLocalNetwork: false },
     },
     credentials: {
