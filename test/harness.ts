@@ -98,6 +98,11 @@ export function put(path: string, body: unknown) {
   return send("PUT", path, body);
 }
 
+/** Changes one setting, such as "azure.baseUrl". Without a value, it gets its default again. */
+export function changeSetting(key: string, value?: unknown) {
+  return send("PATCH", "/api/settings", { path: key.split("."), value });
+}
+
 export async function createChat(options: object = {}): Promise<string> {
   return (await (await post("/api/chats", { model: FIRST, ...options })).json()).id;
 }

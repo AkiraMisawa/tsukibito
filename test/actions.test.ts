@@ -16,7 +16,7 @@ import {
   watchNotifications,
 } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, get, home, host, restartWith, start } from "./harness.ts";
+import { azure, changeSetting, get, home, host, restartWith, start } from "./harness.ts";
 
 // What the user can do with the buttons of the screen. What they lead to is checked in more detail
 // by the tests that don't need a browser.
@@ -207,14 +207,13 @@ test(
     await open();
     await page.getByText("No model is available.").waitFor();
     await page.getByRole("link", { name: "Open settings" }).click();
-    await page.getByLabel("Endpoint").fill(azure.url);
-    await page.getByLabel(/^Models/).fill("gpt-5 = first\n\ngpt-4.1");
-    await button("Save").click();
-    await page.getByRole("status").getByText("Saved").waitFor();
+    await page.getByRole("textbox", { name: "Endpoint" }).fill(azure.url);
+    await page.getByRole("textbox", { name: "Models" }).fill("gpt-5 = first\n\ngpt-4.1");
+    await page.getByRole("heading", { name: "Models" }).first().click();
+    const first = page.getByRole("combobox", { name: "Model for new conversations" });
+    await first.selectOption("azure/gpt-4.1");
+    await first.locator("..").getByText("Saved").waitFor();
     const model = page.getByRole("combobox", { name: "Model", exact: true });
-    await model.selectOption("azure/gpt-4.1");
-    await button("Save").click();
-    await page.getByRole("status").getByText("Saved").waitFor();
     expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8"))).toMatchObject({
       azure: { models: [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1" }] },
       defaultModel: "azure/gpt-4.1",
@@ -319,6 +318,12 @@ test(
     await expect.poll(() => page.locator(".total").textContent()).toBe("$2.00");
     await expect.poll(cells).toEqual(["Stock", "$2.000", "$0.000", "$2.000", "210"]);
     expect(await page.getByText("The cost doesn't include").count()).toBe(0);
+
+    await changeSetting("prices");
+    await page.reload();
+    await page.getByText("The cost doesn't include gpt-5").waitFor();
+    await page.getByRole("link", { name: "Add it to the settings" }).click();
+    await page.getByRole("link", { name: "Open in VS Code" }).waitFor();
   },
 );
 

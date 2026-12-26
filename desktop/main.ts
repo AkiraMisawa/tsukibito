@@ -26,7 +26,7 @@ import { Updates } from "./updates.ts";
 const NAME = "tsukibito";
 const MAC = process.platform === "darwin";
 /** Links with other schemes could start any program. */
-const LINKS = /^(https?|mailto):/;
+const LINKS = /^(https?|mailto|vscode):/;
 
 const home = homeDirectory();
 /** What asks a running app to end, for the scripts that install it */

@@ -1,0 +1,122 @@
+import { z } from "zod";
+import { efforts } from "./effort.ts";
+import { languages, type Language } from "./locales/index.ts";
+
+// The definition of all settings. The settings page, the check of config.json and the JSON schema
+// for editors are made from it. The texts are in `settings.items` of the locales.
+
+/** The parts of the settings page. They and the settings in them appear in the order below. */
+export type SettingGroup =
+  | "general"
+  | "models"
+  | "copilot"
+  | "azure"
+  | "claude"
+  | "experts"
+  | "tools"
+  | "app";
+
+const shownIn = (group: SettingGroup) => ({ group });
+
+const mcpServerSchema = z.union([
+  z.strictObject({
+    type: z.enum(["stdio", "local"]).default("stdio"),
+    command: z.string().min(1),
+    args: z.array(z.string()).default([]),
+    env: z.record(z.string(), z.string()).default({}),
+    tools: z.array(z.string()).optional(),
+  }),
+  z.strictObject({
+    type: z.enum(["http", "sse"]).default("http"),
+    url: z.string().min(1),
+    headers: z.record(z.string(), z.string()).default({}),
+    tools: z.array(z.string()).optional(),
+  }),
+]);
+
+export const configSchema = z.strictObject({
+  /** Tells editors where the JSON schema is */
+  $schema: z.string().optional(),
+  /** Follows the browser when omitted */
+  language: z
+    .enum(languages as [Language, ...Language[]])
+    .optional()
+    .meta(shownIn("general")),
+  /** Added to the instructions of every conversation */
+  instructions: z.string().default("").meta(shownIn("general")),
+  /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
+  defaultModel: z.string().min(1).optional().meta(shownIn("models")),
+  /** Counts unless an expert or a request says otherwise */
+  defaultEffort: z.enum(efforts).optional().meta(shownIn("models")),
+  /** US dollars per million tokens of the Azure OpenAI models, by their id */
+  prices: z
+    .record(
+      z.string(),
+      z.strictObject({ input: z.number().min(0), cached: z.number().min(0), output: z.number().min(0) }),
+    )
+    .default({})
+    .meta(shownIn("models")),
+  copilot: z
+    .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
+    .prefault({})
+    .meta(shownIn("copilot")),
+  azure: z
+    .strictObject({
+      baseUrl: z.url().optional(),
+      models: z
+        .array(
+          z.strictObject({
+            /** The model name. It tells the SDK about context size, image input and so on */
+            id: z.string().min(1),
+            /** The deployment name, if it differs from the id */
+            deployment: z.string().min(1).optional(),
+            /** The levels of effort it takes, if they are not the usual ones */
+            efforts: z.array(z.enum(efforts)).optional(),
+          }),
+        )
+        .default([]),
+      /** The environment variable that holds the API key. The key must not be in this file */
+      apiKeyEnv: z.string().min(1).default("AZURE_OPENAI_API_KEY"),
+      wireApi: z.enum(["responses", "completions"]).default("responses"),
+      apiVersion: z.string().min(1).optional(),
+    })
+    .prefault({})
+    .meta(shownIn("azure")),
+  claude: z
+    .strictObject({
+      /** Whether its models are offered */
+      enabled: z.boolean().default(false),
+      /** The environment variable with an API key. Without it, the sign-in in a terminal is used */
+      apiKeyEnv: z.string().min(1).optional(),
+      baseUrl: z.url().optional(),
+    })
+    .prefault({})
+    .meta(shownIn("claude")),
+  /** It can point into a company repository */
+  expertsDirectory: z.string().min(1).optional().meta(shownIn("experts")),
+  /** By name, in the same form as "servers" in the mcp.json of VS Code */
+  mcpServers: z
+    .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)
+    .default({})
+    .meta(shownIn("tools")),
+  port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),
+  /** Only for the desktop app */
+  startAtLogin: z.boolean().default(true).meta(shownIn("app")),
+});
+
+export type Config = z.infer<typeof configSchema>;
+/** What the file says. What it leaves out has its default. */
+export type ConfigFile = z.input<typeof configSchema>;
+
+type Keys<Values, Prefix extends string = ""> = {
+  [Name in keyof Values & string]: NonNullable<Values[Name]> extends infer Value
+    ? Value extends string | number | boolean | readonly unknown[]
+      ? `${Prefix}${Name}`
+      : string extends keyof Value
+        ? `${Prefix}${Name}`
+        : Keys<Value, `${Prefix}${Name}.`>
+    : never;
+}[keyof Values & string];
+
+/** The place of a setting in the file, such as "azure.baseUrl" */
+export type SettingKey = Exclude<Keys<Config>, "$schema">;

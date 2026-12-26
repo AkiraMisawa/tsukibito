@@ -38,8 +38,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-4** GitHub tokens and sign-ins meant for other tools, such as the GitHub CLI, are never used for Copilot.
 - **CONF-5** Settings, history, and login all move together with `TSUKIBITO_HOME`.
 - **CONF-6** An MCP server that cannot be reached is shown with the reason, and the others keep working.
-- **CONF-7** Changes on the settings page apply at once and keep the rest of the file. A mistake changes nothing, and what a page is loading at that moment still arrives.
-- **CONF-8** While a reply is in progress, only the language can be changed.
+- **CONF-7** A change on the settings page applies at once and keeps the rest of the file, with its comments. A mistake changes nothing, and what a page is loading at that moment still arrives.
+- **CONF-8** Settings that are changed while a reply is in progress are saved, and used as soon as no reply is in progress. The settings say so until then. The language changes at once.
 - **CONF-9** Without the API key, the app still starts and names the variable to set.
 - **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
@@ -50,6 +50,10 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-16** Signing in to GitHub or to Claude gives the model no other tools than before. The app doesn't start MCP servers that are not in the settings.
 - **CONF-17** The settings choose the interface and the version of Azure OpenAI.
 - **CONF-18** The app works without a settings file.
+- **CONF-19** The settings page explains every setting, finds settings by words, marks those that aren't the default, and can reset each of them.
+- **CONF-20** The settings file can be edited in the app and in any editor, and applies without a restart. While it has a mistake, the last settings stay in use, and the settings show the line.
+- **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
+- **CONF-22** The app never overwrites what another program has changed in the settings file.
 
 ## Claude
 

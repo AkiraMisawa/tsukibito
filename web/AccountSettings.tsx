@@ -44,8 +44,8 @@ export function AccountSettings({ onChange, onError }: Props) {
   if (!view) return null;
   const { accounts, signInUrl, problem } = view;
   return (
-    <section className="accounts">
-      <h2>{texts.settings.accounts}</h2>
+    <section className="setting accounts">
+      <h3>{texts.settings.accounts}</h3>
       {accounts.length === 0 && <p className="dim">{texts.settings.noAccount}</p>}
       <ul>
         {accounts.map(({ id, login, host, active, canUse, problem }) => (
