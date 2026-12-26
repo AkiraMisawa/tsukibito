@@ -23,6 +23,7 @@ import type { Call, FakeOptions } from "./fake-azure.ts";
 import {
   app,
   azure,
+  changeSetting,
   createChat,
   FIRST,
   home,
@@ -167,6 +168,14 @@ test("an address cannot start a program", { tags: ["DEV-2", "DEV-10"] }, async (
   await talk(id);
   expect(lastBody()).toContain("not allowed");
   expect(existsSync(made)).toBe(false);
+});
+
+test("the settings can name the Git for repositories", { tags: ["SHARE-6"] }, async () => {
+  const forge = await startFakeForge();
+  await startExpert(forge, [OPEN]);
+  await changeSetting("gitPath", join(home, "no-git"));
+  await talk(await createChat({ expert: "dev" }));
+  expect(lastBody()).toMatch(/Failed: .*no-git/);
 });
 
 test("a change becomes a pull request once the user allows it", { tags: ["DEV-7", "DEV-8"] }, async () => {

@@ -96,6 +96,15 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
 
+## Shared experts
+
+- **SHARE-1** Naming a Git repository in the settings is all it takes to use the experts in it. They are listed apart from the user's own. `owner/name` means a repository on GitHub.
+- **SHARE-2** What others have changed comes in by itself, at the start and every few minutes, or only on request if the user prefers that. It never comes in while a reply is in progress.
+- **SHARE-3** What experts have noted on this computer stays when changes come in, also if both sides added to an index. If others have changed the same lines of another file, nothing comes in, and the user sees which file it is.
+- **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why.
+- **SHARE-5** A new expert belongs to the user alone. An own expert counts more than a shared one with the same folder name.
+- **SHARE-6** The app finds Git by itself, or uses the one that the settings name.
+
 ## Development
 
 - **DEV-1** An expert can change the code of the Git repositories that its `EXPERT.md` names. It gets a copy of the latest commit for each request, so the user's own files and other requests stay as they are.

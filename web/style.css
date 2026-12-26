@@ -1479,6 +1479,13 @@ i.automatic {
   border-top: 1px solid var(--rule);
 }
 
+.sharing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
 /* Not the default any more */
 .setting.changed::before {
   content: "";

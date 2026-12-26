@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import type { FileChange } from "../shared/chat.ts";
 import { decodeText } from "./files.ts";
-import { git } from "./git.ts";
+import { git, type GitOptions, type GitOutput } from "./git.ts";
 import type { Repository } from "./repositoryAddress.ts";
 
 /** A copy of a repository for one request */
@@ -31,12 +31,15 @@ const MOST_CHARACTERS = 100_000;
  * for each address, the store, and only compares the files of the copy with that.
  */
 export class Repositories {
+  /** The Git to run, if it isn't the one on the PATH */
+  readonly program: string | undefined;
   readonly #stores: string;
   readonly #workspaces: string;
   /** The last thing that is done with a store. Git can't fetch twice at the same time. */
   readonly #busy = new Map<string, Promise<unknown>>();
 
-  constructor(home: string) {
+  constructor(home: string, program?: string) {
+    this.program = program;
     this.#stores = join(home, "repositories");
     this.#workspaces = join(home, "work");
   }
@@ -62,9 +65,9 @@ export class Repositories {
   async open(workspace: string, repository: Repository): Promise<Copy> {
     const store = this.store(repository);
     return this.#inOrder(store, async () => {
-      const inStore = inside(store);
+      const inStore = this.#inside(store);
       if (!existsSync(store)) {
-        await git(["init", "--quiet", "--bare", store]);
+        await this.#git(["init", "--quiet", "--bare", store]);
         await inStore(["remote", "add", "origin", "--", repository.address]);
       }
       const directory = join(this.workspace(workspace), repository.name);
@@ -77,7 +80,7 @@ export class Repositories {
       const base = head.slice("refs/remotes/origin/".length);
       // Something can be left from an attempt that failed.
       rmSync(directory, { recursive: true, force: true });
-      await copy(store, directory, repository.address, base);
+      await this.#copy(store, directory, repository.address, base);
       const index = { env: { GIT_INDEX_FILE: this.#index(store, workspace) } };
       await inStore(["read-tree", head], index);
       await inStore(["update-ref", `${refs(workspace)}/start/${base}`, head]);
@@ -94,7 +97,7 @@ export class Repositories {
     const directory = join(this.workspace(workspace), repository.name);
     const env = { GIT_INDEX_FILE: this.#index(store, workspace) };
     const inCopy = (args: string[], input?: string) =>
-      git([`--git-dir=${store}`, `--work-tree=${directory}`, ...args], { directory, env, input });
+      this.#git([`--git-dir=${store}`, `--work-tree=${directory}`, ...args], { directory, env, input });
     // Not "git add", which would run Git in repositories inside of the copy.
     const listed = await inCopy(["ls-files", "-z", "-m", "-d", "-o", "--exclude-standard"]);
     // Those repositories end with a slash.
@@ -102,7 +105,7 @@ export class Repositories {
     const input = [...new Set(paths)].map((path) => `${path}\0`).join("");
     await inCopy(["update-index", "--add", "--remove", "--replace", "-z", "--stdin"], input);
     const tree = text(await inCopy(["write-tree"]));
-    return { base, branch, files: await difference(store, commit!, tree), tree };
+    return { base, branch, files: await this.#difference(store, commit!, tree), tree };
   }
 
   /** Commits a change and pushes it. Returns what the server says, such as an address to go on. */
@@ -113,7 +116,7 @@ export class Repositories {
   ): Promise<string> {
     const store = this.store(repository);
     const { commit: parent } = await this.#refs(store, workspace);
-    const inStore = inside(store);
+    const inStore = this.#inside(store);
     const committed = await inStore(["commit-tree", tree, "-p", parent!, "-F", "-"], { input: message });
     const commit = text(committed);
     const { stderr } = await inStore(["push", "origin", `${commit}:refs/heads/${branch}`]);
@@ -128,9 +131,9 @@ export class Repositories {
     if (!existsSync(this.#stores)) return;
     for (const name of readdirSync(this.#stores)) {
       const store = join(this.#stores, name);
-      const listed = await inside(store)(["for-each-ref", "--format=delete %(refname)", refs(workspace)]);
+      const listed = await this.#inside(store)(["for-each-ref", "--format=delete %(refname)", refs(workspace)]);
       if (listed.stdout.length === 0) continue;
-      await inside(store)(["update-ref", "--stdin"], { input: listed.stdout.toString() });
+      await this.#inside(store)(["update-ref", "--stdin"], { input: listed.stdout.toString() });
       rmSync(this.#index(store, workspace), { force: true });
     }
   }
@@ -138,7 +141,7 @@ export class Repositories {
   /** What the store knows about a request */
   async #refs(store: string, workspace: string) {
     const listed = existsSync(store)
-      ? text(await inside(store)(["for-each-ref", "--format=%(refname)", refs(workspace)]))
+      ? text(await this.#inside(store)(["for-each-ref", "--format=%(refname)", refs(workspace)]))
       : "";
     const find = (kind: string) => {
       const prefix = `${refs(workspace)}/${kind}/`;
@@ -160,49 +163,54 @@ export class Repositories {
     this.#busy.set(store, result);
     return result;
   }
+
+  /** Makes a repository of its own that shares the history with the store, so that it takes no time. */
+  async #copy(store: string, directory: string, address: string, base: string): Promise<void> {
+    await this.#git(["init", "--quiet", "--initial-branch", base, directory]);
+    const objects = join(store, "objects").replaceAll("\\", "/");
+    writeFileSync(join(directory, ".git", "objects", "info", "alternates"), `${objects}\n`);
+    const inCopy = (args: string[]) => this.#git(args, { directory });
+    await inCopy(["remote", "add", "origin", "--", address]);
+    const all = ["remotes/origin", "tags"].map((kind) => `+refs/${kind}/*:refs/${kind}/*`);
+    await inCopy(["fetch", "--quiet", store, ...all]);
+    await inCopy(["checkout", "--quiet", "-B", base, "--track", `origin/${base}`]);
+  }
+
+  async #difference(store: string, from: string, to: string): Promise<FileChange[]> {
+    const compare = async (form: string[]) => {
+      const args = ["diff-tree", "-r", "--no-renames", ...form, from, to];
+      const { stdout } = await this.#inside(store)(args);
+      // Every character stands for one byte, because the files can have different encodings.
+      return stdout.toString("latin1");
+    };
+    const numbers = (await compare(["--numstat", "-z"])).split("\0").filter(Boolean);
+    const patch = await compare(["--patch", "--no-ext-diff", "--no-textconv", "--no-color"]);
+    const parts = patch.split(/^diff --git .*\n/m).slice(1);
+    return numbers.map((line, index) => {
+      const [added, removed, ...path] = line.split("\t");
+      const content = withoutHeader(decode(parts[index]!));
+      return {
+        path: decode(path.join("\t")),
+        // Git gives no numbers for files that aren't text.
+        added: Number(added) || 0,
+        removed: Number(removed) || 0,
+        content: content.length > MOST_CHARACTERS ? null : content,
+      };
+    });
+  }
+
+  #inside(store: string) {
+    return (args: string[], options?: GitOptions) =>
+      this.#git([`--git-dir=${store}`, ...args], options);
+  }
+
+  #git(args: string[], options?: GitOptions): Promise<GitOutput> {
+    return git(args, { ...options, program: this.program });
+  }
 }
 
 function refs(workspace: string): string {
   return `refs/tsukibito/${workspace}`;
-}
-
-function inside(store: string) {
-  return (args: string[], options?: Parameters<typeof git>[1]) =>
-    git([`--git-dir=${store}`, ...args], options);
-}
-
-/** Makes a repository of its own that shares the history with the store, so that it takes no time. */
-async function copy(store: string, directory: string, address: string, base: string): Promise<void> {
-  await git(["init", "--quiet", "--initial-branch", base, directory]);
-  const objects = join(store, "objects").replaceAll("\\", "/");
-  writeFileSync(join(directory, ".git", "objects", "info", "alternates"), `${objects}\n`);
-  const inCopy = (args: string[]) => git(args, { directory });
-  await inCopy(["remote", "add", "origin", "--", address]);
-  const all = ["remotes/origin", "tags"].map((kind) => `+refs/${kind}/*:refs/${kind}/*`);
-  await inCopy(["fetch", "--quiet", store, ...all]);
-  await inCopy(["checkout", "--quiet", "-B", base, "--track", `origin/${base}`]);
-}
-
-async function difference(store: string, from: string, to: string): Promise<FileChange[]> {
-  const compare = async (form: string[]) => {
-    const { stdout } = await inside(store)(["diff-tree", "-r", "--no-renames", ...form, from, to]);
-    // Every character stands for one byte, because the files can have different encodings.
-    return stdout.toString("latin1");
-  };
-  const numbers = (await compare(["--numstat", "-z"])).split("\0").filter(Boolean);
-  const patch = await compare(["--patch", "--no-ext-diff", "--no-textconv", "--no-color"]);
-  const parts = patch.split(/^diff --git .*\n/m).slice(1);
-  return numbers.map((line, index) => {
-    const [added, removed, ...path] = line.split("\t");
-    const content = withoutHeader(decode(parts[index]!));
-    return {
-      path: decode(path.join("\t")),
-      // Git gives no numbers for files that aren't text.
-      added: Number(added) || 0,
-      removed: Number(removed) || 0,
-      content: content.length > MOST_CHARACTERS ? null : content,
-    };
-  });
 }
 
 /** Drops the lines with names and hashes. Those about a new or deleted file and its rights stay. */

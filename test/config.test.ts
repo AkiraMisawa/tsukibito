@@ -17,6 +17,7 @@ describe("config", () => {
       port: 4321,
       instructions: "",
       experts: {},
+      sharing: { autoUpdate: true },
       mcpServers: {},
       prices: {},
       azure: { models: [], apiKeyEnv: "AZURE_OPENAI_API_KEY", wireApi: "responses" },

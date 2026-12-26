@@ -11,18 +11,23 @@ type Draft = {
   description: string;
 };
 
+type Place = NonNullable<ReturnType<typeof webPlace>>;
+
 const TIMEOUT_MS = 30_000;
 
 const pullRequestSchema = z.object({ html_url: z.url({ protocol: /^https?$/ }) });
 
-/** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
-export async function openPullRequest(draft: Draft): Promise<string> {
+/**
+ * Opens a pull request on GitHub for a published branch, or finds the one it already has.
+ * `program` is the Git to run, if it isn't the one on the PATH.
+ */
+export async function openPullRequest(draft: Draft, program?: string): Promise<string> {
   const { address, branch, base, title, description } = draft;
   const place = webPlace(address);
   if (!place) throw new Error("The repository is not on a server");
   const [owner] = place.path.split("/");
   const url = `${apiOf(place.origin)}/repos/${place.path}/pulls`;
-  const token = await tokenFor(place);
+  const token = await tokenFor(place, program);
   const ask = async (address: string, body?: object): Promise<unknown> => {
     const response = await fetch(address, {
       method: body ? "POST" : "GET",
@@ -49,10 +54,10 @@ function apiOf(origin: string): string {
 }
 
 /** The sign-in that Git uses for this place */
-async function tokenFor({ origin, path }: { origin: string; path: string }): Promise<string> {
+async function tokenFor({ origin, path }: Place, program?: string): Promise<string> {
   const { protocol, host } = new URL(origin);
   const input = `protocol=${protocol.slice(0, -1)}\nhost=${host}\npath=${path}.git\n\n`;
-  const { stdout } = await git(["credential", "fill"], { input });
+  const { stdout } = await git(["credential", "fill"], { input, program });
   const token = /^password=(.*)$/m.exec(stdout.toString())?.[1];
   if (!token) throw new Error(`Git has no sign-in for ${origin}`);
   return token;

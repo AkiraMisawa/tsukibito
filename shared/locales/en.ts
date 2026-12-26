@@ -55,6 +55,12 @@ export const en = {
     "trigger-too-many-files": (limit: string) =>
       `More than ${limit} files match the path. Make it more exact.`,
     "wrong-address": () => "The app can't be used from this address.",
+    "address-has-password": () =>
+      "The address contains a password. Leave it out. Git asks you to sign in, or uses the sign-in that it knows.",
+    "git-failed": (message: string) => `Git could not do this:\n${message}`,
+    "git-missing": () => "Git was not found. Install it, or enter its path in the settings.",
+    "sharing-conflict": (files: string) =>
+      `You and others have changed the same lines, so the shared experts stay as they were on this computer: ${files}`,
     unexpected: (message: string) => message,
   },
 
@@ -191,6 +197,7 @@ export const en = {
     label: "tsukibito and the experts",
     toggle: "Menu",
     experts: "Experts",
+    sharedExperts: "Shared experts",
     newExpert: "Create an expert",
     monthUsage: "Usage this month",
     settings: "Settings",
@@ -457,7 +464,15 @@ export const en = {
       "claude.baseUrl": { title: "Address of a gateway", help: "Only if requests go through one." },
       expertsDirectory: {
         title: "Folder for experts",
-        help: "Work knowledge is kept here. Choose a place where it is allowed to be, such as a company repository.",
+        help: "Your own experts and what they know about your work. Choose a place where that is allowed to be.",
+      },
+      "sharing.repository": {
+        title: "Repository with shared experts",
+        help: "The experts that you use together with others: `owner/name` on GitHub, or the address of another Git repository. README.md says how to create one.",
+      },
+      "sharing.autoUpdate": {
+        title: "Update shared experts automatically",
+        help: "Takes in what others have changed every few minutes, but never while a reply is in progress.",
       },
       experts: {
         title: "Your choices for experts",
@@ -466,6 +481,10 @@ export const en = {
       mcpServers: {
         title: "MCP servers",
         help: 'Tools of other programs, in the same form as "servers" in the mcp.json of VS Code.',
+      },
+      gitPath: {
+        title: "Path of Git",
+        help: "Only if the app doesn't find Git by itself. It needs it for shared experts and for changing code.",
       },
       port: { title: "Port", help: "Part of the address of the app. Applies after a restart." },
     },
@@ -480,6 +499,14 @@ export const en = {
     azureKeyMissing: (variable: string) =>
       `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
     claudeReady: "Ready",
+    sharing: {
+      never: "Not fetched yet.",
+      updating: "Updating…",
+      waiting: "There is news. It comes in once no reply is in progress.",
+      experts: (count: number) => (count === 1 ? "1 expert" : `${count || "No"} experts`),
+      updatedAt: (experts: string, time: string) => `${experts}, up to date as of ${time}.`,
+      update: "Update now",
+    },
     reset: "Reset",
     editJson: "Edit as JSON",
     waiting: "The changes are saved. They apply once no reply is in progress or waits for your decision.",

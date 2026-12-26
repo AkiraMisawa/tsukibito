@@ -86,7 +86,7 @@ export class Agent {
     this.experts = new Experts(config, home, choices);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
-    this.repositories = new Repositories(home);
+    this.repositories = new Repositories(home, config.gitPath);
     this.usage = new UsageLog(join(home, "usage"));
     this.triggers = new Triggers(home, (trigger, files) => this.#startTrigger(trigger, files));
     const hooks: EngineHooks = {

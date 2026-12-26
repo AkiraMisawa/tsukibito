@@ -1,10 +1,10 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync, type Dirent } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import type { Expert, ExpertFolder, ModelChoice } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
-import { expertsDirectory, facesPath, type Config } from "./config.ts";
+import { expertsDirectory, facesPath, sharedExperts, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { Faces } from "./faces.ts";
 import { readIfExists, resolvePath } from "./files.ts";
@@ -94,6 +94,9 @@ export type ExpertProfile = {
   index: string;
 };
 
+/** Where the folder of an expert is, and whether it comes from the shared repository */
+type Place = { directory: string; shared: boolean };
+
 /** What the settings of this user say about the experts */
 export type ExpertChoices = {
   read: () => Config["experts"];
@@ -101,9 +104,13 @@ export type ExpertChoices = {
   change: (path: string[], value: unknown) => Promise<void>;
 };
 
-/** The folders of the experts. They are read every time, so edits by hand take effect at once. */
+/**
+ * The user's own experts and the shared ones. An own expert counts more than a shared one with the
+ * same id. The folders are read every time, so edits by hand take effect at once.
+ */
 export class Experts {
   readonly #directory: string;
+  readonly #sharedDirectory: string | null;
   readonly #home: string;
   readonly #servers: Set<string>;
   readonly #faces: Faces;
@@ -113,36 +120,36 @@ export class Experts {
     this.#home = home;
     this.#choices = choices;
     this.#directory = expertsDirectory(config, home);
+    this.#sharedDirectory = sharedExperts(config, home)?.directory ?? null;
     this.#servers = new Set(Object.keys(config.mcpServers));
     this.#faces = new Faces(facesPath(home));
   }
 
   /** Includes experts that can't be read, with the reason. */
   list(): Expert[] {
-    const ids = this.#ids();
-    const faces = this.#faces.of(ids);
-    return ids.map((id, index) => {
-      const face = faces[index]!;
+    const found = this.#find();
+    const faces = this.#faces.of([...found.keys()]);
+    return [...found].map(([id, { shared }], index) => {
+      const about = { id, shared, face: faces[index]! };
       try {
         const { name, description, usual, recommended, chosen, folders } = this.#read(id);
-        return { id, name, description, face, usual, recommended, chosen, folders, problem: null };
+        return { ...about, name, description, usual, recommended, chosen, folders, problem: null };
       } catch (error) {
         const none = { model: null, effort: null };
         const choices = { usual: none, recommended: none, chosen: none, folders: [] };
-        return { id, name: id, description: "", face, ...choices, problem: toProblem(error) };
+        return { ...about, name: id, description: "", ...choices, problem: toProblem(error) };
       }
     });
   }
 
   /** Throws the reason if the expert doesn't exist or can't be read. */
   get(id: string): ExpertProfile {
-    if (!this.#ids().includes(id)) throw new UserError("expert-not-found", id);
     return this.#read(id);
   }
 
   /** Throws the reason if the draft can't become an expert. */
   check({ id, mcpServers }: ExpertDraft): void {
-    if (this.#ids().includes(id)) throw new UserError("expert-exists", id);
+    if (this.#find().has(id)) throw new UserError("expert-exists", id);
     this.#checkServers(mcpServers);
   }
 
@@ -158,20 +165,19 @@ export class Experts {
     for (const { name, path } of folders) await this.#choices.change([id, "folders", name], path);
   }
 
-  #ids(): string[] {
-    try {
-      return readdirSync(this.#directory, { withFileTypes: true })
-        .filter((entry) => !entry.isFile() && !entry.name.startsWith("."))
-        .map((entry) => entry.name)
-        .sort();
-    } catch (error) {
-      if (isMissingFile(error)) return [];
-      throw error;
-    }
+  /** The folders of all experts by id, in the order of the ids */
+  #find(): Map<string, Place> {
+    const found = new Map<string, Place>();
+    const add = (shared: boolean) => (entry: Dirent) =>
+      found.set(entry.name, { directory: join(entry.parentPath, entry.name), shared });
+    if (this.#sharedDirectory) sharedFolders(this.#sharedDirectory).forEach(add(true));
+    foldersIn(this.#directory).filter((entry) => !entry.isFile()).forEach(add(false));
+    return new Map([...found.keys()].sort().map((id) => [id, found.get(id)!]));
   }
 
   #read(id: string): ExpertProfile {
-    const directory = join(this.#directory, id);
+    const { directory } = this.#find().get(id) ?? {};
+    if (!directory) throw new UserError("expert-not-found", id);
     const profile = readIfExists(join(directory, PROFILE));
     if (profile === null) throw new UserError("expert-profile-missing");
 
@@ -192,7 +198,7 @@ export class Experts {
       usual: { model: chosen.model ?? model, effort: chosen.effort ?? effort },
       recommended: { model, effort },
       chosen: { model: chosen.model, effort: chosen.effort },
-      folders: folders.map((folder) => this.#locate(folder, id)),
+      folders: folders.map((folder) => this.#locate(folder, id, directory)),
       repositories: repositories.map((address) => toRepository(address, directory)),
       instructions: instructions.trim(),
       index: readIfExists(join(directory, INDEX))?.trim() ?? "",
@@ -200,12 +206,12 @@ export class Experts {
   }
 
   /** Finds a folder that an expert names. Only the user's own settings say where it may read. */
-  #locate(name: string, expert: string): ExpertFolder {
+  #locate(name: string, expert: string, directory: string): ExpertFolder {
     const choices = this.#choices.read();
     const own = choices[expert]?.folders?.[name];
     if (own) return { name, path: resolvePath(own, this.#home), suggestion: null };
     if (/^~|[\\/]/.test(name)) {
-      return { name, path: null, suggestion: resolvePath(name, join(this.#directory, expert)) };
+      return { name, path: null, suggestion: resolvePath(name, directory) };
     }
     // Another expert may use the same folder.
     const [other] = Object.values(choices).flatMap(({ folders }) => folders?.[name] ?? []);
@@ -215,6 +221,23 @@ export class Experts {
   #checkServers(names: string[] = []): void {
     const unknown = names.filter((name) => !this.#servers.has(name));
     if (unknown.length > 0) throw new UserError("mcp-server-unknown", unknown.join(", "));
+  }
+}
+
+/** The experts in the copy of a repository. It can have other folders, too. */
+export function sharedFolders(directory: string): Dirent[] {
+  return foldersIn(directory).filter(
+    // A link could lead anywhere on this computer.
+    (entry) => entry.isDirectory() && existsSync(join(directory, entry.name, PROFILE)),
+  );
+}
+
+function foldersIn(directory: string): Dirent[] {
+  try {
+    return readdirSync(directory, { withFileTypes: true }).filter(({ name }) => !name.startsWith("."));
+  } catch (error) {
+    if (isMissingFile(error)) return [];
+    throw error;
   }
 }
 
