@@ -5,19 +5,21 @@ import {
   type ChatState,
   type Decision,
   type Question,
-  type Usage,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
+import { UserError } from "./errors.ts";
+import { providerOf } from "./models.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
+type UsedEvent = Extract<ChatEvent, { type: "used" }>;
 
 type Options = {
   access: Access;
   /** Called after each reply of the model */
-  onUsed: (usage: Usage, chat: Chat) => void;
+  onUsed: (event: UsedEvent, chat: Chat) => void;
 };
 
 type SendOptions = {
@@ -87,6 +89,9 @@ export class Chat {
 
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
     const { effort = null, attachments = [], automatic = false } = options;
+    // Each engine keeps the history of a conversation in its own form.
+    const byClaude = (id: string | null) => id !== null && providerOf(id) === "claude";
+    if (byClaude(model) !== byClaude(this.#state.model)) throw new UserError("engine-fixed");
     this.#automatic = automatic;
     this.#publish({ type: "started" });
     try {
@@ -163,7 +168,7 @@ export class Chat {
   #publish(event: ChatEvent): void {
     this.#state = applyChatEvent(this.#state, event);
     this.#lastUsedAt = Date.now();
-    if (event.type === "used") this.#options.onUsed(event.usage, this);
+    if (event.type === "used") this.#options.onUsed(event, this);
     for (const listener of this.#listeners) listener(event);
   }
 }

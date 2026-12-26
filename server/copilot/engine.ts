@@ -1,15 +1,17 @@
 import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   CopilotClient,
   type CopilotSession,
   type ResumeSessionConfig,
   type SessionEvent,
+  type SessionMetadata,
 } from "@github/copilot-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
+import { isInside } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
@@ -32,15 +34,17 @@ const EXPERT_TOOLS = [
 ];
 /** Conversations are summarized in the background once they fill this share of the context */
 const SUMMARIZE_AT = 0.5;
+const MESSAGES = new Set<string>(["user.message", "assistant.message"]);
 
 /** Runs conversations with the Copilot SDK, which also talks to Azure OpenAI. */
 export class CopilotEngine implements Engine {
-  readonly resultsDirectory: string;
   readonly accounts: CopilotAccounts;
   readonly #client: CopilotClient;
   readonly #config: Config;
   readonly #hooks: EngineHooks;
   readonly #commonConfig: ResumeSessionConfig;
+  /** The time of the last message in each conversation, as long as its file hasn't changed */
+  readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
 
   /** `onSignedIn` is called when a new account can be used, which takes a new engine. */
   constructor(config: Config, home: string, hooks: EngineHooks, onSignedIn: () => void) {
@@ -48,18 +52,23 @@ export class CopilotEngine implements Engine {
     this.#hooks = hooks;
     const workspace = join(home, "workspace");
     mkdirSync(workspace, { recursive: true });
-    this.resultsDirectory = join(home, "results");
-    rmSync(this.resultsDirectory, { recursive: true, force: true });
-    mkdirSync(this.resultsDirectory);
+    // Long results of tools go here, and the model reads them in parts.
+    const results = join(home, "results");
+    rmSync(results, { recursive: true, force: true });
+    mkdirSync(results);
     this.#commonConfig = {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
       toolSearch: { enabled: true, deferThreshold: 0 },
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
-      largeOutput: { outputDirectory: this.resultsDirectory },
+      largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
-        const verdict = await hooks.review(sessionId, toAction(request));
+        const action = toAction(request);
+        if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
+          return { kind: "approve-once" };
+        }
+        const verdict = await hooks.review(sessionId, action);
         return verdict.allowed
           ? { kind: "approve-once" }
           : { kind: "reject", feedback: verdict.reason };
@@ -110,13 +119,16 @@ export class CopilotEngine implements Engine {
 
   async chats(): Promise<ChatSummary[]> {
     const sessions = await this.#client.listSessions();
-    return sessions
-      .filter((session) => session.summary)
-      .map((session) => ({
-        id: session.sessionId,
-        title: session.summary!,
-        updatedAt: session.modifiedTime.toISOString(),
-      }));
+    return Promise.all(
+      sessions
+        .filter((session) => session.summary)
+        .map(async (session) => ({
+          id: session.sessionId,
+          title: session.summary!,
+          updatedAt: await this.#lastMessageAt(session),
+          startedAt: session.startTime.toISOString(),
+        })),
+    );
   }
 
   async read(id: string): Promise<Message[]> {
@@ -161,6 +173,26 @@ export class CopilotEngine implements Engine {
     } catch (error) {
       throw new UserError("copilot-failed", (error as Error).message);
     }
+  }
+
+  /** The SDK only tells when the file changed, which also happens when a conversation is closed. */
+  async #lastMessageAt({ sessionId, modifiedTime }: SessionMetadata): Promise<string> {
+    const changedAt = modifiedTime.toISOString();
+    const known = this.#lastMessages.get(sessionId);
+    if (known?.changedAt === changedAt) return known.at;
+
+    let at: string | undefined;
+    let cursor: string | undefined;
+    do {
+      const page = await this.#client.rpc.sessions.readPersistedEvents({
+        sessionId,
+        ...(cursor ? { cursor } : { direction: "backward" }),
+      });
+      at = page.events.findLast(({ type }) => MESSAGES.has(type))?.timestamp;
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (!at && cursor);
+    this.#lastMessages.set(sessionId, { changedAt, at: at ?? changedAt });
+    return at ?? changedAt;
   }
 
   async #savedEvents(sessionId: string): Promise<SessionEvent[]> {

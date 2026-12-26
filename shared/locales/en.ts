@@ -16,8 +16,16 @@ export const en = {
     "bad-request": () => "The request was not in the expected form.",
     busy: () => "A conversation is still running. Wait for it to finish or stop it, then try again.",
     "chat-not-found": () => "This conversation doesn't exist.",
+    "claude-failed": (reason: string) => `Claude can't be used: ${reason}`,
+    "claude-key-missing": (variable: string) =>
+      `Set the environment variable ${variable} to your Anthropic API key, then restart.`,
+    "claude-needs-sign-in": () =>
+      "Claude needs a sign-in. Run `npm run login:claude` in a terminal, then reload this page.",
+    "claude-off": () => "Claude is switched off in the settings.",
     "config-invalid": (reason: string) => `The settings are not valid. ${reason}`,
     "copilot-failed": (reason: string) => `GitHub Copilot can't be used: ${reason}`,
+    "engine-fixed": () =>
+      "A conversation can't change between Claude and other models. Start a new one instead.",
     "expert-exists": (id: string) => `There is already an expert called "${id}".`,
     "expert-not-found": (id: string) => `There is no folder for the expert "${id}".`,
     "expert-profile-invalid": (reason: string) => `EXPERT.md is not valid. ${reason}`,

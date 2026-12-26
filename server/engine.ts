@@ -17,8 +17,6 @@ import type { Action, Verdict } from "./permissions.ts";
 
 /** Talks to models, runs their tools and keeps the conversations. */
 export interface Engine {
-  /** Long results of tools are written here, and the model reads them in parts */
-  readonly resultsDirectory: string;
   start(): Promise<void>;
   stop(): Promise<void>;
   models(): Promise<Models>;
@@ -35,7 +33,10 @@ export interface Engine {
 
 /** What an engine needs from the app */
 export type EngineHooks = {
-  /** Called before the model uses any tool that is not ours. Can wait for the user. */
+  /**
+   * Called before the model uses any tool that is not ours. Can wait for the user. An engine that
+   * writes long results of tools to files lets the model read those without calling it.
+   */
   review(chatId: string, action: Action): Promise<Verdict>;
   /** Returns the data that draw_graph saved. */
   readGraph(chatId: string, graphId: string): GraphData | null;

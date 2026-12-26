@@ -10,7 +10,8 @@ import { readIfExists, resolvePath } from "./files.ts";
 
 const PROFILE = "EXPERT.md";
 const INDEX = join("knowledge", "index.md");
-const FRONT_MATTER = /^---\r?\n(.*?)\r?\n---\r?\n?(.*)$/s;
+/** The settings at the start of a Markdown file, and the rest of it */
+export const FRONT_MATTER = /^---\r?\n(.*?)\r?\n---\r?\n?(.*)$/s;
 
 const settingsSchema = z.strictObject({
   name: z.string().min(1).describe("Name shown to the user"),

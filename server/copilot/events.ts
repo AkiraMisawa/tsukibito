@@ -8,8 +8,8 @@ import {
   type Usage,
 } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
-import type { Problem } from "../../shared/problems.ts";
 import type { GraphData } from "../graphStore.ts";
+import { serverProblem } from "../mcp.ts";
 import { ToolEvents } from "../toolEvents.ts";
 
 /** AI credits arrive in billionths. */
@@ -119,17 +119,6 @@ type McpServerStatus = Extract<
 
 export function serverEvent(name: string, status: McpServerStatus, error?: string): ChatEvent {
   return { type: "server", name, problem: serverProblem(status, error) };
-}
-
-function serverProblem(status: McpServerStatus, error = "unknown error"): Problem | null {
-  switch (status) {
-    case "failed":
-      return { code: "unexpected", detail: error };
-    case "needs-auth":
-      return { code: "mcp-needs-sign-in" };
-    default:
-      return null;
-  }
 }
 
 type Attachment = NonNullable<UserMessageEvent["data"]["attachments"]>[number];

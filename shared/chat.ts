@@ -71,8 +71,10 @@ export type Usage = {
   /** The part of `input` that was charged at the cached rate */
   cached: number;
   output: number;
-  /** GitHub Copilot AI credits. Always 0 for Azure OpenAI */
+  /** GitHub Copilot AI credits. Always 0 for others */
   credits: number;
+  /** What Claude cost in US dollars, as its SDK estimates it from the prices of the API */
+  dollars?: number;
   /** Ids of the models that replied. With "auto", this shows what Copilot chose */
   models: string[];
 };
@@ -103,7 +105,8 @@ export type ChatEvent =
   | { type: "answered"; id: string }
   | { type: "activity"; activity: Activity | null }
   | { type: "server"; name: string; problem: Problem | null }
-  | { type: "used"; usage: Usage }
+  /** `plan` means that a Claude plan covers it, so that nothing is charged for it */
+  | { type: "used"; usage: Usage; plan?: boolean }
   | { type: "failed"; error: string }
   | { type: "finished" };
 
@@ -145,19 +148,24 @@ export type ExpertRequest = {
 export type ChatSummary = {
   id: string;
   title: string;
-  /** ISO 8601 */
+  /** The time of the last message, in ISO 8601 */
   updatedAt: string;
+  /** In ISO 8601 */
+  startedAt: string;
   /** The text around a search hit */
   excerpt?: string;
   /** Set for conversations with an expert */
   request?: ExpertRequest;
 };
 
+/** Who a model comes from */
+export type Provider = "azure" | "copilot" | "claude";
+
 export type ModelOption = {
-  /** The id for the SDK. Azure OpenAI models start with "azure/" */
+  /** The id for the SDK. Azure OpenAI models start with "azure/", and those of Claude with "claude/" */
   id: string;
   name: string;
-  provider: "azure" | "copilot";
+  provider: Provider;
   /** Empty if the effort can't be chosen */
   efforts: Effort[];
 };
@@ -221,6 +229,7 @@ export function addUsage(a: Usage, b: Usage): Usage {
     cached: a.cached + b.cached,
     output: a.output + b.output,
     credits: a.credits + b.credits,
+    ...((a.dollars || b.dollars) && { dollars: (a.dollars ?? 0) + (b.dollars ?? 0) }),
     models: [...new Set([...a.models, ...b.models])],
   };
 }

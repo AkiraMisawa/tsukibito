@@ -3,8 +3,8 @@
 What tsukibito promises to do. Each line is one behavior that a person can notice, with an id that
 the tests refer to.
 
-- `npm test` checks every section except *Judgment* against the real Copilot SDK and a fake model.
-  It needs no account and spends no tokens. It fails when a line has no passing test.
+- `npm test` checks every section except *Judgment* against the real SDKs of Copilot and Claude and
+  fake models. It needs no account and spends no tokens. It fails when a line has no passing test.
 - `npm run eval` checks *Judgment* with a real model, because a fake one cannot tell whether the
   instructions lead to the right decision. See [eval/README.md](eval/README.md).
 
@@ -19,7 +19,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-4** A conversation continues where it left off after a restart, or after being closed for lack of use.
 - **CHAT-5** When the model fails, the reason is shown and the conversation can go on.
 - **CHAT-6** The user's own instructions reach tsukibito and every expert.
-- **CHAT-7** The list shows conversations from newest to oldest and leaves out empty ones.
+- **CHAT-7** The list shows conversations from newest to oldest, by the time of the last message, and leaves out empty ones.
 - **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 
@@ -30,7 +30,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 ## Models and settings
 
-- **CONF-1** Azure OpenAI and GitHub Copilot models are listed together. The default model comes first, then Azure OpenAI.
+- **CONF-1** The models of Azure OpenAI, GitHub Copilot and Claude are listed together. The default model comes first, then the others in this order.
 - **CONF-2** A mistake in the settings is refused with the name of the wrong item.
 - **CONF-3** API keys are read only from environment variables, and are refused in the settings file.
 - **CONF-4** GitHub tokens meant for other tools are never used for Copilot.
@@ -43,6 +43,16 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
 - **CONF-12** A model that does not offer the chosen level gets the closest one, and a model without levels gets none.
 - **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
+
+## Claude
+
+Every other section holds for Claude as well, unless a line names another supplier.
+
+- **CLAUDE-1** The models of Claude can be chosen like the others once Claude is switched on in the settings.
+- **CLAUDE-2** Without a sign-in or an API key, the app says what to do.
+- **CLAUDE-3** Keys, sign-ins and settings for other uses of Claude on the same computer are never used.
+- **CLAUDE-4** A conversation stays with Claude or with the other models. A change between them is refused, and changes nothing.
+- **CLAUDE-5** The usage of Claude counts as much as it costs at the prices of the API, but as nothing if a Claude plan covers it. The page then says what it would have cost.
 
 ## Safety
 
@@ -112,7 +122,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
 - **TOKEN-6** What is sent with every message stays within a fixed size.
-- **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take.
+- **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take, or 200,000 tokens with Claude.
 
 ## Usage
 

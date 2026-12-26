@@ -19,7 +19,7 @@ Instructions and tool descriptions are sent with every message, so keep them sho
 
 ## Engines
 
-`server/engine.ts` describes what the app needs from an SDK that runs agents. Keep each SDK inside its own folder, such as `server/copilot/`, and what should work the same with every SDK outside of it.
+`server/engine.ts` describes what the app needs from an SDK that runs agents. Keep each SDK inside its own folder, `server/copilot/` or `server/claude/`, and what should work the same with every SDK outside of it.
 
 ## ex-grid
 
@@ -31,6 +31,6 @@ tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-gri
 
 ## Checks
 
-Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI, and the real UI in Google Chrome. They need no network access. They fail when a line of `SPEC.md` has no passing test.
+Run `npm run typecheck` and `npm test` before you commit. The tests use the real SDKs of Copilot and Claude with fake models, and the real UI in Google Chrome. Those that depend on the engine run with both. They need no network access. They fail when a line of `SPEC.md` has no passing test.
 
 `npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.

@@ -26,10 +26,13 @@ npm install
 npm start
 ```
 
-Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
+Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Claude. You can use all of them side by side.
 
 - **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
 - **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
+- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere.
+
+You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
 
 ## Experts
 
@@ -63,7 +66,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `description` | The work it takes. tsukibito reads this to choose an expert | Required |
 | `folders` | Folders it may read, such as code and result files | Only its own folder |
 | `mcpServers` | MCP servers it uses | All of them |
-| `model` | Model it uses, such as `azure/gpt-5` | The one of the conversation that asks |
+| `model` | Model it uses, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
 | `effort` | How much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
 
 There are three ways to **create** an expert:
@@ -90,7 +93,7 @@ Work differs in how clever a model it takes and how much the model has to think.
 
 tsukibito can raise or lower the effort when it asks an expert, if a task is unusually hard or simple. Automatic work can have an effort of its own too.
 
-If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot tells the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
+If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot and Claude tell the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
 
 ## Automatic work
 
@@ -121,7 +124,7 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | --- | --- | --- |
 | `language` | Language of the UI: `en` or `ja` | The one of the browser |
 | `instructions` | Tone or background for every conversation | None |
-| `defaultModel` | Model for new conversations, such as `azure/gpt-5` or `auto` | Azure OpenAI, then GitHub Copilot |
+| `defaultModel` | Model for new conversations, such as `azure/gpt-5`, `claude/opus` or `auto` | Azure OpenAI, then GitHub Copilot, then Claude |
 | `defaultEffort` | How much models think, unless an expert or a message says otherwise | The default of the model |
 | `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
 | `mcpServers` | MCP servers, see below | None |
@@ -132,6 +135,9 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | `azure.wireApi` | `responses` or `completions` | `responses` |
 | `azure.apiVersion` | API version | The v1 API |
 | `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
+| `claude` | Switches Claude on, also if it is empty: `{}` | Off |
+| `claude.apiKeyEnv` | Environment variable with an API key for Claude | None, for the sign-in |
+| `claude.baseUrl` | Address of a gateway for Claude | The one of Anthropic |
 | `prices` | US dollars per million tokens of an Azure OpenAI model, by its `id`: `{ "gpt-5": { "input": 0, "cached": 0, "output": 0 } }`. The usage page needs them to show the cost | None |
 
 ### MCP servers
@@ -170,14 +176,14 @@ Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`.
 npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # Uses the real SDK, a fake Azure OpenAI and Google Chrome. Needs no network access
+npm test             # Uses the real SDKs, fake models and Google Chrome. Needs no network access
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 
-[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
+[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. The tests that depend on the engine run once with Copilot and once with Claude; `npm test -- --project claude` picks one. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
 - `server/`: runs the conversations and offers an API to the UI
-- `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK
+- `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK, and only `server/claude/` the Claude Agent SDK
 - `web/`: the UI
 - `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
 

@@ -8,6 +8,11 @@ const specs = readSpecs((id) => !id.startsWith("JUDGE-"));
 // Used in development only. The server accepts its own origin only, so set that too.
 const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
+/** The tests of what works the same with every engine. They run once with each. */
+const SHARED_TESTS =
+  "test/{chat,effort,experts,graphs,requests,safety,tokens,triggers,usage}.test.ts";
+const CLAUDE_TESTS = "test/claude.test.ts";
+
 export default defineConfig({
   root: "web",
   plugins: [react()],
@@ -17,7 +22,20 @@ export default defineConfig({
   },
   test: {
     root: ".",
-    include: ["test/**/*.test.ts"],
+    projects: [
+      {
+        extends: true,
+        test: { name: "copilot", include: ["test/**/*.test.ts"], exclude: [CLAUDE_TESTS] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "claude",
+          include: [SHARED_TESTS, CLAUDE_TESTS],
+          env: { TEST_ENGINE: "claude" },
+        },
+      },
+    ],
     tags: specTags(specs),
     reporters: [...configDefaults.reporters, new SpecReporter(specs)],
     // On Windows the first reply of the SDK can take more than 5 seconds.

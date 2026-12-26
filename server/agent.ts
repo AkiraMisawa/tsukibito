@@ -9,17 +9,19 @@ import type {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import { Chat } from "./chat.ts";
+import { ClaudeEngine } from "./claude/engine.ts";
 import type { Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
+import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
-import { azureModelId, putFirst } from "./models.ts";
+import { azureModelId, providerOf, putFirst } from "./models.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
@@ -76,9 +78,9 @@ export class Agent {
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
-    this.#engine = copilot;
+    this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
     this.accounts = copilot.accounts;
-    this.history = new History(copilot);
+    this.history = new History(this.#engine);
     this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
   }
 
@@ -272,13 +274,13 @@ export class Agent {
     const { id } = session;
     const chat = new Chat(session, {
       access,
-      onUsed: ({ models, ...usage }, { state, automatic }) => {
-        const azureModel = azureModelId(state.model!);
+      onUsed: ({ usage: { models, ...usage }, plan }, { state, automatic }) => {
         this.usage.add({
           ...usage,
           // Azure OpenAI reports the name of the deployment, and "auto" what Copilot chose.
-          model: azureModel ?? models[0]!,
-          provider: azureModel === null ? "copilot" : "azure",
+          model: azureModelId(state.model!) ?? models[0]!,
+          provider: providerOf(state.model!),
+          plan,
           chatId: id,
           expert: this.requests.get(id)?.expert ?? null,
           automatic,
@@ -299,7 +301,6 @@ export class Agent {
   /** Built each time a conversation opens, so that changes in the folder take effect. */
   #roleFor({ expert: expertId, trigger }: Partial<RequestRecord> = {}): Opening {
     const { instructions: extraInstructions } = this.#config;
-    const { resultsDirectory } = this.#engine;
     if (expertId === undefined) {
       const instructions = managerInstructions(this.experts.list(), Object.keys(this.#mcpServers));
       return {
@@ -310,7 +311,7 @@ export class Agent {
           tools: managerTools(this),
           mcpServers: this.#mcpServers,
         },
-        access: { directory: null, folders: [resultsDirectory] },
+        access: { directory: null, folders: [] },
       };
     }
 
@@ -327,7 +328,7 @@ export class Agent {
         tools: expertTools(this, expert.id),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, folders: [...folders, resultsDirectory] },
+      access: { directory, folders },
       preferredModel: model,
     };
   }

@@ -1,22 +1,27 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { globSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { expect, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
-import type { ChatState } from "../shared/chat.ts";
+import type { ChatState, ChatSummary } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
   azure,
   createChat,
   FIRST,
+  FIRST_NAME,
+  get,
   home,
   host,
   ORIGIN,
   post,
   restartWith,
   SECOND,
+  SECOND_NAME,
   start,
   watchUntil,
+  WITH_CLAUDE,
 } from "./harness.ts";
 import {
   FULL_WIDTH_TEXT,
@@ -41,7 +46,11 @@ test("streams the reply to a message", { tags: ["CHAT-1"] }, async () => {
     ["assistant", "Certainly"],
   ]);
   expect(azure.requests).toMatchObject([
-    { path: "/openai/v1/responses", apiKey: "test-key", body: { model: "first" } },
+    {
+      path: WITH_CLAUDE ? "/v1/messages" : "/openai/v1/responses",
+      apiKey: "test-key",
+      body: { model: FIRST_NAME },
+    },
   ]);
 });
 
@@ -63,7 +72,7 @@ test("continues after a change of model and after a restart", { tags: ["CHAT-3",
     ["user", "Second"],
     ["assistant", "Certainly"],
   ]);
-  expect(azure.requests.map(({ body }) => body.model)).toEqual(["first", "second"]);
+  expect(azure.requests.map(({ body }) => body.model)).toEqual([FIRST_NAME, SECOND_NAME]);
 });
 
 test("finds conversations by their text and forgets deleted ones", { tags: ["CHAT-7", "CHAT-8", "CHAT-9"] }, async () => {
@@ -86,6 +95,22 @@ test("finds conversations by their text and forgets deleted ones", { tags: ["CHA
   await app.request(`${ORIGIN}/api/chats/${fx}`, { method: "DELETE" });
   expect(await ids("")).toEqual([travel]);
   expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
+});
+
+test("the date of a conversation is the one of its last message", { tags: ["CHAT-7"] }, async () => {
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+  await watchUntil(id, (s) => !s.running);
+  const list = () => get<ChatSummary[]>("/api/chats");
+  const [before] = await list();
+  expect(Date.parse(before!.updatedAt)).toBeGreaterThan(Date.parse(before!.startedAt));
+
+  // Closing and opening it are not worth a new date.
+  await setTimeout(50);
+  await restartWith({ words: ["Yes"] });
+  expect(await list()).toEqual([before]);
+  await watchUntil(id, () => true);
+  expect(await list()).toEqual([before]);
 });
 
 test("passes attached images and text on in a form the model can read", { tags: ["FILE-1"] }, async () => {
@@ -147,7 +172,7 @@ test("asks before it opens a page, but not again for an allowed site", { tags: [
   const [, denied, ...fetched] = azure.requests.map(({ body }) => JSON.stringify(body.input.at(-1)));
   expect(denied).toContain("declined");
   expect(fetched).toHaveLength(2);
-  for (const result of fetched) expect(result).toContain("Failed to fetch https://b.invalid/");
+  for (const result of fetched) expect(result).toMatch(/Failed to fetch|ENOTFOUND|refused/);
 });
 
 test("stops while it waits for an answer", { tags: ["CHAT-2"] }, async () => {
@@ -231,26 +256,27 @@ test("writes long results of MCP tools to a file instead of sending them", { tag
 
   const last = JSON.stringify(azure.requests.at(-1)!.body);
   expect(last.length).toBeLessThan(20_000);
-  const [result] = readdirSync(join(home, "results"));
-  expect(last).toContain(result);
-  expect(readFileSync(join(home, "results", result!), "utf8")).toContain("3 apples (Main Street)");
+  const folder = WITH_CLAUDE ? "claude/sdk/projects/*/*/tool-results" : "results";
+  const [result] = globSync(`${folder}/*`, { cwd: home });
+  expect(last).toContain(basename(result!));
+  expect(readFileSync(join(home, result!), "utf8")).toContain("3 apples (Main Street)");
 });
 
 test("counts tokens and keeps the total after a restart", { tags: ["TOKEN-5"] }, async () => {
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
-  const usage = { input: 100, cached: 80, output: 5, credits: 0, models: ["first"] };
-  expect((await watchUntil(id, (s) => !s.running)).usage).toEqual(usage);
+  const usage = { input: 100, cached: 80, output: 5, credits: 0, models: [FIRST_NAME] };
+  expect((await watchUntil(id, (s) => !s.running)).usage).toMatchObject(usage);
 
   await restartWith({ words: ["Yes"] });
   await post(`/api/chats/${id}/messages`, { text: "Second", model: SECOND });
   const { usage: total } = await watchUntil(id, (s) => !s.running && s.messages.length === 4);
-  expect(total).toEqual({
+  expect(total).toMatchObject({
     input: 200,
     cached: 160,
     output: 10,
     credits: 0,
-    models: ["first", "second"],
+    models: [FIRST_NAME, SECOND_NAME],
   });
 });
 
@@ -272,7 +298,7 @@ test("closes unused conversations, which can still be continued", { tags: ["CHAT
   }
 });
 
-test("lists Azure models first", { tags: ["CONF-1"] }, async () => {
+test.skipIf(WITH_CLAUDE)("lists Azure models first", { tags: ["CONF-1"] }, async () => {
   const { options } = await (await app.request(`${ORIGIN}/api/models`)).json();
   expect(options.slice(0, 2)).toMatchObject([
     { id: FIRST, name: "gpt-5", provider: "azure" },

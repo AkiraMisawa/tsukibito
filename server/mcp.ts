@@ -1,3 +1,4 @@
+import type { Problem } from "../shared/problems.ts";
 import type { Config } from "./config.ts";
 import { UserError } from "./errors.ts";
 
@@ -25,4 +26,16 @@ export function mcpServers(
       return [name, { ...server, url: fill(server.url), headers: fillAll(server.headers) }];
     }),
   );
+}
+
+/** Why a server can't be used, or null. The SDKs report the same names for its state. */
+export function serverProblem(status: string, error = "unknown error"): Problem | null {
+  switch (status) {
+    case "failed":
+      return { code: "unexpected", detail: error };
+    case "needs-auth":
+      return { code: "mcp-needs-sign-in" };
+    default:
+      return null;
+  }
 }

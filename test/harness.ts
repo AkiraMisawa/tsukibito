@@ -7,40 +7,55 @@ import { createApp } from "../server/app.ts";
 import { configPath } from "../server/config.ts";
 import { Host } from "../server/host.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
-import { startFakeAzure, type FakeAzure } from "./fake-azure.ts";
+import { startFakeAzure, type FakeModel, type FakeOptions } from "./fake-azure.ts";
+import { startFakeClaude } from "./fake-claude.ts";
 
-// Runs the real Copilot SDK against a fake Azure OpenAI.
+// Runs the real Copilot SDK against a fake Azure OpenAI, or the real Claude Agent SDK against a
+// fake Claude. vite.config.ts runs the tests with both.
 // Importing this file starts a new server for every test.
 
+/** Whether the tests run with Claude this time */
+export const WITH_CLAUDE = process.env.TEST_ENGINE === "claude";
 export const ORIGIN = "http://localhost:4321";
-export const FIRST = "azure/gpt-5";
-export const SECOND = "azure/gpt-4.1";
+export const FIRST = WITH_CLAUDE ? "claude/opus" : "azure/gpt-5";
+export const SECOND = WITH_CLAUDE ? "claude/sonnet" : "azure/gpt-4.1";
+/** What the requests to the model call the first and the second one */
+export const [FIRST_NAME, SECOND_NAME] = WITH_CLAUDE
+  ? ["claude-opus-5-6", "claude-sonnet-5-6"]
+  : ["first", "second"];
 
 export let home: string;
-export let azure: FakeAzure;
+/** The fake model, which is a fake Claude when the tests run with Claude */
+export let azure: FakeModel;
 export let host: Host;
 export let app: Hono;
 
 export async function start(more: object = {}) {
   const models = [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1", deployment: "second" }];
-  const config = { azure: { baseUrl: azure.url, models }, ...more };
+  const supplier = WITH_CLAUDE
+    ? { claude: { baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" } }
+    : { azure: { baseUrl: azure.url, models } };
+  const config = { ...supplier, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));
   host = await Host.start(home);
   app = createApp(host, "dist");
 }
 
+const startFake = WITH_CLAUDE ? startFakeClaude : startFakeAzure;
+
 beforeEach(async () => {
   vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
+  vi.stubEnv("TEST_CLAUDE_KEY", "test-key");
   home = mkdtempSync(join(tmpdir(), "tsukibito-"));
-  azure = await startFakeAzure({ words: ["Cer", "tainly"], delayMs: 20 });
+  azure = await startFake({ words: ["Cer", "tainly"], delayMs: 20 });
   await start();
 });
 
-/** Starts again with a new fake Azure OpenAI. */
-export async function restartWith(options: Parameters<typeof startFakeAzure>[0], more?: object) {
+/** Starts again with a new fake model. */
+export async function restartWith(options: FakeOptions, more?: object) {
   await host.stop();
   azure.close();
-  azure = await startFakeAzure(options);
+  azure = await startFake(options);
   await start(more);
 }
 

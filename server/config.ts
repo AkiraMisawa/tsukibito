@@ -46,6 +46,14 @@ const configSchema = z.strictObject({
   copilot: z
     .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
     .prefault({}),
+  /** Its models are offered only when this is there */
+  claude: z
+    .strictObject({
+      /** The environment variable with an API key. Without it, the sign-in in a terminal is used */
+      apiKeyEnv: z.string().min(1).optional(),
+      baseUrl: z.url().optional(),
+    })
+    .optional(),
   azure: z
     .strictObject({
       baseUrl: z.url(),
@@ -84,6 +92,11 @@ export function copilotDirectory(home: string): string {
   return join(home, "copilot");
 }
 
+/** Holds what the Claude Agent SDK keeps, and the conversations as the app saves them. */
+export function claudeDirectory(home: string): string {
+  return join(home, "claude");
+}
+
 export function defaultExpertsDirectory(home: string): string {
   return join(home, "experts");
 }
@@ -106,6 +119,25 @@ export function copilotEnv(
 ): NodeJS.ProcessEnv {
   const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...rest } = env;
   return { ...rest, COPILOT_HOME: copilotDirectory(home), COPILOT_GH_HOST: config.copilot.host };
+}
+
+/**
+ * The environment for Claude Code, which the Claude Agent SDK runs, and its sign-in command.
+ * Variables for other uses of Claude are left out, such as a key that would be charged unnoticed.
+ */
+export function claudeEnv(
+  { claude }: Config,
+  home: string,
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const others = Object.entries(env).filter(([name]) => !/^(ANTHROPIC|CLAUDE)/i.test(name));
+  return {
+    ...Object.fromEntries(others),
+    ...(claude?.apiKeyEnv && { ANTHROPIC_API_KEY: env[claude.apiKeyEnv] }),
+    ...(claude?.baseUrl && { ANTHROPIC_BASE_URL: claude.baseUrl }),
+    CLAUDE_CONFIG_DIR: join(claudeDirectory(home), "sdk"),
+    CLAUDE_CODE_TMPDIR: join(claudeDirectory(home), "tmp"),
+  };
 }
 
 export function loadConfig(home: string): Config {
