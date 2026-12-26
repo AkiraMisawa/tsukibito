@@ -45,6 +45,7 @@ let window: BrowserWindow;
 export let tray: Tray | undefined;
 /** Whether the app may end now without asking, also because the computer is shutting down */
 let ending = false;
+let loaded: Promise<void> | undefined;
 
 app.setPath("userData", join(home, "window"));
 app.setAppUserModelId(NAME);
@@ -87,7 +88,8 @@ async function start(): Promise<void> {
   ipcMain.on("show", show);
 
   log("before await window.loadURL");
-  await window.loadURL(address);
+  loaded = window.loadURL(address);
+  await loaded;
   log("after await window.loadURL");
   const atLogin = process.argv.includes("--hidden") || app.getLoginItemSettings().wasOpenedAtLogin;
   if (!atLogin) show();
@@ -111,7 +113,9 @@ function createWindow(address: string): BrowserWindow {
       backgroundThrottling: false,
     },
   });
+  created.on("closed", () => log("closed"));
   created.on("close", (event) => {
+    log("close");
     if (ending) return;
     event.preventDefault();
     created.hide();
@@ -191,7 +195,13 @@ async function quit(): Promise<void> {
   log("after tray?.destroy");
   ending = true;
   log("quit called");
+  const variant = process.env.VARIANT;
+  if (variant === "destroy") window.destroy();
+  if (variant === "stop") window.webContents.stop();
+  if (variant === "loaded") await loaded;
+  if (variant === "later") await new Promise((done) => setTimeout(done, 50));
   app.quit();
+  log("quit returned");
 }
 
 /** Makes Windows and macOS know the app: at login and, for notifications, in the start menu. */

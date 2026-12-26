@@ -86,7 +86,7 @@ test("asks before it cuts off a reply", { tags: ["APP-5"] }, async () => {
   const answer = (response: number) =>
     electron.evaluate(({ app, dialog }, response) => {
       const asked = new Promise<string[]>((resolve) => {
-        dialog.showMessageBox = (async ({ buttons }: Electron.MessageBoxOptions) => {
+        dialog.showMessageBox = (async (_: unknown, { buttons }: Electron.MessageBoxOptions) => {
           resolve(buttons!);
           return { response, checkboxChecked: false };
         }) as unknown as typeof dialog.showMessageBox;
@@ -100,6 +100,7 @@ test("asks before it cuts off a reply", { tags: ["APP-5"] }, async () => {
   await window.getByRole("button", { name: "Send", disabled: false }).waitFor();
   await message.press("Enter");
   await window.locator(".message.assistant").getByText("a").waitFor();
+  await closeWindow(electron);
   expect(await answer(1)).toEqual(["Quit anyway", "Cancel"]);
   expect(await isVisible(electron)).toBe(true);
   await answer(0).catch(() => {});

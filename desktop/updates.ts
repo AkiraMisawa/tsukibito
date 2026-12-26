@@ -14,12 +14,15 @@ const CHECK_INTERVAL_MS = 4 * 60 * 60_000;
 const INSTALL =
   process.platform === "win32"
     ? [
+        // PowerShell does nothing when it is detached. When this app ends, Windows ends only cmd.exe.
+        "cmd.exe",
+        "/d",
+        "/c",
         "powershell.exe",
         "-NoProfile",
         "-Command",
-        `$url = $env:TSUKIBITO_BUILDS
-         try { irm "$url/install.ps1" | iex }
-         catch { [IO.File]::WriteAllText($env:TSUKIBITO_LOG, $_); exit 1 }`,
+        "$url = $env:TSUKIBITO_BUILDS; try { irm ($url + '/install.ps1') | iex } " +
+          "catch { [IO.File]::WriteAllText($env:TSUKIBITO_LOG, $_); exit 1 }",
       ]
     : [
         "/bin/sh",
@@ -57,7 +60,7 @@ export class Updates {
     const script = spawn(program!, args, {
       env: { ...process.env, TSUKIBITO_BUILDS: this.#builds, TSUKIBITO_LOG: this.#logPath },
       // It has to go on when the app has ended.
-      detached: true,
+      detached: process.platform !== "win32",
       windowsHide: true,
       stdio: "ignore",
     });
