@@ -288,8 +288,9 @@ export const en = {
       automaticTokens: "Tokens (automatic)",
     },
     deletedChat: "Deleted conversation",
-    noPrice: (models: string, path: string) =>
-      `The cost doesn't include ${models}, because the price is not known. Set it under "prices" in ${path}.`,
+    noPrice: (models: string) =>
+      `The cost doesn't include ${models}, because the price is not known.`,
+    addPrice: "Add it to the settings",
     coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
     hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
   },
@@ -448,7 +449,7 @@ export const en = {
     claudeReady: "Ready",
     reset: "Reset",
     editJson: "Edit as JSON",
-    waiting: "The changes are saved. They apply when the replies in progress are done.",
+    waiting: "The changes are saved. They apply once no reply is in progress or waits for your decision.",
     mistake: "Until this is fixed, the app keeps the last settings that worked.",
 
     openEditor: "Open in VS Code",

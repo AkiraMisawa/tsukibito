@@ -16,7 +16,7 @@ import {
   watchNotifications,
 } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, get, home, host, restartWith, start } from "./harness.ts";
+import { azure, changeSetting, get, home, host, restartWith, start } from "./harness.ts";
 
 // What the user can do with the buttons of the screen. What they lead to is checked in more detail
 // by the tests that don't need a browser.
@@ -318,6 +318,12 @@ test(
     await expect.poll(() => page.locator(".total").textContent()).toBe("$2.00");
     await expect.poll(cells).toEqual(["Stock", "$2.000", "$0.000", "$2.000", "210"]);
     expect(await page.getByText("The cost doesn't include").count()).toBe(0);
+
+    await changeSetting("prices");
+    await page.reload();
+    await page.getByText("The cost doesn't include gpt-5").waitFor();
+    await page.getByRole("link", { name: "Add it to the settings" }).click();
+    await page.getByRole("link", { name: "Open in VS Code" }).waitFor();
   },
 );
 

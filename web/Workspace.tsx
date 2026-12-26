@@ -125,14 +125,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "requests") return <RequestsPage chats={chats} onError={report} />;
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
     if (place.kind === "usage") {
-      return (
-        <UsagePage
-          chats={chats}
-          experts={experts}
-          configPath={settings?.configPath ?? "config.json"}
-          onError={report}
-        />
-      );
+      return <UsagePage chats={chats} experts={experts} onError={report} />;
     }
     if (place.kind === "expert" && expert) {
       if (tab === "requests") {

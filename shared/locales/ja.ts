@@ -281,8 +281,8 @@ export const ja: Texts = {
       automaticTokens: "トークン（自動）",
     },
     deletedChat: "消した会話",
-    noPrice: (models, path) =>
-      `${models}は単価が分からないため、金額に入っていません。${path} の "prices" に単価を書くと入ります`,
+    noPrice: (models) => `${models}は単価が分からないため、金額に入っていません。`,
+    addPrice: "設定に単価を書く",
     coveredByPlan: (dollars) => `ほかに、Claudeのプランに含まれる分があります。APIの料金なら${dollars}です。`,
     hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。Claudeは、プランに含まれる分を0ドル、それ以外をAPIの料金からの目安として数えます。トークンには、やり取りのたびに送り直す分も入ります。",
   },
@@ -443,7 +443,7 @@ export const ja: Texts = {
     claudeReady: "使えます",
     reset: "元に戻す",
     editJson: "JSONで編集",
-    waiting: "保存しました。作業中の返事が終わると反映します。",
+    waiting: "変更は保存しました。作業中や確認待ちの返信がなくなると反映されます。",
     mistake: "直るまでは、最後に正しかった設定で動きます。",
 
     openEditor: "VS Codeで開く",
