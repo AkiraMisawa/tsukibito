@@ -220,6 +220,7 @@ export const en = {
     asks: (expert: string, question: string) => `${expert} asks: ${question}`,
     awaitsReply: (expert: string) => `${expert} is waiting for your reply.`,
     working: (expert: string) => `${expert} is working on it.`,
+    noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
     earlier: "Earlier conversations",
     earlierRequests: "Recent requests",
     all: "See all requests",

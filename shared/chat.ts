@@ -112,6 +112,8 @@ export type Expert = {
   id: string;
   name: string;
   description: string;
+  /** One of the `FACES`, chosen when the expert was first seen */
+  face: number;
   /** null for the one of the conversation that asks */
   model: string | null;
   /** null for the general default */
@@ -151,6 +153,8 @@ export type ChatSummary = {
   excerpt?: string;
   /** Set for conversations with an expert */
   request?: ExpertRequest;
+  /** What tsukibito asks in a conversation of its own. Not set if it has no question */
+  questions?: Approval[];
 };
 
 export type ModelOption = {

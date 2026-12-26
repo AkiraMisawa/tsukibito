@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import type { PricedUsage } from "../shared/usage.ts";
@@ -28,7 +29,12 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
   const people = usePeople();
   const { kind } = place;
   const waiting = chats.filter(needsUser).length;
+  const list = useRef<HTMLUListElement>(null);
   const atManager = current === null && kind !== "settings" && kind !== "new-expert";
+
+  useEffect(() => {
+    list.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [current, experts.length]);
 
   return (
     <nav className="roster" aria-label={texts.label} onClick={onNavigate}>
@@ -52,7 +58,7 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
         </span>
       </a>
       <h2>{texts.experts}</h2>
-      <ul>
+      <ul ref={list}>
         {experts.map(({ id, description, problem }) => {
           const { name, shape } = people(id);
           const latest = findLatest(chats, id);

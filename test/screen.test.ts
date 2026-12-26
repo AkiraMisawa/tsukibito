@@ -214,6 +214,7 @@ test(
       calls: [
         { by, name: "create", args: { path, file_text: "Counted in bags" } },
         { by, name: "finish_request", args: { conclusion: "It is three" } },
+        { by: "Read it", name: "web_fetch", args: { url: "https://a.invalid/" } },
       ],
     });
     await open();
@@ -234,8 +235,12 @@ test(
     await expect.poll(() => titles().allTextContents()).toEqual(["Hello"]);
 
     await talkTo("tsukibito");
-    const news = page.getByRole("main").getByRole("listitem").filter({ hasText: "Stock asks:" });
-    await news.getByRole("link", { name: "Count" }).waitFor();
+    const asked = (by: string) =>
+      page
+        .getByRole("listitem")
+        .filter({ hasText: `${by} asks:` })
+        .getByRole("link");
+    expect(await asked("Stock").textContent()).toBe("Count");
     await person("Stock").click();
     await card().getByRole("button", { name: "Allow once" }).click();
     await reply().getByText("Three boxes").waitFor();
@@ -246,6 +251,14 @@ test(
     expect(await reply().count()).toBe(0);
     await talkTo("tsukibito");
     await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
+
+    // tsukibito has questions too.
+    await send("Read it");
+    await card().waitFor();
+    await talkTo("tsukibito");
+    await page.getByRole("main").getByText("1 thing needs your decision.").waitFor();
+    await asked("tsukibito").click();
+    await card().waitFor();
   },
 );
 

@@ -69,6 +69,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **EXPERT-8** The user can talk to an expert directly.
 - **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
+- **EXPERT-11** Every expert keeps its face, whichever experts are added or removed. The first eight look different.
 
 ## Requests
 
@@ -76,7 +77,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
-- **REQ-5** The start page names what needs the user, what is in progress, and what ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and what ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 
 ## Knowledge
 

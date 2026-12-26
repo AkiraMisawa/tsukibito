@@ -1,6 +1,7 @@
 import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
+import { stateOf } from "./requests.ts";
 
 type State = ExpertRequest["state"];
 
@@ -15,21 +16,22 @@ const ICONS: Record<State, string> = {
 };
 
 /** A conversation named in a sentence, with its state in front of it */
-export function ChatChip({ chat: { id, title, request } }: { chat: ChatSummary }) {
+export function ChatChip({ chat }: { chat: ChatSummary }) {
   const texts = useTexts();
+  const state = stateOf(chat);
   return (
-    <a className="chat-chip" href={chatLink(id)}>
-      {request && (
+    <a className="chat-chip" href={chatLink(chat.id)}>
+      {state && (
         <svg
-          className={`mark ${request.state}`}
+          className={`mark ${state}`}
           viewBox="0 0 12 12"
           role="img"
-          aria-label={texts.states[request.state]}
+          aria-label={texts.states[state]}
         >
-          <path d={ICONS[request.state]} />
+          <path d={ICONS[state]} />
         </svg>
       )}
-      {title}
+      {chat.title}
     </a>
   );
 }

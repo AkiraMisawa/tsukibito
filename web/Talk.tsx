@@ -29,12 +29,12 @@ import { Line, Messages } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
 import { chatLink, expertLink, homeLink, pageLink } from "./place.ts";
-import { describeProgress } from "./requests.ts";
+import { describeProgress, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
-import type { Overview } from "./useOverview.ts";
+import { emptyOverview, type Overview } from "./useOverview.ts";
 
 type Props = {
   /** The open conversation, or null for a new one */
@@ -215,7 +215,13 @@ export function Talk(props: Props) {
           ))}
         </Messages>
       ) : (
-        <StartPage person={person} chats={chats} greeting={expert?.description || undefined} />
+        <StartPage person={person} chats={chats} greeting={expert?.description}>
+          {experts.length === 0 && overview !== emptyOverview && (
+            <p>
+              {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
+            </p>
+          )}
+        </StartPage>
       )}
       <footer>
         {notices.map(({ text, link, error }) => (
@@ -255,11 +261,12 @@ function TopicLine({ chat, newLink, canFinish, onFinish, onDelete }: TopicProps)
   const people = usePeople();
   const [deleting, setDeleting] = useState(false);
   const { origins } = requests;
+  const state = stateOf(chat);
   const origin = request?.askedBy ? people().name : origins[request?.trigger ? "automatic" : "user"];
 
   return (
     <div className="topic">
-      {request && <StateChip state={request.state} />}
+      {state && <StateChip state={state} />}
       <p title={title}>{request ? `${title} · ${origin}` : title}</p>
       {deleting ? (
         <>
