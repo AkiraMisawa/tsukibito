@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { copilotEnv, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 
 describe("config", () => {
-  test("uses the defaults without a file", { tags: ["CONF-14"] }, () => {
+  test("uses the defaults without a file", { tags: ["CONF-16"] }, () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,
@@ -16,6 +16,7 @@ describe("config", () => {
 
   test("names a misspelled setting", { tags: ["CONF-2"] }, () => {
     expect(() => parseConfig('{"prot": 1}')).toThrow(/prot/);
+    expect(() => parseConfig('{"port": 1')).toThrow(/JSON/);
   });
 
   test("refuses an API key in the file", { tags: ["CONF-3"] }, () => {

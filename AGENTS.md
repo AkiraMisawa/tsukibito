@@ -34,6 +34,6 @@ tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-gri
 
 ## Checks
 
-Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI, and the real UI in Google Chrome. They need no network access. They fail when a line of `SPEC.md` has no passing test.
+Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI, and the real UI in Google Chrome. They need no network access. They fail when a line of `SPEC.md` has no passing test, or when they run too few of the lines in `server/`, `shared/` or `web/` (`test/coverage.ts`). Then add the missing spec line and its test rather than lowering the limit.
 
 `npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.

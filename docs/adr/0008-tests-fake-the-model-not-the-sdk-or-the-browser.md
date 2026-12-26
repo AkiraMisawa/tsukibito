@@ -15,7 +15,7 @@ Many surprises come from the SDK. For example, it asks for permission to write w
 
 ## Cost
 
-A full run takes about half a minute and needs Chrome. Faults in the instructions to the model stay hidden until someone runs the eval.
+A full run takes most of a minute and needs Chrome. Faults in the instructions to the model stay hidden until someone runs the eval.
 
 ## Rejected
 

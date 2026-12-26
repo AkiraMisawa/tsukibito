@@ -64,7 +64,7 @@ export class SpecReporter implements Reporter {
   }
 }
 
-/** Running only some of the tests says nothing about the lines that the others cover. */
+/** Whether only some of the tests have run. That says nothing about what the others check. */
 export async function isPartial(vitest: Vitest, modules: readonly TestModule[]): Promise<boolean> {
   const { config } = vitest;
   if (config.testNamePattern || config.tagsFilter?.length) return true;

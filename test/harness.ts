@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, inject, vi } from "vitest";
 import { createApp } from "../server/app.ts";
 import { configPath } from "../server/config.ts";
 import { Host } from "../server/host.ts";
@@ -26,7 +26,7 @@ export async function start(more: object = {}) {
   const config = { azure: { baseUrl: azure.url, models }, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));
   host = await Host.start(home);
-  app = createApp(host, "dist");
+  app = createApp(host, inject("webRoot"));
 }
 
 beforeEach(async () => {

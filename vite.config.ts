@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
+import { CoverageReporter } from "./test/coverage.ts";
 import { DecisionReporter } from "./test/decisions.ts";
 import { readSpecs, SpecReporter, specTags } from "./test/specs.ts";
 
@@ -21,7 +22,24 @@ export default defineConfig({
     root: ".",
     include: ["test/**/*.test.ts"],
     tags: specTags(specs),
-    reporters: [...configDefaults.reporters, new SpecReporter(specs), new DecisionReporter()],
+    globalSetup: "test/build.ts",
+    coverage: {
+      enabled: true,
+      include: ["server/**", "shared/**"],
+      exclude: [
+        // These run in processes of their own. test/screen.test.ts starts the first one.
+        ...["server/main.ts", "server/login.ts"],
+        // Texts. test/language.test.ts checks that none is missing.
+        "shared/locales/{en,ja}.ts",
+      ],
+      reporter: [],
+    },
+    reporters: [
+      ...configDefaults.reporters,
+      new SpecReporter(specs),
+      new CoverageReporter(),
+      new DecisionReporter(),
+    ],
     // On Windows the first reply of the SDK can take more than 5 seconds.
     testTimeout: 30_000,
     hookTimeout: 30_000,
