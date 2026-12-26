@@ -4,20 +4,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
 
-export type FakeAzure = {
+export type FakeModel = {
   url: string;
   requests: Request[];
   close: () => void;
 };
 
-type Call = {
+export type Call = {
   name: string;
   args: object;
   /** Only for requests that contain this text. For any request when omitted */
   by?: string;
 };
 
-type Options = {
+export type FakeOptions = {
   words: string[];
   delayMs?: number;
   port?: number;
@@ -28,7 +28,7 @@ type Options = {
 };
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
-export async function startFakeAzure(options: Options): Promise<FakeAzure> {
+export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
   const { words, delayMs = 0, port = 0 } = options;
   const requests: Request[] = [];
   const calls = (options.calls ?? []).map((call) => [call].flat());

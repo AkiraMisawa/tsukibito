@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { ja } from "../shared/locales/ja.ts";
 import {
   belowView,
@@ -23,6 +23,7 @@ import {
   watchHeading,
   watchNotifications,
 } from "./browser.ts";
+import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, home, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
@@ -579,3 +580,35 @@ function stop({ pid }: ChildProcess): void {
   if (WINDOWS) spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"]);
   else process.kill(-pid!);
 }
+
+test(
+  "Claude is offered once it is switched on, and a conversation stays with it",
+  { tags: ["CLAUDE-1", "CLAUDE-4"] },
+  async () => {
+    const claude = await startFakeClaude({ words: ["Of", " course"] });
+    onTestFinished(() => claude.close());
+    const settings = { baseUrl: claude.url, apiKeyEnv: "TEST_CLAUDE_KEY" };
+    await restartWith({ words: ["Certainly"] }, { claude: settings });
+    const groups = () => page.getByLabel("Model").locator("optgroup");
+    const labels = async () => {
+      await groups().first().waitFor({ state: "attached" });
+      return groups().evaluateAll((all) => all.map((group) => group.getAttribute("label")));
+    };
+
+    await open();
+    expect(await labels()).toEqual(["Azure OpenAI"]);
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByLabel("Use Claude").check();
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Ready", { exact: true }).waitFor();
+
+    await page.goBack();
+    await groups().nth(1).waitFor({ state: "attached" });
+    expect(await labels()).toEqual(["Azure OpenAI", "Claude"]);
+    await page.getByLabel("Model").selectOption("claude/opus");
+    await send("Hello");
+    await reply().getByText("Of course").waitFor();
+    expect(await labels()).toEqual(["Claude"]);
+    expect(await page.getByLabel("Model").inputValue()).toBe("claude/opus");
+  },
+);

@@ -17,8 +17,16 @@ export const ja: Texts = {
     "bad-request": () => "送られた内容の形式が正しくありません",
     busy: () => "作業中の会話があります。終わるのを待つか止めてから、もう一度試してください",
     "chat-not-found": () => "会話が見つかりません",
+    "claude-failed": (reason) => `Claudeを使えません: ${reason}`,
+    "claude-key-missing": (variable) =>
+      `環境変数 ${variable} にAnthropicのAPIキーを入れて、起動し直してください`,
+    "claude-needs-sign-in": () =>
+      "Claudeへのログインが必要です。ターミナルで `npm run login:claude` を実行してから、この画面を読み込み直してください",
+    "claude-off": () => "設定でClaudeを使わないことになっています",
     "config-invalid": (reason) => `設定に誤りがあります。${reason}`,
     "copilot-failed": (reason) => `GitHub Copilotを使えません: ${reason}`,
+    "engine-fixed": () =>
+      "Claudeとほかのモデルは、会話の途中では切り替えられません。新しい会話を始めてください",
     "expert-exists": (id) => `専門家「${id}」は既にいます`,
     "expert-not-found": (id) => `専門家「${id}」のフォルダーがありません`,
     "expert-profile-invalid": (reason) => `EXPERT.mdに誤りがあります。${reason}`,
@@ -219,7 +227,7 @@ export const ja: Texts = {
     earlier: "これまでの会話",
     earlierRequests: "最近の依頼",
     all: "すべての依頼を見る",
-    noModels: "使えるモデルがありません。設定でGitHubにログインするか、Azure OpenAIを登録してください。",
+    noModels: "使えるモデルがありません。設定でGitHubにログインするか、Azure OpenAIかClaudeを使えるようにしてください。",
     openSettings: "設定を開く",
     serverProblem: (server, reason) => `MCPサーバー ${server} につながりません: ${reason}`,
   },
@@ -247,6 +255,7 @@ export const ja: Texts = {
     detail: (sent, cached, received) =>
       `送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
     credits: (credits) => `${credits} AIクレジット`,
+    dollars: (dollars) => `APIの料金で${dollars}`,
   },
 
   usagePage: {
@@ -271,7 +280,8 @@ export const ja: Texts = {
     deletedChat: "消した会話",
     noPrice: (models, path) =>
       `${models}は単価が分からないため、金額に入っていません。${path} の "prices" に単価を書くと入ります`,
-    hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。トークンには、やり取りのたびに送り直す分も入ります。",
+    coveredByPlan: (dollars) => `ほかに、Claudeのプランに含まれる分があります。APIの料金なら${dollars}です。`,
+    hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。Claudeは、プランに含まれる分を0ドル、それ以外をAPIの料金からの目安として数えます。トークンには、やり取りのたびに送り直す分も入ります。",
   },
 
   graph: {
@@ -378,6 +388,11 @@ export const ja: Texts = {
     azureKeySet: (variable) => `APIキーは ${variable} から読んでいます。`,
     azureKeyMissing: (variable) =>
       `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
+    claude: "Claude",
+    claudeOn: "Claudeを使う",
+    claudeReady: "使えます",
+    claudeHint: (path) =>
+      `Claudeのプランで使うには、一度だけターミナルで \`npm run login:claude\` を実行します。使った分だけ払う場合は、APIキーを入れた環境変数の名前を ${path} の claude.apiKeyEnv に書きます。`,
     other: (path) => `MCPサーバーなど、ほかの設定は ${path} にあります。`,
     save: "保存",
     saved: "保存しました",

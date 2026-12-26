@@ -1,0 +1,232 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import {
+  CopilotClient,
+  type CopilotSession,
+  type ResumeSessionConfig,
+  type SessionEvent,
+  type SessionMetadata,
+} from "@github/copilot-sdk";
+import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
+import { azureModelId } from "../../shared/models.ts";
+import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
+import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
+import { toProblem, UserError } from "../errors.ts";
+import { limitTo } from "../limit.ts";
+import { isInside } from "../permissions.ts";
+import { CopilotAccounts } from "./accounts.ts";
+import { eventTranslator, restoreChat } from "./events.ts";
+import { azureModels, azureOptions, copilotOptions } from "./models.ts";
+import { toAction } from "./permissions.ts";
+import { openSession } from "./session.ts";
+import { systemMessage } from "./systemMessage.ts";
+import { toSdkTool } from "./tools.ts";
+
+/**
+ * Descriptions of tools are sent every time. So the model loads those of MCP servers, and our own
+ * that are rarely needed, through tool_search_tool.
+ */
+const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
+/** To read long results of MCP tools, which are written to files */
+const RESULT_TOOLS = ["builtin:view", "builtin:grep"];
+/** permissions.ts decides what they may read and write */
+const EXPERT_TOOLS = [
+  ...COMMON_TOOLS,
+  ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
+];
+/** The SDK adds this server for whoever is signed in to GitHub, although nobody has set it up. */
+const UNWANTED_SERVERS = ["github-mcp-server"];
+/** Conversations are summarized in the background once they fill this share of the context */
+const SUMMARIZE_AT = 0.5;
+/** How many conversations are read at once. The SDK refuses more than 8. */
+const MOST_READERS = 4;
+const MESSAGES = new Set<string>(["user.message", "assistant.message"]);
+
+/** Runs conversations with the Copilot SDK, which also talks to Azure OpenAI. */
+export class CopilotEngine implements Engine {
+  readonly accounts: CopilotAccounts;
+  readonly #client: CopilotClient;
+  readonly #config: Config;
+  readonly #hooks: EngineHooks;
+  readonly #commonConfig: ResumeSessionConfig;
+  readonly #limit = limitTo(MOST_READERS);
+  /** The time of the last message in each conversation, as long as its file hasn't changed */
+  readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
+
+  /** `onSignedIn` is called when a new account can be used, which takes a new engine. */
+  constructor(config: Config, home: string, hooks: EngineHooks, onSignedIn: () => void) {
+    this.#config = config;
+    this.#hooks = hooks;
+    const workspace = join(home, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    // Long results of tools go here, and the model reads them in parts.
+    const results = join(home, "results");
+    rmSync(results, { recursive: true, force: true });
+    mkdirSync(results);
+    this.#commonConfig = {
+      ...azureModels(config),
+      clientName: "tsukibito",
+      streaming: true,
+      disabledMcpServers: UNWANTED_SERVERS,
+      toolSearch: { enabled: true, deferThreshold: 0 },
+      infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
+      largeOutput: { outputDirectory: results },
+      onPermissionRequest: async (request, { sessionId }) => {
+        const action = toAction(request);
+        if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
+          return { kind: "approve-once" };
+        }
+        const verdict = await hooks.review(sessionId, action);
+        return verdict.allowed
+          ? { kind: "approve-once" }
+          : { kind: "reject", feedback: verdict.reason };
+      },
+      workingDirectory: workspace,
+    };
+    this.#client = new CopilotClient({
+      // Turns off all the tools and settings the SDK would load by itself. We add what we need.
+      mode: "empty",
+      baseDirectory: copilotDirectory(home),
+      workingDirectory: workspace,
+      env: copilotEnv(config, home),
+    });
+    this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
+  }
+
+  async start(): Promise<void> {
+    await this.#client.start();
+  }
+
+  async stop(): Promise<void> {
+    await this.accounts.close();
+    await this.#client.stop();
+  }
+
+  async models(): Promise<Models> {
+    // One supplier can fail, for example because of a company policy. Keep the other one.
+    const results = await Promise.allSettled([
+      (async () => azureOptions(this.#config))(),
+      this.#copilotModels(),
+    ]);
+    return {
+      options: results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+      problems: results.flatMap((result) =>
+        result.status === "rejected" ? toProblem(result.reason) : [],
+      ),
+    };
+  }
+
+  async create(role: Role, model: string): Promise<Session> {
+    return this.#open(await this.#client.createSession({ ...this.#sessionConfig(role), model }));
+  }
+
+  async resume(id: string, role: Role): Promise<Session | undefined> {
+    if (!(await this.#client.getSessionMetadata(id))) return undefined;
+    return this.#open(await this.#client.resumeSession(id, this.#sessionConfig(role)));
+  }
+
+  async chats(): Promise<ChatSummary[]> {
+    const sessions = await this.#client.listSessions();
+    return Promise.all(
+      sessions
+        .filter((session) => session.summary)
+        .map(async (session) => ({
+          id: session.sessionId,
+          title: session.summary!,
+          updatedAt: await this.#limit(() => this.#lastMessageAt(session)),
+          startedAt: session.startTime.toISOString(),
+        })),
+    );
+  }
+
+  async read(id: string): Promise<Message[]> {
+    const events = await this.#limit(() => this.#savedEvents(id));
+    return restoreChat(events, eventTranslator(() => null)).messages;
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.#client.deleteSession(id);
+  }
+
+  #open(session: CopilotSession): Promise<Session> {
+    return openSession(session, {
+      readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
+      checkModel: (model) => this.#checkModel(model),
+    });
+  }
+
+  #sessionConfig(role: Role): ResumeSessionConfig {
+    const { directory, instructions, extraInstructions, tools, mcpServers } = role;
+    const config = {
+      ...this.#commonConfig,
+      systemMessage: systemMessage(instructions, extraInstructions),
+      tools: tools.map(toSdkTool),
+      mcpServers,
+    };
+    if (directory === null) {
+      const hasServers = Object.keys(mcpServers).length > 0;
+      const availableTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
+      return { ...config, availableTools };
+    }
+    return {
+      ...config,
+      availableTools: EXPERT_TOOLS,
+      enableSkills: true,
+      skillDirectories: [join(directory, "skills")],
+      workingDirectory: directory,
+    };
+  }
+
+  async #copilotModels(): Promise<ModelOption[]> {
+    if (!(await this.#isSignedIn())) return [];
+    try {
+      return copilotOptions(await this.#client.listModels());
+    } catch (error) {
+      throw new UserError("copilot-failed", (error as Error).message);
+    }
+  }
+
+  /** Throws the reason if the model can't be used. */
+  async #checkModel(model: string | null): Promise<void> {
+    if (azureModelId(model ?? "") === null && !(await this.#isSignedIn())) {
+      throw new UserError("copilot-failed", "Not signed in to GitHub");
+    }
+  }
+
+  /** Copilot falls back to the sign-in of the GitHub CLI, which is meant for something else. */
+  async #isSignedIn(): Promise<boolean> {
+    const { isAuthenticated, authType } = await this.#client.getAuthStatus();
+    return isAuthenticated && authType !== "gh-cli";
+  }
+
+  /** The SDK only tells when the file changed, which also happens when a conversation is closed. */
+  async #lastMessageAt({ sessionId, modifiedTime }: SessionMetadata): Promise<string> {
+    const changedAt = modifiedTime.toISOString();
+    const known = this.#lastMessages.get(sessionId);
+    if (known?.changedAt === changedAt) return known.at;
+
+    let at: string | undefined;
+    let cursor: string | undefined;
+    do {
+      const page = await this.#client.rpc.sessions.readPersistedEvents({
+        sessionId,
+        ...(cursor ? { cursor } : { direction: "backward" }),
+      });
+      at = page.events.findLast(({ type }) => MESSAGES.has(type))?.timestamp;
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (!at && cursor);
+    this.#lastMessages.set(sessionId, { changedAt, at: at ?? changedAt });
+    return at ?? changedAt;
+  }
+
+  async #savedEvents(sessionId: string): Promise<SessionEvent[]> {
+    const events: SessionEvent[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.#client.rpc.sessions.readPersistedEvents({ sessionId, cursor });
+      events.push(...page.events);
+      if (!page.hasMore) return events;
+      cursor = page.cursor;
+    }
+  }
+}

@@ -1,0 +1,60 @@
+import type { ChatSummary, Message, Models } from "../shared/chat.ts";
+import { providerOf } from "../shared/models.ts";
+import { isClaudeChat } from "./claude/engine.ts";
+import type { Engine, Role, Session } from "./engine.ts";
+
+/** The engines as one. A conversation stays with the engine that ran its first model. */
+export class Engines implements Engine {
+  readonly #claude: Engine;
+  readonly #copilot: Engine;
+
+  constructor(claude: Engine, copilot: Engine) {
+    this.#claude = claude;
+    this.#copilot = copilot;
+  }
+
+  async start(): Promise<void> {
+    await Promise.all(this.#all.map((engine) => engine.start()));
+  }
+
+  async stop(): Promise<void> {
+    await Promise.all(this.#all.map((engine) => engine.stop()));
+  }
+
+  async models(): Promise<Models> {
+    const models = await Promise.all([this.#copilot.models(), this.#claude.models()]);
+    return {
+      options: models.flatMap(({ options }) => options),
+      problems: models.flatMap(({ problems }) => problems),
+    };
+  }
+
+  create(role: Role, model: string): Promise<Session> {
+    const engine = providerOf(model) === "claude" ? this.#claude : this.#copilot;
+    return engine.create(role, model);
+  }
+
+  resume(id: string, role: Role): Promise<Session | undefined> {
+    return this.#owner(id).resume(id, role);
+  }
+
+  async chats(): Promise<ChatSummary[]> {
+    return (await Promise.all(this.#all.map((engine) => engine.chats()))).flat();
+  }
+
+  read(id: string): Promise<Message[]> {
+    return this.#owner(id).read(id);
+  }
+
+  delete(id: string): Promise<void> {
+    return this.#owner(id).delete(id);
+  }
+
+  get #all(): Engine[] {
+    return [this.#copilot, this.#claude];
+  }
+
+  #owner(id: string): Engine {
+    return isClaudeChat(id) ? this.#claude : this.#copilot;
+  }
+}

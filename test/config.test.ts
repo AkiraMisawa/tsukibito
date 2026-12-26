@@ -17,6 +17,7 @@ describe("config", () => {
       instructions: "",
       mcpServers: {},
       prices: {},
+      claude: { enabled: false },
       copilot: { host: "https://github.com" },
     });
   });

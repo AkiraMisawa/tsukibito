@@ -1,0 +1,257 @@
+import { randomUUID } from "node:crypto";
+import { globSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
+import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
+import { efforts, type Effort } from "../../shared/effort.ts";
+import { CLAUDE } from "../../shared/models.ts";
+import { claudeDirectory, claudeEnv, type Config } from "../config.ts";
+import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
+import { toProblem, UserError } from "../errors.ts";
+import { isInside } from "../permissions.ts";
+import { ToolEvents } from "../toolEvents.ts";
+import { isSignedIn } from "./account.ts";
+import { ClaudeEvents } from "./events.ts";
+import { toAction, withFullPaths } from "./permissions.ts";
+import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
+import { ClaudeSession } from "./session.ts";
+import { describeSkills } from "./skills.ts";
+import { ownName, ownServer, SEARCH_TOOL, toSdkServers } from "./tools.ts";
+
+/** Tells the conversations of this engine from others. The rest of the id is the one of the SDK. */
+const ID_PREFIX = "claude-";
+
+/** Built-in tools. The model loads rarely used ones and those of MCP servers with the last one. */
+const COMMON_TOOLS = ["WebFetch", SEARCH_TOOL];
+/** To read long results of MCP tools, which are written to files */
+const RESULT_TOOLS = ["Read", "Grep"];
+/** permissions.ts decides what they may read and write */
+const EXPERT_TOOLS = [...COMMON_TOOLS, ...RESULT_TOOLS, "Glob", "Edit", "Write"];
+
+const SETTINGS = {
+  // Conversations stay until the user deletes them.
+  cleanupPeriodDays: 36_500,
+};
+
+const ENVIRONMENT = {
+  // Sums up a conversation at this number of tokens. By itself it would wait much longer.
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000",
+  // Knowledge belongs into the folders of the experts.
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
+  // Files named with @ in a message would reach the model without permission.
+  CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  // Tools and MCP servers that come with a sign-in, although nobody has set them up here
+  CLAUDE_CODE_DISABLE_ARTIFACT: "1",
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+  // Waits for the MCP servers before the first message.
+  MCP_CONNECTION_NONBLOCKING: "0",
+};
+
+export function isClaudeChat(id: string): boolean {
+  return id.startsWith(ID_PREFIX);
+}
+
+/** Runs conversations with the Claude Agent SDK, which starts Claude Code for each of them. */
+export class ClaudeEngine implements Engine {
+  readonly #config: Config;
+  readonly #hooks: EngineHooks;
+  readonly #chats: SavedChats;
+  readonly #workspace: string;
+  /** Where the SDK keeps its own files */
+  readonly #directory: string;
+  readonly #env: NodeJS.ProcessEnv;
+  #options?: Promise<ModelOption[]>;
+
+  constructor(config: Config, home: string, hooks: EngineHooks) {
+    this.#config = config;
+    this.#hooks = hooks;
+    this.#directory = claudeDirectory(home);
+    this.#chats = new SavedChats(join(this.#directory, "chats"));
+    this.#workspace = join(home, "workspace");
+    mkdirSync(this.#workspace, { recursive: true });
+    this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
+  }
+
+  async start(): Promise<void> {}
+
+  async stop(): Promise<void> {}
+
+  async models(): Promise<Models> {
+    if (!this.#config.claude.enabled) return { options: [], problems: [] };
+    this.#options ??= this.#readModels();
+    try {
+      return { options: await this.#options, problems: [] };
+    } catch (error) {
+      // The user may sign in before the next attempt.
+      this.#options = undefined;
+      return { options: [], problems: [toProblem(error)] };
+    }
+  }
+
+  async create(role: Role, model: string): Promise<Session> {
+    const id = `${ID_PREFIX}${randomUUID()}`;
+    const chosen: SavedEvent = { type: "model", model, effort: null };
+    this.#chats.add(id, chosen);
+    return this.#open(id, role, [chosen]);
+  }
+
+  async resume(id: string, role: Role): Promise<Session | undefined> {
+    const saved = this.#chats.read(id, (graphId) => this.#hooks.readGraph(id, graphId));
+    return saved ? this.#open(id, role, saved) : undefined;
+  }
+
+  async chats(): Promise<ChatSummary[]> {
+    return this.#chats.list();
+  }
+
+  async read(id: string): Promise<Message[]> {
+    return restore(this.#chats.read(id) ?? []).messages;
+  }
+
+  async delete(id: string): Promise<void> {
+    this.#chats.delete(id);
+    // The SDK uses the id in the names of all files about a conversation.
+    for (const path of readdirSync(this.#directory, { recursive: true, encoding: "utf8" })) {
+      if (!basename(path).includes(sdkId(id))) continue;
+      rmSync(join(this.#directory, path), { recursive: true, force: true });
+    }
+  }
+
+  #open(id: string, role: Role, before: SavedEvent[]): Session {
+    const logs = new Map<string, string>();
+    const tools = new ToolEvents((graphId) => this.#hooks.readGraph(id, graphId));
+    return new ClaudeSession({
+      id,
+      state: restore(before),
+      events: new ClaudeEvents({ tools, servers: Object.keys(role.mcpServers), logs, before }),
+      start: async (messages, model, effort) => {
+        if (!this.#config.claude.enabled) throw new UserError("claude-off");
+        const sdk = await import("@anthropic-ai/claude-agent-sdk");
+        const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
+        const options = this.#sessionOptions(id, role);
+        const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
+        const chosen = { model, ...(effort && { effort: effort as Options["effort"] }) };
+        return sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
+      },
+      save: (event) => {
+        if (!isSaved(event)) return;
+        // The message with a graph has the id of the call that drew it.
+        this.#chats.add(id, event, event.type === "message" ? logs.get(event.message.id) : undefined);
+      },
+    });
+  }
+
+  #sessionOptions(id: string, role: Role): Options {
+    const { directory, instructions, extraInstructions, tools, mcpServers } = role;
+    const cwd = directory ?? this.#workspace;
+    const hasServers = Object.keys(mcpServers).length > 0;
+    const managerTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
+    const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
+    const [saved] = globSync(join("projects", "*", `${sdkId(id)}.jsonl`), { cwd: this.#sdkDirectory });
+
+    return {
+      cwd,
+      ...(saved ? { resume: sdkId(id) } : { sessionId: sdkId(id) }),
+      ...this.#commonOptions(),
+      includePartialMessages: true,
+      // Otherwise a message could contain commands for Claude Code.
+      verbatimPrompts: true,
+      systemPrompt: [
+        instructions + (directory === null ? "" : describeSkills(directory)),
+        extraInstructions,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      tools: directory === null ? managerTools : EXPERT_TOOLS,
+      permissionMode: "default",
+      hooks: {
+        // Without this, Claude Code would allow some calls by itself, such as reading in `cwd`.
+        PreToolUse: [
+          {
+            hooks: [
+              async (input) => ({
+                hookSpecificOutput: {
+                  hookEventName: "PreToolUse",
+                  permissionDecision:
+                    "tool_name" in input && free.has(input.tool_name) ? "allow" : "ask",
+                },
+              }),
+            ],
+          },
+        ],
+      },
+      canUseTool: async (tool, given, { mcpServer }) => {
+        const input = withFullPaths(tool, given, cwd);
+        const action = toAction(tool, input, mcpServer?.name);
+        const isResult = action.kind === "read" && this.#isResult(id, action.path);
+        const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action);
+        return verdict.allowed
+          ? { behavior: "allow", updatedInput: input }
+          : { behavior: "deny", message: verdict.reason };
+      },
+    };
+  }
+
+  #commonOptions(): Options {
+    return {
+      env: this.#env,
+      // Uses nothing from the Claude Code of the user or from files in the folder of an expert.
+      settingSources: [],
+      strictMcpConfig: true,
+      settings: SETTINGS,
+    };
+  }
+
+  get #sdkDirectory(): string {
+    return this.#env.CLAUDE_CONFIG_DIR!;
+  }
+
+  /** Whether a file is a long result that a tool gave in this conversation */
+  #isResult(id: string, path: string): boolean {
+    const projects = join(this.#sdkDirectory, "projects");
+    const [project = ""] = relative(projects, path).split(sep);
+    return isInside(path, join(projects, project, sdkId(id), "tool-results"));
+  }
+
+  /** Asks Claude Code without sending anything to a model. */
+  async #readModels(): Promise<ModelOption[]> {
+    const { apiKeyEnv } = this.#config.claude;
+    if (apiKeyEnv && !this.#env.ANTHROPIC_API_KEY) throw new UserError("claude-key-missing", apiKeyEnv);
+    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    const nothing = new Promise<never>(() => {});
+    const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
+      yield await nothing;
+    })();
+    const process = query({ prompt, options: { ...this.#commonOptions(), cwd: this.#workspace, tools: [] } });
+    try {
+      const { account, models } = await process.initializationResult();
+      if (!isSignedIn(account)) throw new UserError("claude-needs-sign-in");
+      return modelOptions(models);
+    } catch (error) {
+      if (error instanceof UserError) throw error;
+      throw new UserError("claude-failed", (error as Error).message);
+    } finally {
+      await process.return();
+    }
+  }
+}
+
+function sdkId(id: string): string {
+  return id.slice(ID_PREFIX.length);
+}
+
+/** The model that Claude Code recommends comes first. */
+export function modelOptions(models: ModelInfo[]): ModelOption[] {
+  const recommended = models.find(({ value }) => value === "default")?.resolvedModel;
+  return models
+    .filter(({ value }) => value !== "default")
+    .sort((a, b) => Number(b.resolvedModel === recommended) - Number(a.resolvedModel === recommended))
+    .map(({ value, displayName, supportedEffortLevels = [] }) => ({
+      id: `${CLAUDE}/${value}`,
+      name: displayName,
+      provider: CLAUDE,
+      efforts: efforts.filter((effort: Effort) => (supportedEffortLevels as Effort[]).includes(effort)),
+    }));
+}

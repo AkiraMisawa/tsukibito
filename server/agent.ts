@@ -1,30 +1,27 @@
-import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import {
-  CopilotClient,
-  type CopilotSession,
-  type ResumeSessionConfig,
-} from "@github/copilot-sdk";
 import type {
   ChatSummary,
   ExpertRequest,
-  ModelOption,
   Models,
   Question,
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import { azureModelId, providerOf, putFirst } from "../shared/models.ts";
 import type { Problem } from "../shared/problems.ts";
-import { CopilotAccounts } from "./accounts.ts";
 import { Chat } from "./chat.ts";
-import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
-import { toProblem, UserError } from "./errors.ts";
-import { Experts, type ExpertProfile } from "./experts.ts";
+import { ClaudeEngine } from "./claude/engine.ts";
+import type { Config } from "./config.ts";
+import type { CopilotAccounts } from "./copilot/accounts.ts";
+import { CopilotEngine } from "./copilot/engine.ts";
+import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
+import { Engines } from "./engines.ts";
+import { UserError } from "./errors.ts";
+import { Experts } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
-import { mcpServers, UNWANTED_SERVERS } from "./mcp.ts";
-import { azureModelId, azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+import { mcpServers } from "./mcp.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
@@ -35,21 +32,6 @@ import { UsageLog } from "./usageLog.ts";
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
-/**
- * Descriptions of tools are sent every time. So the model loads those of MCP servers, and our own
- * that are rarely needed, through tool_search_tool.
- */
-const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
-/** To read long results of MCP tools, which are written to files */
-const RESULT_TOOLS = ["builtin:view", "builtin:grep"];
-/** Conversations are summarized in the background once they fill this share of the context */
-const SUMMARIZE_AT = 0.5;
-/** permissions.ts decides what they may read and write */
-const EXPERT_TOOLS = [
-  ...COMMON_TOOLS,
-  ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
-];
-
 type ExpertTask = {
   expert: string;
   title: string;
@@ -58,10 +40,10 @@ type ExpertTask = {
   effort?: Effort;
 };
 
-/** What depends on who the user talks to. `expert` is null for tsukibito itself */
-type Role = { expert: ExpertProfile | null; access: Access; config: ResumeSessionConfig };
+/** What a conversation is opened with */
+type Opening = { role: Role; access: Access };
 
-/** Runs the Copilot SDK, and creates and opens conversations. */
+/** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
   readonly history: History;
   readonly experts: Experts;
@@ -70,11 +52,9 @@ export class Agent {
   readonly usage: UsageLog;
   readonly triggers: Triggers;
   readonly accounts: CopilotAccounts;
-  readonly #client: CopilotClient;
+  readonly #engine: Engine;
   readonly #config: Config;
-  readonly #commonConfig: ResumeSessionConfig;
-  /** Long results of tools are written here */
-  readonly #resultsDirectory: string;
+  readonly #mcpServers: Config["mcpServers"];
   readonly #chats = new Map<string, Chat>();
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
@@ -83,46 +63,31 @@ export class Agent {
 
   private constructor(config: Config, home: string, onSignedIn: () => void) {
     this.#config = config;
-    const workspace = join(home, "workspace");
-    mkdirSync(workspace, { recursive: true });
-    this.#resultsDirectory = join(home, "results");
-    rmSync(this.#resultsDirectory, { recursive: true, force: true });
-    mkdirSync(this.#resultsDirectory);
+    this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.usage = new UsageLog(join(home, "usage"));
     this.triggers = new Triggers(home, (trigger, files) => this.#startTrigger(trigger, files));
-    this.#commonConfig = {
-      ...azureModels(config),
-      clientName: "tsukibito",
-      streaming: true,
-      mcpServers: mcpServers(config),
-      disabledMcpServers: UNWANTED_SERVERS,
-      availableTools: COMMON_TOOLS,
-      toolSearch: { enabled: true, deferThreshold: 0 },
-      infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
-      largeOutput: { outputDirectory: this.#resultsDirectory },
-      onPermissionRequest: async (request, { sessionId }) =>
-        this.#chats.get(sessionId)?.review(request) ?? { kind: "user-not-available" },
-      workingDirectory: workspace,
+    const hooks: EngineHooks = {
+      review: async (chatId, action) =>
+        (await this.#chats.get(chatId)?.review(action)) ?? {
+          allowed: false,
+          reason: "The user is not available.",
+        },
+      readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
     };
-    this.#client = new CopilotClient({
-      // Turns off all the tools and settings the SDK would load by itself. We add what we need.
-      mode: "empty",
-      baseDirectory: copilotDirectory(home),
-      workingDirectory: workspace,
-      env: copilotEnv(config, home),
-    });
-    this.history = new History(this.#client);
-    this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
+    const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
+    this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
+    this.accounts = copilot.accounts;
+    this.history = new History(this.#engine);
     this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
   }
 
   /** `onSignedIn` is called when a new account can be used, which takes a new agent. */
   static async start(config: Config, home: string, onSignedIn = () => {}): Promise<Agent> {
     const agent = new Agent(config, home, onSignedIn);
-    await agent.#client.start();
+    await agent.#engine.start();
     agent.triggers.start();
     return agent;
   }
@@ -133,15 +98,7 @@ export class Agent {
   }
 
   async models(): Promise<Models> {
-    // One supplier can fail, for example because of a company policy. Keep the other one.
-    const results = await Promise.allSettled([
-      (async () => azureOptions(this.#config))(),
-      this.#copilotModels(),
-    ]);
-    const options = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
-    const problems = results.flatMap((result) =>
-      result.status === "rejected" ? toProblem(result.reason) : [],
-    );
+    const { options, problems } = await this.#engine.models();
     return { options: putFirst(options, this.#config.defaultModel), problems };
   }
 
@@ -162,9 +119,9 @@ export class Agent {
 
   /** Starts a conversation, with an expert if `request` is given. */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
-    const { expert, access, config } = this.#role(request);
-    const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
-    if (request) this.requests.set(session.sessionId, request);
+    const { role, access } = this.#roleFor(request);
+    const session = await this.#engine.create(role, model);
+    if (request) this.requests.set(session.id, request);
     return this.#openChat(session, access);
   }
 
@@ -205,7 +162,7 @@ export class Agent {
     const { state: asker, automatic } = this.#chats.get(origin.chatId)!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
-      : this.create(asker.model!, {
+      : this.create(this.experts.get(task.expert).model ?? asker.model!, {
           expert: task.expert,
           title: task.title,
           askedBy: origin,
@@ -243,7 +200,7 @@ export class Agent {
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
     await chat?.close();
-    await this.#client.deleteSession(id);
+    await this.#engine.delete(id);
     this.requests.delete(id);
     this.graphs.delete(id);
   }
@@ -253,8 +210,7 @@ export class Agent {
     clearInterval(this.#sweeper);
     this.triggers.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
-    await this.accounts.close();
-    await this.#client.stop();
+    await this.#engine.stop();
   }
 
   /** Asks an expert without the user. Each run is a request of its own. */
@@ -311,45 +267,23 @@ export class Agent {
     return closestEffort(wanted, options.find(({ id }) => id === model)?.efforts ?? []);
   }
 
-  async #copilotModels(): Promise<ModelOption[]> {
-    if (!(await this.#isSignedIn())) return [];
-    try {
-      return copilotOptions(await this.#client.listModels());
-    } catch (error) {
-      throw new UserError("copilot-failed", (error as Error).message);
-    }
-  }
-
-  /** Copilot falls back to the sign-in of the GitHub CLI, which is meant for something else. */
-  async #isSignedIn(): Promise<boolean> {
-    const { isAuthenticated, authType } = await this.#client.getAuthStatus();
-    return isAuthenticated && authType !== "gh-cli";
-  }
-
   async #resume(id: string): Promise<Chat | undefined> {
-    if (!(await this.#client.getSessionMetadata(id))) return undefined;
-    const { access, config } = this.#role(this.requests.get(id));
-    const session = await this.#client.resumeSession(id, config);
-    return this.#openChat(session, access);
+    const { role, access } = this.#roleFor(this.requests.get(id));
+    const session = await this.#engine.resume(id, role);
+    return session && this.#openChat(session, access);
   }
 
-  async #openChat(session: CopilotSession, access: Access): Promise<Chat> {
-    const id = session.sessionId;
-    const chat = await Chat.open(session, {
+  #openChat(session: Session, access: Access): Chat {
+    const { id } = session;
+    const chat = new Chat(session, {
       access,
-      readGraph: (graphId) => this.graphs.read(id, graphId),
-      checkModel: async (model) => {
-        if (azureModelId(model) === null && !(await this.#isSignedIn())) {
-          throw new UserError("copilot-failed", "Not signed in to GitHub");
-        }
-      },
-      onUsed: ({ models, ...usage }, { state, automatic }) => {
-        const azureModel = azureModelId(state.model!);
+      onUsed: ({ usage: { models, ...usage }, plan }, { state, automatic }) => {
         this.usage.add({
           ...usage,
           // Azure OpenAI reports the name of the deployment, and "auto" what Copilot chose.
-          model: azureModel ?? models[0]!,
-          provider: azureModel === null ? "copilot" : "azure",
+          model: azureModelId(state.model!) ?? models[0]!,
+          provider: providerOf(state.model!),
+          plan,
           chatId: id,
           expert: this.requests.get(id)?.expert ?? null,
           automatic,
@@ -368,42 +302,37 @@ export class Agent {
   }
 
   /** Built each time a conversation opens, so that changes in the folder take effect. */
-  #role({ expert: expertId, trigger }: Partial<RequestRecord> = {}): Role {
-    const { instructions } = this.#config;
+  #roleFor({ expert: expertId, trigger }: Partial<RequestRecord> = {}): Opening {
+    const { instructions: extraInstructions } = this.#config;
     if (expertId === undefined) {
-      const servers = Object.keys(this.#config.mcpServers);
-      const systemMessage = managerInstructions(this.experts.list(), servers, instructions);
-      const access = { directory: null, folders: [this.#resultsDirectory] };
-      const config = {
-        ...this.#commonConfig,
-        systemMessage,
-        tools: managerTools(this),
-        availableTools: servers.length > 0 ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS,
+      const instructions = managerInstructions(this.experts.list(), Object.keys(this.#mcpServers));
+      return {
+        role: {
+          directory: null,
+          instructions,
+          extraInstructions,
+          tools: managerTools(this),
+          mcpServers: this.#mcpServers,
+        },
+        access: { directory: null, folders: [] },
       };
-      return { expert: null, access, config };
     }
 
     const expert = this.experts.get(expertId);
-    const automatic = trigger !== undefined;
-    const { mcpServers = {} } = this.#commonConfig;
-    const allowed = Object.entries(mcpServers).filter(
+    const { directory, folders } = expert;
+    const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
-    const config = {
-      ...this.#commonConfig,
-      systemMessage: expertInstructions(expert, automatic, instructions),
-      tools: expertTools(this, expert.id),
-      availableTools: EXPERT_TOOLS,
-      mcpServers: Object.fromEntries(allowed),
-      enableSkills: true,
-      skillDirectories: [join(expert.directory, "skills")],
-      workingDirectory: expert.directory,
+    return {
+      role: {
+        directory,
+        instructions: expertInstructions(expert, trigger !== undefined),
+        extraInstructions,
+        tools: expertTools(this, expert.id),
+        mcpServers: Object.fromEntries(allowed),
+      },
+      access: { directory, folders },
     };
-    const access = {
-      directory: expert.directory,
-      folders: [...expert.folders, this.#resultsDirectory],
-    };
-    return { expert, access, config };
   }
 
   /** The title and conclusion of a request, which are not part of the messages */

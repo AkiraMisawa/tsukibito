@@ -1,7 +1,18 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { PermissionRequest } from "@github/copilot-sdk";
 import type { Question } from "../shared/chat.ts";
+
+/** Something the model wants to do with a tool that is not ours */
+export type Action =
+  | { kind: "page"; url: string }
+  | { kind: "tool"; server: string; tool: string; input: unknown }
+  | { kind: "read"; path: string }
+  /** `content` is the new file, or the difference to the current one */
+  | { kind: "write"; paths: string[]; content: string }
+  | { kind: "other" };
+
+/** The answer to an action. The model gets the reason */
+export type Verdict = { allowed: true } | { allowed: false; reason: string };
 
 /** What a conversation may touch on disk */
 export type Access = {
@@ -22,23 +33,19 @@ type Judgement =
 const WRITABLE = ["knowledge", "skills"];
 
 /** Decides whether the agent may do something, may not, or has to ask the user. */
-export function judge(request: PermissionRequest, { directory, folders }: Access): Judgement {
-  switch (request.kind) {
-    case "url": {
-      const site = URL.parse(request.url)?.hostname;
+export function judge(action: Action, { directory, folders }: Access): Judgement {
+  switch (action.kind) {
+    case "page": {
+      const site = URL.parse(action.url)?.hostname;
       if (!site) return { kind: "deny", reason: "The URL is not valid." };
-      return { kind: "ask", question: { kind: "page", url: request.url, site } };
+      return { kind: "ask", question: { ...action, site } };
     }
-    case "mcp": {
-      const { serverName: server, toolName, args } = request;
-      // The name arrives as "<server>-<tool>".
-      const prefix = `${server}-`;
-      const tool = toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName;
-      const input = JSON.stringify(args ?? {}, null, 2);
-      return { kind: "ask", question: { kind: "tool", server, tool, input } };
+    case "tool": {
+      const input = JSON.stringify(action.input, null, 2);
+      return { kind: "ask", question: { ...action, input } };
     }
     case "read": {
-      const path = resolve(directory ?? "", request.path);
+      const path = resolve(directory ?? "", action.path);
       const readable = [directory ?? [], folders].flat();
       if (readable.some((folder) => isInside(path, folder))) return { kind: "allow" };
       return {
@@ -48,26 +55,16 @@ export function judge(request: PermissionRequest, { directory, folders }: Access
     }
     case "write": {
       if (!directory) break;
-      const edits = request.fileEdits ?? [];
-      const edited = edits.flatMap(({ before, after }) => [before?.path ?? [], after?.path ?? []]);
-      const paths = [request.fileName, ...edited.flat()].map((path) => resolve(directory, path));
+      const paths = action.paths.map((path) => resolve(directory, path));
       const writable = WRITABLE.map((name) => join(directory, name));
       if (!paths.every((path) => writable.some((folder) => isInside(path, folder)))) {
         return { kind: "deny", reason: `Only files in ${writable.join(" and ")} can be written.` };
       }
       const files = [...new Set(paths.map((path) => relative(directory, path)))];
-      const isNew = edits.length > 0 && edits.every(({ before }) => !before);
-      const content = (isNew && request.newFileContents) || withoutHeader(request.diff);
-      return { kind: "ask", question: { kind: "write", files, content } };
+      return { kind: "ask", question: { kind: "write", files, content: action.content } };
     }
   }
   return { kind: "deny", reason: "This is not available." };
-}
-
-/** Drops the lines with file names and hashes from a diff. */
-function withoutHeader(diff: string): string {
-  const start = diff.search(/^@@/m);
-  return start === -1 ? diff : diff.slice(start);
 }
 
 /** Whether a path is inside a folder, also after following symbolic links. */
