@@ -9,8 +9,10 @@ const run = promisify(execFile);
 export async function hasSandbox(): Promise<boolean> {
   if (process.platform !== "linux") return process.platform === "darwin";
   try {
-    // What it uses on Linux. Some systems don't allow the first one to everybody.
-    await run("bwrap", ["--ro-bind", "/", "/", "--unshare-net", "true"]);
+    // What it uses on Linux. It makes one sandbox inside of another, which Ubuntu doesn't allow by
+    // itself. Then every command would fail.
+    const outer = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-net"];
+    await run("bwrap", [...outer, "unshare", "--map-root-user", "true"]);
     await run("socat", ["-V"]);
     return true;
   } catch {

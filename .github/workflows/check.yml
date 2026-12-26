@@ -29,7 +29,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          bwrap --ro-bind / / --unshare-net true # The tests of the sandbox are skipped without it.
+          # With this profile, a sandbox can't hold another one, as Claude's does.
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f $profile ]; then sudo apparmor_parser --remove $profile; fi
+          # The tests of the sandbox are skipped if this fails.
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net unshare --map-root-user true
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
