@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
-import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
-import { draftFiles, draftSchema } from "./experts.ts";
+import type { Tool } from "./engine.ts";
+import { draftFiles, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
+import { repositoryTools } from "./repositoryTools.ts";
+import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 
 const MAX_FOUND = 10;
@@ -91,7 +93,8 @@ export function managerTools(agent: Agent): Tool[] {
   ];
 }
 
-export function expertTools(agent: Agent, expert: string): Tool[] {
+/** `workspace` names the folder with the copies of repositories, if the expert has any. */
+export function expertTools(agent: Agent, expert: ExpertProfile, workspace?: string): Tool[] {
   return [
     tool(
       "finish_request",
@@ -104,8 +107,9 @@ export function expertTools(agent: Agent, expert: string): Tool[] {
         return "Marked as done";
       },
     ),
+    ...(workspace ? repositoryTools(agent, expert.repositories, workspace) : []),
     graphTool(agent),
-    ...requestTools(agent, expert),
+    ...requestTools(agent, expert.id),
   ];
 }
 
@@ -194,26 +198,4 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
       },
     ),
   ];
-}
-
-function tool<T extends z.ZodObject>(
-  name: string,
-  description: string,
-  parameters: T,
-  run: (input: z.infer<T>, call: ToolCall) => Promise<ToolOutput> | ToolOutput,
-  /** See `Tool` */
-  rare = false,
-): Tool {
-  return {
-    ...{ name, description, parameters, rare },
-    run: async (input, call) => {
-      const parsed = parameters.safeParse(input);
-      if (!parsed.success) return `Failed: ${z.prettifyError(parsed.error)}`;
-      try {
-        return await run(parsed.data, call);
-      } catch (error) {
-        return `Failed: ${(error as Error).message}`;
-      }
-    },
-  };
 }

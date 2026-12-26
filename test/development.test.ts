@@ -1,0 +1,434 @@
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { homedir } from "node:os";
+import { join, sep } from "node:path";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { hasSandbox } from "../server/claude/sandbox.ts";
+import { git } from "../server/git.ts";
+import { addressesSchema } from "../server/repositoryAddress.ts";
+import type { Approval, Decision, FileChange } from "../shared/chat.ts";
+import { startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { addExpert, write } from "./folders.ts";
+import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
+import type { Call, FakeOptions } from "./fake-azure.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  home,
+  ORIGIN,
+  post,
+  restartWith,
+  watchUntil,
+  WITH_CLAUDE,
+} from "./harness.ts";
+
+type SandboxModule = { hasSandbox: (...args: never[]) => Promise<boolean> };
+
+const sandboxes = vi.hoisted(() => {
+  const state = { off: false };
+  const withSwitch = async (original: () => Promise<SandboxModule>) => {
+    const module = await original();
+    const hasSandbox: SandboxModule["hasSandbox"] = async (...args) =>
+      !state.off && module.hasSandbox(...args);
+    return { ...module, hasSandbox };
+  };
+  return { state, withSwitch };
+});
+vi.mock("../server/claude/sandbox.ts", sandboxes.withSwitch);
+vi.mock("../server/copilot/sandbox.ts", sandboxes.withSwitch);
+
+/** Whether this computer can run commands in a sandbox */
+const SANDBOX = await hasSandbox();
+
+const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
+const propose = (more: object = {}): Call => ({
+  name: "propose_change",
+  args: {
+    repository: "pricer",
+    title: "Round prices",
+    description: "Prices were not rounded",
+    branch: "round-prices",
+    ...more,
+  },
+});
+
+/** The folder with the copies of the only request */
+const workspace = () => {
+  const records = JSON.parse(readFileSync(join(home, "requests.json"), "utf8"));
+  const [{ workspace }] = Object.values(records) as [{ workspace: string }];
+  return join(home, "work", workspace);
+};
+
+async function startExpert(forge: FakeForge, calls: FakeOptions["calls"] = []): Promise<string> {
+  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
+  await restartWith({ words: ["ok"], calls });
+  return createChat({ expert: "dev" });
+}
+
+/** Sends a message, answers every question, and returns the questions and the last state. */
+async function talk(id: string, decision: Decision | ((question: Approval) => Decision) = "once") {
+  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
+  const questions: Approval[] = [];
+  for (;;) {
+    const state = await watchUntil(
+      id,
+      (s) =>
+        s.approvals.some((one) => !questions.some(({ id }) => id === one.id)) ||
+        (!s.running && s.messages.at(-1)?.role === "assistant"),
+    );
+    const question = state.approvals.find((one) => !questions.some(({ id }) => id === one.id));
+    if (!question) return { questions, state };
+    questions.push(question);
+    const answer = typeof decision === "string" ? decision : decision(question);
+    await post(`/api/chats/${id}/approvals/${question.id}`, { decision: answer });
+  }
+}
+
+const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
+
+
+const copy = (...path: string[]) => join(workspace(), "pricer", ...path);
+
+test("an expert changes a copy of the latest commit", { tags: ["DEV-1", "DEV-3", "SAFE-7"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  expect(lastBody()).toContain("Read first, and keep to it: AGENTS.md");
+  expect(readFileSync(copy("price.txt"), "utf8")).toBe("one\ntwo\nthree\n");
+
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { name: "view", args: { path: copy("price.txt") } },
+      { name: "edit", args: { path: copy("price.txt"), old_str: "two", new_str: "2" } },
+      { name: "create", args: { path: copy("new.txt"), file_text: "new\n" } },
+      // Git would start a program that is named there.
+      { name: "create", args: { path: copy(".git", "hooks", "pre-commit"), file_text: "x" } },
+      { name: "create", args: { path: join(home, "outside.txt"), file_text: "x" } },
+    ],
+  });
+  expect((await talk(id)).questions).toEqual([]);
+  expect(readFileSync(copy("price.txt"), "utf8")).toBe("one\n2\nthree\n");
+  expect(readFileSync(copy("new.txt"), "utf8")).toBe("new\n");
+  expect(existsSync(copy(".git", "hooks", "pre-commit"))).toBe(false);
+  expect(existsSync(join(home, "outside.txt"))).toBe(false);
+
+  await forge.commit({ "price.txt": "one\ntwo\nthree\nfour\n" });
+  const first = copy("price.txt");
+  await restartWith({ words: ["ok"], calls: [OPEN] });
+  const other = await createChat({ expert: "dev" });
+  await talk(other);
+  expect(lastBody()).toContain("Branch: main");
+  const folder = /Folder: (.*?)\\+n/.exec(lastBody())![1]!.replaceAll(/\\+/g, sep);
+  expect(join(folder, "price.txt")).not.toBe(first);
+  expect(readFileSync(join(folder, "price.txt"), "utf8")).toBe("one\ntwo\nthree\nfour\n");
+  expect(readFileSync(first, "utf8")).toBe("one\n2\nthree\n");
+});
+
+test("a repository is downloaded once the user allows its address", { tags: ["DEV-2"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN, OPEN, OPEN]);
+  const answers: Decision[] = ["deny", "once"];
+  const { questions } = await talk(id, () => answers.shift()!);
+  expect(questions).toMatchObject([
+    { kind: "repository", address: forge.address },
+    { kind: "repository", address: forge.address },
+  ]);
+  expect(existsSync(copy("price.txt"))).toBe(true);
+});
+
+test("an address with a password is refused", { tags: ["DEV-2", "EXPERT-2"] }, () => {
+  const check = (...addresses: string[]) => addressesSchema.safeParse(addresses).success;
+  expect(check("https://github.com/acme/pricer", "git@github.com:acme/other.git")).toBe(true);
+  expect(check("https://me:secret@github.com/acme/pricer.git")).toBe(false);
+  expect(check("https://secret@github.com/acme/pricer.git")).toBe(false);
+  expect(check("ext::sh -c x")).toBe(false);
+  expect(check("https://github.com/acme/pricer", "https://github.com/other/Pricer.git")).toBe(false);
+});
+
+test("an address cannot start a program", { tags: ["DEV-2", "DEV-10"] }, async () => {
+  const forge = await startFakeForge();
+  const made = join(home, "made-by-address");
+  await startExpert({ ...forge, address: `"ext::sh -c touch% ${made} /pricer"` }, [OPEN]);
+  const id = await createChat({ expert: "dev" });
+  await talk(id);
+  expect(lastBody()).toContain("not allowed");
+  expect(existsSync(made)).toBe(false);
+});
+
+test("a change becomes a pull request once the user allows it", { tags: ["DEV-7", "DEV-8"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "one\n2\nthree\n");
+  writeFileSync(copy("new.txt"), "new\n");
+
+  await restartWith({ words: ["ok"], calls: [propose()] });
+  const refused = await talk(id, "deny");
+  expect(refused.questions).toMatchObject([
+    {
+      kind: "change",
+      repository: "pricer",
+      title: "Round prices",
+      base: "main",
+      again: false,
+      files: [
+        { path: "new.txt", added: 1, removed: 0, content: "new file mode 100644\n@@ -0,0 +1 @@\n+new" },
+        { path: "price.txt", added: 1, removed: 1, content: "@@ -1,3 +1,3 @@\n one\n-two\n+2\n three" },
+      ],
+    },
+  ]);
+  expect(await forge.branches()).toEqual(["main"]);
+  expect(lastBody()).toContain("The user declined");
+
+  await restartWith({ words: ["ok"], calls: [propose()] });
+  const { state } = await talk(id);
+  const published = forge.pullRequests[0]!;
+  expect(published).toMatchObject({ title: "Round prices", body: "Prices were not rounded", base: "main" });
+  expect(published.head).toMatch(/^tsukibito\/round-prices-/);
+  expect(await forge.branches()).toEqual(["main", published.head]);
+  expect(await forge.read(published.head, "price.txt")).toBe("one\n2\nthree\n");
+  expect(await forge.read("main", "price.txt")).toBe("one\ntwo\nthree\n");
+  const change = { repository: "pricer", branch: published.head, url: published.html_url, opened: true };
+  expect(state.messages).toContainEqual(
+    expect.objectContaining({ role: "change", text: "Round prices", change }),
+  );
+
+  // The next change is compared with what is already there.
+  writeFileSync(copy("price.txt"), "one\n2\n3\n");
+  const again = propose({ title: "Round more", branch: "other-words" });
+  await restartWith({ words: ["ok"], calls: [again, again] });
+  const more = await talk(id);
+  expect(more.questions).toMatchObject([
+    { title: "Round more", branch: published.head, again: true, files: [{ path: "price.txt" }] },
+  ]);
+  expect(lastBody()).toContain("Nothing has changed");
+  expect(more.state.messages).toContainEqual(
+    expect.objectContaining({ role: "change", text: "Round more", change }),
+  );
+  expect(forge.pullRequests).toHaveLength(1);
+  expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
+});
+
+test("without a pull request, the user learns where to open one", { tags: ["DEV-7"] }, async () => {
+  const forge = await startFakeForge({ refuses: "Only from forks" });
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "1\n");
+  await restartWith({ words: ["ok"], calls: [propose()] });
+  const { state } = await talk(id);
+  expect(lastBody()).toContain("Only from forks");
+  const change = { url: "https://forge.invalid/new", opened: false };
+  expect(state.messages).toContainEqual(
+    expect.objectContaining({ role: "change", change: expect.objectContaining(change) }),
+  );
+});
+
+test("the copies are deleted with the conversation", { tags: ["DEV-9"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const folder = workspace();
+  expect(existsSync(folder)).toBe(true);
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
+  expect(existsSync(folder)).toBe(false);
+  const [store] = readdirSync(join(home, "repositories"));
+  const refs = await git(["for-each-ref", "refs/tsukibito"], { directory: join(home, "repositories", store!) });
+  expect(refs.stdout.toString()).toBe("");
+});
+
+/** Commands that work in every shell */
+const command = (text: string, more: object = {}): Call => ({
+  name: process.platform === "win32" && !WITH_CLAUDE ? "powershell" : "bash",
+  args: { command: text, description: "Test", ...more },
+});
+
+async function runInCopy(texts: string[], answer: Decision | ((question: Approval) => Decision)) {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  await restartWith({
+    words: ["ok"],
+    calls: texts.map((text) => command(`cd "${copy()}"; ${text}`)),
+  });
+  return { id, ...(await talk(id, answer)) };
+}
+
+/** A place that is neither temporary nor in the home folder of the app */
+function outsideFile(): string {
+  const path = join(import.meta.dirname, "..", "node_modules", `made-by-test-${randomUUID()}`);
+  onTestFinished(() => rmSync(path, { force: true }));
+  return path;
+}
+
+/** What the model got from the last commands */
+const outputs = () => {
+  const input = azure.requests.at(-1)!.body.input as { type?: string; output?: unknown }[];
+  return input.filter(({ type }) => type === "function_call_output").map(({ output }) => String(output));
+};
+
+test.runIf(SANDBOX)("commands run in a sandbox without asking", { tags: ["DEV-3"] }, async () => {
+  const outside = outsideFile();
+  const knowledge = join(home, "experts", "dev", "knowledge", "facts.md");
+  const { questions } = await runInCopy(
+    [
+      "echo made > made.txt; git log --format=%s",
+      `echo x > "${outside}"`,
+      `echo x >> "${knowledge}"`,
+    ],
+    "deny",
+  );
+  expect(outputs().at(-3)).toContain("Change");
+  expect(readFileSync(copy("made.txt"), "utf8")).toBe("made\n");
+  expect(existsSync(outside)).toBe(false);
+  expect(readFileSync(knowledge, "utf8")).toBe("Body of the facts about dev\n");
+  // Copilot asks to run what failed once more, without the sandbox.
+  const asked = questions.map((question) => question.kind === "command" && question.command);
+  expect(asked.filter((text) => !String(text).includes("echo x"))).toEqual([]);
+});
+
+test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] }, async () => {
+  vi.stubEnv("TEST_API_TOKEN", "TOP SECRET");
+  write("notes.txt", "TOP SECRET");
+  write("work/other/pricer/notes.txt", "TOP SECRET");
+  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  writeFileSync(join(folder, "notes.txt"), "TOP SECRET");
+  const files = [home, join(home, "work", "other", "pricer"), folder].map((place) => join(place, "notes.txt"));
+  await runInCopy(["echo $TEST_API_TOKEN; cat price.txt", ...files.map((file) => `cat "${file}"`)], "deny");
+  expect(outputs().at(-4)).toContain("two");
+  expect(outputs()).toHaveLength(5);
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
+test.runIf(SANDBOX && WITH_CLAUDE)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {
+  await runInCopy(['mkdir -p "$npm_config_cache" && echo "cache: $npm_config_cache"'], "deny");
+  expect(outputs().at(-1)).toMatch(/^cache: .+\/tmp\/.*npm$/);
+});
+
+test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it", { tags: ["DEV-5"] }, async () => {
+  const notes = join(home, "experts", "dev", "notes.txt");
+  const leave = (word: string) =>
+    command(`echo ${word} > "${notes}"`, { dangerouslyDisableSandbox: true });
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [leave("one")]);
+  const { questions } = await talk(id, "deny");
+  expect(questions).toMatchObject([{ kind: "command", command: `echo one > "${notes}"` }]);
+  expect(existsSync(notes)).toBe(false);
+
+  await restartWith({ words: ["ok"], calls: [leave("two"), leave("two")] });
+  expect((await talk(id, "session")).questions).toHaveLength(2);
+  expect(readFileSync(notes, "utf8")).toBe("two\n");
+});
+
+test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"] }, async () => {
+  sandboxes.state.off = true;
+  onTestFinished(() => {
+    sandboxes.state.off = false;
+  });
+  const { questions } = await runInCopy(["echo one > one.txt", "echo two > two.txt"], (question) =>
+    question.kind === "command" && question.command.includes("one") ? "deny" : "once",
+  );
+  expect(questions).toMatchObject([{ kind: "command" }, { kind: "command" }]);
+  expect(existsSync(copy("one.txt"))).toBe(false);
+  expect(existsSync(copy("two.txt"))).toBe(true);
+});
+
+test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tags: ["DEV-6"] }, async () => {
+  let visits = 0;
+  const server = createServer((_, res) => void res.end(`visit ${++visits}`));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => void server.close());
+  const { port } = server.address() as AddressInfo;
+  const visit = (address: string) => `curl -sS -m 5 http://${address}/`;
+  const own = [`127.0.0.1:${port}`, `localhost:${port}`];
+  const { id, questions } = await runInCopy(
+    [...own.map(visit), ...own.map((address) => `${visit(address)} --noproxy ''`)],
+    "deny",
+  );
+  expect(visits).toBe(0);
+  // Copilot asks to leave the sandbox instead.
+  expect(questions.filter(({ kind }) => kind !== "command")).toEqual([]);
+
+  const sites = ["a.invalid", "a.invalid", "b.invalid"].map((site) => command(visit(site)));
+  await restartWith({ words: ["ok"], calls: sites });
+  const { questions: others } = await talk(id);
+  if (WITH_CLAUDE) {
+    expect(others).toMatchObject([
+      { kind: "network", site: "a.invalid" },
+      { kind: "network", site: "b.invalid" },
+    ]);
+  } else {
+    expect(others.map(({ kind }) => kind)).toEqual(["command", "command", "command"]);
+  }
+});
+
+test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const made = join(home, "made-by-git").replaceAll("\\", "/");
+  const start = `touch '${made}'`;
+  const inner = copy("inner");
+  await git(["init", "--quiet", inner]);
+  writeFileSync(join(inner, "a.txt"), "a\n");
+  await git(["add", "-A"], { directory: inner });
+  await git(["commit", "--quiet", "-m", "Inner"], { directory: inner });
+  for (const directory of [copy(), inner]) {
+    writeFileSync(join(directory, ".gitattributes"), "* filter=evil diff=evil\n");
+    for (const [name, value] of [
+      ["core.fsmonitor", start],
+      ["core.hooksPath", join(home, "hooks")],
+      ["filter.evil.clean", start],
+      ["diff.evil.textconv", start],
+      ["diff.external", start],
+    ] as const) {
+      await git(["config", name, value], { directory });
+    }
+  }
+  write("hooks/pre-commit", `#!/bin/sh\n${start}\n`);
+  write("hooks/pre-push", `#!/bin/sh\n${start}\n`);
+  writeFileSync(copy("price.txt"), "1\n");
+  rmSync(made, { force: true });
+
+  await restartWith({ words: ["ok"], calls: [propose()] });
+  const { questions } = await talk(id);
+  expect(questions).toMatchObject([{ files: [{ path: ".gitattributes" }, { path: "price.txt" }] }]);
+  expect(forge.pullRequests).toHaveLength(1);
+  expect(existsSync(made)).toBe(false);
+});
+
+test("the user sees every kind of change", { tags: ["DEV-7"] }, async () => {
+  const forge = await startFakeForge();
+  await forge.commit({ "gone.txt": "--- a line\nindex b\n" });
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  rmSync(copy("gone.txt"));
+  writeFileSync(copy("picture.bin"), Buffer.from([0, 1, 2, 255]));
+  writeFileSync(copy("long.txt"), "0123456789\n".repeat(20_000));
+  writeFileSync(copy("old encoding.txt"), JAPANESE_TEXT_IN_SHIFT_JIS);
+  await restartWith({ words: ["ok"], calls: [propose()] });
+  const { questions } = await talk(id, "deny");
+  expect((questions[0] as { files: FileChange[] }).files).toEqual([
+    {
+      path: "gone.txt",
+      added: 0,
+      removed: 2,
+      content: "deleted file mode 100644\n@@ -1,2 +0,0 @@\n---- a line\n-index b",
+    },
+    { path: "long.txt", added: 20_000, removed: 0, content: null },
+    { path: "old encoding.txt", added: 1, removed: 0, content: expect.stringContaining(JAPANESE_TEXT) },
+    { path: "picture.bin", added: 0, removed: 0, content: expect.stringContaining("Binary files") },
+  ]);
+});

@@ -137,7 +137,9 @@ export class Chat {
       this.#waiting.set(id, resolve);
       this.#publish({ type: "asked", approval: { id, ...question } });
     });
-    if (scope && decision === "session") this.#allowedScopes.add(scope);
+    // A command can connect to a site many times.
+    const forAll = decision === "session" || (decision === "once" && question.kind === "network");
+    if (scope && forAll) this.#allowedScopes.add(scope);
     return decision !== "deny";
   }
 
@@ -181,8 +183,13 @@ function scopeOf(question: Question): string | null {
       return `tool:${question.server}/${question.tool}`;
     case "write":
       return "write";
+    case "network":
+      return `network:${question.site}`;
     case "expert":
     case "trigger":
+    case "repository":
+    case "command":
+    case "change":
       return null;
   }
 }

@@ -75,3 +75,5 @@ To decide differently, write a new decision that says in its context what has ch
 | [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
 | [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
+| [Commands run in the sandbox of the SDK](0011-commands-run-in-the-sandbox-of-the-sdk.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, DEV-3, DEV-5 |
+| [The app does not trust the copy of a repository](0012-the-app-does-not-trust-the-copy-of-a-repository.md) | server/repositories.ts, DEV-1, DEV-7, DEV-10 |

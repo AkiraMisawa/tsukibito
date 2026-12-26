@@ -71,9 +71,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-2** An MCP tool runs only after the user allows it.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
-- **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
-- **SAFE-6** An expert reads only its own folder and the folders listed in its `EXPERT.md`, whichever tool it uses and even through links.
-- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it.
+- **SAFE-5** Only an expert with repositories can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
+- **SAFE-6** An expert reads only its own folder, the folders listed in its `EXPERT.md` and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories are the exception.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
@@ -93,6 +93,19 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
 - **EXPERT-11** Every expert keeps its face, whichever experts are added or removed. The first eight look different.
 - **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
+
+## Development
+
+- **DEV-1** An expert can change the code of the Git repositories that its `EXPERT.md` names. It gets a copy of the latest commit for each request, so the user's own files and other requests stay as they are.
+- **DEV-2** A repository is downloaded only after the user has allowed its address, once on each computer. An address with a password is refused.
+- **DEV-3** Inside its copies, an expert changes files without asking. Commands run without asking in a sandbox, where they can write only to these copies and to temporary files.
+- **DEV-4** Commands in the sandbox see neither the conversations, settings and sign-ins of the app nor keys in environment variables. In the home folder of the user, they see only programs.
+- **DEV-5** A command runs outside of the sandbox only after the user allows it. On a computer without a sandbox, that is every command.
+- **DEV-6** Commands in the sandbox reach a web site only after the user allows it, and no server on this computer. With GitHub Copilot, they have to leave the sandbox to reach a site.
+- **DEV-7** A change leaves the computer only after the user has seen it file by file and allowed it. It becomes a pull request that the conversation leads to, or a branch if the server takes no pull requests from the app. The app never merges.
+- **DEV-8** Further changes in the same request go into the same pull request.
+- **DEV-9** The copies are deleted with the conversation.
+- **DEV-10** Whatever a command leaves in a copy, the app never starts it.
 
 ## Requests
 

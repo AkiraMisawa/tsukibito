@@ -7,16 +7,26 @@ import type { TriggerDraft } from "./triggers.ts";
 export type Message = {
   id: string;
   /**
-   * "request" means tsukibito asked an expert, and "graph" that the agent drew something.
-   * `text` is then the title.
+   * "request" means tsukibito asked an expert, "graph" that the agent drew something, and "change"
+   * that an expert published a change to a repository. `text` is then the title.
    */
-  role: "user" | "assistant" | "request" | "graph";
+  role: "user" | "assistant" | "request" | "graph" | "change";
   text: string;
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
   requestId?: string;
   graph?: Graph;
+  change?: PublishedChange;
+};
+
+export type PublishedChange = {
+  repository: string;
+  branch: string;
+  /** The pull request, or where to open it. null if that isn't known */
+  url: string | null;
+  /** Whether the pull request exists */
+  opened: boolean;
 };
 
 /** An attachment on its way from the UI to the server */
@@ -53,7 +63,36 @@ export type Question =
       trigger: TriggerDraft;
       /** Name of the expert */
       name: string;
+    }
+  /** To download it and work with it */
+  | { kind: "repository"; address: string }
+  /** To run it with all the rights of the user */
+  | { kind: "command"; command: string }
+  /** To let the commands in the sandbox connect to it */
+  | { kind: "network"; site: string }
+  /** To publish a change to a repository */
+  | {
+      kind: "change";
+      repository: string;
+      title: string;
+      description: string;
+      branch: string;
+      /** The branch that it is meant for */
+      base: string;
+      /** Whether it adds to what was published before */
+      again: boolean;
+      files: FileChange[];
     };
+
+/** What changes in a file */
+export type FileChange = {
+  path: string;
+  /** Lines */
+  added: number;
+  removed: number;
+  /** The difference with its marks at the start of the lines. null if it is too long to show */
+  content: string | null;
+};
 
 /** A question that is waiting for the user */
 export type Approval = Question & { id: string };

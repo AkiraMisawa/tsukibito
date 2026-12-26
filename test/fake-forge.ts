@@ -1,0 +1,149 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { onTestFinished, vi } from "vitest";
+import { git } from "../server/git.ts";
+import { home } from "./harness.ts";
+
+type PullRequest = { title: string; body: string; head: string; base: string; html_url: string };
+
+export type FakeForge = {
+  /** Of the repository acme/pricer */
+  address: string;
+  pullRequests: PullRequest[];
+  /** What a file has on a branch, or null */
+  read(branch: string, path: string): Promise<string | null>;
+  branches(): Promise<string[]>;
+  /** What someone else changes on the main branch */
+  commit(files: Record<string, string>): Promise<void>;
+};
+
+const TOKEN = "test-token";
+const FILES = {
+  "AGENTS.md": "Keep it short\n",
+  "price.txt": "one\ntwo\nthree\n",
+};
+
+/**
+ * Pretends to be a GitHub of a company for the running test, with one repository that takes the
+ * sign-in of Git. `refuses` makes it answer so when someone opens a pull request.
+ */
+export async function startFakeForge({ refuses }: { refuses?: string } = {}): Promise<FakeForge> {
+  const root = join(home, "forge");
+  const repository = join(root, "acme", "pricer.git");
+  const pullRequests: PullRequest[] = [];
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url!, "http://forge.invalid");
+    const answer = (status: number, content: object) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(content));
+    };
+    const body = Buffer.concat(await req.toArray());
+    if (url.pathname.startsWith("/acme/pricer.git/")) {
+      const allowed = `Basic ${Buffer.from(`me:${TOKEN}`).toString("base64")}`;
+      if (req.headers.authorization !== allowed) {
+        res.writeHead(401, { "www-authenticate": 'Basic realm="forge"' });
+        return res.end();
+      }
+      const { status, headers, content } = await runGitBackend(root, req, url, body);
+      res.writeHead(status, headers);
+      return res.end(content);
+    }
+    if (url.pathname !== "/api/v3/repos/acme/pricer/pulls") return answer(404, {});
+    if (req.headers.authorization !== `Bearer ${TOKEN}`) return answer(401, { message: "Who?" });
+    if (req.method === "GET") {
+      const wanted = url.searchParams.get("head");
+      return answer(200, pullRequests.filter(({ head }) => `acme:${head}` === wanted));
+    }
+    if (refuses) return answer(422, { message: "Failed", errors: [{ message: refuses }] });
+    const html_url = `${origin}/acme/pricer/pull/${pullRequests.length + 1}`;
+    pullRequests.push({ ...JSON.parse(body.toString()), html_url });
+    answer(201, { html_url });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  // The Git of the user, with a sign-in. Commands may read the settings, but not the sign-in.
+  const settings = mkdtempSync(join(tmpdir(), "tsukibito-git-"));
+  onTestFinished(() => rmSync(settings, { recursive: true }));
+  const signIns = join(home, "git-credentials");
+  writeFileSync(signIns, `${origin.replace("//", `//me:${TOKEN}@`)}\n`);
+  const config = join(settings, "gitconfig");
+  writeFileSync(
+    config,
+    [
+      "[user]\n\tname = Me\n\temail = me@example.com",
+      `[credential]\n\thelper = store --file='${signIns.replaceAll("\\", "/")}'`,
+      "[core]\n\tautocrlf = false",
+      "",
+    ].join("\n"),
+  );
+  vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+
+  await git(["init", "--quiet", "--bare", "--initial-branch=main", repository]);
+  await git(["config", "http.receivepack", "true"], { directory: repository });
+  writeFileSync(
+    join(repository, "hooks", "post-receive"),
+    "#!/bin/sh\necho 'Create a pull request by visiting:' >&2\necho '  https://forge.invalid/new' >&2\n",
+    { mode: 0o755 },
+  );
+  const files = join(home, "forge-files");
+  await git(["init", "--quiet", "--initial-branch=main", files]);
+  const commit = async (contents: Record<string, string>) => {
+    for (const [path, content] of Object.entries(contents)) writeFileSync(join(files, path), content);
+    await git(["add", "-A"], { directory: files });
+    await git(["commit", "--quiet", "-m", "Change"], { directory: files });
+    await git(["push", "--quiet", repository, "main"], { directory: files });
+  };
+  await commit(FILES);
+
+  return {
+    address: `${origin}/acme/pricer.git`,
+    pullRequests,
+    commit,
+    read: (branch, path) =>
+      git(["show", `${branch}:${path}`], { directory: repository }).then(
+        ({ stdout }) => stdout.toString(),
+        () => null,
+      ),
+    branches: async () => {
+      const { stdout } = await git(["branch", "--format=%(refname:short)"], { directory: repository });
+      return stdout.toString().trim().split("\n");
+    },
+  };
+}
+
+/** The server that comes with Git speaks CGI. */
+async function runGitBackend(root: string, req: IncomingMessage, url: URL, body: Buffer) {
+  const process_ = spawn("git", ["http-backend"], {
+    env: {
+      ...process.env,
+      GIT_PROJECT_ROOT: root,
+      GIT_HTTP_EXPORT_ALL: "1",
+      REMOTE_USER: "me",
+      REQUEST_METHOD: req.method,
+      PATH_INFO: url.pathname,
+      QUERY_STRING: url.search.slice(1),
+      CONTENT_TYPE: req.headers["content-type"] ?? "",
+      CONTENT_LENGTH: String(body.length),
+      HTTP_CONTENT_ENCODING: String(req.headers["content-encoding"] ?? ""),
+      GIT_PROTOCOL: String(req.headers["git-protocol"] ?? ""),
+    },
+  });
+  process_.stdin.end(body);
+  const output = Buffer.concat(await process_.stdout.toArray());
+  const end = output.indexOf("\r\n\r\n");
+  const lines = output.subarray(0, end).toString().split("\r\n");
+  const headers = Object.fromEntries(lines.map((line) => line.split(": ", 2)));
+  const { Status: status = "200", ...others } = headers;
+  return { status: parseInt(status), headers: others, content: output.subarray(end + 4) };
+}

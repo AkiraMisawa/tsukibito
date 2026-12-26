@@ -839,6 +839,53 @@ li:nth-child(3n) .eyes {
   color: var(--dim);
 }
 
+.files {
+  margin-top: 12px;
+}
+
+.files details + details {
+  margin-top: 8px;
+}
+
+.files summary {
+  cursor: pointer;
+}
+
+.files .content {
+  max-height: 24rem;
+  margin-top: 6px;
+}
+
+.files details > p {
+  margin-top: 6px;
+}
+
+.count {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font: 500 12px/1.6 var(--mono);
+}
+
+.count.plus {
+  background: var(--plus);
+}
+
+.count.minus {
+  background: var(--minus);
+}
+
+.published {
+  padding: 14px 20px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.published .button {
+  margin-top: 12px;
+}
+
 /* Input */
 
 .notice {

@@ -1,5 +1,6 @@
 import type { Approval, Decision, Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
+import { Difference, ProposedChange } from "./ChangeView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { describeTrigger } from "./triggerTexts.ts";
 
@@ -44,6 +45,14 @@ export function ask(question: Question, { approval: texts }: Texts): string {
       return texts.expert(question.name);
     case "trigger":
       return texts.trigger(question.name);
+    case "repository":
+      return texts.repository;
+    case "command":
+      return texts.command;
+    case "network":
+      return texts.network;
+    case "change":
+      return question.again ? texts.changeAgain : texts.change;
   }
 }
 
@@ -68,6 +77,14 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
       return {};
     case "trigger":
       return { subject: question.trigger.title };
+    case "repository":
+      return { subject: question.address };
+    case "command":
+      return { subject: texts.commandRights };
+    case "network":
+      return { subject: question.site };
+    case "change":
+      return { subject: texts.changeRoute(question) };
   }
 }
 
@@ -76,13 +93,21 @@ function Content({ question }: { question: Question }) {
   const language = useLanguage();
   switch (question.kind) {
     case "page":
+    case "repository":
+    case "network":
       return null;
     case "tool":
       return <pre className="content">{question.input}</pre>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
+    case "command":
+      return <pre className="content">{question.command}</pre>;
     case "write":
-      return <Difference text={question.content} />;
+      // A new file has no marks.
+      if (question.content.startsWith("@@")) return <Difference text={question.content} />;
+      return <pre className="content">{question.content}</pre>;
+    case "change":
+      return <ProposedChange proposal={question} />;
     case "trigger":
       return (
         <>
@@ -95,19 +120,4 @@ function Content({ question }: { question: Question }) {
         </>
       );
   }
-}
-
-/** A new file, or the difference to the current one with its marks at the start of the lines */
-function Difference({ text }: { text: string }) {
-  if (!text.startsWith("@@")) return <pre className="content">{text}</pre>;
-  const looks: Record<string, string> = { "+": "plus", "-": "minus", "@": "place" };
-  return (
-    <pre className="content lines">
-      {text.split("\n").map((line, index) => (
-        <span key={index} className={looks[line[0] ?? ""]}>
-          {`${line}\n`}
-        </span>
-      ))}
-    </pre>
-  );
 }

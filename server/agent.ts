@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type {
   ChatSummary,
@@ -23,6 +25,7 @@ import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import type { Access } from "./permissions.ts";
+import { Repositories } from "./repositories.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
@@ -49,10 +52,12 @@ export class Agent {
   readonly experts: Experts;
   readonly requests: Requests;
   readonly graphs: GraphStore;
+  readonly repositories: Repositories;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
+  readonly #home: string;
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
   readonly #chats = new Map<string, Chat>();
@@ -63,11 +68,13 @@ export class Agent {
   #stopping = false;
 
   private constructor(config: Config, home: string, onSignedIn: () => void) {
+    this.#home = home;
     this.#config = config;
     this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.repositories = new Repositories(home);
     this.usage = new UsageLog(join(home, "usage"));
     this.triggers = new Triggers(home, (trigger, files) => this.#startTrigger(trigger, files));
     const hooks: EngineHooks = {
@@ -120,7 +127,8 @@ export class Agent {
   }
 
   /** Starts a conversation, with an expert if `request` is given. */
-  async create(model: string, request?: RequestRecord): Promise<Chat> {
+  async create(model: string, given?: RequestRecord): Promise<Chat> {
+    const request = given && this.#withWorkspace(given);
     const { role, access } = this.#roleFor(request);
     this.#creating++;
     try {
@@ -208,6 +216,8 @@ export class Agent {
     this.#chats.delete(id);
     await chat?.close();
     await this.#engine.delete(id);
+    const { workspace } = this.requests.get(id) ?? {};
+    if (workspace) await this.repositories.remove(workspace);
     this.requests.delete(id);
     this.graphs.delete(id);
   }
@@ -275,7 +285,10 @@ export class Agent {
   }
 
   async #resume(id: string): Promise<Chat | undefined> {
-    const { role, access } = this.#roleFor(this.requests.get(id));
+    const saved = this.requests.get(id);
+    const request = saved && this.#withWorkspace(saved);
+    if (request !== saved) this.requests.set(id, request!);
+    const { role, access } = this.#roleFor(request);
     const session = await this.#engine.resume(id, role);
     return session && this.#openChat(session, access);
   }
@@ -308,37 +321,50 @@ export class Agent {
     return chat;
   }
 
+  /** An expert can get its first repository after a request has begun. */
+  #withWorkspace(request: RequestRecord): RequestRecord {
+    if (request.workspace || this.experts.get(request.expert).repositories.length === 0) return request;
+    return { ...request, workspace: randomUUID().slice(0, 8) };
+  }
+
   /** Built each time a conversation opens, so that changes in the folder take effect. */
-  #roleFor({ expert: expertId, trigger }: Partial<RequestRecord> = {}): Opening {
+  #roleFor({ expert: expertId, trigger, workspace: id }: Partial<RequestRecord> = {}): Opening {
     const { instructions: extraInstructions } = this.#config;
     if (expertId === undefined) {
       const instructions = managerInstructions(this.experts.list(), Object.keys(this.#mcpServers));
       return {
         role: {
           directory: null,
+          workspace: null,
           instructions,
           extraInstructions,
           tools: managerTools(this),
           mcpServers: this.#mcpServers,
         },
-        access: { directory: null, folders: [] },
+        access: { directory: null, folders: [], workspace: null },
       };
     }
 
     const expert = this.experts.get(expertId);
-    const { directory, folders } = expert;
+    const { directory, folders, repositories } = expert;
+    const workspace = id === undefined ? null : this.repositories.workspace(id);
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
     return {
       role: {
         directory,
+        workspace: workspace === null ? null : {
+          directory: workspace,
+          readable: [directory, ...folders, ...repositories.map((one) => this.repositories.store(one))],
+          hidden: [homedir(), this.#home],
+        },
         instructions: expertInstructions(expert, trigger !== undefined),
         extraInstructions,
-        tools: expertTools(this, expert.id),
+        tools: expertTools(this, expert, id),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, folders },
+      access: { directory, folders, workspace },
     };
   }
 

@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense, useEffect, useRef, type ReactNode } from "react";
 import type { Message } from "../shared/chat.ts";
+import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { usePeople, type Person } from "./people.ts";
 import { ReplyText } from "./ReplyText.tsx";
@@ -158,7 +159,8 @@ function OwnMessage({ message: { files, text } }: { message: Message }) {
 
 type ReplyProps = { message: Message; writing: boolean };
 
-const Reply = memo(function Reply({ message: { text, graph }, writing }: ReplyProps) {
+const Reply = memo(function Reply({ message: { text, graph, change }, writing }: ReplyProps) {
+  if (change) return <ChangeLine title={text} change={change} />;
   if (graph) {
     return (
       <Suspense fallback={<p className="dim">{text}</p>}>

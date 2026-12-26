@@ -30,12 +30,22 @@ export function withFullPaths(tool: string, input: Input, directory: string): In
   }
 }
 
-/** Takes the input from `withFullPaths`. `server` is set for tools of an MCP server. */
-export function toAction(tool: string, input: Input, server?: string): Action {
+/**
+ * Takes the input from `withFullPaths`. `server` is set for tools of an MCP server, and `hasSandbox`
+ * tells whether commands run in one unless they ask to leave it.
+ */
+export function toAction(tool: string, input: Input, server?: string, hasSandbox = false): Action {
   if (server !== undefined) {
     return { kind: "tool", server, tool: tool.slice(`mcp__${server}__`.length), input };
   }
   switch (tool) {
+    case "Bash":
+    case "PowerShell": {
+      const sandboxed = hasSandbox && !input.dangerouslyDisableSandbox;
+      return { kind: "command", command: String(input.command), sandboxed };
+    }
+    case "SandboxNetworkAccess":
+      return { kind: "network", site: String(input.host) };
     case "WebFetch":
       return { kind: "page", url: String(input.url) };
     case "Read":

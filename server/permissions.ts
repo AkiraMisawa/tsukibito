@@ -9,6 +9,10 @@ export type Action =
   | { kind: "read"; path: string }
   /** `content` is the new file, or the difference to the current one */
   | { kind: "write"; paths: string[]; content: string }
+  /** `sandboxed` means that the engine keeps it from everything that `Workspace` doesn't allow */
+  | { kind: "command"; command: string; sandboxed: boolean }
+  /** What a command in the sandbox wants to connect to */
+  | { kind: "network"; site: string }
   | { kind: "other" };
 
 /** The answer to an action. The model gets the reason */
@@ -23,6 +27,8 @@ export type Access = {
   directory: string | null;
   /** Other folders that can be read */
   folders: string[];
+  /** The folder with the copies of repositories, where everything can be changed. null without any */
+  workspace: string | null;
 };
 
 type Judgement =
@@ -33,7 +39,7 @@ type Judgement =
 const WRITABLE = ["knowledge", "skills"];
 
 /** Decides whether the agent may do something, may not, or has to ask the user. */
-export function judge(action: Action, { directory, folders }: Access): Judgement {
+export function judge(action: Action, { directory, folders, workspace }: Access): Judgement {
   switch (action.kind) {
     case "page": {
       const site = URL.parse(action.url)?.hostname;
@@ -46,18 +52,20 @@ export function judge(action: Action, { directory, folders }: Access): Judgement
     }
     case "read": {
       const path = resolve(directory ?? "", action.path);
-      const readable = [directory ?? [], folders].flat();
+      const readable = [directory ?? [], folders, workspace ?? []].flat();
       if (readable.some((folder) => isInside(path, folder))) return { kind: "allow" };
       return {
         kind: "deny",
-        reason: `${path} can't be read. Only the expert's own folder and the "folders" in EXPERT.md can.`,
+        reason: `${path} can't be read. Only the expert's own folder, the "folders" in EXPERT.md and copies from open_repository can.`,
       };
     }
     case "write": {
       if (!directory) break;
+      const paths = action.paths.map((path) => resolve(directory, path));
+      if (workspace && paths.every((path) => isInCopy(path, workspace))) return { kind: "allow" };
       const files = new Set<string>();
-      for (const path of action.paths) {
-        const file = writablePlace(resolve(directory, path), directory);
+      for (const path of paths) {
+        const file = writablePlace(path, directory);
         if (file === null) {
           const writable = WRITABLE.map((name) => join(directory, name)).join(" and ");
           return { kind: "deny", reason: `Only files in ${writable} can be written.` };
@@ -66,8 +74,30 @@ export function judge(action: Action, { directory, folders }: Access): Judgement
       }
       return { kind: "ask", question: { kind: "write", files: [...files], content: action.content } };
     }
+    case "command": {
+      if (!workspace) break;
+      const { command, sandboxed } = action;
+      return sandboxed ? { kind: "allow" } : { kind: "ask", question: { kind: "command", command } };
+    }
+    case "network": {
+      if (!workspace) break;
+      if (!isThisComputer(action.site)) return { kind: "ask", question: action };
+      const reason = "Commands in the sandbox can't reach servers on this computer.";
+      return { kind: "deny", reason };
+    }
   }
   return { kind: "deny", reason: "This is not available." };
+}
+
+/** Everything in the copy of a repository, except what could make Git start a program. */
+function isInCopy(path: string, workspace: string): boolean {
+  const route = routeInside(path, workspace);
+  return route !== null && !route.toLowerCase().split(sep).includes(".git");
+}
+
+/** One of these servers is the app itself, where a command could answer its own questions. */
+function isThisComputer(site: string): boolean {
+  return /^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[?::1?\]?)\.?$/i.test(site);
 }
 
 /** Names a file as "knowledge/a.md" for the user, or gives null where an expert can't write. */

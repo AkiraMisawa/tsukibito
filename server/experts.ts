@@ -8,6 +8,7 @@ import { expertsDirectory, facesPath, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { Faces } from "./faces.ts";
 import { readIfExists, resolvePath } from "./files.ts";
+import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
 
 const PROFILE = "EXPERT.md";
 const INDEX = join("knowledge", "index.md");
@@ -33,6 +34,9 @@ const settingsSchema = z.strictObject({
     .array(z.string().min(1))
     .default([])
     .describe("Folders it may read. Its own folder is always readable"),
+  repositories: addressesSchema
+    .default([])
+    .describe("Addresses of the Git repositories whose code it may change"),
 });
 
 const fileName = z
@@ -77,6 +81,8 @@ export type ExpertProfile = {
   mcpServers?: string[];
   /** Absolute paths of other folders it may read */
   folders: string[];
+  /** Whose code it may change */
+  repositories: Repository[];
   instructions: string;
   /** The content of knowledge/index.md */
   index: string;
@@ -180,6 +186,7 @@ export class Experts {
       id,
       directory,
       folders: settings.data.folders.map((folder) => resolvePath(folder, directory)),
+      repositories: settings.data.repositories.map((address) => toRepository(address, directory)),
       instructions: instructions.trim(),
       index: readIfExists(join(directory, INDEX))?.trim() ?? "",
     };
