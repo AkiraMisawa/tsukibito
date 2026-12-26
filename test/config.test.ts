@@ -15,6 +15,7 @@ describe("config", () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,
+      startAtLogin: true,
       instructions: "",
       mcpServers: {},
       prices: {},

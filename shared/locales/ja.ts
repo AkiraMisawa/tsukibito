@@ -23,6 +23,8 @@ export const ja: Texts = {
       `環境変数 ${variable} にAnthropicのAPIキーを入れて、起動し直してください`,
     "claude-needs-sign-in": () =>
       "Claudeへのログインが必要です。ターミナルで `npm run login:claude` を実行してから、この画面を読み込み直してください",
+    "claude-not-included": () =>
+      "このアプリにはClaudeが入っていません。使うには、tsukibitoのソースを取ってきて`npm run desktop`で起動してください",
     "claude-off": () => "設定でClaudeを使わないことになっています",
     "config-changed": () =>
       "ファイルがほかの場所で変わりました。読み直してから、もう一度変えてください",

@@ -60,7 +60,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 Every other section holds for Claude as well, unless a line names another supplier.
 
 - **CLAUDE-1** The models of Claude can be chosen like the others once Claude is switched on in the settings.
-- **CLAUDE-2** Without a sign-in or an API key, the app says what to do.
+- **CLAUDE-2** Without a sign-in or an API key, or in a build of the desktop app without Claude, the app says what to do.
 - **CLAUDE-3** Keys, sign-ins and settings for other uses of Claude on the same computer are never used.
 - **CLAUDE-4** A conversation stays with Claude or with the other models. A change between them is refused, and changes nothing.
 - **CLAUDE-5** The usage of Claude counts as much as it costs at the prices of the API, but as nothing if a Claude plan covers it. The page then says what it would have cost.

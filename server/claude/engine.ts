@@ -128,7 +128,7 @@ export class ClaudeEngine implements Engine {
       events: new ClaudeEvents({ tools, servers: Object.keys(role.mcpServers), logs, before }),
       start: async (messages, model, effort) => {
         if (!this.#config.claude.enabled) throw new UserError("claude-off");
-        const sdk = await import("@anthropic-ai/claude-agent-sdk");
+        const sdk = await loadSdk();
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
         const options = this.#sessionOptions(id, role);
         const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
@@ -219,7 +219,7 @@ export class ClaudeEngine implements Engine {
   async #readModels(): Promise<ModelOption[]> {
     const { apiKeyEnv } = this.#config.claude;
     if (apiKeyEnv && !this.#env.ANTHROPIC_API_KEY) throw new UserError("claude-key-missing", apiKeyEnv);
-    const { query } = await import("@anthropic-ai/claude-agent-sdk");
+    const { query } = await loadSdk();
     const nothing = new Promise<never>(() => {});
     const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
       yield await nothing;
@@ -236,6 +236,13 @@ export class ClaudeEngine implements Engine {
       await process.return();
     }
   }
+}
+
+/** Only now, because it is large, and because desktop/pack.ts leaves it out. */
+function loadSdk() {
+  return import("@anthropic-ai/claude-agent-sdk").catch(() => {
+    throw new UserError("claude-not-included");
+  });
 }
 
 function sdkId(id: string): string {

@@ -24,6 +24,8 @@ export const en = {
       `Set the environment variable ${variable} to your Anthropic API key, then restart.`,
     "claude-needs-sign-in": () =>
       "Claude needs a sign-in. Run `npm run login:claude` in a terminal, then reload this page.",
+    "claude-not-included": () =>
+      "This build comes without Claude. To use it, get the source of tsukibito and start it with `npm run desktop`.",
     "claude-off": () => "Claude is switched off in the settings.",
     "config-changed": () =>
       "The file was changed somewhere else in the meantime. Load it again and repeat your changes.",

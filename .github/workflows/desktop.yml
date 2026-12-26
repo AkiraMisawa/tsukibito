@@ -38,3 +38,29 @@ jobs:
           name: tsukibito-${{ runner.os }}
           path: out/
           retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && (vars.BUILDS_URL || github.ref_type == 'tag')
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - if: ${{ !vars.BUILDS_URL }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Names the new version last, when everything else is there.
+      - if: ${{ vars.BUILDS_URL }}
+        working-directory: out
+        run: |
+          for file in *.zip install.* latest.json; do
+            curl --fail-with-body --header "Authorization: Bearer $BUILDS_TOKEN" --upload-file "$file" "$BUILDS_URL/$file"
+          done
+        env:
+          BUILDS_URL: ${{ vars.BUILDS_URL }}
+          BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
