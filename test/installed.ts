@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { homeDirectory, loadConfig } from "../server/config.ts";
+import { readIfExists } from "../server/files.ts";
 import { iconMenu, launch } from "./electron.ts";
 
 if (!process.env.CI) throw new Error("This would replace and remove the app that you use.");
@@ -82,7 +83,13 @@ process.exit();
 
 async function step(name: string, work: () => Promise<void>): Promise<void> {
   const started = Date.now();
-  await work();
+  try {
+    await work();
+  } catch (error) {
+    // What the script says that the app has started
+    console.error(readIfExists(join(home, "update.log")));
+    throw error;
+  }
   console.log(`${name}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 

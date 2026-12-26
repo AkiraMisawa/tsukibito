@@ -10,6 +10,7 @@ import {
   type MenuItemConstructorOptions,
   nativeImage,
   powerMonitor,
+  session,
   shell,
   Tray,
 } from "electron";
@@ -76,6 +77,8 @@ async function start(): Promise<void> {
 
 /** Closing the window only hides it, so that the work of the experts and their notifications go on. */
 function createWindow(address: string): BrowserWindow {
+  // Would fetch dictionaries from Google.
+  session.defaultSession.setSpellCheckerLanguages([]);
   const created = new BrowserWindow({
     name: "main",
     windowStatePersistence: true,
@@ -90,8 +93,6 @@ function createWindow(address: string): BrowserWindow {
       backgroundThrottling: false,
     },
   });
-  // Would fetch dictionaries from Google.
-  created.webContents.session.setSpellCheckerEnabled(false);
   created.on("close", (event) => {
     if (shuttingDown) return;
     event.preventDefault();

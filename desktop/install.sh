@@ -26,5 +26,6 @@ if [ -e "$program" ]; then
   mv "$app" "$work/old.app"
 fi
 mv "$work/tsukibito.app" "$app"
-open "$app"
+# Without -n, macOS may take the app that has just closed for one that still runs, and start nothing.
+open -n "$app"
 echo "tsukibito is in $apps"

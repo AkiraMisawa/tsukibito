@@ -237,7 +237,7 @@ test.skipIf(WINDOWS)("replaces the app once it has closed", { tags: ["APP-1"] },
     await run("sh", ["desktop/install.sh", `${builds}/`], { env });
   }
   expect(readFileSync(join(app, "Contents/MacOS/tsukibito"), "utf8")).toContain("1.1.0");
-  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`open ${app}\n1.0.0 --quit\nopen ${app}\n`);
+  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`open -n ${app}\n1.0.0 --quit\nopen -n ${app}\n`);
 });
 
 test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
