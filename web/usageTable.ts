@@ -1,0 +1,140 @@
+import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { Texts } from "../shared/locales/index.ts";
+import type { PricedUsage } from "../shared/usage.ts";
+import { formatNumber, type NumberStyle, type Table } from "./table.ts";
+
+export type Grouping = keyof Texts["usagePage"]["groups"];
+
+export type Spent = {
+  tokens: number;
+  /** null if there is no usage with a known price */
+  cost: number | null;
+};
+
+type Names = { texts: Texts; chats: ChatSummary[]; experts: Expert[] };
+
+const TOKENS: NumberStyle = { prefix: "", suffix: "", decimals: 0, grouped: true, signed: false };
+const DOLLARS: NumberStyle = { ...TOKENS, prefix: "$", decimals: 3 };
+
+/** One row per expert, conversation, model or day. The most expensive ones come first. Without prices, tokens take the place of the cost. */
+export function usageTable(records: PricedUsage[], by: Grouping, names: Names): Table {
+  const { groups, columns } = names.texts.usagePage;
+  const header = (text: string, number: NumberStyle | null = null) => ({ header: text, number });
+  const priced = records.some(({ cost }) => cost !== null);
+  const rows = [...Map.groupBy(records, (record) => keyOf(record, by)).values()].map((group) => {
+    // Where nothing was used the cost is known to be 0.
+    const [total, automatic, own] = [group, ...splitByOrigin(group)].map((records) =>
+      records.length > 0 ? spent(records) : { tokens: 0, cost: 0 },
+    );
+    const labels = labelsOf(group[0]!, by, names);
+    const numbers = priced
+      ? [total!.cost, own!.cost, automatic!.cost, total!.tokens]
+      : [total!.tokens, own!.tokens, automatic!.tokens];
+    return {
+      texts: [...labels, ...numbers.map((number) => String(number ?? ""))],
+      numbers: [...labels.map(() => null), ...numbers],
+      total: total!,
+    };
+  });
+  if (by === "day") rows.sort((a, b) => a.texts[0]!.localeCompare(b.texts[0]!));
+  else rows.sort((a, b) => (b.total.cost ?? 0) - (a.total.cost ?? 0) || b.total.tokens - a.total.tokens);
+
+  return {
+    columns: [
+      header(groups[by]),
+      ...(by === "chat" ? [header(groups.expert)] : []),
+      ...(priced
+        ? [
+            header(columns.cost, DOLLARS),
+            header(columns.yourCost, DOLLARS),
+            header(columns.automaticCost, DOLLARS),
+            header(columns.tokens, TOKENS),
+          ]
+        : [
+            header(columns.tokens, TOKENS),
+            header(columns.yourTokens, TOKENS),
+            header(columns.automaticTokens, TOKENS),
+          ]),
+    ],
+    rows: rows.map(({ texts, numbers }) => ({ texts, numbers })),
+  };
+}
+
+export function spent(records: PricedUsage[]): Spent {
+  const costs = records.flatMap(({ cost }) => cost ?? []);
+  return {
+    tokens: sum(records.map(({ input, output }) => input + output)),
+    cost: costs.length > 0 ? sum(costs) : null,
+  };
+}
+
+/** The cost, or the tokens if no price is known */
+export function formatSpent({ cost, tokens }: Spent, texts: Texts, language: string): string {
+  if (cost !== null) return formatNumber(cost, { ...DOLLARS, decimals: 2 });
+  return texts.usagePage.tokens(tokens.toLocaleString(language));
+}
+
+export type Bar = { name: string; own: number; automatic: number };
+
+/** The experts that used the most, and the rest as one. In dollars if every price is known, otherwise in tokens */
+export function usageBars(
+  records: PricedUsage[],
+  { texts, experts }: Names,
+  most = 7,
+): { inDollars: boolean; bars: Bar[] } {
+  const inDollars = records.every(({ cost }) => cost !== null);
+  const amount = (records: PricedUsage[]) => {
+    const { cost, tokens } = spent(records);
+    return inDollars ? (cost ?? 0) : tokens;
+  };
+  const toBar = (name: string, records: PricedUsage[]): Bar => {
+    const [automatic, own] = splitByOrigin(records).map(amount);
+    return { name, own: own!, automatic: automatic! };
+  };
+  const groups = [...Map.groupBy(records, ({ expert }) => expert)]
+    .map(([expert, records]) => ({ expert, records, amount: amount(records) }))
+    .sort((a, b) => b.amount - a.amount);
+  const rest = groups.slice(most).flatMap(({ records }) => records);
+  return {
+    inDollars,
+    bars: [
+      ...groups
+        .slice(0, most)
+        .map(({ expert, records }) => toBar(nameOf(expert, texts, experts), records)),
+      ...(rest.length > 0 ? [toBar(texts.usagePage.others, rest)] : []),
+    ],
+  };
+}
+
+/** What started by itself, and what the user asked for */
+export function splitByOrigin(records: PricedUsage[]): [PricedUsage[], PricedUsage[]] {
+  return [records.filter(({ automatic }) => automatic), records.filter(({ automatic }) => !automatic)];
+}
+
+function keyOf({ expert, chatId, model, day }: PricedUsage, by: Grouping): string {
+  return { expert: expert ?? "", chat: chatId, model, day }[by];
+}
+
+function labelsOf(record: PricedUsage, by: Grouping, { texts, chats, experts }: Names): string[] {
+  const { expert, chatId, model, day } = record;
+  const name = nameOf(expert, texts, experts);
+  switch (by) {
+    case "expert":
+      return [name];
+    case "chat":
+      return [chats.find(({ id }) => id === chatId)?.title ?? texts.usagePage.deletedChat, name];
+    case "model":
+      return [model];
+    case "day":
+      return [day];
+  }
+}
+
+function nameOf(expert: string | null, texts: Texts, experts: Expert[]): string {
+  if (!expert) return texts.manager;
+  return experts.find(({ id }) => id === expert)?.name ?? expert;
+}
+
+function sum(numbers: number[]): number {
+  return numbers.reduce((total, number) => total + number, 0);
+}

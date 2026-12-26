@@ -1,0 +1,240 @@
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import type { ChatEvent } from "../shared/chat.ts";
+import { efforts } from "../shared/effort.ts";
+import type { UsageReport } from "../shared/usage.ts";
+import { toAttachment } from "./attachments.ts";
+import type { Chat } from "./chat.ts";
+import { toProblem, UserError } from "./errors.ts";
+import type { Host } from "./host.ts";
+import { listNotes, readNote } from "./notes.ts";
+import { settingsSchema, viewSettings } from "./settings.ts";
+import { triggerSchema } from "./triggers.ts";
+import { withCost } from "./usageLog.ts";
+
+const HEARTBEAT_MS = 15_000;
+const MAX_BODY_BYTES = 40 * 1024 * 1024;
+const MONTH = /^\d{4}-\d{2}$/;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+const chatSchema = z.strictObject({
+  model: z.string().min(1),
+  /** Id of the expert to talk to directly */
+  expert: z.string().min(1).optional(),
+});
+const expertModelSchema = z.strictObject({
+  model: z.string().min(1).nullable(),
+  effort: z.enum(efforts).nullable(),
+});
+const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
+const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
+const messageSchema = z
+  .strictObject({
+    text: z.string().trim(),
+    model: z.string().min(1),
+    effort: z.enum(efforts).nullable().default(null),
+    files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
+  })
+  .refine(({ text, files }) => text || files.length > 0);
+
+export function createApp(host: Host, webRoot: string): Hono {
+  const app = new Hono();
+
+  const openChat = async (id: string): Promise<Chat> => {
+    const chat = await (await host.agent).open(id);
+    if (!chat) throw new UserError("chat-not-found", undefined, 404);
+    return chat;
+  };
+
+  app.use(
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        // The URL of an external image in a reply could leak the conversation.
+        imgSrc: ["'self'", "data:", "blob:"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        frameAncestors: ["'none'"],
+      },
+    }),
+  );
+
+  // Keeps other websites from using this server through the browser.
+  app.use(async (c, next) => {
+    const url = new URL(c.req.url);
+    const origin = c.req.header("origin");
+    if (!LOCAL_HOSTS.has(url.hostname) || (origin && origin !== url.origin)) {
+      throw new UserError("wrong-address", undefined, 403);
+    }
+    return next();
+  });
+
+  app.use(
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: () => {
+        throw new UserError("attachments-too-large", undefined, 413);
+      },
+    }),
+  );
+
+  app.onError((error, c) => {
+    if (!(error instanceof UserError)) console.error(error);
+    const status = error instanceof UserError ? error.status : 500;
+    return c.json({ error: toProblem(error) }, status);
+  });
+
+  app.get("/api/settings", (c) => c.json(viewSettings(host.home)));
+
+  app.put("/api/settings", async (c) => {
+    await host.changeSettings(await readBody(c, settingsSchema));
+    return c.json(viewSettings(host.home));
+  });
+
+  app.get("/api/accounts", async (c) => c.json(await host.read((agent) => agent.accounts.view())));
+
+  app.post("/api/accounts/sign-in", async (c) => {
+    const { accounts } = await host.agent;
+    await accounts.signIn();
+    return c.json(await accounts.view());
+  });
+
+  app.post("/api/accounts/:id/use", async (c) => {
+    await host.useAccount(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/accounts/:id", async (c) => {
+    await host.signOut(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/models", async (c) => c.json(await host.read((agent) => agent.models())));
+
+  app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
+
+  app.put("/api/experts/:id/model", async (c) => {
+    const { model, effort } = await readBody(c, expertModelSchema);
+    (await host.agent).experts.setModel(c.req.param("id"), model, effort);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/experts/:id/notes", async (c) =>
+    c.json(await listNotes((await host.agent).experts, c.req.param("id"))),
+  );
+
+  app.get("/api/experts/:id/note", async (c) => {
+    const { experts } = await host.agent;
+    return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
+  });
+
+  app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));
+
+  app.post("/api/triggers", async (c) => {
+    const { enabled, ...draft } = await readBody(c, savedTriggerSchema);
+    await (await host.agent).triggers.save(draft, enabled);
+    return c.body(null, 201);
+  });
+
+  app.put("/api/triggers/:id", async (c) => {
+    const { enabled, ...draft } = await readBody(c, savedTriggerSchema);
+    await (await host.agent).triggers.save(draft, enabled, c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/triggers/:id", async (c) => {
+    (await host.agent).triggers.delete(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/triggers/:id/run", async (c) => {
+    await (await host.agent).triggers.runNow(c.req.param("id"));
+    return c.body(null, 202);
+  });
+
+  app.post("/api/triggers/pause", async (c) => {
+    const { paused } = await readBody(c, z.strictObject({ paused: z.boolean() }));
+    await (await host.agent).triggers.pause(paused);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/usage", async (c) => {
+    const { usage } = await host.agent;
+    const month = c.req.query("month") ?? "";
+    if (!MONTH.test(month)) throw new UserError("bad-request");
+    const records = usage.read(month).map((record) => withCost(record, host.config.prices));
+    return c.json({ months: usage.months(), records } satisfies UsageReport);
+  });
+
+  app.get("/api/chats", async (c) =>
+    c.json(await host.read((agent) => agent.chats(c.req.query("q")))),
+  );
+
+  app.post("/api/chats", async (c) => {
+    const { model, expert } = await readBody(c, chatSchema);
+    const agent = await host.agent;
+    const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
+    return c.json({ id: chat.id }, 201);
+  });
+
+  app.delete("/api/chats/:id", async (c) => {
+    await (await host.agent).delete(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/chats/:id/events", async (c) => {
+    const chat = await openChat(c.req.param("id"));
+    (await host.agent).markRead(chat.id);
+    return streamSSE(c, async (stream) => {
+      const write = (event: ChatEvent) => void stream.writeSSE({ data: JSON.stringify(event) });
+      const unsubscribe = chat.subscribe(write);
+      const heartbeat = setInterval(() => void stream.write(": ping\n\n"), HEARTBEAT_MS);
+      const left = new Promise<void>((resolve) => stream.onAbort(resolve));
+      // When the conversation closes, the browser connects again and gets it from the new agent.
+      await Promise.race([left, chat.closed]);
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
+  app.post("/api/chats/:id/messages", async (c) => {
+    const { text, model, effort, files } = await readBody(c, messageSchema);
+    const chat = await openChat(c.req.param("id"));
+    const attachments = files.map(toAttachment);
+    (await host.agent).reopenRequest(chat.id);
+    await chat.send(text, model, { effort, attachments });
+    return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/finish", async (c) => {
+    (await host.agent).finishRequest(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
+    const { decision } = await readBody(c, answerSchema);
+    const chat = await openChat(c.req.param("id"));
+    if (!chat.answer(c.req.param("approvalId"), decision)) {
+      throw new UserError("approval-over", undefined, 409);
+    }
+    return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/stop", async (c) => {
+    await (await openChat(c.req.param("id"))).stop();
+    return c.body(null, 202);
+  });
+
+  app.use(serveStatic({ root: webRoot }));
+
+  return app;
+}
+
+async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
+  const body = schema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) throw new UserError("bad-request");
+  return body.data;
+}

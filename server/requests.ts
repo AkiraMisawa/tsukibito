@@ -1,0 +1,49 @@
+import type { RequestOrigin } from "../shared/chat.ts";
+import type { Problem } from "../shared/problems.ts";
+import { readIfExists, writeJson } from "./files.ts";
+
+export type RequestRecord = {
+  /** Expert id */
+  expert: string;
+  /** Given by tsukibito. Requests the user started directly have none */
+  title?: string;
+  /** Set when tsukibito made the request */
+  askedBy?: RequestOrigin;
+  /** Set if it started by itself. The id of the trigger */
+  trigger?: string;
+  /** Why it ended early. While it runs, this is what to say if the app stops before the end */
+  problem?: Problem;
+  /** Whether it ended without the user having seen it */
+  unread?: boolean;
+  done: boolean;
+  /** One line */
+  conclusion?: string;
+};
+
+/** What we know about requests to experts, by conversation id. The SDK keeps the conversations. */
+export class Requests {
+  readonly #path: string;
+  readonly #records: Map<string, RequestRecord>;
+
+  constructor(path: string) {
+    this.#path = path;
+    this.#records = new Map(Object.entries(JSON.parse(readIfExists(path) ?? "{}")));
+  }
+
+  get(id: string): RequestRecord | undefined {
+    return this.#records.get(id);
+  }
+
+  set(id: string, record: RequestRecord): void {
+    this.#records.set(id, record);
+    this.#save();
+  }
+
+  delete(id: string): void {
+    if (this.#records.delete(id)) this.#save();
+  }
+
+  #save(): void {
+    writeJson(this.#path, Object.fromEntries(this.#records));
+  }
+}

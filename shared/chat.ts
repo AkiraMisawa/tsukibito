@@ -1,0 +1,238 @@
+// The state of a conversation and how it changes, shared by the server and the UI.
+import type { Effort } from "./effort.ts";
+import type { Graph } from "./graph.ts";
+import type { Problem } from "./problems.ts";
+import type { TriggerDraft } from "./triggers.ts";
+
+export type Message = {
+  id: string;
+  /**
+   * "request" means tsukibito asked an expert, and "graph" that the agent drew something.
+   * `text` is then the title.
+   */
+  role: "user" | "assistant" | "request" | "graph";
+  text: string;
+  /** Names of the attached files */
+  files?: string[];
+  /** Set when the message continues an earlier request to an expert */
+  requestId?: string;
+  graph?: Graph;
+};
+
+/** An attachment on its way from the UI to the server */
+export type UploadedFile = {
+  name: string;
+  /** Base64 */
+  data: string;
+};
+
+/** Something the agent may only do if the user agrees */
+export type Question =
+  | { kind: "page"; url: string; site: string }
+  | {
+      kind: "tool";
+      server: string;
+      tool: string;
+      /** The arguments as JSON */
+      input: string;
+    }
+  | {
+      kind: "write";
+      files: string[];
+      /** The new file, or the difference to the current one */
+      content: string;
+    }
+  | {
+      kind: "expert";
+      name: string;
+      /** Every file of the new expert */
+      content: string;
+    }
+  | {
+      kind: "trigger";
+      trigger: TriggerDraft;
+      /** Name of the expert */
+      name: string;
+    };
+
+/** A question that is waiting for the user */
+export type Approval = Question & { id: string };
+
+/** Allow once, allow the same thing for the rest of the conversation, or deny */
+export type Decision = "once" | "session" | "deny";
+
+/** The tool being run. `server` is set for tools of an MCP server */
+export type Activity = { tool: string; server?: string };
+
+/** Traffic with the model */
+export type Usage = {
+  /** Tokens sent. What was sent before counts again every time */
+  input: number;
+  /** The part of `input` that was charged at the cached rate */
+  cached: number;
+  output: number;
+  /** GitHub Copilot AI credits. Always 0 for Azure OpenAI */
+  credits: number;
+  /** Ids of the models that replied. With "auto", this shows what Copilot chose */
+  models: string[];
+};
+
+export type ChatState = {
+  messages: Message[];
+  usage: Usage;
+  model: string | null;
+  /** How much the model thinks. null for its own default */
+  effort: Effort | null;
+  /** Whether a reply is in progress */
+  running: boolean;
+  approvals: Approval[];
+  activity: Activity | null;
+  /** MCP servers that are not connected, and why */
+  brokenServers: Record<string, Problem>;
+  /** Why the last message failed */
+  error: string | null;
+};
+
+export type ChatEvent =
+  | { type: "snapshot"; state: ChatState }
+  | { type: "model"; model: string; effort: Effort | null }
+  | { type: "started" }
+  | { type: "delta"; id: string; text: string }
+  | { type: "message"; message: Message }
+  | { type: "asked"; approval: Approval }
+  | { type: "answered"; id: string }
+  | { type: "activity"; activity: Activity | null }
+  | { type: "server"; name: string; problem: Problem | null }
+  | { type: "used"; usage: Usage }
+  | { type: "failed"; error: string }
+  | { type: "finished" };
+
+export type Expert = {
+  /** The name of the folder */
+  id: string;
+  name: string;
+  description: string;
+  /** One of the `FACES`, chosen when the expert was first seen */
+  face: number;
+  /** null for the one of the conversation that asks */
+  model: string | null;
+  /** null for the general default */
+  effort: Effort | null;
+  /** Why the expert can't be used */
+  problem: Problem | null;
+};
+
+/** The conversation, and the tool call in it, that a request came from */
+export type RequestOrigin = { chatId: string; callId: string };
+
+/** One piece of work for an expert. Each request is a conversation of its own */
+export type ExpertRequest = {
+  /** Expert id */
+  expert: string;
+  state: "working" | "waiting" | "done";
+  /** One line left by the expert */
+  conclusion?: string;
+  askedBy?: RequestOrigin;
+  /** Set if it started by itself. The id of the trigger */
+  trigger?: string;
+  /** Why it ended early */
+  problem?: Problem;
+  /** Whether it ended without the user having seen it */
+  unread?: boolean;
+  /** Included so the user can also answer from the conversation that made the request */
+  approvals: Approval[];
+};
+
+/** One line in a list of conversations */
+export type ChatSummary = {
+  id: string;
+  title: string;
+  /** ISO 8601 */
+  updatedAt: string;
+  /** The text around a search hit */
+  excerpt?: string;
+  /** Set for conversations with an expert */
+  request?: ExpertRequest;
+  /** What tsukibito asks in a conversation of its own. Not set if it has no question */
+  questions?: Approval[];
+};
+
+export type ModelOption = {
+  /** The id for the SDK. Azure OpenAI models start with "azure/" */
+  id: string;
+  name: string;
+  provider: "azure" | "copilot";
+  /** Empty if the effort can't be chosen */
+  efforts: Effort[];
+};
+
+export type Models = {
+  /** The first one is the default for new conversations */
+  options: ModelOption[];
+  /** Why models of a supplier are missing */
+  problems: Problem[];
+};
+
+export const emptyChat: ChatState = {
+  messages: [],
+  usage: { input: 0, cached: 0, output: 0, credits: 0, models: [] },
+  model: null,
+  effort: null,
+  running: false,
+  approvals: [],
+  activity: null,
+  brokenServers: {},
+  error: null,
+};
+
+export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
+  switch (event.type) {
+    case "snapshot":
+      return event.state;
+    case "model":
+      return { ...state, model: event.model, effort: event.effort };
+    case "started":
+      return { ...state, running: true, error: null };
+    case "delta": {
+      const written = state.messages.findLast((m) => m.id === event.id)?.text ?? "";
+      return withMessage(state, { id: event.id, role: "assistant", text: written + event.text });
+    }
+    case "message":
+      return withMessage(state, event.message);
+    case "asked":
+      return { ...state, approvals: [...state.approvals, event.approval] };
+    case "answered":
+      return { ...state, approvals: state.approvals.filter(({ id }) => id !== event.id) };
+    case "activity":
+      return { ...state, activity: event.activity };
+    case "server": {
+      const { [event.name]: _, ...others } = state.brokenServers;
+      const brokenServers = event.problem ? { ...others, [event.name]: event.problem } : others;
+      return { ...state, brokenServers };
+    }
+    case "used":
+      return { ...state, usage: addUsage(state.usage, event.usage) };
+    case "failed":
+      return { ...state, error: event.error };
+    case "finished":
+      return { ...state, running: false, activity: null };
+  }
+}
+
+export function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    input: a.input + b.input,
+    cached: a.cached + b.cached,
+    output: a.output + b.output,
+    credits: a.credits + b.credits,
+    models: [...new Set([...a.models, ...b.models])],
+  };
+}
+
+/** Replaces the message with the same id, or adds it to the end. */
+function withMessage(state: ChatState, message: Message): ChatState {
+  const index = state.messages.findLastIndex((m) => m.id === message.id);
+  const messages =
+    index === -1 ? [...state.messages, message] : state.messages.with(index, message);
+  return { ...state, messages };
+}

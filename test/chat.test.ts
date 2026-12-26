@@ -1,0 +1,306 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import { Chat } from "../server/chat.ts";
+import type { ChatState, ChatSummary } from "../shared/chat.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  get,
+  home,
+  host,
+  ORIGIN,
+  post,
+  restartWith,
+  SECOND,
+  start,
+  watchUntil,
+} from "./harness.ts";
+import {
+  FULL_WIDTH_TEXT,
+  HALF_WIDTH_QUERY,
+  JAPANESE_TEXT,
+  JAPANESE_TEXT_IN_SHIFT_JIS,
+} from "./multilingual.ts";
+
+const openPage = (url: string) => ({ name: "web_fetch", args: { url } });
+const texts = (state: ChatState) => state.messages.map(({ role, text }) => [role, text]);
+
+test("streams the reply to a message", async () => {
+  const id = await createChat();
+  const partial = watchUntil(id, (s) => s.messages.at(-1)?.text === "Cer");
+  const finished = watchUntil(id, (s) => !s.running && s.messages.length === 2);
+
+  expect((await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST })).status).toBe(202);
+
+  expect((await partial).running).toBe(true);
+  expect(texts(await finished)).toEqual([
+    ["user", "Please"],
+    ["assistant", "Certainly"],
+  ]);
+  expect(azure.requests).toMatchObject([
+    { path: "/openai/v1/responses", apiKey: "test-key", body: { model: "first" } },
+  ]);
+});
+
+test("continues after a change of model and after a restart", async () => {
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+  await post(`/api/chats/${id}/messages`, { text: "Second", model: SECOND });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 4);
+
+  await host.stop();
+  await start();
+
+  const restored = await watchUntil(id, () => true);
+  expect(restored.model).toBe(SECOND);
+  expect(texts(restored)).toEqual([
+    ["user", "First"],
+    ["assistant", "Certainly"],
+    ["user", "Second"],
+    ["assistant", "Certainly"],
+  ]);
+  expect(azure.requests.map(({ body }) => body.model)).toEqual(["first", "second"]);
+});
+
+test("finds conversations by their text and forgets deleted ones", async () => {
+  const fx = await createChat();
+  await post(`/api/chats/${fx}/messages`, { text: FULL_WIDTH_TEXT, model: FIRST });
+  await watchUntil(fx, (s) => !s.running);
+  const travel = await createChat();
+  await post(`/api/chats/${travel}/messages`, { text: "Plan a trip", model: FIRST });
+  await watchUntil(travel, (s) => !s.running);
+  await createChat(); // Not listed, because nothing was sent
+
+  const ids = async (query: string) => {
+    const response = await app.request(`${ORIGIN}/api/chats?q=${encodeURIComponent(query)}`);
+    return (await response.json()).map(({ id }: { id: string }) => id);
+  };
+  expect(await ids("")).toEqual([travel, fx]);
+  expect(await ids(`${HALF_WIDTH_QUERY} certainly`)).toEqual([fx]);
+  expect(await ids("missing")).toEqual([]);
+
+  await app.request(`${ORIGIN}/api/chats/${fx}`, { method: "DELETE" });
+  expect(await ids("")).toEqual([travel]);
+  expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
+});
+
+test("searches more conversations than the SDK reads at once, also twice at the same time", async () => {
+  const ids = await Promise.all(Array.from({ length: 12 }, () => createChat()));
+  await Promise.all(
+    ids.map(async (id) => {
+      await post(`/api/chats/${id}/messages`, { text: "Plan a trip", model: FIRST });
+      await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+    }),
+  );
+  const found = await Promise.all([
+    get<ChatSummary[]>("/api/chats?q=trip"),
+    get<ChatSummary[]>("/api/chats?q=plan"),
+  ]);
+  expect(found.map(({ length }) => length)).toEqual([12, 12]);
+});
+
+test("passes attached images and text on in a form the model can read", async () => {
+  const id = await createChat();
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const files = [
+    { name: "screen.png", data: png },
+    { name: "stock.csv", data: JAPANESE_TEXT_IN_SHIFT_JIS.toString("base64") },
+  ];
+  await post(`/api/chats/${id}/messages`, { text: "", model: FIRST, files });
+
+  const finished = await watchUntil(id, (s) => !s.running);
+  expect(finished.messages[0]!.files).toEqual(["screen.png", "stock.csv"]);
+  const input = JSON.stringify(azure.requests[0]!.body.input);
+  expect(input).toContain(`data:image/png;base64,${png}`);
+  expect(input).toContain(JAPANESE_TEXT);
+});
+
+test("refuses attachments it can't read and says why", async () => {
+  const id = await createChat();
+  const files = [{ name: "a.zip", data: Buffer.from("PK\x03\x04\0\0").toString("base64") }];
+  const response = await post(`/api/chats/${id}/messages`, { text: "Look", model: FIRST, files });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({
+    error: { code: "attachment-unreadable", detail: "a.zip" },
+  });
+});
+
+test("stops a reply", async () => {
+  await restartWith({ words: Array(200).fill("a"), delayMs: 50 });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });
+  await watchUntil(id, (s) => (s.messages.at(-1)?.text.length ?? 0) > 3);
+  await post(`/api/chats/${id}/stop`, {});
+
+  const stopped = await watchUntil(id, (s) => !s.running);
+  expect(stopped.error).toBeNull();
+  expect(stopped.messages.at(-1)!.text.length).toBeLessThan(200);
+});
+
+test("asks before it opens a page, but not again for an allowed site", async () => {
+  // .invalid never exists, so nothing outside is contacted.
+  const opens = ["https://a.invalid/1", "https://b.invalid/2", "https://b.invalid/3"];
+  await restartWith({ words: ["Yes"], calls: opens.map(openPage) });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "How much is a pound?", model: FIRST });
+  const decide = async (site: string, decision: string) => {
+    const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+    expect(approvals).toMatchObject([{ kind: "page", site }]);
+    await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
+  };
+  await decide("a.invalid", "deny");
+  await decide("b.invalid", "session");
+  await watchUntil(id, (s) => !s.running);
+
+  const [, denied, ...fetched] = azure.requests.map(({ body }) => JSON.stringify(body.input.at(-1)));
+  expect(denied).toContain("declined");
+  expect(fetched).toHaveLength(2);
+  for (const result of fetched) expect(result).toContain("Failed to fetch https://b.invalid/");
+});
+
+test("stops while it waits for an answer", async () => {
+  await restartWith({ words: ["Yes"], calls: [openPage("https://a.invalid/")] });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "How much is a pound?", model: FIRST });
+  await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/stop`, {});
+
+  expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
+});
+
+test("uses the tools of an MCP server after asking", async () => {
+  vi.stubEnv("SHOP_NAME", "Main Street");
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { SHOP: "${env:SHOP_NAME}" },
+    },
+    broken: { command: "tsukibito-no-such-command" },
+  };
+  const calls = ["apples", "pears"].map((item) => ({ name: "shop-stock", args: { item } }));
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
+  const asking = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(asking.approvals).toMatchObject([{ kind: "tool", server: "shop", tool: "stock" }]);
+  expect(Object.keys(asking.brokenServers)).toEqual(["broken"]);
+  await post(`/api/chats/${id}/approvals/${asking.approvals[0]!.id}`, { decision: "session" });
+
+  // The second call is for the same tool, so it isn't asked about.
+  await watchUntil(id, (s) => !s.running);
+  expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/3 apples \(Main Street\).*3 pears/);
+});
+
+test("loads MCP tools only when they are needed", async () => {
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { OTHERS: "40" },
+    },
+  };
+  const calls = [
+    { name: "tool_search_tool", args: { pattern: "stock", query: "stock" } },
+    { name: "shop-stock", args: { item: "apples" } },
+  ];
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const names = (index: number) =>
+    (azure.requests[index]!.body as unknown as { tools: { name: string }[] }).tools.map(({ name }) => name);
+  expect(names(0)).not.toContain("shop-stock");
+  expect(names(1)).toContain("shop-stock");
+  expect(names(1)).not.toContain("shop-other1");
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("3 apples");
+});
+
+test("writes long results of MCP tools to a file instead of sending them", async () => {
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { SHOP: "Main Street", REPEAT: "5000" },
+    },
+  };
+  const calls = [{ name: "shop-stock", args: { item: "apples" } }];
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const last = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(last.length).toBeLessThan(20_000);
+  const [result] = readdirSync(join(home, "results"));
+  expect(last).toContain(result);
+  expect(readFileSync(join(home, "results", result!), "utf8")).toContain("3 apples (Main Street)");
+});
+
+test("counts tokens and keeps the total after a restart", async () => {
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
+  const usage = { input: 100, cached: 80, output: 5, credits: 0, models: ["first"] };
+  expect((await watchUntil(id, (s) => !s.running)).usage).toEqual(usage);
+
+  await restartWith({ words: ["Yes"] });
+  await post(`/api/chats/${id}/messages`, { text: "Second", model: SECOND });
+  const { usage: total } = await watchUntil(id, (s) => !s.running && s.messages.length === 4);
+  expect(total).toEqual({
+    input: 200,
+    cached: 160,
+    output: 10,
+    credits: 0,
+    models: ["first", "second"],
+  });
+});
+
+test("closes unused conversations, which can still be continued", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  try {
+    await restartWith({ words: ["Yes"] });
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
+    await watchUntil(id, (s) => !s.running);
+    const closed = vi.spyOn(Chat.prototype, "close");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+
+    await post(`/api/chats/${id}/messages`, { text: "Second", model: FIRST });
+    expect((await watchUntil(id, (s) => !s.running)).messages).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("lists Azure models first", async () => {
+  const { options } = await (await app.request(`${ORIGIN}/api/models`)).json();
+  expect(options.slice(0, 2)).toMatchObject([
+    { id: FIRST, name: "gpt-5", provider: "azure" },
+    { id: SECOND, name: "gpt-4.1", provider: "azure" },
+  ]);
+});
+
+test("refuses requests from other websites", async () => {
+  const fromOtherSite = await post("/api/chats", { model: FIRST }, { origin: "https://evil.example" });
+  const rebound = await app.request("http://evil.example:4321/api/models");
+  expect([fromOtherSite.status, rebound.status]).toEqual([403, 403]);
+});
+
+test("answers 404 for a conversation that doesn't exist", async () => {
+  expect((await app.request(`${ORIGIN}/api/chats/unknown/events`)).status).toBe(404);
+});
