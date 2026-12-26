@@ -10,7 +10,7 @@
   "scripts": {
     "login": "node server/login.ts",
     "build": "vite build",
-    "start": "node --env-file-if-exists=.env server/main.ts",
+    "start": "vite build --logLevel warn && node --env-file-if-exists=.env server/main.ts",
     "dev:server": "node --env-file-if-exists=.env --watch server/main.ts",
     "dev:web": "vite",
     "typecheck": "tsc",

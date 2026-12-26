@@ -23,5 +23,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run build
       - run: npm test
+      - name: npm startだけで画面が開くことを確かめる
+        shell: bash
+        run: |
+          npm start > "$RUNNER_TEMP/start.log" 2>&1 &
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-connrefused \
+            --output page.html http://127.0.0.1:4321/ || { cat "$RUNNER_TEMP/start.log"; exit 1; }
+          grep '<title>tsukibito</title>' page.html
