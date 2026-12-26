@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { globSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
@@ -13,6 +13,7 @@ import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, withFullPaths } from "./permissions.ts";
+import { BEFORE_COMMANDS, hasSandbox, sandboxOptions } from "./sandbox.ts";
 import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
 import { ClaudeSession } from "./session.ts";
 import { describeSkills } from "./skills.ts";
@@ -27,10 +28,14 @@ const COMMON_TOOLS = ["WebFetch", SEARCH_TOOL];
 const RESULT_TOOLS = ["Read", "Grep"];
 /** permissions.ts decides what they may read and write */
 const EXPERT_TOOLS = [...COMMON_TOOLS, ...RESULT_TOOLS, "Glob", "Edit", "Write"];
+/** On Windows, Claude Code takes the one that it finds. */
+const COMMAND_TOOLS = process.platform === "win32" ? ["Bash", "PowerShell"] : ["Bash"];
 
 const SETTINGS = {
   // Conversations stay until the user deletes them.
   cleanupPeriodDays: 36_500,
+  // The app makes the commits and pull requests.
+  includeGitInstructions: false,
 };
 
 const ENVIRONMENT = {
@@ -38,6 +43,7 @@ const ENVIRONMENT = {
   CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000",
   // Knowledge belongs into the folders of the experts.
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
   CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
   // Files named with @ in a message would reach the model without permission.
   CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
@@ -62,6 +68,9 @@ export class ClaudeEngine implements Engine {
   /** Where the SDK keeps its own files */
   readonly #directory: string;
   readonly #env: NodeJS.ProcessEnv;
+  /** Path of a script */
+  readonly #beforeCommands: string;
+  #hasSandbox?: Promise<boolean>;
   #options?: Promise<ModelOption[]>;
 
   constructor(config: Config, home: string, hooks: EngineHooks) {
@@ -71,6 +80,8 @@ export class ClaudeEngine implements Engine {
     this.#chats = new SavedChats(join(this.#directory, "chats"));
     this.#workspace = join(home, "workspace");
     mkdirSync(this.#workspace, { recursive: true });
+    this.#beforeCommands = join(this.#directory, "before-commands.sh");
+    writeFileSync(this.#beforeCommands, BEFORE_COMMANDS);
     this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
   }
 
@@ -130,7 +141,7 @@ export class ClaudeEngine implements Engine {
         if (!this.#config.claude.enabled) throw new UserError("claude-off");
         const sdk = await loadSdk();
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
-        const options = this.#sessionOptions(id, role);
+        const options = await this.#sessionOptions(id, role);
         const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
         const chosen = { model, ...(effort && { effort: effort as Options["effort"] }) };
         return sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
@@ -143,12 +154,13 @@ export class ClaudeEngine implements Engine {
     });
   }
 
-  #sessionOptions(id: string, role: Role): Options {
-    const { directory, instructions, extraInstructions, tools, mcpServers } = role;
+  async #sessionOptions(id: string, role: Role): Promise<Options> {
+    const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const cwd = directory ?? this.#workspace;
     const hasServers = Object.keys(mcpServers).length > 0;
     const managerTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
+    const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox()));
     const [saved] = globSync(join("projects", "*", `${sdkId(id)}.jsonl`), { cwd: this.#sdkDirectory });
 
     return {
@@ -164,7 +176,15 @@ export class ClaudeEngine implements Engine {
       ]
         .filter(Boolean)
         .join("\n\n"),
-      tools: directory === null ? managerTools : EXPERT_TOOLS,
+      tools: [
+        ...(directory === null ? managerTools : EXPERT_TOOLS),
+        ...(workspace ? COMMAND_TOOLS : []),
+      ],
+      ...(workspace && { additionalDirectories: [workspace.directory] }),
+      ...(sandboxed && {
+        sandbox: sandboxOptions(workspace, cwd),
+        env: { ...this.#env, CLAUDE_ENV_FILE: this.#beforeCommands },
+      }),
       permissionMode: "default",
       hooks: {
         // Without this, Claude Code would allow some calls by itself, such as reading in `cwd`.
@@ -184,7 +204,7 @@ export class ClaudeEngine implements Engine {
       },
       canUseTool: async (tool, given, { mcpServer }) => {
         const input = withFullPaths(tool, given, cwd);
-        const action = toAction(tool, input, mcpServer?.name);
+        const action = toAction(tool, input, mcpServer?.name, sandboxed);
         const isResult = action.kind === "read" && this.#isResult(id, action.path);
         const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action);
         return verdict.allowed

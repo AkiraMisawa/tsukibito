@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
@@ -21,6 +21,8 @@ export const WITH_CLAUDE = process.env.TEST_ENGINE === "claude";
 export const ORIGIN = "http://localhost:4321";
 export const FIRST = WITH_CLAUDE ? "claude/opus" : "azure/gpt-5";
 export const SECOND = WITH_CLAUDE ? "claude/sonnet" : "azure/gpt-4.1";
+/** What the SDK calls its tool for commands */
+export const SHELL_TOOL = process.platform === "win32" && !WITH_CLAUDE ? "powershell" : "bash";
 /** What the requests to the model call the first and the second one */
 export const [FIRST_NAME, SECOND_NAME] = WITH_CLAUDE
   ? ["claude-opus-5-6", "claude-sonnet-5-6"]
@@ -70,12 +72,15 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
+/** Below the ports that systems give out by themselves, so that nothing takes it before the app does */
+let lastPort = 20_000 + 100 * Number(process.env.VITEST_POOL_ID);
+
+/** Finds a port for an app that has to know its port in advance. */
 export async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
+  const probe = createServer().listen(++lastPort, "127.0.0.1");
+  const isFree = await once(probe, "listening").then(() => true, () => false);
   probe.close();
-  return port;
+  return isFree ? lastPort : freePort();
 }
 
 export async function get<T>(path: string): Promise<T> {

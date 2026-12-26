@@ -793,6 +793,11 @@ li:nth-child(3n) .eyes {
   font: 500 13px/1.6 var(--mono);
 }
 
+.approval h4 {
+  margin: 14px 0 4px;
+  font-size: 15px;
+}
+
 .approval ul {
   margin: 12px 0 0;
   padding-left: 1.1em;
@@ -837,6 +842,53 @@ li:nth-child(3n) .eyes {
 
 .lines .place {
   color: var(--dim);
+}
+
+.changed-files {
+  margin-top: 12px;
+}
+
+.changed-files details + details {
+  margin-top: 8px;
+}
+
+.changed-files summary {
+  cursor: pointer;
+}
+
+.changed-files .content {
+  max-height: 24rem;
+  margin-top: 6px;
+}
+
+.changed-files details > p {
+  margin-top: 6px;
+}
+
+.count {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font: 500 12px/1.6 var(--mono);
+}
+
+.count.plus {
+  background: var(--plus);
+}
+
+.count.minus {
+  background: var(--minus);
+}
+
+.published {
+  padding: 14px 20px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.published .button {
+  margin-top: 12px;
 }
 
 /* Input */
@@ -1425,6 +1477,13 @@ i.automatic {
 
 .setting + .setting {
   border-top: 1px solid var(--rule);
+}
+
+.sharing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
 }
 
 /* Not the default any more */

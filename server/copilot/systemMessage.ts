@@ -16,11 +16,19 @@ const UNUSED_BLOCKS = [
   "session_context",
 ];
 const UNUSED = new RegExp(`<(${UNUSED_BLOCKS.join("|")})>.*?</\\1>\\s*`, "gs");
+/** Repeats the descriptions of the tools for commands, except for the part about safety */
+const COMMANDS = /<(bash|powershell)>.*?<\/\1>/gs;
+const COMMAND_SAFETY = /<shell_security>.*?<\/shell_security>/s;
 
 /** The SDK's instructions are for coding. We keep only safety and the list of skills. */
 export function systemMessage(identity: string, extra: string): SystemMessageConfig {
   const remove = { action: "remove" } as const;
-  const trim = { action: (content: string) => content.replace(UNUSED, "") };
+  const trim = {
+    action: (content: string) =>
+      content
+        .replace(UNUSED, "")
+        .replace(COMMANDS, (block) => COMMAND_SAFETY.exec(block)?.[0] ?? ""),
+  };
   return {
     mode: "customize",
     sections: {

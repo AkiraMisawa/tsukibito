@@ -55,6 +55,12 @@ export const ja: Texts = {
     "trigger-too-many-files": (limit) =>
       `パスに合うファイルが${limit}個を超えています。もっと絞ってください`,
     "wrong-address": () => "このアドレスからは使えません",
+    "address-has-password": () =>
+      "アドレスにパスワードが入っています。消してください。サインインはGitが確かめるか、覚えているものを使います",
+    "git-failed": (message) => `Gitの操作に失敗しました\n${message}`,
+    "git-missing": () => "Gitが見つかりません。入れるか、設定でGitのパスを指定してください",
+    "sharing-conflict": (files) =>
+      `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
     unexpected: (message) => message,
   },
 
@@ -79,8 +85,12 @@ export const ja: Texts = {
     view: "資料を読んでいます",
     grep: "資料を探しています",
     glob: "資料を探しています",
-    create: "知識を書いています",
-    edit: "知識を書いています",
+    create: "ファイルを書いています",
+    edit: "ファイルを書いています",
+    bash: "コマンドを実行しています",
+    powershell: "コマンドを実行しています",
+    open_repository: "リポジトリを取得しています",
+    propose_change: "プルリクエストを準備しています",
     skill: "手順を確かめています",
     ask_expert: "専門家の返事を待っています",
     save_expert: "専門家を作っています",
@@ -102,12 +112,26 @@ export const ja: Texts = {
     write: "この内容を書き込んでもいいですか?",
     expert: (name) => `専門家「${name}」を作ってもいいですか?`,
     trigger: (expert) => `${expert}がこの仕事を自動で始めるようにしてもいいですか?`,
+    repository: "このリポジトリを取得して、コピーで作業してもいいですか?",
+    command: "このコマンドを実行してもいいですか?",
+    commandRights: "サンドボックスの外で、あなたと同じ権限で動きます。",
+    network: "この会話のコマンドがこのサイトに接続してもいいですか?",
+    change: "この変更でプルリクエストを作ってもいいですか?",
+    changeAgain: "この変更をプルリクエストに追加してもいいですか?",
+    changeRoute: ({ repository, branch, base }) => `${repository}: ${branch}（${base} 向け）`,
     allow: "許可",
     allowOnce: "今回だけ許可",
     allowPage: (site) => `この会話では ${site} を許可`,
     allowTool: (tool) => `この会話では ${tool} を許可`,
     allowWrite: "この会話では知識とスキルへの書き込みを許可",
     deny: "断る",
+  },
+
+  change: {
+    tooLong: "差分が長いため、ここには表示できません。",
+    see: "プルリクエストを見る",
+    open: "プルリクエストを作る",
+    onlyBranch: "ブランチを送りました。プルリクエストは、リポジトリのある場所で作ってください。",
   },
 
   triggers: {
@@ -188,6 +212,7 @@ export const ja: Texts = {
     label: "付き人と専門家",
     toggle: "一覧",
     experts: "専門家",
+    sharedExperts: "共有の専門家",
     newExpert: "専門家を作る",
     monthUsage: "今月の使用量",
     settings: "設定",
@@ -448,7 +473,15 @@ export const ja: Texts = {
       },
       expertsDirectory: {
         title: "専門家のフォルダーを置く場所",
-        help: "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",
+        help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。",
+      },
+      "sharing.repository": {
+        title: "共有の専門家のリポジトリ",
+        help: "ほかの人と一緒に使う専門家の置き場所です。GitHubなら `会社名/リポジトリ名`、ほかのGitならアドレスを書きます。作り方はREADME.mdにあります。",
+      },
+      "sharing.autoUpdate": {
+        title: "共有の専門家を自動で最新にする",
+        help: "ほかの人の変更を数分ごとに取り込みます。返事の途中には取り込みません。",
       },
       experts: {
         title: "専門家ごとの自分の設定",
@@ -457,6 +490,10 @@ export const ja: Texts = {
       mcpServers: {
         title: "MCPサーバー",
         help: '別のプログラムのツールを使えるようにします。VS Codeのmcp.jsonの "servers" と同じ形です。',
+      },
+      gitPath: {
+        title: "Gitのパス",
+        help: "Gitが自動で見つからないときだけ指定します。共有の専門家を使うときと、コードを変更するときに必要です。",
       },
       port: {
         title: "ポート",
@@ -477,6 +514,14 @@ export const ja: Texts = {
     azureKeyMissing: (variable) =>
       `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
     claudeReady: "使えます",
+    sharing: {
+      never: "まだ取ってきていません",
+      updating: "最新にしています…",
+      waiting: "新しい変更があります。返事が終わってから取り込みます",
+      experts: (count) => (count === 0 ? "専門家はまだいません" : `専門家${count}人`),
+      updatedAt: (experts, time) => `${experts}。${time}の時点で最新です`,
+      update: "今すぐ最新にする",
+    },
     reset: "元に戻す",
     editJson: "JSONで編集",
     waiting: "変更は保存しました。作業中や確認待ちの返信がなくなると反映されます。",

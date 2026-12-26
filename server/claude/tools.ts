@@ -18,6 +18,8 @@ const COMMON_NAMES: Record<string, string> = {
   Edit: "edit",
   Write: "create",
   WebFetch: "web_fetch",
+  Bash: "bash",
+  PowerShell: "bash",
 };
 
 export function ownName(tool: string): string {

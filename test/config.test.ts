@@ -18,6 +18,7 @@ describe("config", () => {
       startAtLogin: true,
       instructions: "",
       experts: {},
+      sharing: { autoUpdate: true },
       mcpServers: {},
       prices: {},
       azure: { models: [], apiKeyEnv: "AZURE_OPENAI_API_KEY", wireApi: "responses" },
