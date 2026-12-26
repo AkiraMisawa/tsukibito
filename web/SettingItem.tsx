@@ -88,6 +88,8 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return text(asText, { placeholder: view.defaultExpertsDirectory });
       case "sharing.repository":
         return text(asText, { placeholder: "my-company/experts" });
+      case "personalRepository":
+        return text(asText, { placeholder: "my-name/tsukibito-settings" });
     }
     if (schema.enum) return choice(schema.enum, undefined, (option) => option);
     if (schema.type === "boolean") {

@@ -140,6 +140,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           <ExpertSettings
             expert={expert}
             models={models?.options ?? []}
+            isSaved={Boolean(settings?.values.personalRepository) && !expert.shared}
             key={expert.id}
             onChange={async (path, value) => {
               onSettingsChange(await changeSetting(["experts", expert.id, ...path], value));

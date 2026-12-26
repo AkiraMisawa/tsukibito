@@ -96,6 +96,17 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
 
+## Personal repository
+
+- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings and own experts on each of their computers. The repository can be empty at first.
+- **OWN-2** On a computer that is new to the repository, what the repository has counts. What the computer had instead is put aside, and the settings say where. Experts that only the computer has are added.
+- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. They never come in while a reply is in progress. Nothing but the settings and the own experts is saved.
+- **OWN-4** The app saves to the branch `tsukibito` and never changes the main branch, except for an empty repository. The settings lead to the page that shows the difference, where the user can merge it. What is changed on the main branch comes in, too.
+- **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
+- **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
+- **OWN-7** Nothing is saved to a repository that everybody can read. Settings with a password or a key in them are not saved until it is moved into an environment variable. The settings page says so.
+- **OWN-8** When the repository can't be reached or takes no changes, everything stays on this computer, the settings say why, and the app tries again.
+
 ## Shared experts
 
 - **SHARE-1** Naming a Git repository in the settings is all it takes to use the experts in it. They are listed apart from the user's own. `owner/name` means a repository on GitHub.

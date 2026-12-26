@@ -97,21 +97,41 @@ On Windows, its folder can't be moved or deleted while Claude works in it, and f
 
 Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/experts`, choose another folder in the settings.
 
+## Your own repository
+
+The app can keep your settings and your own experts in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh repo create tsukibito-settings --private
+```
+
+Git alone can't create a repository on GitHub. Without the GitHub CLI, open the page that does it, where name and visibility are already filled in, and confirm:
+
+```sh
+open "https://github.com/new?name=tsukibito-settings&visibility=private"      # macOS
+start "https://github.com/new?name=tsukibito-settings&visibility=private"     # Windows, in PowerShell
+```
+
+Then enter its name in **Settings > General**, such as `my-name/tsukibito-settings`, on each computer. That is all:
+
+- The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
+- The main branch only changes when you merge that branch. The settings page leads to the difference.
+- Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Conversations and sign-ins stay on the computer.
+- If a computer already has other settings or experts, those in the repository count. The app moves the ones of the computer to `~/.tsukibito/replaced`.
+- To keep an expert on one computer only, say so in its tab **Settings**. An expert that is a Git repository itself is never saved.
+- The settings are the same everywhere, so write paths that start with `~` where you can.
+- The app saves no settings with a password or a key in them. Write `${env:NAME}` instead, as described in "MCP servers".
+
 ## Sharing experts
 
-Several people can use the same experts from a Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
+Several people can use the same experts from another Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
 
-If there is none yet, create it once, and enter its name in the settings. Knowledge about your work belongs in a private repository of your company. With the [GitHub CLI](https://cli.github.com):
+If there is none yet, create it once like your own one, and enter its name in the settings. Knowledge about your work belongs in a private repository of your company:
 
 ```sh
 gh repo create my-company/experts --private
-```
-
-Git alone can't create a repository on GitHub. Without the GitHub CLI, open the page that does it, where owner, name and visibility are already filled in, and confirm:
-
-```sh
-open "https://github.com/new?owner=my-company&name=experts&visibility=private"      # macOS
-start "https://github.com/new?owner=my-company&name=experts&visibility=private"     # Windows, in PowerShell
+open "https://github.com/new?owner=my-company&name=experts&visibility=private"      # macOS, without the GitHub CLI
+start "https://github.com/new?owner=my-company&name=experts&visibility=private"     # Windows, without the GitHub CLI
 ```
 
 The repository can stay empty at first. When others should use one of your experts too, move its folder there. For an expert in the folder `my-expert`:
@@ -129,8 +149,8 @@ git push
 - The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
 - What an expert notes while it works for you stays in your copy. The app doesn't send it to the others yet, so commit and push it there yourself.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
-- Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings.
-- For a repository that isn't on GitHub, enter its address instead of its name.
+
+For both repositories, Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings. For a repository that isn't on GitHub, enter its address instead of its name.
 
 ## Changing code
 

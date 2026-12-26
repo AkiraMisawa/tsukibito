@@ -59,6 +59,12 @@ export const ja: Texts = {
     "git-missing": () => "Gitが見つかりません。入れるか、設定でGitのパスを指定してください",
     "sharing-conflict": (files) =>
       `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
+    "not-sent": (reason) =>
+      `リポジトリが変更を受け付けませんでした。あとで自動でもう一度送ります\n${reason}`,
+    "repository-public": () =>
+      "このリポジトリは誰でも読めるため、何も保存していません。先に非公開にしてください",
+    "settings-have-secret": (place) =>
+      `${place}にパスワードかキーが書かれているようなので、設定は保存していません。環境変数に入れて、\${env:NAME}と書いてください`,
     unexpected: (message) => message,
   },
 
@@ -276,6 +282,8 @@ export const ja: Texts = {
     foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
+    onlyHere: "このPCだけに置く",
+    onlyHereHint: "自分用のリポジトリから、この専門家のフォルダーを外します。それまでの履歴は残ります。",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
   },
 
@@ -455,7 +463,11 @@ export const ja: Texts = {
       },
       expertsDirectory: {
         title: "専門家のフォルダーを置く場所",
-        help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。",
+        help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。場所を変えると、自分用のリポジトリには保存されません。",
+      },
+      personalRepository: {
+        title: "自分用のリポジトリ",
+        help: "この設定と自分の専門家を履歴ごと保存し、ほかのPCでも同じにします。GitHubなら `自分の名前/リポジトリ名`、ほかのGitならアドレスを書きます。非公開のリポジトリにしてください。作り方はREADME.mdにあります。",
       },
       "sharing.repository": {
         title: "共有の専門家のリポジトリ",
@@ -475,7 +487,7 @@ export const ja: Texts = {
       },
       gitPath: {
         title: "Gitのパス",
-        help: "Gitが自動で見つからないときだけ指定します。共有の専門家を使うときと、コードを変更するときに必要です。",
+        help: "Gitが自動で見つからないときだけ指定します。リポジトリを使うのに必要です。",
       },
       port: {
         title: "ポート",
@@ -492,13 +504,18 @@ export const ja: Texts = {
     azureKeyMissing: (variable) =>
       `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
     claudeReady: "使えます",
-    sharing: {
+    repository: {
       never: "まだ取ってきていません",
       updating: "最新にしています…",
       waiting: "新しい変更があります。返事が終わってから取り込みます",
-      experts: (count) => (count === 0 ? "専門家はまだいません" : `専門家${count}人`),
-      updatedAt: (experts, time) => `${experts}。${time}の時点で最新です`,
       update: "今すぐ最新にする",
+      experts: (count) => (count === 0 ? "専門家はまだいません" : `専門家${count}人`),
+      sharedAsOf: (experts, time) => `${experts}。${time}の時点で最新です`,
+      savedAsOf: (time) => `${time}の時点で、すべて保存してあります`,
+      unmerged: "mainブランチにまだ入っていない変更があります。",
+      showUnmerged: "差分を見てマージする",
+      replaced: (directory) =>
+        `リポジトリの内容と違うファイルがありました。このPCにあったほうは、ここに移しました: ${directory}`,
     },
     reset: "元に戻す",
     editJson: "JSONで編集",

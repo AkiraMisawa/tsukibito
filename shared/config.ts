@@ -44,6 +44,8 @@ export const configSchema = z.strictObject({
     .meta(shownIn("general")),
   /** Added to the instructions of every conversation */
   instructions: z.string().default("").meta(shownIn("general")),
+  /** Holds these settings and the user's own experts: "owner/name" on GitHub, or an address */
+  personalRepository: z.string().min(1).optional().meta(shownIn("general")),
   /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
   defaultModel: z.string().min(1).optional().meta(shownIn("models")),
   /** Counts unless an expert or a request says otherwise */
@@ -110,6 +112,8 @@ export const configSchema = z.strictObject({
       z.strictObject({
         model: z.string().min(1).optional(),
         effort: z.enum(efforts).optional(),
+        /** Whether to keep it out of the personal repository */
+        onlyHere: z.boolean().optional(),
         /** Where the folders are that its EXPERT.md names. It can read no others */
         folders: z.record(z.string(), z.string().min(1)).optional(),
       }),

@@ -130,7 +130,8 @@ export class Experts {
     const found = this.#find();
     const faces = this.#faces.of([...found.keys()]);
     return [...found].map(([id, { shared }], index) => {
-      const about = { id, shared, face: faces[index]! };
+      const { onlyHere = false } = this.#choices.read()[id] ?? {};
+      const about = { id, shared, onlyHere, face: faces[index]! };
       try {
         const { name, description, usual, recommended, chosen, folders } = this.#read(id);
         return { ...about, name, description, usual, recommended, chosen, folders, problem: null };

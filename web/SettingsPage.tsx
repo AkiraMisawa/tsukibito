@@ -4,11 +4,20 @@ import type { SettingGroup, SettingKey } from "../shared/config.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { listSettings, type Setting, type SettingsView } from "../shared/settings.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
-import { changeSetting, fetchModels, toProblem } from "./api.ts";
+import {
+  changeSetting,
+  fetchModels,
+  fetchPersonal,
+  fetchSettings,
+  fetchSharing,
+  toProblem,
+  updatePersonal,
+  updateSharedExperts,
+} from "./api.ts";
 import { useTexts } from "./language.ts";
+import { RepositoryState } from "./RepositoryState.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
-import { SharingState } from "./SharingState.tsx";
 
 type Props = { view: SettingsView; onChange: (view: SettingsView) => void };
 
@@ -21,6 +30,7 @@ export function SettingsPage({ view, onChange }: Props) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
+  const { repository } = texts.settings;
   const report = (error: unknown) => setProblem(toProblem(error));
   const loadModels = () => void fetchModels().then(setModels, report);
 
@@ -45,7 +55,37 @@ export function SettingsPage({ view, onChange }: Props) {
       </p>
     ),
     "sharing.repository": values.sharing?.repository && (
-      <SharingState key={values.sharing.repository} onError={report} />
+      <RepositoryState
+        key={values.sharing.repository}
+        load={fetchSharing}
+        update={updateSharedExperts}
+        describe={({ experts }, time) => repository.sharedAsOf(repository.experts(experts), time)}
+        onError={report}
+      />
+    ),
+    personalRepository: values.personalRepository && (
+      <RepositoryState
+        key={values.personalRepository}
+        load={fetchPersonal}
+        update={updatePersonal}
+        describe={(_, time) => repository.savedAsOf(time)}
+        more={({ unmerged, replaced }) => (
+          <>
+            {unmerged && (
+              <p>
+                {repository.unmerged}{" "}
+                <a href={unmerged} target="_blank" rel="noreferrer">
+                  {repository.showUnmerged}
+                </a>
+              </p>
+            )}
+            {replaced && <p className="dim">{repository.replaced(replaced)}</p>}
+          </>
+        )}
+        // It may have brought other settings.
+        onUpdated={() => void fetchSettings().then(onChange, report)}
+        onError={report}
+      />
     ),
     "claude.enabled": values.claude?.enabled && models && <ClaudeState models={models} />,
   };
