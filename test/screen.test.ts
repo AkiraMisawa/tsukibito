@@ -334,6 +334,29 @@ test("lines of a chart can be hidden", { tags: ["CHART-7"] }, async () => {
   await top.waitFor();
 });
 
+test("new text does not take back who scrolls up just then", { tags: ["SCREEN-8"] }, async () => {
+  const words = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
+  await restartWith({ words, delayMs: 20 });
+  await open();
+  await send("Count");
+  await reply().getByText("Line 30").waitFor();
+  const main = page.getByRole("main");
+  // Scrolls between the arrival of new text and the moment when the screen follows it.
+  const start = await main.evaluate(
+    (element) =>
+      new Promise<number>((resolve) => {
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          element.scrollTop -= 40;
+          resolve(element.scrollTop);
+        });
+        observer.observe(element, { subtree: true, childList: true, characterData: true });
+      }),
+  );
+  await reply().getByText("Line 99").waitFor();
+  expect(await main.evaluate((element) => element.scrollTop)).toBe(start);
+});
+
 test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-8"] }, async () => {
   const words = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
   await restartWith({ words, delayMs: 20 });

@@ -4,7 +4,8 @@ What tsukibito promises to do. Each line is one behavior that a person can notic
 the tests refer to.
 
 - `npm test` checks every section except *Judgment* against the real SDKs of Copilot and Claude and
-  fake models. It needs no account and spends no tokens. It fails when a line has no passing test.
+  fake models. It needs no account and spends no tokens. It fails when a line has no passing test,
+  or a test belongs to no line.
 - `npm run eval` checks *Judgment* with a real model, because a fake one cannot tell whether the
   instructions lead to the right decision. See [eval/README.md](eval/README.md).
 
@@ -48,6 +49,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-15** An MCP server is started with a command or reached at an address. Its settings can take tokens from environment variables.
 - **CONF-16** Signing in to GitHub or to Claude gives the model no other tools than before. The app doesn't start MCP servers that are not in the settings.
 - **CONF-17** The settings choose the interface and the version of Azure OpenAI.
+- **CONF-18** The app works without a settings file.
 
 ## Claude
 
@@ -71,6 +73,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
+- **SAFE-11** An address that names nothing the app knows is refused, and never leads to another file.
 
 ## Experts
 

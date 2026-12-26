@@ -7,7 +7,7 @@ const HOMES = {
   "@anthropic-ai/claude-agent-sdk": "server/claude/",
 };
 
-test.for(Object.entries(HOMES))("only its engine uses %s", ([sdk, home]) => {
+test.for(Object.entries(HOMES))("only its engine uses %s", { tags: ["repo"] }, ([sdk, home]) => {
   const users = globSync("{server,shared,web}/**/*.{ts,tsx}")
     .map((path) => path.replaceAll("\\", "/"))
     .filter((path) => readFileSync(path, "utf8").includes(`from "${sdk}"`));

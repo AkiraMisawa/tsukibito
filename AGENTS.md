@@ -27,7 +27,14 @@ tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-gri
 
 ## Specification
 
-`SPEC.md` lists what the app promises. When the behavior changes, change the line there first, then the test tagged with its id, then the code.
+`SPEC.md` lists what the app promises. When the behavior changes, change the line there first, then the test tagged with its id, then the code. Remove a line that no longer holds together with its tests. Every test has the id of a line as its tag, or `repo` if it checks the code base itself. Keep `README.md` in line too.
+
+## Decisions
+
+`docs/adr/` says why the app is built the way it is.
+
+- Before you change how something works, look in `docs/adr/README.md` for the decisions that govern it, and read them. If the change goes against one, ask the user first.
+- When the user decides something that is expensive to undo, write it down as `docs/adr/README.md` describes. Most changes need no decision.
 
 ## Checks
 

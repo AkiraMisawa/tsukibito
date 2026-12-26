@@ -94,7 +94,7 @@ test("counts Claude at the prices of the API, but as nothing if a plan covers it
   expect(coveredByPlan([withCost(record, {}), covered])).toBe(0.5);
 });
 
-test("refuses a month that is not one", async () => {
+test("refuses a month that is not one", { tags: ["SAFE-11"] }, async () => {
   expect((await app.request(`${ORIGIN}/api/usage?month=../config`)).status).toBe(400);
 });
 

@@ -182,7 +182,7 @@ npm test             # Uses the real SDKs, fake models and Google Chrome. Needs 
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 
-[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. The tests that depend on the engine run once with Copilot and once with Claude; `npm test -- --project claude` picks one. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
+[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. [docs/adr/](docs/adr/README.md) explains why it is built this way. The tests that depend on the engine run once with Copilot and once with Claude; `npm test -- --project claude` picks one. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
 - `server/`: runs the conversations and offers an API to the UI
 - `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK, and only `server/claude/` the Claude Agent SDK
