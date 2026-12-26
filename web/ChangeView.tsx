@@ -15,7 +15,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       <div className="message assistant">
         <ReplyText text={description} writing={false} />
       </div>
-      <div className="files">
+      <div className="changed-files">
         {files.map((file) => (
           <ChangedFile key={file.path} file={file} open={files.length <= FEW_FILES} />
         ))}

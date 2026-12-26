@@ -839,24 +839,24 @@ li:nth-child(3n) .eyes {
   color: var(--dim);
 }
 
-.files {
+.changed-files {
   margin-top: 12px;
 }
 
-.files details + details {
+.changed-files details + details {
   margin-top: 8px;
 }
 
-.files summary {
+.changed-files summary {
   cursor: pointer;
 }
 
-.files .content {
+.changed-files .content {
   max-height: 24rem;
   margin-top: 6px;
 }
 
-.files details > p {
+.changed-files details > p {
   margin-top: 6px;
 }
 
