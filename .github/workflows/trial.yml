@@ -1,0 +1,69 @@
+# Temporary: compares ways to run tsukibito as a desktop app. Removed again before the pull request.
+name: trial
+
+on:
+  push:
+    branches: [claude/project-thread-n8pwkq]
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, macos-15]
+        shell: [electron, tauri, webviewjs, edge]
+        exclude:
+          - { os: macos-15, shell: electron }
+          - { os: macos-15, shell: edge }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npx vite build --logLevel warn
+      - name: Set up electron
+        if: matrix.shell == 'electron'
+        run: |
+          cd trial/electron && time npm i && time npx install-electron --no
+          du -sh node_modules/electron/dist
+      - name: Set up tauri
+        if: matrix.shell == 'tauri'
+        run: |
+          cd trial/tauri && cargo -V && time cargo build --release
+          ls -la target/release | head -20; du -sh target
+      - name: Set up webviewjs
+        if: matrix.shell == 'webviewjs'
+        run: |
+          cd trial/webviewjs && time npm i
+          du -sh node_modules node_modules/@webviewjs
+      - name: Signatures on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = @((Get-Command node).Source) + (Get-ChildItem -Recurse -Include *.exe,*.node node_modules,trial -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'copilot|electron.exe|webviewjs|trial-tauri.exe|esbuild|rolldown' -and $_.FullName -notmatch '\\(deps|build)\\' } | ForEach-Object FullName)
+          $files | ForEach-Object { $s = Get-AuthenticodeSignature $_; "$($s.Status) | $($s.SignerCertificate.Subject) | $_" }
+      - name: Run
+        run: |
+          sw_vers 2>/dev/null || true
+          if [ "$RUNNER_OS" = Windows ]; then exe=.exe; edge="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"; electron=trial/electron/node_modules/electron/dist/electron.exe
+          else edge="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"; electron=trial/electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron; fi
+          case ${{ matrix.shell }} in
+            electron) node trial/measure.mjs electron 4710 "$electron" trial/electron ;;
+            tauri) node trial/measure.mjs tauri 4720 trial/tauri/target/release/trial-tauri$exe ;;
+            webviewjs) node trial/measure.mjs webviewjs 4730 node trial/webviewjs/main.mjs ;;
+            edge) node trial/measure.mjs edge 4740 "$edge" --app=http://localhost:4740/#requests --user-data-dir="$RUNNER_TEMP/edge" --no-first-run ;;
+          esac
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.os }}-${{ matrix.shell }}
+          path: trial-results
