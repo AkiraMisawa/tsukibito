@@ -6,7 +6,8 @@ import { Host } from "./host.ts";
 
 try {
   const host = await Host.start(homeDirectory());
-  const app = createApp(host, fileURLToPath(new URL("../dist", import.meta.url)));
+  const webRoot = fileURLToPath(new URL("../dist", import.meta.url));
+  const app = createApp(host, webRoot, () => process.exit(0));
   const { port } = host.config;
 
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, () => {

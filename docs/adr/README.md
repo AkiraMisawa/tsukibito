@@ -74,3 +74,4 @@ To decide differently, write a new decision that says in its context what has ch
 | [Charts read their data without the model](0007-charts-read-their-data-without-the-model.md) | server/graphs.ts, server/graphStore.ts, CHART-1, SAFE-10 |
 | [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
 | [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
+| [The app window is a window of the browser](0010-the-app-window-is-a-window-of-the-browser.md) | cli/, APP-1, APP-2, APP-4 |

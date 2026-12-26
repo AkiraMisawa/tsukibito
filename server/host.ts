@@ -70,6 +70,14 @@ export class Host {
     await (await this.#agent).stop();
   }
 
+  /** Stops for good, unless that would cut off a reply. */
+  async stopWhenIdle(): Promise<void> {
+    await this.#inTurn(async () => {
+      checkIdle(await this.#agent);
+      await this.stop();
+    });
+  }
+
   #start(config: Config): Promise<Agent> {
     return Agent.start(config, this.home, () => void this.#replaceWhenIdle());
   }

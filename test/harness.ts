@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
@@ -20,13 +22,15 @@ export let home: string;
 export let azure: FakeAzure;
 export let host: Host;
 export let app: Hono;
+/** Called when the app has been stopped from outside */
+export const stopped = vi.fn();
 
 export async function start(more: object = {}) {
   const models = [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1", deployment: "second" }];
   const config = { azure: { baseUrl: azure.url, models }, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));
   host = await Host.start(home);
-  app = createApp(host, inject("webRoot"));
+  app = createApp(host, inject("webRoot"), stopped);
 }
 
 beforeEach(async () => {
@@ -52,6 +56,14 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
+
+export async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  return port;
+}
 
 export async function get<T>(path: string): Promise<T> {
   return (await app.request(ORIGIN + path)).json() as Promise<T>;

@@ -1,6 +1,6 @@
 # tsukibito
 
-A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer and you use it in the browser.
+A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer, in a window of its own or in the browser.
 
 What it can do:
 
@@ -23,13 +23,30 @@ You need Node.js 22.18 or later.
 
 ```sh
 npm install
-npm start
+npm run setup
 ```
 
-Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
+This opens the app. Go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
 
 - **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. The sign-in of the GitHub CLI (`gh`) is not used. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
-- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
+- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart with `npm run setup`.
+
+### Icon, updates and removal
+
+`npm run setup` puts an icon into the start menu of Windows or into `~/Applications` on a Mac. It also starts the app in the background, now and each time you log in. The icon shows the app in a window of Edge or Chrome without tabs. You can close the window, and the app goes on.
+
+| Command | What it does |
+| --- | --- |
+| `npm run setup` | Makes the icon and starts the app. Run it again if you move the folder or Node.js |
+| `npm run open` | Does the same as the icon |
+| `npm stop` | Ends the app until the next login or click on the icon |
+| `npm run update` | Fetches the latest version with Git, builds it and starts the app again. Not the same as `npm update` |
+| `npm run remove` | Removes the icon and the start at login. Your data stays |
+| `npm start` | Runs the app in the terminal instead, at <http://localhost:4321> |
+
+On Linux there is no icon, but the commands work. Everything that the app is built from comes from npm, including programs such as the runtime of Copilot. If your company has a mirror of npm, set it as the `registry` of npm, and nothing else is needed besides Node.js and Git.
+
+If the icon can't start the app, it shows the reason, which is also in `~/.tsukibito/app.log`. On a Mac, the window belongs to the browser in the Dock, and an app started by the icon or at login knows only the `PATH` of your terminal. Put other variables into `.env`.
 
 ## Experts
 
@@ -99,7 +116,7 @@ An expert can start by itself. Tell tsukibito what to do and when, or add it in 
 - **At a set time**, on every day or on some days of the week
 - **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
 
-Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as the app is open in a tab.
+Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as a window or tab with the app is open.
 
 A run stops when it has used its number of tokens. It can go slightly over, because the count arrives after each reply of the model. There is also a limit for the runs per day.
 
@@ -126,6 +143,7 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
 | `mcpServers` | MCP servers, see below | None |
 | `port` | Port of the app | `4321` |
+| `browser` | Path of the browser that shows the app. It has to be based on Chromium | Edge or Chrome |
 | `copilot.host` | Address of GitHub | `https://github.com` |
 | `azure.baseUrl` | Endpoint of Azure OpenAI | None |
 | `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs. `efforts` lists the levels of effort it takes | None |
@@ -158,7 +176,7 @@ Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of V
 
 ### Behind a proxy
 
-Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
+Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later, and `NODE_USE_ENV_PROXY` has no effect in `.env`. On a Mac, start the app from a terminal then.
 
 ### Where things are kept
 
@@ -176,6 +194,7 @@ npm run eval         # Checks the decisions of a real model. Uses your account a
 
 [SPEC.md](SPEC.md) lists what the app promises, and every line has a test. [docs/adr/](docs/adr/README.md) explains why it is built this way. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
+- `cli/`: the commands for the icon, the background and updates
 - `server/`: runs the Copilot SDK and offers an API to the UI
 - `web/`: the UI
 - `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
