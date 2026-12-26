@@ -3,7 +3,7 @@ import type { Models } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import type { PricedUsage } from "../shared/usage.ts";
-import { fetchModels, fetchUsage, setExpertModel, toProblem } from "./api.ts";
+import { changeSetting, fetchModels, fetchUsage, toProblem } from "./api.ts";
 import { thisMonth } from "./dates.ts";
 import { ExpertSettings } from "./ExpertSettings.tsx";
 import { KnowledgePage } from "./KnowledgePage.tsx";
@@ -140,9 +140,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           <ExpertSettings
             expert={expert}
             models={models?.options ?? []}
-            onModelChange={(model, effort) =>
-              void setExpertModel(expert.id, model, effort).then(reload).catch(report)
-            }
+            key={expert.id}
+            onChange={async (path, value) => {
+              onSettingsChange(await changeSetting(["experts", expert.id, ...path], value));
+              await reload();
+            }}
           />
         );
       }
