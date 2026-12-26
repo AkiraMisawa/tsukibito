@@ -26,8 +26,8 @@ const configSchema = z.strictObject({
   port: z.int().min(1).max(65535).default(4321),
   /** The language of the UI. Follows the browser when omitted */
   language: z.enum(languages as [Language, ...Language[]]).optional(),
-  /** The program of the browser that shows the app, if the icon should not choose one */
-  browser: z.string().min(1).optional(),
+  /** Whether the desktop app starts when the user logs in */
+  startAtLogin: z.boolean().default(true),
   /** Model id for new conversations. When omitted, Azure OpenAI comes before GitHub Copilot */
   defaultModel: z.string().min(1).optional(),
   /** How much models think, unless an expert or a request says otherwise */

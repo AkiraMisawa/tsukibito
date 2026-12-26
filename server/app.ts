@@ -41,8 +41,7 @@ const messageSchema = z
   })
   .refine(({ text, files }) => text || files.length > 0);
 
-/** `onStopped` is called when the user has stopped the app from outside of it. */
-export function createApp(host: Host, webRoot: string, onStopped: () => void): Hono {
+export function createApp(host: Host, webRoot: string): Hono {
   const app = new Hono();
 
   const openChat = async (id: string): Promise<Chat> => {
@@ -86,12 +85,6 @@ export function createApp(host: Host, webRoot: string, onStopped: () => void): H
     if (!(error instanceof UserError)) console.error(error);
     const status = error instanceof UserError ? error.status : 500;
     return c.json({ error: toProblem(error) }, status);
-  });
-
-  app.post("/api/stop", async (c) => {
-    await host.stopWhenIdle();
-    setImmediate(onStopped);
-    return c.body(null, 204);
   });
 
   app.get("/api/settings", (c) => c.json(viewSettings(host.home)));

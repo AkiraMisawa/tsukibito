@@ -53,6 +53,21 @@ export const ja: Texts = {
     unexpected: (message) => message,
   },
 
+  desktop: {
+    open: "tsukibitoを開く",
+    quit: "終了",
+    quitWhileBusy: "返答の途中です。いま終了すると、そこで止まります",
+    quitAnyway: "終了する",
+    cancel: "キャンセル",
+    update: (version: string) => `${version}に更新`,
+    updateReady: (version: string) => `tsukibito ${version}があります`,
+    updateHint: "ここを押すと入れます。アプリはいったん閉じて、自動で開き直します",
+    updateFailed: "更新できませんでした",
+    cut: "切り取り",
+    copy: "コピー",
+    paste: "貼り付け",
+  },
+
   activities: {
     web_fetch: "ページを開いています",
     view: "資料を読んでいます",

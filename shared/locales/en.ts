@@ -55,6 +55,22 @@ export const en = {
     unexpected: (message: string) => message,
   },
 
+  /** The app in a window of its own. */
+  desktop: {
+    open: "Open tsukibito",
+    quit: "Quit",
+    quitWhileBusy: "A reply is still in progress. It stops if you quit now.",
+    quitAnyway: "Quit anyway",
+    cancel: "Cancel",
+    update: (version: string) => `Update to ${version}`,
+    updateReady: (version: string) => `tsukibito ${version} is available`,
+    updateHint: "Click here to install it. The app closes and starts again by itself.",
+    updateFailed: "The update failed",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
+  },
+
   activities: {
     web_fetch: "Opening a page",
     view: "Reading files",

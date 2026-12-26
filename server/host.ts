@@ -66,16 +66,13 @@ export class Host {
     await this.#changeAccounts((agent) => agent.accounts.signOut(id));
   }
 
-  async stop(): Promise<void> {
-    await (await this.#agent).stop();
+  /** Whether a reply is in progress in any conversation */
+  async isBusy(): Promise<boolean> {
+    return (await this.#agent.catch(() => null))?.busy ?? false;
   }
 
-  /** Stops for good, unless that would cut off a reply. */
-  async stopWhenIdle(): Promise<void> {
-    await this.#inTurn(async () => {
-      checkIdle(await this.#agent);
-      await this.stop();
-    });
+  async stop(): Promise<void> {
+    await (await this.#agent).stop();
   }
 
   #start(config: Config): Promise<Agent> {

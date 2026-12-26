@@ -157,15 +157,6 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 
-## Installed app
-
-- **APP-1** On Windows and macOS, `npm run setup` gives the app an icon and starts it at every login. `npm run remove` takes both back and keeps the data.
-- **APP-2** The icon opens the app in a window without tabs and address bar, and starts the app first when it is not running. Without Edge or Chrome, the usual browser shows it.
-- **APP-3** The app needs no terminal, and keeps running when its window is closed. `npm stop` ends it.
-- **APP-4** `npm run update` brings the latest version, and starts the app again if it was running. An update that failed halfway goes on at the next try.
-- **APP-5** The app cannot be stopped or updated while a reply is in progress.
-- **APP-6** When the app cannot start in the background, the reason is shown.
-
 ## Judgment
 
 - **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.
