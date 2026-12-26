@@ -10,8 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-26]
+        mode: [checks, pictures]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 8
     env:
       AZURE_OPENAI_API_KEY: invented
     steps:
@@ -20,6 +21,6 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: node .github/trial.mjs
-      - if: always()
+      - run: node .github/trial.mjs ${{ matrix.mode }}
+      - if: always() && matrix.mode == 'checks'
         run: npx vitest run test/installed.test.ts --coverage.enabled=false
