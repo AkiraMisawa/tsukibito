@@ -1,6 +1,14 @@
 import { useEffect, useReducer, useState } from "react";
 import { applyChatEvent, emptyChat, type Models } from "../shared/chat.ts";
-import { createChat, fetchModels, sendMessage, stopChat, watchChat } from "./api.ts";
+import {
+  answerApproval,
+  createChat,
+  fetchModels,
+  sendMessage,
+  stopChat,
+  watchChat,
+} from "./api.ts";
+import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { Messages } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -63,9 +71,18 @@ export function App() {
         </a>
       </header>
 
-      <Messages messages={chat.messages} running={chat.running} />
+      <Messages messages={chat.messages} waiting={chat.running && chat.approvals.length === 0} />
 
       <footer>
+        {chat.approvals.map((approval) => (
+          <ApprovalCard
+            key={approval.id}
+            approval={approval}
+            onAnswer={(decision) =>
+              chatId && answerApproval(chatId, approval.id, decision).catch(report)
+            }
+          />
+        ))}
         {models && options.length === 0 && (
           <p className="notice">
             使えるモデルがありません。README.md の手順でGitHubにログインするか、Azure

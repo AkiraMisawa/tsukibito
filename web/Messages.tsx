@@ -15,32 +15,30 @@ const components: Components = {
   ),
 };
 
-type Props = { messages: Message[]; running: boolean };
+type Props = { messages: Message[]; waiting: boolean };
 
-export function Messages({ messages, running }: Props) {
+export function Messages({ messages, waiting }: Props) {
   const scroller = useRef<HTMLElement>(null);
   const following = useRef(true);
 
   // 一番下を見ているときだけ、新しい文に合わせて送る。読み返している間は動かさない。
   useEffect(() => {
     if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, running]);
+  }, [messages, waiting]);
 
   function onScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
     following.current = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE_PX;
   }
 
-  const waiting = running && messages.at(-1)?.role !== "assistant";
-
   return (
     <main ref={scroller} onScroll={onScroll}>
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && !running && <p className="empty">今日は何から片付けますか?</p>}
+        {messages.length === 0 && !waiting && <p className="empty">今日は何から片付けますか?</p>}
         {messages.map((message) => (
           <MessageView key={message.id} message={message} />
         ))}
-        {waiting && <p className="waiting">考えています…</p>}
+        {waiting && <p className="waiting">作業中…</p>}
       </div>
     </main>
   );

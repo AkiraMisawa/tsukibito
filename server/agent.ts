@@ -9,6 +9,7 @@ import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts
 const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネージャーのように、利用者の仕事が滞りなく進むよう支えます。
 - 利用者の言葉で、結論から簡潔に答える
 - 分からないことは分からないと言い、推測には推測と書く
+- 相場、天気、ニュースのように変わりやすいことは、公開されているページを開いて確かめ、そのURLを添える
 - 次に必要になりそうなことに気づいたら、一言で知らせる`;
 
 /** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
@@ -26,7 +27,11 @@ export class Agent {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
-      availableTools: [],
+      availableTools: ["builtin:web_fetch"],
+      onPermissionRequest: async (request, { sessionId }) => {
+        const chat = await this.#chats.get(sessionId);
+        return chat ? chat.ask(request) : { kind: "user-not-available" };
+      },
       workingDirectory: workspace,
       systemMessage: systemMessage(config.instructions),
     };

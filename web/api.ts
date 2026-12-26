@@ -1,4 +1,4 @@
-import type { ChatEvent, Models } from "../shared/chat.ts";
+import type { ChatEvent, Decision, Models } from "../shared/chat.ts";
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
@@ -26,6 +26,14 @@ export async function createChat(model: string): Promise<string> {
 
 export async function sendMessage(chatId: string, text: string, model: string): Promise<void> {
   await post(`/api/chats/${chatId}/messages`, { text, model });
+}
+
+export async function answerApproval(
+  chatId: string,
+  approvalId: string,
+  decision: Decision,
+): Promise<void> {
+  await post(`/api/chats/${chatId}/approvals/${approvalId}`, { decision });
 }
 
 export async function stopChat(chatId: string): Promise<void> {

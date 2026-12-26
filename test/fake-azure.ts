@@ -10,11 +10,19 @@ export type FakeAzure = {
   close: () => void;
 };
 
-type Options = { words: string[]; delayMs?: number; port?: number };
+type Options = {
+  words: string[];
+  delayMs?: number;
+  port?: number;
+  /** 指定すると、答える前にこのURLをweb_fetchで開こうとする */
+  opens?: string[];
+};
 
 /** Azure OpenAIのResponses APIのふりをして、決まった文を少しずつ返すサーバー。 */
-export async function startFakeAzure({ words, delayMs = 0, port = 0 }: Options): Promise<FakeAzure> {
+export async function startFakeAzure(options: Options): Promise<FakeAzure> {
+  const { words, delayMs = 0, port = 0 } = options;
   const requests: Request[] = [];
+  const opens = [...(options.opens ?? [])];
 
   const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
@@ -39,6 +47,32 @@ export async function startFakeAzure({ words, delayMs = 0, port = 0 }: Options):
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
+    const url = opens.shift();
+    if (url) {
+      const args = JSON.stringify({ url });
+      const call = {
+        id: `fc_${opens.length}`,
+        type: "function_call",
+        call_id: `call_${opens.length}`,
+        name: "web_fetch",
+        arguments: args,
+        status: "completed",
+      };
+      const added = { ...call, arguments: "", status: "in_progress" };
+      send("response.output_item.added", { output_index: 0, item: added });
+      send("response.function_call_arguments.done", {
+        item_id: call.id,
+        output_index: 0,
+        arguments: args,
+      });
+      send("response.output_item.done", { output_index: 0, item: call });
+      send("response.completed", {
+        response: { ...response, status: "completed", output: [call], usage },
+      });
+      res.end();
+      return;
+    }
+
     send("response.output_item.added", {
       output_index: 0,
       item: { ...item, status: "in_progress", content: [] },

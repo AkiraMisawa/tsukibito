@@ -6,12 +6,26 @@ export type Message = {
   text: string;
 };
 
+/** エージェントが、実行してよいかを利用者に尋ねていること */
+export type Approval = {
+  id: string;
+  /** 開こうとしているページ */
+  url: string;
+  /** そのページのサイト。例: example.com */
+  site: string;
+};
+
+/** 今回だけ許可、この会話では同じサイトを許可、断る */
+export type Decision = "once" | "session" | "deny";
+
 export type ChatState = {
   messages: Message[];
   /** 今選ばれているモデル */
   model: string | null;
   /** 返答の途中かどうか */
   running: boolean;
+  /** 返事を待っている承認 */
+  approvals: Approval[];
   /** 直前の依頼が失敗したときの理由 */
   error: string | null;
 };
@@ -22,6 +36,8 @@ export type ChatEvent =
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
+  | { type: "asked"; approval: Approval }
+  | { type: "answered"; id: string }
   | { type: "failed"; error: string }
   | { type: "finished" };
 
@@ -41,7 +57,13 @@ export type Models = {
   copilotProblem: string | null;
 };
 
-export const emptyChat: ChatState = { messages: [], model: null, running: false, error: null };
+export const emptyChat: ChatState = {
+  messages: [],
+  model: null,
+  running: false,
+  approvals: [],
+  error: null,
+};
 
 export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
   switch (event.type) {
@@ -57,6 +79,10 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     }
     case "message":
       return withMessage(state, event.message);
+    case "asked":
+      return { ...state, approvals: [...state.approvals, event.approval] };
+    case "answered":
+      return { ...state, approvals: state.approvals.filter(({ id }) => id !== event.id) };
     case "failed":
       return { ...state, error: event.error };
     case "finished":

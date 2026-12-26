@@ -10,6 +10,7 @@ const HEARTBEAT_MS = 15_000;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const chatSchema = z.strictObject({ model: z.string().min(1) });
+const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z.strictObject({ text: z.string().trim().min(1), model: z.string().min(1) });
 
 export function createApp(agent: Agent, webRoot: string): Hono {
@@ -71,6 +72,17 @@ export function createApp(agent: Agent, webRoot: string): Hono {
     const chat = await agent.open(c.req.param("id"));
     if (!chat) return notFound(c);
     await chat.send(body.data.text, body.data.model);
+    return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
+    const body = answerSchema.safeParse(await readJson(c));
+    if (!body.success) return badRequest(c);
+    const chat = await agent.open(c.req.param("id"));
+    if (!chat) return notFound(c);
+    if (!chat.answer(c.req.param("approvalId"), body.data.decision)) {
+      return c.json({ error: "この確認はもう終わっています" }, 409);
+    }
     return c.body(null, 202);
   });
 

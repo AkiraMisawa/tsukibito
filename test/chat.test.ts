@@ -34,6 +34,14 @@ beforeEach(async () => {
   await start();
 });
 
+/** 偽のAzure OpenAIを作り直して、起動し直す。 */
+async function restartWith(options: Parameters<typeof startFakeAzure>[0]) {
+  await agent.stop();
+  azure.close();
+  azure = await startFakeAzure(options);
+  await start();
+}
+
 afterEach(async () => {
   await agent.stop();
   azure.close();
@@ -117,10 +125,7 @@ test("途中でモデルを替えても会話が続き、起動し直しても�
 });
 
 test("返答を途中で止められる", async () => {
-  azure.close();
-  await agent.stop();
-  azure = await startFakeAzure({ words: Array(200).fill("あ"), delayMs: 50 });
-  await start();
+  await restartWith({ words: Array(200).fill("あ"), delayMs: 50 });
 
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "長い話", model: FIRST });
@@ -130,6 +135,39 @@ test("返答を途中で止められる", async () => {
   const stopped = await watchUntil(id, (s) => !s.running);
   expect(stopped.error).toBeNull();
   expect(stopped.messages.at(-1)!.text.length).toBeLessThan(200);
+});
+
+test("ページを開く前に尋ね、許可したサイトは同じ会話でもう尋ねない", async () => {
+  // .invalidは存在しないことが決まっているので、許可しても外部にはつながらない。
+  const opens = ["https://a.invalid/1", "https://b.invalid/2", "https://b.invalid/3"];
+  await restartWith({ words: ["はい"], opens });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
+  const decide = async (site: string, decision: string) => {
+    const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+    expect(approvals.map((approval) => approval.site)).toEqual([site]);
+    await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
+  };
+  await decide("a.invalid", "deny");
+  await decide("b.invalid", "session");
+  await watchUntil(id, (s) => !s.running);
+
+  const [, denied, ...fetched] = azure.requests.map(({ body }) => JSON.stringify(body.input.at(-1)));
+  expect(denied).toContain("断りました");
+  expect(fetched).toHaveLength(2);
+  for (const result of fetched) expect(result).toContain("Failed to fetch https://b.invalid/");
+});
+
+test("確認を待っている間でも止められる", async () => {
+  await restartWith({ words: ["はい"], opens: ["https://a.invalid/"] });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
+  await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/stop`, {});
+
+  expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
 });
 
 test("Azureのモデルが選択肢の先頭に並ぶ", async () => {

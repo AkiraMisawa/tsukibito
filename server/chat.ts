@@ -1,5 +1,15 @@
-import type { CopilotSession } from "@github/copilot-sdk";
-import { applyChatEvent, type ChatEvent, type ChatState } from "../shared/chat.ts";
+import { randomUUID } from "node:crypto";
+import type {
+  CopilotSession,
+  PermissionRequest,
+  PermissionRequestResult,
+} from "@github/copilot-sdk";
+import {
+  applyChatEvent,
+  type ChatEvent,
+  type ChatState,
+  type Decision,
+} from "../shared/chat.ts";
 import { restoreChat, toChatEvent } from "./events.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -8,6 +18,7 @@ type Listener = (event: ChatEvent) => void;
 export class Chat {
   readonly #session: CopilotSession;
   readonly #listeners = new Set<Listener>();
+  readonly #waiting = new Map<string, (decision: Decision) => void>();
   #state: ChatState;
 
   private constructor(session: CopilotSession, state: ChatState) {
@@ -46,7 +57,42 @@ export class Chat {
     }
   }
 
+  /** エージェントがツールを使う前に呼ばれる。利用者が答えるまで待つ。 */
+  async ask(request: PermissionRequest): Promise<PermissionRequestResult> {
+    // 尋ね方を決めていない種類は、画面に出さずに断る。
+    if (request.kind !== "url") return { kind: "reject" };
+
+    const { url } = request;
+    const site = URL.parse(url)?.hostname;
+    if (!site) return { kind: "reject", feedback: "URLの形式が正しくありません" };
+
+    const id = randomUUID();
+    const decision = await new Promise<Decision>((resolve) => {
+      this.#waiting.set(id, resolve);
+      this.#publish({ type: "asked", approval: { id, url, site } });
+    });
+    switch (decision) {
+      case "once":
+        return { kind: "approve-once" };
+      case "session":
+        return { kind: "approve-for-session", domain: site };
+      case "deny":
+        return { kind: "reject", feedback: "利用者がこのページを開くことを断りました" };
+    }
+  }
+
+  /** 承認への返事。もう待っていなければfalseを返す。 */
+  answer(id: string, decision: Decision): boolean {
+    const resolve = this.#waiting.get(id);
+    if (!resolve) return false;
+    this.#waiting.delete(id);
+    this.#publish({ type: "answered", id });
+    resolve(decision);
+    return true;
+  }
+
   async stop(): Promise<void> {
+    for (const id of this.#waiting.keys()) this.answer(id, "deny");
     await this.#session.abort();
   }
 
