@@ -28,7 +28,7 @@ fn main() {
                 .build()?;
             thread::spawn(move || {
                 let page = include_str!("../../page.txt").trim();
-                thread::sleep(Duration::from_secs(14));
+                thread::sleep(Duration::from_secs(27));
                 let _ = window.eval(format!("{page}.then((v) => (window.trial = v))"));
                 thread::sleep(Duration::from_secs(1));
                 let _ = window.eval_with_callback("window.trial", |value| println!("PAGE {value}"));

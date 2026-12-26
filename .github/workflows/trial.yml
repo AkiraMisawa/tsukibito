@@ -14,10 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, macos-15]
-        shell: [electron, tauri, webviewjs, edge]
+        shell: [electron, tauri, webviewjs, webviewjs-apart, edge]
         exclude:
           - { os: macos-15, shell: electron }
           - { os: macos-15, shell: edge }
+          - { os: macos-15, shell: webviewjs-apart }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -41,7 +42,7 @@ jobs:
           cd trial/tauri && cargo -V && time cargo build --release
           ls -la target/release | head -20; du -sh target
       - name: Set up webviewjs
-        if: matrix.shell == 'webviewjs'
+        if: startsWith(matrix.shell, 'webviewjs')
         run: |
           cd trial/webviewjs && time npm i
           du -sh node_modules node_modules/@webviewjs
@@ -52,6 +53,7 @@ jobs:
           $files = @((Get-Command node).Source) + (Get-ChildItem -Recurse -Include *.exe,*.node node_modules,trial -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'copilot|electron.exe|webviewjs|trial-tauri.exe|esbuild|rolldown' -and $_.FullName -notmatch '\\(deps|build)\\' } | ForEach-Object FullName)
           $files | ForEach-Object { $s = Get-AuthenticodeSignature $_; "$($s.Status) | $($s.SignerCertificate.Subject) | $_" }
       - name: Run
+        timeout-minutes: 4
         run: |
           sw_vers 2>/dev/null || true
           if [ "$RUNNER_OS" = Windows ]; then exe=.exe; edge="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"; electron=trial/electron/node_modules/electron/dist/electron.exe
@@ -60,6 +62,7 @@ jobs:
             electron) node trial/measure.mjs electron 4710 "$electron" trial/electron ;;
             tauri) node trial/measure.mjs tauri 4720 trial/tauri/target/release/trial-tauri$exe ;;
             webviewjs) node trial/measure.mjs webviewjs 4730 node trial/webviewjs/main.mjs ;;
+            webviewjs-apart) node trial/measure.mjs webviewjs-apart 4750 node trial/webviewjs/apart.mjs ;;
             edge) node trial/measure.mjs edge 4740 "$edge" --app=http://localhost:4740/#requests --user-data-dir="$RUNNER_TEMP/edge" --no-first-run ;;
           esac
       - uses: actions/upload-artifact@v7

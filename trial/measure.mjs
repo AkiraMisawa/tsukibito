@@ -26,9 +26,19 @@ if (name === "edge") {
 shell = spawn(command, args, { env, stdio: ["ignore", log, log] });
 shell.on("error", (error) => console.log("SHELL ERROR", error));
 shell.on("exit", (code) => console.log("shell ended with", code, "after", Date.now() - started, "ms"));
-await new Promise((resolve) => spawn("node", ["trial/demo/fill.ts", port, home], { stdio: "inherit" }).on("exit", resolve));
-await sleep(12000);
+// How fast the server answers while the window is open
+const answers = [];
+const probe = setInterval(async () => {
+  const at = Date.now();
+  const status = await fetch(`http://localhost:${port}/api/settings`, { signal: AbortSignal.timeout(5000) }).then((r) => r.status, (e) => e.name);
+  answers.push(`${status} ${Date.now() - at}`);
+}, 1000);
+const filled = new Promise((resolve) => spawn("node", ["trial/demo/fill.ts", port, home], { stdio: "inherit" }).on("exit", resolve));
+console.log("fill", await Promise.race([filled, sleep(60000).then(() => "did not finish in 60 s")]));
+await sleep(16000);
 
+clearInterval(probe);
+console.log("ANSWERS", answers.join(", "));
 let processes;
 if (windows) {
   processes = JSON.parse(powershell("Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize,PrivatePageCount,CommandLine | ConvertTo-Json -Compress"))
@@ -49,10 +59,15 @@ writeFileSync(`${out}/${name}.processes.txt`, lines.join("\n"));
 
 try {
   if (windows) {
-    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\${out}\\${name}.png")`);
-  } else if (process.platform === "darwin") execFileSync("screencapture", ["-x", `${out}/${name}.png`]);
+    powershell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save("$pwd\\${out}\\${name}.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)`);
+  } else if (process.platform === "darwin") {
+    execFileSync("screencapture", ["-x", "-t", "jpg", `${out}/${name}.jpg`]);
+    execFileSync("sips", ["-Z", "1600", "-s", "formatOptions", "60", `${out}/${name}.jpg`]);
+  }
 } catch (error) { console.log("no picture", error.message); }
 
+// The picture goes into the log in pieces, because the storage of artifacts can't be reached from everywhere.
+if (process.platform !== "linux") for (const piece of readFileSync(`${out}/${name}.jpg`).toString("base64").match(/.{1,2000}/g)) console.log(`PIC ${piece}`);
 console.log(readFileSync(`${out}/${name}.log`, "utf8").slice(0, 4000));
 console.log(lines.join("\n"));
 for (const child of [shell, server, model]) child?.kill();

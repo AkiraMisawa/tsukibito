@@ -11,5 +11,5 @@ app.whenReady().then(async () => {
   window.webContents.on("did-finish-load", () => console.log("SHELL-LOADED"));
   await window.loadURL(`http://localhost:${port}/#requests`);
   const page = require("node:fs").readFileSync(path.join(__dirname, "../page.txt"), "utf8");
-  setTimeout(async () => console.log("PAGE", await window.webContents.executeJavaScript(page)), 15000);
+  setTimeout(async () => console.log("PAGE", await window.webContents.executeJavaScript(page)), 28000);
 });
