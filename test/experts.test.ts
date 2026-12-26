@@ -74,7 +74,8 @@ test("tsukibitoが専門家に頼み、専門家は知識を使い、書き足�
     ["assistant", "りんごは3箱です"],
   ]);
   expect(messages[1]!.id).toBe(asking.request!.askedBy!.callId);
-  expect(readFileSync(path("pear.md"), "utf8")).toBe("梨は袋で数える\n");
+  // Windowsでは、SDKが改行をCRLFにして新しいファイルを書く。
+  expect(readFileSync(path("pear.md"), "utf8").trimEnd()).toBe("梨は袋で数える");
   expect((await requests("3箱 りんごの数"))[0]).toMatchObject({
     id: asking.id,
     request: { state: "done", conclusion: "りんごは3箱", approvals: [] },
