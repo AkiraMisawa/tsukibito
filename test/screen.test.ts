@@ -373,6 +373,36 @@ test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-
   await expect.poll(belowView).toBeLessThan(2);
 });
 
+test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async () => {
+  addExpert("stock", "Stock");
+  const path = join(home, "experts", "stock", "knowledge", "long.md");
+  const long = Array.from({ length: 100 }, (_, line) => `Line ${line}`).join("\n");
+  await restartWith({
+    words: ["Done"],
+    calls: [{ name: "create", args: { path, file_text: long } }],
+  });
+  await page.setViewportSize({ width: 1200, height: 400 });
+  await open();
+  await person("Stock").click();
+  const top = async () => (await card().getByRole("heading").boundingBox())!.y;
+  const start = async () => {
+    await card().waitFor();
+    const main = (await page.getByRole("main").boundingBox())!.y;
+    expect(await top()).toBeGreaterThan(main);
+    expect(await belowView()).toBeGreaterThan(80);
+  };
+  await send("Write it down");
+  await start();
+  await page.reload();
+  await start();
+  // Whoever is at its end stays there.
+  await page.getByRole("main").hover();
+  await page.mouse.wheel(0, 100_000);
+  await expect.poll(belowView).toBeLessThan(2);
+  await page.setViewportSize({ width: 1200, height: 380 });
+  await expect.poll(belowView).toBeLessThan(2);
+});
+
 test(
   "a table with numbers is sorted, filtered, added up and copied",
   { tags: ["SCREEN-7"] },

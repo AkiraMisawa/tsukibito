@@ -1,5 +1,6 @@
 import type { Expert } from "../shared/chat.ts";
 import type { ExpertProfile } from "./experts.ts";
+import type { Repository } from "./repositoryAddress.ts";
 
 const MANNERS = `- Reply in the language the user writes in. Lead with the conclusion and keep it short
 - Say so when you don't know, and mark guesses as guesses
@@ -53,10 +54,23 @@ ${automatic ? "- This request started by itself, at a set time or because of the
 ${KNOWLEDGE_RULES}
 
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
+${expert.repositories.length > 0 ? codeRules(expert.repositories) : ""}
 ${expert.instructions}
 
 # Index of knowledge (knowledge/index.md)
 ${expert.index || "Nothing yet."}`;
+}
+
+function codeRules(repositories: Repository[]): string {
+  const list = repositories.map(({ name, address }) => `- ${name}: ${address}`);
+  return `# Changing code
+You can change these repositories:
+${list.join("\n")}
+1. open_repository gives you a copy for this request. Read, change and test the code only there: use full paths, and start each command with cd to it
+2. Commands run in a sandbox where they can. Ask to leave it only for something that fails because of it
+3. Run the tests and look at git diff before you call propose_change. It commits and publishes, so never do that yourself. People review and merge
+4. If a change spans several repositories, propose the one that others depend on first
+`;
 }
 
 /** The model is told the time in UTC, so it also needs the user's time zone. */

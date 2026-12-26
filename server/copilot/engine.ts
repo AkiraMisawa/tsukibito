@@ -13,11 +13,12 @@ import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
-import { isInside } from "../permissions.ts";
+import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
-import { toAction } from "./permissions.ts";
+import { isPartOfCommand, toAction } from "./permissions.ts";
+import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
 import { systemMessage } from "./systemMessage.ts";
 import { toSdkTool } from "./tools.ts";
@@ -34,6 +35,10 @@ const EXPERT_TOOLS = [
   ...COMMON_TOOLS,
   ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
 ];
+/** Long commands go on in the background, where the model reads and stops them. */
+const COMMAND_TOOLS = ["", "read_", "stop_"].flatMap((action) =>
+  ["bash", "powershell"].map((shell) => `builtin:${action}${shell}`),
+);
 /** The SDK adds this server for whoever is signed in to GitHub, although nobody has set it up. */
 const UNWANTED_SERVERS = ["github-mcp-server"];
 /** Conversations are summarized in the background once they fill this share of the context */
@@ -50,6 +55,9 @@ export class CopilotEngine implements Engine {
   readonly #hooks: EngineHooks;
   readonly #commonConfig: ResumeSessionConfig;
   readonly #limit = limitTo(MOST_READERS);
+  #hasSandbox?: Promise<boolean>;
+  /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
+  readonly #answers = new Map<string, Promise<Verdict>>();
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
 
@@ -72,11 +80,15 @@ export class CopilotEngine implements Engine {
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
       largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
-        const action = toAction(request);
+        if (isPartOfCommand(request)) return { kind: "approve-once" };
+        const action = toAction(request, await (this.#hasSandbox ??= hasSandbox(this.#client)));
         if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
           return { kind: "approve-once" };
         }
-        const verdict = await hooks.review(sessionId, action);
+        const verdict =
+          action.kind === "command" && !action.sandboxed
+            ? await this.#reviewOnce(request.toolCallId!, () => hooks.review(sessionId, action))
+            : await hooks.review(sessionId, action);
         return verdict.allowed
           ? { kind: "approve-once" }
           : { kind: "reject", feedback: verdict.reason };
@@ -117,12 +129,13 @@ export class CopilotEngine implements Engine {
   }
 
   async create(role: Role, model: string): Promise<Session> {
-    return this.#open(await this.#client.createSession({ ...this.#sessionConfig(role), model }));
+    const config = await this.#sessionConfig(role);
+    return this.#open(await this.#client.createSession({ ...config, model }));
   }
 
   async resume(id: string, role: Role): Promise<Session | undefined> {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
-    return this.#open(await this.#client.resumeSession(id, this.#sessionConfig(role)));
+    return this.#open(await this.#client.resumeSession(id, await this.#sessionConfig(role)));
   }
 
   async chats(): Promise<ChatSummary[]> {
@@ -155,8 +168,8 @@ export class CopilotEngine implements Engine {
     });
   }
 
-  #sessionConfig(role: Role): ResumeSessionConfig {
-    const { directory, instructions, extraInstructions, tools, mcpServers } = role;
+  async #sessionConfig(role: Role): Promise<ResumeSessionConfig> {
+    const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const config = {
       ...this.#commonConfig,
       systemMessage: systemMessage(instructions, extraInstructions),
@@ -170,11 +183,18 @@ export class CopilotEngine implements Engine {
     }
     return {
       ...config,
-      availableTools: EXPERT_TOOLS,
+      availableTools: [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])],
+      ...(workspace && (await (this.#hasSandbox ??= hasSandbox(this.#client))) && { sandboxConfig: sandboxConfig(workspace) }),
       enableSkills: true,
       skillDirectories: [join(directory, "skills")],
       workingDirectory: directory,
     };
+  }
+
+  #reviewOnce(callId: string, review: () => Promise<Verdict>): Promise<Verdict> {
+    const answer = this.#answers.get(callId) ?? review();
+    this.#answers.set(callId, answer);
+    return answer;
   }
 
   async #copilotModels(): Promise<ModelOption[]> {

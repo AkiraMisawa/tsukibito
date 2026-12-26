@@ -8,6 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - See on the left who is working and who needs a decision from you. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
+- Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
@@ -65,6 +66,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `name` | Name in the UI | Required |
 | `description` | The work it takes. tsukibito reads this to choose an expert | Required |
 | `folders` | Names of folders it needs, such as code and result files. See below | Only its own folder |
+| `repositories` | Addresses of the Git repositories whose code it may change. See "Changing code" | None |
 | `mcpServers` | MCP servers it uses | All of them |
 | `model` | Recommended model, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
 | `effort` | Recommended effort, which is how much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
@@ -89,7 +91,7 @@ There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that
 
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 
-An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
+An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exception is code.
 
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
 
@@ -129,6 +131,36 @@ git push
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
 - Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings.
 - For a repository that isn't on GitHub, enter its address instead of its name.
+
+## Changing code
+
+Name the repositories in `EXPERT.md`, and ask the expert for a change:
+
+```yaml
+repositories:
+  - https://github.com/acme/pricer.git
+  - git@github.com:acme/analytics.git
+```
+
+You need [Git](https://git-scm.com), with a sign-in for these addresses. The app asks before it downloads a repository for the first time.
+
+1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
+2. It changes files in the copy and runs commands, such as the tests, without asking you
+3. When it is done, you see the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
+4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
+
+Commands run in the sandbox of the SDK:
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Claude | Yes | With `bubblewrap` and `socat` | No, so you are asked about every command |
+| GitHub Copilot, Azure OpenAI | Yes | With `bubblewrap` | On recent versions of Windows 11 |
+
+Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, you are asked about every command.
+
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
+
+The copies are deleted when you delete the conversation.
 
 ## Model and effort
 

@@ -212,6 +212,7 @@ export function Talk(props: Props) {
           activity={working ? describeActivity(texts, chat.activity) : null}
           opening={describeOpening()}
           renderRequest={renderRequest}
+          questions={approvals.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line

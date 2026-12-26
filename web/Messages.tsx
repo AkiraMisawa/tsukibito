@@ -1,5 +1,6 @@
-import { lazy, memo, Suspense, useEffect, useRef, type ReactNode } from "react";
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Message } from "../shared/chat.ts";
+import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { usePeople, type Person } from "./people.ts";
 import { ReplyText } from "./ReplyText.tsx";
@@ -7,6 +8,8 @@ import { ReplyText } from "./ReplyText.tsx";
 const GraphView = lazy(() => import("./GraphView.tsx"));
 
 const FOLLOW_DISTANCE_PX = 80;
+/** Room above the start of a long question */
+const QUESTION_MARGIN_PX = 16;
 
 type Props = {
   messages: Message[];
@@ -19,12 +22,14 @@ type Props = {
   opening: "manager" | { event: string } | null;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
-  /** Questions to the user, which come last */
+  /** How many questions to the user there are */
+  questions: number;
+  /** The questions, which come last */
   children: ReactNode;
 };
 
 export function Messages(props: Props) {
-  const { messages, person, running, activity, opening, renderRequest, children } = props;
+  const { messages, person, running, activity, opening, renderRequest, questions, children } = props;
   const people = usePeople();
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -48,10 +53,23 @@ export function Messages(props: Props) {
   useEffect(follow, [messages, activity]);
 
   // Whoever sends a message wants to see the reply.
-  useEffect(() => {
+  useLayoutEffect(() => {
     following.current = true;
     scrollToEnd();
   }, [lastSent]);
+
+  // The user reads a long question from its start, and scrolls to the buttons at its end.
+  useLayoutEffect(() => {
+    const question = content.current!.querySelector(".approval");
+    if (!question || !following.current) return;
+    scrollToEnd();
+    const element = scroller.current!;
+    const start = question.getBoundingClientRect().top - element.getBoundingClientRect().top;
+    if (start >= QUESTION_MARGIN_PX) return;
+    element.scrollBy({ top: start - QUESTION_MARGIN_PX });
+    lastTop.current = element.scrollTop;
+    following.current = false;
+  }, [questions]);
 
   // Keeps the end in view when a graph appears, the input grows or the window shrinks.
   useEffect(() => {
@@ -158,7 +176,8 @@ function OwnMessage({ message: { files, text } }: { message: Message }) {
 
 type ReplyProps = { message: Message; writing: boolean };
 
-const Reply = memo(function Reply({ message: { text, graph }, writing }: ReplyProps) {
+const Reply = memo(function Reply({ message: { text, graph, change }, writing }: ReplyProps) {
+  if (change) return <ChangeLine title={text} change={change} />;
   if (graph) {
     return (
       <Suspense fallback={<p className="dim">{text}</p>}>

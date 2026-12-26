@@ -18,6 +18,8 @@ export class ToolEvents {
   readonly #readGraph: (id: string) => GraphData | null;
   /** What the running calls of draw_graph asked for */
   readonly #graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
+  /** The running calls of propose_change */
+  readonly #changes = new Set<string>();
 
   constructor(readGraph: (id: string) => GraphData | null) {
     this.#readGraph = readGraph;
@@ -27,6 +29,7 @@ export class ToolEvents {
     const activity: ChatEvent = { type: "activity", activity: { tool, server } };
     if (server !== undefined) return [activity];
     if (tool === "draw_graph") this.#graphs.set(id, input as never);
+    if (tool === "propose_change") this.#changes.add(id);
     if (tool !== "ask_expert") return [activity];
 
     const { title = "", request } = input as { title?: string; request?: string };
@@ -34,11 +37,18 @@ export class ToolEvents {
     return [{ type: "message", message }, activity];
   }
 
-  /** `log` is what the tool saved with the conversation: the id of the data if a graph was drawn. */
+  /**
+   * `log` is what the tool saved with the conversation: the id of the data if a graph was drawn, or
+   * what was published.
+   */
   finished(id: string, log?: string): ChatEvent[] {
     const done: ChatEvent = { type: "activity", activity: null };
     const asked = this.#graphs.get(id);
     this.#graphs.delete(id);
+    if (this.#changes.delete(id) && log !== undefined) {
+      const { title, change } = JSON.parse(log);
+      return [{ type: "message", message: { id, role: "change", text: title, change } }, done];
+    }
     if (!asked || log === undefined) return [done];
 
     const { title, ...options } = asked;
