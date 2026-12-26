@@ -8,7 +8,9 @@ import type { SettingSchema } from "../shared/settings.ts";
 import { useTexts } from "./language.ts";
 
 type Props = {
+  /** Used at first, and again when the version changes. The editor keeps what is typed itself. */
   text: string;
+  version: number;
   schema: SettingSchema;
   /** The setting to go to */
   path?: string[];
@@ -29,7 +31,7 @@ self.MonacoEnvironment = {
 
 /** The editor of VS Code, with completion and checks from the schema */
 export default function JsonEditor(props: Props) {
-  const { text, schema, path } = props;
+  const { text, version, schema, path } = props;
   const texts = useTexts();
   const place = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
@@ -87,11 +89,11 @@ export default function JsonEditor(props: Props) {
     });
   }, [schema]);
 
-  // Loaded again. What the user types is there already.
   useEffect(() => {
     const model = editor.current!.getModel()!;
+    // Setting the same text again would move the cursor to the start.
     if (model.getValue() !== text) model.setValue(text);
-  }, [text]);
+  }, [version]);
 
   useEffect(() => {
     if (!path) return;

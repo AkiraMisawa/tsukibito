@@ -25,14 +25,22 @@ type Props = {
   onChange: (view: SettingsView) => void;
 };
 
+type File = {
+  /** What the user has made of it */
+  text: string;
+  /** What was read */
+  base: string;
+  /** Grows when the text comes from the file and not from the user */
+  version: number;
+};
+
 /** What isn't saved yet, kept while the user looks at another page */
-let draft: { text: string; base: string } | null = null;
+let draft: File | null = null;
 
 /** The settings file as text, in the editor of VS Code */
 export function SettingsFile({ view, setting, onChange }: Props) {
   const texts = useTexts();
   const { schema, configPath } = view;
-  /** The text that was read, and what the user made of it */
   const [file, setFile] = useState(draft);
   const [mistake, setMistake] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -44,13 +52,14 @@ export function SettingsFile({ view, setting, onChange }: Props) {
   const path = listSettings(schema).find(({ key }) => key === setting)?.path;
 
   const report = (error: unknown) => setProblem(toProblem(error));
-  const load = () => fetchSettingsFile().then((text) => setFile({ text, base: text }), report);
+  const load = (text: string) =>
+    setFile((now) => ({ text, base: text, version: (now?.version ?? 0) + 1 }));
 
   // Another editor or the page can change the file. What isn't saved here stays.
   const unsaved = useRef(edited);
   unsaved.current = edited;
   const refresh = useCallback(() => {
-    if (!unsaved.current) void load();
+    fetchSettingsFile().then((text) => unsaved.current || load(text), report);
   }, []);
   useEffect(refresh, [view]);
   useReturn(refresh);
@@ -76,7 +85,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
 
   function loadAgain() {
     setProblem(null);
-    void load();
+    fetchSettingsFile().then(load, report);
   }
 
   return (
@@ -95,6 +104,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
         {file && (
           <JsonEditor
             text={file.text}
+            version={file.version}
             schema={explained}
             path={path}
             onChange={edit}

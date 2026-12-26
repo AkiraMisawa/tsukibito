@@ -265,10 +265,9 @@ test(
   async () => {
     await open();
     await page.getByRole("link", { name: "Settings" }).click();
-    await page.getByLabel("Instructions for every conversation").fill("Always rhyme.");
-    await page.getByRole("button", { name: "Save" }).click();
-    await page.getByText("Saved", { exact: true }).waitFor();
-    await page.getByLabel("Language").selectOption("ja");
+    // It is saved when the user goes on.
+    await page.getByRole("textbox", { name: "Instructions for every conv" }).fill("Always rhyme.");
+    await page.getByRole("combobox", { name: "Language" }).selectOption("ja");
     await page.getByRole("link", { name: ja.manager }).click();
     await page.getByRole("textbox", { name: ja.composer.label }).fill("Hello");
     await page.getByRole("button", { name: ja.composer.send }).click();
@@ -572,8 +571,7 @@ test(
     await open();
     expect(await labels()).toEqual(["Azure OpenAI"]);
     await page.getByRole("link", { name: "Settings" }).click();
-    await page.getByLabel("Use Claude").check();
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("switch", { name: "Use Claude" }).click();
     await page.getByText("Ready", { exact: true }).waitFor();
 
     await page.goBack();

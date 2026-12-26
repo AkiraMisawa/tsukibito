@@ -1,0 +1,191 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { expect, test } from "vitest";
+import { configPath } from "../server/config.ts";
+import { jsonSchema } from "../server/configFile.ts";
+import { en } from "../shared/locales/en.ts";
+import { ja } from "../shared/locales/ja.ts";
+import { listSettings } from "../shared/settings.ts";
+import { open, page, reply, send } from "./browser.ts";
+import { azure, home, restartWith, start } from "./harness.ts";
+
+// The settings on the screen: the page and the editor for the file.
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const setting = (name: string) => page.getByRole("region", { name, exact: true });
+const readText = () => readFileSync(configPath(home), "utf8");
+const writeText = (text: string) => writeFileSync(configPath(home), text);
+/** The user comes back to the window from another program. */
+const comeBack = () => page.evaluate(() => dispatchEvent(new Event("focus")));
+
+const openSettings = async () => {
+  await open();
+  await page.getByRole("link", { name: "Settings" }).click();
+};
+
+const view = (name: string) =>
+  page.getByRole("navigation", { name: "Ways to edit" }).getByRole("link", { name });
+const editor = () => page.getByRole("textbox", { name: "Editor content" });
+/** The lines that the editor shows. It writes spaces in another way. */
+const lines = async () =>
+  (await page.locator(".view-line").allInnerTexts()).map((line) => line.replaceAll("\u00a0", " "));
+const status = () => page.getByRole("status");
+
+test("every setting is explained, found, marked when changed, and reset", { tags: ["CONF-19"] }, async () => {
+  await openSettings();
+  const names = () => page.locator(".setting code:first-of-type").allTextContents();
+  const keys = listSettings(jsonSchema()).map(({ key }) => key);
+  await setting("Port").waitFor();
+  expect(await page.locator(".setting .title code").allTextContents()).toEqual(keys);
+  for (const { title } of Object.values(en.settings.items)) {
+    await setting(title).waitFor();
+  }
+
+  const effort = setting("Effort");
+  expect(await effort.getByRole("button", { name: "Reset" }).count()).toBe(0);
+  await effort.getByRole("combobox").selectOption("high");
+  await effort.getByText("Saved").waitFor();
+  expect(JSON.parse(readText())).toMatchObject({ defaultEffort: "high" });
+  await effort.getByRole("button", { name: "Reset" }).click();
+  await effort.getByRole("button", { name: "Reset" }).waitFor({ state: "detached" });
+  expect(await effort.getByRole("combobox").inputValue()).toBe("");
+  expect(readText()).not.toContain("defaultEffort");
+
+  await page.getByRole("searchbox").fill("api VARIABLE");
+  await expect.poll(names).toEqual(["azure.apiKeyEnv", "claude.apiKeyEnv"]);
+  await page.getByRole("searchbox").fill("no such thing");
+  await page.getByText("No setting matches.").waitFor();
+  await page.getByRole("searchbox").fill("");
+  await page.getByRole("navigation", { name: "Parts of the settings" }).getByText("App").click();
+  await expect.poll(() => setting("Port").boundingBox()).toMatchObject({ y: expect.any(Number) });
+});
+
+test("each kind of setting is saved as it is entered, or refused with the reason", { tags: ["CONF-7", "CONF-2"] }, async () => {
+  const models = [{ id: "gpt-5", efforts: ["low", "high"] }];
+  await start({ azure: { baseUrl: azure.url, models } });
+  await openSettings();
+  const saved = () => JSON.parse(readText());
+
+  await setting("Models").getByRole("textbox").fill("gpt-5 = first\n\no3");
+  await setting("Port").getByRole("spinbutton").fill("5000");
+  await setting("Port").getByRole("spinbutton").press("Enter");
+  await expect.poll(saved).toMatchObject({
+    azure: { models: [{ id: "gpt-5", deployment: "first", efforts: ["low", "high"] }, { id: "o3" }] },
+    port: 5000,
+  });
+  await setting("API").getByRole("combobox").selectOption("completions");
+  await expect.poll(saved).toMatchObject({ azure: { wireApi: "completions" } });
+  await setting("Model for new conversations").getByRole("combobox").selectOption("azure/o3");
+  await expect.poll(saved).toMatchObject({ defaultModel: "azure/o3" });
+
+  const endpoint = setting("Endpoint").getByRole("textbox");
+  await endpoint.fill("not a URL");
+  await endpoint.press("Enter");
+  await setting("Endpoint").getByRole("alert").getByText("azure.baseUrl").waitFor();
+  expect(await endpoint.inputValue()).toBe("not a URL");
+  expect(saved()).toMatchObject({ azure: { baseUrl: azure.url } });
+});
+
+test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-21"] }, async () => {
+  await restartWith({ words: ["Certainly"] });
+  writeText(`{\n  // Mine\n  "azure": {\n    "baseUrl": "${azure.url}",\n    "models": [{ "id": "gpt-5" }]\n  }\n}\n`);
+  await openSettings();
+  await view("JSON").click();
+  const vsCode = page.getByRole("link", { name: "Open in VS Code" });
+  expect(await vsCode.getAttribute("href")).toMatch(/^vscode:\/\/file\/.*\/config\.json$/);
+  expect(await button("Save").isDisabled()).toBe(true);
+
+  await editor().focus();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.type(',\n"instr');
+  await page.getByRole("option", { name: "instructions" }).first().click();
+  await expect.poll(async () => (await lines()).join("\n")).toContain('"instructions": ""');
+  await page.keyboard.type("Always rhyme.");
+  await status().getByText("Not saved yet").waitFor();
+  await page.keyboard.press("Control+s");
+  await status().getByText("Saved", { exact: true }).waitFor();
+  expect(readText()).toContain("// Mine");
+  expect(readText()).toContain('"instructions": "Always rhyme."');
+
+  // What a mistake is, and where
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  await page.keyboard.type('\n"prot": 1,');
+  await status().getByText("Line 2: Property prot is not allowed.").waitFor();
+  const before = readText();
+  await button("Save").click();
+  await page.getByRole("alert").getByText("config.json:2").waitFor();
+  expect(readText()).toBe(before);
+
+  await page.goBack();
+  await page.goBack();
+  await send("Hello");
+  await reply().getByText("Certainly").waitFor();
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Always rhyme.");
+});
+
+test("the editor opens at a setting and explains it in the user's language", { tags: ["CONF-21"] }, async () => {
+  const prices = { "gpt-5": { input: 1, cached: 0, output: 2 } };
+  await restartWith({ words: ["Certainly"] }, { language: "ja", copilot: {}, prices });
+  await open();
+  const { items, editJson } = ja.settings;
+  await page.getByRole("link", { name: ja.sidebar.settings }).click();
+  await setting(items.prices.title).getByRole("link", { name: editJson }).click();
+  await page.locator(".view-line", { hasText: '"prices"' }).getByText('"prices"').hover();
+  await page.getByRole("tooltip").getByText(items.prices.title).waitFor();
+  // The editor itself speaks the language too.
+  await page.keyboard.press("F1");
+  await expect.poll(() => page.locator(".quick-input-widget").innerText()).toMatch(/\p{Script=Han}/u);
+});
+
+test("what isn't saved stays while the file changes elsewhere", { tags: ["CONF-20", "CONF-22"] }, async () => {
+  writeText('{ "instructions": "First" }');
+  await openSettings();
+  await view("JSON").click();
+  await expect.poll(lines).toEqual(['{ "instructions": "First" }']);
+  writeText('{ "instructions": "Second" }');
+  await comeBack();
+  await expect.poll(lines).toEqual(['{ "instructions": "Second" }']);
+
+  await editor().focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("// Mine\n");
+  await view("Page").click();
+  await view("JSON").click();
+  await expect.poll(lines).toEqual(["// Mine", '{ "instructions": "Second" }']);
+
+  const elsewhere = '{ "instructions": "Third" }';
+  writeText(elsewhere);
+  await comeBack();
+  await button("Save").click();
+  await page.getByRole("alert").getByText("changed").waitFor();
+  expect(await lines()).toEqual(["// Mine", '{ "instructions": "Second" }']);
+  expect(readText()).toBe(elsewhere);
+  await button("Load the file again").click();
+  await expect.poll(lines).toEqual([elsewhere]);
+});
+
+test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "CONF-20"] }, async () => {
+  await restartWith({ words: Array(60).fill("a "), delayMs: 50 });
+  await open();
+  await send("A long story");
+  await reply().waitFor();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await setting("Effort").getByRole("combobox").selectOption("high");
+  const waiting = page.getByText(en.settings.waiting);
+  await waiting.waitFor();
+  await waiting.waitFor({ state: "detached" });
+
+  const good = readText();
+  writeText(good.replace('"high"', '"huge"'));
+  await comeBack();
+  const mistake = page.getByRole("alert");
+  await mistake.getByText(/config\.json:\d+ defaultEffort: /).waitFor();
+  await mistake.getByText(en.settings.mistake).waitFor();
+  expect(await setting("Effort").getByRole("combobox").inputValue()).toBe("high");
+  writeText(good);
+  await comeBack();
+  await mistake.waitFor({ state: "detached" });
+});

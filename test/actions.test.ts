@@ -207,14 +207,13 @@ test(
     await open();
     await page.getByText("No model is available.").waitFor();
     await page.getByRole("link", { name: "Open settings" }).click();
-    await page.getByLabel("Endpoint").fill(azure.url);
-    await page.getByLabel(/^Models/).fill("gpt-5 = first\n\ngpt-4.1");
-    await button("Save").click();
-    await page.getByRole("status").getByText("Saved").waitFor();
+    await page.getByRole("textbox", { name: "Endpoint" }).fill(azure.url);
+    await page.getByRole("textbox", { name: "Models" }).fill("gpt-5 = first\n\ngpt-4.1");
+    await page.getByRole("heading", { name: "Models" }).first().click();
+    const first = page.getByRole("combobox", { name: "Model for new conversations" });
+    await first.selectOption("azure/gpt-4.1");
+    await first.locator("..").getByText("Saved").waitFor();
     const model = page.getByRole("combobox", { name: "Model", exact: true });
-    await model.selectOption("azure/gpt-4.1");
-    await button("Save").click();
-    await page.getByRole("status").getByText("Saved").waitFor();
     expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8"))).toMatchObject({
       azure: { models: [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1" }] },
       defaultModel: "azure/gpt-4.1",
