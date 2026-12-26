@@ -120,31 +120,27 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 
 ## Settings
 
-Most settings are on the settings page. They are saved in `~/.tsukibito/config.json`, which has a few more. Restart after you edit the file.
+The page **Settings** explains every setting. The tab **JSON** next to it shows the same settings as a file, `~/.tsukibito/config.json`, which you can also open in VS Code or any other editor:
 
-| Setting | Meaning | Default |
-| --- | --- | --- |
-| `language` | Language of the UI: `en` or `ja` | The one of the browser |
-| `instructions` | Tone or background for every conversation | None |
-| `defaultModel` | Model for new conversations, such as `azure/gpt-5`, `claude/opus` or `auto` | Azure OpenAI, then GitHub Copilot, then Claude |
-| `defaultEffort` | How much models think, unless an expert or a message says otherwise | The default of the model |
-| `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
-| `mcpServers` | MCP servers, see below | None |
-| `port` | Port of the app | `4321` |
-| `copilot.host` | Address of GitHub | `https://github.com` |
-| `azure.baseUrl` | Endpoint of Azure OpenAI | None |
-| `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs. `efforts` lists the levels of effort it takes | None |
-| `azure.wireApi` | `responses` or `completions` | `responses` |
-| `azure.apiVersion` | API version | The v1 API |
-| `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
-| `claude.enabled` | Whether Claude is offered | `false` |
-| `claude.apiKeyEnv` | Environment variable with an API key for Claude | None, for the sign-in |
-| `claude.baseUrl` | Address of a gateway for Claude | The one of Anthropic |
-| `prices` | US dollars per million tokens of an Azure OpenAI model, by its `id`: `{ "gpt-5": { "input": 0, "cached": 0, "output": 0 } }`. The usage page needs them to show the cost | None |
+```jsonc
+{
+  "$schema": "./config.schema.json",
+  // Changes on the page keep your comments.
+  "defaultEffort": "high",
+  "azure": {
+    "baseUrl": "https://example.openai.azure.com",
+    "models": [{ "id": "gpt-5" }, { "id": "gpt-5-mini", "deployment": "my-deployment" }]
+  }
+}
+```
+
+- `$schema` leads to a file that the app writes. With it, VS Code completes names, explains them and marks mistakes
+- Changes apply without a restart, except for `port`. While a reply is in progress, they wait until it is done
+- While the file has a mistake, the app keeps the last settings that worked, and the page shows the line
 
 ### MCP servers
 
-Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of VS Code.
+Write them in `mcpServers` in the file, in the same form as `servers` in the `mcp.json` of VS Code.
 
 ```json
 {

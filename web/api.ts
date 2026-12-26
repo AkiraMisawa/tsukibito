@@ -9,7 +9,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
-import type { Accounts, Settings, SettingsView } from "../shared/settings.ts";
+import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -36,7 +36,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   throw new RequestError(body?.error ?? { code: "unexpected", detail: `HTTP ${response.status}` });
 }
 
-function send(method: "POST" | "PUT", path: string, body: unknown = {}): Promise<Response> {
+function send(method: "POST" | "PUT" | "PATCH", path: string, body: unknown = {}): Promise<Response> {
   return request(path, {
     method,
     headers: { "content-type": "application/json" },
@@ -48,8 +48,18 @@ export async function fetchSettings(): Promise<SettingsView> {
   return (await request("/api/settings")).json();
 }
 
-export async function saveSettings(settings: Settings): Promise<SettingsView> {
-  return (await send("PUT", "/api/settings", settings)).json();
+/** Without a value, the setting gets its default again. */
+export async function changeSetting(path: string[], value: unknown): Promise<SettingsView> {
+  return (await send("PATCH", "/api/settings", { path, value })).json();
+}
+
+export async function fetchSettingsFile(): Promise<string> {
+  return (await request("/api/settings/file")).text();
+}
+
+/** `base` is the text that was edited. */
+export async function saveSettingsFile(text: string, base: string): Promise<SettingsView> {
+  return (await send("PUT", "/api/settings/file", { text, base })).json();
 }
 
 export async function fetchAccounts(): Promise<Accounts> {

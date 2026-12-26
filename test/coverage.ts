@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { CoverageReport } from "monocart-coverage-reports";
 import type { Reporter, Vitest } from "vitest/node";
@@ -77,7 +77,8 @@ async function readWebCoverage(webRoot: string, folder: string): Promise<Coverag
   const assets = join(webRoot, "assets");
   const scripts = new Map(
     readdirSync(assets)
-      .filter((name) => name.endsWith(".js"))
+      // The workers of the JSON editor have no source map. Nothing in them is ours.
+      .filter((name) => existsSync(join(assets, `${name}.map`)))
       .map((name) => {
         const sourceMap = JSON.parse(readFileSync(join(assets, `${name}.map`), "utf8"));
         sourceMap.sources = sourceMap.sources.map((path: string) => resolve(assets, path));

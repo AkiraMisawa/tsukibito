@@ -5,7 +5,7 @@ import type { PricedUsage } from "../shared/usage.ts";
 import { Face } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, expertLink, homeLink, pageLink, type Place } from "./place.ts";
+import { chatLink, expertLink, homeLink, pageLink, settingsLink, type Place } from "./place.ts";
 import { byUrgency, isOpen, needsUser } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
@@ -103,7 +103,7 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
           <span className="dim">{texts.monthUsage}</span>
           <b>{formatSpent(spent(usage), allTexts, language)}</b>
         </a>
-        <a href={pageLink("settings")} aria-current={kind === "settings" ? "page" : undefined}>
+        <a href={settingsLink} aria-current={kind === "settings" ? "page" : undefined}>
           <span className="dim">{texts.settings}</span>
         </a>
       </div>

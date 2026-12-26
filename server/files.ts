@@ -12,10 +12,14 @@ export function readIfExists(path: string): string | null {
   }
 }
 
-/** Writes to another name first, so that a crash can't leave half a file behind. */
 export function writeJson(path: string, value: unknown): void {
+  writeText(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/** Writes to another name first, so that a crash can't leave half a file behind. */
+export function writeText(path: string, text: string): void {
   const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileSync(temporary, text);
   renameSync(temporary, path);
 }
 
