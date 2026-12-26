@@ -2,7 +2,7 @@
 // that means for the behavior. Runs in .github/workflows/pull-request.yml.
 import { execFileSync } from "node:child_process";
 
-const APP = /^(server|web|shared)\//;
+const APP = /^(cli|server|web|shared)\//;
 const SECTION = "Specification";
 const COMMENT = /<!--.*?-->/gs;
 
