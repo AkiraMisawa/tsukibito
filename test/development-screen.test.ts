@@ -2,9 +2,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { card, message, open, page, person, readyToSend } from "./browser.ts";
-import { startFakeForge } from "./fake-forge.ts";
+import { copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { azure, home, restartWith, SHELL_TOOL } from "./harness.ts";
+import { home, restartWith, SHELL_TOOL } from "./harness.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -37,8 +37,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await button("Deny").click();
   await page.locator(".message.assistant").getByText("Done").waitFor();
 
-  const folder = /Folder: (.*?)\\+n/.exec(JSON.stringify(azure.requests.at(-1)!.body))![1]!;
-  const copy = JSON.parse(`"${folder.replaceAll("\\\\", "\\")}"`);
+  const [copy] = copies() as [string];
   writeFileSync(join(copy, "price.txt"), "one\n2\nthree\n");
   for (const name of ["a", "b", "c"]) writeFileSync(join(copy, `${name}.txt`), `in ${name}\n`);
   await restartWith({

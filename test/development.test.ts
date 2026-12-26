@@ -10,13 +10,13 @@ import {
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange } from "../shared/chat.ts";
-import { startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
@@ -65,13 +65,6 @@ const propose = (more: object = {}): Call => ({
   },
 });
 
-/** The folder with the copies of the only request */
-const workspace = () => {
-  const records = JSON.parse(readFileSync(join(home, "requests.json"), "utf8"));
-  const [{ workspace }] = Object.values(records) as [{ workspace: string }];
-  return join(home, "work", workspace);
-};
-
 async function startExpert(forge: FakeForge, calls: FakeOptions["calls"] = []): Promise<string> {
   addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
   await restartWith({ words: ["ok"], calls });
@@ -99,8 +92,8 @@ async function talk(id: string, decision: Decision | ((question: Approval) => De
 
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
-
-const copy = (...path: string[]) => join(workspace(), "pricer", ...path);
+/** A file in the copy of the first request */
+const copy = (...path: string[]) => join(copies()[0]!, ...path);
 
 test("an expert changes a copy of the latest commit", { tags: ["DEV-1", "DEV-3", "SAFE-7"] }, async () => {
   const forge = await startFakeForge();
@@ -133,9 +126,7 @@ test("an expert changes a copy of the latest commit", { tags: ["DEV-1", "DEV-3",
   const other = await createChat({ expert: "dev" });
   await talk(other);
   expect(lastBody()).toContain("Branch: main");
-  const folder = /Folder: (.*?)\\+n/.exec(lastBody())![1]!.replaceAll(/\\+/g, sep);
-  expect(join(folder, "price.txt")).not.toBe(first);
-  expect(readFileSync(join(folder, "price.txt"), "utf8")).toBe("one\ntwo\nthree\nfour\n");
+  expect(readFileSync(join(copies()[1]!, "price.txt"), "utf8")).toBe("one\ntwo\nthree\nfour\n");
   expect(readFileSync(first, "utf8")).toBe("one\n2\nthree\n");
 });
 
@@ -250,7 +241,7 @@ test("the copies are deleted with the conversation", { tags: ["DEV-9"] }, async 
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
-  const folder = workspace();
+  const folder = dirname(copies()[0]!);
   expect(existsSync(folder)).toBe(true);
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
   expect(existsSync(folder)).toBe(false);

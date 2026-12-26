@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -120,6 +120,13 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
       return stdout.toString().trim().split("\n");
     },
   };
+}
+
+/** The copies of the repository, one for each request to an expert */
+export function copies(): string[] {
+  const records = JSON.parse(readFileSync(join(home, "requests.json"), "utf8"));
+  const requests = Object.values(records) as { workspace: string }[];
+  return requests.map(({ workspace }) => join(home, "work", workspace, "pricer"));
 }
 
 /** The server that comes with Git speaks CGI. */
