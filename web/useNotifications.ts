@@ -4,6 +4,13 @@ import { explain } from "../shared/problems.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
 
+declare global {
+  interface Window {
+    /** What desktop/preload.cjs offers. Missing in the browser */
+    desktop?: { show: () => void };
+  }
+}
+
 /** Tells the user outside of the page when automatic work has ended or has a question. */
 export function useNotifications(chats: ChatSummary[] | undefined): void {
   const texts = useTexts();
@@ -31,6 +38,8 @@ export function useNotifications(chats: ChatSummary[] | undefined): void {
       const notification = new Notification(title, { body, tag: id });
       notification.onclick = () => {
         window.focus();
+        // The window of the desktop app may be hidden.
+        window.desktop?.show();
         location.hash = chatLink(id);
         notification.close();
       };

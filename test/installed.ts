@@ -1,7 +1,7 @@
 // Installs the app that `npm run pack` has made with the command from README.md, updates it from its own
 // menu and removes it. Runs in .github/workflows/desktop.yml, on a computer that is thrown away.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
@@ -10,7 +10,6 @@ import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify } from "node:util";
 import { homeDirectory, loadConfig } from "../server/config.ts";
 import { iconMenu, launch } from "./electron.ts";
 
@@ -47,7 +46,7 @@ await step("ends when a script asks for it", async () => {
 });
 
 await step("updates from its menu", async () => {
-  const electron = await launch(home, { TSUKIBITO_BUILDS: builds }, program);
+  const electron = await launch(home, { env: { TSUKIBITO_BUILDS: builds }, program });
   const process = electron.process();
   const { openAtLogin } = await electron.evaluate(({ app }) =>
     app.getLoginItemSettings({ args: ["--hidden"] }),
@@ -108,7 +107,14 @@ async function run(name: string, ...args: string[]): Promise<string> {
   // The value for the newer PowerShell of the runner would break the one that Windows has.
   const env = { ...process.env, PATH, Path: PATH, PSModulePath: undefined };
   const options = { env, windowsVerbatimArguments: name === "cmd.exe" };
-  const { stdout, stderr } = await promisify(execFile)(name, args, options);
-  if (stderr) console.error(stderr);
-  return stdout.trim();
+  const child = spawn(name, args, { ...options, stdio: ["ignore", "pipe", "inherit"] });
+  let output = "";
+  child.stdout.on("data", (text) => {
+    process.stdout.write(text);
+    output += text;
+  });
+  // Not "close", because the app that a script starts may keep the output open.
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0, `${name} ${args.join(" ")}`);
+  return output.trim();
 }

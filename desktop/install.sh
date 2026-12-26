@@ -11,8 +11,12 @@ mkdir -p "$apps"
 work=$(mktemp -d "$apps/.tsukibito.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+if [ "$(uname -sm)" != "Darwin arm64" ]; then
+  echo "This is for Macs with Apple chips only." >&2
+  exit 1
+fi
 echo "Downloading tsukibito"
-curl -fsSL "$builds/tsukibito-darwin-$(uname -m).zip" -o "$work/tsukibito.zip"
+curl -fsSL "$builds/tsukibito-darwin-arm64.zip" -o "$work/tsukibito.zip"
 unzip -q "$work/tsukibito.zip" -d "$work"
 
 if [ -e "$program" ]; then

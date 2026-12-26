@@ -7,19 +7,19 @@ import type { Texts } from "../shared/locales/index.ts";
 const CHECK_INTERVAL_MS = 4 * 60 * 60_000;
 
 /** The command that README.md names for installing the app. The address comes from the environment. */
-const INSTALL: Partial<Record<NodeJS.Platform, [program: string, ...args: string[]]>> = {
-  win32: [
-    "powershell.exe",
-    "-NoProfile",
-    "-Command",
-    '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $url = $env:TSUKIBITO_BUILDS; irm "$url/install.ps1" | iex',
-  ],
-  darwin: [
-    "/bin/sh",
-    "-c",
-    'script=$(curl -fsSL "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"',
-  ],
-};
+const INSTALL =
+  process.platform === "win32"
+    ? [
+        "powershell.exe",
+        "-NoProfile",
+        "-Command",
+        '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $url = $env:TSUKIBITO_BUILDS; irm "$url/install.ps1" | iex',
+      ]
+    : [
+        "/bin/sh",
+        "-c",
+        'script=$(curl -fsSL "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"',
+      ];
 
 /** Looks for newer builds in the place that this one came from. */
 export class Updates {
@@ -42,9 +42,9 @@ export class Updates {
 
   /** The script waits until the app has ended, replaces it, and starts it again. */
   install(): void {
-    const [program, ...args] = INSTALL[process.platform]!;
+    const [program, ...args] = INSTALL;
     const log = openSync(this.#logPath, "w");
-    const script = spawn(program, args, {
+    const script = spawn(program!, args, {
       env: { ...process.env, TSUKIBITO_BUILDS: this.#builds },
       detached: true,
       windowsHide: true,

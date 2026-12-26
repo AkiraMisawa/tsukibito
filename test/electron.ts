@@ -2,14 +2,25 @@ import { join } from "node:path";
 import { _electron, type ElectronApplication } from "playwright-core";
 
 const root = join(import.meta.dirname, "..");
-// Shows nothing on Linux, so that the tests need no display there.
-const LINUX = ["--no-sandbox", "--ozone-platform=headless"];
+/** Shows nothing on Linux, so that the tests need no display there. */
+const LINUX = ["--no-sandbox", "--ozone-platform=headless", "--disable-gpu"];
 
-/** Starts the app in its own window, from the source or from where it is installed. */
-export function launch(home: string, env: NodeJS.ProcessEnv = {}, program?: string): Promise<ElectronApplication> {
+/** What Electron takes to run the app from its source. The script `probe` runs before the app. */
+export function sourceArgs(probe?: string): string[] {
+  return [...(process.platform === "linux" ? LINUX : []), ...(probe ? ["-r", probe] : []), root];
+}
+
+type LaunchOptions = { env?: NodeJS.ProcessEnv; args?: string[] } & (
+  | { probe?: string }
+  | { program: string }
+);
+
+/** Starts the app in its own window, from the source unless a program is given. */
+export function launch(home: string, { env, args = [], ...from }: LaunchOptions = {}) {
   return _electron.launch({
-    executablePath: program,
-    args: [...(process.platform === "linux" ? LINUX : []), ...(program ? [] : [root])],
+    ...("program" in from
+      ? { executablePath: from.program, args }
+      : { args: [...sourceArgs(from.probe), ...args] }),
     env: { ...process.env, TSUKIBITO_HOME: home, ...env } as Record<string, string>,
   });
 }

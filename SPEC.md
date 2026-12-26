@@ -157,6 +157,18 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 
+## Desktop app
+
+- **APP-1** One command installs the app on Windows or on a Mac with an Apple chip, for one user and without administrator rights. The app needs no other programs. The same command replaces it with the build that is there now, and a failed download changes nothing.
+- **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
+- **APP-3** The app starts at login without its window, unless the settings say no.
+- **APP-4** The app says when there is another build, and installs it from the menu of its icon. If that fails, it shows the reason.
+- **APP-5** Before the app ends, it asks if a reply is in progress.
+- **APP-6** When the app cannot start, it shows the reason.
+- **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
+- **APP-8** The window shows nothing but the app. Links lead to the usual browser.
+- **APP-9** On a Mac, the app finds the programs of MCP servers where the terminal of the user finds them.
+
 ## Judgment
 
 - **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.

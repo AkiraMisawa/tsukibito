@@ -88,10 +88,10 @@ function createWindow(address: string): BrowserWindow {
       preload: join(import.meta.dirname, "preload.cjs"),
       // A hidden page has to notice when an expert has a question.
       backgroundThrottling: false,
-      // Would fetch dictionaries from Google.
-      spellcheck: false,
     },
   });
+  // Would fetch dictionaries from Google.
+  created.webContents.session.setSpellCheckerEnabled(false);
   created.on("close", (event) => {
     if (shuttingDown) return;
     event.preventDefault();
