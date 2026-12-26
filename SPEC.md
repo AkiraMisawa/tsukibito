@@ -44,7 +44,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
 - **CONF-12** A model that does not offer the chosen level gets the closest one, and a model without levels gets none.
-- **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
+- **CONF-13** The page of an expert changes its model and how much it thinks for this user only. The user's choice counts more than the one in `EXPERT.md`, which stays as it is.
 - **CONF-14** The user can sign in to GitHub with several accounts, choose which one to use, and sign out.
 - **CONF-15** An MCP server is started with a command or reached at an address. Its settings can take tokens from environment variables.
 - **CONF-16** Signing in to GitHub or to Claude gives the model no other tools than before. The app doesn't start MCP servers that are not in the settings.
@@ -72,7 +72,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
-- **SAFE-6** An expert reads only its own folder and the folders listed in its `EXPERT.md`, whichever tool it uses and even through links.
+- **SAFE-6** An expert reads only its own folder and the folders that its `EXPERT.md` names and the user has allowed, whichever tool it uses and even through links.
 - **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
@@ -93,6 +93,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
 - **EXPERT-11** Every expert keeps its face, whichever experts are added or removed. The first eight look different.
 - **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
+- **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
+- **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
 
 ## Requests
 

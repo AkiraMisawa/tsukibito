@@ -130,9 +130,15 @@ export class Host {
   }
 
   #start(): Promise<Agent> {
-    return Agent.start(this.#config, this.home, () => {
-      this.#signedIn = true;
-      this.refresh();
+    return Agent.start(this.#config, this.home, {
+      onSignedIn: () => {
+        this.#signedIn = true;
+        this.refresh();
+      },
+      choices: {
+        read: () => this.#config.experts,
+        change: (path, value) => this.changeSetting(["experts", ...path], value),
+      },
     });
   }
 
@@ -199,8 +205,8 @@ function check(text: string): Config {
   return config;
 }
 
-/** The agent doesn't use the rest. A new port needs a restart of the app. */
+/** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
-  const used = ({ $schema, language, port, prices, ...rest }: Config) => rest;
+  const used = ({ $schema, language, port, prices, experts, ...rest }: Config) => rest;
   return !isDeepStrictEqual(used(current), used(next));
 }

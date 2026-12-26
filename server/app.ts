@@ -27,10 +27,6 @@ const chatSchema = z.strictObject({
   /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
 });
-const expertModelSchema = z.strictObject({
-  model: z.string().min(1).nullable(),
-  effort: z.enum(efforts).nullable(),
-});
 const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
@@ -128,12 +124,6 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/models", async (c) => c.json(await host.read((agent) => agent.models())));
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
-
-  app.put("/api/experts/:id/model", async (c) => {
-    const { model, effort } = await readBody(c, expertModelSchema);
-    (await host.agent).experts.setModel(c.req.param("id"), model, effort);
-    return c.body(null, 204);
-  });
 
   app.get("/api/experts/:id/notes", async (c) =>
     c.json(await listNotes((await host.agent).experts, c.req.param("id"))),

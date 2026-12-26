@@ -67,6 +67,11 @@ export class Chat {
     return this.#closed.promise;
   }
 
+  /** What the expert may read besides its own folder */
+  get folders(): string[] {
+    return this.#options.access.folders;
+  }
+
   /** Whether a view is open */
   get watched(): boolean {
     return this.#listeners.size > 0;

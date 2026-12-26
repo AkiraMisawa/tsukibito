@@ -94,6 +94,19 @@ export const configSchema = z.strictObject({
     .meta(shownIn("claude")),
   /** It can point into a company repository */
   expertsDirectory: z.string().min(1).optional().meta(shownIn("experts")),
+  /** By id. EXPERT.md can be shared, so what is right for this user only is kept here */
+  experts: z
+    .record(
+      z.string(),
+      z.strictObject({
+        model: z.string().min(1).optional(),
+        effort: z.enum(efforts).optional(),
+        /** Where the folders are that its EXPERT.md names. It can read no others */
+        folders: z.record(z.string(), z.string().min(1)).optional(),
+      }),
+    )
+    .default({})
+    .meta(shownIn("experts")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

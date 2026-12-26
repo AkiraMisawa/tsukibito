@@ -99,8 +99,9 @@ export function put(path: string, body: unknown) {
 }
 
 /** Changes one setting, such as "azure.baseUrl". Without a value, it gets its default again. */
-export function changeSetting(key: string, value?: unknown) {
-  return send("PATCH", "/api/settings", { path: key.split("."), value });
+export function changeSetting(key: string | string[], value?: unknown) {
+  const path = typeof key === "string" ? key.split(".") : key;
+  return send("PATCH", "/api/settings", { path, value });
 }
 
 export async function createChat(options: object = {}): Promise<string> {

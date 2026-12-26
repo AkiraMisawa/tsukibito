@@ -75,4 +75,5 @@ To decide differently, write a new decision that says in its context what has ch
 | [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
 | [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
-| [The desktop app is Electron, and a script installs it](0011-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
+| [Shared files say what an expert needs, settings say where](0011-shared-files-say-what-an-expert-needs-settings-say-where.md) | server/experts.ts, shared/config.ts, CONF-13, SAFE-6, EXPERT-13, EXPERT-14 |
+| [The desktop app is Electron, and a script installs it](0012-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |

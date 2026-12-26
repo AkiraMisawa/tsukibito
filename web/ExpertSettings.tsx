@@ -1,23 +1,34 @@
-import type { Expert, ModelOption } from "../shared/chat.ts";
-import type { Effort } from "../shared/effort.ts";
-import { explain } from "../shared/problems.ts";
+import { useId, useState } from "react";
+import type { Expert, ExpertFolder, ModelOption } from "../shared/chat.ts";
+import { explain, type Problem } from "../shared/problems.ts";
+import { toProblem } from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { asText, TextControl } from "./SettingItem.tsx";
 
 type Props = {
   expert: Expert;
   models: ModelOption[];
-  onModelChange: (model: string | null, effort: Effort | null) => void;
+  /** Changes the user's own settings for this expert. Without a value, a setting is removed. */
+  onChange: (path: string[], value: unknown) => Promise<void>;
 };
 
-/** How an expert works. The rest of its settings is changed in its file. */
-export function ExpertSettings({ expert, models, onModelChange }: Props) {
+/** How an expert works for this user. What holds for everybody is changed in its file. */
+export function ExpertSettings({ expert, models, onChange }: Props) {
   const texts = useTexts();
-  const { id, description, model, effort, problem } = expert;
+  const [failure, setFailure] = useState<Problem | null>(null);
+  const { id, description, usual, recommended, chosen, folders, problem } = expert;
+
+  async function change(path: string[], value: unknown) {
+    setFailure(null);
+    await onChange(path, value).catch((error) => setFailure(toProblem(error)));
+  }
+
   return (
     <main>
       <div className="column settings">
+        {failure && <p className="notice error">{explain(texts, failure)}</p>}
         {problem ? (
           <p className="notice error">{texts.expert.problem(explain(texts, problem))}</p>
         ) : (
@@ -26,17 +37,39 @@ export function ExpertSettings({ expert, models, onModelChange }: Props) {
               {texts.composer.model}
               <ModelPicker
                 options={models}
-                value={model ?? ""}
-                noneLabel={texts.expert.sameModel}
-                onChange={(model) => onModelChange(model || null, effort)}
+                value={chosen.model ?? ""}
+                noneLabel={
+                  recommended.model
+                    ? texts.expert.recommended(recommended.model)
+                    : texts.expert.sameModel
+                }
+                onChange={(model) => void change(["model"], model || undefined)}
               />
             </label>
             <EffortPicker
-              offered={offeredEfforts(models, model)}
-              value={effort}
-              noneLabel={texts.expert.usualEffort}
-              onChange={(effort) => onModelChange(model, effort)}
+              offered={offeredEfforts(models, usual.model)}
+              value={chosen.effort}
+              noneLabel={
+                recommended.effort
+                  ? texts.expert.recommended(texts.effort.levels[recommended.effort])
+                  : texts.expert.usualEffort
+              }
+              onChange={(effort) => void change(["effort"], effort ?? undefined)}
             />
+            <small>{texts.expert.ownChoice}</small>
+          </section>
+        )}
+        {folders.length > 0 && (
+          <section>
+            <h2>{texts.expert.folders}</h2>
+            <p>{texts.expert.foldersHint}</p>
+            {folders.map((folder) => (
+              <Folder
+                key={folder.name}
+                folder={folder}
+                onChange={(path) => change(["folders", folder.name], path)}
+              />
+            ))}
           </section>
         )}
         <section>
@@ -50,5 +83,31 @@ export function ExpertSettings({ expert, models, onModelChange }: Props) {
         </section>
       </div>
     </main>
+  );
+}
+
+type FolderProps = { folder: ExpertFolder; onChange: (path: unknown) => Promise<void> };
+
+function Folder({ folder: { name, path, suggestion }, onChange }: FolderProps) {
+  const texts = useTexts().expert;
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="folder">
+      <span>
+        <code id={id}>{name}</code> {!path && <strong>{texts.folderMissing}</strong>}
+      </span>
+      <TextControl
+        label={texts.folderPath(name)}
+        value={path ?? undefined}
+        format={asText}
+        placeholder={texts.folderPlaceholder}
+        onChange={onChange}
+      />
+      {!path && suggestion && (
+        <button type="button" onClick={() => void onChange(suggestion)}>
+          {texts.allowFolder(suggestion)}
+        </button>
+      )}
+    </div>
   );
 }
