@@ -25,6 +25,7 @@ export class Agent {
   readonly #config: Config;
   readonly #sessionConfig: ResumeSessionConfig;
   readonly #chats = new Map<string, Promise<Chat>>();
+  readonly #closing = new Map<string, Promise<void>>();
   readonly #sweeper: NodeJS.Timeout;
 
   private constructor(config: Config, home: string) {
@@ -89,6 +90,7 @@ export class Agent {
 
   /** 会話を開く。なければundefinedを返す。 */
   async open(id: string): Promise<Chat | undefined> {
+    await this.#closing.get(id);
     const opened = this.#chats.get(id);
     if (opened) return opened;
 
@@ -106,6 +108,7 @@ export class Agent {
 
   /** 会話を、保存された内容ごと消す。元には戻せない。 */
   async delete(id: string): Promise<void> {
+    await this.#closing.get(id);
     const chat = await this.#chats.get(id);
     this.#chats.delete(id);
     await chat?.close();
@@ -123,7 +126,13 @@ export class Agent {
       const chat = await opening.catch(() => null);
       if (!chat || Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
       this.#chats.delete(id);
-      await chat.close();
+      // 閉じ終わる前に開き直されたら、終わるまで待ってもらう。
+      const closing = chat
+        .close()
+        .catch((error) => console.error("会話を閉じられませんでした", error))
+        .finally(() => this.#closing.delete(id));
+      this.#closing.set(id, closing);
+      await closing;
     }
   }
 }
