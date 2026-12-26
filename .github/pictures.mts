@@ -36,7 +36,10 @@ if (WINDOWS) powershell("$w = Add-Type -MemberDefinition '[DllImport(\"user32.dl
 await size(960, 660); await sleep(3000);
 await picture("window");
 await iconMenu(electron, "Quit");
-await sleep(4000);
+await sleep(2500);
+await picture("question");
+electron.process().kill("SIGKILL");
+await sleep(3000);
 version = "0.2.0";
 electron = await launch(home, options);
 await electron.evaluate(({ Notification }) => { console.log(Notification.isSupported()); });

@@ -1,5 +1,5 @@
 // The app in a window of its own, with the server in the same process
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
@@ -29,7 +29,11 @@ const MAC = process.platform === "darwin";
 /** Links with other schemes could start any program. */
 const LINKS = /^(https?|mailto|vscode):/;
 
-const T = Date.now(); const log = (what: string) => console.error("TRACE", Date.now() - T, what);
+const T = Date.now(); const log = (what: string) => appendFileSync(process.env.TRACE ?? join(homeDirectory(), "trace.log"), `${process.pid} ${Date.now() - T} ${what}\n`);
+mkdirSync(homeDirectory(), { recursive: true });
+setInterval(() => log("alive"), 1000);
+for (const name of ["before-quit", "will-quit", "quit", "second-instance"]) app.on(name as "quit", () => log(name));
+process.on("exit", () => log("process exit"));
 const home = homeDirectory();
 /** What asks a running app to end, for the scripts that install it */
 const quits = process.argv.includes("--quit");
@@ -169,10 +173,13 @@ function openLink(url: string): void {
 
 /** Ends the app, unless the user wants to wait for a reply that is in progress. */
 async function quit(): Promise<void> {
+  log("asked to quit");
   if (await host?.isBusy()) {
     const { quitWhileBusy, quitAnyway, cancel } = texts();
     const buttons = [quitAnyway, cancel];
-    const { response } = await dialog.showMessageBox({ message: quitWhileBusy, buttons, cancelId: 1 });
+    // Without a window, a Mac would stop the server for as long as the question is there.
+    show();
+    const { response } = await dialog.showMessageBox(window, { message: quitWhileBusy, buttons, cancelId: 1 });
     if (response === 1) return;
   }
   log("before await host?.stop");

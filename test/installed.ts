@@ -88,13 +88,15 @@ async function step(name: string, work: () => Promise<void>): Promise<void> {
   } catch (error) {
     // What the script says that the app has started
     console.error(readIfExists(join(home, "update.log")));
+    console.error(readIfExists(join(home, "trace.log")));
     throw error;
   }
   console.log(`${name}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }
 
 function answers(): Promise<boolean> {
-  return fetch(`http://localhost:${loadConfig(home).port}`).then(Boolean, () => false);
+  const signal = AbortSignal.timeout(5000);
+  return fetch(`http://localhost:${loadConfig(home).port}`, { signal }).then(Boolean, () => false);
 }
 
 async function until(condition: () => boolean | Promise<boolean>): Promise<void> {
