@@ -88,7 +88,6 @@ async function step(name: string, work: () => Promise<void>): Promise<void> {
   } catch (error) {
     // What the script says that the app has started
     console.error(readIfExists(join(home, "update.log")));
-    console.error(readIfExists(join(home, "trace.log")));
     throw error;
   }
   console.log(`${name}: ${((Date.now() - started) / 1000).toFixed(1)} s`);

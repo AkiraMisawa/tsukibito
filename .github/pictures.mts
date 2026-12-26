@@ -42,7 +42,18 @@ if (WINDOWS) spawnSync("taskkill", ["/pid", String(electron.process().pid), "/t"
 await sleep(4000);
 version = "0.2.0";
 electron = await launch(home, options);
-await electron.evaluate(({ Notification }) => { console.log(Notification.isSupported()); });
+console.log("from the app", await electron.evaluate(({ Notification }) => new Promise((done) => {
+  const shown = new Notification({ title: "Probe", body: "From the app" });
+  shown.on("show", () => done("show")); shown.on("failed", (_, error) => done(`failed ${error}`));
+  setTimeout(() => done("nothing"), 5000);
+  shown.show();
+})));
+console.log("from the page", await (await electron.firstWindow()).evaluate(() => new Promise((done) => {
+  const shown = new Notification("Desk support", { body: "Desk support is waiting for your reply." });
+  shown.onshow = () => done(`show ${Notification.permission}`); shown.onerror = () => done(`error ${Notification.permission}`);
+  setTimeout(() => done(`nothing ${Notification.permission}`), 5000);
+})));
+await picture("notifications");
 await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
 await sleep(1500);
 await picture("notification");

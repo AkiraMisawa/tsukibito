@@ -116,9 +116,10 @@ test("ends at once when the computer shuts down", { tags: ["APP-2"] }, async () 
   expect(await ended).toBe(0);
 });
 
+const PRINT_ERRORS = `require("electron").dialog.showErrorBox = (...texts) => console.log(JSON.stringify(texts));`;
+
 test("shows why it could not start", { tags: ["APP-6"] }, async () => {
-  const showErrorBox = "(...texts) => console.log(JSON.stringify(texts))";
-  const probe = write("probe.cjs", `require("electron").dialog.showErrorBox = ${showErrorBox};`);
+  const probe = write("probe.cjs", PRINT_ERRORS);
   const start = async (settings: string) => {
     write("broken/config.json", settings);
     const { code, output } = await runDesktop("broken", probe);
@@ -131,6 +132,16 @@ test("shows why it could not start", { tags: ["APP-6"] }, async () => {
   await once(other, "listening");
   expect(await start(JSON.stringify({ port: (other.address() as AddressInfo).port }))).toContain("EADDRINUSE");
   other.close();
+});
+
+test("ends without an error while it is still opening", { tags: ["APP-2"] }, async () => {
+  const quit = `require("electron").app.on("web-contents-created", (_, page) =>
+    page.once("did-start-loading", () => require("electron").app.quit()));`;
+  const probe = write("probe.cjs", PRINT_ERRORS + quit);
+  write("early/config.json", JSON.stringify({ port: await freePort() }));
+  const { code, output } = await runDesktop("early", probe);
+  expect(code).toBe(0);
+  expect(output).not.toContain("tsukibito");
 });
 
 test("starts at login without its window", { tags: ["APP-3"] }, async () => {
