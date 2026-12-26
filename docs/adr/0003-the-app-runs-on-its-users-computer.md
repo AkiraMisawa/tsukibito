@@ -19,8 +19,8 @@ Automatic work runs only while the computer is awake and the app is open. If thr
 
 ## Rejected
 
-- **One server for everybody.** It would need sign-in, permissions for each person, a record of who did what, and a way to divide the cost. None of that helps the first user.
+- **One server for everybody.** It can't read the folders on people's computers, which is where the experts find their material. It would also have to keep everyone's sign-ins, and need permissions for each person, a record of who did what and a way to divide the cost.
 
 ## Reopen when
 
-Work should start by itself for a whole department instead of one person.
+Work should start by itself for a whole department instead of one person. What that work reads then has to be where a server can reach it, such as a network drive or a Git repository.
