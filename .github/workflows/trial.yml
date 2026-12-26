@@ -1,0 +1,17 @@
+name: trial of a package with Electron
+on:
+  push:
+    branches: [claude/project-thread-n8pwkq]
+permissions:
+  contents: read
+jobs:
+  electron:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node .github/electron/trial.mjs
+        env: { AZURE_OPENAI_API_KEY: invented }
