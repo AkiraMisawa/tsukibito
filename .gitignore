@@ -155,6 +155,3 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
-trial/tauri/target/
-trial/tauri/gen/
-trial-results/

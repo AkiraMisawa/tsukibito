@@ -1,1 +1,0 @@
-(async () => JSON.stringify({ ua: navigator.userAgent, notification: typeof Notification, permission: window.Notification?.permission, title: document.title, grids: document.querySelectorAll('[role=grid]').length, rows: document.querySelectorAll('[role=row]').length, fonts: [...document.fonts].filter((f) => f.status === 'loaded').length }))()

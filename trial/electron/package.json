@@ -1,1 +1,0 @@
-{ "name": "trial-electron", "private": true, "main": "main.cjs", "dependencies": { "electron": "45.8.2" } }
