@@ -34,7 +34,7 @@ export class SpecReporter implements Reporter {
   }
 
   async onTestRunEnd(modules: readonly TestModule[]): Promise<void> {
-    if (await this.#isPartial(modules)) return;
+    if (await isPartial(this.#vitest, modules)) return;
     const tests = modules.flatMap((module) => [...module.children.allTests()]);
     const results = this.#specs.map((spec) => ({ ...spec, result: judge(spec.id, tests) }));
 
@@ -52,12 +52,13 @@ export class SpecReporter implements Reporter {
     appendFileSync(GITHUB_STEP_SUMMARY, `${table}\n`);
   }
 
-  /** Running only some of the tests says nothing about the lines that the others cover. */
-  async #isPartial(modules: readonly TestModule[]): Promise<boolean> {
-    const { config } = this.#vitest;
-    if (config.testNamePattern || config.tagsFilter?.length) return true;
-    return modules.length < (await this.#vitest.globTestSpecifications()).length;
-  }
+}
+
+/** Whether only some of the tests have run. That says nothing about what the others check. */
+export async function isPartial(vitest: Vitest, modules: readonly TestModule[]): Promise<boolean> {
+  const { config } = vitest;
+  if (config.testNamePattern || config.tagsFilter?.length) return true;
+  return modules.length < (await vitest.globTestSpecifications()).length;
 }
 
 function judge(id: string, tests: TestCase[]): keyof typeof MARKS {

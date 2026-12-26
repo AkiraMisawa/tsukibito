@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { serve } from "@hono/node-server";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
+import { app } from "./harness.ts";
+
+// Drives the real screen in Google Chrome. CHROME_PATH points to another Chromium if there is none.
+// Importing this file opens a new page for every test.
+
+export let page: Page;
+let browser: Browser;
+let server: Server | undefined;
+
+beforeAll(async () => {
+  browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
+});
+afterAll(() => browser?.close());
+
+beforeEach(async () => {
+  page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  page.on("dialog", (dialog) => dialog.accept());
+});
+afterEach(async () => {
+  const covered = (await page.coverage.stopJSCoverage()).map(({ source: _, ...entry }) => entry);
+  writeFileSync(join(inject("webCoverage"), `${randomUUID()}.json`), JSON.stringify(covered));
+  await page.close();
+  server?.close();
+});
+
+/** Opens the screen on the server that the harness has started. */
+export async function open(): Promise<void> {
+  // The harness may restart the app, so look it up for every request.
+  const fetch = (request: Request) => app.fetch(request);
+  server = serve({ fetch, hostname: "127.0.0.1", port: 0 }) as Server;
+  await once(server, "listening");
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+}
+
+export const message = () => page.getByRole("textbox", { name: "Message" });
+export const reply = () => page.locator(".message.assistant");
+/** How many pixels of the conversation are below what the screen shows */
+export const belowView = () =>
+  page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+export const card = () => page.getByRole("region", { name: "Question" });
+/** tsukibito or an expert in the list on the left */
+export const person = (name: string) =>
+  page.getByRole("navigation", { name: "tsukibito and the experts" }).getByRole("link", { name });
+/** One of the views on whoever has been chosen there */
+export const tab = (name: string) =>
+  page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true });
+export const cells = () => page.getByRole("main").getByRole("gridcell").allTextContents();
+
+/** Allows notifications once the page asks, and keeps them. Call this before opening the page. */
+export async function watchNotifications() {
+  await page.addInitScript(() => {
+    const shown: Notification[] = [];
+    class FakeNotification {
+      static permission = "default";
+      static async requestPermission() {
+        return (this.permission = "granted");
+      }
+      text: string;
+      constructor(title: string, { body }: { body: string }) {
+        this.text = `${title}: ${body}`;
+        shown.push(this as unknown as Notification);
+      }
+      close() {}
+    }
+    Object.assign(window, { Notification: FakeNotification, shown });
+  });
+  type Watched = { shown: (Notification & { text: string })[] };
+  return {
+    told: () => page.evaluate(() => (window as unknown as Watched).shown.map(({ text }) => text)),
+    clickLast: () =>
+      page.evaluate(() => (window as unknown as Watched).shown.at(-1)!.onclick!(null!)),
+  };
+}
+
+/** Notes every name that stands above the conversation from now on. */
+export async function watchHeading(): Promise<() => Promise<string[]>> {
+  const names = await page.evaluateHandle(() => {
+    const names = new Set<string>();
+    const note = () => names.add(document.querySelector("h1")!.textContent);
+    note();
+    new MutationObserver(note).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    return names;
+  });
+  return () => names.evaluate((names) => [...names]);
+}
+
+/** Opens a new conversation with someone. What is typed before it is there would be lost. */
+export async function talkTo(name: string): Promise<void> {
+  await person(name).click();
+  await page.locator(".stage", { hasText: name }).locator(".when").waitFor();
+}
+
+/** Enter does nothing until the models have loaded, so wait for that before pressing it. */
+export const readyToSend = () =>
+  page.getByRole("button", { name: "Send", disabled: false }).waitFor();
+
+export async function send(text: string): Promise<void> {
+  await message().fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+}

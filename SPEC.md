@@ -43,6 +43,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
 - **CONF-12** A model that does not offer the chosen level gets the closest one, and a model without levels gets none.
 - **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
+- **CONF-14** The user can sign in to GitHub with several accounts, choose which one to use, and sign out.
+- **CONF-15** An MCP server is started with a command or reached at an address. Its settings can take tokens from environment variables.
 
 ## Safety
 
@@ -106,6 +108,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHART-4** A chart names the site that its data comes from, or says that the AI wrote the numbers itself.
 - **CHART-5** What a conversation has read in the last 10 minutes is drawn again without reading it or asking again. The chart shows when it was read.
 - **CHART-6** A chart can mark its highest and lowest value. One with more than 20 lines is refused.
+- **CHART-7** Each line of a chart with several can be hidden and shown again.
 
 ## Tokens
 
@@ -125,7 +128,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 ## Screen
 
-- **SCREEN-1** `npm start` alone brings up the screen.
+- **SCREEN-1** `npm start` alone brings up the screen, or says why it cannot.
 - **SCREEN-2** Enter sends the message. Shift+Enter and the Enter that confirms Japanese input do not.
 - **SCREEN-3** Reloading the page brings back the same conversation.
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
@@ -135,6 +138,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
+- **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 
 ## Judgment
 

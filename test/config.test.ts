@@ -16,6 +16,7 @@ describe("config", () => {
 
   test("names a misspelled setting", { tags: ["CONF-2"] }, () => {
     expect(() => parseConfig('{"prot": 1}')).toThrow(/prot/);
+    expect(() => parseConfig('{"port": 1')).toThrow(/JSON/);
   });
 
   test("refuses an API key in the file", { tags: ["CONF-3"] }, () => {

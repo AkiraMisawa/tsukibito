@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PermissionRequest } from "@github/copilot-sdk";
 import { expect, test } from "vitest";
+import { judge } from "../server/permissions.ts";
 import { addExpert, write } from "./folders.ts";
 import {
   app,
@@ -129,6 +131,29 @@ test(
     expect(lastBody().match(/The user rejected this tool call/g)).toHaveLength(3);
   },
 );
+
+test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () => {
+  const calls = [{ name: "web_fetch", args: { url: "https://a.invalid/" } }];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Go ahead", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  const answer = (decision: Decision) =>
+    post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
+  expect((await answer("deny")).status).toBe(202);
+  const late = await answer("once");
+  expect(late.status).toBe(409);
+  expect((await late.json()).error.code).toBe("approval-over");
+});
+
+test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
+  const ask = (request: object) =>
+    judge(request as PermissionRequest, { directory: null, folders: [] }).kind;
+  expect(ask({ kind: "shell", fullCommandText: "ls" })).toBe("deny");
+  expect(ask({ kind: "write", fileName: "a.md", diff: "" })).toBe("deny");
+  expect(ask({ kind: "url", url: "not an address" })).toBe("deny");
+  expect(ask({ kind: "url", url: "https://a.invalid/" })).toBe("ask");
+});
 
 test("permission covers one site and one conversation", { tags: ["SAFE-3"] }, async () => {
   const open = (by: string, url: string) => ({ by, name: "web_fetch", args: { url } });
