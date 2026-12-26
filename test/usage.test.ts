@@ -71,23 +71,23 @@ test("adds up by expert, conversation, model or day", () => {
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "y", automatic: true, input: 40, cost: 4 },
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "z", automatic: true, input: 80, cost: null },
   ];
-  const experts = [{ id: "dev", name: "Development", description: "", model: null, effort: null, problem: null }];
+  const experts = [{ id: "dev", name: "Development", description: "", face: 0, model: null, effort: null, problem: null }];
   const chats = [{ id: "b", title: "Fix it", updatedAt: "" }];
   const rows = (by: Parameters<typeof usageTable>[1]) =>
     usageTable(records, by, { texts: en, chats, experts }).rows.map(({ texts, numbers }) => [
-      ...texts.slice(0, -6),
-      ...numbers.slice(-6),
+      ...texts.slice(0, -4),
+      ...numbers.slice(-4),
     ]);
 
-  // The cost and then the tokens: in total, of the user's requests, and of automatic work
+  // The cost in total, of the user's requests and of automatic work, and then the tokens
   expect(rows("expert")).toEqual([
-    ["Development", 6, 2, 4, 140, 20, 120],
-    ["tsukibito", 1, 1, null, 10, 10, 0],
+    ["Development", 6, 2, 4, 140],
+    ["tsukibito", 1, 1, 0, 10],
   ]);
   expect(rows("chat")).toEqual([
-    ["Deleted conversation", "Development", 4, null, 4, 120, 0, 120],
-    ["Fix it", "Development", 2, 2, null, 20, 20, 0],
-    ["Deleted conversation", "tsukibito", 1, 1, null, 10, 10, 0],
+    ["Deleted conversation", "Development", 4, 0, 4, 120],
+    ["Fix it", "Development", 2, 2, 0, 20],
+    ["Deleted conversation", "tsukibito", 1, 1, 0, 10],
   ]);
   expect(rows("model").map(([model]) => model)).toEqual(["y", "x", "z"]);
   expect(rows("day").map(([day]) => day)).toEqual(["2026-12-01", "2026-12-02"]);

@@ -7,6 +7,7 @@ import { Grid, type Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople, type People } from "./people.ts";
 import { chatLink } from "./place.ts";
+import { stateOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 
 export type RequestColumn = keyof Texts["requests"]["columns"];
@@ -43,8 +44,14 @@ function describeColumns(
 ): Record<RequestColumn, Description> {
   return {
     state: {
-      value: ({ request }) => request && texts.states[request.state],
-      render: ({ request }) => request && <StateChip state={request.state} />,
+      value: (chat) => {
+        const state = stateOf(chat);
+        return state && texts.states[state];
+      },
+      render: (chat) => {
+        const state = stateOf(chat);
+        return state && <StateChip state={state} />;
+      },
       least: 112,
     },
     expert: { value: ({ request }) => people(request?.expert).name, least: 132, from: 520 },

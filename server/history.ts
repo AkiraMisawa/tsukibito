@@ -1,10 +1,13 @@
 import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
 import type { ChatSummary, Message } from "../shared/chat.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
+import { limitTo } from "./limit.ts";
 import { normalize, wordsOf } from "./words.ts";
 
 const EXCERPT_BEFORE = 20;
 const EXCERPT_LENGTH = 80;
+/** The SDK refuses more than 8 at once. */
+const MOST_READERS = 4;
 
 type CachedText = { updatedAt: string; text: string };
 
@@ -12,6 +15,7 @@ type CachedText = { updatedAt: string; text: string };
 export class History {
   readonly #client: CopilotClient;
   readonly #texts = new Map<string, CachedText>();
+  readonly #limit = limitTo(MOST_READERS);
 
   constructor(client: CopilotClient) {
     this.#client = client;
@@ -57,7 +61,7 @@ export class History {
     const cached = this.#texts.get(id);
     if (cached?.updatedAt === updatedAt) return cached.text;
 
-    const messages = await this.read(id);
+    const messages = await this.#limit(() => this.read(id));
     const text = messages.map((message) => message.text.replace(/\s+/g, " ")).join(" ");
     this.#texts.set(id, { updatedAt, text });
     return text;

@@ -1,4 +1,4 @@
-import type { Expert, ExpertRequest } from "../shared/chat.ts";
+import type { ExpertRequest } from "../shared/chat.ts";
 
 /** A shape in a box of 44 by 44, its colour, and the place of the eyes */
 type Shape = { path: string; colour: string; left: number; right: number; eyes: number };
@@ -11,6 +11,7 @@ const MANAGER: Shape = {
   eyes: 15,
 };
 
+/** As many as `FACES` in shared/faces.ts. Their order decides who gets which, so keep it. */
 const EXPERTS: Shape[] = [
   // Hexagon
   {
@@ -79,7 +80,7 @@ const EXPERTS: Shape[] = [
 ];
 
 export type FaceProps = {
-  /** From `chooseFaces`. tsukibito if not given */
+  /** The face of the expert. tsukibito if not given */
   shape?: number;
   /** What the eyes do */
   state?: ExpertRequest["state"];
@@ -97,25 +98,4 @@ export function Face({ shape, state = "done" }: FaceProps) {
       </g>
     </svg>
   );
-}
-
-/** Gives every expert a face. It stays the same as long as no other expert wants the same one. */
-export function chooseFaces(experts: Expert[]): Map<string, number> {
-  const free = new Set<number>();
-  return new Map(
-    experts
-      .map(({ id }) => id)
-      .toSorted()
-      .map((id) => {
-        if (free.size === 0) EXPERTS.forEach((_, shape) => free.add(shape));
-        let shape = hash(id) % EXPERTS.length;
-        while (!free.has(shape)) shape = (shape + 1) % EXPERTS.length;
-        free.delete(shape);
-        return [id, shape];
-      }),
-  );
-}
-
-function hash(text: string): number {
-  return [...text].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) >>> 0, 7);
 }

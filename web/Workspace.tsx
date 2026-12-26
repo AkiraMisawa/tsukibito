@@ -11,7 +11,7 @@ import { useTexts } from "./language.ts";
 import { meet, PeopleContext } from "./people.ts";
 import { expertLink, homeLink, pageLink, usePlace, type ExpertTab } from "./place.ts";
 import { RequestsPage } from "./RequestsPage.tsx";
-import { needsUser } from "./requests.ts";
+import { needsUser, stateOf } from "./requests.ts";
 import { linkToExpert, Roster } from "./Roster.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { StageHeader, type Tab } from "./StageHeader.tsx";
@@ -193,7 +193,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
                 person={people(expertId)}
                 detail={expertId ? (expert?.description ?? "") : news}
                 problem={expert?.problem}
-                state={chat?.request?.state}
+                state={chat && stateOf(chat)}
                 tabs={tabs()}
               />
             )}

@@ -84,14 +84,14 @@ export const ja: Texts = {
   triggers: {
     title: "自動実行",
     intro:
-      "決まった時刻やファイルがそろったときに、専門家が自分で仕事を始めます。tsukibitoが動いていて、PCがスリープしていない間だけ動きます。待っている間はトークンを使いません",
-    none: "まだ何もありません",
+      "決まった時刻やファイルがそろったときに、専門家が自分で仕事を始めます。tsukibitoが動いていて、PCがスリープしていない間だけ動きます。待っている間はトークンを使いません。",
+    none: "まだ何もありません。",
     add: "自動実行を追加",
     pause: "すべて止める",
     resume: "再開する",
-    paused: "すべての自動実行を止めています。止めている間の分は、再開しても実行しません",
+    paused: "すべての自動実行を止めています。止めている間の分は、再開しても実行しません。",
     notify: "通知を受け取る",
-    notifyDenied: "ブラウザがこの画面の通知を止めています。ブラウザの設定で許可してください",
+    notifyDenied: "ブラウザがこの画面の通知を止めています。ブラウザの設定で許可してください。",
     ask: "会話で頼んで増やす",
     draft: "夜間バッチが終わったら、",
     enabled: (title) => `「${title}」を自動で始める`,
@@ -215,6 +215,7 @@ export const ja: Texts = {
     asks: (expert, question) => `${expert}から: ${question}`,
     awaitsReply: (expert) => `${expert}が返事を待っています。`,
     working: (expert) => `${expert}が作業中です。`,
+    noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
     earlier: "これまでの会話",
     earlierRequests: "最近の依頼",
     all: "すべての依頼を見る",
@@ -270,7 +271,7 @@ export const ja: Texts = {
     deletedChat: "消した会話",
     noPrice: (models, path) =>
       `${models}は単価が分からないため、金額に入っていません。${path} の "prices" に単価を書くと入ります`,
-    hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。トークンには、やり取りのたびに送り直す分も入ります",
+    hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。トークンには、やり取りのたびに送り直す分も入ります。",
   },
 
   graph: {
@@ -365,7 +366,7 @@ export const ja: Texts = {
     instructionsHint: "口調や前提など。",
     defaultModel: "新しい会話で使うモデル",
     defaultModelAuto: "おまかせ",
-    effortHint: "モデルがどれだけ深く考えるかです。上げるほど時間とトークンがかかります。専門家ごと、メッセージごとにも変えられます",
+    effortHint: "モデルがどれだけ深く考えるかです。上げるほど時間とトークンがかかります。専門家ごと、メッセージごとにも変えられます。",
     expertsDirectory: "専門家のフォルダーを置く場所",
     expertsDirectoryHint:
       "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",

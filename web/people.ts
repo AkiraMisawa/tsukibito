@@ -1,6 +1,5 @@
 import { createContext, useContext } from "react";
 import type { Expert } from "../shared/chat.ts";
-import { chooseFaces } from "./Face.tsx";
 
 /** An expert, or tsukibito if `id` is null */
 export type Person = { id: string | null; name: string; shape?: number };
@@ -15,9 +14,11 @@ export function usePeople(): People {
 }
 
 export function meet(experts: Expert[], manager: string): People {
-  const faces = chooseFaces(experts);
-  const names = new Map(experts.map(({ id, name }) => [id, name]));
-  return (id) =>
+  const known = new Map(experts.map((expert) => [expert.id, expert]));
+  return (id) => {
+    if (!id) return { id: null, name: manager };
     // An expert that is gone still has its requests.
-    id ? { id, name: names.get(id) ?? id, shape: faces.get(id) ?? 0 } : { id: null, name: manager };
+    const { name = id, face = 0 } = known.get(id) ?? {};
+    return { id, name, shape: face };
+  };
 }

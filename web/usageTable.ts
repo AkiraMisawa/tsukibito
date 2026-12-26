@@ -16,18 +16,20 @@ type Names = { texts: Texts; chats: ChatSummary[]; experts: Expert[] };
 const TOKENS: NumberStyle = { prefix: "", suffix: "", decimals: 0, grouped: true, signed: false };
 const DOLLARS: NumberStyle = { ...TOKENS, prefix: "$", decimals: 3 };
 
-/** One row per expert, conversation, model or day. The most expensive ones come first. Without prices there are only tokens. */
+/** One row per expert, conversation, model or day. The most expensive ones come first. Without prices, tokens take the place of the cost. */
 export function usageTable(records: PricedUsage[], by: Grouping, names: Names): Table {
   const { groups, columns } = names.texts.usagePage;
   const header = (text: string, number: NumberStyle | null = null) => ({ header: text, number });
   const priced = records.some(({ cost }) => cost !== null);
   const rows = [...Map.groupBy(records, (record) => keyOf(record, by)).values()].map((group) => {
-    const [total, automatic, own] = [group, ...splitByOrigin(group)].map(spent);
+    // Where nothing was used the cost is known to be 0.
+    const [total, automatic, own] = [group, ...splitByOrigin(group)].map((records) =>
+      records.length > 0 ? spent(records) : { tokens: 0, cost: 0 },
+    );
     const labels = labelsOf(group[0]!, by, names);
-    const numbers = [
-      ...(priced ? [total!.cost, own!.cost, automatic!.cost] : []),
-      ...[total!.tokens, own!.tokens, automatic!.tokens],
-    ];
+    const numbers = priced
+      ? [total!.cost, own!.cost, automatic!.cost, total!.tokens]
+      : [total!.tokens, own!.tokens, automatic!.tokens];
     return {
       texts: [...labels, ...numbers.map((number) => String(number ?? ""))],
       numbers: [...labels.map(() => null), ...numbers],
@@ -46,11 +48,13 @@ export function usageTable(records: PricedUsage[], by: Grouping, names: Names): 
             header(columns.cost, DOLLARS),
             header(columns.yourCost, DOLLARS),
             header(columns.automaticCost, DOLLARS),
+            header(columns.tokens, TOKENS),
           ]
-        : []),
-      header(columns.tokens, TOKENS),
-      header(columns.yourTokens, TOKENS),
-      header(columns.automaticTokens, TOKENS),
+        : [
+            header(columns.tokens, TOKENS),
+            header(columns.yourTokens, TOKENS),
+            header(columns.automaticTokens, TOKENS),
+          ]),
     ],
     rows: rows.map(({ texts, numbers }) => ({ texts, numbers })),
   };

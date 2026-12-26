@@ -34,7 +34,11 @@ export function RequestsPage({ chats, expert, onError }: Props) {
     const search = () =>
       fetchChats(query).then(
         (chats) => current && setFound(chats),
-        (error) => current && onError(error),
+        (error) => {
+          if (!current) return;
+          setFound([]);
+          onError(error);
+        },
       );
     const timer = setTimeout(search, SEARCH_DELAY_MS);
     return () => {

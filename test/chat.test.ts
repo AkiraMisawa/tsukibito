@@ -2,12 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
-import type { ChatState } from "../shared/chat.ts";
+import type { ChatState, ChatSummary } from "../shared/chat.ts";
 import {
   app,
   azure,
   createChat,
   FIRST,
+  get,
   home,
   host,
   ORIGIN,
@@ -85,6 +86,21 @@ test("finds conversations by their text and forgets deleted ones", async () => {
   await app.request(`${ORIGIN}/api/chats/${fx}`, { method: "DELETE" });
   expect(await ids("")).toEqual([travel]);
   expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
+});
+
+test("searches more conversations than the SDK reads at once, also twice at the same time", async () => {
+  const ids = await Promise.all(Array.from({ length: 12 }, () => createChat()));
+  await Promise.all(
+    ids.map(async (id) => {
+      await post(`/api/chats/${id}/messages`, { text: "Plan a trip", model: FIRST });
+      await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+    }),
+  );
+  const found = await Promise.all([
+    get<ChatSummary[]>("/api/chats?q=trip"),
+    get<ChatSummary[]>("/api/chats?q=plan"),
+  ]);
+  expect(found.map(({ length }) => length)).toEqual([12, 12]);
 });
 
 test("passes attached images and text on in a form the model can read", async () => {
