@@ -5,6 +5,7 @@ export type Place =
   | { kind: "home" }
   | { kind: "settings" }
   | { kind: "usage" }
+  | { kind: "triggers" }
   | { kind: "new-expert" }
   | { kind: "expert"; id: string }
   | { kind: "chat"; id: string };
@@ -16,12 +17,13 @@ export const chatLink = (id: string) => `#${id}`;
 export const newExpertLink = "#new-expert";
 export const settingsLink = "#settings";
 export const usageLink = "#usage";
+export const triggersLink = "#triggers";
 
 function readPlace(): Place {
   const hash = location.hash.slice(1);
   if (!hash) return { kind: "home" };
   if (hash === "settings") return { kind: "settings" };
-  if (hash === "usage") return { kind: "usage" };
+  if (hash === "usage" || hash === "triggers") return { kind: hash };
   if (hash === "new-expert") return { kind: "new-expert" };
   if (hash.startsWith(EXPERT)) {
     return { kind: "expert", id: decodeURIComponent(hash.slice(EXPERT.length)) };

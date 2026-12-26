@@ -13,6 +13,7 @@ import type {
   Question,
   RequestOrigin,
 } from "../shared/chat.ts";
+import type { Problem } from "../shared/problems.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { Chat } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
@@ -26,6 +27,7 @@ import { azureModelId, azureModels, azureOptions, copilotOptions, putFirst } fro
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
+import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
@@ -33,8 +35,8 @@ const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
 /**
- * With many tools, the model loads the ones it needs through tool_search_tool. Descriptions of
- * tools are sent every time, so this makes a big difference with several MCP servers.
+ * Descriptions of tools are sent every time. So the model loads those of MCP servers, and our own
+ * that are rarely needed, through tool_search_tool.
  */
 const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
 /** To read long results of MCP tools, which are written to files */
@@ -59,6 +61,7 @@ export class Agent {
   readonly requests: Requests;
   readonly graphs: GraphStore;
   readonly usage: UsageLog;
+  readonly triggers: Triggers;
   readonly accounts: CopilotAccounts;
   readonly #client: CopilotClient;
   readonly #config: Config;
@@ -69,6 +72,7 @@ export class Agent {
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #sweeper: NodeJS.Timeout;
+  #stopping = false;
 
   private constructor(config: Config, home: string, onSignedIn: () => void) {
     this.#config = config;
@@ -81,13 +85,14 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.usage = new UsageLog(join(home, "usage"));
+    this.triggers = new Triggers(home, (trigger, files) => this.#startTrigger(trigger, files));
     this.#commonConfig = {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
       mcpServers: mcpServers(config),
       availableTools: COMMON_TOOLS,
-      toolSearch: { enabled: true },
+      toolSearch: { enabled: true, deferThreshold: 0 },
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
       largeOutput: { outputDirectory: this.#resultsDirectory },
       onPermissionRequest: async (request, { sessionId }) =>
@@ -110,6 +115,7 @@ export class Agent {
   static async start(config: Config, home: string, onSignedIn = () => {}): Promise<Agent> {
     const agent = new Agent(config, home, onSignedIn);
     await agent.#client.start();
+    agent.triggers.start();
     return agent;
   }
 
@@ -145,7 +151,7 @@ export class Agent {
 
   /** Starts a conversation, with an expert if `request` is given. */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
-    const { expert, access, config } = this.#role(request?.expert);
+    const { expert, access, config } = this.#role(request);
     const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
     if (request) this.requests.set(session.sessionId, request);
     return this.#openChat(session, access);
@@ -166,7 +172,15 @@ export class Agent {
   /** Called before a new message. The request is then not done until the expert finishes again. */
   reopenRequest(id: string): void {
     const record = this.requests.get(id);
-    if (record?.done) this.requests.set(id, { ...record, done: false });
+    if (record?.done || record?.problem) {
+      this.requests.set(id, { ...record, done: false, problem: undefined });
+    }
+  }
+
+  /** Called when the user opens a conversation. */
+  markRead(id: string): void {
+    const record = this.requests.get(id);
+    if (record?.unread) this.requests.set(id, { ...record, unread: undefined });
   }
 
   finishRequest(id: string, conclusion?: string): void {
@@ -216,10 +230,48 @@ export class Agent {
   }
 
   async stop(): Promise<void> {
+    this.#stopping = true;
     clearInterval(this.#sweeper);
+    this.triggers.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
     await this.accounts.close();
     await this.#client.stop();
+  }
+
+  /** Asks an expert without the user. Each run is a request of its own. */
+  async #startTrigger(
+    { id, expert, title, message, maxTokens }: Parameters<TriggerStart>[0],
+    files: string[],
+  ): ReturnType<TriggerStart> {
+    const { options, problems } = await this.models();
+    const model = this.experts.get(expert).model ?? options[0]?.id;
+    if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
+    const problem = { code: "interrupted" } as const;
+    const chat = await this.create(model, { expert, title, trigger: id, done: false, problem });
+    const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
+    return { chatId: chat.id, finished: this.#runAlone(chat, text, maxTokens) };
+  }
+
+  async #runAlone(chat: Chat, text: string, maxTokens: number): Promise<void> {
+    let used = 0;
+    const unsubscribe = chat.subscribe((event) => {
+      if (event.type !== "used") return;
+      used += event.usage.input + event.usage.output;
+      if (used > maxTokens) void chat.stop();
+    });
+    await chat.run(text, chat.state.model!, { automatic: true }).finally(unsubscribe);
+
+    const record = this.requests.get(chat.id);
+    // The user may have deleted it. When the app stops, the record already says so.
+    if (!record || this.#stopping) return;
+    const { error } = chat.state;
+    const problem: Problem | undefined =
+      used > maxTokens && !record.done
+        ? { code: "token-limit", detail: String(maxTokens) }
+        : error
+          ? { code: "unexpected", detail: error }
+          : undefined;
+    this.requests.set(chat.id, { ...record, problem, unread: !chat.watched || undefined });
   }
 
   async #copilotModels(): Promise<ModelOption[]> {
@@ -234,7 +286,7 @@ export class Agent {
 
   async #resume(id: string): Promise<Chat | undefined> {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
-    const { access, config } = this.#role(this.requests.get(id)?.expert);
+    const { access, config } = this.#role(this.requests.get(id));
     const session = await this.#client.resumeSession(id, config);
     return this.#openChat(session, access);
   }
@@ -269,7 +321,7 @@ export class Agent {
   }
 
   /** Built each time a conversation opens, so that changes in the folder take effect. */
-  #role(expertId: string | undefined): Role {
+  #role({ expert: expertId, trigger }: Partial<RequestRecord> = {}): Role {
     const { instructions } = this.#config;
     if (expertId === undefined) {
       const servers = Object.keys(this.#config.mcpServers);
@@ -285,13 +337,14 @@ export class Agent {
     }
 
     const expert = this.experts.get(expertId);
+    const automatic = trigger !== undefined;
     const { mcpServers = {} } = this.#commonConfig;
     const allowed = Object.entries(mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
     const config = {
       ...this.#commonConfig,
-      systemMessage: expertInstructions(expert, instructions),
+      systemMessage: expertInstructions(expert, automatic, instructions),
       tools: expertTools(this, expert.id),
       availableTools: EXPERT_TOOLS,
       mcpServers: Object.fromEntries(allowed),
@@ -312,11 +365,15 @@ export class Agent {
     return `${title} ${conclusion}`;
   }
 
-  #progress(id: string, { expert, askedBy, conclusion, done }: RequestRecord): ExpertRequest {
+  #progress(id: string, record: RequestRecord): ExpertRequest {
+    const { expert, askedBy, trigger, conclusion, done, problem, unread } = record;
     const { running = false, approvals = [] } = this.#chats.get(id)?.state ?? {};
     const working = running && approvals.length === 0;
     const state = working ? "working" : done && !running ? "done" : "waiting";
-    return { expert, askedBy, conclusion, state, approvals };
+    return {
+      ...{ expert, askedBy, trigger, conclusion, state, approvals, unread },
+      problem: running ? undefined : problem,
+    };
   }
 
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */

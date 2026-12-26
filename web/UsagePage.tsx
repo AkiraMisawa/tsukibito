@@ -4,7 +4,14 @@ import type { UsageReport } from "../shared/usage.ts";
 import { fetchUsage } from "./api.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { formatNumber } from "./table.ts";
-import { DOLLARS, spent, splitByOrigin, usageTable, type Grouping } from "./usageTable.ts";
+import {
+  DOLLARS,
+  spent,
+  splitByOrigin,
+  usageTable,
+  type Grouping,
+  type Spent,
+} from "./usageTable.ts";
 
 const TableGrid = lazy(() => import("./TableGrid.tsx"));
 const GROUPINGS: Grouping[] = ["expert", "chat", "model", "day"];
@@ -41,8 +48,11 @@ export function UsagePage({ chats, experts, configPath, onError }: Props) {
   );
   const total = spent(records);
   const automatic = spent(splitByOrigin(records)[0]);
-  const cost = (value: number | null) => formatNumber(value ?? 0, DOLLARS);
-  const tokens = (value: number) => value.toLocaleString(language);
+  const describe = ({ cost, tokens }: Spent) =>
+    texts.amount(
+      tokens.toLocaleString(language),
+      cost === null ? undefined : formatNumber(cost, DOLLARS),
+    );
   const unpriced = new Set(records.flatMap(({ cost, model }) => (cost === null ? model : [])));
 
   return (
@@ -77,9 +87,8 @@ export function UsagePage({ chats, experts, configPath, onError }: Props) {
         {records.length > 0 && (
           <>
             <p>
-              {texts.total(cost(total.cost), tokens(total.tokens))}{" "}
-              {automatic.tokens > 0 &&
-                texts.automaticPart(cost(automatic.cost), tokens(automatic.tokens))}
+              {texts.total(describe(total))}{" "}
+              {automatic.tokens > 0 && texts.automaticPart(describe(automatic))}
             </p>
             <Suspense>
               <TableGrid key={grouping} table={table} />

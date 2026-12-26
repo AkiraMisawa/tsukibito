@@ -439,6 +439,65 @@ footer {
   margin-top: 0.25rem;
 }
 
+.triggers {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.triggers > * {
+  width: 100%;
+}
+
+.triggers > button {
+  width: auto;
+}
+
+.trigger {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.trigger .heading-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.trigger .heading-line label {
+  white-space: nowrap;
+}
+
+.trigger .line {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.trigger .choices {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.settings .days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.settings .days span {
+  width: 100%;
+}
+
+.settings .days label {
+  display: flex;
+  align-items: center;
+}
+
 .composer {
   display: grid;
   gap: 0.5rem;
@@ -553,7 +612,7 @@ optgroup {
   font: inherit;
 }
 
-.settings :is(input, textarea) {
+.settings :is(input:not([type="checkbox"], [type="time"], [type="number"]), textarea) {
   width: 100%;
 }
 

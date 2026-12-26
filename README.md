@@ -6,6 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder
+- Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - List past conversations and requests, and search their text
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
@@ -75,9 +76,22 @@ An expert can write only to its own `knowledge/` and `skills/`, and asks before 
 
 If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
 
+## Automatic work
+
+An expert can start by itself. Tell tsukibito what to do and when, or add it on the page **Automatic work**. Only what you have agreed to runs, and one button stops all of it.
+
+- **At a set time**, on every day or on some days of the week
+- **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
+
+Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as the app is open in a tab.
+
+A run stops when it has used its number of tokens. It can go slightly over, because the count arrives after each reply of the model. There is also a limit for the runs per day.
+
+Automatic work needs the app to be running and the computer to be awake. If it misses something, it runs once as soon as it can. Checking the time and the files uses no tokens.
+
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
+The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
 - Start a new conversation for a new topic. Everything said before is sent again with every message
 - Give simple experts a small `model`, and only the `mcpServers` they need

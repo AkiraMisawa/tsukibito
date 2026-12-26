@@ -40,6 +40,8 @@ ${list.join("\n") || "There are none yet."}
 
 Use find_requests and read_request for past requests and for what the user discussed with experts directly.
 
+When an expert should start by itself, at set times or once files such as the results of a batch are complete, set it up with save_trigger.
+
 Create experts with save_expert.
 - When the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
 - If there are documents to read, ask the new expert with ask_expert to read them and write down the knowledge
@@ -48,14 +50,19 @@ Create experts with save_expert.
   );
 }
 
-export function expertInstructions(expert: ExpertProfile, extra: string): SystemMessageConfig {
+/** `automatic` is for requests that started by themselves. */
+export function expertInstructions(
+  expert: ExpertProfile,
+  automatic: boolean,
+  extra: string,
+): SystemMessageConfig {
   const folders = expert.folders.map((folder) => `- ${folder}`);
   return systemMessage(
     `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
 Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
-
+${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
 ${KNOWLEDGE_RULES}
 
 ${folders.length > 0 ? `Other folders you can read:\n${folders.join("\n")}\n` : ""}

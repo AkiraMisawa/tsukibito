@@ -8,6 +8,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, Settings, SettingsView } from "../shared/settings.ts";
+import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
 class RequestError extends Error {
@@ -64,6 +65,32 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function signOut(id: string): Promise<void> {
   await request(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function fetchTriggers(): Promise<Triggers> {
+  return (await request("/api/triggers")).json();
+}
+
+/** Adds automatic work, or changes the one with the given id. */
+export async function saveTrigger(
+  draft: TriggerDraft,
+  enabled: boolean,
+  id?: string,
+): Promise<void> {
+  if (id) await send("PUT", `/api/triggers/${id}`, { ...draft, enabled });
+  else await send("POST", "/api/triggers", { ...draft, enabled });
+}
+
+export async function deleteTrigger(id: string): Promise<void> {
+  await request(`/api/triggers/${id}`, { method: "DELETE" });
+}
+
+export async function runTrigger(id: string): Promise<void> {
+  await send("POST", `/api/triggers/${id}/run`);
+}
+
+export async function pauseTriggers(paused: boolean): Promise<void> {
+  await send("POST", "/api/triggers/pause", { paused });
 }
 
 /** `month` is yyyy-mm. */

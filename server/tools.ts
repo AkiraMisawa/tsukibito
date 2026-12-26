@@ -10,6 +10,7 @@ import type { Agent } from "./agent.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
+import { triggerSchema } from "./triggers.ts";
 
 const MAX_FOUND = 10;
 const MAX_TEXT_LENGTH = 6000;
@@ -57,6 +58,21 @@ export function managerTools(agent: Agent): Tool[] {
         agent.experts.add(draft.id, files);
         return `Created. You can ask "${draft.id}" with ask_expert`;
       },
+      true,
+    ),
+    tool(
+      "save_trigger",
+      "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later on the page for automatic work",
+      triggerSchema,
+      async (trigger, { sessionId }) => {
+        const { name } = agent.experts.get(trigger.expert);
+        if (!(await agent.confirm(sessionId, { kind: "trigger", trigger, name }))) {
+          return "The user declined. Ask what to change";
+        }
+        await agent.triggers.save(trigger, true);
+        return "Switched on. It works while the app is running";
+      },
+      true,
     ),
     graphTool(agent),
     ...requestTools(agent),
@@ -173,13 +189,15 @@ function tool<T extends z.ZodType>(
   description: string,
   parameters: T,
   run: (input: z.infer<T>, invocation: ToolInvocation) => Promise<ToolOutput> | ToolOutput,
+  /** Whether the model gets the parameters only when it looks for the tool. Saves tokens */
+  rare = false,
 ): Tool {
   return defineTool(name, {
     description,
     parameters: z.toJSONSchema(parameters, { io: "input" }),
     // Tools that need the user's consent ask for it themselves.
     skipPermission: true,
-    defer: "never",
+    defer: rare ? "auto" : "never",
     handler: async (input, invocation) => {
       const parsed = parameters.safeParse(input);
       if (!parsed.success) return `Failed: ${z.prettifyError(parsed.error)}`;

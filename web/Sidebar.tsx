@@ -3,11 +3,12 @@ import type { ChatSummary } from "../shared/chat.ts";
 import { fetchChats } from "./api.ts";
 import { ChatList } from "./ChatList.tsx";
 import { useTexts } from "./language.ts";
-import { expertLink, newExpertLink, settingsLink, usageLink, type Place } from "./place.ts";
+import { expertLink, newExpertLink, settingsLink, triggersLink, usageLink, type Place } from "./place.ts";
 import type { Overview } from "./useOverview.ts";
 
 const SEARCH_DELAY_MS = 200;
 const PAGES = [
+  { kind: "triggers", link: triggersLink },
   { kind: "usage", link: usageLink },
   { kind: "settings", link: settingsLink },
 ] as const;

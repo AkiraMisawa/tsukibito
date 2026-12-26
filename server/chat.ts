@@ -100,9 +100,14 @@ export class Chat {
     return this.#closed.promise;
   }
 
+  /** Whether a view is open */
+  get watched(): boolean {
+    return this.#listeners.size > 0;
+  }
+
   /** Now, if a view is open or a reply is in progress. */
   get lastUsedAt(): number {
-    return this.#listeners.size > 0 || this.#state.running ? Date.now() : this.#lastUsedAt;
+    return this.watched || this.#state.running ? Date.now() : this.#lastUsedAt;
   }
 
   /** Passes the current state once and every change after it. Call the result to stop. */
@@ -206,6 +211,7 @@ function scopeOf(question: Question): string | null {
     case "write":
       return "write";
     case "expert":
+    case "trigger":
       return null;
   }
 }
