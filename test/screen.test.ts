@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawnSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
@@ -538,6 +538,8 @@ test(
     } finally {
       stop(child);
     }
+    const answers = () => fetch(`http://localhost:${port}`).then(Boolean, () => false);
+    await expect.poll(answers, { timeout: 10_000 }).toBe(false);
   },
 );
 
@@ -573,6 +575,7 @@ async function freePort(): Promise<number> {
 }
 
 function stop({ pid }: ChildProcess): void {
-  if (WINDOWS) execFileSync("taskkill", ["/pid", String(pid), "/t", "/f"]);
+  // taskkill fails when one of the processes ends by itself in the meantime.
+  if (WINDOWS) spawnSync("taskkill", ["/pid", String(pid), "/t", "/f"]);
   else process.kill(-pid!);
 }
