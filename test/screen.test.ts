@@ -7,7 +7,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { build } from "vite";
 import { ja } from "../shared/locales/ja.ts";
 import { addExpert, write } from "./folders.ts";
@@ -23,7 +23,10 @@ let page: Page;
 let server: Server;
 
 beforeAll(async () => {
+  // As `npm start` does. Vitest would make it a development build, which behaves differently.
+  vi.stubEnv("NODE_ENV", "production");
   await build({ logLevel: "error" });
+  vi.unstubAllEnvs();
   browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
 });
 afterAll(() => browser?.close());
@@ -53,6 +56,35 @@ const reply = () => page.locator(".message.assistant");
 const belowView = () =>
   page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
 const card = () => page.getByRole("region", { name: "Question" });
+/** tsukibito or an expert in the list on the left */
+const person = (name: string) =>
+  page.getByRole("navigation", { name: "tsukibito and the experts" }).getByRole("link", { name });
+/** One of the views on whoever has been chosen there */
+const tab = (name: string) =>
+  page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true });
+const cells = () => page.getByRole("main").getByRole("gridcell").allTextContents();
+
+/** Notes every name that stands above the conversation from now on. */
+async function watchHeading(): Promise<() => Promise<string[]>> {
+  const names = await page.evaluateHandle(() => {
+    const names = new Set<string>();
+    const note = () => names.add(document.querySelector("h1")!.textContent);
+    note();
+    new MutationObserver(note).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    return names;
+  });
+  return () => names.evaluate((names) => [...names]);
+}
+
+/** Opens a new conversation with someone. What is typed before it is there would be lost. */
+async function talkTo(name: string): Promise<void> {
+  await person(name).click();
+  await page.locator(".stage", { hasText: name }).locator(".when").waitFor();
+}
 
 /** Enter does nothing until the models have loaded, so wait for that before pressing it. */
 const readyToSend = () => page.getByRole("button", { name: "Send", disabled: false }).waitFor();
@@ -162,14 +194,99 @@ test(
     await reply().getByText("Three boxes").waitFor();
     expect(existsSync(pears)).toBe(true);
 
-    await page.getByRole("link", { name: "Stock", exact: true }).click();
-    const row = page.getByRole("main").getByRole("listitem");
-    await row.getByText("It is three").waitFor();
-    expect(await row.textContent()).toMatch(/Count.*Done/);
-    await row.getByRole("link").click();
+    await person("Stock").click();
+    await tab("Requests").click();
+    const date = expect.stringMatching(/\d:\d\d/);
+    await expect.poll(cells).toEqual(["Done", "Count", "It is three", "tsukibito", date]);
+    await page.getByRole("main").getByRole("link", { name: "Count" }).click();
     await reply().getByText("Three boxes").waitFor();
   },
 );
+
+test(
+  "what needs the user comes first everywhere, until it is answered",
+  { tags: ["REQ-5", "EXPERT-8", "CHAT-7", "CHAT-8"] },
+  async () => {
+    const by = "Instructions for stock";
+    const path = join(addExpert("stock", "Stock"), "knowledge", "pears.md");
+    await restartWith({
+      words: ["Three boxes"],
+      calls: [
+        { by, name: "create", args: { path, file_text: "Counted in bags" } },
+        { by, name: "finish_request", args: { conclusion: "It is three" } },
+      ],
+    });
+    await open();
+    await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
+    await talkTo("Stock");
+    const seen = await watchHeading();
+    await send("Count");
+    await card().waitFor();
+    expect(await seen()).toEqual(["Stock"]);
+    await talkTo("tsukibito");
+    await send("Hello");
+    await reply().getByText("Three boxes").waitFor();
+
+    await tab("All requests").click();
+    const titles = () => page.getByRole("main").getByRole("gridcell").getByRole("link");
+    await expect.poll(() => titles().allTextContents()).toEqual(["Count", "Hello"]);
+    await page.getByRole("searchbox").fill("hello");
+    await expect.poll(() => titles().allTextContents()).toEqual(["Hello"]);
+
+    await talkTo("tsukibito");
+    const news = page.getByRole("main").getByRole("listitem").filter({ hasText: "Stock asks:" });
+    await news.getByRole("link", { name: "Count" }).waitFor();
+    await person("Stock").click();
+    await card().getByRole("button", { name: "Allow once" }).click();
+    await reply().getByText("Three boxes").waitFor();
+
+    // With nothing open, the expert is ready for a new request.
+    await talkTo("Stock");
+    await page.getByRole("heading", { name: "Recent requests" }).waitFor();
+    expect(await reply().count()).toBe(0);
+    await talkTo("tsukibito");
+    await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
+  },
+);
+
+test("the user reads what an expert has written down", { tags: ["KNOW-4"] }, async () => {
+  addExpert("stock", "Stock");
+  await open();
+  await talkTo("Stock");
+  await tab("What it knows").click();
+  await page.getByRole("main").getByRole("link", { name: "index" }).click();
+  // Links between the files lead to the next one on the same page.
+  await page.getByRole("complementary").getByRole("link", { name: "facts" }).click();
+  await page.getByRole("complementary").getByText("Body of the facts about stock").waitFor();
+});
+
+test("every page fits a narrow screen", { tags: ["SCREEN-10"] }, async () => {
+  addExpert("stock", "Stock");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open();
+  await send("Hello");
+  await reply().getByText("Certainly").waitFor();
+  const tooWide = () =>
+    page.getByRole("main").evaluate((main) => {
+      const all = [main, document.documentElement];
+      return Math.max(...all.map((e) => e.scrollWidth - e.clientWidth));
+    });
+  expect(await tooWide()).toBeLessThanOrEqual(0);
+  const views = {
+    tsukibito: ["All requests", "Automatic work", "Usage"],
+    Stock: ["Requests", "Automatic work", "What it knows", "Settings"],
+  };
+  for (const [name, tabs] of Object.entries(views)) {
+    expect(await person(name).isVisible()).toBe(false);
+    await page.getByRole("button", { name: "Menu" }).click();
+    await talkTo(name);
+    for (const each of tabs) {
+      await tab(each).click();
+      await expect.poll(() => tab(each).getAttribute("aria-current")).toBe("page");
+      expect(await tooWide(), each).toBeLessThanOrEqual(0);
+    }
+  }
+});
 
 test(
   "the language and the instructions can be changed in the settings",
@@ -181,7 +298,7 @@ test(
     await page.getByRole("button", { name: "Save" }).click();
     await page.getByText("Saved", { exact: true }).waitFor();
     await page.getByLabel("Language").selectOption("ja");
-    await page.getByRole("link", { name: ja.sidebar.newChat }).click();
+    await page.getByRole("link", { name: ja.manager }).click();
     await page.getByRole("textbox", { name: ja.composer.label }).fill("Hello");
     await page.getByRole("button", { name: ja.composer.send }).click();
     await reply().getByText("Certainly").waitFor();
@@ -307,7 +424,7 @@ test(
       Object.assign(window, { Notification: FakeNotification, told });
     });
     await open();
-    await page.getByRole("link", { name: "Automatic work" }).click();
+    await tab("Automatic work").click();
     await page.getByRole("button", { name: "Turn on notifications" }).click();
     await page.getByRole("button", { name: "Add automatic work" }).click();
     await page.getByLabel("Title").fill("Morning count");
@@ -321,14 +438,14 @@ test(
     const told = () => page.evaluate(() => (window as unknown as { told: string[] }).told);
     await expect.poll(told).toEqual(["Morning count: Done · It is three"]);
 
-    await page.getByRole("link", { name: "Usage" }).click();
+    await tab("Usage").click();
     // Two replies of 100 tokens in and 5 out each
-    await page.getByText("In total: 210 tokens. Of that, started by itself: 210 tokens.").waitFor();
+    await expect.poll(() => page.locator(".total").textContent()).toBe("210 tokens");
     await page.getByText("The cost doesn't include").waitFor();
-    const cells = () => page.getByRole("gridcell").allTextContents();
-    await expect.poll(async () => (await cells())[0]).toBe("Stock");
+    // In total, by the user, and by itself
+    await expect.poll(cells).toEqual(["Stock", "210", "0", "210"]);
     await page.getByRole("button", { name: "Conversation" }).click();
-    await expect.poll(async () => (await cells())[0]).toBe("Morning count");
+    await expect.poll(cells).toEqual(["Morning count", "Stock", "210", "0", "210"]);
   },
 );
 
@@ -343,11 +460,13 @@ test(
     await reply().getByText("Certainly").waitFor();
     expect(azure.requests[0]!.body).toMatchObject({ reasoning: { effort: "high" } });
 
-    await page.getByRole("link", { name: "Stock", exact: true }).click();
+    await person("Stock").click();
+    await tab("Settings").click();
     const profile = () => readFileSync(join(folder, "EXPERT.md"), "utf8");
     await page.getByRole("main").getByLabel("Effort").selectOption("Low");
     await expect.poll(profile).toContain("effort: low");
     // A message to the expert starts with what was chosen for it.
+    await tab("Conversation").click();
     const forMessage = page.locator("footer").getByLabel("Effort");
     await expect.poll(() => forMessage.inputValue()).toBe("low");
     await send("Count");

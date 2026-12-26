@@ -1,34 +1,39 @@
 import { useEffect, useState } from "react";
 
+const PAGES = ["requests", "triggers", "usage", "settings", "new-expert", "new-trigger"] as const;
+const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
+
+export type ExpertTab = (typeof EXPERT_TABS)[number] | "talk";
+
 /** What the page shows. It is the part of the URL after # */
 export type Place =
   | { kind: "home" }
-  | { kind: "settings" }
-  | { kind: "usage" }
-  | { kind: "triggers" }
-  | { kind: "new-expert" }
-  | { kind: "expert"; id: string }
+  | { kind: (typeof PAGES)[number] }
+  /** `file` is the open one of what the expert knows */
+  | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
   | { kind: "chat"; id: string };
 
-const EXPERT = "expert/";
+const EXPERT = "expert";
 
-export const expertLink = (id: string) => `#${EXPERT}${encodeURIComponent(id)}`;
+export const homeLink = "#";
+export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const chatLink = (id: string) => `#${id}`;
-export const newExpertLink = "#new-expert";
-export const settingsLink = "#settings";
-export const usageLink = "#usage";
-export const triggersLink = "#triggers";
+
+/** Without a tab, a new request to the expert */
+export function expertLink(id: string, tab: ExpertTab = "talk", file?: string): string {
+  const parts = [id, ...(tab === "talk" ? [] : [tab]), ...(file ? [file] : [])];
+  return `#${[EXPERT, ...parts.map(encodeURIComponent)].join("/")}`;
+}
 
 function readPlace(): Place {
   const hash = location.hash.slice(1);
   if (!hash) return { kind: "home" };
-  if (hash === "settings") return { kind: "settings" };
-  if (hash === "usage" || hash === "triggers") return { kind: hash };
-  if (hash === "new-expert") return { kind: "new-expert" };
-  if (hash.startsWith(EXPERT)) {
-    return { kind: "expert", id: decodeURIComponent(hash.slice(EXPERT.length)) };
-  }
-  return { kind: "chat", id: hash };
+  const page = PAGES.find((page) => page === hash);
+  if (page) return { kind: page };
+  const [kind, ...parts] = hash.split("/");
+  if (kind !== EXPERT) return { kind: "chat", id: hash };
+  const [id = "", tab, file] = parts.map(decodeURIComponent);
+  return { kind: "expert", id, tab: EXPERT_TABS.find((each) => each === tab) ?? "talk", file };
 }
 
 export function usePlace(): Place {

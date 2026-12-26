@@ -7,12 +7,14 @@ export function UsageLine({ usage }: { usage: Usage }) {
   const language = useLanguage();
   const texts = useTexts().usage;
   const format = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
-
+  const parts = [
+    texts.tokens(format(input + output)),
+    ...(credits > 0 ? [texts.credits(format(credits))] : []),
+    ...models,
+  ];
   return (
-    <p className="usage">
-      {texts.summary(format(input), format(cached), format(output))}
-      {credits > 0 && ` · ${texts.credits(format(credits))}`}
-      {models.length > 0 && ` · ${models.join(", ")}`}
-    </p>
+    <span className="usage" title={texts.detail(format(input), format(cached), format(output))}>
+      {parts.join(" · ")}
+    </span>
   );
 }

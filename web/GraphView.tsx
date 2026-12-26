@@ -70,7 +70,7 @@ export default function GraphView({ title, graph }: Props) {
           onScaleChanged={setScale}
         />
       )}
-      <p className="detail">
+      <p className="dim small">
         {graph.url ? (
           <>
             {texts.source}{" "}

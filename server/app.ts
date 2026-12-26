@@ -11,6 +11,7 @@ import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
 import { toProblem, UserError } from "./errors.ts";
 import type { Host } from "./host.ts";
+import { listNotes, readNote } from "./notes.ts";
 import { settingsSchema, viewSettings } from "./settings.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
@@ -119,6 +120,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { model, effort } = await readBody(c, expertModelSchema);
     (await host.agent).experts.setModel(c.req.param("id"), model, effort);
     return c.body(null, 204);
+  });
+
+  app.get("/api/experts/:id/notes", async (c) =>
+    c.json(await listNotes((await host.agent).experts, c.req.param("id"))),
+  );
+
+  app.get("/api/experts/:id/note", async (c) => {
+    const { experts } = await host.agent;
+    return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
   });
 
   app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));

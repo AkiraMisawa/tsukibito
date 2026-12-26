@@ -57,17 +57,11 @@ export function SettingsPage({ view, onChange }: Props) {
 
   return (
     <main>
-      <div className="page settings">
-        <h2>{texts.settings.title}</h2>
-        {problem && (
-          <p className="notice" role="alert">
-            {explain(texts, problem)}
-          </p>
-        )}
-
-        <label>
-          {texts.settings.language}
+      <div className="column settings">
+        <section>
+          <h2 id="language">{texts.settings.language}</h2>
           <select
+            aria-labelledby="language"
             value={settings.language ?? ""}
             onChange={(event) =>
               void save({ ...settings, language: (event.target.value || null) as Language | null })
@@ -80,52 +74,54 @@ export function SettingsPage({ view, onChange }: Props) {
               </option>
             ))}
           </select>
-        </label>
+        </section>
 
         <AccountSettings onChange={loadModels} onError={report} />
 
         <form onSubmit={submit} onChange={() => setState("editing")}>
-          <label>
-            {texts.settings.instructions}
-            <textarea
-              rows={3}
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value)}
-            />
-            <small>{texts.settings.instructionsHint}</small>
-          </label>
+          <section>
+            <h2>{texts.settings.conversations}</h2>
+            <label>
+              {texts.settings.instructions}
+              <textarea
+                rows={3}
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+              />
+              <small>{texts.settings.instructionsHint}</small>
+            </label>
+            <label>
+              {texts.settings.defaultModel}
+              <ModelPicker
+                options={models?.options ?? []}
+                value={defaultModel}
+                noneLabel={texts.settings.defaultModelAuto}
+                onChange={setDefaultModel}
+              />
+            </label>
+            <div>
+              <EffortPicker
+                offered={offeredEfforts(models?.options ?? [], null)}
+                value={defaultEffort}
+                onChange={setDefaultEffort}
+              />
+              <small>{texts.settings.effortHint}</small>
+            </div>
+          </section>
 
-          <label>
-            {texts.settings.defaultModel}
-            <ModelPicker
-              options={models?.options ?? []}
-              value={defaultModel}
-              noneLabel={texts.settings.defaultModelAuto}
-              onChange={setDefaultModel}
-            />
-          </label>
-
-          <div>
-            <EffortPicker
-              offered={offeredEfforts(models?.options ?? [], null)}
-              value={defaultEffort}
-              onChange={setDefaultEffort}
-            />
-            <small>{texts.settings.effortHint}</small>
-          </div>
-
-          <label>
-            {texts.settings.expertsDirectory}
+          <section>
+            <h2 id="experts-directory">{texts.settings.expertsDirectory}</h2>
             <input
+              aria-labelledby="experts-directory"
               value={expertsDirectory}
               placeholder={defaultExpertsDirectory}
               onChange={(event) => setExpertsDirectory(event.target.value)}
             />
             <small>{texts.settings.expertsDirectoryHint}</small>
-          </label>
+          </section>
 
-          <fieldset>
-            <legend>{texts.settings.azure}</legend>
+          <section>
+            <h2>{texts.settings.azure}</h2>
             <label>
               {texts.settings.azureUrl}
               <input
@@ -149,17 +145,23 @@ export function SettingsPage({ view, onChange }: Props) {
                 ? texts.settings.azureKeySet(azureKey.variable)
                 : texts.settings.azureKeyMissing(azureKey.variable)}
             </small>
-          </fieldset>
+          </section>
 
-          <div className="choices">
-            <button type="submit" disabled={state === "saving"}>
-              {texts.settings.save}
-            </button>
-            {state === "saved" && <span role="status">{texts.settings.saved}</span>}
-          </div>
+          <section>
+            {problem && (
+              <p className="notice error" role="alert">
+                {explain(texts, problem)}
+              </p>
+            )}
+            <div className="choices">
+              <button type="submit" className="main" disabled={state === "saving"}>
+                {texts.settings.save}
+              </button>
+              {state === "saved" && <span role="status">{texts.settings.saved}</span>}
+            </div>
+            <small>{texts.settings.other(configPath)}</small>
+          </section>
         </form>
-
-        <small>{texts.settings.other(configPath)}</small>
       </div>
     </main>
   );

@@ -1,0 +1,87 @@
+import { useMemo } from "react";
+import type { ChatSummary } from "../shared/chat.ts";
+import type { Texts } from "../shared/locales/index.ts";
+import { explain } from "../shared/problems.ts";
+import { formatMoment, toMinute } from "./dates.ts";
+import { Grid, type Column } from "./Grid.tsx";
+import { useLanguage, useTexts } from "./language.ts";
+import { usePeople, type People } from "./people.ts";
+import { chatLink } from "./place.ts";
+import { StateChip } from "./State.tsx";
+
+export type RequestColumn = keyof Texts["requests"]["columns"];
+
+type Props = {
+  label: string;
+  chats: ChatSummary[];
+  /** Keep the same array between renders. */
+  columns: RequestColumn[];
+  /** Tokens by the id of the conversation, for that column */
+  tokens?: Map<string, number>;
+  maxRows?: number;
+};
+
+/** Conversations as a table. A title opens one. */
+export default function RequestGrid({ label, chats, columns, tokens, maxRows }: Props) {
+  const texts = useTexts();
+  const language = useLanguage();
+  const people = usePeople();
+  const shown = useMemo(() => {
+    const all = describeColumns(texts, language, people, tokens);
+    return columns.map((name) => ({ name, header: texts.requests.columns[name], ...all[name] }));
+  }, [texts, language, people, tokens, columns]);
+  return <Grid label={label} rows={chats} columns={shown} maxRows={maxRows} />;
+}
+
+type Description = Omit<Column<ChatSummary>, "name" | "header">;
+
+function describeColumns(
+  texts: Texts,
+  language: string,
+  people: People,
+  tokens?: Map<string, number>,
+): Record<RequestColumn, Description> {
+  return {
+    state: {
+      value: ({ request }) => request && texts.states[request.state],
+      render: ({ request }) => request && <StateChip state={request.state} />,
+      least: 112,
+    },
+    expert: { value: ({ request }) => people(request?.expert).name, least: 132, from: 520 },
+    title: {
+      value: ({ title }) => title,
+      link: ({ id }) => chatLink(id),
+      least: 180,
+      share: 1.15,
+    },
+    conclusion: {
+      value: ({ excerpt, request }) =>
+        excerpt ?? (request?.problem ? explain(texts, request.problem) : request?.conclusion),
+      least: 160,
+      share: 1.1,
+      from: 720,
+    },
+    origin: {
+      value: ({ request }) => {
+        const { origins } = texts.requests;
+        if (request?.trigger) return origins.automatic;
+        return request?.askedBy ? people().name : origins.user;
+      },
+      least: 108,
+      from: 900,
+    },
+    updatedAt: {
+      value: ({ updatedAt }) => toMinute(updatedAt),
+      format: (value) => formatMoment(String(value), language),
+      least: 124,
+      from: 400,
+    },
+    tokens: {
+      type: "number",
+      value: ({ id }) => tokens?.get(id),
+      format: (value) => value.toLocaleString(language),
+      least: 108,
+      from: 640,
+    },
+  };
+}

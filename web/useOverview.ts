@@ -17,7 +17,7 @@ export const emptyOverview: Overview = {
 
 /** Conversations, experts and automatic work. Reloads to show progress everywhere. */
 export function useOverview(onError: (error: unknown) => void) {
-  const [overview, setOverview] = useState<Overview | null>(null);
+  const [overview, setOverview] = useState<Overview>();
   const loaded = useRef("");
   const loadedAt = useRef(0);
 

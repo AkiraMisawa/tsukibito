@@ -6,9 +6,9 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
+- See on the left who is working and who needs a decision from you. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
-- List past conversations and requests, and search their text
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
@@ -85,7 +85,7 @@ If experts keep knowledge about your work, set their folder to a place where it 
 Work differs in how clever a model it takes and how much the model has to think. You can decide it in three places, and the most exact one counts:
 
 1. For everything, on the settings page
-2. For an expert, on its page or in `EXPERT.md`
+2. For an expert, in its tab **Settings** or in `EXPERT.md`
 3. For one message, below the text box. The conversation goes on with it
 
 tsukibito can raise or lower the effort when it asks an expert, if a task is unusually hard or simple. Automatic work can have an effort of its own too.
@@ -94,7 +94,7 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 ## Automatic work
 
-An expert can start by itself. Tell tsukibito what to do and when, or add it on the page **Automatic work**. Only what you have agreed to runs, and one button stops all of it.
+An expert can start by itself. Tell tsukibito what to do and when, or add it in the tab **Automatic work**. Only what you have agreed to runs, and one button stops all of it.
 
 - **At a set time**, on every day or on some days of the week
 - **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
