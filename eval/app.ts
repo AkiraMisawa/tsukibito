@@ -1,0 +1,98 @@
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, type RunnerTask } from "vitest";
+import { Agent } from "../server/agent.ts";
+import type { Chat } from "../server/chat.ts";
+import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import { addUsage, type Approval, emptyChat } from "../shared/chat.ts";
+import { en } from "../shared/locales/en.ts";
+import { explain } from "../shared/problems.ts";
+
+// Runs the real app with a real model, using the models and the login of the person who runs it.
+// Everything else, such as experts and history, lives in a temporary folder. It is thrown away
+// unless a check fails, because it shows what the experts read and wrote.
+
+export let home: string;
+export let agent: Agent;
+let model: string;
+
+let total = emptyChat.usage;
+
+beforeAll(async () => {
+  const own = homeDirectory();
+  const { azure, copilot, defaultModel, defaultEffort } = loadConfig(own);
+  home = mkdtempSync(join(tmpdir(), "tsukibito-eval-"));
+  cpSync(join(import.meta.dirname, "data"), home, { recursive: true });
+  const login = join(copilotDirectory(own), "config.json");
+  if (existsSync(login)) cpSync(login, join(copilotDirectory(home), "config.json"));
+
+  const config = JSON.stringify({ azure, copilot, defaultModel, defaultEffort });
+  agent = await Agent.start(parseConfig(config), home);
+  model = await chooseModel(process.env.EVAL_MODEL);
+  console.log(`Model: ${model}`);
+});
+
+afterAll(async ({}, suite) => {
+  await agent?.stop();
+  const failed = suite.tasks.some(hasFailed);
+  const thrownAway = failed ? join(copilotDirectory(home), "config.json") : home;
+  rmSync(thrownAway, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (failed) console.log(`Kept for a closer look, without the login: ${home}`);
+  const { input, cached, output, credits, models } = total;
+  console.log(`Answered by: ${models.join(", ")}`);
+  console.log(`Tokens: ${input} in (${cached} cached), ${output} out. Copilot credits: ${credits}`);
+});
+
+function hasFailed(task: RunnerTask): boolean {
+  return task.result?.state === "fail" || (task.type === "suite" && task.tasks.some(hasFailed));
+}
+
+/** Uses the model that a new conversation in the app would use, unless another one is named. */
+async function chooseModel(wanted: string | undefined): Promise<string> {
+  const { options, problems } = await agent.models();
+  const ids = options.map(({ id }) => id);
+  if (ids.length === 0) {
+    const reasons = problems.map((problem) => explain(en, problem));
+    throw new Error(
+      ["No model to use. Set one up in the settings of the app.", ...reasons].join("\n"),
+    );
+  }
+  if (!wanted) return ids[0]!;
+  if (ids.includes(wanted)) return wanted;
+  throw new Error(`EVAL_MODEL is ${wanted}, but the models are: ${ids.join(", ")}`);
+}
+
+export type Outcome = {
+  id: string;
+  reply: string;
+  /** What the user was asked for */
+  approvals: Approval[];
+  done: boolean;
+  conclusion?: string;
+};
+
+/** Starts a conversation, sends the messages in turn, and returns where it ended. */
+export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
+  const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
+  const approvals = allowWriting(chat);
+  for (const message of messages) await chat.run(message, chat.state.model ?? model);
+
+  const { error, usage, messages: written } = chat.state;
+  total = addUsage(total, usage);
+  if (error) throw new Error(error);
+  const reply = written.findLast(({ role }) => role === "assistant")?.text ?? "";
+  const { done = false, conclusion } = agent.requests.get(chat.id) ?? {};
+  return { id: chat.id, reply, approvals, done, conclusion };
+}
+
+/** Allows writing knowledge, and refuses everything else. Returns the questions as they come. */
+function allowWriting(chat: Chat): Approval[] {
+  const asked: Approval[] = [];
+  chat.subscribe((event) => {
+    if (event.type !== "asked") return;
+    asked.push(event.approval);
+    chat.answer(event.approval.id, event.approval.kind === "write" ? "once" : "deny");
+  });
+  return asked;
+}

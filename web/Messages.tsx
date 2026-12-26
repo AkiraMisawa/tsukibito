@@ -30,22 +30,28 @@ export function Messages(props: Props) {
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
-  const last = messages.at(-1);
-  const unanswered = last?.role === "user" ? last.id : null;
+  const lastSent = messages.findLast(({ role }) => role === "user")?.id;
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
-    if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+    // The user may have scrolled just now. The browser reports it later.
+    noticeScroll();
+    if (following.current) scrollToEnd();
+  }
+
+  function scrollToEnd() {
+    const element = scroller.current!;
+    element.scrollTo({ top: element.scrollHeight });
+    lastTop.current = element.scrollTop;
   }
 
   useEffect(follow, [messages, activity]);
 
   // Whoever sends a message wants to see the reply.
   useEffect(() => {
-    if (!unanswered) return;
     following.current = true;
-    follow();
-  }, [unanswered]);
+    scrollToEnd();
+  }, [lastSent]);
 
   // Keeps the end in view when a graph appears, the input grows or the window shrinks.
   useEffect(() => {
@@ -55,11 +61,16 @@ export function Messages(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  function onScroll() {
+  function noticeScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
-    const atEnd = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE_PX;
-    // The content may have grown since `follow` scrolled, so only moving up means reading back.
-    if (atEnd || scrollTop < lastTop.current) following.current = atEnd;
+    const distance = scrollHeight - scrollTop - clientHeight;
+    if (scrollTop < lastTop.current) {
+      // Even a little way up means reading back, as a scroll begins small. When the content gets
+      // shorter the view moves up by itself, but stays at the end.
+      following.current = distance <= 1;
+    } else if (scrollTop > lastTop.current && distance < FOLLOW_DISTANCE_PX) {
+      following.current = true;
+    }
     lastTop.current = scrollTop;
   }
 
@@ -97,7 +108,7 @@ export function Messages(props: Props) {
   };
 
   return (
-    <main ref={scroller} onScroll={onScroll}>
+    <main ref={scroller} onScroll={noticeScroll}>
       <div className="column" aria-live="polite" ref={content}>
         {messages.map(renderMessage)}
         {activity && (

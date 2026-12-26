@@ -1,6 +1,6 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { beforeEach, expect, test } from "vitest";
+import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -57,7 +57,7 @@ async function ended(count: number): Promise<ChatSummary[]> {
   }
 }
 
-test("starts an expert at a set time, and once if several times were missed", async () => {
+test("starts an expert at a set time, and once if several times were missed", { tags: ["AUTO-1"] }, async () => {
   expect((await post("/api/triggers", draft())).status).toBe(201);
   await check(new Date());
   expect(await runs()).toEqual([]);
@@ -82,7 +82,7 @@ test("starts an expert at a set time, and once if several times were missed", as
   expect((await runs()).filter(({ request }) => request!.unread)).toHaveLength(1);
 });
 
-test("starts only on the chosen days", async () => {
+test("starts only on the chosen days", { tags: ["AUTO-1"] }, async () => {
   const day = afternoon(2).getDay();
   await post("/api/triggers", draft({ when: { ...DAILY, days: [day] } }));
   await check(afternoon(1));
@@ -91,7 +91,7 @@ test("starts only on the chosen days", async () => {
   await ended(1);
 });
 
-test("starts when new files are complete", async () => {
+test("starts when new files are complete", { tags: ["AUTO-2"] }, async () => {
   const file = (day: string) => join(home, "batch", day, "summary.csv");
   for (const day of ["1224", "1225", "1226"]) mkdirSync(join(home, "batch", day), { recursive: true });
   writeFileSync(file("1224"), "old");
@@ -123,7 +123,38 @@ test("starts when new files are complete", async () => {
   await ended(2);
 });
 
-test("stops a run at its limit and doesn't start more than allowed per day", async () => {
+test("looks for work every minute", { tags: ["AUTO-1", "AUTO-2"] }, async () => {
+  await host.stop();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  await start();
+  const path = join(home, "summary.csv");
+  await post("/api/triggers", draft({ when: { kind: "files", path } }));
+  writeFileSync(path, "all");
+  const afterAMinute = async () => {
+    vi.advanceTimersByTime(60_000);
+    return (await runs()).length;
+  };
+  await expect.poll(afterAMinute).toBe(1);
+  await ended(1);
+});
+
+test("takes the newest file when it is run at once", { tags: ["AUTO-5"] }, async () => {
+  mkdirSync(join(home, "batch"));
+  const file = (day: string) => join(home, "batch", `${day}.csv`);
+  for (const [day, time] of [["1224", 1], ["1226", 3], ["1225", 2]] as const) {
+    writeFileSync(file(day), "");
+    utimesSync(file(day), time, time);
+  }
+  await post("/api/triggers", draft({ when: { kind: "files", path: join(home, "batch", "*.csv") } }));
+  const [trigger] = (await triggers()).triggers;
+  expect((await post(`/api/triggers/${trigger!.id}/run`, {})).ok).toBe(true);
+  const [run] = await ended(1);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages[0]!.text).toBe(`Count the apples\n\n${file("1226")}`);
+});
+
+test("stops a run at its limit and doesn't start more than allowed per day", { tags: ["AUTO-3", "AUTO-6", "USAGE-1"] }, async () => {
   const path = join(home, "experts", "stock", "EXPERT.md");
   const view = { name: "view", args: { path } };
   await restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
@@ -157,7 +188,7 @@ test("stops a run at its limit and doesn't start more than allowed per day", asy
   expect((await runs()).find((chat) => chat.id === run!.id)!.request!.problem).toBeUndefined();
 });
 
-test("pauses everything without making up for it later", async () => {
+test("pauses everything without making up for it later", { tags: ["AUTO-4"] }, async () => {
   await post("/api/triggers", draft());
   await post("/api/triggers/pause", { paused: true });
   await check(afternoon(1));
@@ -173,7 +204,22 @@ test("pauses everything without making up for it later", async () => {
   await ended(1);
 });
 
-test("can be changed, switched off and deleted", async () => {
+test("ignores files that came during a pause", { tags: ["AUTO-4"] }, async () => {
+  const folder = join(home, "batch");
+  mkdirSync(folder);
+  await post("/api/triggers", draft({ when: { kind: "files", path: join(folder, "*.csv") } }));
+  await post("/api/triggers/pause", { paused: true });
+  writeFileSync(join(folder, "during.csv"), "");
+  await post("/api/triggers/pause", { paused: false });
+  writeFileSync(join(folder, "after.csv"), "");
+  await check();
+  await check();
+  const [run] = await ended(1);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages[0]!.text).toBe(`Count the apples\n\n${join(folder, "after.csv")}`);
+});
+
+test("can be changed, switched off and deleted", { tags: ["AUTO-5"] }, async () => {
   await post("/api/triggers", draft());
   const { id } = (await triggers()).triggers[0]!;
   expect((await put(`/api/triggers/${id}`, draft({ title: "Count", enabled: false }))).status).toBe(204);
@@ -185,7 +231,7 @@ test("can be changed, switched off and deleted", async () => {
   expect((await put(`/api/triggers/${id}`, draft())).status).toBe(404);
 });
 
-test("says what is wrong with a path or an expert", async () => {
+test("says what is wrong with a path or an expert", { tags: ["AUTO-6"] }, async () => {
   const relative = await post("/api/triggers", draft({ when: { kind: "files", path: "a.csv" } }));
   expect((await relative.json()).error).toEqual({ code: "trigger-path-relative", detail: "a.csv" });
 
@@ -204,7 +250,17 @@ test("says what is wrong with a path or an expert", async () => {
   });
 });
 
-test("says so when the app was closed during a run", async () => {
+test("says so when a path fits too many files", { tags: ["AUTO-6"] }, async () => {
+  mkdirSync(join(home, "batch"));
+  for (let file = 0; file <= 5000; file++) writeFileSync(join(home, "batch", `${file}.csv`), "");
+  const when = { kind: "files", path: join(home, "batch", "*.csv") };
+  await post("/api/triggers", draft({ when }));
+  await check();
+  const problem = { code: "trigger-too-many-files", detail: "5000" };
+  expect((await triggers()).triggers).toMatchObject([{ problem }]);
+});
+
+test("says so when the app was closed during a run", { tags: ["AUTO-6"] }, async () => {
   await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 2000 });
   await post("/api/triggers", draft());
   await check(afternoon(1));
@@ -220,7 +276,7 @@ test("says so when the app was closed during a run", async () => {
   ]);
 });
 
-test("is set up in a conversation only if the user agrees", async () => {
+test("is set up in a conversation only if the user agrees", { tags: ["AUTO-7"] }, async () => {
   const { enabled: _, maxTokens: __, maxRunsPerDay: ___, ...args } = draft();
   const save = { name: "save_trigger", args };
   await restartWith({ words: ["Yes"], calls: [save, save] });
@@ -240,4 +296,24 @@ test("is set up in a conversation only if the user agrees", async () => {
   await post(`/api/chats/${id}/approvals/${again.approvals[0]!.id}`, { decision: "once" });
   await watchUntil(id, (s) => !s.running);
   expect((await triggers()).triggers).toMatchObject([{ title: "Morning count", enabled: true }]);
+});
+
+test("waits for the same permissions as other work", { tags: ["AUTO-8"] }, async () => {
+  const path = join(home, "experts", "stock", "knowledge", "apples.md");
+  mkdirSync(dirname(path));
+  const create = { name: "create", args: { path, file_text: "Count them by the box" } };
+  await restartWith({ words: ["Yes"], calls: [create] });
+  await post("/api/triggers", draft());
+  await check(afternoon(1));
+  while (!(await runs())[0]?.request!.approvals[0]) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  const [run] = await runs();
+  expect(run!.request).toMatchObject({ state: "waiting", approvals: [{ kind: "write" }] });
+  expect(existsSync(path)).toBe(false);
+
+  const [approval] = run!.request!.approvals;
+  await post(`/api/chats/${run!.id}/approvals/${approval!.id}`, { decision: "once" });
+  await ended(1);
+  expect(existsSync(path)).toBe(true);
 });

@@ -45,7 +45,7 @@ function toolResults(): string[] {
 
 const sentTo = (who: string) => azure.requests.filter(({ body }) => JSON.stringify(body).includes(who));
 
-test("lets tsukibito ask an expert, who uses its knowledge and adds to it", async () => {
+test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { tags: ["EXPERT-3", "REQ-1", "REQ-3", "KNOW-1", "SAFE-7"] }, async () => {
   addStockExpert();
   const path = (name: string) => join(home, "experts", "stock", "knowledge", name);
   await restartWith({
@@ -92,7 +92,7 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", asyn
   expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("State: done");
 });
 
-test("lets tsukibito look into the knowledge of all experts, but not outside of it", async () => {
+test("lets tsukibito look into the knowledge of all experts, but not outside of it", { tags: ["KNOW-3", "SAFE-5"] }, async () => {
   addStockExpert();
   writeExpert("orders/EXPERT.md", "---\nname: Buyer\ndescription: Orders fruit\n---\n");
   writeExpert("orders/knowledge/suppliers/north.md", "# North farm\n\nSends apples and pears on Monday\n");
@@ -130,7 +130,7 @@ test("lets tsukibito look into the knowledge of all experts, but not outside of 
   expect(outside).toEqual(Array(2).fill("Failed: Only files in the knowledge folder can be read"));
 });
 
-test("lets tsukibito find its own past conversations, but an expert only its own requests", async () => {
+test("lets tsukibito find its own past conversations, but an expert only its own requests", { tags: ["REQ-4"] }, async () => {
   addStockExpert();
   await restartWith({ words: ["Two ", "euros"] });
   const own = await createChat();
@@ -164,7 +164,7 @@ test("lets tsukibito find its own past conversations, but an expert only its own
   ]);
 });
 
-test("talks to an expert directly, also after a restart, and can be marked as done", async () => {
+test("talks to an expert directly, also after a restart, and can be marked as done", { tags: ["EXPERT-8", "REQ-2"] }, async () => {
   addStockExpert();
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "Do we have pears?", model: FIRST });
@@ -182,7 +182,7 @@ test("talks to an expert directly, also after a restart, and can be marked as do
   expect(await requests()).toMatchObject([{ request: { state: "waiting" } }]);
 });
 
-test("shows what an edit changes and doesn't ask again once allowed", async () => {
+test("shows what an edit changes and doesn't ask again once allowed", { tags: ["SAFE-7"] }, async () => {
   addStockExpert();
   const path = join(home, "experts", "stock", "knowledge", "apple.md");
   const edit = (old_str: string, new_str: string) => ({ name: "edit", args: { path, old_str, new_str } });
@@ -202,7 +202,7 @@ test("shows what an edit changes and doesn't ask again once allowed", async () =
   expect(readFileSync(path, "utf8")).toBe("Count apples by the piece\n");
 });
 
-test("keeps an expert inside the folders it may use", async () => {
+test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7"] }, async () => {
   addStockExpert("folders: [../../shared]\n");
   mkdirSync(join(home, "shared"));
   writeFileSync(join(home, "shared", "memo.txt"), "shared memo");
@@ -233,7 +233,7 @@ test("keeps an expert inside the folders it may use", async () => {
   expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("Checks the stock");
 });
 
-test("creates an expert drafted by tsukibito only if the user agrees", async () => {
+test("creates an expert drafted by tsukibito only if the user agrees", { tags: ["EXPERT-1", "EXPERT-10"] }, async () => {
   const draft = {
     id: "stock",
     name: "Stock keeper",
@@ -276,7 +276,7 @@ test("creates an expert drafted by tsukibito only if the user agrees", async () 
   expect(JSON.stringify(sentTo(EXPERT)[0]!.body)).toContain("When counting");
 });
 
-test("stops the expert together with the conversation that asked", async () => {
+test("stops the expert together with the conversation that asked", { tags: ["EXPERT-7", "REQ-2"] }, async () => {
   addStockExpert();
   await restartWith({
     words: ["a", "b", "c", "d", "e"],
@@ -289,17 +289,23 @@ test("stops the expert together with the conversation that asked", async () => {
   await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
   await requestThat(({ request }) => request!.state === "working");
   await post(`/api/chats/${id}/stop`, {});
-  await requestThat(({ request }) => request!.state === "waiting");
+  const stopped = await requestThat(({ request }) => request!.state === "waiting");
+  const { messages } = await watchUntil(stopped.id, () => true);
+  expect(messages.at(-1)!.text).not.toBe("abcde");
   await watchUntil(id, (s) => !s.running);
 });
 
-test("shows the user what an expert knows, but nothing else from its folder", async () => {
+test("shows the user what an expert knows, but nothing else from its folder", { tags: ["KNOW-4"] }, async () => {
   addStockExpert();
   writeExpert("stock/skills/count/SKILL.md", "---\nname: count\n---\n\n# Count the stock\n\n1. Start\n");
   writeExpert("stock/knowledge/shelves/high.md", "# High shelves #\n\nUse the ladder\n");
   writeExpert("stock/skills/count/notes.md", "# Not a skill\n");
   writeFileSync(join(home, "secret.md"), "# Secret\n");
   symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
+  // Windows lets only administrators make links to files.
+  if (process.platform !== "win32") {
+    symlinkSync(join(home, "secret.md"), join(home, "experts", "stock", "knowledge", "secret.md"));
+  }
   await restartWith({ words: ["Yes"] });
 
   const notes = await get<Note[]>("/api/experts/stock/notes");
@@ -317,7 +323,7 @@ test("shows the user what an expert knows, but nothing else from its folder", as
   }
 });
 
-test("gives each expert a face of its own and never changes it", async () => {
+test("gives each expert a face of its own and never changes it", { tags: ["EXPERT-11"] }, async () => {
   const profile = "---\nname: Someone\ndescription: Something\n---\n";
   const faces = async () => {
     const experts = await get<Expert[]>("/api/experts");
@@ -337,12 +343,14 @@ test("gives each expert a face of its own and never changes it", async () => {
   expect(await faces()).toMatchObject(all);
 });
 
-test("lists experts that can't be read, with the reason", async () => {
+test("lists experts that can't be read, with the reason", { tags: ["EXPERT-2"] }, async () => {
   writeExpert("empty/memo.txt", "");
   writeExpert("typo/EXPERT.md", "---\nname: Typo\n---\n");
+  writeExpert("plain/EXPERT.md", "# An expert\n");
   writeExpert("server/EXPERT.md", "---\nname: Server\ndescription: x\nmcpServers: [nothing]\n---\n");
   expect(await get<Expert[]>("/api/experts")).toMatchObject([
     { id: "empty", problem: { code: "expert-profile-missing" } },
+    { id: "plain", problem: { code: "expert-settings-missing" } },
     { id: "server", problem: { code: "mcp-server-unknown", detail: "nothing" } },
     {
       id: "typo",

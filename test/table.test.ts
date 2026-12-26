@@ -34,7 +34,7 @@ function shown(...values: string[]): (string | null)[] | null {
   return read.rows.map(({ numbers }) => numbers[1] == null ? null : formatNumber(numbers[1], style));
 }
 
-test("shows numbers as they were written", () => {
+test("shows numbers as they were written", { tags: ["SCREEN-7"] }, () => {
   for (const values of [
     ["1,234,567", "-890", "0"],
     ["12.50", "0.75"],
@@ -47,11 +47,11 @@ test("shows numbers as they were written", () => {
   }
 });
 
-test("aligns decimals, reads the minus sign and leaves blanks empty", () => {
+test("aligns decimals, reads the minus sign and leaves blanks empty", { tags: ["SCREEN-7"] }, () => {
   expect(shown("1.5", "\u22122", "-", "")).toEqual(["1.5", "-2.0", null, null]);
 });
 
-test("does not take other text for numbers", () => {
+test("does not take other text for numbers", { tags: ["SCREEN-7"] }, () => {
   expect(shown("1", "about 2")).toBeNull();
   expect(shown("5%", "$5")).toBeNull();
   expect(shown("0012", "0013")).toBeNull();
@@ -60,14 +60,14 @@ test("does not take other text for numbers", () => {
   expect(shown("-", "")).toBeNull();
 });
 
-test("leaves tables with links as they are", () => {
+test("leaves tables with links as they are", { tags: ["SCREEN-7"] }, () => {
   const bold = element("strong", [{ type: "text", value: "Total" }]);
   const link = element("a", [{ type: "text", value: "Source" }]);
   expect(readTable(table(["Name", "Value"], [bold, "1"]))?.rows[0]?.texts).toEqual(["Total", "1"]);
   expect(readTable(table(["Name", "Value"], [link, "1"]))).toBeNull();
 });
 
-test("has words only for labels that the grid knows", () => {
+test("has words only for labels that the grid knows", { tags: ["SCREEN-5"] }, () => {
   const known = builtInLabelIds();
   expect(Object.keys(en.grid).filter((id) => !known.includes(id))).toEqual([]);
 });
