@@ -1,0 +1,200 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import type { CopilotClient } from "@github/copilot-sdk";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { CopilotAccounts } from "../server/accounts.ts";
+import { Agent } from "../server/agent.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
+import { write } from "./folders.ts";
+import {
+  app,
+  createChat,
+  FIRST,
+  get,
+  home,
+  host,
+  ORIGIN,
+  post,
+  restartWith,
+  start,
+  watchUntil,
+} from "./harness.ts";
+
+const { host: github } = NOWHERE.copilot;
+
+/** Pretends to be the part of the SDK that needs GitHub's answers. `ended` is how a sign-in ends. */
+function fakeClient(ended: Promise<object>) {
+  const commands: object[] = [];
+  const account = (login: string, more: object) => ({
+    accountId: login,
+    login,
+    host: github,
+    ...more,
+  });
+  const accounts = {
+    enumerate: async () => ({
+      kind: "accounts",
+      items: [
+        account("one", { active: true, selectionId: "first", health: "ok" }),
+        account("two", { active: false, selectionId: "second", health: "ok" }),
+        account("three", { active: false, health: "error", statusMessage: "expired" }),
+      ],
+    }),
+    set: async ({ command }: { command: object }) => void commands.push(command),
+    login: {
+      begin: async () => ({ flowId: "flow", step: { kind: "open-url", url: `${github}/login` } }),
+      advance: () => ended,
+    },
+  };
+  const client = { createSession: async () => ({ rpc: { accounts } }) };
+  return { client: client as unknown as CopilotClient, commands };
+}
+
+test("lists the accounts and switches to one that can be used", { tags: ["CONF-14"] }, async () => {
+  const { client, commands } = fakeClient(Promise.resolve({}));
+  const accounts = new CopilotAccounts(client, github, () => {});
+  expect((await accounts.view()).accounts).toMatchObject([
+    { login: "one", host: "a.invalid", active: true, canUse: true, problem: null },
+    { login: "two", active: false, canUse: true, problem: null },
+    { login: "three", active: false, canUse: false, problem: "expired" },
+  ]);
+  await accounts.use("two");
+  expect(commands).toEqual([{ kind: "switchActive", selectionId: "second" }]);
+  await expect(accounts.use("three")).rejects.toMatchObject({
+    problem: { code: "account-unavailable" },
+  });
+});
+
+test("ends a sign-in, and says so if it can't be kept", { tags: ["CONF-10"] }, async () => {
+  const signIn = async (result: object) => {
+    const onSignedIn = vi.fn();
+    const { promise, resolve } = Promise.withResolvers<object>();
+    const { client } = fakeClient(promise);
+    const accounts = new CopilotAccounts(client, github, onSignedIn);
+    await accounts.signIn();
+    expect((await accounts.view()).signInUrl).toBe(`${github}/login`);
+    resolve({ kind: "completed", result });
+    await vi.waitFor(async () => expect((await accounts.view()).signInUrl).toBeNull());
+    return { problem: (await accounts.view()).problem, told: onSignedIn.mock.calls.length };
+  };
+  expect(await signIn({ status: "completed" })).toEqual({ problem: null, told: 1 });
+  const refused = await signIn({ status: "plaintext-consent-required" });
+  expect(refused).toMatchObject({ problem: { code: "no-secure-storage" }, told: 0 });
+});
+
+type Listed = { accounts: { id: string; login: string; active: boolean; canUse: boolean }[] };
+const listed = async () => (await get<Listed>("/api/accounts")).accounts;
+
+test("switches between real accounts and signs out for good", { tags: ["CONF-14"] }, async () => {
+  await host.stop();
+  const requests = await startFakeGitHub();
+  signInAs("one", "two");
+  await start(NOWHERE);
+  expect(await listed()).toMatchObject([
+    { login: "one", active: true, canUse: true },
+    { login: "two", active: false, canUse: true },
+  ]);
+
+  const [one, two] = (await listed()).map(({ id }) => encodeURIComponent(id));
+  expect((await post(`/api/accounts/${two}/use`, {})).status).toBe(204);
+  expect((await listed()).find(({ active }) => active)?.login).toBe("two");
+  requests.length = 0;
+  await get("/api/models");
+  expect(new Set(requests.map(({ token }) => token))).toEqual(new Set(["token of two"]));
+
+  const init = { method: "DELETE", headers: { origin: ORIGIN } };
+  expect((await app.request(`${ORIGIN}/api/accounts/${one}`, init)).status).toBe(204);
+  expect((await listed()).map(({ login }) => login)).toEqual(["two"]);
+});
+
+test(
+  "a new account is used once no reply is in progress",
+  { tags: ["CONF-10", "CONF-14"] },
+  async () => {
+    const starting = vi.spyOn(Agent, "start");
+    onTestFinished(() => starting.mockRestore());
+    const requests = await startFakeGitHub();
+    await host.stop();
+    signInAs("one");
+    const words = Array.from({ length: 30 }, (_, word) => `${word} `);
+    await restartWith({ words, delayMs: 60 }, NOWHERE);
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "Count", model: FIRST });
+
+    await get("/api/models");
+    expect(requests.at(-1)?.token).toBe("token of one");
+
+    signInAs("two", "one");
+    const onSignedIn = starting.mock.lastCall![2]!;
+    onSignedIn();
+    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
+    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
+    const askedAs = async () => {
+      await get("/api/models");
+      return requests.at(-1)?.token;
+    };
+    await expect.poll(askedAs, { timeout: 5000 }).toBe("token of two");
+  },
+);
+
+test("npm run login signs in for tsukibito alone", { tags: ["CONF-5", "CONF-10"] }, async () => {
+  // Stands in for npx, which would download the CLI of Copilot.
+  write("bin/npx.cmd", "@echo %* in %COPILOT_HOME% with [%GH_TOKEN%]\r\n@exit /b 3\r\n");
+  chmodSync(
+    write("bin/npx", '#!/bin/sh\necho "$@ in $COPILOT_HOME with [$GH_TOKEN]"\nexit 3\n'),
+    0o755,
+  );
+  const PATH = [join(home, "bin"), process.env.PATH].join(delimiter);
+  const env = { ...process.env, PATH, TSUKIBITO_HOME: home, GH_TOKEN: "secret" };
+  const child = spawn(process.execPath, ["server/login.ts"], { env });
+  const [output, [code]] = await Promise.all([child.stdout.toArray(), once(child, "exit")]);
+  const told = Buffer.concat(output).toString().trim();
+  expect(told).toBe(`--yes @github/copilot login in ${join(home, "copilot")} with []`);
+  expect(code).toBe(3);
+});
+
+/** Puts a GitHub CLI in front of a real one. On a Mac, that gets its token from the keychain. */
+function signInToGitHubCli(): void {
+  const cli = write("bin/gh", '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo "token of gh"\n');
+  chmodSync(cli, 0o755);
+  vi.stubEnv("PATH", [dirname(cli), process.env.PATH].join(delimiter));
+}
+
+/** What the sign-in of the GitHub CLI was used for, apart from asking whose it is */
+function usesOfGitHubCli(requests: { path: string; token: string }[]): string[] {
+  const identity = ["/copilot_internal/user", "/copilot_internal/team_customizations", "/meta"];
+  return requests
+    .filter(({ path, token }) => token === "token of gh" && !identity.includes(path))
+    .map(({ path }) => path);
+}
+
+// On Windows, only a real program could stand in for gh.exe.
+test.skipIf(process.platform === "win32")(
+  "does not use the sign-in of the GitHub CLI",
+  { tags: ["CONF-4", "CONF-5"] },
+  async () => {
+    await host.stop();
+    const requests = await startFakeGitHub();
+    signInToGitHubCli();
+    await start(NOWHERE);
+    expect(await listed()).toEqual([]);
+    const azure = [{ provider: "azure" }, { provider: "azure" }];
+    expect(await get("/api/models")).toMatchObject({ options: azure, problems: [] });
+
+    // An expert or a conversation can still ask for a model of Copilot.
+    const id = await createChat();
+    const reply = await post(`/api/chats/${id}/messages`, { text: "Hi", model: "claude-x" });
+    expect(await reply.json()).toMatchObject({ error: { code: "copilot-failed" } });
+    await post(`/api/chats/${id}/messages`, { text: "Hi", model: FIRST });
+    await watchUntil(id, (state) => !state.running && state.messages.length > 1);
+    expect(usesOfGitHubCli(requests)).toEqual([]);
+
+    await host.stop();
+    signInAs("one");
+    await start(NOWHERE);
+    expect((await listed()).map(({ login }) => login)).toEqual(["one"]);
+    expect(usesOfGitHubCli(requests)).toEqual([]);
+  },
+);

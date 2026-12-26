@@ -23,7 +23,7 @@ import { Experts, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
-import { mcpServers } from "./mcp.ts";
+import { mcpServers, UNWANTED_SERVERS } from "./mcp.ts";
 import { azureModelId, azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
@@ -98,6 +98,7 @@ export class Agent {
       clientName: "tsukibito",
       streaming: true,
       mcpServers: mcpServers(config),
+      disabledMcpServers: UNWANTED_SERVERS,
       availableTools: COMMON_TOOLS,
       toolSearch: { enabled: true, deferThreshold: 0 },
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
@@ -311,13 +312,18 @@ export class Agent {
   }
 
   async #copilotModels(): Promise<ModelOption[]> {
-    const { isAuthenticated } = await this.#client.getAuthStatus();
-    if (!isAuthenticated) return [];
+    if (!(await this.#isSignedIn())) return [];
     try {
       return copilotOptions(await this.#client.listModels());
     } catch (error) {
       throw new UserError("copilot-failed", (error as Error).message);
     }
+  }
+
+  /** Copilot falls back to the sign-in of the GitHub CLI, which is meant for something else. */
+  async #isSignedIn(): Promise<boolean> {
+    const { isAuthenticated, authType } = await this.#client.getAuthStatus();
+    return isAuthenticated && authType !== "gh-cli";
   }
 
   async #resume(id: string): Promise<Chat | undefined> {
@@ -332,6 +338,11 @@ export class Agent {
     const chat = await Chat.open(session, {
       access,
       readGraph: (graphId) => this.graphs.read(id, graphId),
+      checkModel: async (model) => {
+        if (azureModelId(model) === null && !(await this.#isSignedIn())) {
+          throw new UserError("copilot-failed", "Not signed in to GitHub");
+        }
+      },
       onUsed: ({ models, ...usage }, { state, automatic }) => {
         const azureModel = azureModelId(state.model!);
         this.usage.add({

@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { markdownPlugins } from "../web/markdown.ts";
 import { JAPANESE_BOLD } from "./multilingual.ts";
 
-test("shows bold text next to Japanese punctuation", () => {
+test("shows bold text next to Japanese punctuation", { tags: ["SCREEN-9"] }, () => {
   const markdown = createElement(Markdown, { remarkPlugins: markdownPlugins }, JAPANESE_BOLD);
   const [, bold, rest] = JAPANESE_BOLD.split("**");
   expect(renderToStaticMarkup(markdown)).toBe(`<p><strong>${bold}</strong>${rest}</p>`);

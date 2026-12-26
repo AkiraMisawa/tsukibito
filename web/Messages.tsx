@@ -30,8 +30,7 @@ export function Messages(props: Props) {
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
-  const last = messages.at(-1);
-  const unanswered = last?.role === "user" ? last.id : null;
+  const lastSent = messages.findLast(({ role }) => role === "user")?.id;
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
@@ -42,10 +41,9 @@ export function Messages(props: Props) {
 
   // Whoever sends a message wants to see the reply.
   useEffect(() => {
-    if (!unanswered) return;
     following.current = true;
     follow();
-  }, [unanswered]);
+  }, [lastSent]);
 
   // Keeps the end in view when a graph appears, the input grows or the window shrinks.
   useEffect(() => {

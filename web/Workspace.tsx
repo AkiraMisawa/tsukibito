@@ -39,6 +39,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   /** Whether the roster is open on a narrow screen. On a wide one it always shows */
   const [rosterOpen, setRosterOpen] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The conversation that was started last. The overview lists it only a moment later */
+  const [started, setStarted] = useState<{ id: string; expert: string | null }>();
 
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
@@ -49,7 +51,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const inSettings = place.kind === "settings";
   const chatId = place.kind === "chat" ? place.id : null;
   const chat = chats.find(({ id }) => id === chatId);
-  const expertId = (place.kind === "expert" ? place.id : chat?.request?.expert) ?? null;
+  const partner = started?.id === chatId ? started.expert : chat?.request?.expert;
+  const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
   const tab: ExpertTab = place.kind === "expert" ? place.tab : "talk";
 
@@ -146,6 +149,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         settings={settings?.settings}
         problem={problem}
         onProblem={setProblem}
+        onStart={(id) => setStarted({ id, expert: expertId })}
         onChange={reload}
       />
     );
