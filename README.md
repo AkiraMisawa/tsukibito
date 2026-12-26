@@ -99,19 +99,20 @@ Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/expe
 
 Several people can use the same experts from a Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
 
-If there is none yet, create it once with the [GitHub CLI](https://cli.github.com). Knowledge about your work belongs in a private repository of your company:
+If there is none yet, create it once with the [GitHub CLI](https://cli.github.com), and enter its name in the settings. Knowledge about your work belongs in a private repository of your company:
 
 ```sh
-gh repo create my-company/experts --private --add-readme --clone
+gh repo create my-company/experts --private --add-readme
 ```
 
-Then put the first expert into it, and enter the name in the settings:
+The repository needs no expert at first. Once you have one that others should use too, move its folder there, here with an expert in the folder `my-expert`:
 
 ```sh
-cp -r ~/.tsukibito/experts/stock experts/
+gh repo clone my-company/experts
+mv ~/.tsukibito/experts/my-expert experts/
 cd experts
-git add stock
-git commit -m "Add the stock keeper"
+git add my-expert
+git commit -m "Add an expert"
 git push
 ```
 
