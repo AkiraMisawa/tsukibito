@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath from "electron";
 import type { ElectronApplication } from "playwright-core";
-import { expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { useShellPath } from "../desktop/environment.ts";
 import { iconMenu, launch, sourceArgs } from "./electron.ts";
 import { write } from "./folders.ts";
@@ -15,13 +15,19 @@ import { azure, freePort, home, restartWith } from "./harness.ts";
 
 const WINDOWS = process.platform === "win32";
 
+const opened: ElectronApplication[] = [];
+// Runs before the harness deletes the data.
+afterEach(async () => {
+  for (const electron of opened.splice(0)) await electron.close().catch(() => {});
+});
+
 /** Starts the desktop app with data of its own, next to the app of the harness. */
 async function openDesktop(settings: object = {}, options: Parameters<typeof launch>[1] = {}) {
   const port = await freePort();
   const models = [{ id: "gpt-5" }];
   write("desktop/config.json", JSON.stringify({ port, language: "en", azure: { baseUrl: azure.url, models }, ...settings }));
   const electron = await launch(join(home, "desktop"), options);
-  onTestFinished(() => electron.close().catch(() => {}));
+  opened.push(electron);
   const ended = once(electron.process(), "exit").then(([code]) => code as number);
   const window = await electron.firstWindow();
   await window.getByRole("textbox", { name: "Message" }).waitFor({ state: "attached" });
@@ -109,7 +115,7 @@ test("shows why it could not start", { tags: ["APP-6"] }, async () => {
     expect(code).toBe(1);
     return output;
   };
-  expect(await start("{")).toMatch(/\["tsukibito",".*JSON/);
+  expect(await start("{")).toContain(`["tsukibito","The settings are not valid.`);
 
   const other = createSocket().listen(0, "127.0.0.1");
   await once(other, "listening");
@@ -127,9 +133,9 @@ test("starts at login without its window", { tags: ["APP-3"] }, async () => {
   );
   const open = async (startAtLogin: boolean, args: string[]) => {
     const env = { ELECTRON_FORCE_IS_PACKAGED: "true" };
-    const { electron } = await openDesktop({ startAtLogin }, { env, probe, args });
+    const { electron, ended } = await openDesktop({ startAtLogin }, { env, probe, args });
     const login = await electron.evaluate(() => (globalThis as unknown as { login: object }).login);
-    return { electron, login };
+    return { electron, ended, login };
   };
   const first = await open(true, ["--hidden"]);
   expect(first.login).toEqual({ openAtLogin: true, args: ["--hidden"] });
@@ -137,6 +143,7 @@ test("starts at login without its window", { tags: ["APP-3"] }, async () => {
   await iconMenu(first.electron, "Open tsukibito");
   await expect.poll(() => isVisible(first.electron)).toBe(true);
   await iconMenu(first.electron, "Quit");
+  await first.ended;
 
   expect((await open(false, [])).login).toMatchObject({ openAtLogin: false });
 });

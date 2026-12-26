@@ -16,13 +16,19 @@ type LaunchOptions = { env?: NodeJS.ProcessEnv; args?: string[] } & (
 );
 
 /** Starts the app in its own window, from the source unless a program is given. */
-export function launch(home: string, { env, args = [], ...from }: LaunchOptions = {}) {
-  return _electron.launch({
+export async function launch(home: string, { env, args = [], ...from }: LaunchOptions = {}) {
+  const electron = await _electron.launch({
     ...("program" in from
       ? { executablePath: from.program, args }
       : { args: [...sourceArgs(from.probe), ...args] }),
     env: { ...process.env, TSUKIBITO_HOME: home, ...env } as Record<string, string>,
   });
+  await electron.firstWindow();
+  // The screen that Linux pretends to have is as small as a pixel, and so is the window at first.
+  await electron.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 860 }),
+  );
+  return electron;
 }
 
 /** Lists the menu of the icon in the notification area, and clicks one of its items if named. */
