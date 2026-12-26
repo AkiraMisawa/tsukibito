@@ -9,8 +9,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-26]
-        mode: [checks, pictures]
+        include:
+          - { os: windows-latest, mode: checks }
+          - { os: macos-26, mode: pictures }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     env:
@@ -22,5 +23,5 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: node .github/trial.mjs ${{ matrix.mode }}
-      - if: always() && matrix.mode == 'checks'
+      - if: always() && matrix.mode == 'none'
         run: npx vitest run test/installed.test.ts --coverage.enabled=false

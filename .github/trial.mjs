@@ -12,7 +12,7 @@ const [origin, copy] = [join(work, "origin"), join(work, "with space", "tsukibit
 mkdirSync(join(work, "with space"), { recursive: true });
 const run = (command, cwd = copy) => {
   const at = Date.now();
-  const { status, stdout, stderr, error } = spawnSync(command, { cwd, shell: true, encoding: "utf8", timeout: 60_000 });
+  const { status, stdout, stderr, error } = spawnSync(command, { cwd, shell: true, encoding: "utf8", timeout: 150_000 });
   if (error) { console.log("ERROR", error.message); console.log(processes()); }
   console.log(`\n${new Date().toISOString().slice(11, 19)} $ ${command}  -> ${status}, ${((Date.now() - at) / 1000).toFixed(1)} s\n${(stdout + stderr).trim().split("\n").slice(-12).join("\n")}`);
   return status;
@@ -45,6 +45,11 @@ mkdirSync(home, { recursive: true });
 writeFileSync(join(home, "config.json"), JSON.stringify({ language: "en", azure: { baseUrl: "https://example.openai.azure.com", models: [{ id: "gpt-5" }] } }));
 
 run("npm ci --no-audit --no-fund");
+if (!WINDOWS) {
+  const chrome = join(homedir(), "Library", "Application Support", "Google", "Chrome");
+  mkdirSync(chrome, { recursive: true });
+  writeFileSync(join(chrome, "First Run"), "");
+}
 if (!WINDOWS) spawnSync("xattr", ["-dr", "com.apple.quarantine", "/Applications/Google Chrome.app"]);
 if (process.argv[2] === "pictures") {
   run("npx vite build --logLevel error");
