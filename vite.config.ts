@@ -11,5 +11,11 @@ export default defineConfig({
   server: {
     proxy: { "/api": { target: server, changeOrigin: true, headers: { origin: server } } },
   },
-  test: { root: ".", include: ["test/**/*.test.ts"] },
+  test: {
+    root: ".",
+    include: ["test/**/*.test.ts"],
+    // Windowsでは、SDKの実行部分が最初の返答を出すまでに5秒を超えることがある。
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+  },
 });
