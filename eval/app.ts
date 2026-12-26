@@ -1,0 +1,79 @@
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll } from "vitest";
+import { Agent } from "../server/agent.ts";
+import type { Chat } from "../server/chat.ts";
+import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import { addUsage, emptyChat } from "../shared/chat.ts";
+import { en } from "../shared/locales/en.ts";
+import { explain } from "../shared/problems.ts";
+
+// Runs the real app with a real model, using the models and the login of the person who runs it.
+// Everything else, such as experts and history, lives in a temporary folder and is thrown away.
+
+export let home: string;
+export let agent: Agent;
+let model: string;
+
+let total = emptyChat.usage;
+
+beforeAll(async () => {
+  const own = homeDirectory();
+  const { azure, copilot, defaultModel } = loadConfig(own);
+  home = mkdtempSync(join(tmpdir(), "tsukibito-eval-"));
+  cpSync(join(import.meta.dirname, "data"), home, { recursive: true });
+  const login = join(copilotDirectory(own), "config.json");
+  if (existsSync(login)) cpSync(login, join(copilotDirectory(home), "config.json"));
+
+  agent = await Agent.start(parseConfig(JSON.stringify({ azure, copilot, defaultModel })), home);
+  model = await chooseModel(process.env.EVAL_MODEL);
+  console.log(`Model: ${model}`);
+});
+
+afterAll(async () => {
+  await agent?.stop();
+  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  const { input, cached, output, credits } = total;
+  console.log(`Tokens: ${input} in (${cached} cached), ${output} out. Copilot credits: ${credits}`);
+});
+
+/** Uses the model that a new conversation in the app would use, unless another one is named. */
+async function chooseModel(wanted: string | undefined): Promise<string> {
+  const { options, problems } = await agent.models();
+  const ids = options.map(({ id }) => id);
+  if (ids.length === 0) {
+    const reasons = problems.map((problem) => explain(en, problem));
+    throw new Error(
+      ["No model to use. Set one up in the settings of the app.", ...reasons].join("\n"),
+    );
+  }
+  if (!wanted) return ids[0]!;
+  if (ids.includes(wanted)) return wanted;
+  throw new Error(`EVAL_MODEL is ${wanted}, but the models are: ${ids.join(", ")}`);
+}
+
+export type Outcome = { id: string; reply: string; done: boolean; conclusion?: string };
+
+/** Starts a conversation, sends the messages in turn, and returns where it ended. */
+export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
+  const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
+  allowWriting(chat);
+  for (const message of messages) await chat.run(message, chat.state.model ?? model);
+
+  const { error, usage, messages: written } = chat.state;
+  total = addUsage(total, usage);
+  if (error) throw new Error(error);
+  const reply = written.findLast(({ role }) => role === "assistant")?.text ?? "";
+  const { done = false, conclusion } = agent.requests.get(chat.id) ?? {};
+  return { id: chat.id, reply, done, conclusion };
+}
+
+/** Allows writing knowledge, and refuses everything else, such as opening web pages. */
+function allowWriting(chat: Chat): void {
+  chat.subscribe((event) => {
+    if (event.type !== "asked") return;
+    const { id, kind } = event.approval;
+    chat.answer(id, kind === "write" ? "once" : "deny");
+  });
+}

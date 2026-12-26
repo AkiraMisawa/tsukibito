@@ -1,0 +1,275 @@
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import type { Server } from "node:http";
+import { createServer, type AddressInfo } from "node:net";
+import { networkInterfaces } from "node:os";
+import { join } from "node:path";
+import { serve } from "@hono/node-server";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { build } from "vite";
+import { ja } from "../shared/locales/ja.ts";
+import { addExpert, write } from "./folders.ts";
+import { app, azure, home, restartWith } from "./harness.ts";
+import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
+
+// Drives the real screen in Google Chrome. CHROME_PATH points to another Chromium if there is none.
+
+const WINDOWS = process.platform === "win32";
+
+let browser: Browser;
+let page: Page;
+let server: Server;
+
+beforeAll(async () => {
+  await build({ logLevel: "error" });
+  browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
+});
+afterAll(() => browser?.close());
+
+beforeEach(async () => {
+  page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  page.on("dialog", (dialog) => dialog.accept());
+});
+afterEach(async () => {
+  await page.close();
+  server?.close();
+});
+
+/** Opens the screen on the server that the harness has started. */
+async function open(): Promise<void> {
+  // The harness may restart the app, so look it up for every request.
+  const fetch = (request: Request) => app.fetch(request);
+  server = serve({ fetch, hostname: "127.0.0.1", port: 0 }) as Server;
+  await once(server, "listening");
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+}
+
+const message = () => page.getByRole("textbox", { name: "Message" });
+const reply = () => page.locator(".message.assistant");
+const card = () => page.getByRole("region", { name: "Question" });
+
+async function send(text: string): Promise<void> {
+  await message().fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
+test(
+  "Enter sends, but not with Shift or while confirming Japanese input",
+  { tags: ["SCREEN-2", "SCREEN-3", "SCREEN-6"] },
+  async () => {
+    await open();
+    await message().fill("one");
+    await message().press("Shift+Enter");
+    await page.keyboard.type("two ");
+    const ime = await page.context().newCDPSession(page);
+    await ime.send("Input.imeSetComposition", {
+      text: JAPANESE_TYPED,
+      selectionStart: 3,
+      selectionEnd: 3,
+    });
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 229 };
+    await ime.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...enter });
+    await ime.send("Input.insertText", { text: JAPANESE_CONFIRMED });
+    const text = `one\ntwo ${JAPANESE_CONFIRMED}`;
+    expect(await message().inputValue()).toBe(text);
+    expect(azure.requests).toHaveLength(0);
+
+    await message().press("Enter");
+    await reply().getByText("Certainly").waitFor();
+    expect(await page.locator(".message.user").textContent()).toBe(text);
+
+    const asked = page.waitForEvent("dialog");
+    await page.reload();
+    expect((await asked).type()).toBe("beforeunload");
+    await reply().getByText("Certainly").waitFor();
+  },
+);
+
+test(
+  "files are attached with the button, by dropping, and by pasting",
+  { tags: ["SCREEN-4"] },
+  async () => {
+    await open();
+    const chosen = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Attach" }).click();
+    const file = (name: string) => ({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from(`in ${name}`),
+    });
+    await (await chosen).setFiles(file("button.txt"));
+    await page.evaluate(() => {
+      const carry = (name: string) => {
+        const data = new DataTransfer();
+        data.items.add(new File([`in ${name}`], name, { type: "text/plain" }));
+        return data;
+      };
+      const options = { bubbles: true, cancelable: true };
+      const dropped = new DragEvent("drop", { ...options, dataTransfer: carry("drop.txt") });
+      document.body.dispatchEvent(dropped);
+      const pasted = new ClipboardEvent("paste", { ...options, clipboardData: carry("paste.txt") });
+      document.querySelector("textarea")!.dispatchEvent(pasted);
+    });
+    await page.locator(".composer .file").nth(2).waitFor();
+    await message().press("Enter");
+    await reply().getByText("Certainly").waitFor();
+    const sent = JSON.stringify(azure.requests[0]!.body.input);
+    for (const name of ["button", "drop", "paste"]) expect(sent).toContain(`in ${name}.txt`);
+  },
+);
+
+test(
+  "a question from an expert is answered where the work was asked for",
+  { tags: ["REQ-1", "REQ-3"] },
+  async () => {
+    const folder = addExpert("stock", "Stock");
+    const pears = join(folder, "knowledge", "pears.md");
+    await restartWith({
+      words: ["Three ", "boxes"],
+      calls: [
+        {
+          by: "ask_expert",
+          name: "ask_expert",
+          args: { expert: "stock", title: "Count", message: "Count" },
+        },
+        {
+          by: "Instructions for stock",
+          name: "create",
+          args: { path: pears, file_text: "Counted in bags" },
+        },
+        {
+          by: "Instructions for stock",
+          name: "finish_request",
+          args: { conclusion: "It is three" },
+        },
+      ],
+    });
+    await open();
+    await send("Count, please");
+    await card().getByText("Counted in bags").waitFor();
+    await card().getByRole("button", { name: "Allow once" }).click();
+    await reply().getByText("Three boxes").waitFor();
+    expect(existsSync(pears)).toBe(true);
+
+    await page.getByRole("link", { name: "Stock", exact: true }).click();
+    const row = page.getByRole("main").getByRole("listitem");
+    await row.getByText("It is three").waitFor();
+    expect(await row.textContent()).toMatch(/Count.*Done/);
+    await row.getByRole("link").click();
+    await reply().getByText("Three boxes").waitFor();
+  },
+);
+
+test(
+  "the language and the instructions can be changed in the settings",
+  { tags: ["SCREEN-5", "CONF-7"] },
+  async () => {
+    await open();
+    await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByLabel("Instructions for every conversation").fill("Always rhyme.");
+    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByText("Saved", { exact: true }).waitFor();
+    await page.getByLabel("Language").selectOption("ja");
+    await page.getByRole("link", { name: ja.sidebar.newChat }).click();
+    await page.getByRole("textbox", { name: ja.composer.label }).fill("Hello");
+    await page.getByRole("button", { name: ja.composer.send }).click();
+    await reply().getByText("Certainly").waitFor();
+    expect(JSON.stringify(azure.requests[0]!.body)).toContain("Always rhyme.");
+  },
+);
+
+test(
+  "a table with numbers is sorted, filtered, added up and copied",
+  { tags: ["SCREEN-7"] },
+  async () => {
+    const plain = "| Fruit | Colour |\n|---|---|\n| Pear | Green |\n\n";
+    const numbers = "| Fruit | Boxes |\n|---|---|\n| Pear | 1,200 |\n| Plum | 7 |\n| Fig | 30 |\n";
+    await restartWith({ words: [plain, numbers] });
+    await open();
+    await send("How many?");
+    // The parts of the grid belong to it by aria-owns, so look for them in the reply.
+    const cells = () => reply().getByRole("gridcell").allTextContents();
+    // The header takes the clicks on its buttons, so don't wait for them to be on top.
+    const openMenu = () =>
+      reply().getByRole("button", { name: "Column menu" }).last().click({ force: true });
+    const choose = async (command: string) => {
+      await openMenu();
+      await page.getByRole("menuitem", { name: command }).click();
+    };
+    await expect.poll(cells).toEqual(["Pear", "1,200", "Plum", "7", "Fig", "30"]);
+    expect(await reply().locator("table").textContent()).toContain("Green");
+
+    await choose("Sort descending");
+    await expect.poll(cells).toEqual(["Pear", "1,200", "Fig", "30", "Plum", "7"]);
+
+    await openMenu();
+    await page.locator("form").getByRole("combobox").first().selectOption("Greater than");
+    await page.locator("form").getByRole("textbox").first().fill("10");
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await expect.poll(cells).toEqual(["Pear", "1,200", "Fig", "30"]);
+
+    await choose("Select column");
+    await reply().getByText("Sum: 1,230").waitFor();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.keyboard.press("ControlOrMeta+c");
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect.poll(copied).toMatch(/^1,200\r?\n30\r?\n$/);
+  },
+);
+
+test("an image in a reply is shown as a link and not loaded", { tags: ["SAFE-9"] }, async () => {
+  await restartWith({ words: ["![chart]", "(https://a.invalid/leak.png)"] });
+  await open();
+  const loaded: string[] = [];
+  page.on("request", (request) => loaded.push(request.url()));
+  await send("Hello");
+  await reply().getByRole("link", { name: /chart/ }).waitFor();
+  expect(loaded.filter((url) => url.includes("a.invalid"))).toEqual([]);
+});
+
+test(
+  "npm start alone brings up the screen, on this computer only",
+  { tags: ["SCREEN-1", "SAFE-8"], timeout: 60_000 },
+  async () => {
+    const port = await freePort();
+    write("config.json", JSON.stringify({ port }));
+    const env = { ...process.env, TSUKIBITO_HOME: home };
+    // Windows can start npm only through a shell. Elsewhere, a group of its own lets it stop as a whole.
+    const child = spawn("npm", ["start"], {
+      env,
+      shell: WINDOWS,
+      detached: !WINDOWS,
+      stdio: "ignore",
+    });
+    try {
+      const load = async () => (await page.goto(`http://localhost:${port}`))?.ok() ?? false;
+      await expect.poll(() => load().catch(() => false), { timeout: 50_000 }).toBe(true);
+      await message().waitFor();
+
+      const addresses = Object.values(networkInterfaces()).flatMap((list) => list ?? []);
+      for (const { address } of addresses.filter(
+        (each) => !each.internal && each.family === "IPv4",
+      )) {
+        await expect(fetch(`http://${address}:${port}`)).rejects.toThrow("fetch failed");
+      }
+    } finally {
+      stop(child);
+    }
+  },
+);
+
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  return port;
+}
+
+function stop({ pid }: ChildProcess): void {
+  if (WINDOWS) execFileSync("taskkill", ["/pid", String(pid), "/t", "/f"]);
+  else process.kill(-pid!);
+}

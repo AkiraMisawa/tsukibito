@@ -23,7 +23,7 @@ async function change(changed: object): Promise<Response> {
   return put("/api/settings", { ...settings, ...changed });
 }
 
-test("applies new settings at once and keeps the rest of the file", async () => {
+test("applies new settings at once and keeps the rest of the file", { tags: ["CONF-7", "CONF-1"] }, async () => {
   await restartWith({ words: ["Yes"] }, { port: 5000 });
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
@@ -57,7 +57,7 @@ test("applies new settings at once and keeps the rest of the file", async () => 
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Always rhyme.");
 });
 
-test("refuses settings that are not valid and changes nothing", async () => {
+test("refuses settings that are not valid and changes nothing", { tags: ["CONF-2", "CONF-7"] }, async () => {
   const before = readConfig();
   const response = await change({ azure: { baseUrl: "not a URL", models: [{ id: "gpt-5" }] } });
   expect(response.status).toBe(400);
@@ -68,7 +68,7 @@ test("refuses settings that are not valid and changes nothing", async () => {
   expect(readConfig()).toEqual(before);
 });
 
-test("changes only the language while a reply is in progress", async () => {
+test("changes only the language while a reply is in progress", { tags: ["CONF-8"] }, async () => {
   await restartWith({ words: Array(200).fill("a"), delayMs: 50 });
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });
@@ -79,7 +79,7 @@ test("changes only the language while a reply is in progress", async () => {
   expect(readConfig()).toMatchObject({ language: "ja" });
 });
 
-test("starts without the Azure key and says which variable to set", async () => {
+test("starts without the Azure key and says which variable to set", { tags: ["CONF-9"] }, async () => {
   vi.stubEnv("AZURE_OPENAI_API_KEY", undefined);
   await restartWith({ words: ["Yes"] });
   expect(await get("/api/models")).toEqual({
@@ -90,7 +90,7 @@ test("starts without the Azure key and says which variable to set", async () => 
   expect(azureKey).toEqual({ variable: "AZURE_OPENAI_API_KEY", present: false });
 });
 
-test("signs in to GitHub in the browser and reports a refusal", async () => {
+test("signs in to GitHub in the browser and reports a refusal", { tags: ["CONF-10"] }, async () => {
   expect(await get("/api/accounts")).toEqual({ accounts: [], signInUrl: null, problem: null });
 
   const { signInUrl } = (await (await post("/api/accounts/sign-in", {})).json()) as Accounts;

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
 import type { ChatState } from "../shared/chat.ts";
+import { addExpert } from "./folders.ts";
 import {
   app,
   azure,
@@ -27,7 +28,7 @@ import {
 const openPage = (url: string) => ({ name: "web_fetch", args: { url } });
 const texts = (state: ChatState) => state.messages.map(({ role, text }) => [role, text]);
 
-test("streams the reply to a message", async () => {
+test("streams the reply to a message", { tags: ["CHAT-1"] }, async () => {
   const id = await createChat();
   const partial = watchUntil(id, (s) => s.messages.at(-1)?.text === "Cer");
   const finished = watchUntil(id, (s) => !s.running && s.messages.length === 2);
@@ -44,7 +45,7 @@ test("streams the reply to a message", async () => {
   ]);
 });
 
-test("continues after a change of model and after a restart", async () => {
+test("continues after a change of model and after a restart", { tags: ["CHAT-3", "CHAT-4"] }, async () => {
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 2);
@@ -65,7 +66,7 @@ test("continues after a change of model and after a restart", async () => {
   expect(azure.requests.map(({ body }) => body.model)).toEqual(["first", "second"]);
 });
 
-test("finds conversations by their text and forgets deleted ones", async () => {
+test("finds conversations by their text and forgets deleted ones", { tags: ["CHAT-7", "CHAT-8", "CHAT-9"] }, async () => {
   const fx = await createChat();
   await post(`/api/chats/${fx}/messages`, { text: FULL_WIDTH_TEXT, model: FIRST });
   await watchUntil(fx, (s) => !s.running);
@@ -87,7 +88,7 @@ test("finds conversations by their text and forgets deleted ones", async () => {
   expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
 });
 
-test("passes attached images and text on in a form the model can read", async () => {
+test("passes attached images and text on in a form the model can read", { tags: ["FILE-1"] }, async () => {
   const id = await createChat();
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -104,7 +105,7 @@ test("passes attached images and text on in a form the model can read", async ()
   expect(input).toContain(JAPANESE_TEXT);
 });
 
-test("refuses attachments it can't read and says why", async () => {
+test("refuses attachments it can't read and says why", { tags: ["FILE-2"] }, async () => {
   const id = await createChat();
   const files = [{ name: "a.zip", data: Buffer.from("PK\x03\x04\0\0").toString("base64") }];
   const response = await post(`/api/chats/${id}/messages`, { text: "Look", model: FIRST, files });
@@ -114,7 +115,7 @@ test("refuses attachments it can't read and says why", async () => {
   });
 });
 
-test("stops a reply", async () => {
+test("stops a reply", { tags: ["CHAT-2"] }, async () => {
   await restartWith({ words: Array(200).fill("a"), delayMs: 50 });
 
   const id = await createChat();
@@ -127,7 +128,7 @@ test("stops a reply", async () => {
   expect(stopped.messages.at(-1)!.text.length).toBeLessThan(200);
 });
 
-test("asks before it opens a page, but not again for an allowed site", async () => {
+test("asks before it opens a page, but not again for an allowed site", { tags: ["SAFE-1", "SAFE-3", "SAFE-4"] }, async () => {
   // .invalid never exists, so nothing outside is contacted.
   const opens = ["https://a.invalid/1", "https://b.invalid/2", "https://b.invalid/3"];
   await restartWith({ words: ["Yes"], calls: opens.map(openPage) });
@@ -149,7 +150,7 @@ test("asks before it opens a page, but not again for an allowed site", async () 
   for (const result of fetched) expect(result).toContain("Failed to fetch https://b.invalid/");
 });
 
-test("stops while it waits for an answer", async () => {
+test("stops while it waits for an answer", { tags: ["CHAT-2"] }, async () => {
   await restartWith({ words: ["Yes"], calls: [openPage("https://a.invalid/")] });
 
   const id = await createChat();
@@ -160,7 +161,7 @@ test("stops while it waits for an answer", async () => {
   expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
 });
 
-test("uses the tools of an MCP server after asking", async () => {
+test("uses the tools of an MCP server after asking", { tags: ["SAFE-2", "CONF-6"] }, async () => {
   vi.stubEnv("SHOP_NAME", "Main Street");
   const mcpServers = {
     shop: {
@@ -185,7 +186,7 @@ test("uses the tools of an MCP server after asking", async () => {
   expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/3 apples \(Main Street\).*3 pears/);
 });
 
-test("loads MCP tools only when they are needed", async () => {
+test("loads MCP tools only when they are needed", { tags: ["TOKEN-3"] }, async () => {
   const mcpServers = {
     shop: {
       command: process.execPath,
@@ -212,7 +213,7 @@ test("loads MCP tools only when they are needed", async () => {
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("3 apples");
 });
 
-test("writes long results of MCP tools to a file instead of sending them", async () => {
+test("writes long results of MCP tools to a file instead of sending them", { tags: ["TOKEN-4"] }, async () => {
   const mcpServers = {
     shop: {
       command: process.execPath,
@@ -235,7 +236,7 @@ test("writes long results of MCP tools to a file instead of sending them", async
   expect(readFileSync(join(home, "results", result!), "utf8")).toContain("3 apples (Main Street)");
 });
 
-test("counts tokens and keeps the total after a restart", async () => {
+test("counts tokens and keeps the total after a restart", { tags: ["TOKEN-5"] }, async () => {
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
   const usage = { input: 100, cached: 80, output: 5, credits: 0 };
@@ -247,7 +248,7 @@ test("counts tokens and keeps the total after a restart", async () => {
   expect(total).toEqual({ input: 200, cached: 160, output: 10, credits: 0 });
 });
 
-test("closes unused conversations, which can still be continued", async () => {
+test("closes unused conversations, which can still be continued", { tags: ["CHAT-4"] }, async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   try {
     await restartWith({ words: ["Yes"] });
@@ -265,7 +266,7 @@ test("closes unused conversations, which can still be continued", async () => {
   }
 });
 
-test("lists Azure models first", async () => {
+test("lists Azure models first", { tags: ["CONF-1"] }, async () => {
   const { options } = await (await app.request(`${ORIGIN}/api/models`)).json();
   expect(options.slice(0, 2)).toEqual([
     { id: FIRST, name: "gpt-5", provider: "azure" },
@@ -273,7 +274,7 @@ test("lists Azure models first", async () => {
   ]);
 });
 
-test("refuses requests from other websites", async () => {
+test("refuses requests from other websites", { tags: ["SAFE-8"] }, async () => {
   const fromOtherSite = await post("/api/chats", { model: FIRST }, { origin: "https://evil.example" });
   const rebound = await app.request("http://evil.example:4321/api/models");
   expect([fromOtherSite.status, rebound.status]).toEqual([403, 403]);
@@ -281,4 +282,48 @@ test("refuses requests from other websites", async () => {
 
 test("answers 404 for a conversation that doesn't exist", async () => {
   expect((await app.request(`${ORIGIN}/api/chats/unknown/events`)).status).toBe(404);
+});
+
+test("when the model fails, the reason is shown and the conversation goes on", { tags: ["CHAT-5"] }, async () => {
+  await restartWith({ words: ["ok"], refuse: "first try" });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "first try", model: FIRST });
+  expect((await watchUntil(id, (s) => !s.running && s.error !== null)).error).toContain("out of order");
+
+  await restartWith({ words: ["ok"] });
+  await post(`/api/chats/${id}/messages`, { text: "second try", model: FIRST });
+  const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.at(-1)?.role === "assistant");
+  expect(messages.at(-1)!.text).toBe("ok");
+  expect(error).toBeNull();
+});
+
+test("the user's own instructions reach tsukibito and the experts", { tags: ["CHAT-6"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"] }, { instructions: "Always answer in rhyme." });
+  for (const options of [{}, { expert: "stock" }]) {
+    const id = await createChat(options);
+    await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+    await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+    expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Always answer in rhyme.");
+  }
+});
+
+test("a PDF reaches the model as it is", { tags: ["FILE-1"] }, async () => {
+  const id = await createChat();
+  const data = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
+  await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files: [{ name: "a.pdf", data }] });
+  await watchUntil(id, (s) => !s.running);
+  expect(JSON.stringify(azure.requests[0]!.body.input)).toContain(data);
+});
+
+test("a file that is too large is refused with the reason", { tags: ["FILE-2"] }, async () => {
+  const id = await createChat();
+  const contents = { "long.txt": "a".repeat(200_001), "big.pdf": "%PDF-".padEnd(10 * 1024 * 1024 + 1) };
+  for (const [name, content] of Object.entries(contents)) {
+    const files = [{ name, data: Buffer.from(content).toString("base64") }];
+    const response = await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.detail).toBe(name);
+  }
+  expect(azure.requests).toHaveLength(0);
 });

@@ -132,8 +132,11 @@ Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`.
 npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # Uses the real SDK and a fake Azure OpenAI. Needs no network access
+npm test             # Uses the real SDK, a fake Azure OpenAI and Google Chrome. Needs no network access
+npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
+
+[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
 - `server/`: runs the Copilot SDK and offers an API to the UI
 - `web/`: the UI

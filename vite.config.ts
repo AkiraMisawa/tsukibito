@@ -1,5 +1,9 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+import { readSpecs, SpecReporter, specTags } from "./test/specs.ts";
+
+// What only a real model can show is checked by eval/.
+const specs = readSpecs((id) => !id.startsWith("JUDGE-"));
 
 // Used in development only. The server accepts its own origin only, so set that too.
 const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
@@ -14,6 +18,8 @@ export default defineConfig({
   test: {
     root: ".",
     include: ["test/**/*.test.ts"],
+    tags: specTags(specs),
+    reporters: [...configDefaults.reporters, new SpecReporter(specs)],
     // On Windows the first reply of the SDK can take more than 5 seconds.
     testTimeout: 30_000,
     hookTimeout: 30_000,

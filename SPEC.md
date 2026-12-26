@@ -1,0 +1,109 @@
+# Specification
+
+What tsukibito promises to do. Each line is one behavior that a person can notice, with an id that
+the tests refer to.
+
+- `npm test` checks every section except *Judgment* against the real Copilot SDK and a fake model.
+  It needs no account and spends no tokens. It fails when a line has no passing test.
+- `npm run eval` checks *Judgment* with a real model, because a fake one cannot tell whether the
+  instructions lead to the right decision. See [eval/README.md](eval/README.md).
+
+To change what the app does, change the line here first, then the test tagged with its id, then the
+code. Give new lines new ids, and never reuse the id of a deleted line.
+
+## Conversation
+
+- **CHAT-1** A reply appears as it is being written.
+- **CHAT-2** A reply can be stopped midway, even while the app is waiting for an answer from the user.
+- **CHAT-3** The model can be changed in the middle of a conversation.
+- **CHAT-4** A conversation continues where it left off after a restart, or after being closed for lack of use.
+- **CHAT-5** When the model fails, the reason is shown and the conversation can go on.
+- **CHAT-6** The user's own instructions reach tsukibito and every expert.
+- **CHAT-7** The list shows conversations from newest to oldest and leaves out empty ones.
+- **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
+- **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
+
+## Attachments
+
+- **FILE-1** Images, PDFs, and text files reach the model in a form it can read, including Shift_JIS text.
+- **FILE-2** A file that cannot be read or is too large is refused with the reason.
+
+## Models and settings
+
+- **CONF-1** Azure OpenAI and GitHub Copilot models are listed together. The default model comes first, then Azure OpenAI.
+- **CONF-2** A mistake in the settings is refused with the name of the wrong item.
+- **CONF-3** API keys are read only from environment variables, and are refused in the settings file.
+- **CONF-4** GitHub tokens meant for other tools are never used for Copilot.
+- **CONF-5** Settings, history, and login all move together with `TSUKIBITO_HOME`.
+- **CONF-6** An MCP server that cannot be reached is shown with the reason, and the others keep working.
+- **CONF-7** Changes on the settings page apply at once and keep the rest of the file. A mistake changes nothing.
+- **CONF-8** While a reply is in progress, only the language can be changed.
+- **CONF-9** Without the API key, the app still starts and names the variable to set.
+- **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
+
+## Safety
+
+- **SAFE-1** A web page is opened only after the user allows it.
+- **SAFE-2** An MCP tool runs only after the user allows it.
+- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
+- **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
+- **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools, and writes none.
+- **SAFE-6** An expert reads only its own folder and the folders listed in its `EXPERT.md`, whichever tool it uses and even through links.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen the content and allowed it.
+- **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
+- **SAFE-9** Images from the internet in a reply are not loaded on their own.
+
+## Experts
+
+- **EXPERT-1** An expert is a folder. A new or edited folder is used without a restart.
+- **EXPERT-2** A folder with a mistake is listed with the reason, and tsukibito is not told about it.
+- **EXPERT-3** tsukibito can hand work to an expert, and gets back the answer and whether the work is done.
+- **EXPERT-4** tsukibito can hand work to several experts at the same time.
+- **EXPERT-5** tsukibito can continue an earlier request in the same conversation.
+- **EXPERT-6** When an expert fails, tsukibito is told the reason.
+- **EXPERT-7** Stopping tsukibito also stops the experts it is waiting for.
+- **EXPERT-8** The user can talk to an expert directly.
+- **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
+- **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
+
+## Requests
+
+- **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
+- **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
+- **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
+- **REQ-4** tsukibito can look up past requests to every expert, and an expert only those to itself.
+
+## Knowledge
+
+- **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.
+- **KNOW-2** An expert can use the skills in its folder.
+
+## Tokens
+
+- **TOKEN-1** Knowledge files and skill bodies are sent only when an expert opens them.
+- **TOKEN-2** What an expert reads never enters the conversation of tsukibito. Only the answer does.
+- **TOKEN-3** With many MCP tools, only the ones that are needed are described to the model.
+- **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
+- **TOKEN-5** Each conversation shows how many tokens it has used, also after a restart.
+- **TOKEN-6** What is sent with every message stays within a fixed size.
+- **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take.
+
+## Screen
+
+- **SCREEN-1** `npm start` alone brings up the screen.
+- **SCREEN-2** Enter sends the message. Shift+Enter and the Enter that confirms Japanese input do not.
+- **SCREEN-3** Reloading the page brings back the same conversation.
+- **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
+- **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
+- **SCREEN-6** The browser asks before the page is closed.
+- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
+
+## Judgment
+
+- **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.
+- **JUDGE-2** tsukibito answers by itself when no expert is in charge.
+- **JUDGE-3** tsukibito splits a request that spans several experts.
+- **JUDGE-4** An expert that has looked something up writes it down so that the next request is answered without looking again.
+- **JUDGE-5** An expert picks the skill that fits the request and follows it.
+- **JUDGE-6** An expert leaves a conclusion when the work is done, and asks instead when it cannot go on without the user.
+- **JUDGE-7** An expert does not write secrets into its knowledge.

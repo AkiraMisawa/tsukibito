@@ -38,7 +38,7 @@ async function requestThat(matches: (chat: ChatSummary) => boolean): Promise<Cha
 
 const sentTo = (who: string) => azure.requests.filter(({ body }) => JSON.stringify(body).includes(who));
 
-test("lets tsukibito ask an expert, who uses its knowledge and adds to it", async () => {
+test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { tags: ["EXPERT-3", "REQ-1", "REQ-3", "KNOW-1", "SAFE-7"] }, async () => {
   addStockExpert();
   const path = (name: string) => join(home, "experts", "stock", "knowledge", name);
   await restartWith({
@@ -85,7 +85,7 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", asyn
   expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("State: done");
 });
 
-test("talks to an expert directly, also after a restart, and can be marked as done", async () => {
+test("talks to an expert directly, also after a restart, and can be marked as done", { tags: ["EXPERT-8", "REQ-2"] }, async () => {
   addStockExpert();
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "Do we have pears?", model: FIRST });
@@ -103,7 +103,7 @@ test("talks to an expert directly, also after a restart, and can be marked as do
   expect(await requests()).toMatchObject([{ request: { state: "waiting" } }]);
 });
 
-test("shows what an edit changes and doesn't ask again once allowed", async () => {
+test("shows what an edit changes and doesn't ask again once allowed", { tags: ["SAFE-7"] }, async () => {
   addStockExpert();
   const path = join(home, "experts", "stock", "knowledge", "apple.md");
   const edit = (old_str: string, new_str: string) => ({ name: "edit", args: { path, old_str, new_str } });
@@ -123,7 +123,7 @@ test("shows what an edit changes and doesn't ask again once allowed", async () =
   expect(readFileSync(path, "utf8")).toBe("Count apples by the piece\n");
 });
 
-test("keeps an expert inside the folders it may use", async () => {
+test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7"] }, async () => {
   addStockExpert("folders: [../../shared]\n");
   mkdirSync(join(home, "shared"));
   writeFileSync(join(home, "shared", "memo.txt"), "shared memo");
@@ -154,7 +154,7 @@ test("keeps an expert inside the folders it may use", async () => {
   expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("Checks the stock");
 });
 
-test("creates an expert drafted by tsukibito only if the user agrees", async () => {
+test("creates an expert drafted by tsukibito only if the user agrees", { tags: ["EXPERT-1", "EXPERT-10"] }, async () => {
   const draft = {
     id: "stock",
     name: "Stock keeper",
@@ -192,7 +192,7 @@ test("creates an expert drafted by tsukibito only if the user agrees", async () 
   expect(JSON.stringify(sentTo(EXPERT)[0]!.body)).toContain("When counting");
 });
 
-test("stops the expert together with the conversation that asked", async () => {
+test("stops the expert together with the conversation that asked", { tags: ["EXPERT-7", "REQ-2"] }, async () => {
   addStockExpert();
   await restartWith({
     words: ["a", "b", "c", "d", "e"],
@@ -205,11 +205,13 @@ test("stops the expert together with the conversation that asked", async () => {
   await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
   await requestThat(({ request }) => request!.state === "working");
   await post(`/api/chats/${id}/stop`, {});
-  await requestThat(({ request }) => request!.state === "waiting");
+  const stopped = await requestThat(({ request }) => request!.state === "waiting");
+  const { messages } = await watchUntil(stopped.id, () => true);
+  expect(messages.at(-1)!.text).not.toBe("abcde");
   await watchUntil(id, (s) => !s.running);
 });
 
-test("lists experts that can't be read, with the reason", async () => {
+test("lists experts that can't be read, with the reason", { tags: ["EXPERT-2"] }, async () => {
   writeExpert("empty/memo.txt", "");
   writeExpert("typo/EXPERT.md", "---\nname: Typo\n---\n");
   writeExpert("server/EXPERT.md", "---\nname: Server\ndescription: x\nmcpServers: [nothing]\n---\n");

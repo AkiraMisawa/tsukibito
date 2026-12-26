@@ -1,0 +1,139 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { addExpert, write } from "./folders.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  home,
+  ORIGIN,
+  post,
+  restartWith,
+  watchUntil,
+} from "./harness.ts";
+
+const EXPERT_TOOLS = ["create", "edit", "glob", "grep", "skill", "view", "web_fetch"];
+const REQUEST_TOOLS = ["find_requests", "read_request"];
+
+type Decision = "once" | "session" | "deny";
+
+/** Sends a message and answers every question the same way. Returns the questions. */
+async function talk(id: string, decision: Decision, text = "Go ahead"): Promise<string[]> {
+  await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+  const asked: string[] = [];
+  for (;;) {
+    const { running, approvals } = await watchUntil(
+      id,
+      (s) => !s.running || s.approvals.some(({ id }) => !asked.includes(id)),
+    );
+    if (!running) return asked;
+    for (const approval of approvals) {
+      asked.push(approval.id);
+      await post(`/api/chats/${id}/approvals/${approval.id}`, { decision });
+    }
+  }
+}
+
+const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
+
+function toolNames(): string[] {
+  const { tools } = azure.requests.at(-1)!.body as unknown as { tools: { name: string }[] };
+  return tools.map(({ name }) => name).sort();
+}
+
+test("the model is given only the tools it may use", { tags: ["SAFE-5"] }, async () => {
+  addExpert("stock", "Stock");
+  await talk(await createChat(), "deny");
+  expect(toolNames()).toEqual(["ask_expert", "save_expert", "web_fetch", ...REQUEST_TOOLS].sort());
+  await talk(await createChat({ expert: "stock" }), "deny");
+  expect(toolNames()).toEqual([...EXPERT_TOOLS, ...REQUEST_TOOLS, "finish_request"].sort());
+});
+
+test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, async () => {
+  const secret = write("secret.txt", "TOP SECRET");
+  const target = join(home, "made-by-command");
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { name: "bash", args: { command: `touch ${target}` } },
+      { name: "powershell", args: { command: `New-Item ${target}` } },
+      { name: "view", args: { path: secret } },
+    ],
+  });
+  expect(await talk(await createChat(), "once")).toEqual([]);
+  expect(existsSync(target)).toBe(false);
+  expect(azure.requests).toHaveLength(4);
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
+test("an expert cannot search outside its folders", { tags: ["SAFE-6"] }, async () => {
+  addExpert("stock", "Stock");
+  write("secret.txt", "TOP SECRET");
+  const search = { pattern: "TOP", output_mode: "content" };
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { name: "grep", args: { ...search, path: home } },
+      { name: "grep", args: { ...search, path: join("..", "..") } },
+      { name: "glob", args: { pattern: "**/*.txt", path: home } },
+      { name: "glob", args: { pattern: "../../*.txt" } },
+      { name: "view", args: { path: home } },
+      { name: "grep", args: { pattern: "Body of", output_mode: "content" } },
+    ],
+  });
+  expect(await talk(await createChat({ expert: "stock" }), "once")).toEqual([]);
+  expect(lastBody()).toContain("Body of the facts");
+  expect(lastBody()).not.toContain("TOP SECRET");
+  expect(lastBody()).not.toContain("secret.txt");
+});
+
+test(
+  "what the user refuses does not happen",
+  { tags: ["SAFE-2", "SAFE-4", "SAFE-7"] },
+  async () => {
+    const folder = addExpert("stock", "Stock");
+    const log = join(home, "calls.log");
+    const server = {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { CALL_LOG: log },
+    };
+    const facts = join(folder, "knowledge", "facts.md");
+    const pears = join(folder, "knowledge", "pears.md");
+    const calls = [
+      { name: "shop-stock", args: { item: "pear" } },
+      { name: "create", args: { path: pears, file_text: "x" } },
+      { name: "edit", args: { path: facts, old_str: "Body", new_str: "x" } },
+    ];
+    await restartWith({ words: ["ok"], calls }, { mcpServers: { shop: server } });
+    expect(await talk(await createChat({ expert: "stock" }), "deny")).toHaveLength(3);
+    expect(existsSync(log)).toBe(false);
+    expect(existsSync(pears)).toBe(false);
+    expect(readFileSync(facts, "utf8")).toContain("Body");
+    expect(lastBody().match(/The user rejected this tool call/g)).toHaveLength(3);
+  },
+);
+
+test("permission covers one site and one conversation", { tags: ["SAFE-3"] }, async () => {
+  const open = (by: string, url: string) => ({ by, name: "web_fetch", args: { url } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      open("Go first", "https://a.invalid/1"),
+      open("Go first", "https://a.invalid/2"),
+      open("Go first", "https://b.invalid/"),
+      open("Go second", "https://a.invalid/1"),
+    ],
+  });
+  expect(await talk(await createChat(), "session", "Go first")).toHaveLength(2);
+  expect(await talk(await createChat(), "session", "Go second")).toHaveLength(1);
+});
+
+test("images in a reply cannot be loaded from the internet", { tags: ["SAFE-9"] }, async () => {
+  const response = await app.request(`${ORIGIN}/api/models`);
+  const policy = response.headers.get("content-security-policy")!;
+  expect(policy).toContain("img-src 'self' data: blob:");
+  expect(policy).toContain("default-src 'self'");
+});
