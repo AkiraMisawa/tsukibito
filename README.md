@@ -28,9 +28,9 @@ npm start
 
 Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Claude. You can use all of them side by side.
 
-- **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
+- **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. The sign-in of the GitHub CLI (`gh`) is not used. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
 - **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
-- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere.
+- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere, and doesn't use the connectors of your account. Claude Code tells the model the email address of the account, and has no setting against that.
 
 You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
 
@@ -162,7 +162,7 @@ Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of V
 }
 ```
 
-`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet.
+`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet. The app keeps `GH_TOKEN`, `GITHUB_TOKEN` and the sign-in of the GitHub CLI away from Copilot, and so from the servers. A server that needs one of them gets it through its `env`, such as `"GH_CONFIG_DIR": "/home/you/.config/gh"`.
 
 ### Behind a proxy
 

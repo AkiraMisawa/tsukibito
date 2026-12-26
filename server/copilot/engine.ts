@@ -33,6 +33,8 @@ const EXPERT_TOOLS = [
   ...COMMON_TOOLS,
   ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
 ];
+/** The SDK adds this server for whoever is signed in to GitHub, although nobody has set it up. */
+const UNWANTED_SERVERS = ["github-mcp-server"];
 /** Conversations are summarized in the background once they fill this share of the context */
 const SUMMARIZE_AT = 0.5;
 /** How many conversations are read at once. The SDK refuses more than 8. */
@@ -64,6 +66,7 @@ export class CopilotEngine implements Engine {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
+      disabledMcpServers: UNWANTED_SERVERS,
       toolSearch: { enabled: true, deferThreshold: 0 },
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
       largeOutput: { outputDirectory: results },

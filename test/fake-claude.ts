@@ -66,6 +66,11 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
       });
     }
 
+    if (!body.model.startsWith("claude-")) {
+      const error = { type: "not_found_error", message: `model: ${body.model}` };
+      return answer(404, { type: "error", error });
+    }
+
     const index = calls.findIndex(([call]) => !call!.by || content.includes(call!.by));
     const [next] = isReply && index !== -1 ? calls.splice(index, 1) : [];
     const id = `msg_${randomUUID()}`;

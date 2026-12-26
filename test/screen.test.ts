@@ -1,99 +1,34 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { createServer as createHttpServer, type Server } from "node:http";
+import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { serve } from "@hono/node-server";
-import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { build } from "vite";
+import { expect, onTestFinished, test } from "vitest";
 import { ja } from "../shared/locales/ja.ts";
+import {
+  belowView,
+  card,
+  cells,
+  message,
+  open,
+  page,
+  person,
+  readyToSend,
+  reply,
+  send,
+  tab,
+  talkTo,
+  watchHeading,
+  watchNotifications,
+} from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { app, azure, home, restartWith } from "./harness.ts";
+import { azure, home, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
-// Drives the real screen in Google Chrome. CHROME_PATH points to another Chromium if there is none.
-
 const WINDOWS = process.platform === "win32";
-
-let browser: Browser;
-let page: Page;
-let server: Server;
-
-beforeAll(async () => {
-  // As `npm start` does. Vitest would make it a development build, which behaves differently.
-  vi.stubEnv("NODE_ENV", "production");
-  await build({ logLevel: "error" });
-  vi.unstubAllEnvs();
-  browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
-});
-afterAll(() => browser?.close());
-
-beforeEach(async () => {
-  page = await browser.newPage();
-  page.setDefaultTimeout(10_000);
-  page.on("dialog", (dialog) => dialog.accept());
-});
-afterEach(async () => {
-  await page.close();
-  server?.close();
-});
-
-/** Opens the screen on the server that the harness has started. */
-async function open(): Promise<void> {
-  // The harness may restart the app, so look it up for every request.
-  const fetch = (request: Request) => app.fetch(request);
-  server = serve({ fetch, hostname: "127.0.0.1", port: 0 }) as Server;
-  await once(server, "listening");
-  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-}
-
-const message = () => page.getByRole("textbox", { name: "Message" });
-const reply = () => page.locator(".message.assistant");
-/** How many pixels of the conversation are below what the screen shows */
-const belowView = () =>
-  page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
-const card = () => page.getByRole("region", { name: "Question" });
-/** tsukibito or an expert in the list on the left */
-const person = (name: string) =>
-  page.getByRole("navigation", { name: "tsukibito and the experts" }).getByRole("link", { name });
-/** One of the views on whoever has been chosen there */
-const tab = (name: string) =>
-  page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true });
-const cells = () => page.getByRole("main").getByRole("gridcell").allTextContents();
-
-/** Notes every name that stands above the conversation from now on. */
-async function watchHeading(): Promise<() => Promise<string[]>> {
-  const names = await page.evaluateHandle(() => {
-    const names = new Set<string>();
-    const note = () => names.add(document.querySelector("h1")!.textContent);
-    note();
-    new MutationObserver(note).observe(document.body, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-    });
-    return names;
-  });
-  return () => names.evaluate((names) => [...names]);
-}
-
-/** Opens a new conversation with someone. What is typed before it is there would be lost. */
-async function talkTo(name: string): Promise<void> {
-  await person(name).click();
-  await page.locator(".stage", { hasText: name }).locator(".when").waitFor();
-}
-
-/** Enter does nothing until the models have loaded, so wait for that before pressing it. */
-const readyToSend = () => page.getByRole("button", { name: "Send", disabled: false }).waitFor();
-
-async function send(text: string): Promise<void> {
-  await message().fill(text);
-  await page.getByRole("button", { name: "Send" }).click();
-}
 
 test(
   "Enter sends, but not with Shift or while confirming Japanese input",
@@ -154,11 +89,29 @@ test(
       document.querySelector("textarea")!.dispatchEvent(pasted);
     });
     await page.locator(".composer .file").nth(2).waitFor();
+
+    // The browser drops files only where the page says so, and Excel adds a picture to its text.
+    const leftToBrowser = await page.evaluate(() => {
+      const options = { bubbles: true, cancelable: true };
+      const cells = new DataTransfer();
+      cells.setData("text/plain", "1\t2");
+      cells.items.add(new File(["x"], "cells.png", { type: "image/png" }));
+      const pasted = new ClipboardEvent("paste", { ...options, clipboardData: cells });
+      return {
+        drag: document.body.dispatchEvent(new DragEvent("dragover", options)),
+        cells: document.querySelector("textarea")!.dispatchEvent(pasted),
+      };
+    });
+    expect(leftToBrowser).toEqual({ drag: false, cells: true });
+    expect(await page.locator(".composer .file").count()).toBe(3);
+    await page.getByRole("button", { name: "Remove drop.txt" }).click();
+    await expect.poll(() => page.locator(".composer .file").count()).toBe(2);
     await readyToSend();
     await message().press("Enter");
     await reply().getByText("Certainly").waitFor();
     const sent = JSON.stringify(azure.requests[0]!.body.input);
-    for (const name of ["button", "drop", "paste"]) expect(sent).toContain(`in ${name}.txt`);
+    for (const name of ["button", "paste"]) expect(sent).toContain(`in ${name}.txt`);
+    expect(sent).not.toContain("drop.txt");
   },
 );
 
@@ -292,7 +245,11 @@ test("every page fits a narrow screen", { tags: ["SCREEN-10"] }, async () => {
   };
   for (const [name, tabs] of Object.entries(views)) {
     expect(await person(name).isVisible()).toBe(false);
-    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    // A click beside the list only closes it.
+    await page.mouse.click(350, 300);
+    expect(await person(name).isVisible()).toBe(false);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
     await talkTo(name);
     for (const each of tabs) {
       await tab(each).click();
@@ -360,6 +317,23 @@ test(
   },
 );
 
+test("lines of a chart can be hidden", { tags: ["CHART-7"] }, async () => {
+  const csv = "month,boxes,bags\nJan,3,7\nFeb,5,9\n";
+  const draw = { name: "draw_graph", args: { title: "Stock", csv } };
+  await restartWith({ words: ["Certainly"], calls: [draw] });
+  await open();
+  await send("Draw");
+  const figure = page.getByRole("figure");
+  const bags = figure.locator("svg").getByRole("button", { name: "bags" });
+  // The scale fits the lines that are shown.
+  const top = figure.locator(".ex-chart-tick").getByText("10", { exact: true });
+  await top.waitFor();
+  await bags.click();
+  await expect.poll(() => top.count()).toBe(0);
+  await bags.click();
+  await top.waitFor();
+});
+
 test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-8"] }, async () => {
   const words = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
   await restartWith({ words, delayMs: 20 });
@@ -418,25 +392,23 @@ test(
 
 test(
   "automatic work is added on its page, and the user hears how it ended and what it used",
-  { tags: ["AUTO-5", "AUTO-9", "USAGE-1", "USAGE-3"] },
+  { tags: ["AUTO-5", "AUTO-9", "REQ-5", "USAGE-1", "USAGE-3"] },
   async () => {
     addExpert("stock", "Stock");
     const conclusion = "It is three";
     const finish = { by: "Instructions for stock", name: "finish_request", args: { conclusion } };
     await restartWith({ words: ["Three boxes"], calls: [finish] });
-    await page.addInitScript(() => {
-      const told: string[] = [];
-      class FakeNotification {
-        static permission = "default";
-        static async requestPermission() {
-          return (this.permission = "granted");
-        }
-        constructor(title: string, { body }: { body: string }) {
-          told.push(`${title}: ${body}`);
-        }
-      }
-      Object.assign(window, { Notification: FakeNotification, told });
-    });
+    const used = {
+      model: "gpt-5",
+      provider: "azure",
+      input: 1000,
+      cached: 0,
+      output: 5,
+      credits: 0,
+    };
+    const older = { day: "2026-01-05", chatId: "a", expert: null, automatic: false, ...used };
+    write("usage/2026-01.json", JSON.stringify([older]));
+    const { told, clickLast } = await watchNotifications();
     await open();
     await tab("Automatic work").click();
     await page.getByRole("button", { name: "Turn on notifications" }).click();
@@ -449,7 +421,6 @@ test(
     await work.getByText("Every day at 07:30").waitFor();
 
     await work.getByRole("button", { name: "Run now" }).click();
-    const told = () => page.evaluate(() => (window as unknown as { told: string[] }).told);
     await expect.poll(told).toEqual(["Morning count: Done · It is three"]);
 
     await tab("Usage").click();
@@ -460,6 +431,24 @@ test(
     await expect.poll(cells).toEqual(["Stock", "210", "0", "210"]);
     await page.getByRole("button", { name: "Conversation" }).click();
     await expect.poll(cells).toEqual(["Morning count", "Stock", "210", "0", "210"]);
+    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await expect.poll(cells).toEqual(["gpt-5", "210", "0", "210"]);
+    await page.getByRole("button", { name: "Day", exact: true }).click();
+    const today = expect.stringMatching(/^\d{4}-\d\d-\d\d$/);
+    await expect.poll(cells).toEqual([today, "210", "0", "210"]);
+    await page.getByLabel("Month").selectOption("January 2026");
+    await expect.poll(cells).toEqual(["2026-01-05", "1,005", "1,005", "0"]);
+
+    // The start page names it too, until the user has seen it.
+    await talkTo("tsukibito");
+    const ended = page.getByRole("main").getByRole("listitem").filter({ hasText: "It is three" });
+    await ended.waitFor();
+    // A click on the notification leads to what it is about.
+    await clickLast();
+    await page.getByText("Started by itself: Every day at 07:30").waitFor();
+    await reply().getByText("Three boxes").waitFor();
+    await talkTo("tsukibito");
+    await expect.poll(() => ended.count()).toBe(0);
   },
 );
 
@@ -527,6 +516,29 @@ test(
     } finally {
       stop(child);
     }
+  },
+);
+
+test(
+  "npm start says why it could not start",
+  { tags: ["SCREEN-1", "CONF-6", "CONF-15"] },
+  async () => {
+    const start = async (settings: object) => {
+      write("config.json", JSON.stringify(settings));
+      const env = { ...process.env, TSUKIBITO_HOME: home };
+      const child = spawn(process.execPath, ["server/main.ts"], { env });
+      const [output, [code]] = await Promise.all([child.stderr.toArray(), once(child, "exit")]);
+      expect(code).toBe(1);
+      return Buffer.concat(output).toString();
+    };
+    const other = createServer().listen(0, "127.0.0.1");
+    await once(other, "listening");
+    const { port } = other.address() as AddressInfo;
+    expect(await start({ port })).toMatch(/tsukibito could not start: .*EADDRINUSE/);
+    other.close();
+
+    const shop = { type: "http", url: "https://${env:NOT_SET}/" };
+    expect(await start({ mcpServers: { shop } })).toContain("the environment variable NOT_SET");
   },
 );
 

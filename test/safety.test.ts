@@ -1,16 +1,24 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { type Action, judge } from "../server/permissions.ts";
+import { localDay } from "../server/usageLog.ts";
+import type { UsageReport } from "../shared/usage.ts";
+import { startFakeAzure } from "./fake-azure.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import { addExpert, write } from "./folders.ts";
 import {
   app,
   azure,
   createChat,
   FIRST,
+  get,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
+  start,
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
@@ -67,6 +75,52 @@ test("the model is given only the tools it may use", { tags: ["SAFE-5"] }, async
   expect(toolNames()).toEqual([...MANAGER_TOOLS, ...SHARED_TOOLS].sort());
   await talk(await createChat({ expert: "stock" }), "deny");
   expect(toolNames()).toEqual([...EXPERT_TOOLS, ...SHARED_TOOLS].sort());
+});
+
+test.skipIf(WITH_CLAUDE)("signing in to GitHub does not give the model more tools", { tags: ["CONF-16"] }, async () => {
+  addExpert("stock", "Stock");
+  await host.stop();
+  const requests = await startFakeGitHub();
+  signInAs("one");
+  await start(NOWHERE);
+  for (const [options, own] of [[{}, MANAGER_TOOLS], [{ expert: "stock" }, EXPERT_TOOLS]] as const) {
+    await talk(await createChat(options), "deny");
+    expect(toolNames()).toEqual([...own, ...SHARED_TOOLS].sort());
+  }
+  expect(await get("/api/accounts")).toMatchObject({ accounts: [{ login: "one", canUse: true }] });
+  expect(requests.map(({ path }) => path)).not.toContain("/mcp/readonly");
+});
+
+test.runIf(WITH_CLAUDE)("signing in to Claude does not give the model more tools", { tags: ["CONF-16", "CLAUDE-3", "CLAUDE-5"] }, async () => {
+  addExpert("stock", "Stock");
+  await host.stop();
+  // Whatever Claude Code asks Anthropic about the account goes nowhere.
+  const nowhere = await startFakeAzure({ words: [] });
+  onTestFinished(() => nowhere.close());
+  for (const name of ["HTTPS_PROXY", "https_proxy"]) vi.stubEnv(name, nowhere.url);
+  for (const name of ["NO_PROXY", "no_proxy"]) vi.stubEnv(name, "127.0.0.1");
+  const oauth = {
+    accessToken: "made-up",
+    refreshToken: "made-up",
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+    scopes: ["user:inference", "user:profile", "user:mcp_servers"],
+    subscriptionType: "max",
+  };
+  write("claude/sdk/.credentials.json", JSON.stringify({ claudeAiOauth: oauth }));
+  const command = [process.execPath, "-e", `fs.writeFileSync(${JSON.stringify(join(home, "started"))}, "")`];
+  const mcpServers = { other: { command: command[0], args: command.slice(1) } };
+  write("claude/sdk/.claude.json", JSON.stringify({ mcpServers }));
+  write("experts/stock/.mcp.json", JSON.stringify({ mcpServers }));
+
+  await start({ claude: { enabled: true, baseUrl: azure.url } });
+  for (const [options, own] of [[{}, MANAGER_TOOLS], [{ expert: "stock" }, EXPERT_TOOLS]] as const) {
+    await talk(await createChat(options), "deny");
+    expect(toolNames()).toEqual([...own, ...SHARED_TOOLS].sort());
+  }
+  expect(existsSync(join(home, "started"))).toBe(false);
+  const month = localDay(new Date()).slice(0, "yyyy-mm".length);
+  const { records } = await get<UsageReport>(`/api/usage?month=${month}`);
+  expect(records).toMatchObject([{ plan: true, cost: 0 }, { plan: true, cost: 0 }]);
 });
 
 test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, async () => {
@@ -168,6 +222,28 @@ test(
     expect(lastBody().match(REFUSED)).toHaveLength(3);
   },
 );
+
+test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () => {
+  const calls = [{ name: "web_fetch", args: { url: "https://a.invalid/" } }];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Go ahead", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  const answer = (decision: Decision) =>
+    post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
+  expect((await answer("deny")).status).toBe(202);
+  const late = await answer("once");
+  expect(late.status).toBe(409);
+  expect((await late.json()).error.code).toBe("approval-over");
+});
+
+test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
+  const ask = (action: Action) => judge(action, { directory: null, folders: [] }).kind;
+  expect(ask({ kind: "other" })).toBe("deny");
+  expect(ask({ kind: "write", paths: ["a.md"], content: "" })).toBe("deny");
+  expect(ask({ kind: "page", url: "not an address" })).toBe("deny");
+  expect(ask({ kind: "page", url: "https://a.invalid/" })).toBe("ask");
+});
 
 test("permission covers one site and one conversation", { tags: ["SAFE-3"] }, async () => {
   const open = (by: string, url: string) => ({ by, name: "web_fetch", args: { url } });

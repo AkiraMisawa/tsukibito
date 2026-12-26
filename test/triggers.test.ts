@@ -1,6 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -123,6 +123,37 @@ test("starts when new files are complete", { tags: ["AUTO-2"] }, async () => {
   await ended(2);
 });
 
+test("looks for work every minute", { tags: ["AUTO-1", "AUTO-2"] }, async () => {
+  await host.stop();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  await start();
+  const path = join(home, "summary.csv");
+  await post("/api/triggers", draft({ when: { kind: "files", path } }));
+  writeFileSync(path, "all");
+  const afterAMinute = async () => {
+    vi.advanceTimersByTime(60_000);
+    return (await runs()).length;
+  };
+  await expect.poll(afterAMinute).toBe(1);
+  await ended(1);
+});
+
+test("takes the newest file when it is run at once", { tags: ["AUTO-5"] }, async () => {
+  mkdirSync(join(home, "batch"));
+  const file = (day: string) => join(home, "batch", `${day}.csv`);
+  for (const [day, time] of [["1224", 1], ["1226", 3], ["1225", 2]] as const) {
+    writeFileSync(file(day), "");
+    utimesSync(file(day), time, time);
+  }
+  await post("/api/triggers", draft({ when: { kind: "files", path: join(home, "batch", "*.csv") } }));
+  const [trigger] = (await triggers()).triggers;
+  expect((await post(`/api/triggers/${trigger!.id}/run`, {})).ok).toBe(true);
+  const [run] = await ended(1);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages[0]!.text).toBe(`Count the apples\n\n${file("1226")}`);
+});
+
 test("stops a run at its limit and doesn't start more than allowed per day", { tags: ["AUTO-3", "AUTO-6", "USAGE-1"] }, async () => {
   const path = join(home, "experts", "stock", "EXPERT.md");
   const view = { name: "view", args: { path } };
@@ -217,6 +248,16 @@ test("says what is wrong with a path or an expert", { tags: ["AUTO-6"] }, async 
     running: false,
     lastRun: { problem: { code: "expert-not-found", detail: "nobody" } },
   });
+});
+
+test("says so when a path fits too many files", { tags: ["AUTO-6"] }, async () => {
+  mkdirSync(join(home, "batch"));
+  for (let file = 0; file <= 5000; file++) writeFileSync(join(home, "batch", `${file}.csv`), "");
+  const when = { kind: "files", path: join(home, "batch", "*.csv") };
+  await post("/api/triggers", draft({ when }));
+  await check();
+  const problem = { code: "trigger-too-many-files", detail: "5000" };
+  expect((await triggers()).triggers).toMatchObject([{ problem }]);
 });
 
 test("says so when the app was closed during a run", { tags: ["AUTO-6"] }, async () => {

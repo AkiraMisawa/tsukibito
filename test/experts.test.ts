@@ -346,9 +346,11 @@ test("gives each expert a face of its own and never changes it", { tags: ["EXPER
 test("lists experts that can't be read, with the reason", { tags: ["EXPERT-2"] }, async () => {
   writeExpert("empty/memo.txt", "");
   writeExpert("typo/EXPERT.md", "---\nname: Typo\n---\n");
+  writeExpert("plain/EXPERT.md", "# An expert\n");
   writeExpert("server/EXPERT.md", "---\nname: Server\ndescription: x\nmcpServers: [nothing]\n---\n");
   expect(await get<Expert[]>("/api/experts")).toMatchObject([
     { id: "empty", problem: { code: "expert-profile-missing" } },
+    { id: "plain", problem: { code: "expert-settings-missing" } },
     { id: "server", problem: { code: "mcp-server-unknown", detail: "nothing" } },
     {
       id: "typo",

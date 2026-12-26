@@ -11,6 +11,12 @@ import { serverProblem } from "../mcp.ts";
 import { hasPlan } from "./account.ts";
 import type { ClaudeEvents } from "./events.ts";
 
+/**
+ * Claude Code tries to sign in to a server that asks for it. If that isn't possible, it reports only
+ * this step.
+ */
+const SIGN_IN_STEP = /Dynamic Client Registration/i;
+
 type Content = SDKUserMessage["message"]["content"];
 
 type Options = {
@@ -123,7 +129,9 @@ export class ClaudeSession implements Session {
       ? await query.mcpServerStatus()
       : mcp_servers;
     for (const { name, status, error } of servers) {
-      this.#publish({ type: "server", name, problem: serverProblem(status, error) });
+      const needsSignIn = status === "failed" && error && SIGN_IN_STEP.test(error);
+      const problem = serverProblem(needsSignIn ? "needs-auth" : status, error);
+      this.#publish({ type: "server", name, problem });
     }
   }
 

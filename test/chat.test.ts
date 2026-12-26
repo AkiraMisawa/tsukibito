@@ -1,7 +1,11 @@
+import { once } from "node:events";
 import { globSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { ChatState, ChatSummary } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
@@ -23,6 +27,7 @@ import {
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
+import { answerMcp } from "./mcp-answers.ts";
 import {
   FULL_WIDTH_TEXT,
   HALF_WIDTH_QUERY,
@@ -156,6 +161,15 @@ test("refuses attachments it can't read and says why", { tags: ["FILE-2"] }, asy
   });
 });
 
+test("refuses files that are too large together", { tags: ["FILE-2"] }, async () => {
+  const id = await createChat();
+  const data = Buffer.alloc(8 * 1024 * 1024).toString("base64");
+  const files = ["a.pdf", "b.pdf", "c.pdf", "d.pdf"].map((name) => ({ name, data }));
+  const response = await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files });
+  expect(response.status).toBe(413);
+  expect((await response.json()).error.code).toBe("attachments-too-large");
+});
+
 test("stops a reply", { tags: ["CHAT-2"] }, async () => {
   await restartWith({ words: Array(200).fill("a"), delayMs: 50 });
 
@@ -225,6 +239,39 @@ test("uses the tools of an MCP server after asking", { tags: ["SAFE-2", "CONF-6"
   // The second call is for the same tool, so it isn't asked about.
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/3 apples \(Main Street\).*3 pears/);
+});
+
+test("reaches an MCP server at an address, with a token from the environment", { tags: ["CONF-6", "CONF-15"] }, async () => {
+  vi.stubEnv("SHOP_TOKEN", "secret");
+  const server = createServer(async (req, res) => {
+    if (req.headers.authorization !== "Bearer secret") {
+      res.writeHead(401, { "www-authenticate": "Bearer" }).end();
+      return;
+    }
+    const { id, method, params } = JSON.parse(Buffer.concat(await req.toArray()).toString() || "{}");
+    if (id === undefined) res.writeHead(202).end();
+    else {
+      const result = answerMcp({ method, params });
+      const content = JSON.stringify({ jsonrpc: "2.0", id, result });
+      res.writeHead(200, { "content-type": "application/json" }).end(content);
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`;
+  const headers = { Authorization: "Bearer ${env:SHOP_TOKEN}" };
+  const mcpServers = { shop: { type: "http", url, headers }, closed: { type: "http", url } };
+  const calls = [{ name: "shop-stock", args: { item: "apples" } }];
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  const { brokenServers } = await watchUntil(id, (s) => !s.running);
+  expect(JSON.stringify(azure.requests.at(-1)!.body.input)).toContain("3 apples");
+  expect(brokenServers).toEqual({ closed: { code: "mcp-needs-sign-in" } });
 });
 
 test("loads MCP tools only when they are needed", { tags: ["TOKEN-3"] }, async () => {
@@ -345,6 +392,17 @@ test("when the model fails, the reason is shown and the conversation goes on", {
   expect(error).toBeNull();
 });
 
+test("a model that is gone is named as the reason, and another one goes on", { tags: ["CHAT-5"] }, async () => {
+  const id = await createChat();
+  const model = WITH_CLAUDE ? "claude/gone" : "azure/gone";
+  const response = await post(`/api/chats/${id}/messages`, { text: "Hello", model });
+  // Whether a model of Claude exists turns out only when it is asked.
+  expect(response.ok).toBe(WITH_CLAUDE);
+  expect((await watchUntil(id, (s) => !s.running && s.error !== null)).error).toContain("gone");
+  await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.at(-1)?.text === "Certainly");
+});
+
 test("the user's own instructions reach tsukibito and the experts", { tags: ["CHAT-6"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["ok"] }, { instructions: "Always answer in rhyme." });
@@ -362,6 +420,35 @@ test("a PDF reaches the model as it is", { tags: ["FILE-1"] }, async () => {
   await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files: [{ name: "a.pdf", data }] });
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests[0]!.body.input)).toContain(data);
+});
+
+test("knows the kinds of images by their content", { tags: ["FILE-1"] }, () => {
+  const kind = (...bytes: (string | number)[]) => {
+    const data = Buffer.concat(
+      bytes.map((part) => (typeof part === "string" ? Buffer.from(part) : Buffer.from([part]))),
+    );
+    return (toAttachment({ name: "a", data: data.toString("base64") }) as { mimeType: string }).mimeType;
+  };
+  expect(kind(0xff, 0xd8, 0xff, 0xe0)).toBe("image/jpeg");
+  expect(kind("GIF89a")).toBe("image/gif");
+  expect(kind("RIFF", 1, 0, 0, 0, "WEBPVP8 ")).toBe("image/webp");
+  expect(kind("RIFF as text")).toBe("text/plain");
+});
+
+test.skipIf(WITH_CLAUDE)("speaks to Azure OpenAI the way the settings say", { tags: ["CONF-17"] }, async () => {
+  const asked = async (more: object) => {
+    const azureSettings = { baseUrl: azure.url, models: [{ id: "gpt-5" }], ...more };
+    await host.stop();
+    await start({ azure: azureSettings });
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+    await expect.poll(() => azure.requests.length).toBeGreaterThan(0);
+    await post(`/api/chats/${id}/stop`, {});
+    return azure.requests.splice(0)[0]!.path;
+  };
+  expect(await asked({})).toMatch(/\/responses/);
+  const older = await asked({ wireApi: "completions", apiVersion: "2025-01-01" });
+  expect(older).toMatch(/\/chat\/completions\?api-version=2025-01-01$/);
 });
 
 test("a file that is too large is refused with the reason", { tags: ["FILE-2"] }, async () => {

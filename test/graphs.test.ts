@@ -36,13 +36,19 @@ const LONG = Array.from({ length: 3000 }, (_, index) => {
   return { date, rate: 100 + index };
 });
 
-/** Serves `RATES` at /rates, `LONG` at /long, a page at /page and a redirect to another host at /moved. */
+/**
+ * Serves `RATES` at /rates, `LONG` at /long, more than the app reads at /huge, a page at /page,
+ * nothing at /gone, a redirect to another host at /moved and one to itself at /loop.
+ */
 async function startSite() {
   const paths: string[] = [];
   site = createServer((req, res) => {
     paths.push(req.url!);
     const { port } = site!.address() as AddressInfo;
     if (req.url === "/moved") res.writeHead(302, { location: `http://localhost:${port}/rates` }).end();
+    else if (req.url === "/loop") res.writeHead(302, { location: "/loop" }).end();
+    else if (req.url === "/gone") res.writeHead(404).end("Not here");
+    else if (req.url === "/huge") res.end("a,b\n".padEnd(1024 * 1024 + 1, "1,2\n"));
     else if (req.url === "/page") res.end("<html></html>");
     else res.end(JSON.stringify(req.url === "/long" ? LONG : RATES));
   });
@@ -107,6 +113,24 @@ test("tells the model what is wrong and lets it try again without asking the use
   expect(JSON.stringify(azure.requests[1]!.body.input)).toContain(
     "Columns: date (date), base (text), quote (text), rate (decimal)",
   );
+});
+
+test("tells the model why data can't be read or drawn", { tags: ["CHART-3"] }, async () => {
+  const { url } = await startSite();
+  const reasons = {
+    "Give either url or csv": {},
+    "larger than 1 MB": { url: `${url}/huge` },
+    "Too many redirects": { url: `${url}/loop` },
+    "HTTP 404": { url: `${url}/gone` },
+    "The URL is not valid": { url: "ftp://127.0.0.1/rates" },
+    "values that are not numbers": { csv: "month,boxes\nJan,3\n", y: ["month"] },
+  };
+  const calls = Object.values(reasons).map((args) => ({ title: "Boxes", ...args }));
+  // Each address is asked about, except for the one that is not valid.
+  const { graphs } = await draw(calls, ["once", "once", "once"]);
+  expect(graphs).toEqual([]);
+  const told = JSON.stringify(azure.requests.at(-1)!.body.input);
+  for (const reason of Object.keys(reasons)) expect(told).toContain(reason);
 });
 
 test("keeps all of the data when there is a lot of it, and sends no more to the model", { tags: ["CHART-1", "CHAT-9"] }, async () => {
