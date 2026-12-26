@@ -86,6 +86,8 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         );
       case "expertsDirectory":
         return text(asText, { placeholder: view.defaultExpertsDirectory });
+      case "sharing.repository":
+        return text(asText, { placeholder: "my-company/experts" });
     }
     if (schema.enum) return choice(schema.enum, undefined, (option) => option);
     if (schema.type === "boolean") {

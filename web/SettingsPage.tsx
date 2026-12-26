@@ -8,6 +8,7 @@ import { changeSetting, fetchModels, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
+import { SharingState } from "./SharingState.tsx";
 
 type Props = { view: SettingsView; onChange: (view: SettingsView) => void };
 
@@ -42,6 +43,9 @@ export function SettingsPage({ view, onChange }: Props) {
           ? texts.settings.azureKeySet(azureKey.variable)
           : texts.settings.azureKeyMissing(azureKey.variable)}
       </p>
+    ),
+    "sharing.repository": values.sharing?.repository && (
+      <SharingState key={values.sharing.repository} onError={report} />
     ),
     "claude.enabled": values.claude?.enabled && models && <ClaudeState models={models} />,
   };

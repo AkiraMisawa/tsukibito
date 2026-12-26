@@ -13,6 +13,7 @@ import {
 } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
+import { SharedExperts } from "./sharing.ts";
 import { mcpServers } from "./mcp.ts";
 
 /** How often to look at the settings file, and whether a new agent can take over */
@@ -34,8 +35,15 @@ export class Host {
   #timer?: NodeJS.Timeout;
   #stopped = false;
 
+  readonly sharing: SharedExperts;
+
   private constructor(home: string) {
     this.home = home;
+    this.sharing = new SharedExperts({
+      home,
+      config: () => this.#config,
+      whenIdle: (work) => this.#whenIdle(work),
+    });
     this.#text = readConfigText(home);
     this.#config = check(this.#text);
     this.#agentConfig = this.#config;
@@ -48,7 +56,10 @@ export class Host {
     host.#explainFile();
     // Reads the small file instead of watching it. Editors replace files in different ways, and
     // watching misses a change that comes right after the start.
-    host.#timer = setInterval(() => host.refresh(), CHECK_MS).unref();
+    host.#timer = setInterval(() => {
+      host.refresh();
+      host.sharing.check();
+    }, CHECK_MS).unref();
     return host;
   }
 
@@ -120,6 +131,7 @@ export class Host {
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
+    await this.sharing.stop();
     await this.#changes;
     await (await this.#agent.catch(() => null))?.stop();
   }
@@ -165,6 +177,16 @@ export class Host {
     this.#problem = null;
   }
 
+  /** Runs `work` unless a reply is in progress. Returns whether it did. */
+  #whenIdle(work: () => Promise<void>): Promise<boolean> {
+    return this.#inTurn(async () => {
+      const agent = await this.#agent.catch(() => null);
+      if (agent?.busy) return false;
+      await work();
+      return true;
+    });
+  }
+
   /** Stopping the agent would cut off what is in progress. The timer tries again then. */
   async #updateAgent(): Promise<void> {
     // If the last one could not start, new settings are the way out.
@@ -202,6 +224,9 @@ function check(text: string): Config {
 
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
-  const used = ({ $schema, language, port, prices, experts, ...rest }: Config) => rest;
+  const used = ({ $schema, language, port, prices, experts, gitPath, sharing, ...rest }: Config) => ({
+    ...rest,
+    repository: sharing.repository,
+  });
   return !isDeepStrictEqual(used(current), used(next));
 }

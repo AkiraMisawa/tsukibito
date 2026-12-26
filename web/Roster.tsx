@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ChatSummary } from "../shared/chat.ts";
+import type { ChatSummary, Expert } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { Face } from "./Face.tsx";
@@ -29,12 +29,39 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
   const people = usePeople();
   const { kind } = place;
   const waiting = chats.filter(needsUser).length;
+  const own = experts.filter(({ shared }) => !shared);
   const list = useRef<HTMLUListElement>(null);
   const atManager = current === null && kind !== "settings" && kind !== "new-expert";
 
   useEffect(() => {
     list.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [current, experts.length]);
+
+  const entry = ({ id, description, problem }: Expert) => {
+    const { name, shape } = people(id);
+    const latest = findLatest(chats, id);
+    const { state, conclusion } = latest?.request ?? {};
+    return (
+      <li key={id}>
+        <a
+          className="person"
+          href={linkToExpert(chats, id)}
+          aria-label={name}
+          aria-describedby={`news-of-${id}`}
+          aria-current={current === id ? "page" : undefined}
+        >
+          <Face shape={shape} state={state} />
+          <span id={`news-of-${id}`}>
+            <b>{name}</b>
+            <span className={problem ? "news alert" : "news"}>
+              {problem ? explain(allTexts, problem) : (conclusion ?? latest?.title ?? description)}
+            </span>
+          </span>
+          {state && state !== "done" && <StateChip state={state} />}
+        </a>
+      </li>
+    );
+  };
 
   return (
     <nav className="roster" aria-label={texts.label} onClick={onNavigate}>
@@ -59,31 +86,7 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
       </a>
       <h2>{texts.experts}</h2>
       <ul ref={list}>
-        {experts.map(({ id, description, problem }) => {
-          const { name, shape } = people(id);
-          const latest = findLatest(chats, id);
-          const { state, conclusion } = latest?.request ?? {};
-          return (
-            <li key={id}>
-              <a
-                className="person"
-                href={linkToExpert(chats, id)}
-                aria-label={name}
-                aria-describedby={`news-of-${id}`}
-                aria-current={current === id ? "page" : undefined}
-              >
-                <Face shape={shape} state={state} />
-                <span id={`news-of-${id}`}>
-                  <b>{name}</b>
-                  <span className={problem ? "news alert" : "news"}>
-                    {problem ? explain(allTexts, problem) : (conclusion ?? latest?.title ?? description)}
-                  </span>
-                </span>
-                {state && state !== "done" && <StateChip state={state} />}
-              </a>
-            </li>
-          );
-        })}
+        {own.map(entry)}
         <li>
           <a
             className="person"
@@ -97,6 +100,12 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
             <span className="dim">{texts.newExpert}</span>
           </a>
         </li>
+        {own.length < experts.length && (
+          <li>
+            <h2>{texts.sharedExperts}</h2>
+          </li>
+        )}
+        {experts.filter(({ shared }) => shared).map(entry)}
       </ul>
       <div className="foot">
         <a href={pageLink("usage")}>

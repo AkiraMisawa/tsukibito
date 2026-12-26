@@ -76,3 +76,4 @@ To decide differently, write a new decision that says in its context what has ch
 | [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
 | [Shared files say what an expert needs, settings say where](0011-shared-files-say-what-an-expert-needs-settings-say-where.md) | server/experts.ts, shared/config.ts, CONF-13, SAFE-6, EXPERT-13, EXPERT-14 |
+| [Shared experts are a Git repository that each app copies](0012-shared-experts-are-a-git-repository-that-each-app-copies.md) | server/sharing.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5 |

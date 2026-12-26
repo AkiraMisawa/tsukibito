@@ -103,6 +103,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json(viewSettings(host));
   });
 
+  app.get("/api/sharing", (c) => c.json(host.sharing.view()));
+
+  app.post("/api/sharing/update", async (c) => {
+    await host.sharing.update();
+    return c.json(host.sharing.view());
+  });
+
   app.get("/api/accounts", async (c) => c.json(await host.read((agent) => agent.accounts.view())));
 
   app.post("/api/accounts/sign-in", async (c) => {

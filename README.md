@@ -93,7 +93,34 @@ An expert can write only to its own `knowledge/` and `skills/`, and asks before 
 
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
 
-If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
+Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/experts`, choose another folder in the settings.
+
+## Sharing experts
+
+Several people can use the same experts from a Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
+
+If there is none yet, create it once with the [GitHub CLI](https://cli.github.com). Knowledge about your work belongs in a private repository of your company:
+
+```sh
+gh repo create my-company/experts --private --add-readme --clone
+```
+
+Then put the first expert into it, and enter the name in the settings:
+
+```sh
+cp -r ~/.tsukibito/experts/stock experts/
+cd experts
+git add stock
+git commit -m "Add the stock keeper"
+git push
+```
+
+- Every folder in the repository that has an `EXPERT.md` is an expert. The app ignores the others.
+- The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
+- What an expert notes while it works for you stays in your copy. The app doesn't send it to the others yet, so commit and push it there yourself.
+- An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
+- Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings.
+- For a repository that isn't on GitHub, enter its address instead of its name.
 
 ## Model and effort
 
