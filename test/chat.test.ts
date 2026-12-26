@@ -124,6 +124,28 @@ test("途中でモデルを替えても会話が続き、起動し直しても�
   expect(azure.requests.map(({ body }) => body.model)).toEqual(["first", "second"]);
 });
 
+test("履歴を本文で検索でき、消した会話は残らない", async () => {
+  const fx = await createChat();
+  await post(`/api/chats/${fx}/messages`, { text: "ＧＢＰの相場を調べて", model: FIRST });
+  await watchUntil(fx, (s) => !s.running);
+  const travel = await createChat();
+  await post(`/api/chats/${travel}/messages`, { text: "旅行の計画", model: FIRST });
+  await watchUntil(travel, (s) => !s.running);
+  await createChat(); // 何も送っていない会話は一覧に出ない
+
+  const ids = async (query: string) => {
+    const response = await app.request(`${ORIGIN}/api/chats?q=${encodeURIComponent(query)}`);
+    return (await response.json()).map(({ id }: { id: string }) => id);
+  };
+  expect(await ids("")).toEqual([travel, fx]);
+  expect(await ids("gbp 承知")).toEqual([fx]);
+  expect(await ids("ない言葉")).toEqual([]);
+
+  await app.request(`${ORIGIN}/api/chats/${fx}`, { method: "DELETE" });
+  expect(await ids("")).toEqual([travel]);
+  expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
+});
+
 test("返答を途中で止められる", async () => {
   await restartWith({ words: Array(200).fill("あ"), delayMs: 50 });
 

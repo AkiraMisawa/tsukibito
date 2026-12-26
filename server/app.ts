@@ -45,11 +45,21 @@ export function createApp(agent: Agent, webRoot: string): Hono {
 
   app.get("/api/models", async (c) => c.json(await agent.models()));
 
+  app.get("/api/chats", async (c) => {
+    const query = c.req.query("q")?.trim();
+    return c.json(await (query ? agent.history.search(query) : agent.history.list()));
+  });
+
   app.post("/api/chats", async (c) => {
     const body = chatSchema.safeParse(await readJson(c));
     if (!body.success) return badRequest(c);
     const chat = await agent.create(body.data.model);
     return c.json({ id: chat.id }, 201);
+  });
+
+  app.delete("/api/chats/:id", async (c) => {
+    await agent.delete(c.req.param("id"));
+    return c.body(null, 204);
   });
 
   app.get("/api/chats/:id/events", async (c) => {

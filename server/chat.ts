@@ -96,6 +96,11 @@ export class Chat {
     await this.#session.abort();
   }
 
+  async close(): Promise<void> {
+    await this.stop();
+    await this.#session.disconnect();
+  }
+
   #publish(event: ChatEvent): void {
     this.#state = applyChatEvent(this.#state, event);
     for (const listener of this.#listeners) listener(event);

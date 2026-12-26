@@ -41,6 +41,16 @@ export type ChatEvent =
   | { type: "failed"; error: string }
   | { type: "finished" };
 
+/** 履歴の1行分 */
+export type ChatSummary = {
+  id: string;
+  title: string;
+  /** ISO 8601形式の日時 */
+  updatedAt: string;
+  /** 検索で見つかった部分の抜粋 */
+  excerpt?: string;
+};
+
 export type ModelOption = {
   /** SDKに渡すモデルのid。Azure OpenAIのものは azure/ で始まる */
   id: string;

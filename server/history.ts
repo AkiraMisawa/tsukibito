@@ -1,0 +1,79 @@
+import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
+import type { ChatSummary } from "../shared/chat.ts";
+import { restoreChat } from "./events.ts";
+
+const EXCERPT_BEFORE = 20;
+const EXCERPT_LENGTH = 80;
+
+type CachedText = { updatedAt: string; text: string };
+
+/** 保存された会話の一覧と検索。会話を開かずに、保存された内容だけを読む。 */
+export class History {
+  readonly #client: CopilotClient;
+  readonly #texts = new Map<string, CachedText>();
+
+  constructor(client: CopilotClient) {
+    this.#client = client;
+  }
+
+  /** 新しい順に返す。まだ何も送っていない会話は含めない。 */
+  async list(): Promise<ChatSummary[]> {
+    const sessions = await this.#client.listSessions();
+    return sessions
+      .filter((session) => session.summary)
+      .sort((a, b) => b.modifiedTime.getTime() - a.modifiedTime.getTime())
+      .map((session) => ({
+        id: session.sessionId,
+        title: session.summary!,
+        updatedAt: session.modifiedTime.toISOString(),
+      }));
+  }
+
+  /** 空白で区切った言葉をすべて含む会話を、見つかった部分の抜粋を付けて返す。 */
+  async search(query: string): Promise<ChatSummary[]> {
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    const chats = await this.list();
+    const found = await Promise.all(
+      chats.map(async (chat) => {
+        const text = await this.#text(chat);
+        const target = normalize(text);
+        if (!words.every((word) => target.includes(word))) return null;
+        return { ...chat, excerpt: excerpt(text, target.indexOf(words[0] ?? "")) };
+      }),
+    );
+    return found.filter((chat) => chat !== null);
+  }
+
+  async #text({ id, updatedAt }: ChatSummary): Promise<string> {
+    const cached = this.#texts.get(id);
+    if (cached?.updatedAt === updatedAt) return cached.text;
+
+    const { messages } = restoreChat(await this.#read(id));
+    const text = messages.map((message) => message.text.replace(/\s+/g, " ")).join(" ");
+    this.#texts.set(id, { updatedAt, text });
+    return text;
+  }
+
+  async #read(sessionId: string): Promise<SessionEvent[]> {
+    const events: SessionEvent[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await this.#client.rpc.sessions.readPersistedEvents({ sessionId, cursor });
+      events.push(...page.events);
+      if (!page.hasMore) return events;
+      cursor = page.cursor;
+    }
+  }
+}
+
+/** 全角と半角、大文字と小文字の違いを無視して比べられるようにする。 */
+function normalize(text: string): string {
+  return text.normalize("NFKC").toLowerCase();
+}
+
+function excerpt(text: string, index: number): string {
+  // 文字幅をそろえると位置が少しずれることがあるが、抜粋なので差し支えない。
+  const start = Math.max(0, index - EXCERPT_BEFORE);
+  const end = start + EXCERPT_LENGTH;
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
+}

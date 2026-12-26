@@ -12,6 +12,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { Messages } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { Sidebar } from "./Sidebar.tsx";
 
 const chatIdFromUrl = () => location.hash.slice(1) || null;
 
@@ -21,6 +22,8 @@ export function App() {
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** 画面で選び直したモデル。次に送るときから使う */
   const [picked, setPicked] = useState<string | null>(null);
+  /** 狭い画面で履歴を開いているかどうか。広い画面ではいつも見えている */
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const report = (error: unknown) => setProblem((error as Error).message);
@@ -63,13 +66,25 @@ export function App() {
   const error = problem ?? chat.error;
 
   return (
-    <div className="app">
+    <div className={historyOpen ? "app history-open" : "app"}>
       <header>
         <h1>tsukibito</h1>
-        <a className="new-chat" href="#">
-          新しい会話
-        </a>
+        <button
+          type="button"
+          className="quiet history-toggle"
+          aria-expanded={historyOpen}
+          onClick={() => setHistoryOpen(!historyOpen)}
+        >
+          履歴
+        </button>
       </header>
+
+      <Sidebar
+        currentId={chatId}
+        revision={`${chatId} ${chat.running}`}
+        onError={report}
+        onNavigate={() => setHistoryOpen(false)}
+      />
 
       <Messages messages={chat.messages} waiting={chat.running && chat.approvals.length === 0} />
 

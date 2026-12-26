@@ -4,6 +4,7 @@ import { CopilotClient, type ResumeSessionConfig, type SystemMessageConfig } fro
 import type { Models } from "../shared/chat.ts";
 import { Chat } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
+import { History } from "./history.ts";
 import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
 
 const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネージャーのように、利用者の仕事が滞りなく進むよう支えます。
@@ -14,6 +15,7 @@ const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネー�
 
 /** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
 export class Agent {
+  readonly history: History;
   readonly #client: CopilotClient;
   readonly #config: Config;
   readonly #sessionConfig: ResumeSessionConfig;
@@ -42,6 +44,7 @@ export class Agent {
       workingDirectory: workspace,
       env: copilotEnv(config, home),
     });
+    this.history = new History(this.#client);
   }
 
   static async start(config: Config, home: string): Promise<Agent> {
@@ -91,6 +94,14 @@ export class Agent {
     this.#chats.set(id, opening);
     opening.catch(() => this.#chats.delete(id));
     return opening;
+  }
+
+  /** 会話を、保存された内容ごと消す。元には戻せない。 */
+  async delete(id: string): Promise<void> {
+    const chat = await this.#chats.get(id);
+    this.#chats.delete(id);
+    await chat?.close();
+    await this.#client.deleteSession(id);
   }
 
   async stop(): Promise<void> {
