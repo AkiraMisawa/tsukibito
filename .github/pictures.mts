@@ -43,17 +43,7 @@ if (WINDOWS) spawnSync("taskkill", ["/pid", String(electron.process().pid), "/t"
 await sleep(4000);
 version = "0.2.0";
 electron = await launch(home, options);
-console.log("from the app", await electron.evaluate(({ Notification }) => new Promise((done) => {
-  const shown = new Notification({ title: "tsukibito 0.2.0 is ready", body: "Click here to install it." });
-  (globalThis as any).shown = shown; shown.on("show", () => done("show")); shown.on("failed", (_, error) => done(`failed ${error}`));
-  setTimeout(() => done("nothing"), 5000);
-  shown.show();
-})));
-console.log("from the page", await (await electron.firstWindow()).evaluate(() => new Promise((done) => {
-  const shown = new Notification("Desk support", { body: "Desk support is waiting for your reply." });
-  shown.onshow = () => done(`show ${Notification.permission}`); shown.onerror = () => done(`error ${Notification.permission}`);
-  setTimeout(() => done(`nothing ${Notification.permission}`), 5000);
-})));
+await sleep(3000);
 if (WINDOWS) {
   powershell(`Get-Process | Where-Object MainWindowTitle -eq 'System Properties' | ForEach-Object { [void]$_.CloseMainWindow() }`);
   input("[W.U]::keybd_event(0x5B,0,0,[UIntPtr]::Zero); [W.U]::keybd_event(0x4E,0,0,[UIntPtr]::Zero); [W.U]::keybd_event(0x4E,0,2,[UIntPtr]::Zero); [W.U]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)");
