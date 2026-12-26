@@ -16,7 +16,7 @@ cpSync(".github/electron/main.cjs", join(app, "main.cjs"));
 const about = JSON.parse(readFileSync("package.json", "utf8"));
 delete about.scripts; delete about.devDependencies;
 const save = (version) => writeFileSync(join(app, "package.json"), JSON.stringify({ ...about, version, main: "main.cjs", description: "Personal agent app", author: "tsukibito",
-  build: { appId: "tsukibito", productName: "tsukibito", electronVersion: "45.8.2", asar: false, npmRebuild: false, files: ["**/*"], directories: { output: "../out" }, win: { target: ["nsis"] }, nsis: { oneClick: true, perMachine: false, artifactName: "tsukibito-${version}.exe" }, publish: null } }));
+  build: { appId: "tsukibito", productName: "tsukibito", electronVersion: "45.8.2", asar: false, npmRebuild: false, files: ["**/*"], compression: "store", directories: { output: "../out" }, win: { target: ["nsis"] }, nsis: { oneClick: true, perMachine: false, artifactName: "tsukibito-${version}.exe" }, publish: null } }));
 save("1.0.0");
 await time("npm install of the app", () => execSync("npm install --omit=dev --ignore-scripts --no-audit --no-fund", { cwd: app }));
 const pack = (version) => { save(version); const { status, stdout, stderr } = spawnSync("npx --yes electron-builder@26.18.0 --win --x64 --publish never", { cwd: app, shell: true, encoding: "utf8" }); console.log(status, stdout.split("\n").filter((line) => !line.includes("duplicate")).join("\n").slice(-1500), stderr.slice(-800)); };
@@ -26,8 +26,8 @@ const out = "D:/electron-trial/out";
 for (const name of readdirSync(out)) console.log(name, (statSync(join(out, name)).size / 1e6).toFixed(0), "MB");
 createServer((request, response) => response.end(readFileSync(join(out, request.url.slice(1))))).listen(8099);
 // The server above needs this process, so nothing below may block it: run the scripts without waiting synchronously.
-const script = (text) => new Promise((done) => { const child = spawn("powershell.exe", ["-NoProfile", "-Command", text], { env: { ...process.env, PATH: "C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0" } }); let all = ""; child.stdout.on("data", (d) => (all += d)); child.stderr.on("data", (d) => (all += d)); child.on("close", (code) => { console.log(code, all.trim()); done(all); }); });
-const install = (version) => script(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $f="$env:TEMP\\tsukibito-${version}.exe"; Invoke-WebRequest "http://localhost:8099/tsukibito-${version}.exe" -OutFile $f -UseBasicParsing; "mark of the web: " + [bool](Get-Item $f -Stream Zone.Identifier -ErrorAction SilentlyContinue); "signature: " + (Get-AuthenticodeSignature $f).Status; $p = Start-Process $f -ArgumentList '/S' -PassThru -Wait; "installer ended with " + $p.ExitCode`);
+const script = (text) => new Promise((done) => { const child = spawn("powershell.exe", ["-NoProfile", "-Command", text], { env: { ...process.env, PSModulePath: "", PATH: "C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0" } }); let all = ""; child.stdout.on("data", (d) => (all += d)); child.stderr.on("data", (d) => (all += d)); child.on("close", (code) => { console.log(code, all.trim()); done(all); }); });
+const install = (version) => script(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $f="$env:TEMP\\tsukibito-${version}.exe"; Invoke-WebRequest "http://localhost:8099/tsukibito-${version}.exe" -OutFile $f -UseBasicParsing; "mark of the web: " + [bool](Get-Item $f -Stream Zone.Identifier -ErrorAction SilentlyContinue); $p = Start-Process $f -ArgumentList '/S' -PassThru -Wait; "installer ended with " + $p.ExitCode`);
 await time("download and install", () => install("1.0.0"));
 const program = join(process.env.LOCALAPPDATA, "Programs", "tsukibito", "tsukibito.exe");
 console.log("installed", existsSync(program), program);
