@@ -224,7 +224,7 @@ function check(text: string): Config {
 
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
-  const used = ({ $schema, language, port, prices, experts, gitPath, sharing, ...rest }: Config) => ({
+  const used = ({ $schema, language, port, prices, experts, sharing, ...rest }: Config) => ({
     ...rest,
     repository: sharing.repository,
   });

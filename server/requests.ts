@@ -11,6 +11,8 @@ export type RequestRecord = {
   askedBy?: RequestOrigin;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
+  /** Names the folder with its copies of repositories, if the expert has any */
+  workspace?: string;
   /** Why it ended early. While it runs, this is what to say if the app stops before the end */
   problem?: Problem;
   /** Whether it ended without the user having seen it */

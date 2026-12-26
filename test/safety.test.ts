@@ -238,7 +238,7 @@ test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () =>
 });
 
 test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
-  const ask = (action: Action) => judge(action, { directory: null, folders: [] }).kind;
+  const ask = (action: Action) => judge(action, { directory: null, folders: [], workspace: null }).kind;
   expect(ask({ kind: "other" })).toBe("deny");
   expect(ask({ kind: "write", paths: ["a.md"], content: "" })).toBe("deny");
   expect(ask({ kind: "page", url: "not an address" })).toBe("deny");

@@ -14,6 +14,7 @@ import type { Attachment } from "./attachments.ts";
 import type { Config } from "./config.ts";
 import type { GraphData } from "./graphStore.ts";
 import type { Action, Verdict } from "./permissions.ts";
+import type { Workspace } from "./sandbox.ts";
 
 /** Talks to models, runs their tools and keeps the conversations. */
 export interface Engine {
@@ -65,6 +66,11 @@ export type Role = {
    * null for tsukibito itself, which has no files.
    */
   directory: string | null;
+  /**
+   * For an expert that can change code. It can then run commands, in a sandbox where the engine has
+   * one. null for everyone else.
+   */
+  workspace: Workspace | null;
   instructions: string;
   /** The user's own, which come last */
   extraInstructions: string;

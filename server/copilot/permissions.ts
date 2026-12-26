@@ -1,8 +1,19 @@
 import type { PermissionRequest } from "@github/copilot-sdk";
 import type { Action } from "../permissions.ts";
 
-export function toAction(request: PermissionRequest): Action {
+/** Whether this is about an address in a command. Another request is about the command itself. */
+export function isPartOfCommand(request: PermissionRequest): boolean {
+  // The types lack it.
+  return request.kind === "url" && "fullCommandText" in request;
+}
+
+/** `hasSandbox` tells whether commands run in a sandbox unless they ask to leave it. */
+export function toAction(request: PermissionRequest, hasSandbox = false): Action {
   switch (request.kind) {
+    case "shell": {
+      const sandboxed = hasSandbox && !request.requestSandboxBypass;
+      return { kind: "command", command: request.fullCommandText, sandboxed };
+    }
     case "url":
       return { kind: "page", url: request.url };
     case "mcp": {
