@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Config } from "../shared/config.ts";
 import { parseConfig, readConfigText } from "./configFile.ts";
-import { resolvePath } from "./files.ts";
+import { expandHome, resolvePath } from "./files.ts";
 
 export type { Config };
 export { configPath, parseConfig } from "./configFile.ts";
@@ -33,6 +34,21 @@ export function expertsDirectory(config: Config, home: string): string {
   return config.expertsDirectory
     ? resolvePath(config.expertsDirectory, home)
     : defaultExpertsDirectory(home);
+}
+
+/** The repository with the shared experts, and where its copy is on this computer */
+export function sharedExperts(
+  { sharing, copilot }: Config,
+  home: string,
+): { address: string; directory: string } | null {
+  if (!sharing.repository) return null;
+  const address = /^[\w.-]+\/[\w.-]+$/.test(sharing.repository)
+    ? new URL(`${sharing.repository}.git`, copilot.host).href
+    : expandHome(sharing.repository);
+  // The name is for people who look into the folder, the rest keeps two repositories apart.
+  const [name] = /[\w.-]*$/.exec(address.replace(/(\.git)?[\\/]*$/, ""))!;
+  const hash = createHash("sha256").update(address).digest("hex").slice(0, 8);
+  return { address, directory: join(home, "shared", `${name}-${hash}`) };
 }
 
 /**

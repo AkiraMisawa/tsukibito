@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import { configPath } from "../server/config.ts";
 import { jsonSchema } from "../server/configFile.ts";
@@ -83,6 +85,32 @@ test("each kind of setting is saved as it is entered, or refused with the reason
   await setting("Endpoint").getByRole("alert").getByText("azure.baseUrl").waitFor();
   expect(await endpoint.inputValue()).toBe("not a URL");
   expect(saved()).toMatchObject({ azure: { baseUrl: "https://a.invalid" } });
+});
+
+test("the settings name the shared experts and say how up to date they are", { tags: ["SHARE-1", "SHARE-4"] }, async () => {
+  const remote = join(home, "remote");
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=Kim", "-c", "user.email=kim@example.com", ...args], { cwd: remote });
+  mkdirSync(join(remote, "stock"), { recursive: true });
+  writeFileSync(join(remote, "stock", "EXPERT.md"), "---\nname: Stock keeper\ndescription: Counts\n---\nCount.\n");
+  git("init", "--quiet");
+  git("add", "--all");
+  git("commit", "--quiet", "-m", "Share");
+
+  await openSettings();
+  const repository = setting("Repository with shared experts");
+  await repository.getByRole("textbox").fill(remote);
+  await repository.getByRole("textbox").press("Enter");
+  await repository.getByText(/^1 expert, up to date as of \d\d:\d\d\.$/).waitFor();
+  const roster = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  await roster.getByRole("heading", { name: "Shared experts" }).waitFor();
+  await roster.getByRole("link", { name: "Stock keeper" }).waitFor();
+
+  renameSync(remote, `${remote}.gone`);
+  await repository.getByRole("button", { name: "Update now" }).click();
+  await repository.getByRole("alert").getByText("Git could not do this").waitFor();
+  await repository.getByText(/up to date as of/).waitFor();
+  await roster.getByRole("link", { name: "Stock keeper" }).waitFor();
 });
 
 test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-21"] }, async () => {
