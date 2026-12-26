@@ -27,8 +27,10 @@ beforeAll(async () => {
   const login = join(copilotDirectory(own), "config.json");
   if (existsSync(login)) cpSync(login, join(copilotDirectory(home), "config.json"));
 
-  const config = JSON.stringify({ azure, copilot, defaultModel, defaultEffort });
-  agent = await Agent.start(parseConfig(config), home);
+  const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
+  const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts }));
+  const change = () => Promise.reject(new Error("The settings stay as they are"));
+  agent = await Agent.start(config, home, { choices: { read: () => config.experts, change } });
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);
 });

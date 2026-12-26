@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type {
   ChatSummary,
+  ExpertFolder,
   ExpertRequest,
   Models,
   Question,
@@ -19,7 +21,7 @@ import { CopilotEngine } from "./copilot/engine.ts";
 import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
-import { Experts } from "./experts.ts";
+import { Experts, type ExpertChoices } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
@@ -41,6 +43,12 @@ type ExpertTask = {
   message: string;
   request?: string;
   effort?: Effort;
+};
+
+type AgentOptions = {
+  /** Called when a new account can be used, which takes a new agent */
+  onSignedIn?: () => void;
+  choices: ExpertChoices;
 };
 
 /** What a conversation is opened with */
@@ -67,11 +75,15 @@ export class Agent {
   readonly #sweeper: NodeJS.Timeout;
   #stopping = false;
 
-  private constructor(config: Config, home: string, onSignedIn: () => void) {
+  private constructor(
+    config: Config,
+    home: string,
+    { onSignedIn = () => {}, choices }: AgentOptions,
+  ) {
     this.#home = home;
     this.#config = config;
     this.#mcpServers = mcpServers(config);
-    this.experts = new Experts(config, home);
+    this.experts = new Experts(config, home, choices);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.repositories = new Repositories(home);
@@ -92,9 +104,8 @@ export class Agent {
     this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
   }
 
-  /** `onSignedIn` is called when a new account can be used, which takes a new agent. */
-  static async start(config: Config, home: string, onSignedIn = () => {}): Promise<Agent> {
-    const agent = new Agent(config, home, onSignedIn);
+  static async start(config: Config, home: string, options: AgentOptions): Promise<Agent> {
+    const agent = new Agent(config, home, options);
     await agent.#engine.start();
     agent.triggers.start();
     return agent;
@@ -143,6 +154,8 @@ export class Agent {
   /** Opens a conversation. Returns undefined if it doesn't exist. */
   async open(id: string): Promise<Chat | undefined> {
     await this.#closing.get(id);
+    const chat = this.#chats.get(id);
+    if (chat && this.#hasOldFolders(id, chat)) await this.#close(id, chat);
     const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
@@ -177,7 +190,7 @@ export class Agent {
     const { state: asker, automatic } = this.#chats.get(origin.chatId)!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
-      : this.create(this.experts.get(task.expert).model ?? asker.model!, {
+      : this.create(this.experts.get(task.expert).usual.model ?? asker.model!, {
           expert: task.expert,
           title: task.title,
           askedBy: origin,
@@ -236,7 +249,7 @@ export class Agent {
     files: string[],
   ): ReturnType<TriggerStart> {
     const { options, problems } = await this.models();
-    const model = this.experts.get(expert).model ?? options[0]?.id;
+    const model = this.experts.get(expert).usual.model ?? options[0]?.id;
     if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
     const problem = { code: "interrupted" } as const;
     const chat = await this.create(model, { expert, title, trigger: id, done: false, problem });
@@ -275,7 +288,7 @@ export class Agent {
   }
 
   #usualEffort(expert: string): Effort | null {
-    return this.experts.get(expert).effort ?? this.#config.defaultEffort ?? null;
+    return this.experts.get(expert).usual.effort ?? this.#config.defaultEffort ?? null;
   }
 
   async #closestEffort(wanted: Effort | null, model: string): Promise<Effort | null> {
@@ -346,7 +359,8 @@ export class Agent {
     }
 
     const expert = this.experts.get(expertId);
-    const { directory, folders, repositories } = expert;
+    const { directory, repositories } = expert;
+    const folders = readableFolders(expert);
     const workspace = id === undefined ? null : this.repositories.workspace(id);
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
@@ -388,15 +402,29 @@ export class Agent {
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */
   async #closeUnused(): Promise<void> {
     for (const [id, chat] of this.#chats) {
-      if (Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
-      this.#chats.delete(id);
-      // If someone opens it again in the meantime, they wait until it is closed.
-      const closing = chat
-        .close()
-        .catch((error) => console.error("Could not close a conversation", error))
-        .finally(() => this.#closing.delete(id));
-      this.#closing.set(id, closing);
-      await closing;
+      if (Date.now() - chat.lastUsedAt >= UNUSED_LIMIT_MS) await this.#close(id, chat);
     }
   }
+
+  /** If someone opens it again in the meantime, they wait until it is closed. */
+  #close(id: string, chat: Chat): Promise<void> {
+    this.#chats.delete(id);
+    const closing = chat
+      .close()
+      .catch((error) => console.error("Could not close a conversation", error))
+      .finally(() => this.#closing.delete(id));
+    this.#closing.set(id, closing);
+    return closing;
+  }
+
+  /** Whether the user has changed what the expert may read since the conversation was opened */
+  #hasOldFolders(id: string, chat: Chat): boolean {
+    const expert = this.experts.list().find((each) => each.id === this.requests.get(id)?.expert);
+    if (!expert || expert.problem || chat.state.running) return false;
+    return !isDeepStrictEqual(chat.folders, readableFolders(expert));
+  }
+}
+
+function readableFolders({ folders }: { folders: ExpertFolder[] }): string[] {
+  return folders.flatMap(({ path }) => path ?? []);
 }

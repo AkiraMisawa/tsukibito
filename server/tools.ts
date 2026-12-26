@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
 import type { Tool } from "./engine.ts";
-import { draftFiles, draftSchema, type ExpertProfile } from "./experts.ts";
+import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
@@ -47,14 +47,10 @@ export function managerTools(agent: Agent): Tool[] {
       draftSchema,
       async (draft, { chatId }) => {
         agent.experts.check(draft);
-        const files = draftFiles(draft);
-        const allowed = await agent.confirm(chatId, {
-          kind: "expert",
-          name: draft.name,
-          content: files.map(({ path, content }) => `■ ${path}\n${content}`).join("\n"),
-        });
+        const content = describeDraft(draft);
+        const allowed = await agent.confirm(chatId, { kind: "expert", name: draft.name, content });
         if (!allowed) return "The user declined. Ask what to change";
-        agent.experts.add(draft.id, files);
+        await agent.experts.add(draft);
         return `Created. You can ask "${draft.id}" with ask_expert`;
       },
       true,

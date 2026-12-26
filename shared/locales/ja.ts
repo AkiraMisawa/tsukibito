@@ -256,7 +256,17 @@ export const ja: Texts = {
   expert: {
     problem: (reason) => `この専門家は使えません。${reason}`,
     description: "任せる仕事",
-    descriptionHint: (path) => `名前、任せる仕事、読めるフォルダーは ${path} で変えられます。`,
+    descriptionHint: (path) =>
+      `名前、任せる仕事、使うフォルダーの名前は ${path} にあります。この専門家を使う全員に共通です。`,
+    ownChoice: "自分だけの設定です。専門家を共有しても、ほかの人には渡りません。",
+    recommended: (choice) => `この専門家のおすすめ(${choice})`,
+    folders: "使うフォルダー",
+    foldersHint: "ここで場所を指定したフォルダーだけを読めます。",
+    folderPath: (name) => `${name} の場所`,
+    folderPlaceholder: "フォルダーのパス",
+    folderMissing: "まだ読めません",
+    allowFolder: (path) => `${path} を読むことを許可`,
+    foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
@@ -439,6 +449,10 @@ export const ja: Texts = {
       expertsDirectory: {
         title: "専門家のフォルダーを置く場所",
         help: "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",
+      },
+      experts: {
+        title: "専門家ごとの自分の設定",
+        help: "専門家ごとのモデル、エフォート、フォルダーの場所です。共有はされません。専門家のページでも変えられます。",
       },
       mcpServers: {
         title: "MCPサーバー",

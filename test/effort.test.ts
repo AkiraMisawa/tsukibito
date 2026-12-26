@@ -118,19 +118,29 @@ test("uses the general effort for automatic work, unless the work has its own", 
   ]);
 });
 
-test("changes the model of an expert and keeps the rest of its profile", { tags: ["CONF-13"] }, async () => {
-  const profile = (settings: string) =>
-    `---\r\n# Ask before changing this\r\nname: Stock keeper\r\ndescription: ${"Counts and ".repeat(20)}more\r\n${settings}folders: [ ~/stock ]\r\n---\r\n\r\nCost: $1 --- each\r\n`;
-  addExpert(profile("model: old\r\n"));
-  const change = (body: object) => put("/api/experts/stock/model", body);
+test("the user's choice for an expert counts more than its profile, which stays as it is", { tags: ["CONF-13", "EXPERT-9"] }, async () => {
+  const profile = `---\nname: Stock keeper\ndescription: Counts\nmodel: ${SECOND}\neffort: low\n---\n`;
+  addExpert(profile);
+  const change = (name: string, value?: string) =>
+    changeSetting(["experts", "stock", name], value);
+  const usual = async () => (await get<Expert[]>("/api/experts"))[0]!.usual;
 
-  expect((await change({ model: FIRST, effort: "high" })).status).toBe(204);
-  expect(await get<Expert[]>("/api/experts")).toMatchObject([{ model: FIRST, effort: "high" }]);
-  expect((await change({ model: null, effort: null })).status).toBe(204);
-  expect(readFileSync(profilePath(), "utf8")).toBe(profile(""));
-
-  expect((await change({ model: null, effort: "huge" })).status).toBe(400);
-  expect((await put("/api/experts/nobody/model", { model: null, effort: null })).status).toBe(400);
+  expect(await usual()).toEqual({ model: SECOND, effort: "low" });
+  await change("model", FIRST);
+  expect(await usual()).toEqual({ model: FIRST, effort: "low" });
+  await change("effort", "high");
+  expect(await get("/api/experts")).toMatchObject([
+    {
+      usual: { model: FIRST, effort: "high" },
+      recommended: { model: SECOND, effort: "low" },
+      chosen: { model: FIRST, effort: "high" },
+    },
+  ]);
+  expect((await change("effort", "huge")).status).toBe(400);
+  await change("model");
+  await change("effort");
+  expect(await usual()).toEqual({ model: SECOND, effort: "low" });
+  expect(readFileSync(profilePath(), "utf8")).toBe(profile);
 });
 
 test.skipIf(WITH_CLAUDE)("offers the levels from the file, and keeps them when the settings are saved", { tags: ["CONF-7", "CONF-12"] }, async () => {

@@ -43,7 +43,9 @@ Create experts with save_expert.
 
 /** `automatic` is for requests that started by themselves. */
 export function expertInstructions(expert: ExpertProfile, automatic: boolean): string {
-  const folders = expert.folders.map((folder) => `- ${folder}`);
+  const folders = expert.folders.map(
+    ({ name, path }) => `- ${name}: ${path ?? "not allowed yet. If you need it, ask the user to set it in your settings"}`,
+  );
   return `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
 Your field: ${expert.description}
 ${MANNERS}
@@ -51,7 +53,7 @@ ${timeZone()}
 ${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
 ${KNOWLEDGE_RULES}
 
-${folders.length > 0 ? `Other folders you can read:\n${folders.join("\n")}\n` : ""}
+${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
 ${expert.repositories.length > 0 ? codeRules(expert.repositories) : ""}
 ${expert.instructions}
 

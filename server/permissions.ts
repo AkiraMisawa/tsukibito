@@ -56,7 +56,7 @@ export function judge(action: Action, { directory, folders, workspace }: Access)
       if (readable.some((folder) => isInside(path, folder))) return { kind: "allow" };
       return {
         kind: "deny",
-        reason: `${path} can't be read. Only the expert's own folder, the "folders" in EXPERT.md and copies from open_repository can.`,
+        reason: `${path} can't be read. Only the expert's own folder, those that the user has allowed and copies from open_repository can.`,
       };
     }
     case "write": {

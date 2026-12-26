@@ -87,9 +87,9 @@ export function Talk(props: Props) {
   const options = (models?.options ?? []).filter(
     ({ id }) => !chat.model || canSwitch(chat.model, id),
   );
-  const wanted = picked ?? chat.model ?? expert?.model;
+  const wanted = picked ?? chat.model ?? expert?.usual.model;
   const { id: model, efforts = [] } = options.find(({ id }) => id === wanted) ?? options[0] ?? {};
-  const usualEffort = expert?.effort ?? settings?.defaultEffort;
+  const usualEffort = expert?.usual.effort ?? settings?.defaultEffort;
   const currentEffort = chat.model ? chat.effort : usualEffort;
   const effort = closestEffort(pickedEffort === undefined ? currentEffort : pickedEffort, efforts);
 
@@ -164,6 +164,7 @@ export function Talk(props: Props) {
   const working = chat.running && chat.approvals.length === 0;
   const error = problem ? explain(texts, problem) : chat.error;
   const requestError = request?.problem ? explain(texts, request.problem) : null;
+  const missing = expert?.folders.filter(({ path }) => !path).map(({ name }) => name) ?? [];
   const notices: { text: string; link?: ReactNode; error?: boolean }[] = [
     ...(models && options.length === 0
       ? [
@@ -179,6 +180,14 @@ export function Talk(props: Props) {
     })),
     ...(expert?.problem
       ? [{ text: texts.expert.problem(explain(texts, expert.problem)), error: true }]
+      : []),
+    ...(expert && missing.length > 0
+      ? [
+          {
+            text: texts.expert.foldersMissing(missing.join(", ")),
+            link: <a href={expertLink(expert.id, "settings")}>{texts.home.openSettings}</a>,
+          },
+        ]
       : []),
     // Automatic work that has failed has the same reason in both.
     ...[...new Set([requestError, error])].flatMap((text) => (text ? { text, error: true } : [])),

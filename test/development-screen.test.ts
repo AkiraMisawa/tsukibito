@@ -57,6 +57,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   });
   await ask("Go on");
   await card().getByText("May I open a pull request").waitFor();
+  expect(await card().getByRole("heading").allTextContents()).toContain("Round prices");
   expect(await card().locator("strong").allTextContents()).toEqual(["not"]);
   const files = card().locator("details");
   expect(await files.locator("summary").allTextContents()).toEqual([

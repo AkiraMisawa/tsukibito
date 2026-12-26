@@ -149,6 +149,19 @@ export type ChatEvent =
   | { type: "failed"; error: string }
   | { type: "finished" };
 
+/** null for what the settings or the conversation that asks say */
+export type ModelChoice = { model: string | null; effort: Effort | null };
+
+/** A folder that an expert needs besides its own */
+export type ExpertFolder = {
+  /** As its EXPERT.md calls it: a name, or a path that is the same for everybody */
+  name: string;
+  /** Where it is on this computer. null until the user has said so. Then the expert can't read it */
+  path: string | null;
+  /** Where it could be */
+  suggestion: string | null;
+};
+
 export type Expert = {
   /** The name of the folder */
   id: string;
@@ -156,10 +169,13 @@ export type Expert = {
   description: string;
   /** One of the `FACES`, chosen when the expert was first seen */
   face: number;
-  /** null for the one of the conversation that asks */
-  model: string | null;
-  /** null for the general default */
-  effort: Effort | null;
+  /** What counts: the user's own choice, or else the recommendation */
+  usual: ModelChoice;
+  /** From its EXPERT.md, for everybody who uses it */
+  recommended: ModelChoice;
+  /** From the settings of this user */
+  chosen: ModelChoice;
+  folders: ExpertFolder[];
   /** Why the expert can't be used */
   problem: Problem | null;
 };
