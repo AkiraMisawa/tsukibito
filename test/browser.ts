@@ -101,9 +101,13 @@ export async function watchHeading(): Promise<() => Promise<string[]>> {
   return () => names.evaluate((names) => [...names]);
 }
 
-/** Opens a new conversation with someone. What is typed before it is there would be lost. */
+/**
+ * Opens a new conversation with someone. What is typed before it is there would be lost.
+ * The link leads to an open request until the list knows that it has ended, so wait for that.
+ */
 export async function talkTo(name: string): Promise<void> {
-  await person(name).click();
+  const toNewChat = page.locator('[href="#"], [href^="#expert/"]');
+  await person(name).and(toNewChat).click();
   await page.locator(".stage", { hasText: name }).locator(".when").waitFor();
 }
 

@@ -128,6 +128,8 @@ export type Expert = {
   id: string;
   name: string;
   description: string;
+  /** Whether it comes from the repository that several people use */
+  shared: boolean;
   /** One of the `FACES`, chosen when the expert was first seen */
   face: number;
   /** What counts: the user's own choice, or else the recommendation */

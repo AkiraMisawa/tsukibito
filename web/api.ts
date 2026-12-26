@@ -10,6 +10,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
+import type { Sharing } from "../shared/sharing.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -51,6 +52,15 @@ export async function fetchSettings(): Promise<SettingsView> {
 /** Without a value, the setting gets its default again. */
 export async function changeSetting(path: string[], value: unknown): Promise<SettingsView> {
   return (await send("PATCH", "/api/settings", { path, value })).json();
+}
+
+/** Returns null if the settings name no repository. */
+export async function fetchSharing(): Promise<Sharing | null> {
+  return (await request("/api/sharing")).json();
+}
+
+export async function updateSharedExperts(): Promise<Sharing | null> {
+  return (await send("POST", "/api/sharing/update")).json();
 }
 
 export async function fetchSettingsFile(): Promise<string> {

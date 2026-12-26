@@ -92,8 +92,17 @@ export const configSchema = z.strictObject({
     })
     .prefault({})
     .meta(shownIn("claude")),
-  /** It can point into a company repository */
+  /** The user's own experts */
   expertsDirectory: z.string().min(1).optional().meta(shownIn("experts")),
+  sharing: z
+    .strictObject({
+      /** Holds the experts that several people use: "owner/name" on GitHub, or the address of any repository */
+      repository: z.string().min(1).optional(),
+      /** Whether changes of others come in without asking */
+      autoUpdate: z.boolean().default(true),
+    })
+    .prefault({})
+    .meta(shownIn("experts")),
   /** By id. EXPERT.md can be shared, so what is right for this user only is kept here */
   experts: z
     .record(
@@ -112,6 +121,8 @@ export const configSchema = z.strictObject({
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)
     .default({})
     .meta(shownIn("tools")),
+  /** When omitted, the one on the PATH */
+  gitPath: z.string().min(1).optional().meta(shownIn("app")),
   port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),
 });
 
