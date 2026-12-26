@@ -29,4 +29,4 @@ Run `npm run typecheck` and `npm test` before you commit. The tests use the real
 
 - A pull request that changes what the user sees shows it in its description: a short GIF or screenshots of every new feature in use. Take new ones when a later commit changes the screens again. A pull request that doesn't change the screens needs no pictures.
 - Show only invented data, in English.
-- Commit the files, remove them in the next commit and push both, so that they don't stay in the code base. Link them as `https://github.com/AkiraMisawa/tsukibito/raw/<first commit>/<path>`. Other addresses stop working when the repository is private.
+- Commit the files, remove them in the next commit and push both, so that they don't stay in the code base. Link them as `https://github.com/AkiraMisawa/tsukibito/raw/<first commit>/<path>`. Addresses on raw.githubusercontent.com stop working once the repository is private.
