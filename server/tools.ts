@@ -3,8 +3,8 @@ import { z } from "zod";
 import type { Agent } from "./agent.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
 
-const MAX_FOUND = 20;
-const MAX_TEXT_LENGTH = 20_000;
+const MAX_FOUND = 10;
+const MAX_TEXT_LENGTH = 6000;
 
 const askSchema = z.strictObject({
   expert: z.string().describe("専門家のid"),
@@ -66,7 +66,7 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
   return [
     tool(
       "find_requests",
-      "専門家への過去の依頼を、新しい順に探す",
+      "専門家への過去の依頼を、結論とともに新しい順に探す",
       z.strictObject({
         words: z.string().describe("探す言葉。空白で区切るとすべてを含むものになり、空なら最近の依頼になる"),
       }),
@@ -85,7 +85,7 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
     ),
     tool(
       "read_request",
-      "過去の依頼のやり取りを読む",
+      "過去の依頼のやり取りを読む。結論だけで足りないときに使う",
       z.strictObject({ id: z.string() }),
       async ({ id }) => {
         const record = agent.requests.get(id);

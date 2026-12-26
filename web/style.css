@@ -441,6 +441,13 @@ optgroup {
   color: var(--text);
 }
 
+.usage {
+  margin: 0.375rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 .account {
   overflow: hidden;
   color: var(--muted);

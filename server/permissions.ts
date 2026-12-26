@@ -3,10 +3,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { PermissionRequest } from "@github/copilot-sdk";
 import type { Question } from "./chat.ts";
 
-/** 専門家が使えるフォルダー */
+/** 会話の中で使えるフォルダー */
 export type Access = {
-  /** 専門家のフォルダー。読めて、知識とスキルは許可を得て書ける */
-  directory: string;
+  /** 専門家のフォルダー。読めて、知識とスキルは許可を得て書ける。専門家との会話でなければnull */
+  directory: string | null;
   /** ほかに読んでよいフォルダー */
   folders: string[];
 };
@@ -19,7 +19,7 @@ type Judgement =
 const WRITABLE = ["knowledge", "skills"];
 
 /** エージェントがしようとしていることを、そのまま許すか、断るか、利用者に尋ねるかを決める。 */
-export function judge(request: PermissionRequest, access: Access | null): Judgement {
+export function judge(request: PermissionRequest, { directory, folders }: Access): Judgement {
   switch (request.kind) {
     case "url": {
       const site = URL.parse(request.url)?.hostname;
@@ -42,9 +42,8 @@ export function judge(request: PermissionRequest, access: Access | null): Judgem
       });
     }
     case "read": {
-      if (!access) break;
-      const path = resolve(access.directory, request.path);
-      if ([access.directory, ...access.folders].some((folder) => isInside(path, folder))) {
+      const path = resolve(directory ?? "", request.path);
+      if ([directory ?? [], folders].flat().some((folder) => isInside(path, folder))) {
         return { kind: "allow" };
       }
       return {
@@ -53,8 +52,7 @@ export function judge(request: PermissionRequest, access: Access | null): Judgem
       };
     }
     case "write": {
-      if (!access) break;
-      const { directory } = access;
+      if (!directory) break;
       const edits = request.fileEdits ?? [];
       const edited = edits.flatMap(({ before, after }) => [before?.path ?? [], after?.path ?? []]);
       const paths = [request.fileName, ...edited.flat()].map((path) => resolve(directory, path));

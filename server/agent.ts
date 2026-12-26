@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { CopilotClient, type ResumeSessionConfig } from "@github/copilot-sdk";
 import type { ChatSummary, ExpertRequest, Models, RequestOrigin } from "../shared/chat.ts";
@@ -9,6 +9,7 @@ import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
 
@@ -16,7 +17,15 @@ import { expertTools, managerTools } from "./tools.ts";
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
-const COMMON_TOOLS = ["builtin:web_fetch", "mcp:*", "custom:*"];
+/**
+ * ツールが多いときは、使うものだけをtool_search_toolで読み込む。
+ * ツールの説明は毎回送られるので、MCPサーバーを何本もつなぐと大きな差になる。
+ */
+const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
+/** MCPのツールの長い結果はファイルに書き出されるので、それを読むために使う */
+const RESULT_TOOLS = ["builtin:view", "builtin:grep"];
+/** モデルが扱える長さのこの割合まで会話が伸びたら、裏で要約して短くする */
+const SUMMARIZE_AT = 0.5;
 /** 読み書きできる範囲はpermissions.tsで決める */
 const EXPERT_TOOLS = [
   ...COMMON_TOOLS,
@@ -26,7 +35,7 @@ const EXPERT_TOOLS = [
 type ExpertTask = { expert: string; title: string; message: string; request?: string };
 
 /** 会話ごとに変わる設定。専門家との会話でなければexpertはnull */
-type Role = { expert: ExpertProfile | null; config: ResumeSessionConfig };
+type Role = { expert: ExpertProfile | null; access: Access; config: ResumeSessionConfig };
 
 /** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
 export class Agent {
@@ -36,6 +45,8 @@ export class Agent {
   readonly #client: CopilotClient;
   readonly #config: Config;
   readonly #commonConfig: ResumeSessionConfig;
+  /** ツールの長い結果を書き出すフォルダー */
+  readonly #resultsDirectory: string;
   readonly #chats = new Map<string, Chat>();
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
@@ -45,6 +56,9 @@ export class Agent {
     this.#config = config;
     const workspace = join(home, "workspace");
     mkdirSync(workspace, { recursive: true });
+    this.#resultsDirectory = join(home, "results");
+    rmSync(this.#resultsDirectory, { recursive: true, force: true });
+    mkdirSync(this.#resultsDirectory);
     this.experts = new Experts(config, home);
     this.requests = new Requests(join(home, "requests.json"));
     this.#commonConfig = {
@@ -53,6 +67,9 @@ export class Agent {
       streaming: true,
       mcpServers: mcpServers(config),
       availableTools: COMMON_TOOLS,
+      toolSearch: { enabled: true },
+      infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
+      largeOutput: { outputDirectory: this.#resultsDirectory },
       onPermissionRequest: async (request, { sessionId }) =>
         this.#chats.get(sessionId)?.review(request) ?? { kind: "user-not-available" },
       workingDirectory: workspace,
@@ -107,10 +124,10 @@ export class Agent {
 
   /** 会話を始める。requestを渡すと、その専門家への依頼になる。 */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
-    const { expert, config } = this.#role(request?.expert);
+    const { expert, access, config } = this.#role(request?.expert);
     const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
     if (request) this.requests.set(session.sessionId, request);
-    const chat = await Chat.open(session, expert);
+    const chat = await Chat.open(session, access);
     this.#chats.set(chat.id, chat);
     return chat;
   }
@@ -184,8 +201,8 @@ export class Agent {
 
   async #resume(id: string): Promise<Chat | undefined> {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
-    const { expert, config } = this.#role(this.requests.get(id)?.expert);
-    const chat = await Chat.open(await this.#client.resumeSession(id, config), expert);
+    const { access, config } = this.#role(this.requests.get(id)?.expert);
+    const chat = await Chat.open(await this.#client.resumeSession(id, config), access);
     this.#chats.set(id, chat);
     return chat;
   }
@@ -203,8 +220,14 @@ export class Agent {
     if (expertId === undefined) {
       const servers = Object.keys(this.#config.mcpServers);
       const systemMessage = managerInstructions(this.experts.list(), servers, instructions);
-      const config = { ...this.#commonConfig, systemMessage, tools: managerTools(this) };
-      return { expert: null, config };
+      const access = { directory: null, folders: [this.#resultsDirectory] };
+      const config = {
+        ...this.#commonConfig,
+        systemMessage,
+        tools: managerTools(this),
+        availableTools: servers.length > 0 ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS,
+      };
+      return { expert: null, access, config };
     }
 
     const expert = this.experts.get(expertId);
@@ -222,7 +245,11 @@ export class Agent {
       skillDirectories: [join(expert.directory, "skills")],
       workingDirectory: expert.directory,
     };
-    return { expert, config };
+    const access = {
+      directory: expert.directory,
+      folders: [...expert.folders, this.#resultsDirectory],
+    };
+    return { expert, access, config };
   }
 
   /** 会話の本文にはない、依頼の題名と結論 */

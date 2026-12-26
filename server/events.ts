@@ -1,5 +1,15 @@
-import type { SessionEvent, UserMessageEvent } from "@github/copilot-sdk";
-import { applyChatEvent, emptyChat, type ChatEvent, type ChatState } from "../shared/chat.ts";
+import type { CopilotSession, SessionEvent, UserMessageEvent } from "@github/copilot-sdk";
+import {
+  addUsage,
+  applyChatEvent,
+  emptyChat,
+  type ChatEvent,
+  type ChatState,
+  type Usage,
+} from "../shared/chat.ts";
+
+/** AIクレジットは、この単位で届く */
+const NANO = 1e9;
 
 const ACTIVITIES: Record<string, string> = {
   web_fetch: "ページを開いています",
@@ -62,6 +72,12 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
       return { type: "activity", label: null };
     case "session.mcp_server_status_changed":
       return serverEvent(event.data.serverName, event.data.status, event.data.error);
+    case "assistant.usage": {
+      const { inputTokens = 0, cacheReadTokens = 0, outputTokens = 0, copilotUsage } = event.data;
+      const credits = (copilotUsage?.totalNanoAiu ?? 0) / NANO;
+      const usage = { input: inputTokens, cached: cacheReadTokens, output: outputTokens, credits };
+      return { type: "used", usage };
+    }
     case "session.error":
       return { type: "failed", error: event.data.message };
     case "session.idle":
@@ -98,4 +114,19 @@ function attachmentName(attachment: Attachment): string {
 export function restoreChat(events: SessionEvent[]): ChatState {
   const state = events.flatMap(toChatEvents).reduce(applyChatEvent, emptyChat);
   return { ...state, running: false, activity: null, error: null };
+}
+
+type Metrics = Awaited<ReturnType<CopilotSession["rpc"]["usage"]["getMetrics"]>>;
+
+/** 会話を始めてからの合計。1回ごとの量は保存されないので、開くときはこちらを使う。 */
+export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
+  return Object.values(modelMetrics)
+    .flatMap((metric) => metric?.usage ?? [])
+    .map((usage) => ({
+      input: usage.inputTokens,
+      cached: usage.cacheReadTokens,
+      output: usage.outputTokens,
+      credits: 0,
+    }))
+    .reduce(addUsage, { ...emptyChat.usage, credits: totalNanoAiu / NANO });
 }

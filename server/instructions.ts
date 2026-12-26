@@ -17,7 +17,8 @@ const KNOWLEDGE_RULES = `# 仕事の進め方
    - knowledge/index.md に、リンクと一行の説明を足す
    - 推測、依頼に固有の経緯、パスワードなどの秘密は書かない
 4. 次も使える手順が分かったら skills/<名前>/SKILL.md に書く。先頭に --- で囲んで name と description(どんなときに使うか)を書き、事実は knowledge/ へのリンクにする
-5. 依頼に答えられたら、最後の返事を書く前に finish_request で結論を一行残す。利用者に聞かないと進めないときは、呼ばずに質問する`;
+5. 互いに待たなくてよい読み取りは、一度にまとめて行う。大きなファイルは、grep で場所を探してからその範囲だけを読む
+6. 依頼に答えられたら、最後の返事を書く前に finish_request で結論を一行残す。利用者に聞かないと進めないときは、呼ばずに質問する`;
 
 /** まとめ役としての指示 */
 export function managerInstructions(
@@ -34,7 +35,7 @@ ${MANNERS}
 ${timeZone()}
 
 # 専門家
-担当に合う依頼は ask_expert で専門家に任せ、返ってきた結果をまとめて伝える。複数の担当にまたがる依頼は分け、互いに待たなくてよいものは同時に頼む。担当に合う専門家がいなければ自分で対応する。
+担当に合う依頼は ask_expert で専門家に任せ、返ってきた結果をまとめて伝える。複数の担当にまたがる依頼は分け、互いに待たなくてよいものは同時に頼む。担当に合う専門家がいなければ自分で対応する。一言で答えられることや、過去の依頼の結論で足りることは、頼まずに答える。利用者は専門家の返事を画面で開けるので、写さずに要点だけを伝える。
 ${list.join("\n") || "まだいない。"}
 
 過去の依頼や、利用者が専門家と直接話した内容は、find_requests と read_request で調べる。
@@ -72,9 +73,27 @@ function timeZone(): string {
   return `- 利用者の時間帯は ${timeZone}。日時はこの時間帯に直して書く`;
 }
 
-/** SDKの指示はコーディング用なので、安全に関する部分だけ残して入れ替える。 */
+/** SDKの指示のうち、このアプリに要らないもの。毎回送られるので外す */
+const UNUSED_BLOCKS = [
+  // 渡していないツールの話と、ツールの説明に書いてある使い方
+  "gh_cli_preference",
+  "code_search_tools",
+  "view",
+  "edit",
+  "grep",
+  // 途中経過をこまめに書かせる指示と、尋ねずに進めさせる指示
+  "user_updates_spec",
+  "solution_persistence",
+  // 使っていない機能の説明
+  "system_notifications",
+  "session_context",
+];
+const UNUSED = new RegExp(`<(${UNUSED_BLOCKS.join("|")})>.*?</\\1>\\s*`, "gs");
+
+/** SDKの指示はコーディング用なので、安全に関する部分と、使えるスキルの一覧だけ残して入れ替える。 */
 function systemMessage(identity: string, extra: string): SystemMessageConfig {
   const remove = { action: "remove" } as const;
+  const trim = { action: (content: string) => content.replace(UNUSED, "") };
   return {
     mode: "customize",
     sections: {
@@ -84,7 +103,8 @@ function systemMessage(identity: string, extra: string): SystemMessageConfig {
       environment_context: remove,
       code_change_rules: remove,
       guidelines: remove,
-      // tool_instructionsには使えるスキルの一覧が入るので残す。
+      tool_instructions: trim,
+      runtime_instructions: trim,
       last_instructions: remove,
     },
     ...(extra && { content: extra }),

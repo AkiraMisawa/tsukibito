@@ -19,6 +19,7 @@ import { Messages } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { chatLink, expertLink, usePlace } from "./place.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { UsageLine } from "./UsageLine.tsx";
 import { useOverview } from "./useOverview.ts";
 
 const NEW_EXPERT_TEXT = "新しい専門家を作りたい。任せたいのは、";
@@ -219,6 +220,7 @@ export function App() {
             <span className="account">Copilot: {models.copilotAccount}</span>
           )}
         </Composer>
+        {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
       </footer>
     </div>
   );

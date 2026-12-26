@@ -45,10 +45,10 @@ export async function startFakeAzure(options: Options): Promise<FakeAzure> {
     const content = [{ type: "output_text", text, annotations: [] }];
     const item = { id: "msg", type: "message", role: "assistant", status: "completed", content };
     const usage = {
-      input_tokens: 1,
-      output_tokens: 1,
-      total_tokens: 2,
-      input_tokens_details: { cached_tokens: 0 },
+      input_tokens: 100,
+      output_tokens: 5,
+      total_tokens: 105,
+      input_tokens_details: { cached_tokens: 80 },
       output_tokens_details: { reasoning_tokens: 0 },
     };
 

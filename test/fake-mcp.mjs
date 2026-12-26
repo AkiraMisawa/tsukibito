@@ -7,6 +7,13 @@ const tool = {
   inputSchema: { type: "object", properties: { item: { type: "string" } }, required: ["item"] },
 };
 
+/** 使わないツール。環境変数OTHERSの数だけ増える */
+const others = Array.from({ length: Number(process.env.OTHERS ?? 0) }, (_, index) => ({
+  ...tool,
+  name: `other${index}`,
+  description: "使わないツール",
+}));
+
 function answer({ method, params }) {
   switch (method) {
     case "initialize":
@@ -16,9 +23,9 @@ function answer({ method, params }) {
         serverInfo: { name: "fake", version: "1" },
       };
     case "tools/list":
-      return { tools: [tool] };
+      return { tools: [tool, ...others] };
     case "tools/call": {
-      const text = `${params.arguments.item}は3個 (${process.env.SHOP})`;
+      const text = `${params.arguments.item}は3個 (${process.env.SHOP})`.repeat(Number(process.env.REPEAT ?? 1));
       return { content: [{ type: "text", text }] };
     }
     default:

@@ -12,7 +12,7 @@ import {
   type Decision,
 } from "../shared/chat.ts";
 import type { Attachment } from "./attachments.ts";
-import { restoreChat, serverEvent, toChatEvents } from "./events.ts";
+import { restoreChat, serverEvent, toChatEvents, totalUsage } from "./events.ts";
 import { judge, type Access } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -24,13 +24,13 @@ export type Question = Omit<Approval, "id">;
 export class Chat {
   readonly #session: CopilotSession;
   readonly #listeners = new Set<Listener>();
-  readonly #access: Access | null;
+  readonly #access: Access;
   readonly #allowedScopes = new Set<string>();
   readonly #waiting = new Map<string, (decision: Decision) => void>();
   #state: ChatState;
   #lastUsedAt = Date.now();
 
-  private constructor(session: CopilotSession, state: ChatState, access: Access | null) {
+  private constructor(session: CopilotSession, state: ChatState, access: Access) {
     this.#session = session;
     this.#state = state;
     this.#access = access;
@@ -39,14 +39,17 @@ export class Chat {
     });
   }
 
-  /** accessは、専門家との会話で使えるフォルダー。ほかの会話ではファイルに触れない。 */
-  static async open(session: CopilotSession, access: Access | null): Promise<Chat> {
-    const [events, { servers }] = await Promise.all([session.getEvents(), session.rpc.mcp.list()]);
+  static async open(session: CopilotSession, access: Access): Promise<Chat> {
+    const [events, { servers }, metrics] = await Promise.all([
+      session.getEvents(),
+      session.rpc.mcp.list(),
+      session.rpc.usage.getMetrics(),
+    ]);
     // つながらなかったことを知らせるイベントは、ここに来る前に終わっているので読み直す。
     const state = servers
       .map(({ name, status, error }) => serverEvent(name, status, error))
       .reduce(applyChatEvent, restoreChat(events));
-    return new Chat(session, state, access);
+    return new Chat(session, { ...state, usage: totalUsage(metrics) }, access);
   }
 
   get id(): string {

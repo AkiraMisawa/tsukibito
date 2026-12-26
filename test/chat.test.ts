@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
@@ -8,6 +9,7 @@ import {
   azure,
   createChat,
   FIRST,
+  home,
   ORIGIN,
   post,
   restartWith,
@@ -175,6 +177,68 @@ test("MCPサーバーのツールを、許可を得てから使う", async () =>
   // 2回目は同じツールなので、尋ねられずに進む。
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/りんごは3個 \(本店\).*みかんは3個/);
+});
+
+test("使わないMCPのツールは、説明を送らずに必要なときだけ読み込む", async () => {
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { OTHERS: "40" },
+    },
+  };
+  const calls = [
+    { name: "tool_search_tool", args: { pattern: "stock", query: "stock" } },
+    { name: "shop-stock", args: { item: "りんご" } },
+  ];
+  await restartWith({ words: ["はい"], calls }, { mcpServers });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const names = (index: number) =>
+    (azure.requests[index]!.body as unknown as { tools: { name: string }[] }).tools.map(({ name }) => name);
+  expect(names(0)).not.toContain("shop-stock");
+  expect(names(1)).toContain("shop-stock");
+  expect(names(1)).not.toContain("shop-other1");
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("りんごは3個");
+});
+
+test("MCPのツールの長い結果は、全部を送らずに必要な所だけ読める", async () => {
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { SHOP: "本店", REPEAT: "5000" },
+    },
+  };
+  const calls = [{ name: "shop-stock", args: { item: "りんご" } }];
+  await restartWith({ words: ["はい"], calls }, { mcpServers });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const last = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(last.length).toBeLessThan(20_000);
+  const [result] = readdirSync(join(home, "results"));
+  expect(last).toContain(result);
+  expect(readFileSync(join(home, "results", result!), "utf8")).toContain("りんごは3個 (本店)");
+});
+
+test("やり取りした量を数え、開き直しても合計が残る", async () => {
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "1つ目", model: FIRST });
+  const usage = { input: 100, cached: 80, output: 5, credits: 0 };
+  expect((await watchUntil(id, (s) => !s.running)).usage).toEqual(usage);
+
+  await restartWith({ words: ["はい"] });
+  await post(`/api/chats/${id}/messages`, { text: "2つ目", model: FIRST });
+  const { usage: total } = await watchUntil(id, (s) => !s.running && s.messages.length === 4);
+  expect(total).toEqual({ input: 200, cached: 160, output: 10, credits: 0 });
 });
 
 test("使っていない会話は閉じられ、開けば続きから話せる", async () => {

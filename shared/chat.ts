@@ -32,8 +32,20 @@ export type Approval = {
 /** 今回だけ許可、この会話では同じ範囲を許可、断る */
 export type Decision = "once" | "session" | "deny";
 
+/** モデルとのやり取りの量 */
+export type Usage = {
+  /** 送ったトークン。前と同じ部分も毎回数える */
+  input: number;
+  /** inputのうち、前と同じなので安く済んだ分 */
+  cached: number;
+  output: number;
+  /** 使ったGitHub CopilotのAIクレジット。Azure OpenAIでは0 */
+  credits: number;
+};
+
 export type ChatState = {
   messages: Message[];
+  usage: Usage;
   /** 今選ばれているモデル */
   model: string | null;
   /** 返答の途中かどうか */
@@ -58,6 +70,7 @@ export type ChatEvent =
   | { type: "answered"; id: string }
   | { type: "activity"; label: string | null }
   | { type: "server"; name: string; problem: string | null }
+  | { type: "used"; usage: Usage }
   | { type: "failed"; error: string }
   | { type: "finished" };
 
@@ -117,6 +130,7 @@ export type Models = {
 
 export const emptyChat: ChatState = {
   messages: [],
+  usage: { input: 0, cached: 0, output: 0, credits: 0 },
   model: null,
   running: false,
   approvals: [],
@@ -150,11 +164,22 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       const brokenServers = event.problem ? { ...others, [event.name]: event.problem } : others;
       return { ...state, brokenServers };
     }
+    case "used":
+      return { ...state, usage: addUsage(state.usage, event.usage) };
     case "failed":
       return { ...state, error: event.error };
     case "finished":
       return { ...state, running: false, activity: null };
   }
+}
+
+export function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    input: a.input + b.input,
+    cached: a.cached + b.cached,
+    output: a.output + b.output,
+    credits: a.credits + b.credits,
+  };
 }
 
 /** 同じidのメッセージがあれば置き換え、なければ末尾に足す。 */
