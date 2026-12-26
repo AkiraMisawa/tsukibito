@@ -42,6 +42,9 @@ const ENVIRONMENT = {
   // Files named with @ in a message would reach the model without permission.
   CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1",
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  // Tools and MCP servers that come with a sign-in, although nobody has set them up here
+  CLAUDE_CODE_DISABLE_ARTIFACT: "1",
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
   // Waits for the MCP servers before the first message.
   MCP_CONNECTION_NONBLOCKING: "0",
 };
