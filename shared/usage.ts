@@ -1,4 +1,5 @@
 // What was spent on what, shared by the server and the UI.
+import type { Provider } from "./chat.ts";
 
 /** The traffic of one conversation with one model on one day */
 export type UsageRecord = {
@@ -8,7 +9,9 @@ export type UsageRecord = {
   /** Expert id, or null for conversations with tsukibito */
   expert: string | null;
   model: string;
-  provider: "azure" | "copilot";
+  provider: Provider;
+  /** Set if a Claude plan covers it */
+  plan?: boolean;
   /** Whether the work started by itself instead of on a message of the user */
   automatic: boolean;
   /** Tokens sent. What was sent before counts again every time */
@@ -18,6 +21,8 @@ export type UsageRecord = {
   output: number;
   /** GitHub Copilot AI credits */
   credits: number;
+  /** What Claude cost in US dollars, at the prices of the API */
+  dollars?: number;
 };
 
 /** `cost` is in US dollars, or null if the price of the model is not known */

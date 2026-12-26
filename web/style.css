@@ -1397,7 +1397,7 @@ i.automatic {
   font-size: 15px;
 }
 
-.settings :is(label, section > div):not(.choices, .days label) {
+.settings :is(label, section > div):not(.choices, .days label, .check) {
   display: grid;
   justify-items: start;
   gap: 6px;
@@ -1466,7 +1466,8 @@ i.automatic {
   width: 100%;
 }
 
-.days label {
+.days label,
+.check {
   display: flex;
   align-items: center;
   gap: 6px;

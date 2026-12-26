@@ -9,6 +9,8 @@ export type Settings = {
   defaultModel: string | null;
   defaultEffort: Effort | null;
   expertsDirectory: string | null;
+  /** Whether Claude is offered */
+  claude: boolean;
   azure: { baseUrl: string; models: { id: string; deployment?: string }[] } | null;
 };
 

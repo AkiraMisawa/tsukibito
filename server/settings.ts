@@ -15,6 +15,7 @@ export const settingsSchema: z.ZodType<Settings> = z.strictObject({
   defaultModel: text.min(1).nullable(),
   defaultEffort: z.enum(efforts).nullable(),
   expertsDirectory: text.min(1).nullable(),
+  claude: z.boolean(),
   azure: z
     .strictObject({
       baseUrl: text,
@@ -26,7 +27,7 @@ export const settingsSchema: z.ZodType<Settings> = z.strictObject({
 });
 
 export function viewSettings(home: string, env: NodeJS.ProcessEnv = process.env): SettingsView {
-  const { language, instructions, defaultModel, defaultEffort, expertsDirectory, azure } =
+  const { language, instructions, defaultModel, defaultEffort, expertsDirectory, claude, azure } =
     loadConfig(home);
   const variable = azure?.apiKeyEnv ?? DEFAULT_KEY_VARIABLE;
   return {
@@ -36,6 +37,7 @@ export function viewSettings(home: string, env: NodeJS.ProcessEnv = process.env)
       defaultModel: defaultModel ?? null,
       defaultEffort: defaultEffort ?? null,
       expertsDirectory: expertsDirectory ?? null,
+      claude: claude.enabled,
       azure: azure
         ? {
             baseUrl: azure.baseUrl,
@@ -52,7 +54,8 @@ export function viewSettings(home: string, env: NodeJS.ProcessEnv = process.env)
 /** The content of config.json with the settings applied. Everything else in the file is kept. */
 export function applySettings(home: string, settings: Settings): { file: object; config: Config } {
   const current = JSON.parse(readIfExists(configPath(home)) ?? "{}");
-  const { language, instructions, defaultModel, defaultEffort, expertsDirectory, azure } = settings;
+  const { language, instructions, defaultModel, defaultEffort, expertsDirectory, claude, azure } =
+    settings;
   const models = azure?.models.map((model) => ({
     ...model,
     // Only the file has this setting, so keep it.
@@ -66,6 +69,7 @@ export function applySettings(home: string, settings: Settings): { file: object;
     defaultModel: defaultModel ?? undefined,
     defaultEffort: defaultEffort ?? undefined,
     expertsDirectory: expertsDirectory ?? undefined,
+    claude: claude || current.claude ? { ...current.claude, enabled: claude } : undefined,
     azure: azure ? { ...current.azure, ...azure, models } : undefined,
   };
   return { file, config: parseConfig(JSON.stringify(file)) };

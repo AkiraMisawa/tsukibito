@@ -5,6 +5,8 @@ import { fetchUsage } from "./api.ts";
 import { thisMonth } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import {
+  coveredByPlan,
+  formatDollars,
   formatSpent,
   spent,
   usageBars,
@@ -52,6 +54,7 @@ export function UsagePage({ chats, experts, configPath, onError }: Props) {
   );
   const { inDollars, bars } = usageBars(records, names);
   const total = spent(records);
+  const covered = coveredByPlan(records);
   const unpriced = new Set(records.flatMap(({ cost, model }) => (cost === null ? model : [])));
 
   return (
@@ -73,6 +76,9 @@ export function UsagePage({ chats, experts, configPath, onError }: Props) {
             <p className="total">{formatSpent(total, allTexts, language)}</p>
             {total.cost !== null && (
               <p className="dim small">{texts.tokens(total.tokens.toLocaleString(language))}</p>
+            )}
+            {covered > 0 && (
+              <p className="dim small">{texts.coveredByPlan(formatDollars(covered))}</p>
             )}
           </div>
           {bars.length > 0 && (

@@ -4,8 +4,20 @@ import { expect, test } from "vitest";
 import { localDay, withCost } from "../server/usageLog.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
-import { usageTable } from "../web/usageTable.ts";
-import { app, createChat, FIRST, get, home, ORIGIN, post, restartWith, SECOND, watchUntil } from "./harness.ts";
+import { coveredByPlan, usageTable } from "../web/usageTable.ts";
+import {
+  app,
+  createChat,
+  FIRST,
+  get,
+  home,
+  ORIGIN,
+  post,
+  restartWith,
+  SECOND,
+  watchUntil,
+  WITH_CLAUDE,
+} from "./harness.ts";
 
 const today = localDay(new Date());
 const MONTH = today.slice(0, "yyyy-mm".length);
@@ -33,7 +45,13 @@ test("records what was used per conversation, expert and model, also after the c
   await ask(id);
   await ask(id, SECOND);
 
-  const common = { day: today, provider: "azure", automatic: false, credits: 0, cost: null };
+  const [first, second] = WITH_CLAUDE
+    ? ["claude-opus-5-6", "claude-sonnet-5-6"]
+    : ["gpt-5", "gpt-4.1"];
+  const supplier = WITH_CLAUDE
+    ? { provider: "claude", cost: expect.any(Number), dollars: expect.any(Number) }
+    : { provider: "azure", cost: null };
+  const common = { day: today, automatic: false, credits: 0, ...supplier };
   const once = { input: 100, cached: 80, output: 5 };
   const twice = { input: 200, cached: 160, output: 10 };
   const { months, records } = await report();
@@ -41,9 +59,9 @@ test("records what was used per conversation, expert and model, also after the c
   expect(records).toHaveLength(3);
   const request = expect.not.stringMatching(id);
   for (const record of [
-    { chatId: id, expert: null, model: "gpt-5", ...twice },
-    { chatId: id, expert: null, model: "gpt-4.1", ...once },
-    { chatId: request, expert: "stock", model: "gpt-5", ...once },
+    { chatId: id, expert: null, model: first, ...twice },
+    { chatId: id, expert: null, model: second, ...once },
+    { chatId: request, expert: "stock", model: first, ...once },
   ]) {
     expect(records).toContainEqual({ ...common, ...record });
   }
@@ -52,7 +70,7 @@ test("records what was used per conversation, expert and model, also after the c
   expect((await report()).records).toEqual(records);
 });
 
-test("knows the cost where a price is set", { tags: ["USAGE-3"] }, async () => {
+test.skipIf(WITH_CLAUDE)("knows the cost where a price is set", { tags: ["USAGE-3"] }, async () => {
   await restartWith({ words: ["Yes"] }, { prices: { "gpt-5": { input: 10, cached: 1, output: 100 } } });
   await ask(await createChat());
   // 20 new, 80 cached and 5 received tokens
@@ -64,6 +82,16 @@ test("counts an AI credit of Copilot as one cent", { tags: ["USAGE-3"] }, () => 
   const chat = { chatId: "a", expert: null, automatic: false, day: today };
   const record = { ...chat, ...tokens, model: "x", provider: "copilot" as const, credits: 50 };
   expect(withCost(record, {}).cost).toBe(0.5);
+});
+
+test("counts Claude at the prices of the API, but as nothing if a plan covers it", { tags: ["CLAUDE-5"] }, () => {
+  const tokens = { input: 100, cached: 80, output: 5, credits: 0 };
+  const chat = { chatId: "a", expert: null, automatic: false, day: today };
+  const record = { ...chat, ...tokens, model: "x", provider: "claude" as const, dollars: 0.5 };
+  expect(withCost(record, {}).cost).toBe(0.5);
+  const covered = withCost({ ...record, plan: true }, {});
+  expect(covered).toMatchObject({ cost: 0, dollars: 0.5 });
+  expect(coveredByPlan([withCost(record, {}), covered])).toBe(0.5);
 });
 
 test("refuses a month that is not one", { tags: ["SAFE-11"] }, async () => {
@@ -79,7 +107,7 @@ test("adds up by expert, conversation, model or day", { tags: ["USAGE-1"] }, () 
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "z", automatic: true, input: 80, cost: null },
   ];
   const experts = [{ id: "dev", name: "Development", description: "", face: 0, model: null, effort: null, problem: null }];
-  const chats = [{ id: "b", title: "Fix it", updatedAt: "" }];
+  const chats = [{ id: "b", title: "Fix it", updatedAt: "", startedAt: "" }];
   const rows = (by: Parameters<typeof usageTable>[1]) =>
     usageTable(records, by, { texts: en, chats, experts }).rows.map(({ texts, numbers }) => [
       ...texts.slice(0, -4),

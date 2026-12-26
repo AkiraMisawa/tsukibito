@@ -8,12 +8,15 @@ import {
   azure,
   createChat,
   FIRST,
+  FIRST_NAME,
   home,
   ORIGIN,
   post,
   restartWith,
   SECOND,
+  SECOND_NAME,
   watchUntil,
+  WITH_CLAUDE,
 } from "./harness.ts";
 
 const MANAGER = "ask_expert";
@@ -105,13 +108,15 @@ test(
     await talk(await createChat(), "Both, please");
 
     const [stock] = bodies(STOCK);
-    expect(stock).toContain('"model":"second"');
+    expect(stock).toContain(`"model":"${SECOND_NAME}"`);
     // The tools of a server are only named until the model looks for them.
-    expect(stock).toMatch(/mcp_server_id\W+shop\b/);
-    expect(stock).not.toMatch(/mcp_server_id\W+other\b/);
+    const toolsOf = (name: string) =>
+      new RegExp(WITH_CLAUDE ? `${name}-stock` : `mcp_server_id\\W+${name}\\b`);
+    expect(stock).toMatch(toolsOf("shop"));
+    expect(stock).not.toMatch(toolsOf("other"));
     const [sales] = bodies(SALES);
-    expect(sales).toContain('"model":"first"');
-    expect(sales).not.toMatch(/mcp_server_id\W/);
+    expect(sales).toContain(`"model":"${FIRST_NAME}"`);
+    expect(sales).not.toMatch(toolsOf("(shop|other)"));
   },
 );
 
@@ -199,6 +204,8 @@ test("an edited expert is used without a restart", { tags: ["EXPERT-1"] }, async
   await talk(await createChat({ expert: "stock" }), "Hello");
   expect(bodies("Rewritten")).toHaveLength(1);
 
+  // Windows doesn't delete a folder while Claude Code runs in it, so close the conversations.
+  for (const { id } of await requests()) await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
   rmSync(folder, { recursive: true });
   const experts = await (await app.request(`${ORIGIN}/api/experts`)).json();
   expect(experts).toEqual([]);

@@ -9,6 +9,7 @@ import {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Texts } from "../shared/locales/index.ts";
+import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Settings } from "../shared/settings.ts";
 import {
@@ -83,7 +84,9 @@ export function Talk(props: Props) {
   const person = people(expertId);
   const expert = experts.find(({ id }) => id === expertId);
 
-  const options = models?.options ?? [];
+  const options = (models?.options ?? []).filter(
+    ({ id }) => !chat.model || canSwitch(chat.model, id),
+  );
   const wanted = picked ?? chat.model ?? expert?.model;
   const { id: model, efforts = [] } = options.find(({ id }) => id === wanted) ?? options[0] ?? {};
   const usualEffort = expert?.effort ?? settings?.defaultEffort;
@@ -157,6 +160,7 @@ export function Talk(props: Props) {
     return { event: [texts.chats.startedByItself, start].filter(Boolean).join(": ") };
   }
 
+  const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude;
   const working = chat.running && chat.approvals.length === 0;
   const error = problem ? explain(texts, problem) : chat.error;
   const requestError = request?.problem ? explain(texts, request.problem) : null;
@@ -164,7 +168,7 @@ export function Talk(props: Props) {
     ...(models && options.length === 0
       ? [
           {
-            text: texts.home.noModels,
+            text: claudeIsOff ? explain(texts, { code: "claude-off" }) : texts.home.noModels,
             link: <a href={pageLink("settings")}>{texts.home.openSettings}</a>,
           },
         ]

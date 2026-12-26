@@ -1,10 +1,9 @@
 import type { ModelInfo, NamedProviderConfig, ProviderModelConfig } from "@github/copilot-sdk";
-import type { ModelOption } from "../shared/chat.ts";
-import { efforts, type Effort } from "../shared/effort.ts";
-import type { Config } from "./config.ts";
-import { UserError } from "./errors.ts";
-
-const AZURE = "azure";
+import type { ModelOption } from "../../shared/chat.ts";
+import { efforts, type Effort } from "../../shared/effort.ts";
+import { AZURE } from "../../shared/models.ts";
+import type { Config } from "../config.ts";
+import { UserError } from "../errors.ts";
 
 /** Azure OpenAI doesn't tell which models can be given an effort, nor which levels they take. */
 const REASONING_MODEL = /^(o1(?!-mini|-preview)|o[3-9]|gpt-[5-9](?!.*chat))/;
@@ -41,11 +40,6 @@ export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env
   };
 }
 
-/** The id in our settings of an Azure OpenAI model, or null for a model of Copilot. */
-export function azureModelId(id: string): string | null {
-  return id.startsWith(`${AZURE}/`) ? id.slice(`${AZURE}/`.length) : null;
-}
-
 /** Throws the reason if the models are configured but can't be used. */
 export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.env): ModelOption[] {
   const { azure } = config;
@@ -70,9 +64,4 @@ export function copilotOptions(models: ModelInfo[]): ModelOption[] {
       efforts: efforts.filter((effort) => offered.includes(effort)),
     })),
   ];
-}
-
-export function putFirst(options: ModelOption[], id: string | undefined): ModelOption[] {
-  const first = options.find((option) => option.id === id);
-  return first ? [first, ...options.filter((option) => option !== first)] : options;
 }

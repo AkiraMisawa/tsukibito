@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { addExpert } from "./folders.ts";
-import { azure, createChat, FIRST, post, watchUntil } from "./harness.ts";
+import { azure, createChat, FIRST, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
 
 type Body = { instructions: string; tools: object[] };
 
@@ -15,7 +15,8 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 8700],
-  ["an expert", { expert: "stock" }, 12_900],
+  // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
+  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 14_600 : 12_900],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
@@ -31,10 +32,12 @@ test.for([
 test("a long conversation is replaced by a summary", { tags: ["TOKEN-7"] }, async () => {
   const id = await createChat();
   await talk(id, "word ".repeat(100_000));
-  await talk(id, "Second");
+  await talk(id, WITH_CLAUDE ? "word ".repeat(100_000) : "Second");
   expect(lastBody().length).toBeGreaterThan(500_000);
-  // The SDK writes the summary in the background after a reply.
-  await expect.poll(lastBody).toContain("summary of the conversation");
+  if (WITH_CLAUDE) await talk(id, "Third");
+  const all = () => JSON.stringify(azure.requests.map(({ body }) => body.input.at(-1)));
+  // Copilot writes the summary in the background after a reply, and Claude before the next one.
+  await expect.poll(all).toContain("summary of the conversation");
   await expect
     .poll(async () => {
       await talk(id, "Next");
