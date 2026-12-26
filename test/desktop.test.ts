@@ -1,19 +1,24 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, createServer as createSocket } from "node:net";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath from "electron";
 import type { ElectronApplication } from "playwright-core";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
 import { useShellPath } from "../desktop/environment.ts";
-import { iconMenu, launch, sourceArgs } from "./electron.ts";
+import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
 
 const WINDOWS = process.platform === "win32";
+
+const source = mkdtempSync(join(tmpdir(), "tsukibito-desktop-"));
+beforeAll(() => copySource(source, inject("webRoot")));
+afterAll(() => rmSync(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
 const opened: ElectronApplication[] = [];
 // Runs before the harness deletes the data.

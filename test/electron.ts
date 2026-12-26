@@ -1,13 +1,29 @@
+import { cpSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { _electron, type ElectronApplication } from "playwright-core";
 
-const root = join(import.meta.dirname, "..");
+/** The app and its built screen */
+let folder = join(import.meta.dirname, "..");
+
+/**
+ * Makes a copy of the app with the screen that the tests have built, because dist/ may be missing or
+ * change in the meantime.
+ */
+export function copySource(target: string, webRoot: string): void {
+  for (const name of ["desktop", "server", "shared", "package.json"]) {
+    cpSync(join(folder, name), join(target, name), { recursive: true });
+  }
+  cpSync(webRoot, join(target, "dist"), { recursive: true });
+  symlinkSync(join(folder, "node_modules"), join(target, "node_modules"), "junction");
+  folder = target;
+}
+
 /** Shows nothing on Linux, so that the tests need no display there. */
 const LINUX = ["--no-sandbox", "--ozone-platform=headless", "--disable-gpu"];
 
 /** What Electron takes to run the app from its source. The script `probe` runs before the app. */
 export function sourceArgs(probe?: string): string[] {
-  return [...(process.platform === "linux" ? LINUX : []), ...(probe ? ["-r", probe] : []), root];
+  return [...(process.platform === "linux" ? LINUX : []), ...(probe ? ["-r", probe] : []), folder];
 }
 
 type LaunchOptions = { env?: NodeJS.ProcessEnv; args?: string[] } & (
