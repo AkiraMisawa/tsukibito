@@ -51,6 +51,9 @@ const message = () => page.getByRole("textbox", { name: "Message" });
 const reply = () => page.locator(".message.assistant");
 const card = () => page.getByRole("region", { name: "Question" });
 
+/** Enter does nothing until the models have loaded, so wait for that before pressing it. */
+const readyToSend = () => page.getByRole("button", { name: "Send", disabled: false }).waitFor();
+
 async function send(text: string): Promise<void> {
   await message().fill(text);
   await page.getByRole("button", { name: "Send" }).click();
@@ -62,6 +65,7 @@ test(
   async () => {
     await open();
     await message().fill("one");
+    await readyToSend();
     await message().press("Shift+Enter");
     await page.keyboard.type("two ");
     const ime = await page.context().newCDPSession(page);
@@ -114,6 +118,7 @@ test(
       document.querySelector("textarea")!.dispatchEvent(pasted);
     });
     await page.locator(".composer .file").nth(2).waitFor();
+    await readyToSend();
     await message().press("Enter");
     await reply().getByText("Certainly").waitFor();
     const sent = JSON.stringify(azure.requests[0]!.body.input);
