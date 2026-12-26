@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, type RunnerTask } from "vitest";
 import { Agent } from "../server/agent.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
@@ -10,7 +10,8 @@ import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
 
 // Runs the real app with a real model, using the models and the login of the person who runs it.
-// Everything else, such as experts and history, lives in a temporary folder and is thrown away.
+// Everything else, such as experts and history, lives in a temporary folder. It is thrown away
+// unless a check fails, because it shows what the experts read and wrote.
 
 export let home: string;
 export let agent: Agent;
@@ -31,12 +32,19 @@ beforeAll(async () => {
   console.log(`Model: ${model}`);
 });
 
-afterAll(async () => {
+afterAll(async ({}, suite) => {
   await agent?.stop();
-  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  const failed = suite.tasks.some(hasFailed);
+  const thrownAway = failed ? join(copilotDirectory(home), "config.json") : home;
+  rmSync(thrownAway, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  if (failed) console.log(`Kept for a closer look, without the login: ${home}`);
   const { input, cached, output, credits } = total;
   console.log(`Tokens: ${input} in (${cached} cached), ${output} out. Copilot credits: ${credits}`);
 });
+
+function hasFailed(task: RunnerTask): boolean {
+  return task.result?.state === "fail" || (task.type === "suite" && task.tasks.some(hasFailed));
+}
 
 /** Uses the model that a new conversation in the app would use, unless another one is named. */
 async function chooseModel(wanted: string | undefined): Promise<string> {
