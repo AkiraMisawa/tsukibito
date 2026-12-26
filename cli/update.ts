@@ -22,7 +22,8 @@ export async function update(app: Pick<App, "start" | "stop">, root: string): Pr
   const wasRunning = await app.stop();
   try {
     git("merge", "--ff-only", "@{upstream}");
-    execSync("npm ci && npm run build", { cwd: root, stdio: "inherit" });
+    // Unlike npm ci, this keeps the packages that are right already. On Windows that saves about a minute.
+    execSync("npm install --no-save && npm run build", { cwd: root, stdio: "inherit" });
     writeFileSync(builtPath, git("rev-parse", "HEAD"));
   } finally {
     if (wasRunning) await app.start();

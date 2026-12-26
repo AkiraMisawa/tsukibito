@@ -22,7 +22,7 @@ What it can do:
 You need Node.js 22.18 or later.
 
 ```sh
-npm install
+npm ci
 npm run setup
 ```
 
