@@ -119,7 +119,7 @@ test("a repository can be named in several ways", { tags: ["SHARE-1"] }, () => {
     "https://acme.ghe.com/acme/experts.git",
   );
   expect(find("git@example.com:acme/experts.git").address).toBe("git@example.com:acme/experts.git");
-  expect(find("~/experts").address).toBe(join(homedir(), "experts"));
+  expect(find("~/experts").address).toBe(`${homedir()}/experts`);
   // Two repositories never share a copy.
   const [one, two] = [find("acme/experts"), find("other/experts")];
   expect(basename(one.directory)).toMatch(/^experts-/);
