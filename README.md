@@ -158,7 +158,7 @@ Write them in `mcpServers` in the file, in the same form as `servers` in the `mc
 }
 ```
 
-`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet. The app keeps `GH_TOKEN`, `GITHUB_TOKEN` and the sign-in of the GitHub CLI away from Copilot, and so from the servers. A server that needs one of them gets it through its `env`, such as `"GH_CONFIG_DIR": "/home/you/.config/gh"`.
+`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet. The app keeps `GH_TOKEN` and `GITHUB_TOKEN` away from Copilot, and so from the servers. A server that needs one gets it through its `env`, such as `"GH_TOKEN": "${env:GH_TOKEN}"`.
 
 ### Behind a proxy
 

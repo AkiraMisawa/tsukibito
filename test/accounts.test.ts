@@ -155,15 +155,46 @@ test("npm run login signs in for tsukibito alone", { tags: ["CONF-5", "CONF-10"]
   expect(code).toBe(3);
 });
 
-test("does not use the sign-in of the GitHub CLI", { tags: ["CONF-4", "CONF-5"] }, async () => {
-  await host.stop();
-  const requests = await startFakeGitHub();
-  const hosts = write("gh/hosts.yml", "a.invalid:\n  oauth_token: token of gh\n  user: gh\n");
-  vi.stubEnv("GH_CONFIG_DIR", dirname(hosts));
-  await start(NOWHERE);
-  expect(await listed()).toEqual([]);
-  expect(await get("/api/models")).toMatchObject({
-    options: [{ provider: "azure" }, { provider: "azure" }],
-  });
-  expect(requests).toEqual([]);
-});
+/** Puts a GitHub CLI in front of a real one. On a Mac, that gets its token from the keychain. */
+function signInToGitHubCli(): void {
+  const cli = write("bin/gh", '#!/bin/sh\n[ "$1 $2" = "auth token" ] && echo "token of gh"\n');
+  chmodSync(cli, 0o755);
+  vi.stubEnv("PATH", [dirname(cli), process.env.PATH].join(delimiter));
+}
+
+/** What the sign-in of the GitHub CLI was used for, apart from asking whose it is */
+function usesOfGitHubCli(requests: { path: string; token: string }[]): string[] {
+  const identity = ["/copilot_internal/user", "/copilot_internal/team_customizations", "/meta"];
+  return requests
+    .filter(({ path, token }) => token === "token of gh" && !identity.includes(path))
+    .map(({ path }) => path);
+}
+
+// On Windows, only a real program could stand in for gh.exe.
+test.skipIf(process.platform === "win32")(
+  "does not use the sign-in of the GitHub CLI",
+  { tags: ["CONF-4", "CONF-5"] },
+  async () => {
+    await host.stop();
+    const requests = await startFakeGitHub();
+    signInToGitHubCli();
+    await start(NOWHERE);
+    expect(await listed()).toEqual([]);
+    const azure = [{ provider: "azure" }, { provider: "azure" }];
+    expect(await get("/api/models")).toMatchObject({ options: azure, problems: [] });
+
+    // An expert or a conversation can still ask for a model of Copilot.
+    const id = await createChat();
+    const reply = await post(`/api/chats/${id}/messages`, { text: "Hi", model: "claude-x" });
+    expect(await reply.json()).toMatchObject({ error: { code: "copilot-failed" } });
+    await post(`/api/chats/${id}/messages`, { text: "Hi", model: FIRST });
+    await watchUntil(id, (state) => !state.running && state.messages.length > 1);
+    expect(usesOfGitHubCli(requests)).toEqual([]);
+
+    await host.stop();
+    signInAs("one");
+    await start(NOWHERE);
+    expect((await listed()).map(({ login }) => login)).toEqual(["one"]);
+    expect(usesOfGitHubCli(requests)).toEqual([]);
+  },
+);

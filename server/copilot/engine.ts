@@ -8,6 +8,7 @@ import {
   type SessionMetadata,
 } from "@github/copilot-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
+import { azureModelId } from "../../shared/models.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
@@ -148,7 +149,10 @@ export class CopilotEngine implements Engine {
   }
 
   #open(session: CopilotSession): Promise<Session> {
-    return openSession(session, (graphId) => this.#hooks.readGraph(session.sessionId, graphId));
+    return openSession(session, {
+      readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
+      checkModel: (model) => this.#checkModel(model),
+    });
   }
 
   #sessionConfig(role: Role): ResumeSessionConfig {
@@ -174,13 +178,25 @@ export class CopilotEngine implements Engine {
   }
 
   async #copilotModels(): Promise<ModelOption[]> {
-    const { isAuthenticated } = await this.#client.getAuthStatus();
-    if (!isAuthenticated) return [];
+    if (!(await this.#isSignedIn())) return [];
     try {
       return copilotOptions(await this.#client.listModels());
     } catch (error) {
       throw new UserError("copilot-failed", (error as Error).message);
     }
+  }
+
+  /** Throws the reason if the model can't be used. */
+  async #checkModel(model: string | null): Promise<void> {
+    if (azureModelId(model ?? "") === null && !(await this.#isSignedIn())) {
+      throw new UserError("copilot-failed", "Not signed in to GitHub");
+    }
+  }
+
+  /** Copilot falls back to the sign-in of the GitHub CLI, which is meant for something else. */
+  async #isSignedIn(): Promise<boolean> {
+    const { isAuthenticated, authType } = await this.#client.getAuthStatus();
+    return isAuthenticated && authType !== "gh-cli";
   }
 
   /** The SDK only tells when the file changed, which also happens when a conversation is closed. */
