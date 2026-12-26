@@ -28,14 +28,6 @@ const editor = () => page.getByRole("textbox", { name: "Editor content" });
 /** The lines that the editor shows. It writes spaces in another way. */
 const lines = async () =>
   (await page.locator(".view-line").allInnerTexts()).map((line) => line.replaceAll("\u00a0", " "));
-/** It knows nothing about JSON at first and shows everything in one colour. */
-const editorReady = () =>
-  expect
-    .poll(async () => {
-      const parts = await page.locator(".view-line span[class^=mtk]").all();
-      return new Set(await Promise.all(parts.map((part) => part.getAttribute("class")))).size;
-    })
-    .toBeGreaterThan(1);
 const status = () => page.getByRole("status");
 
 test("every setting is explained, found, marked when changed, and reset", { tags: ["CONF-19"] }, async () => {
@@ -102,8 +94,21 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   expect(await vsCode.getAttribute("href")).toMatch(/^vscode:\/\/file\/.*\/config\.json$/);
   expect(await button("Save").isDisabled()).toBe(true);
 
-  await editorReady();
+  // What a mistake is, and where
+  const before = readText();
   await editor().focus();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("End");
+  await page.keyboard.type('\n"prot": 1,');
+  await status().getByText("Line 2: Property prot is not allowed.").waitFor();
+  await button("Save").click();
+  await page.getByRole("alert").getByText("config.json:2").waitFor();
+  expect(readText()).toBe(before);
+  await editor().focus();
+  await page.keyboard.press("Control+Shift+K");
+  await expect.poll(() => button("Save").isDisabled()).toBe(true);
+
+  // Now that it has found a mistake, it knows the names too.
   await page.keyboard.press("Control+End");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
@@ -117,16 +122,6 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   await status().getByText("Saved", { exact: true }).waitFor();
   expect(readText()).toContain("// Mine");
   expect(readText()).toContain('"instructions": "Always rhyme."');
-
-  // What a mistake is, and where
-  await page.keyboard.press("Control+Home");
-  await page.keyboard.press("End");
-  await page.keyboard.type('\n"prot": 1,');
-  await status().getByText("Line 2: Property prot is not allowed.").waitFor();
-  const before = readText();
-  await button("Save").click();
-  await page.getByRole("alert").getByText("config.json:2").waitFor();
-  expect(readText()).toBe(before);
 
   await page.goBack();
   await page.goBack();
