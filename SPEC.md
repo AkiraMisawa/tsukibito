@@ -54,6 +54,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-20** The settings file can be edited in the app and in any editor, and applies without a restart. While it has a mistake, the last settings stay in use, and the settings show the line.
 - **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
+- **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
 
 ## Claude
 

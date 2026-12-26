@@ -67,7 +67,7 @@ function codeRules(repositories: Repository[]): string {
 You can change these repositories:
 ${list.join("\n")}
 1. open_repository gives you a copy for this request. Read, change and test the code only there: use full paths, and start each command with cd to it
-2. Commands run in a sandbox where they can. Ask to leave it only for something that fails because of it
+2. Commands run in a sandbox where they can. It has no settings. Ask to leave it only for something that fails because of it
 3. Run the tests and look at git diff before you call propose_change. It commits and publishes, so never do that yourself. People review and merge
 4. If a change spans several repositories, propose the one that others depend on first
 `;
