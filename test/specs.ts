@@ -15,12 +15,16 @@ export function readSpecs(isMine: (id: string) => boolean): Spec[] {
     .filter(({ id }) => isMine(id));
 }
 
-/** Defines the tags that tests may use. A tag that is not in SPEC.md makes the test fail. */
+/** Defines the tags that tests may use. A tag that is neither here nor in SPEC.md makes the test fail. */
 export function specTags(specs: Spec[]) {
-  return specs.map(({ id, text }) => ({ name: id, description: text }));
+  const repo = { name: "repo", description: "A rule for the code base, not a promise of the app" };
+  return [...specs.map(({ id, text }) => ({ name: id, description: text })), repo];
 }
 
-/** Fails the run when a line of SPEC.md has no passing test, and lists the results on GitHub. */
+/**
+ * Fails the run when a line of SPEC.md has no passing test, or a test names no line, and lists the
+ * results on GitHub.
+ */
 export class SpecReporter implements Reporter {
   readonly #specs: Spec[];
   #vitest!: Vitest;
@@ -34,7 +38,7 @@ export class SpecReporter implements Reporter {
   }
 
   async onTestRunEnd(modules: readonly TestModule[]): Promise<void> {
-    if (await this.#isPartial(modules)) return;
+    if (await isPartial(this.#vitest, modules)) return;
     const tests = modules.flatMap((module) => [...module.children.allTests()]);
     const results = this.#specs.map((spec) => ({ ...spec, result: judge(spec.id, tests) }));
 
@@ -45,19 +49,26 @@ export class SpecReporter implements Reporter {
       process.exitCode = 1;
     }
 
+    const untagged = tests.filter(({ tags }) => tags.length === 0);
+    if (untagged.length > 0) {
+      const lines = untagged.map(({ module, fullName }) => `  ${module.relativeModuleId} ${fullName}`);
+      this.#vitest.logger.error(`These tests name no line of SPEC.md in their tags:\n${lines.join("\n")}\n`);
+      process.exitCode = 1;
+    }
+
     const { GITHUB_STEP_SUMMARY } = process.env;
     if (!GITHUB_STEP_SUMMARY) return;
     const rows = results.map(({ id, text, result }) => `| ${id} | ${text} | ${MARKS[result]} |`);
     const table = ["| | SPEC.md | |", "| --- | --- | --- |", ...rows].join("\n");
     appendFileSync(GITHUB_STEP_SUMMARY, `${table}\n`);
   }
+}
 
-  /** Running only some of the tests says nothing about the lines that the others cover. */
-  async #isPartial(modules: readonly TestModule[]): Promise<boolean> {
-    const { config } = this.#vitest;
-    if (config.testNamePattern || config.tagsFilter?.length) return true;
-    return modules.length < (await this.#vitest.globTestSpecifications()).length;
-  }
+/** Running only some of the tests says nothing about the lines that the others cover. */
+export async function isPartial(vitest: Vitest, modules: readonly TestModule[]): Promise<boolean> {
+  const { config } = vitest;
+  if (config.testNamePattern || config.tagsFilter?.length) return true;
+  return modules.length < (await vitest.globTestSpecifications()).length;
 }
 
 function judge(id: string, tests: TestCase[]): keyof typeof MARKS {

@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
+import { DecisionReporter } from "./test/decisions.ts";
 import { readSpecs, SpecReporter, specTags } from "./test/specs.ts";
 
 // What only a real model can show is checked by eval/.
@@ -20,7 +21,7 @@ export default defineConfig({
     root: ".",
     include: ["test/**/*.test.ts"],
     tags: specTags(specs),
-    reporters: [...configDefaults.reporters, new SpecReporter(specs)],
+    reporters: [...configDefaults.reporters, new SpecReporter(specs), new DecisionReporter()],
     // On Windows the first reply of the SDK can take more than 5 seconds.
     testTimeout: 30_000,
     hookTimeout: 30_000,

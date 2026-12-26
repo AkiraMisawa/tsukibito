@@ -4,7 +4,8 @@ What tsukibito promises to do. Each line is one behavior that a person can notic
 the tests refer to.
 
 - `npm test` checks every section except *Judgment* against the real Copilot SDK and a fake model.
-  It needs no account and spends no tokens. It fails when a line has no passing test.
+  It needs no account and spends no tokens. It fails when a line has no passing test, or a test
+  belongs to no line.
 - `npm run eval` checks *Judgment* with a real model, because a fake one cannot tell whether the
   instructions lead to the right decision. See [eval/README.md](eval/README.md).
 
@@ -43,6 +44,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
 - **CONF-12** A model that does not offer the chosen level gets the closest one, and a model without levels gets none.
 - **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
+- **CONF-14** The app works without a settings file.
 
 ## Safety
 
@@ -56,6 +58,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
+- **SAFE-11** An address that names nothing the app knows is refused, and never leads to another file.
 
 ## Experts
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { copilotEnv, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 
 describe("config", () => {
-  test("uses the defaults without a file", () => {
+  test("uses the defaults without a file", { tags: ["CONF-14"] }, () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,

@@ -302,7 +302,7 @@ test("refuses requests from other websites", { tags: ["SAFE-8"] }, async () => {
   expect([fromOtherSite.status, rebound.status]).toEqual([403, 403]);
 });
 
-test("answers 404 for a conversation that doesn't exist", async () => {
+test("answers 404 for a conversation that doesn't exist", { tags: ["SAFE-11"] }, async () => {
   expect((await app.request(`${ORIGIN}/api/chats/unknown/events`)).status).toBe(404);
 });
 
