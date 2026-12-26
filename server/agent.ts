@@ -56,6 +56,7 @@ export class Agent {
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
   readonly #chats = new Map<string, Chat>();
+  #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #sweeper: NodeJS.Timeout;
@@ -92,8 +93,9 @@ export class Agent {
     return agent;
   }
 
-  /** Whether a reply is in progress in any conversation */
+  /** Whether a conversation is being started, opened or answered */
   get busy(): boolean {
+    if (this.#creating > 0 || this.#opening.size > 0) return true;
     return [...this.#chats.values()].some(({ state }) => state.running);
   }
 
@@ -120,9 +122,14 @@ export class Agent {
   /** Starts a conversation, with an expert if `request` is given. */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
     const { role, access } = this.#roleFor(request);
-    const session = await this.#engine.create(role, model);
-    if (request) this.requests.set(session.id, request);
-    return this.#openChat(session, access);
+    this.#creating++;
+    try {
+      const session = await this.#engine.create(role, model);
+      if (request) this.requests.set(session.id, request);
+      return this.#openChat(session, access);
+    } finally {
+      this.#creating--;
+    }
   }
 
   /** Opens a conversation. Returns undefined if it doesn't exist. */

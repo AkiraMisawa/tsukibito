@@ -9,7 +9,7 @@ export function SettingsNotice({ view: { problem, waiting } }: { view: SettingsV
     return (
       <p className="notice error" role="alert">
         {explain(texts, problem)}
-        {problem.code === "config-invalid" && `\n${texts.settings.mistake}`}
+        {`\n${texts.settings.mistake}`}
       </p>
     );
   }

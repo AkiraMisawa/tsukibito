@@ -1,5 +1,3 @@
-import { unwatchFile, watchFile } from "node:fs";
-import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Config, ConfigFile } from "../shared/config.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
@@ -15,10 +13,10 @@ import {
 } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
+import { mcpServers } from "./mcp.ts";
 
-const IDLE_CHECK_MS = 1000;
-/** How often the settings file is looked at */
-const FILE_CHECK_MS = 1000;
+/** How often to look at the settings file, and whether a new agent can take over */
+const CHECK_MS = 1000;
 
 /** Runs an agent and replaces it when the settings or the accounts change. */
 export class Host {
@@ -31,13 +29,15 @@ export class Host {
   /** The settings that the agent runs with */
   #agentConfig: Config;
   #changes: Promise<unknown> = Promise.resolve();
-  #replacing: Promise<void> | null = null;
+  /** Whether someone has signed in since the agent started */
+  #signedIn = false;
+  #timer?: NodeJS.Timeout;
   #stopped = false;
 
   private constructor(home: string) {
     this.home = home;
     this.#text = readConfigText(home);
-    this.#config = parseConfig(this.#text);
+    this.#config = check(this.#text);
     this.#agentConfig = this.#config;
     this.#agent = this.#start();
   }
@@ -46,8 +46,9 @@ export class Host {
     const host = new Host(home);
     await host.#agent;
     host.#explainFile();
-    // Looks at the time of the file, because editors replace it in different ways.
-    watchFile(configPath(home), { interval: FILE_CHECK_MS, persistent: false }, host.refresh);
+    // Reads the small file instead of watching it. Editors replace files in different ways, and
+    // watching misses a change that comes right after the start.
+    host.#timer = setInterval(() => host.refresh(), CHECK_MS).unref();
     return host;
   }
 
@@ -65,9 +66,9 @@ export class Host {
     return this.#problem;
   }
 
-  /** Whether the agent still runs with earlier settings */
+  /** Whether the agent still runs with earlier settings or accounts */
   get waiting(): boolean {
-    return needsNewAgent(this.#agentConfig, this.#config);
+    return this.#signedIn || needsNewAgent(this.#agentConfig, this.#config);
   }
 
   /** Waits for the new agent while it is being replaced. */
@@ -85,17 +86,15 @@ export class Host {
   }
 
   /** Uses what the settings file says now. With a mistake in it, the last settings stay in use. */
-  refresh = (): void => {
-    const report = (error: unknown) => {
-      this.#problem = toProblem(error);
-    };
+  refresh(): void {
     try {
       this.#readFile();
     } catch (error) {
-      return report(error);
+      this.#problem = toProblem(error);
     }
-    this.#inTurn(() => this.#updateAgent()).catch(report);
-  };
+    // If the new agent can't start, whoever needs it gets the reason.
+    this.#inTurn(() => this.#updateAgent()).catch(() => {});
+  }
 
   /** Changes one setting in the file, or removes it if there is no value. */
   changeSetting(path: string[], value: unknown): Promise<void> {
@@ -120,13 +119,16 @@ export class Host {
 
   async stop(): Promise<void> {
     this.#stopped = true;
-    unwatchFile(configPath(this.home), this.refresh);
+    clearInterval(this.#timer);
     await this.#changes;
-    await (await this.#agent).stop();
+    await (await this.#agent.catch(() => null))?.stop();
   }
 
   #start(): Promise<Agent> {
-    return Agent.start(this.#config, this.home, () => void this.#replaceWhenIdle());
+    return Agent.start(this.#config, this.home, () => {
+      this.#signedIn = true;
+      this.refresh();
+    });
   }
 
   #changeAccounts(change: (agent: Agent) => Promise<void>): Promise<void> {
@@ -134,13 +136,13 @@ export class Host {
       const agent = await this.#agent;
       if (agent.busy) throw new UserError("busy", undefined, 409);
       await change(agent);
-      await this.#replaceAgent();
+      await this.#replace(agent);
     });
   }
 
   /** Refuses a text with a mistake and leaves the file as it was. */
   async #save(text: string): Promise<void> {
-    parseConfig(text);
+    check(text);
     writeText(configPath(this.home), text);
     this.#readFile();
     await this.#updateAgent();
@@ -150,17 +152,25 @@ export class Host {
     const text = readConfigText(this.home);
     if (text !== this.#text) {
       const { language } = this.#config;
-      this.#config = parseConfig(text);
+      this.#config = check(text);
       this.#text = text;
       if (this.#config.language !== language) this.#explainFile();
     }
     this.#problem = null;
   }
 
+  /** Stopping the agent would cut off what is in progress. The timer tries again then. */
   async #updateAgent(): Promise<void> {
-    if (!this.waiting) return;
-    if ((await this.#agent.catch(() => null))?.busy) void this.#replaceWhenIdle();
-    else await this.#replaceAgent();
+    // If the last one could not start, new settings are the way out.
+    const agent = await this.#agent.catch(() => null);
+    if (this.waiting && !this.#stopped && !agent?.busy) await this.#replace(agent);
+  }
+
+  async #replace(previous: Agent | null): Promise<void> {
+    this.#agentConfig = this.#config;
+    this.#signedIn = false;
+    this.#agent = Promise.resolve(previous?.stop()).then(() => this.#start());
+    await this.#agent;
   }
 
   /** Tells editors about the settings in the user's language. */
@@ -169,41 +179,19 @@ export class Host {
     prepareConfigFile(this.home, locales[this.#config.language ?? pickLanguage([system])]);
   }
 
-  /** Replacing the agent would cut off replies that are in progress, so this waits for them. */
-  #replaceWhenIdle(): Promise<void> {
-    this.#replacing ??= this.#waitAndReplace().finally(() => {
-      this.#replacing = null;
-    });
-    return this.#replacing;
-  }
-
-  async #waitAndReplace(): Promise<void> {
-    for (;;) {
-      const done = await this.#inTurn(async () => {
-        if (this.#stopped) return true;
-        if ((await this.#agent).busy) return false;
-        await this.#replaceAgent();
-        return true;
-      });
-      if (done) return;
-      await sleep(IDLE_CHECK_MS);
-    }
-  }
-
-  async #replaceAgent(): Promise<void> {
-    // If the last one could not start, new settings are the way out.
-    const previous = await this.#agent.catch(() => null);
-    this.#agentConfig = this.#config;
-    this.#agent = Promise.resolve(previous?.stop()).then(() => this.#start());
-    await this.#agent;
-  }
-
   /** Runs changes one after another. */
   #inTurn<T>(change: () => Promise<T>): Promise<T> {
     const result = this.#changes.then(change);
     this.#changes = result.catch(() => {});
     return result;
   }
+}
+
+/** Finds every mistake that would keep the agent from starting, while the last one still runs. */
+function check(text: string): Config {
+  const config = parseConfig(text);
+  mcpServers(config);
+  return config;
 }
 
 /** The agent doesn't use the rest. A new port needs a restart of the app. */

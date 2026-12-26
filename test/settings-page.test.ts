@@ -6,7 +6,7 @@ import { en } from "../shared/locales/en.ts";
 import { ja } from "../shared/locales/ja.ts";
 import { listSettings } from "../shared/settings.ts";
 import { open, page, reply, send } from "./browser.ts";
-import { azure, home, restartWith, start } from "./harness.ts";
+import { azure, home, restartWith } from "./harness.ts";
 
 // The settings on the screen: the page and the editor for the file.
 
@@ -28,6 +28,14 @@ const editor = () => page.getByRole("textbox", { name: "Editor content" });
 /** The lines that the editor shows. It writes spaces in another way. */
 const lines = async () =>
   (await page.locator(".view-line").allInnerTexts()).map((line) => line.replaceAll("\u00a0", " "));
+/** It knows nothing about JSON at first and shows everything in one colour. */
+const editorReady = () =>
+  expect
+    .poll(async () => {
+      const parts = await page.locator(".view-line span[class^=mtk]").all();
+      return new Set(await Promise.all(parts.map((part) => part.getAttribute("class")))).size;
+    })
+    .toBeGreaterThan(1);
 const status = () => page.getByRole("status");
 
 test("every setting is explained, found, marked when changed, and reset", { tags: ["CONF-19"] }, async () => {
@@ -61,7 +69,7 @@ test("every setting is explained, found, marked when changed, and reset", { tags
 
 test("each kind of setting is saved as it is entered, or refused with the reason", { tags: ["CONF-7", "CONF-2"] }, async () => {
   const models = [{ id: "gpt-5", efforts: ["low", "high"] }];
-  await start({ azure: { baseUrl: azure.url, models } });
+  await restartWith({ words: ["Certainly"] }, { azure: { baseUrl: "https://a.invalid", models } });
   await openSettings();
   const saved = () => JSON.parse(readText());
 
@@ -82,7 +90,7 @@ test("each kind of setting is saved as it is entered, or refused with the reason
   await endpoint.press("Enter");
   await setting("Endpoint").getByRole("alert").getByText("azure.baseUrl").waitFor();
   expect(await endpoint.inputValue()).toBe("not a URL");
-  expect(saved()).toMatchObject({ azure: { baseUrl: azure.url } });
+  expect(saved()).toMatchObject({ azure: { baseUrl: "https://a.invalid" } });
 });
 
 test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-21"] }, async () => {
@@ -94,6 +102,7 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   expect(await vsCode.getAttribute("href")).toMatch(/^vscode:\/\/file\/.*\/config\.json$/);
   expect(await button("Save").isDisabled()).toBe(true);
 
+  await editorReady();
   await editor().focus();
   await page.keyboard.press("Control+End");
   await page.keyboard.press("ArrowUp");

@@ -121,9 +121,8 @@ test("changes made during a reply are used once it is done", { tags: ["CONF-8"] 
 
   await vi.waitFor(async () => expect((await view()).waiting).toBe(false), 10_000);
   await post(`/api/chats/${id}/messages`, { text: "Another one", model: FIRST });
-  await vi.waitFor(() =>
-    expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Be brief."),
-  );
+  await watchUntil(id, (s) => !s.running && s.messages.length === 4);
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Be brief.");
 });
 
 test("uses what another editor saves, and the last settings while there is a mistake", { tags: ["CONF-20"] }, async () => {
@@ -138,6 +137,10 @@ test("uses what another editor saves, and the last settings while there is a mis
     values: { azure: { models: [{ id: "gpt-5-mini" }] } },
     problem: { code: "config-invalid", detail: expect.stringMatching(/^config\.json:4 .*"modles"/) },
   });
+  const shop = { command: "node", args: ["${env:NOT_SET}"] };
+  writeText(JSON.stringify({ mcpServers: { shop } }));
+  expect(await view()).toMatchObject({ problem: { code: "mcp-variable-missing", detail: "NOT_SET" } });
+  expect((await changeSetting("mcpServers", { shop })).status).toBe(400);
   expect(await models()).toEqual(["azure/gpt-5-mini"]);
 
   writeText(settings('"models": [{ "id": "o3" }]'));

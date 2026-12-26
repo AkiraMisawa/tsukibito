@@ -34,53 +34,69 @@ type File = {
   version: number;
 };
 
-/** What isn't saved yet, kept while the user looks at another page */
-let draft: File | null = null;
+/**
+ * The file as it is now. What the page shows can be a moment behind, too old for saving. It stays
+ * while the user looks at another page, with what isn't saved yet.
+ */
+let current: File | null = null;
+
+const isEdited = (file: File | null) => file !== null && file.text !== file.base;
 
 /** The settings file as text, in the editor of VS Code */
 export function SettingsFile({ view, setting, onChange }: Props) {
   const texts = useTexts();
   const { schema, configPath } = view;
-  const [file, setFile] = useState(draft);
+  const [file, setFile] = useState(current);
   const [mistake, setMistake] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [saved, setSaved] = useState(false);
-  const edited = file !== null && file.text !== file.base;
-  draft = edited ? file : null;
+  const edited = isEdited(file);
 
   const explained = useMemo(() => explainSchema(schema, texts), [schema, texts]);
   const path = listSettings(schema).find(({ key }) => key === setting)?.path;
 
   const report = (error: unknown) => setProblem(toProblem(error));
+
+  function update(next: File) {
+    current = next;
+    setFile(next);
+  }
+
   const load = (text: string) =>
-    setFile((now) => ({ text, base: text, version: (now?.version ?? 0) + 1 }));
+    update({ text, base: text, version: (current?.version ?? 0) + 1 });
 
   // Another editor or the page can change the file. What isn't saved here stays.
-  const unsaved = useRef(edited);
-  unsaved.current = edited;
   const refresh = useCallback(() => {
-    fetchSettingsFile().then((text) => unsaved.current || load(text), report);
+    const before = current;
+    if (isEdited(before)) return;
+    fetchSettingsFile().then((text) => current === before && load(text), report);
   }, []);
   useEffect(refresh, [view]);
   useReturn(refresh);
 
-  async function save() {
-    if (!file || !edited) return;
-    setProblem(null);
-    try {
-      const changed = await saveSettingsFile(file.text, file.base);
-      setFile((now) => now && { ...now, base: file.text });
-      setSaved(true);
-      onChange(changed);
-    } catch (error) {
-      report(error);
-    }
+  const saving = useRef<Promise<void>>(Promise.resolve());
+
+  /** One after another, because each save starts from the one before. */
+  function save() {
+    saving.current = saving.current.then(async () => {
+      if (!current || !isEdited(current)) return;
+      const { text, base } = current;
+      setProblem(null);
+      try {
+        const changed = await saveSettingsFile(text, base);
+        update({ ...current, base: text });
+        setSaved(true);
+        onChange(changed);
+      } catch (error) {
+        report(error);
+      }
+    });
   }
 
   function edit(text: string) {
     setSaved(false);
     setProblem(null);
-    setFile((now) => now && { ...now, text });
+    if (current) update({ ...current, text });
   }
 
   function loadAgain() {
@@ -95,7 +111,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
         <a className="button" href={editorLink(configPath)} onClick={leaveWithoutAsking}>
           {texts.settings.openEditor}
         </a>
-        <button type="button" className="main" disabled={!edited} onClick={() => void save()}>
+        <button type="button" className="main" disabled={!edited} onClick={save}>
           {texts.settings.save}
         </button>
       </header>
@@ -108,7 +124,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
             schema={explained}
             path={path}
             onChange={edit}
-            onSave={() => void save()}
+            onSave={save}
             onMistake={setMistake}
           />
         )}
