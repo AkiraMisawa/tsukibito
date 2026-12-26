@@ -8,6 +8,7 @@ import {
 } from "react";
 
 type Props = {
+  initialText?: string;
   running: boolean;
   disabled: boolean;
   onSend: (text: string, files: File[]) => Promise<boolean>;
@@ -15,8 +16,8 @@ type Props = {
   children: ReactNode;
 };
 
-export function Composer({ running, disabled, onSend, onStop, children }: Props) {
-  const [text, setText] = useState("");
+export function Composer({ initialText = "", running, disabled, onSend, onStop, children }: Props) {
+  const [text, setText] = useState(initialText);
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);

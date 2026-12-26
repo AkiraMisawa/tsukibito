@@ -1,101 +1,87 @@
 import { useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
-import { deleteChat, fetchChats } from "./api.ts";
+import { fetchChats } from "./api.ts";
+import { ChatList } from "./ChatList.tsx";
+import { expertLink, newExpertLink, type Place } from "./place.ts";
+import type { Overview } from "./useOverview.ts";
 
 const SEARCH_DELAY_MS = 200;
 
 type Props = {
-  currentId: string | null;
-  /** 変わるたびに一覧を読み直す */
-  revision: string;
+  overview: Overview;
+  place: Place;
+  onDelete: (id: string) => void;
   onError: (error: unknown) => void;
   onNavigate: () => void;
 };
 
-export function Sidebar({ currentId, revision, onError, onNavigate }: Props) {
+export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Props) {
+  const { chats, experts } = overview;
   const [query, setQuery] = useState("");
-  const [chats, setChats] = useState<ChatSummary[] | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [found, setFound] = useState<ChatSummary[] | null>(null);
+  const currentId = place.kind === "chat" ? place.id : undefined;
+  const currentExpert =
+    place.kind === "expert" ? place.id : chats.find(({ id }) => id === currentId)?.request?.expert;
+  const list = { currentId, onDelete, onNavigate };
 
   useEffect(() => {
+    if (!query.trim()) return setFound(null);
     let current = true;
-    const load = () =>
-      fetchChats(query).then((found) => current && setChats(found), (error) => current && onError(error));
-    const timer = setTimeout(load, query ? SEARCH_DELAY_MS : 0);
+    const search = () =>
+      fetchChats(query).then((chats) => current && setFound(chats), (error) => current && onError(error));
+    const timer = setTimeout(search, SEARCH_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [query, revision]);
-
-  async function remove(id: string) {
-    setDeletingId(null);
-    try {
-      await deleteChat(id);
-      setChats((shown) => shown?.filter((chat) => chat.id !== id) ?? null);
-      if (id === currentId) location.hash = "";
-    } catch (error) {
-      onError(error);
-    }
-  }
+  }, [query, chats]);
 
   return (
-    <nav className="sidebar" aria-label="履歴">
+    <nav className="sidebar" aria-label="会話と専門家">
       <a className="new-chat" href="#" onClick={onNavigate}>
         新しい会話
       </a>
       <input
         type="search"
-        placeholder="履歴を検索"
-        aria-label="履歴を検索"
+        placeholder="会話と依頼を検索"
+        aria-label="会話と依頼を検索"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-      {chats?.length === 0 && (
-        <p className="none">{query ? "見つかりませんでした" : "会話はまだありません"}</p>
+      {found ? (
+        <>
+          {found.length === 0 && <p className="none">見つかりませんでした</p>}
+          <ChatList {...list} chats={found} experts={experts} />
+        </>
+      ) : (
+        <div className="sections">
+          <h2>専門家</h2>
+          <ul className="chat-list">
+            {experts.map(({ id, name }) => {
+              const waiting = chats.filter(
+                ({ request }) => request?.expert === id && request.state === "waiting",
+              ).length;
+              return (
+                <li key={id} className={id === currentExpert ? "current" : undefined}>
+                  <a href={expertLink(id)} onClick={onNavigate}>
+                    <span className="title">{name}</span>
+                  </a>
+                  {waiting > 0 && (
+                    <span className="count" title={`確認待ち ${waiting}件`}>
+                      {waiting}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <a className="add" href={newExpertLink} onClick={onNavigate}>
+            専門家を作る
+          </a>
+          <h2>会話</h2>
+          <ChatList {...list} chats={chats.filter(({ request }) => !request)} />
+        </div>
       )}
-      <ul>
-        {chats?.map((chat) => (
-          <li key={chat.id} className={chat.id === currentId ? "current" : undefined}>
-            {chat.id === deletingId ? (
-              <div className="confirm">
-                <span>消すと元に戻せません</span>
-                <button type="button" onClick={() => void remove(chat.id)}>
-                  消す
-                </button>
-                <button type="button" className="quiet" onClick={() => setDeletingId(null)}>
-                  やめる
-                </button>
-              </div>
-            ) : (
-              <>
-                <a
-                  href={`#${chat.id}`}
-                  aria-current={chat.id === currentId ? "page" : undefined}
-                  onClick={onNavigate}
-                >
-                  <span className="title">{chat.title}</span>
-                  <span className="detail">{chat.excerpt ?? formatDate(chat.updatedAt)}</span>
-                </a>
-                <button
-                  type="button"
-                  className="remove"
-                  aria-label={`「${chat.title}」を削除`}
-                  onClick={() => setDeletingId(chat.id)}
-                >
-                  ×
-                </button>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
     </nav>
   );
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  const today = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString("ja-JP", today ? { timeStyle: "short" } : { dateStyle: "medium" });
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
@@ -105,17 +105,35 @@ test("専門家と直接話せる。起動し直しても続き、利用者が�
   expect(await requests()).toMatchObject([{ request: { state: "waiting" } }]);
 });
 
+test("書き換えの確認には、変わる所が出る。依頼の間は許可にすると、続きは尋ねない", async () => {
+  addStockExpert();
+  const path = join(home, "experts", "stock", "knowledge", "apple.md");
+  const edit = (old_str: string, new_str: string) => ({ name: "edit", args: { path, old_str, new_str } });
+  await restartWith({ words: ["はい"], calls: [edit("箱で", "袋で"), edit("袋で", "個で")] });
+  const id = await createChat({ expert: "stock" });
+  await post(`/api/chats/${id}/messages`, { text: "直して", model: FIRST });
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(approvals[0]!.content).toMatch(/^@@.*\n-りんごは箱で数える\n\+りんごは袋で数える/);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "session" });
+  await watchUntil(id, (s) => !s.running);
+  expect(readFileSync(path, "utf8")).toBe("りんごは個で数える\n");
+});
+
 test("専門家は、許された場所の外を読み書きできない", async () => {
   addStockExpert("folders: [../../shared]\n");
   mkdirSync(join(home, "shared"));
   writeFileSync(join(home, "shared", "memo.txt"), "共有のメモ");
   writeFileSync(join(home, "secret.txt"), "見せない中身");
+  // 中に見えて外を指すリンク。Windowsでは権限がなくても作れるjunctionになる。
+  symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
   const expert = join(home, "experts", "stock");
   await restartWith({
     words: ["はい"],
     calls: [
       { name: "view", args: { path: join(home, "shared", "memo.txt") } },
       { name: "view", args: { path: join(home, "secret.txt") } },
+      { name: "view", args: { path: join(expert, "knowledge", "link", "secret.txt") } },
+      { name: "create", args: { path: join(expert, "knowledge", "link", "new.txt"), file_text: "x" } },
       { name: "create", args: { path: join(home, "shared", "new.txt"), file_text: "x" } },
       { name: "edit", args: { path: join(expert, "EXPERT.md"), old_str: "在庫の調査", new_str: "x" } },
     ],
@@ -128,6 +146,7 @@ test("専門家は、許された場所の外を読み書きできない", async
   expect(last).toContain("共有のメモ");
   expect(last).not.toContain("見せない中身");
   expect(existsSync(join(home, "shared", "new.txt"))).toBe(false);
+  expect(existsSync(join(home, "new.txt"))).toBe(false);
   expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("在庫の調査");
 });
 

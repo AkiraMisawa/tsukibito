@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message } from "../shared/chat.ts";
@@ -19,9 +19,13 @@ type Props = {
   messages: Message[];
   /** 返答の途中なら、今していること */
   activity: string | null;
+  /** 会話の上に出し続けるもの */
+  heading: ReactNode;
+  /** 専門家への依頼の見せ方 */
+  renderRequest: (message: Message) => ReactNode;
 };
 
-export function Messages({ messages, activity }: Props) {
+export function Messages({ messages, activity, heading, renderRequest }: Props) {
   const scroller = useRef<HTMLElement>(null);
   const following = useRef(true);
 
@@ -46,11 +50,17 @@ export function Messages({ messages, activity }: Props) {
 
   return (
     <main ref={scroller} onScroll={onScroll}>
+      {heading}
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && !activity && <p className="empty">今日は何から片付けますか?</p>}
-        {messages.map((message) => (
-          <MessageView key={message.id} message={message} />
-        ))}
+        {messages.map((message) =>
+          message.role === "request" ? (
+            <div key={message.id} className="message">
+              {renderRequest(message)}
+            </div>
+          ) : (
+            <MessageView key={message.id} message={message} />
+          ),
+        )}
         {activity && <p className="activity">{activity}…</p>}
       </div>
     </main>

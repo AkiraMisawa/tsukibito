@@ -55,18 +55,18 @@ export function judge(request: PermissionRequest, access: Access | null): Judgem
     case "write": {
       if (!access) break;
       const { directory } = access;
-      const edited = request.fileEdits?.flatMap(({ before, after }) => [before, after]) ?? [];
-      const paths = [request.fileName, ...edited.flatMap((file) => file?.path ?? [])].map((path) =>
-        resolve(directory, path),
-      );
+      const edits = request.fileEdits ?? [];
+      const edited = edits.flatMap(({ before, after }) => [before?.path ?? [], after?.path ?? []]);
+      const paths = [request.fileName, ...edited.flat()].map((path) => resolve(directory, path));
       const writable = WRITABLE.map((name) => join(directory, name));
       if (!paths.every((path) => writable.some((folder) => isInside(path, folder)))) {
         return { kind: "deny", reason: `書けるのは ${writable.join(" と ")} の中だけです` };
       }
       const files = new Set(paths.map((path) => relative(directory, path)));
+      const isNew = edits.length > 0 && edits.every(({ before }) => !before);
       return ask({
         text: `${[...files].join("、")} に書き込んでもいいですか?`,
-        content: request.newFileContents ?? withoutHeader(request.diff),
+        content: (isNew && request.newFileContents) || withoutHeader(request.diff),
         scope: "知識とスキルへの書き込み",
       });
     }
