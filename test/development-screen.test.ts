@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { card, message, open, page, person, readyToSend } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { azure, home, restartWith } from "./harness.ts";
+import { azure, home, restartWith, SHELL_TOOL } from "./harness.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -21,7 +21,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
     words: ["Done"],
     calls: [
       { name: "open_repository", args: { repository: "pricer" } },
-      { name: "bash", args: { command: `echo x > "${join(home, "experts", "dev", "x.txt")}"`, description: "x", dangerouslyDisableSandbox: true } },
+      { name: SHELL_TOOL, args: { command: `echo x > "${join(home, "experts", "dev", "x.txt")}"`, description: "x", dangerouslyDisableSandbox: true } },
     ],
   });
   await open();

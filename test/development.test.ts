@@ -29,6 +29,7 @@ import {
   ORIGIN,
   post,
   restartWith,
+  SHELL_TOOL,
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
@@ -120,7 +121,8 @@ test("an expert changes a copy of the latest commit", { tags: ["DEV-1", "DEV-3",
   });
   expect((await talk(id)).questions).toEqual([]);
   expect(readFileSync(copy("price.txt"), "utf8")).toBe("one\n2\nthree\n");
-  expect(readFileSync(copy("new.txt"), "utf8")).toBe("new\n");
+  // On Windows, Copilot ends lines like Windows does.
+  expect(readFileSync(copy("new.txt"), "utf8").trimEnd()).toBe("new");
   expect(existsSync(copy(".git", "hooks", "pre-commit"))).toBe(false);
   expect(existsSync(join(home, "outside.txt"))).toBe(false);
 
@@ -159,7 +161,7 @@ test("an address with a password is refused", { tags: ["DEV-2", "EXPERT-2"] }, (
 
 test("an address cannot start a program", { tags: ["DEV-2", "DEV-10"] }, async () => {
   const forge = await startFakeForge();
-  const made = join(home, "made-by-address");
+  const made = join(home, "made-by-address").replaceAll("\\", "/");
   await startExpert({ ...forge, address: `"ext::sh -c touch% ${made} /pricer"` }, [OPEN]);
   const id = await createChat({ expert: "dev" });
   await talk(id);
@@ -250,7 +252,7 @@ test("the copies are deleted with the conversation", { tags: ["DEV-9"] }, async 
 
 /** Commands that work in every shell */
 const command = (text: string, more: object = {}): Call => ({
-  name: process.platform === "win32" && !WITH_CLAUDE ? "powershell" : "bash",
+  name: SHELL_TOOL,
   args: { command: text, description: "Test", ...more },
 });
 
