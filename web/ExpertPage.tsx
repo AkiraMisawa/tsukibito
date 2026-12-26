@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import { ChatList } from "./ChatList.tsx";
@@ -6,10 +6,16 @@ import { useTexts } from "./language.ts";
 
 const FILTERS = [null, "waiting", "working", "done"] as const;
 
-type Props = { expert: Expert; chats: ChatSummary[]; onDelete: (id: string) => void };
+type Props = {
+  expert: Expert;
+  chats: ChatSummary[];
+  onDelete: (id: string) => void;
+  /** Its automatic work */
+  children: ReactNode;
+};
 
 /** An expert and the requests it has had */
-export function ExpertPage({ expert, chats, onDelete }: Props) {
+export function ExpertPage({ expert, chats, onDelete, children }: Props) {
   const texts = useTexts();
   const [filter, setFilter] = useState<ExpertRequest["state"] | null>(null);
   const requests = chats.filter(({ request }) => request?.expert === expert.id);
@@ -21,6 +27,7 @@ export function ExpertPage({ expert, chats, onDelete }: Props) {
         <h2>{expert.name}</h2>
         <p>{expert.description}</p>
         {expert.problem && <p className="notice">{texts.expert.problem(explain(texts, expert.problem))}</p>}
+        {children}
         <div className="filters" role="group" aria-label={texts.expert.filter}>
           {FILTERS.map((state) => (
             <button

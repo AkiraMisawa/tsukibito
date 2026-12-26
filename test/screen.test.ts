@@ -285,6 +285,53 @@ test(
   },
 );
 
+test(
+  "automatic work is added on its page, and the user hears how it ended and what it used",
+  { tags: ["AUTO-5", "AUTO-9", "USAGE-1", "USAGE-3"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const conclusion = "It is three";
+    const finish = { by: "Instructions for stock", name: "finish_request", args: { conclusion } };
+    await restartWith({ words: ["Three boxes"], calls: [finish] });
+    await page.addInitScript(() => {
+      const told: string[] = [];
+      class FakeNotification {
+        static permission = "default";
+        static async requestPermission() {
+          return (this.permission = "granted");
+        }
+        constructor(title: string, { body }: { body: string }) {
+          told.push(`${title}: ${body}`);
+        }
+      }
+      Object.assign(window, { Notification: FakeNotification, told });
+    });
+    await open();
+    await page.getByRole("link", { name: "Automatic work" }).click();
+    await page.getByRole("button", { name: "Turn on notifications" }).click();
+    await page.getByRole("button", { name: "Add automatic work" }).click();
+    await page.getByLabel("Title").fill("Morning count");
+    await page.getByLabel("What to do").fill("Count the pears");
+    await page.getByLabel("Time", { exact: true }).fill("07:30");
+    await page.getByRole("button", { name: "Save" }).click();
+    const work = page.getByRole("region", { name: "Automatic work" });
+    await work.getByText("Every day at 07:30").waitFor();
+
+    await work.getByRole("button", { name: "Run now" }).click();
+    const told = () => page.evaluate(() => (window as unknown as { told: string[] }).told);
+    await expect.poll(told).toEqual(["Morning count: Done · It is three"]);
+
+    await page.getByRole("link", { name: "Usage" }).click();
+    // Two replies of 100 tokens in and 5 out each
+    await page.getByText("In total: 210 tokens. Of that, started by itself: 210 tokens.").waitFor();
+    await page.getByText("The cost doesn't include").waitFor();
+    const cells = () => page.getByRole("gridcell").allTextContents();
+    await expect.poll(async () => (await cells())[0]).toBe("Stock");
+    await page.getByRole("button", { name: "Conversation" }).click();
+    await expect.poll(async () => (await cells())[0]).toBe("Morning count");
+  },
+);
+
 test("an image in a reply is shown as a link and not loaded", { tags: ["SAFE-9"] }, async () => {
   await restartWith({ words: ["![chart]", "(https://a.invalid/leak.png)"] });
   await open();

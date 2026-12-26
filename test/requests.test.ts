@@ -106,11 +106,12 @@ test(
 
     const [stock] = bodies(STOCK);
     expect(stock).toContain('"model":"second"');
-    expect(stock).toContain("shop-stock");
-    expect(stock).not.toContain("other-stock");
+    // The tools of a server are only named until the model looks for them.
+    expect(stock).toMatch(/mcp_server_id\W+shop\b/);
+    expect(stock).not.toMatch(/mcp_server_id\W+other\b/);
     const [sales] = bodies(SALES);
     expect(sales).toContain('"model":"first"');
-    expect(sales).not.toContain("shop-stock");
+    expect(sales).not.toMatch(/mcp_server_id\W/);
   },
 );
 

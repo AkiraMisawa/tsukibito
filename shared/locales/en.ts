@@ -23,13 +23,23 @@ export const en = {
     "expert-profile-invalid": (reason: string) => `EXPERT.md is not valid. ${reason}`,
     "expert-profile-missing": () => "The folder has no EXPERT.md.",
     "expert-settings-missing": () => "EXPERT.md doesn't start with settings between --- lines.",
+    interrupted: () => "The app was closed before this was finished.",
     "mcp-server-unknown": (names: string) => `These MCP servers are not in config.json: ${names}`,
     "mcp-variable-missing": (variable: string) =>
       `An MCP server needs the environment variable ${variable}, which is not set.`,
     "mcp-needs-sign-in": () => "Servers that need a browser sign-in are not supported yet.",
+    "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
+    "token-limit": (limit: string) =>
+      `Stopped, because it used more than ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
+    "trigger-limit": (limit: string) => `Not started, because it has already run ${limit} times today.`,
+    "trigger-not-found": () => "This automatic work doesn't exist any more.",
+    "trigger-path-relative": (path: string) => `Write the whole path instead of ${path}.`,
+    "trigger-too-many-files": (limit: string) =>
+      `More than ${limit} files match the path. Make it more exact.`,
     "wrong-address": () => "The app can't be used from this address.",
     unexpected: (message: string) => message,
   },
@@ -44,7 +54,10 @@ export const en = {
     skill: "Checking the procedure",
     ask_expert: "Waiting for the expert",
     save_expert: "Creating an expert",
+    save_trigger: "Setting up automatic work",
     draw_graph: "Drawing a graph",
+    find_knowledge: "Looking through the knowledge of the experts",
+    read_knowledge: "Looking through the knowledge of the experts",
     find_requests: "Looking through past requests",
     read_request: "Looking through past requests",
     finish_request: "Summing up",
@@ -59,12 +72,49 @@ export const en = {
     tool: (tool: string, server: string) => `May I run ${tool} on ${server}?`,
     write: (files: string) => `May I write to ${files}?`,
     expert: (name: string) => `May I create the expert "${name}"?`,
+    trigger: (expert: string) => `May I let ${expert} start this by itself?`,
     allow: "Allow",
     allowOnce: "Allow once",
     allowPage: (site: string) => `Allow ${site} in this conversation`,
     allowTool: (tool: string) => `Allow ${tool} in this conversation`,
     allowWrite: "Allow writing knowledge and skills in this conversation",
     deny: "Deny",
+  },
+
+  triggers: {
+    title: "Automatic work",
+    intro: "Experts can start by themselves at set times or when files are complete. This works while tsukibito is running and the computer is awake. Waiting uses no tokens.",
+    none: "Nothing is set up yet.",
+    add: "Add automatic work",
+    pause: "Stop all",
+    resume: "Resume",
+    paused: "All automatic work is stopped. What is missed now is not made up for later.",
+    notify: "Turn on notifications",
+    notifyDenied: "The browser blocks notifications from this page. Allow them in its settings.",
+    enabled: "On",
+    runNow: "Run now",
+    edit: "Edit",
+    next: (time: string) => `Next: ${time}`,
+    last: (time: string) => `Last: ${time}`,
+    limits: (tokens: string, runs: number) =>
+      `Up to ${tokens} tokens per run and ${runs} runs per day`,
+    schedule: (days: string, time: string) => `${days} at ${time}`,
+    everyDay: "Every day",
+    files: (path: string) => `When ${path} is complete`,
+    expert: "Expert",
+    name: "Title",
+    message: "What to do",
+    when: "When",
+    atTime: "At a set time",
+    onFiles: "When a file is complete",
+    time: "Time",
+    days: "Days (every day if none is chosen)",
+    path: "File",
+    pathHint:
+      "The whole path. Use * for a part that changes, such as a date. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute.",
+    maxTokens: "Tokens per run, at most",
+    maxRunsPerDay: "Runs per day, at most",
+    save: "Save",
   },
 
   states: { working: "Working", waiting: "Needs you", done: "Done" },
@@ -89,6 +139,8 @@ export const en = {
     experts: "Experts",
     newExpert: "Create an expert",
     chats: "Conversations",
+    triggers: "Automatic work",
+    usage: "Usage",
     settings: "Settings",
     waiting: (count: number) => `${count} need you`,
   },
@@ -101,12 +153,14 @@ export const en = {
 
     image: (description: string) => `Image: ${description}`,
     finish: "Mark as done",
+    automatic: "Automatic",
     request: (title: string) => `Request: ${title}`,
   },
 
   home: {
     greeting: "What shall we take care of first?",
     openRequests: "Open requests",
+    ended: "Finished automatic work",
     noModels:
       "No model is available. Sign in to GitHub or set up Azure OpenAI in the settings.",
     openSettings: "Open settings",
@@ -127,6 +181,31 @@ export const en = {
     summary: (sent: string, cached: string, received: string) =>
       `Tokens in this conversation: ${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+  },
+
+  usagePage: {
+    title: "Usage",
+    month: "Month",
+    groupBy: "Show by",
+    groups: { expert: "Expert", chat: "Conversation", model: "Model", day: "Day" },
+    none: "Nothing was used in this month.",
+    /** The cost is missing if no price is known */
+    amount: (tokens: string, cost?: string) =>
+      cost ? `${cost} for ${tokens} tokens` : `${tokens} tokens`,
+    total: (amount: string) => `In total: ${amount}.`,
+    automaticPart: (amount: string) => `Of that, started by itself: ${amount}.`,
+    columns: {
+      cost: "Cost",
+      yourCost: "Cost (you)",
+      automaticCost: "Cost (automatic)",
+      tokens: "Tokens",
+      yourTokens: "Tokens (you)",
+      automaticTokens: "Tokens (automatic)",
+    },
+    deletedChat: "Deleted conversation",
+    noPrice: (models: string, path: string) =>
+      `The cost doesn't include ${models}, because the price is not known. Set it under "prices" in ${path}.`,
+    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. Tokens include what is sent again with every message.",
   },
 
   graph: {

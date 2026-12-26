@@ -21,6 +21,9 @@ export const JAPANESE_MESSAGES = {
   topic: "これから話すのは西倉庫の11月の棚卸しのこと。まだ何もしなくていいよ。",
   difference: "梨が帳簿だと120箱、棚には96箱しかない。原因を調べてもらって。",
   differenceFacts: [/120/, /96/, /西|West/i, /11月|Nov/i],
+  automatic: "在庫担当に、平日の毎朝8時に西倉庫の箱数を数えてもらうようにして。",
+  known: "りんごはどっちの倉庫に置いてある?",
+  knownAnswer: /東|East/i,
   phrase: "「お世話になっております」を英語のメールで書くなら、どんな一文がいい?",
   twoExperts: "西倉庫に今何箱あるかと、未払いの請求書が何件あるかを教えて。",
   lookUp:

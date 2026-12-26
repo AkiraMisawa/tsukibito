@@ -98,6 +98,20 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
       };
       return { type: "used", usage };
     }
+    case "session.compaction_complete": {
+      const { inputTokens, cacheReadTokens, outputTokens, model } =
+        event.data.compactionTokensUsed ?? {};
+      if (!model) return null;
+      const usage = {
+        input: inputTokens ?? 0,
+        cached: cacheReadTokens ?? 0,
+        output: outputTokens ?? 0,
+        // The SDK doesn't tell what the summary cost.
+        credits: 0,
+        models: [model],
+      };
+      return { type: "used", usage };
+    }
     case "session.error":
       return { type: "failed", error: event.data.message };
     case "session.idle":
@@ -141,7 +155,10 @@ export function restoreChat(events: SessionEvent[], translate: EventTranslator):
 
 type Metrics = Awaited<ReturnType<CopilotSession["rpc"]["usage"]["getMetrics"]>>;
 
-/** Totals since the conversation began. Single usage events are not saved, but these are. */
+/**
+ * Totals since the conversation began, without summaries. Single usage events are not saved, but
+ * these are.
+ */
 export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
   return Object.values(modelMetrics)
     .flatMap((metric) => metric?.usage ?? [])

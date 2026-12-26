@@ -1,6 +1,7 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
+import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
   id: string;
@@ -45,6 +46,12 @@ export type Question =
       name: string;
       /** Every file of the new expert */
       content: string;
+    }
+  | {
+      kind: "trigger";
+      trigger: TriggerDraft;
+      /** Name of the expert */
+      name: string;
     };
 
 /** A question that is waiting for the user */
@@ -118,6 +125,12 @@ export type ExpertRequest = {
   /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
+  /** Set if it started by itself. The id of the trigger */
+  trigger?: string;
+  /** Why it ended early */
+  problem?: Problem;
+  /** Whether it ended without the user having seen it */
+  unread?: boolean;
   /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
 };

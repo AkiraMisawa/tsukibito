@@ -5,7 +5,7 @@ import { afterAll, beforeAll, type RunnerTask } from "vitest";
 import { Agent } from "../server/agent.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
-import { addUsage, emptyChat } from "../shared/chat.ts";
+import { addUsage, type Approval, emptyChat } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
 
@@ -62,12 +62,19 @@ async function chooseModel(wanted: string | undefined): Promise<string> {
   throw new Error(`EVAL_MODEL is ${wanted}, but the models are: ${ids.join(", ")}`);
 }
 
-export type Outcome = { id: string; reply: string; done: boolean; conclusion?: string };
+export type Outcome = {
+  id: string;
+  reply: string;
+  /** What the user was asked for */
+  approvals: Approval[];
+  done: boolean;
+  conclusion?: string;
+};
 
 /** Starts a conversation, sends the messages in turn, and returns where it ended. */
 export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
   const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
-  allowWriting(chat);
+  const approvals = allowWriting(chat);
   for (const message of messages) await chat.run(message, chat.state.model ?? model);
 
   const { error, usage, messages: written } = chat.state;
@@ -75,14 +82,16 @@ export async function talk(expert: string | undefined, ...messages: string[]): P
   if (error) throw new Error(error);
   const reply = written.findLast(({ role }) => role === "assistant")?.text ?? "";
   const { done = false, conclusion } = agent.requests.get(chat.id) ?? {};
-  return { id: chat.id, reply, done, conclusion };
+  return { id: chat.id, reply, approvals, done, conclusion };
 }
 
-/** Allows writing knowledge, and refuses everything else, such as opening web pages. */
-function allowWriting(chat: Chat): void {
+/** Allows writing knowledge, and refuses everything else. Returns the questions as they come. */
+function allowWriting(chat: Chat): Approval[] {
+  const asked: Approval[] = [];
   chat.subscribe((event) => {
     if (event.type !== "asked") return;
-    const { id, kind } = event.approval;
-    chat.answer(id, kind === "write" ? "once" : "deny");
+    asked.push(event.approval);
+    chat.answer(event.approval.id, event.approval.kind === "write" ? "once" : "deny");
   });
+  return asked;
 }

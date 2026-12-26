@@ -21,7 +21,11 @@ export function writeJson(path: string, value: unknown): void {
 
 /** Makes a path absolute. It may start with ~ or be relative to `base`. */
 export function resolvePath(path: string, base: string): string {
-  return resolve(base, path.replace(/^~(?=$|[/\\])/, homedir()));
+  return resolve(base, expandHome(path));
+}
+
+export function expandHome(path: string): string {
+  return path.replace(/^~(?=$|[/\\])/, homedir());
 }
 
 /** Tries Shift_JIS after UTF-8, because Excel in Japanese writes CSV files in it. */

@@ -31,6 +31,13 @@ const configSchema = z.strictObject({
   instructions: z.string().default(""),
   /** MCP servers by name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z.record(z.string().regex(/^[\w-]+$/), mcpServerSchema).default({}),
+  /** US dollars per million tokens of the Azure OpenAI models, by their id */
+  prices: z
+    .record(
+      z.string(),
+      z.strictObject({ input: z.number().min(0), cached: z.number().min(0), output: z.number().min(0) }),
+    )
+    .default({}),
   /** Where the folders of the experts are. It can point into a company repository */
   expertsDirectory: z.string().min(1).optional(),
   copilot: z

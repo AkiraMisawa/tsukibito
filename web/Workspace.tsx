@@ -31,8 +31,11 @@ import { ModelPicker } from "./ModelPicker.tsx";
 import { chatLink, expertLink, settingsLink, usePlace } from "./place.ts";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { TriggerList, TriggersPage } from "./Triggers.tsx";
 import { UsageLine } from "./UsageLine.tsx";
-import { useOverview } from "./useOverview.ts";
+import { UsagePage } from "./UsagePage.tsx";
+import { useNotifications } from "./useNotifications.ts";
+import { emptyOverview, useOverview } from "./useOverview.ts";
 
 type Props = {
   /** null if they can't be read */
@@ -44,6 +47,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const texts = useTexts();
   const place = usePlace();
   const inSettings = place.kind === "settings";
+  const canTalk = !["settings", "usage", "triggers"].includes(place.kind);
   const chatId = place.kind === "chat" ? place.id : null;
   const [models, setModels] = useState<Models | null>(null);
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
@@ -55,7 +59,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview, reload } = useOverview(report);
-  const { chats, experts } = overview ?? { chats: [], experts: [] };
+  const { chats, experts, triggers } = overview ?? emptyOverview;
+  useNotifications(overview?.chats);
 
   // The settings can change which models there are.
   useEffect(() => {
@@ -130,6 +135,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       <StateBadge state={request.state} />
       <span>{title}</span>
       <span className="detail">{request.conclusion}</span>
+      {request.problem && <span className="notice">{explain(texts, request.problem)}</span>}
       {request.state !== "done" && !chat.running && (
         <button
           type="button"
@@ -156,6 +162,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       ),
   ];
 
+  const automaticWork = { overview: { chats, experts, triggers }, onChange: reload, onError: report };
   const error = problem ? explain(texts, problem) : chat.error;
   const working = chat.running && chat.approvals.length === 0;
   const activity = working ? describeActivity(texts, chat.activity) : null;
@@ -175,7 +182,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       </header>
 
       <Sidebar
-        overview={{ chats, experts }}
+        overview={{ chats, experts, triggers }}
         place={place}
         onDelete={remove}
         onError={report}
@@ -184,8 +191,19 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
       {inSettings ? (
         settings && <SettingsPage view={settings} onChange={onSettingsChange} />
+      ) : place.kind === "usage" ? (
+        <UsagePage
+          chats={chats}
+          experts={experts}
+          configPath={settings?.configPath ?? "config.json"}
+          onError={report}
+        />
       ) : place.kind === "expert" && expert ? (
-        <ExpertPage key={expert.id} expert={expert} chats={chats} onDelete={remove} />
+        <ExpertPage key={expert.id} expert={expert} chats={chats} onDelete={remove}>
+          <TriggerList {...automaticWork} expert={expert} />
+        </ExpertPage>
+      ) : place.kind === "triggers" ? (
+        <TriggersPage {...automaticWork} />
       ) : chatId ? (
         <Messages
           key={chatId}
@@ -196,10 +214,17 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           renderRequest={renderRequest}
         />
       ) : (
-        <HomePage overview={{ chats, experts }} onDelete={remove} />
+        <HomePage overview={{ chats, experts, triggers }} onDelete={remove} />
       )}
 
-      {!inSettings && (
+      {!canTalk && error && (
+        <footer>
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        </footer>
+      )}
+      {canTalk && (
         <footer>
           {approvals.map(({ approval, chatId, from }) => (
             <ApprovalCard

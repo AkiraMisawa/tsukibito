@@ -3,10 +3,15 @@ import type { ChatSummary } from "../shared/chat.ts";
 import { fetchChats } from "./api.ts";
 import { ChatList } from "./ChatList.tsx";
 import { useTexts } from "./language.ts";
-import { expertLink, newExpertLink, settingsLink, type Place } from "./place.ts";
+import { expertLink, newExpertLink, settingsLink, triggersLink, usageLink, type Place } from "./place.ts";
 import type { Overview } from "./useOverview.ts";
 
 const SEARCH_DELAY_MS = 200;
+const PAGES = [
+  { kind: "triggers", link: triggersLink },
+  { kind: "usage", link: usageLink },
+  { kind: "settings", link: settingsLink },
+] as const;
 
 type Props = {
   overview: Overview;
@@ -84,14 +89,18 @@ export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Prop
           <ChatList {...list} chats={chats.filter(({ request }) => !request)} />
         </div>
       )}
-      <a
-        className="settings-link"
-        href={settingsLink}
-        aria-current={place.kind === "settings" ? "page" : undefined}
-        onClick={onNavigate}
-      >
-        {texts.settings}
-      </a>
+      <div className="pages">
+        {PAGES.map(({ kind, link }) => (
+          <a
+            key={kind}
+            href={link}
+            aria-current={place.kind === kind ? "page" : undefined}
+            onClick={onNavigate}
+          >
+            {texts[kind]}
+          </a>
+        ))}
+      </div>
     </nav>
   );
 }

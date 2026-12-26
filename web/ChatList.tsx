@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import type { Texts } from "../shared/locales/index.ts";
+import { explain } from "../shared/problems.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
 
@@ -14,7 +16,8 @@ type Props = {
 
 export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Props) {
   const language = useLanguage();
-  const texts = useTexts().chats;
+  const allTexts = useTexts();
+  const texts = allTexts.chats;
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   return (
@@ -47,7 +50,7 @@ export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Pr
                 <span className="title">{chat.title}</span>
                 <span className="detail">
                   {chat.request && !chat.excerpt && <StateBadge state={chat.request.state} />}
-                  {describe(chat, language, experts)}
+                  {describe(chat, allTexts, language, experts)}
                 </span>
               </a>
               <button
@@ -76,15 +79,18 @@ export function expertName(experts: Expert[], id: string): string {
 
 function describe(
   { request, excerpt, updatedAt }: ChatSummary,
+  texts: Texts,
   language: string,
   experts?: Expert[],
 ): string {
   if (excerpt) return excerpt;
   const name = request && experts && expertName(experts, request.expert);
-  return [name, formatDate(updatedAt, language), request?.conclusion].filter(Boolean).join(" · ");
+  const automatic = request?.trigger && texts.chats.automatic;
+  const ending = request?.problem ? explain(texts, request.problem) : request?.conclusion;
+  return [name, automatic, formatDate(updatedAt, language), ending].filter(Boolean).join(" · ");
 }
 
-function formatDate(iso: string, language: string): string {
+export function formatDate(iso: string, language: string): string {
   const date = new Date(iso);
   const today = date.toDateString() === new Date().toDateString();
   return date.toLocaleString(language, today ? { timeStyle: "short" } : { dateStyle: "medium" });

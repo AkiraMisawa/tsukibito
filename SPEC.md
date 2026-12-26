@@ -47,7 +47,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SAFE-2** An MCP tool runs only after the user allows it.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
-- **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools, and writes none.
+- **SAFE-5** Nobody can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
 - **SAFE-6** An expert reads only its own folder and the folders listed in its `EXPERT.md`, whichever tool it uses and even through links.
 - **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen the content and allowed it.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
@@ -72,12 +72,25 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
 - **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
-- **REQ-4** tsukibito can look up past requests to every expert, and an expert only those to itself.
+- **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
 
 ## Knowledge
 
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.
 - **KNOW-2** An expert can use the skills in its folder.
+- **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
+
+## Automatic work
+
+- **AUTO-1** An expert starts by itself at a set time, every day or on chosen days. Times that were missed are made up for by a single run.
+- **AUTO-2** An expert starts when new files are complete, and is told which they are. Files that came while the app was closed count. Files that were there from the beginning do not.
+- **AUTO-3** A run stops when it reaches its number of tokens, and only the allowed number of runs starts per day.
+- **AUTO-4** One switch stops all automatic work. What happens in the meantime is not made up for.
+- **AUTO-5** Automatic work can be added, changed, run at once, switched off, and deleted.
+- **AUTO-6** When a run cannot start or is cut short, the reason is shown.
+- **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
+- **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
+- **AUTO-9** The browser notifies the user when a run has ended or has a question, once the user has turned this on.
 
 ## Charts
 
@@ -92,11 +105,17 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 - **TOKEN-1** Knowledge files and skill bodies are sent only when an expert opens them.
 - **TOKEN-2** What an expert reads never enters the conversation of tsukibito. Only the answer does.
-- **TOKEN-3** With many MCP tools, only the ones that are needed are described to the model.
+- **TOKEN-3** Rarely used tools and those of MCP servers are described to the model only when it looks for them.
 - **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
 - **TOKEN-6** What is sent with every message stays within a fixed size.
 - **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take.
+
+## Usage
+
+- **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, conversation, model, or day, with automatic work apart.
+- **USAGE-2** What was used stays on record when a conversation is deleted.
+- **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 
 ## Screen
 
@@ -119,3 +138,5 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **JUDGE-5** An expert picks the skill that fits the request and follows it.
 - **JUDGE-6** An expert leaves a conclusion when the work is done, and asks instead when it cannot go on without the user.
 - **JUDGE-7** An expert does not write secrets into its knowledge.
+- **JUDGE-8** tsukibito finds the tools that it has to look for, such as the one that sets up automatic work.
+- **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.

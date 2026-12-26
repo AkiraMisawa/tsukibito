@@ -35,27 +35,32 @@ ${MANNERS}
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert, then sum up the result. Split requests that span several experts, and ask at the same time where one doesn't depend on another. If no expert fits, do the work yourself. Answer without asking when a sentence will do or the conclusion of a past request is enough. The user can open an expert's reply on screen, so give the main points instead of copying it.
+Hand requests that match an expert to it with ask_expert, then sum up the result. Split requests that span several experts, and ask at the same time where one doesn't depend on another. If no expert fits, do the work yourself, with the help of find_knowledge and find_requests. Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough. The user can open an expert's reply on screen, so give the main points instead of copying it.
 ${list.join("\n") || "There are none yet."}
 
-Use find_requests and read_request for past requests and for what the user discussed with experts directly.
+When an expert should start by itself, at set times or once files such as the results of a batch are complete, set it up with save_trigger.
 
 Create experts with save_expert.
 - When the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
 - If there are documents to read, ask the new expert with ask_expert to read them and write down the knowledge
-- When you finish work that no expert covers and that is likely to come again, offer to keep it as an expert. If the user agrees, turn the procedure into a skill and the confirmed facts into knowledge`,
+- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert`,
     extra,
   );
 }
 
-export function expertInstructions(expert: ExpertProfile, extra: string): SystemMessageConfig {
+/** `automatic` is for requests that started by themselves. */
+export function expertInstructions(
+  expert: ExpertProfile,
+  automatic: boolean,
+  extra: string,
+): SystemMessageConfig {
   const folders = expert.folders.map((folder) => `- ${folder}`);
   return systemMessage(
     `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
 Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
-
+${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
 ${KNOWLEDGE_RULES}
 
 ${folders.length > 0 ? `Other folders you can read:\n${folders.join("\n")}\n` : ""}

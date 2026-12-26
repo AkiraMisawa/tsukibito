@@ -1,6 +1,7 @@
 import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
 import type { ChatSummary, Message } from "../shared/chat.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
+import { normalize, wordsOf } from "./words.ts";
 
 const EXCERPT_BEFORE = 20;
 const EXCERPT_LENGTH = 80;
@@ -34,7 +35,7 @@ export class History {
    * `label` returns text to search in addition to the messages.
    */
   async search(query: string, label: (id: string) => string): Promise<ChatSummary[]> {
-    const words = normalize(query).split(/\s+/).filter(Boolean);
+    const words = wordsOf(query);
     const chats = await this.list();
     const found = await Promise.all(
       chats.map(async (chat) => {
@@ -72,11 +73,6 @@ export class History {
       cursor = page.cursor;
     }
   }
-}
-
-/** Makes full-width and half-width characters, and upper and lower case, compare as equal. */
-function normalize(text: string): string {
-  return text.normalize("NFKC").toLowerCase();
 }
 
 function excerpt(text: string, index: number): string {

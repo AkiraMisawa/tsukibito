@@ -5,13 +5,15 @@ A personal agent app that works like the manager of an entertainer (*tsukibito* 
 What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
-- Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder
+- Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
+- Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - List past conversations and requests, and search their text
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
+- Show what was spent per expert, conversation, model and day, and how much of it was work that started by itself. Records begin with this version and stay when you delete a conversation
 - Switch the UI between English and Japanese
 
 ## Getting started
@@ -65,18 +67,33 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 There are three ways to **create** an expert:
 
 - Choose "Create an expert" and describe the work. tsukibito shows a draft and saves it if you agree
-- Accept tsukibito's offer to keep one after it has finished a new kind of work
+- Accept tsukibito's offer after it has finished work that no expert covers. It may also suggest an existing expert that is close enough to take the work on
 - Write the folder yourself. It appears in the list without a restart
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
+
+For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
 
 If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
 
+## Automatic work
+
+An expert can start by itself. Tell tsukibito what to do and when, or add it on the page **Automatic work**. Only what you have agreed to runs, and one button stops all of it.
+
+- **At a set time**, on every day or on some days of the week
+- **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
+
+Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as the app is open in a tab.
+
+A run stops when it has used its number of tokens. It can go slightly over, because the count arrives after each reply of the model. There is also a limit for the runs per day.
+
+Automatic work needs the app to be running and the computer to be awake. If it misses something, it runs once as soon as it can. Checking the time and the files uses no tokens.
+
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
+The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
 - Start a new conversation for a new topic. Everything said before is sent again with every message
 - Give simple experts a small `model`, and only the `mcpServers` they need
@@ -100,6 +117,7 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | `azure.wireApi` | `responses` or `completions` | `responses` |
 | `azure.apiVersion` | API version | The v1 API |
 | `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
+| `prices` | US dollars per million tokens of an Azure OpenAI model, by its `id`: `{ "gpt-5": { "input": 0, "cached": 0, "output": 0 } }`. The usage page needs them to show the cost | None |
 
 ### MCP servers
 

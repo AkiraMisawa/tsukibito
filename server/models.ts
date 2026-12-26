@@ -36,6 +36,11 @@ export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env
   };
 }
 
+/** The id in our settings of an Azure OpenAI model, or null for a model of Copilot. */
+export function azureModelId(id: string): string | null {
+  return id.startsWith(`${AZURE}/`) ? id.slice(`${AZURE}/`.length) : null;
+}
+
 /** Throws the reason if the models are configured but can't be used. */
 export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.env): ModelOption[] {
   const { azure } = config;

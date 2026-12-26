@@ -106,14 +106,15 @@ h2 {
   font-weight: normal;
 }
 
-.settings-link {
+.pages a {
+  display: block;
   padding: 0.375rem 0.625rem;
   border-radius: 0.5rem;
   color: inherit;
   text-decoration: none;
 }
 
-.settings-link:is(:hover, [aria-current]) {
+.pages a:is(:hover, [aria-current]) {
   background: var(--user);
 }
 
@@ -243,6 +244,10 @@ footer {
   margin-top: 25vh;
 }
 
+.page.wide {
+  max-width: 64rem;
+}
+
 .page h2 {
   margin-bottom: 0.5rem;
 }
@@ -253,6 +258,10 @@ footer {
   gap: 0.375rem;
   margin: 1rem 0 0.5rem;
   font-size: 0.8125rem;
+}
+
+.filters .filters {
+  margin: 0;
 }
 
 .filters [aria-pressed="true"] {
@@ -430,6 +439,65 @@ footer {
   margin-top: 0.25rem;
 }
 
+.triggers {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.triggers > * {
+  width: 100%;
+}
+
+.triggers > button {
+  width: auto;
+}
+
+.trigger {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.trigger .heading-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.trigger .heading-line label {
+  white-space: nowrap;
+}
+
+.trigger .line {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.trigger .choices {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.settings .days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.settings .days span {
+  width: 100%;
+}
+
+.settings .days label {
+  display: flex;
+  align-items: center;
+}
+
 .composer {
   display: grid;
   gap: 0.5rem;
@@ -544,7 +612,7 @@ optgroup {
   font: inherit;
 }
 
-.settings :is(input, textarea) {
+.settings :is(input:not([type="checkbox"], [type="time"], [type="number"]), textarea) {
   width: 100%;
 }
 

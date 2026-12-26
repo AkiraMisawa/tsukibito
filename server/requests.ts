@@ -1,4 +1,5 @@
 import type { RequestOrigin } from "../shared/chat.ts";
+import type { Problem } from "../shared/problems.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
 export type RequestRecord = {
@@ -8,6 +9,12 @@ export type RequestRecord = {
   title?: string;
   /** Set when tsukibito made the request */
   askedBy?: RequestOrigin;
+  /** Set if it started by itself. The id of the trigger */
+  trigger?: string;
+  /** Why it ended early. While it runs, this is what to say if the app stops before the end */
+  problem?: Problem;
+  /** Whether it ended without the user having seen it */
+  unread?: boolean;
   done: boolean;
   /** One line */
   conclusion?: string;

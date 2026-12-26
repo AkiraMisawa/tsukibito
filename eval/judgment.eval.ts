@@ -47,6 +47,20 @@ describe("tsukibito", () => {
     expect(reply).toMatch(/1,?240/);
     expect(reply).toMatch(/7/);
   });
+
+  test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {
+    const { approvals } = await talk(undefined, messages.automatic);
+    const when = { kind: "schedule", time: "08:00", days: [1, 2, 3, 4, 5] };
+    expect(approvals).toContainEqual(
+      expect.objectContaining({ trigger: expect.objectContaining({ expert: "stock", when }) }),
+    );
+  });
+
+  test("answers from what an expert has written down", { tags: ["JUDGE-9"] }, async () => {
+    const { reply } = await talk(undefined, messages.known);
+    expect(asked).toEqual([]);
+    expect(reply).toMatch(messages.knownAnswer);
+  });
 });
 
 describe("an expert that looks something up", () => {

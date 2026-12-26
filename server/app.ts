@@ -5,14 +5,18 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
+import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
 import { toProblem, UserError } from "./errors.ts";
 import type { Host } from "./host.ts";
 import { settingsSchema, viewSettings } from "./settings.ts";
+import { triggerSchema } from "./triggers.ts";
+import { withCost } from "./usageLog.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
+const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const chatSchema = z.strictObject({
@@ -20,6 +24,7 @@ const chatSchema = z.strictObject({
   /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
 });
+const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
@@ -104,6 +109,44 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
 
+  app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));
+
+  app.post("/api/triggers", async (c) => {
+    const { enabled, ...draft } = await readBody(c, savedTriggerSchema);
+    await (await host.agent).triggers.save(draft, enabled);
+    return c.body(null, 201);
+  });
+
+  app.put("/api/triggers/:id", async (c) => {
+    const { enabled, ...draft } = await readBody(c, savedTriggerSchema);
+    await (await host.agent).triggers.save(draft, enabled, c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/triggers/:id", async (c) => {
+    (await host.agent).triggers.delete(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/triggers/:id/run", async (c) => {
+    await (await host.agent).triggers.runNow(c.req.param("id"));
+    return c.body(null, 202);
+  });
+
+  app.post("/api/triggers/pause", async (c) => {
+    const { paused } = await readBody(c, z.strictObject({ paused: z.boolean() }));
+    await (await host.agent).triggers.pause(paused);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/usage", async (c) => {
+    const { usage } = await host.agent;
+    const month = c.req.query("month") ?? "";
+    if (!MONTH.test(month)) throw new UserError("bad-request");
+    const records = usage.read(month).map((record) => withCost(record, host.config.prices));
+    return c.json({ months: usage.months(), records } satisfies UsageReport);
+  });
+
   app.get("/api/chats", async (c) => c.json(await (await host.agent).chats(c.req.query("q"))));
 
   app.post("/api/chats", async (c) => {
@@ -120,6 +163,7 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/chats/:id/events", async (c) => {
     const chat = await openChat(c.req.param("id"));
+    (await host.agent).markRead(chat.id);
     return streamSSE(c, async (stream) => {
       const write = (event: ChatEvent) => void stream.writeSSE({ data: JSON.stringify(event) });
       const unsubscribe = chat.subscribe(write);
@@ -137,7 +181,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     const chat = await openChat(c.req.param("id"));
     const attachments = files.map(toAttachment);
     (await host.agent).reopenRequest(chat.id);
-    await chat.send(text, model, attachments);
+    await chat.send(text, model, { attachments });
     return c.body(null, 202);
   });
 

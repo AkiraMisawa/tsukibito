@@ -9,6 +9,7 @@ describe("config", () => {
       port: 4321,
       instructions: "",
       mcpServers: {},
+      prices: {},
       copilot: { host: "https://github.com" },
     });
   });

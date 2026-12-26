@@ -71,7 +71,7 @@ function withoutHeader(diff: string): string {
 }
 
 /** Whether a path is inside a folder, also after following symbolic links. */
-function isInside(path: string, folder: string): boolean {
+export function isInside(path: string, folder: string): boolean {
   const target = realPath(path);
   const root = realPath(folder);
   if (target === null || root === null) return false;

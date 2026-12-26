@@ -1,6 +1,7 @@
 import type { Approval, Decision, Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
-import { useTexts } from "./language.ts";
+import { useLanguage, useTexts } from "./language.ts";
+import { describeTrigger } from "./triggerTexts.ts";
 
 type Props = {
   approval: Approval;
@@ -10,8 +11,10 @@ type Props = {
 };
 
 export function ApprovalCard({ approval, from, onAnswer }: Props) {
-  const texts = useTexts().approval;
-  const { question, content, allowAll } = present(approval, texts);
+  const allTexts = useTexts();
+  const texts = allTexts.approval;
+  const language = useLanguage();
+  const { question, content, allowAll } = present(approval, allTexts, language);
   return (
     <section className="approval" aria-label={texts.label}>
       <p>{from ? texts.from(from, question) : question}</p>
@@ -40,7 +43,8 @@ type Presentation = {
   allowAll?: string;
 };
 
-function present(question: Question, texts: Texts["approval"]): Presentation {
+function present(question: Question, allTexts: Texts, language: string): Presentation {
+  const texts = allTexts.approval;
   switch (question.kind) {
     case "page": {
       const { url, site } = question;
@@ -60,5 +64,11 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
     }
     case "expert":
       return { question: texts.expert(question.name), content: question.content };
+    case "trigger": {
+      const { trigger, name } = question;
+      const { title, message } = trigger;
+      const lines = [title, ...describeTrigger(trigger, allTexts.triggers, language), "", message];
+      return { question: texts.trigger(name), content: lines.join("\n") };
+    }
   }
 }
