@@ -35,13 +35,19 @@ type Place = {
 
 type Options = { env?: GitEnv; input?: string };
 
+type PushResult = { taken: boolean; late: boolean; answer: string };
+
 /** A copy of a repository on this computer that the app looks after */
 export class GitCopy {
+  readonly address: string;
+  readonly program: string | undefined;
   readonly gitDirectory: string;
   readonly #place: Place;
 
   constructor(place: Place) {
     this.#place = place;
+    this.address = place.address;
+    this.program = place.program;
     this.gitDirectory = place.gitDirectory ?? join(place.directory, ".git");
   }
 
@@ -78,6 +84,15 @@ export class GitCopy {
     return { commit, branch, own };
   }
 
+  /** Downloads a branch and returns its commit, or null if the repository doesn't have it any more. */
+  async fetchBranch(branch: string, env?: GitEnv): Promise<string | null> {
+    const place = ["--", this.address, `refs/heads/${branch}`];
+    const [commit] = (await this.run(["ls-remote", ...place], { env })).split("\t");
+    if (!commit) return null;
+    await this.run(["fetch", "--quiet", ...place], { env });
+    return commit;
+  }
+
   /**
    * Merges a commit into the files. Returns the files where both sides have changed the same lines.
    * If there are any, the merge has to be ended or given up.
@@ -99,15 +114,20 @@ export class GitCopy {
   }
 
   /** `late` means that someone else has changed the branch in the meantime. */
-  async push(branch: string, env?: GitEnv): Promise<{ taken: boolean; late: boolean; answer: string }> {
-    const args = ["push", "--", this.#place.address, `HEAD:refs/heads/${branch}`];
+  async push(branch: string, env?: GitEnv, commit = "HEAD"): Promise<PushResult> {
+    const args = ["push", "--", this.#place.address, `${commit}:refs/heads/${branch}`];
     try {
-      const { stderr } = await this.#git(args, { env: { ...env, LC_ALL: "C" } });
+      const { stderr } = await this.read(args, { env: { ...env, LC_ALL: "C" } });
       return { taken: true, late: false, answer: stderr };
     } catch (error) {
       const answer = (error as Error).message;
       return { taken: false, late: /^ ! \[rejected\]/m.test(answer), answer };
     }
+  }
+
+  /** The same repository with the files in another folder */
+  at(directory: string): GitCopy {
+    return new GitCopy({ ...this.#place, directory, gitDirectory: this.gitDirectory });
   }
 
   /** The hash of a commit or a file, or null if it doesn't exist */
@@ -118,17 +138,17 @@ export class GitCopy {
     );
   }
 
-  /** Whether the copy already has a commit */
-  includes(commit: string): Promise<boolean> {
-    return this.run(["merge-base", "--is-ancestor", commit, "HEAD"]).then(
+  /** Whether a commit is a part of another, or of what the copy has */
+  includes(commit: string, other = "HEAD"): Promise<boolean> {
+    return this.run(["merge-base", "--is-ancestor", commit, other]).then(
       () => true,
       () => false,
     );
   }
 
   /** Runs a command of Git that lists files. */
-  async list([command = "", ...args]: string[]): Promise<string[]> {
-    return (await this.run([command, "-z", ...args])).split("\0").filter(Boolean);
+  async list([command = "", ...args]: string[], options?: Options): Promise<string[]> {
+    return (await this.run([command, "-z", ...args], options)).split("\0").filter(Boolean);
   }
 
   /** Commits need a name. Git asks for one if the user has never set it. */
@@ -140,7 +160,7 @@ export class GitCopy {
 
   async run(args: string[], options?: Options): Promise<string> {
     try {
-      return (await this.#git(args, options)).stdout.toString();
+      return (await this.read(args, options)).stdout.toString();
     } catch (error) {
       if (isMissingFile(error)) throw new UserError("git-missing");
       throw new UserError("git-failed", (error as Error).message);
@@ -151,7 +171,8 @@ export class GitCopy {
     return join(this.gitDirectory, "tsukibito-updated");
   }
 
-  #git(args: string[], options?: Options): Promise<GitOutput> {
+  /** Runs Git and returns the bytes that it writes. */
+  read(args: string[], options?: Options): Promise<GitOutput> {
     const { directory, program } = this.#place;
     const place = [`--git-dir=${this.gitDirectory}`, `--work-tree=${directory}`];
     return git([...place, ...args], { ...options, directory, program });

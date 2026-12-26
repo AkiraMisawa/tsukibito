@@ -3,7 +3,7 @@ import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
 /** Up to this many files are open from the beginning. */
-const FEW_FILES = 3;
+export const FEW_FILES = 3;
 
 type Proposal = Extract<Question, { kind: "change" }>;
 
@@ -25,7 +25,7 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
   );
 }
 
-function ChangedFile({ file, open }: { file: FileChange; open: boolean }) {
+export function ChangedFile({ file, open }: { file: FileChange; open: boolean }) {
   const texts = useTexts().change;
   const { path, added, removed, content } = file;
   return (

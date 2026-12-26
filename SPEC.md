@@ -115,6 +115,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why.
 - **SHARE-5** A new expert belongs to the user alone. An own expert counts more than a shared one with the same folder name.
 - **SHARE-6** The app finds Git by itself, or uses the one that the settings name.
+- **SHARE-7** The page of an expert shows what the others don't have yet: a whole expert of the user's own, or what a shared one has noted on this computer. The user looks at the files and chooses some of them. The app then opens a pull request to the shared repository, or pushes a branch if the server takes no pull requests from the app. Nothing gets into that repository in another way, and the app never merges.
+- **SHARE-8** While a pull request is open, further files of the same expert go into it.
+- **SHARE-9** Before the user shares a file, the app points out what looks personal in it, such as a home folder or a mail address.
+- **SHARE-10** Once a pull request is merged, what the others have made of its files comes in, and what was noted here since then stays. An own expert becomes the shared one. What the others didn't get of it stays on this computer, and its old folder is put aside.
 
 ## Development
 

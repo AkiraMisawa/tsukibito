@@ -10,7 +10,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
-import type { Personal, Sharing } from "../shared/sharing.ts";
+import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -153,6 +153,20 @@ export async function fetchChats(query = ""): Promise<ChatSummary[]> {
 
 export async function deleteChat(chatId: string): Promise<void> {
   await request(`/api/chats/${chatId}`, { method: "DELETE" });
+}
+
+/** What an expert has and the others don't. null without a repository for shared experts */
+export async function fetchUnshared(expert: string): Promise<Unshared | null> {
+  return (await request(`/api/experts/${encodeURIComponent(expert)}/unshared`)).json();
+}
+
+/** Opens a pull request with files of an expert, or adds them to the one that is open. */
+export async function proposeFiles(
+  expert: string,
+  choice: { version: string; paths: string[] },
+): Promise<Unshared | null> {
+  const path = `/api/experts/${encodeURIComponent(expert)}/propose`;
+  return (await send("POST", path, choice)).json();
 }
 
 /** Creates a conversation, with an expert if one is given, and returns its id. */

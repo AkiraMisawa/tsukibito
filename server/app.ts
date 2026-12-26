@@ -29,6 +29,8 @@ const chatSchema = z.strictObject({
   /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
 });
+/** `version` is the one that the user has seen. */
+const choiceSchema = z.strictObject({ version: z.string(), paths: z.array(z.string()) });
 const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
@@ -153,6 +155,16 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/experts/:id/note", async (c) => {
     const { experts } = await host.agent;
     return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
+  });
+
+  app.get("/api/experts/:id/unshared", async (c) =>
+    c.json(await host.compareExpert(c.req.param("id"))),
+  );
+
+  app.post("/api/experts/:id/propose", async (c) => {
+    const id = c.req.param("id");
+    await host.proposeExpert(id, await readBody(c, choiceSchema));
+    return c.json(await host.compareExpert(id));
   });
 
   app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));

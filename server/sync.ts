@@ -77,6 +77,20 @@ export class Sync<C extends Copy> {
     if (copy) await this.#start(() => this.#update(copy));
   }
 
+  /** null if the settings name no repository */
+  get copy(): C | null {
+    return this.#find();
+  }
+
+  /** Runs `work` while nothing comes in or goes out. */
+  async use<T>(work: (copy: C | null) => Promise<T>): Promise<T> {
+    while (this.#updating) await this.#updating;
+    const result = work(this.#find());
+    const done = () => void (this.#updating = null);
+    this.#updating = result.then(done, done);
+    return result;
+  }
+
   /** Waits for what is in progress. */
   async stop(): Promise<void> {
     await this.#updating;
