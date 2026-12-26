@@ -1,0 +1,243 @@
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
+import type { Triggers } from "../shared/triggers.ts";
+import type { UsageReport } from "../shared/usage.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  get,
+  home,
+  host,
+  ORIGIN,
+  post,
+  put,
+  restartWith,
+  start,
+  watchUntil,
+} from "./harness.ts";
+
+const DAILY = { kind: "schedule", time: "12:00", days: [] as number[] };
+const draft = (more: object = {}) => ({
+  ...{ expert: "stock", title: "Morning count", message: "Count the apples" },
+  ...{ when: DAILY, enabled: true, maxTokens: 200_000, maxRunsPerDay: 3 },
+  ...more,
+});
+
+beforeEach(() => {
+  const folder = join(home, "experts", "stock");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "EXPERT.md"), "---\nname: Stock keeper\ndescription: Counts\n---\n");
+});
+
+/** One o'clock in the afternoon, some days from today */
+function afternoon(days: number): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 13);
+}
+
+const check = async (now?: Date) => (await host.agent).triggers.check(now);
+const triggers = () => get<Triggers>("/api/triggers");
+
+async function runs(): Promise<ChatSummary[]> {
+  return (await get<ChatSummary[]>("/api/chats")).filter(({ request }) => request?.trigger);
+}
+
+/** Waits until the given number of runs exist and have ended. */
+async function ended(count: number): Promise<ChatSummary[]> {
+  for (;;) {
+    const found = await runs();
+    const { triggers: all } = await triggers();
+    const over = found.every(({ request }) => request!.state !== "working");
+    if (found.length === count && over && all.every(({ running }) => !running)) return found;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+test("starts an expert at a set time, and once if several times were missed", async () => {
+  expect((await post("/api/triggers", draft())).status).toBe(201);
+  await check(new Date());
+  expect(await runs()).toEqual([]);
+
+  await check(afternoon(1));
+  await check(afternoon(1));
+  const [first] = await ended(1);
+  expect(first).toMatchObject({
+    title: "Morning count",
+    request: { expert: "stock", state: "waiting", unread: true },
+  });
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("This request started by itself");
+
+  await check(afternoon(4));
+  await ended(2);
+  const [trigger] = (await triggers()).triggers;
+  expect(trigger).toMatchObject({ enabled: true, lastRun: { at: afternoon(4).toISOString() } });
+  expect(new Date(trigger!.nextRun!).getHours()).toBe(12);
+
+  // Opening the conversation is enough to have read it.
+  await watchUntil(first!.id, () => true);
+  expect((await runs()).filter(({ request }) => request!.unread)).toHaveLength(1);
+});
+
+test("starts only on the chosen days", async () => {
+  const day = afternoon(2).getDay();
+  await post("/api/triggers", draft({ when: { ...DAILY, days: [day] } }));
+  await check(afternoon(1));
+  expect(await runs()).toEqual([]);
+  await check(afternoon(2));
+  await ended(1);
+});
+
+test("starts when new files are complete", async () => {
+  const file = (day: string) => join(home, "batch", day, "summary.csv");
+  for (const day of ["1224", "1225", "1226"]) mkdirSync(join(home, "batch", day), { recursive: true });
+  writeFileSync(file("1224"), "old");
+  const when = { kind: "files", path: join(home, "batch", "*", "summary.csv") };
+  await post("/api/triggers", draft({ when }));
+  await check();
+  await check();
+
+  writeFileSync(file("1225"), "first line\n");
+  await check();
+  appendFileSync(file("1225"), "second line\n");
+  await check();
+  expect(await runs()).toEqual([]);
+  await check();
+  const [first] = await ended(1);
+  const { messages } = await watchUntil(first!.id, () => true);
+  expect(messages[0]!.text).toBe(`Count the apples\n\n${file("1225")}`);
+
+  await check();
+  await check();
+  await ended(1);
+
+  // Files that came while the app was closed count too.
+  await host.stop();
+  writeFileSync(file("1226"), "");
+  await start();
+  await check();
+  await check();
+  await ended(2);
+});
+
+test("stops a run at its limit and doesn't start more than allowed per day", async () => {
+  const path = join(home, "experts", "stock", "EXPERT.md");
+  const view = { name: "view", args: { path } };
+  await restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
+  // Every reply counts 105 tokens.
+  await post("/api/triggers", draft({ maxTokens: 1000, maxRunsPerDay: 1 }));
+  await check(afternoon(1));
+  const [run] = await ended(1);
+  expect(run!.request).toMatchObject({
+    state: "waiting",
+    problem: { code: "token-limit", detail: "1000" },
+  });
+  expect(azure.requests).toHaveLength(10);
+
+  const { id } = (await triggers()).triggers[0]!;
+  const today = new Date();
+  await post(`/api/triggers/${id}/run`, {});
+  await ended(2);
+  await post(`/api/triggers/${id}/run`, {});
+  await ended(2);
+  expect((await triggers()).triggers[0]!.lastRun!.problem).toEqual({ code: "trigger-limit", detail: "1" });
+
+  // What the user asks afterwards is not automatic, and has no limit.
+  await post(`/api/chats/${run!.id}/messages`, { text: "Go on", model: FIRST });
+  await watchUntil(run!.id, (s) => !s.running && s.messages.at(-1)!.role === "assistant");
+  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const { records } = await get<UsageReport>(`/api/usage?month=${month}`);
+  const used = (automatic: boolean) =>
+    records.filter((record) => record.chatId === run!.id && record.automatic === automatic);
+  expect(used(true)).toMatchObject([{ input: 1000, output: 50, expert: "stock" }]);
+  expect(used(false)).toHaveLength(1);
+  expect((await runs()).find((chat) => chat.id === run!.id)!.request!.problem).toBeUndefined();
+});
+
+test("pauses everything without making up for it later", async () => {
+  await post("/api/triggers", draft());
+  await post("/api/triggers/pause", { paused: true });
+  await check(afternoon(1));
+  expect(await triggers()).toMatchObject({ paused: true, triggers: [{ nextRun: null, lastRun: null }] });
+
+  await host.stop();
+  await start();
+  expect((await triggers()).paused).toBe(true);
+  await post("/api/triggers/pause", { paused: false });
+  await check();
+  expect(await runs()).toEqual([]);
+  await check(afternoon(1));
+  await ended(1);
+});
+
+test("can be changed, switched off and deleted", async () => {
+  await post("/api/triggers", draft());
+  const { id } = (await triggers()).triggers[0]!;
+  expect((await put(`/api/triggers/${id}`, draft({ title: "Count", enabled: false }))).status).toBe(204);
+  await check(afternoon(1));
+  expect(await triggers()).toMatchObject({ triggers: [{ id, title: "Count", enabled: false, lastRun: null }] });
+
+  await app.request(`${ORIGIN}/api/triggers/${id}`, { method: "DELETE" });
+  expect((await triggers()).triggers).toEqual([]);
+  expect((await put(`/api/triggers/${id}`, draft())).status).toBe(404);
+});
+
+test("says what is wrong with a path or an expert", async () => {
+  const relative = await post("/api/triggers", draft({ when: { kind: "files", path: "a.csv" } }));
+  expect((await relative.json()).error).toEqual({ code: "trigger-path-relative", detail: "a.csv" });
+
+  const missing = join(home, "nowhere");
+  await post("/api/triggers", draft({ when: { kind: "files", path: join(missing, "*.csv") } }));
+  await check();
+  expect((await triggers()).triggers).toMatchObject([
+    { problem: { code: "trigger-folder-missing", detail: missing } },
+  ]);
+
+  await post("/api/triggers", draft({ expert: "nobody" }));
+  await check(afternoon(1));
+  expect((await triggers()).triggers[1]).toMatchObject({
+    running: false,
+    lastRun: { problem: { code: "expert-not-found", detail: "nobody" } },
+  });
+});
+
+test("says so when the app was closed during a run", async () => {
+  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 2000 });
+  await post("/api/triggers", draft());
+  await check(afternoon(1));
+  while ((await runs()).length === 0) await new Promise((resolve) => setTimeout(resolve, 50));
+  const [run] = await runs();
+  expect(run!.request!.state).toBe("working");
+  expect(run!.request!.problem).toBeUndefined();
+
+  await host.stop();
+  await start();
+  expect(await runs()).toMatchObject([
+    { id: run!.id, request: { state: "waiting", problem: { code: "interrupted" } } },
+  ]);
+});
+
+test("is set up in a conversation only if the user agrees", async () => {
+  const { enabled: _, maxTokens: __, maxRunsPerDay: ___, ...args } = draft();
+  const save = { name: "save_trigger", args };
+  await restartWith({ words: ["Yes"], calls: [save, save] });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Count every day", model: FIRST });
+
+  const refused = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(refused.approvals).toMatchObject([
+    { kind: "trigger", name: "Stock keeper", trigger: { ...args, maxTokens: 200_000, maxRunsPerDay: 3 } },
+  ]);
+  await post(`/api/chats/${id}/approvals/${refused.approvals[0]!.id}`, { decision: "deny" });
+  const again = await watchUntil(
+    id,
+    (s) => s.approvals.length > 0 && s.approvals[0]!.id !== refused.approvals[0]!.id,
+  );
+  expect((await triggers()).triggers).toEqual([]);
+  await post(`/api/chats/${id}/approvals/${again.approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+  expect((await triggers()).triggers).toMatchObject([{ title: "Morning count", enabled: true }]);
+});
