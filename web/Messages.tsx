@@ -16,6 +16,7 @@ import type { Message } from "../shared/chat.ts";
 import { useTexts } from "./language.ts";
 import { readTable } from "./table.ts";
 
+const GraphView = lazy(() => import("./GraphView.tsx"));
 const TableGrid = lazy(() => import("./TableGrid.tsx"));
 
 const FOLLOW_DISTANCE_PX = 80;
@@ -65,6 +66,7 @@ type Props = {
 
 export function Messages({ messages, running, activity, heading, renderRequest }: Props) {
   const scroller = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
@@ -74,10 +76,11 @@ export function Messages({ messages, running, activity, heading, renderRequest }
 
   useEffect(follow, [messages, activity]);
 
-  // Keeps the end in view when the input grows or the window shrinks.
+  // Keeps the end in view when a graph appears, the input grows or the window shrinks.
   useEffect(() => {
     const observer = new ResizeObserver(follow);
     observer.observe(scroller.current!);
+    observer.observe(content.current!);
     return () => observer.disconnect();
   }, []);
 
@@ -89,7 +92,7 @@ export function Messages({ messages, running, activity, heading, renderRequest }
   return (
     <main ref={scroller} onScroll={onScroll}>
       {heading}
-      <div className="messages" aria-live="polite">
+      <div className="messages" aria-live="polite" ref={content}>
         {messages.map((message, index) =>
           message.role === "request" ? (
             <div key={message.id} className="message">
@@ -122,6 +125,13 @@ const MessageView = memo(function MessageView({ message, writing }: MessageProps
         ))}
         {message.text}
       </div>
+    );
+  }
+  if (message.graph) {
+    return (
+      <Suspense fallback={<p className="activity">{message.text}</p>}>
+        <GraphView title={message.text} graph={message.graph} />
+      </Suspense>
     );
   }
   return (

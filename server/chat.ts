@@ -12,7 +12,7 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Attachment } from "./attachments.ts";
-import { restoreChat, serverEvent, toChatEvents, totalUsage } from "./events.ts";
+import { eventTranslator, restoreChat, serverEvent, totalUsage } from "./events.ts";
 import { judge, type Access } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -32,8 +32,9 @@ export class Chat {
     this.#session = session;
     this.#state = state;
     this.#access = access;
+    const translate = eventTranslator();
     session.on((event) => {
-      for (const chatEvent of toChatEvents(event)) this.#publish(chatEvent);
+      for (const chatEvent of translate(event)) this.#publish(chatEvent);
     });
   }
 

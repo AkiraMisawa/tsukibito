@@ -7,27 +7,53 @@ import {
   type ChatState,
   type Usage,
 } from "../shared/chat.ts";
+import type { Graph } from "../shared/graph.ts";
 import type { Problem } from "../shared/problems.ts";
 
 /** AI credits arrive in billionths. */
 const NANO = 1e9;
 
-/** Translates an SDK event. Events the UI has no use for become an empty list. */
-export function toChatEvents(event: SessionEvent): ChatEvent[] {
-  if (event.type === "tool.execution_start") {
-    const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
-    const activity: ChatEvent = {
-      type: "activity",
-      activity: { tool: mcpToolName ?? toolName, server: mcpServerName },
-    };
-    if (toolName !== "ask_expert") return [activity];
+/**
+ * Returns a function that translates the SDK events of one conversation, in their order.
+ * Events the UI has no use for become an empty list.
+ */
+export function eventTranslator(): (event: SessionEvent) => ChatEvent[] {
+  /** What the running calls of draw_graph asked for. The events of results don't name the tool */
+  const graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
 
-    const { title = "", request } = event.data.arguments as { title?: string; request?: string };
-    const message = { id: toolCallId, role: "request" as const, text: title, requestId: request };
-    return [{ type: "message", message }, activity];
-  }
-  const chatEvent = toChatEvent(event);
-  return chatEvent ? [chatEvent] : [];
+  return (event) => {
+    if (event.type === "tool.execution_start") {
+      const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
+      const activity: ChatEvent = {
+        type: "activity",
+        activity: { tool: mcpToolName ?? toolName, server: mcpServerName },
+      };
+      if (toolName === "draw_graph") graphs.set(toolCallId, event.data.arguments as never);
+      if (toolName !== "ask_expert") return [activity];
+
+      const { title = "", request } = event.data.arguments as { title?: string; request?: string };
+      const message = { id: toolCallId, role: "request" as const, text: title, requestId: request };
+      return [{ type: "message", message }, activity];
+    }
+    if (event.type === "tool.execution_complete") {
+      const { toolCallId, result } = event.data;
+      const asked = graphs.get(toolCallId);
+      const done: ChatEvent = { type: "activity", activity: null };
+      graphs.delete(toolCallId);
+      // The data is there only if the graph could be drawn. Otherwise this repeats `content`.
+      const csv = result?.detailedContent;
+      if (!asked || csv === undefined || csv === result?.content) return [done];
+
+      const { title, ...options } = asked;
+      const graph = { ...options, csv };
+      return [
+        { type: "message", message: { id: toolCallId, role: "graph", text: title, graph } },
+        done,
+      ];
+    }
+    const chatEvent = toChatEvent(event);
+    return chatEvent ? [chatEvent] : [];
+  };
 }
 
 function toChatEvent(event: SessionEvent): ChatEvent | null {
@@ -54,14 +80,17 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
         type: "message",
         message: { id: event.data.messageId, role: "assistant", text: event.data.content },
       };
-    case "tool.execution_complete":
-      return { type: "activity", activity: null };
     case "session.mcp_server_status_changed":
       return serverEvent(event.data.serverName, event.data.status, event.data.error);
     case "assistant.usage": {
       const { inputTokens = 0, cacheReadTokens = 0, outputTokens = 0, copilotUsage } = event.data;
-      const credits = (copilotUsage?.totalNanoAiu ?? 0) / NANO;
-      const usage = { input: inputTokens, cached: cacheReadTokens, output: outputTokens, credits };
+      const usage = {
+        input: inputTokens,
+        cached: cacheReadTokens,
+        output: outputTokens,
+        credits: (copilotUsage?.totalNanoAiu ?? 0) / NANO,
+        models: [event.data.model],
+      };
       return { type: "used", usage };
     }
     case "session.error":
@@ -101,7 +130,7 @@ function attachmentName(attachment: Attachment): string {
 
 /** Rebuilds a conversation from its saved events. */
 export function restoreChat(events: SessionEvent[]): ChatState {
-  const state = events.flatMap(toChatEvents).reduce(applyChatEvent, emptyChat);
+  const state = events.flatMap(eventTranslator()).reduce(applyChatEvent, emptyChat);
   return { ...state, running: false, activity: null, error: null };
 }
 
@@ -116,6 +145,11 @@ export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
       cached: usage.cacheReadTokens,
       output: usage.outputTokens,
       credits: 0,
+      models: [],
     }))
-    .reduce(addUsage, { ...emptyChat.usage, credits: totalNanoAiu / NANO });
+    .reduce(addUsage, {
+      ...emptyChat.usage,
+      credits: totalNanoAiu / NANO,
+      models: Object.keys(modelMetrics),
+    });
 }

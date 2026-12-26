@@ -23,3 +23,16 @@ export function writeJson(path: string, value: unknown): void {
 export function resolvePath(path: string, base: string): string {
   return resolve(base, path.replace(/^~(?=$|[/\\])/, homedir()));
 }
+
+/** Tries Shift_JIS after UTF-8, because Excel in Japanese writes CSV files in it. */
+export function decodeText(bytes: Buffer): string | null {
+  for (const encoding of ["utf-8", "shift_jis"]) {
+    try {
+      const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+      if (!text.includes("\0")) return text;
+    } catch {
+      // Not in this encoding. Try the next one.
+    }
+  }
+  return null;
+}

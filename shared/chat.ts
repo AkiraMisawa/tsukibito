@@ -1,15 +1,20 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
+import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
 
 export type Message = {
   id: string;
-  /** "request" means tsukibito asked an expert; `text` is then the title of the request */
-  role: "user" | "assistant" | "request";
+  /**
+   * "request" means tsukibito asked an expert, and "graph" that the agent drew something.
+   * `text` is then the title.
+   */
+  role: "user" | "assistant" | "request" | "graph";
   text: string;
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
   requestId?: string;
+  graph?: Graph;
 };
 
 /** An attachment on its way from the UI to the server */
@@ -60,6 +65,8 @@ export type Usage = {
   output: number;
   /** GitHub Copilot AI credits. Always 0 for Azure OpenAI */
   credits: number;
+  /** Ids of the models that replied. With "auto", this shows what Copilot chose */
+  models: string[];
 };
 
 export type ChatState = {
@@ -143,7 +150,7 @@ export type Models = {
 
 export const emptyChat: ChatState = {
   messages: [],
-  usage: { input: 0, cached: 0, output: 0, credits: 0 },
+  usage: { input: 0, cached: 0, output: 0, credits: 0, models: [] },
   model: null,
   running: false,
   approvals: [],
@@ -192,6 +199,7 @@ export function addUsage(a: Usage, b: Usage): Usage {
     cached: a.cached + b.cached,
     output: a.output + b.output,
     credits: a.credits + b.credits,
+    models: [...new Set([...a.models, ...b.models])],
   };
 }
 

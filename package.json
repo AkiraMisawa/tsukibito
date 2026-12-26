@@ -17,7 +17,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ex-grid/chart": "^0.6.0",
+    "@ex-grid/chart-react": "^0.6.0",
     "@ex-grid/core": "^0.6.0",
+    "@ex-grid/data": "^0.6.0",
     "@ex-grid/react": "^0.6.0",
     "@github/copilot-sdk": "^1.0.34",
     "@hono/node-server": "^2.2.0",

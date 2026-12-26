@@ -238,13 +238,19 @@ test("writes long results of MCP tools to a file instead of sending them", async
 test("counts tokens and keeps the total after a restart", async () => {
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
-  const usage = { input: 100, cached: 80, output: 5, credits: 0 };
+  const usage = { input: 100, cached: 80, output: 5, credits: 0, models: ["first"] };
   expect((await watchUntil(id, (s) => !s.running)).usage).toEqual(usage);
 
   await restartWith({ words: ["Yes"] });
-  await post(`/api/chats/${id}/messages`, { text: "Second", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Second", model: SECOND });
   const { usage: total } = await watchUntil(id, (s) => !s.running && s.messages.length === 4);
-  expect(total).toEqual({ input: 200, cached: 160, output: 10, credits: 0 });
+  expect(total).toEqual({
+    input: 200,
+    cached: 160,
+    output: 10,
+    credits: 0,
+    models: ["first", "second"],
+  });
 });
 
 test("closes unused conversations, which can still be continued", async () => {
