@@ -5,6 +5,9 @@
 今できること:
 
 - モデルを選んで会話する。会話はPCの中に保存され、URLを開き直すと続きから話せる
+- 過去の会話を一覧から開き、本文で検索する
+- 画像、PDF、文章のファイルを添付する。ボタンのほか、ドラッグと貼り付けでも渡せる。ExcelやWordのファイルにはまだ対応していない
+- MCPサーバーをつないで、社内外のツールを使う。実行する前に確認が出る
 - 公開されているWebページを開いて、最新の情報を調べる。開く前に毎回確認が出る。社内のページは開けない
 
 ## 始め方
@@ -44,6 +47,7 @@ GitHub CopilotとAzure OpenAIを使えます。両方を用意すると、会話
 | --- | --- | --- |
 | `instructions` | 毎回の会話に効かせたい口調や前提 | なし |
 | `defaultModel` | 新しい会話で最初に選ぶモデル。例: `azure/gpt-5`、`auto` | Azure OpenAI、GitHub Copilotの順 |
+| `mcpServers` | つなぐMCPサーバー。下を参照 | なし |
 | `port` | 使うポート | `4321` |
 | `copilot.host` | GitHubのアドレス | `https://github.com` |
 | `azure.baseUrl` | Azure OpenAIのエンドポイント | なし |
@@ -53,6 +57,30 @@ GitHub CopilotとAzure OpenAIを使えます。両方を用意すると、会話
 | `azure.apiKeyEnv` | APIキーを入れる環境変数の名前 | `AZURE_OPENAI_API_KEY` |
 
 APIキーは設定ファイルではなく環境変数に入れます。`.env.example` を `.env` にコピーして書くこともできます。
+
+### MCPサーバー
+
+VS Codeの `mcp.json` の `servers` と同じ形で、`mcpServers` に書きます。
+
+```json
+{
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"]
+    },
+    "example": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${env:EXAMPLE_TOKEN}" }
+    }
+  }
+}
+```
+
+トークンなどは `${env:名前}` と書くと、環境変数や `.env` の値に置き換わります。ブラウザでのログイン(OAuth)が必要なサーバーにはまだ対応していません。
+
+### 保存場所
 
 設定、ログイン情報の一部、会話の履歴は `~/.tsukibito` にまとまっています。環境変数 `TSUKIBITO_HOME` で別のフォルダーを指すと、アカウントや設定ごと切り替わります。
 

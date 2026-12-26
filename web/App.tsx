@@ -64,6 +64,8 @@ export function App() {
   }
 
   const error = problem ?? chat.error;
+  const working = chat.running && chat.approvals.length === 0;
+  const activity = working ? (chat.activity ?? "作業中") : null;
 
   return (
     <div className={historyOpen ? "app history-open" : "app"}>
@@ -86,7 +88,7 @@ export function App() {
         onNavigate={() => setHistoryOpen(false)}
       />
 
-      <Messages messages={chat.messages} waiting={chat.running && chat.approvals.length === 0} />
+      <Messages messages={chat.messages} activity={activity} />
 
       <footer>
         {chat.approvals.map((approval) => (
@@ -107,6 +109,11 @@ export function App() {
         {models?.copilotProblem && (
           <p className="notice">GitHub Copilotを使えません: {models.copilotProblem}</p>
         )}
+        {Object.entries(chat.brokenServers).map(([name, reason]) => (
+          <p key={name} className="notice">
+            MCPサーバー {name} につながりません: {reason}
+          </p>
+        ))}
         {error && (
           <p className="notice" role="alert">
             {error}

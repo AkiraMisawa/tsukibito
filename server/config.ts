@@ -3,12 +3,30 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 
+const mcpServerSchema = z.union([
+  z.strictObject({
+    type: z.enum(["stdio", "local"]).default("stdio"),
+    command: z.string().min(1),
+    args: z.array(z.string()).default([]),
+    env: z.record(z.string(), z.string()).default({}),
+    tools: z.array(z.string()).optional(),
+  }),
+  z.strictObject({
+    type: z.enum(["http", "sse"]).default("http"),
+    url: z.string().min(1),
+    headers: z.record(z.string(), z.string()).default({}),
+    tools: z.array(z.string()).optional(),
+  }),
+]);
+
 const configSchema = z.strictObject({
   port: z.int().min(1).max(65535).default(4321),
   /** 新しい会話で最初に選ぶモデルのid。省略するとAzure OpenAI、GitHub Copilotの順で決まる */
   defaultModel: z.string().min(1).optional(),
   /** 毎回の会話に効かせたい、口調や前提などの指示 */
   instructions: z.string().default(""),
+  /** つなぐMCPサーバー。名前と、VS Codeのmcp.jsonと同じ形の設定 */
+  mcpServers: z.record(z.string().regex(/^[\w-]+$/), mcpServerSchema).default({}),
   copilot: z
     .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
     .prefault({}),

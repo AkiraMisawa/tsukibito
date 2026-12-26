@@ -26,12 +26,42 @@ export function toChatEvent(event: SessionEvent): ChatEvent | null {
         type: "message",
         message: { id: event.data.messageId, role: "assistant", text: event.data.content },
       };
+    case "tool.execution_start": {
+      const { toolName, mcpServerName, mcpToolName } = event.data;
+      const label = mcpServerName
+        ? `${mcpServerName} の ${mcpToolName} を実行中`
+        : toolName === "web_fetch"
+          ? "ページを開いています"
+          : `${toolName} を実行中`;
+      return { type: "activity", label };
+    }
+    case "tool.execution_complete":
+      return { type: "activity", label: null };
+    case "session.mcp_server_status_changed":
+      return serverEvent(event.data.serverName, event.data.status, event.data.error);
     case "session.error":
       return { type: "failed", error: event.data.message };
     case "session.idle":
       return { type: "finished" };
     default:
       return null;
+  }
+}
+
+type McpServerStatus = Extract<
+  SessionEvent,
+  { type: "session.mcp_server_status_changed" }
+>["data"]["status"];
+
+/** MCPサーバーの接続状態を、利用者に伝えることがあるかどうかに直す。 */
+export function serverEvent(name: string, status: McpServerStatus, error?: string): ChatEvent {
+  switch (status) {
+    case "failed":
+      return { type: "server", name, problem: error ?? "理由は分かりません" };
+    case "needs-auth":
+      return { type: "server", name, problem: "ログインが必要なサーバーにはまだ対応していません" };
+    default:
+      return { type: "server", name, problem: null };
   }
 }
 
@@ -47,5 +77,5 @@ export function restoreChat(events: SessionEvent[]): ChatState {
     .map(toChatEvent)
     .filter((event) => event !== null)
     .reduce(applyChatEvent, emptyChat);
-  return { ...state, running: false };
+  return { ...state, running: false, activity: null, error: null };
 }

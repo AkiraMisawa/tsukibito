@@ -5,7 +5,12 @@ import type { Models } from "../shared/chat.ts";
 import { Chat } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
 import { History } from "./history.ts";
+import { mcpServers } from "./mcp.ts";
 import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+
+/** 誰も見ていない会話を閉じるまでの時間。閉じても、開けば続きから話せる。 */
+const UNUSED_LIMIT_MS = 5 * 60_000;
+const SWEEP_INTERVAL_MS = 60_000;
 
 const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネージャーのように、利用者の仕事が滞りなく進むよう支えます。
 - 利用者の言葉で、結論から簡潔に答える
@@ -20,6 +25,7 @@ export class Agent {
   readonly #config: Config;
   readonly #sessionConfig: ResumeSessionConfig;
   readonly #chats = new Map<string, Promise<Chat>>();
+  readonly #sweeper: NodeJS.Timeout;
 
   private constructor(config: Config, home: string) {
     this.#config = config;
@@ -29,7 +35,8 @@ export class Agent {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
-      availableTools: ["builtin:web_fetch"],
+      mcpServers: mcpServers(config),
+      availableTools: ["builtin:web_fetch", "mcp:*"],
       onPermissionRequest: async (request, { sessionId }) => {
         const chat = await this.#chats.get(sessionId);
         return chat ? chat.ask(request) : { kind: "user-not-available" };
@@ -45,6 +52,7 @@ export class Agent {
       env: copilotEnv(config, home),
     });
     this.history = new History(this.#client);
+    this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
   }
 
   static async start(config: Config, home: string): Promise<Agent> {
@@ -105,8 +113,26 @@ export class Agent {
   }
 
   async stop(): Promise<void> {
+    clearInterval(this.#sweeper);
     await this.#client.stop();
   }
+
+  /** 会話ごとにMCPサーバーが起動するので、使っていない会話は閉じて止める。 */
+  async #closeUnused(): Promise<void> {
+    for (const [id, opening] of this.#chats) {
+      const chat = await opening.catch(() => null);
+      if (!chat || Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
+      this.#chats.delete(id);
+      await chat.close();
+    }
+  }
+}
+
+/** SDKはモデルに現在時刻をUTCで伝えるので、利用者の時間帯を補う。 */
+function identity(): string {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return `${IDENTITY}
+- 利用者の時間帯は ${timeZone}。日時はこの時間帯に直して書く`;
 }
 
 /** SDKの指示はコーディング用なので、安全に関する部分だけ残して入れ替える。 */
@@ -115,7 +141,7 @@ function systemMessage(instructions: string): SystemMessageConfig {
   return {
     mode: "customize",
     sections: {
-      identity: { action: "replace", content: IDENTITY },
+      identity: { action: "replace", content: identity() },
       tone: remove,
       tool_efficiency: remove,
       environment_context: remove,

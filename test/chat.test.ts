@@ -5,6 +5,7 @@ import type { Hono } from "hono";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Agent } from "../server/agent.ts";
 import { createApp } from "../server/app.ts";
+import { Chat } from "../server/chat.ts";
 import { parseConfig } from "../server/config.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
 import { startFakeAzure, type FakeAzure } from "./fake-azure.ts";
@@ -20,9 +21,9 @@ let azure: FakeAzure;
 let agent: Agent;
 let app: Hono;
 
-async function start() {
+async function start(more: object = {}) {
   const models = [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1", deployment: "second" }];
-  const config = parseConfig(JSON.stringify({ azure: { baseUrl: azure.url, models } }));
+  const config = parseConfig(JSON.stringify({ azure: { baseUrl: azure.url, models }, ...more }));
   agent = await Agent.start(config, home);
   app = createApp(agent, "dist");
 }
@@ -34,12 +35,14 @@ beforeEach(async () => {
   await start();
 });
 
+const openPage = (url: string) => ({ name: "web_fetch", args: { url } });
+
 /** 偽のAzure OpenAIを作り直して、起動し直す。 */
-async function restartWith(options: Parameters<typeof startFakeAzure>[0]) {
+async function restartWith(options: Parameters<typeof startFakeAzure>[0], more?: object) {
   await agent.stop();
   azure.close();
   azure = await startFakeAzure(options);
-  await start();
+  await start(more);
 }
 
 afterEach(async () => {
@@ -189,13 +192,13 @@ test("返答を途中で止められる", async () => {
 test("ページを開く前に尋ね、許可したサイトは同じ会話でもう尋ねない", async () => {
   // .invalidは存在しないことが決まっているので、許可しても外部にはつながらない。
   const opens = ["https://a.invalid/1", "https://b.invalid/2", "https://b.invalid/3"];
-  await restartWith({ words: ["はい"], opens });
+  await restartWith({ words: ["はい"], calls: opens.map(openPage) });
 
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
   const decide = async (site: string, decision: string) => {
     const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-    expect(approvals.map((approval) => approval.site)).toEqual([site]);
+    expect(approvals).toMatchObject([{ kind: "page", site }]);
     await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
   };
   await decide("a.invalid", "deny");
@@ -209,7 +212,7 @@ test("ページを開く前に尋ね、許可したサイトは同じ会話で�
 });
 
 test("確認を待っている間でも止められる", async () => {
-  await restartWith({ words: ["はい"], opens: ["https://a.invalid/"] });
+  await restartWith({ words: ["はい"], calls: [openPage("https://a.invalid/")] });
 
   const id = await createChat();
   await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
@@ -217,6 +220,49 @@ test("確認を待っている間でも止められる", async () => {
   await post(`/api/chats/${id}/stop`, {});
 
   expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
+});
+
+test("MCPサーバーのツールを、許可を得てから使う", async () => {
+  vi.stubEnv("SHOP_NAME", "本店");
+  const mcpServers = {
+    shop: {
+      command: process.execPath,
+      args: [join(import.meta.dirname, "fake-mcp.mjs")],
+      env: { SHOP: "${env:SHOP_NAME}" },
+    },
+    broken: { command: "tsukibito-no-such-command" },
+  };
+  const calls = ["りんご", "みかん"].map((item) => ({ name: "shop-stock", args: { item } }));
+  await restartWith({ words: ["はい"], calls }, { mcpServers });
+
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  const asking = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(asking.approvals).toMatchObject([{ kind: "tool", server: "shop", tool: "stock" }]);
+  expect(Object.keys(asking.brokenServers)).toEqual(["broken"]);
+  await post(`/api/chats/${id}/approvals/${asking.approvals[0]!.id}`, { decision: "session" });
+
+  // 2回目は同じツールなので、尋ねられずに進む。
+  await watchUntil(id, (s) => !s.running);
+  expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/りんごは3個 \(本店\).*みかんは3個/);
+});
+
+test("使っていない会話は閉じられ、開けば続きから話せる", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  try {
+    await restartWith({ words: ["はい"] });
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "1つ目", model: FIRST });
+    await watchUntil(id, (s) => !s.running);
+    const closed = vi.spyOn(Chat.prototype, "close");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
+
+    await post(`/api/chats/${id}/messages`, { text: "2つ目", model: FIRST });
+    expect((await watchUntil(id, (s) => !s.running)).messages).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("Azureのモデルが選択肢の先頭に並ぶ", async () => {

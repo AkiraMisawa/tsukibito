@@ -15,16 +15,29 @@ const components: Components = {
   ),
 };
 
-type Props = { messages: Message[]; waiting: boolean };
+type Props = {
+  messages: Message[];
+  /** 返答の途中なら、今していること */
+  activity: string | null;
+};
 
-export function Messages({ messages, waiting }: Props) {
+export function Messages({ messages, activity }: Props) {
   const scroller = useRef<HTMLElement>(null);
   const following = useRef(true);
 
   // 一番下を見ているときだけ、新しい文に合わせて送る。読み返している間は動かさない。
-  useEffect(() => {
+  function follow() {
     if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, waiting]);
+  }
+
+  useEffect(follow, [messages, activity]);
+
+  // 入力欄が伸びたり、窓が縮んだりして見える範囲が狭くなっても、一番下を見せ続ける。
+  useEffect(() => {
+    const observer = new ResizeObserver(follow);
+    observer.observe(scroller.current!);
+    return () => observer.disconnect();
+  }, []);
 
   function onScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
@@ -34,11 +47,11 @@ export function Messages({ messages, waiting }: Props) {
   return (
     <main ref={scroller} onScroll={onScroll}>
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && !waiting && <p className="empty">今日は何から片付けますか?</p>}
+        {messages.length === 0 && !activity && <p className="empty">今日は何から片付けますか?</p>}
         {messages.map((message) => (
           <MessageView key={message.id} message={message} />
         ))}
-        {waiting && <p className="waiting">作業中…</p>}
+        {activity && <p className="activity">{activity}…</p>}
       </div>
     </main>
   );

@@ -177,7 +177,7 @@ footer {
   text-align: center;
 }
 
-.waiting {
+.activity {
   color: var(--muted);
 }
 
@@ -251,7 +251,9 @@ footer {
   margin: 0;
 }
 
-.approval .url {
+.approval .content {
+  margin: 0;
+  white-space: pre-wrap;
   max-height: 6rem;
   overflow-y: auto;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;

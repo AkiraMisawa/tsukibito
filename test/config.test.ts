@@ -8,6 +8,7 @@ describe("設定", () => {
     expect(config).toEqual({
       port: 4321,
       instructions: "",
+      mcpServers: {},
       copilot: { host: "https://github.com" },
     });
   });

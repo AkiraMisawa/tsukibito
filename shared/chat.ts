@@ -16,15 +16,24 @@ export type UploadedFile = {
 };
 
 /** エージェントが、実行してよいかを利用者に尋ねていること */
-export type Approval = {
-  id: string;
-  /** 開こうとしているページ */
-  url: string;
-  /** そのページのサイト。例: example.com */
-  site: string;
-};
+export type Approval = { id: string } & (
+  | {
+      kind: "page";
+      url: string;
+      /** そのページのサイト。例: example.com */
+      site: string;
+    }
+  | {
+      kind: "tool";
+      /** MCPサーバーの名前 */
+      server: string;
+      tool: string;
+      /** ツールに渡す値をJSONで書いたもの */
+      input: string;
+    }
+);
 
-/** 今回だけ許可、この会話では同じサイトを許可、断る */
+/** 今回だけ許可、この会話では同じサイトやツールを許可、断る */
 export type Decision = "once" | "session" | "deny";
 
 export type ChatState = {
@@ -35,6 +44,10 @@ export type ChatState = {
   running: boolean;
   /** 返事を待っている承認 */
   approvals: Approval[];
+  /** 実行中のツールの説明 */
+  activity: string | null;
+  /** つながらないMCPサーバーの名前と理由 */
+  brokenServers: Record<string, string>;
   /** 直前の依頼が失敗したときの理由 */
   error: string | null;
 };
@@ -47,6 +60,8 @@ export type ChatEvent =
   | { type: "message"; message: Message }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
+  | { type: "activity"; label: string | null }
+  | { type: "server"; name: string; problem: string | null }
   | { type: "failed"; error: string }
   | { type: "finished" };
 
@@ -81,6 +96,8 @@ export const emptyChat: ChatState = {
   model: null,
   running: false,
   approvals: [],
+  activity: null,
+  brokenServers: {},
   error: null,
 };
 
@@ -102,10 +119,17 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, approvals: [...state.approvals, event.approval] };
     case "answered":
       return { ...state, approvals: state.approvals.filter(({ id }) => id !== event.id) };
+    case "activity":
+      return { ...state, activity: event.label };
+    case "server": {
+      const { [event.name]: _, ...others } = state.brokenServers;
+      const brokenServers = event.problem ? { ...others, [event.name]: event.problem } : others;
+      return { ...state, brokenServers };
+    }
     case "failed":
       return { ...state, error: event.error };
     case "finished":
-      return { ...state, running: false };
+      return { ...state, running: false, activity: null };
   }
 }
 

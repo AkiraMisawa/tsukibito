@@ -14,15 +14,15 @@ type Options = {
   words: string[];
   delayMs?: number;
   port?: number;
-  /** 指定すると、答える前にこのURLをweb_fetchで開こうとする */
-  opens?: string[];
+  /** 指定すると、答える前にこのツールを順に1つずつ使おうとする */
+  calls?: { name: string; args: object }[];
 };
 
 /** Azure OpenAIのResponses APIのふりをして、決まった文を少しずつ返すサーバー。 */
 export async function startFakeAzure(options: Options): Promise<FakeAzure> {
   const { words, delayMs = 0, port = 0 } = options;
   const requests: Request[] = [];
-  const opens = [...(options.opens ?? [])];
+  const calls = [...(options.calls ?? [])];
 
   const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
@@ -47,14 +47,14 @@ export async function startFakeAzure(options: Options): Promise<FakeAzure> {
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
-    const url = opens.shift();
-    if (url) {
-      const args = JSON.stringify({ url });
+    const next = calls.shift();
+    if (next) {
+      const args = JSON.stringify(next.args);
       const call = {
-        id: `fc_${opens.length}`,
+        id: `fc_${calls.length}`,
         type: "function_call",
-        call_id: `call_${opens.length}`,
-        name: "web_fetch",
+        call_id: `call_${calls.length}`,
+        name: next.name,
         arguments: args,
         status: "completed",
       };
