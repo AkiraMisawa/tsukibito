@@ -114,7 +114,8 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("End");
   await page.keyboard.type(',\n"instr');
-  await page.getByRole("option", { name: "instructions" }).first().click();
+  // On Windows, Monaco gives what is in this list another role.
+  await page.getByRole("listbox", { name: "Suggest" }).getByLabel(/^instructions/).click();
   await expect.poll(async () => (await lines()).join("\n")).toContain('"instructions": ""');
   await page.keyboard.type("Always rhyme.");
   await status().getByText("Not saved yet").waitFor();
