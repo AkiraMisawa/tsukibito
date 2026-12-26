@@ -190,6 +190,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         <Messages
           key={chatId}
           messages={chat.messages}
+          running={chat.running}
           activity={activity}
           heading={heading}
           renderRequest={renderRequest}

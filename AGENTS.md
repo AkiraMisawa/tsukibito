@@ -17,6 +17,10 @@ This is a personal repository. Keep company code, data, internal URLs and creden
 
 Instructions and tool descriptions are sent with every message, so keep them short. Leave out what the model already knows.
 
+## ex-grid
+
+tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-grid), an open source project of the same author. Use it wherever the UI shows data in rows and columns. When something in ex-grid is wrong or awkward, work around it here and report it to the author, with the version and the steps.
+
 ## Checks
 
 Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI and need no network access.

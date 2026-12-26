@@ -10,6 +10,7 @@ What it can do:
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
+- Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Switch the UI between English and Japanese
 
 ## Getting started

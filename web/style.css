@@ -334,6 +334,38 @@ footer {
   border-collapse: collapse;
 }
 
+.ex-grid {
+  --ex-background: var(--surface);
+  --ex-header-background: var(--bg);
+  --ex-color: var(--text);
+  --ex-header-color: var(--text);
+  --ex-header-rule-color: var(--line);
+  --ex-row-rule-color: var(--line);
+  --ex-tone-negative-color: var(--accent);
+  --ex-focus-outline: var(--accent);
+  --ex-font-family: inherit;
+  margin-block: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  line-height: normal;
+}
+
+.grid-command {
+  display: block;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.grid-command:is(:hover, :focus) {
+  background: var(--user);
+}
+
 .assistant :is(th, td) {
   padding: 0.25rem 0.75rem;
   border: 1px solid var(--line);
@@ -540,7 +572,8 @@ small {
   resize: none;
 }
 
-button {
+/* ex-grid styles its own buttons. */
+:where(button:not(.ex-grid *)) {
   padding: 0.375rem 0.875rem;
   border: 0;
   border-radius: 0.5rem;
@@ -555,7 +588,7 @@ button.quiet {
   color: var(--text);
 }
 
-button:disabled {
+:where(button:not(.ex-grid *)):disabled {
   opacity: 0.4;
   cursor: default;
 }

@@ -1,15 +1,47 @@
-import { memo, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
+import {
+  createContext,
+  lazy,
+  memo,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message } from "../shared/chat.ts";
 import { useTexts } from "./language.ts";
+import { readTable } from "./table.ts";
+
+const TableGrid = lazy(() => import("./TableGrid.tsx"));
 
 const FOLLOW_DISTANCE_PX = 80;
 
 const components: Components = {
   a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
   img: ImageLink,
+  table: TableView,
 };
+
+/** Whether the reply is still being written */
+const WritingContext = createContext(false);
+
+/** Tables with numbers become a grid once they are complete. Others wrap long text better as they are. */
+function TableView({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
+  const writing = useContext(WritingContext);
+  const table = useMemo(() => (writing ? null : readTable(node!)), [writing, node]);
+  const plain = <table {...props} />;
+  return table ? (
+    <Suspense fallback={plain}>
+      <TableGrid table={table} />
+    </Suspense>
+  ) : (
+    plain
+  );
+}
 
 /** External images don't load by themselves (see imgSrc in server/app.ts). The user may open them. */
 function ImageLink({ src = "", alt }: ComponentProps<"img">) {
@@ -22,6 +54,7 @@ function ImageLink({ src = "", alt }: ComponentProps<"img">) {
 
 type Props = {
   messages: Message[];
+  running: boolean;
   /** What is happening, while a reply is in progress */
   activity: string | null;
   /** Stays above the messages */
@@ -30,7 +63,7 @@ type Props = {
   renderRequest: (message: Message) => ReactNode;
 };
 
-export function Messages({ messages, activity, heading, renderRequest }: Props) {
+export function Messages({ messages, running, activity, heading, renderRequest }: Props) {
   const scroller = useRef<HTMLElement>(null);
   const following = useRef(true);
 
@@ -57,13 +90,17 @@ export function Messages({ messages, activity, heading, renderRequest }: Props) 
     <main ref={scroller} onScroll={onScroll}>
       {heading}
       <div className="messages" aria-live="polite">
-        {messages.map((message) =>
+        {messages.map((message, index) =>
           message.role === "request" ? (
             <div key={message.id} className="message">
               {renderRequest(message)}
             </div>
           ) : (
-            <MessageView key={message.id} message={message} />
+            <MessageView
+              key={message.id}
+              message={message}
+              writing={running && index === messages.length - 1}
+            />
           ),
         )}
         {activity && <p className="activity">{activity}…</p>}
@@ -72,7 +109,9 @@ export function Messages({ messages, activity, heading, renderRequest }: Props) 
   );
 }
 
-const MessageView = memo(function MessageView({ message }: { message: Message }) {
+type MessageProps = { message: Message; writing: boolean };
+
+const MessageView = memo(function MessageView({ message, writing }: MessageProps) {
   if (message.role === "user") {
     return (
       <div className="message user">
@@ -87,9 +126,11 @@ const MessageView = memo(function MessageView({ message }: { message: Message })
   }
   return (
     <div className="message assistant">
-      <Markdown remarkPlugins={[remarkGfm]} components={components}>
-        {message.text}
-      </Markdown>
+      <WritingContext value={writing}>
+        <Markdown remarkPlugins={[remarkGfm]} components={components}>
+          {message.text}
+        </Markdown>
+      </WritingContext>
     </div>
   );
 });
