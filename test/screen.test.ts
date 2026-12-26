@@ -1,7 +1,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import type { Server } from "node:http";
+import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -185,6 +185,61 @@ test(
     expect(JSON.stringify(azure.requests[0]!.body)).toContain("Always rhyme.");
   },
 );
+
+test(
+  "a chart says where its numbers come from, and the end stays in view when it appears",
+  { tags: ["CHART-4", "SCREEN-8"] },
+  async () => {
+    const data = createHttpServer((_, res) => res.end("month,boxes\nJan,3\nFeb,5\n"));
+    data.listen(0, "127.0.0.1");
+    await once(data, "listening");
+    const url = `http://127.0.0.1:${(data.address() as AddressInfo).port}/boxes.csv`;
+    const draw = (title: string, args: object) => ({
+      name: "draw_graph",
+      args: { title, ...args },
+    });
+    await restartWith({
+      words: ["Certainly"],
+      calls: [draw("From a site", { url }), draw("From the AI", { csv: "month,boxes\nJan,4\n" })],
+    });
+    // Hold the charts back until the text is there, as on a slow computer.
+    const textShown = Promise.withResolvers<void>();
+    await page.route(/GraphView/, async (route) => {
+      await textShown.promise;
+      await route.continue();
+    });
+
+    await open();
+    await send("Draw");
+    await card().getByRole("button", { name: "Allow once" }).click();
+    await reply().getByText("Certainly").waitFor();
+    data.close();
+    textShown.resolve();
+    const chart = (title: string) => page.getByRole("figure").filter({ hasText: title });
+    for (const title of ["From a site", "From the AI"]) {
+      await chart(title).locator("svg, canvas").first().waitFor();
+    }
+    expect(await chart("From a site").getByRole("link").getAttribute("href")).toBe(url);
+    await chart("From the AI").getByText("The AI wrote these numbers itself").waitFor();
+    const belowView = () =>
+      page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
+    await expect.poll(belowView).toBeLessThan(2);
+  },
+);
+
+test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-8"] }, async () => {
+  const words = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
+  await restartWith({ words, delayMs: 20 });
+  await open();
+  await send("Count");
+  await reply().getByText("Line 30").waitFor();
+  const position = () => page.getByRole("main").evaluate((e) => e.scrollTop);
+  await page.getByRole("main").hover();
+  await page.mouse.wheel(0, -100_000);
+  await expect.poll(position).toBeLessThan(100);
+  await reply().getByText("Line 99").waitFor();
+  expect(await position()).toBeLessThan(100);
+});
 
 test(
   "a table with numbers is sorted, filtered, added up and copied",

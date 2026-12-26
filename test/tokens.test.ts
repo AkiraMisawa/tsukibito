@@ -11,11 +11,11 @@ async function talk(id: string, text: string): Promise<void> {
 
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
-// About 1,630 and 2,140 tokens when this was written, plus a tenth for small edits. Raise a limit
+// About 1,850 and 2,360 tokens when this was written, plus a tenth for small edits. Raise a limit
 // only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 7700],
-  ["an expert", { expert: "stock" }, 11_900],
+  ["tsukibito", {}, 8700],
+  ["an expert", { expert: "stock" }, 12_900],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },

@@ -11,6 +11,7 @@ What it can do:
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
+- Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are
 - Switch the UI between English and Japanese
 
 ## Getting started
@@ -75,7 +76,7 @@ If experts keep knowledge about your work, set their folder to a place where it 
 
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used. You can save more:
+The app sends short instructions, loads the descriptions of MCP tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
 - Start a new conversation for a new topic. Everything said before is sent again with every message
 - Give simple experts a small `model`, and only the `mcpServers` they need
@@ -121,6 +122,10 @@ Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of V
 ```
 
 `${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet.
+
+### Behind a proxy
+
+Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
 
 ### Where things are kept
 

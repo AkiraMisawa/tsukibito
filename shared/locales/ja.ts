@@ -43,6 +43,7 @@ export const ja: Texts = {
     skill: "手順を確かめています",
     ask_expert: "専門家の返事を待っています",
     save_expert: "専門家を作っています",
+    draw_graph: "グラフを描いています",
     find_requests: "過去の依頼を調べています",
     read_request: "過去の依頼を調べています",
     finish_request: "結論をまとめています",
@@ -123,6 +124,12 @@ export const ja: Texts = {
     summary: (sent, cached, received) =>
       `この会話のトークン: 送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
     credits: (credits) => `${credits} AIクレジット`,
+  },
+
+  graph: {
+    source: "データ:",
+    writtenByAi: "この数字はAIが書いたものです。使う前に確かめてください。",
+    failed: (title, reason) => `「${title}」を描けませんでした: ${reason}`,
   },
 
   grid: {

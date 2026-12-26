@@ -44,6 +44,7 @@ export const en = {
     skill: "Checking the procedure",
     ask_expert: "Waiting for the expert",
     save_expert: "Creating an expert",
+    draw_graph: "Drawing a graph",
     find_requests: "Looking through past requests",
     read_request: "Looking through past requests",
     finish_request: "Summing up",
@@ -126,6 +127,12 @@ export const en = {
     summary: (sent: string, cached: string, received: string) =>
       `Tokens in this conversation: ${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+  },
+
+  graph: {
+    source: "Data:",
+    writtenByAi: "The AI wrote these numbers itself. Check them before you rely on them.",
+    failed: (title: string, reason: string) => `Could not draw "${title}": ${reason}`,
   },
 
   /** Words of ex-grid by its label ids. Words that are missing here appear in its built-in English. */

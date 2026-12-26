@@ -15,7 +15,7 @@ import {
 } from "./harness.ts";
 
 const EXPERT_TOOLS = ["create", "edit", "glob", "grep", "skill", "view", "web_fetch"];
-const REQUEST_TOOLS = ["find_requests", "read_request"];
+const SHARED_TOOLS = ["draw_graph", "find_requests", "read_request"];
 
 type Decision = "once" | "session" | "deny";
 
@@ -46,9 +46,9 @@ function toolNames(): string[] {
 test("the model is given only the tools it may use", { tags: ["SAFE-5"] }, async () => {
   addExpert("stock", "Stock");
   await talk(await createChat(), "deny");
-  expect(toolNames()).toEqual(["ask_expert", "save_expert", "web_fetch", ...REQUEST_TOOLS].sort());
+  expect(toolNames()).toEqual(["ask_expert", "save_expert", "web_fetch", ...SHARED_TOOLS].sort());
   await talk(await createChat({ expert: "stock" }), "deny");
-  expect(toolNames()).toEqual([...EXPERT_TOOLS, ...REQUEST_TOOLS, "finish_request"].sort());
+  expect(toolNames()).toEqual([...EXPERT_TOOLS, ...SHARED_TOOLS, "finish_request"].sort());
 });
 
 test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, async () => {

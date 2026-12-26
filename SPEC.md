@@ -52,6 +52,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen the content and allowed it.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
+- **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
 
 ## Experts
 
@@ -78,13 +79,20 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.
 - **KNOW-2** An expert can use the skills in its folder.
 
+## Charts
+
+- **CHART-1** The app reads the data of a chart from its address by itself. The model gets a summary instead of the numbers.
+- **CHART-2** CSV and the usual forms of JSON can be drawn by date, number or name, as one line or several. Missing values leave gaps.
+- **CHART-3** When a chart cannot be drawn, the model learns why and can try again without asking the user twice.
+- **CHART-4** A chart names the site that its data comes from, or says that the AI wrote the numbers itself.
+
 ## Tokens
 
 - **TOKEN-1** Knowledge files and skill bodies are sent only when an expert opens them.
 - **TOKEN-2** What an expert reads never enters the conversation of tsukibito. Only the answer does.
 - **TOKEN-3** With many MCP tools, only the ones that are needed are described to the model.
 - **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
-- **TOKEN-5** Each conversation shows how many tokens it has used, also after a restart.
+- **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
 - **TOKEN-6** What is sent with every message stays within a fixed size.
 - **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take.
 
@@ -97,6 +105,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
 - **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
+- **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up.
 
 ## Judgment
 

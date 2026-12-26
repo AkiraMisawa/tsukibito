@@ -23,5 +23,5 @@ on 2026-12-26. The last line of the output says how many it was. Run it when the
 To keep the cost down, the experts give fixed answers while tsukibito is being checked, one
 conversation serves several checks, and the results are judged by plain code instead of another
 model. A real model does not always answer the same way: when a check fails, run it again on its own
-before changing anything. The temporary folder is kept after a failure. It shows what the experts
-read and wrote, and which model answered.
+before changing anything. The temporary folder is kept after a failure, and shows what the experts
+read and wrote.

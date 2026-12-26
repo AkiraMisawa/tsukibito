@@ -1,6 +1,7 @@
 import type { MessageOptions } from "@github/copilot-sdk";
 import type { UploadedFile } from "../shared/chat.ts";
 import { UserError } from "./errors.ts";
+import { decodeText } from "./files.ts";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 /** Text goes to the model as it is, so it has to fit into the context. */
@@ -36,17 +37,4 @@ export function toAttachment({ name, data }: UploadedFile): Attachment {
 
 function blob(displayName: string, mimeType: string, bytes: Buffer): Attachment {
   return { type: "blob", displayName, mimeType, data: bytes.toString("base64") };
-}
-
-/** Tries Shift_JIS after UTF-8, because Excel in Japanese writes CSV files in it. */
-function decodeText(bytes: Buffer): string | null {
-  for (const encoding of ["utf-8", "shift_jis"]) {
-    try {
-      const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
-      if (!text.includes("\0")) return text;
-    } catch {
-      // Not in this encoding. Try the next one.
-    }
-  }
-  return null;
 }

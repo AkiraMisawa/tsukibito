@@ -38,7 +38,8 @@ afterAll(async ({}, suite) => {
   const thrownAway = failed ? join(copilotDirectory(home), "config.json") : home;
   rmSync(thrownAway, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   if (failed) console.log(`Kept for a closer look, without the login: ${home}`);
-  const { input, cached, output, credits } = total;
+  const { input, cached, output, credits, models } = total;
+  console.log(`Answered by: ${models.join(", ")}`);
   console.log(`Tokens: ${input} in (${cached} cached), ${output} out. Copilot credits: ${credits}`);
 });
 

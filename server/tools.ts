@@ -1,10 +1,19 @@
-import { defineTool, type Tool, type ToolInvocation } from "@github/copilot-sdk";
+import {
+  defineTool,
+  type Tool,
+  type ToolInvocation,
+  type ToolResultObject,
+} from "@github/copilot-sdk";
 import { z } from "zod";
+import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
+import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 
 const MAX_FOUND = 10;
 const MAX_TEXT_LENGTH = 6000;
+
+type ToolOutput = string | ToolResultObject;
 
 const askSchema = z.strictObject({
   expert: z.string().describe("Expert id"),
@@ -46,6 +55,7 @@ export function managerTools(agent: Agent): Tool[] {
         return `Created. You can ask "${draft.id}" with ask_expert`;
       },
     ),
+    graphTool(agent),
     ...requestTools(agent),
   ];
 }
@@ -63,8 +73,40 @@ export function expertTools(agent: Agent, expert: string): Tool[] {
         return "Marked as done";
       },
     ),
+    graphTool(agent),
     ...requestTools(agent, expert),
   ];
+}
+
+function graphTool(agent: Agent): Tool {
+  /** Data that could not be drawn yet, so that another try doesn't ask the user again */
+  let pending: { url: string; csv: string } | null = null;
+
+  return tool(
+    "draw_graph",
+    "Show the user a line chart. Pass the address of the data, not the numbers: the app reads it and returns a summary. Daily exchange rates: https://api.frankfurter.dev/v2/rates?from=2025-01-31&base=USD&quotes=JPY",
+    graphSchema,
+    async ({ title: _, url, csv, ...options }, { sessionId, signal }) => {
+      if (url && pending?.url !== url) {
+        const allow = ({ href, hostname }: URL) =>
+          agent.confirm(sessionId, { kind: "page", url: href, site: hostname });
+        const downloaded = await downloadCsv(url, allow, signal);
+        if (downloaded === null) return "The user declined to open the address";
+        pending = { url, csv: downloaded };
+      }
+      const data = url ? pending!.csv : csv;
+      if (!data) return "Failed: Give either url or csv";
+
+      const definition = await defineGraph({ ...options, csv: data });
+      pending = null;
+      return {
+        textResultForLlm: describeGraph(definition),
+        resultType: "success",
+        // The model doesn't get this part. See eventTranslator.
+        sessionLog: data,
+      };
+    },
+  );
 }
 
 /** Tools to look into past requests, limited to those of `expert` if given. */
@@ -115,7 +157,7 @@ function tool<T extends z.ZodType>(
   name: string,
   description: string,
   parameters: T,
-  run: (input: z.infer<T>, invocation: ToolInvocation) => Promise<string> | string,
+  run: (input: z.infer<T>, invocation: ToolInvocation) => Promise<ToolOutput> | ToolOutput,
 ): Tool {
   return defineTool(name, {
     description,

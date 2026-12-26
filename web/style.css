@@ -351,6 +351,25 @@ footer {
   line-height: normal;
 }
 
+.graph {
+  margin: 0;
+}
+
+.graph figcaption {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.ex-chart {
+  --ex-chart-background: var(--bg);
+  --ex-chart-text: var(--text);
+  --ex-chart-colour-0: var(--accent);
+  --ex-chart-colour-1: light-dark(#1f6fb4, #6aaee6);
+  --ex-chart-error: var(--accent);
+  --ex-focus-outline: var(--accent);
+  --ex-font-family: inherit;
+}
+
 .grid-command {
   display: block;
   width: 100%;
@@ -468,7 +487,7 @@ footer {
   margin: 0 0.375rem 0.25rem 0;
 }
 
-select {
+:where(select:not(.ex-chart *)) {
   min-width: 0;
   padding: 0.25rem;
   border: 0;
@@ -573,7 +592,7 @@ small {
 }
 
 /* ex-grid styles its own buttons. */
-:where(button:not(.ex-grid *)) {
+:where(button:not(.ex-grid *, .ex-chart *)) {
   padding: 0.375rem 0.875rem;
   border: 0;
   border-radius: 0.5rem;
@@ -588,7 +607,7 @@ button.quiet {
   color: var(--text);
 }
 
-:where(button:not(.ex-grid *)):disabled {
+:where(button:not(.ex-grid *, .ex-chart *)):disabled {
   opacity: 0.4;
   cursor: default;
 }
