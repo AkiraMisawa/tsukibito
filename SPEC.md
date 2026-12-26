@@ -168,7 +168,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **APP-1** One command installs the app on Windows or on a Mac with an Apple chip, for one user and without administrator rights. The app needs no other programs. The same command replaces it with the build that is there now, and a failed download changes nothing.
 - **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
 - **APP-3** The app starts at login without its window, unless the settings say no.
-- **APP-4** The app says when there is another build, and installs it from the menu of its icon. If that fails, it shows the reason.
+- **APP-4** The app says when there is another build. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
 - **APP-5** Before the app ends, it asks if a reply is in progress.
 - **APP-6** When the app cannot start, it shows the reason.
 - **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.

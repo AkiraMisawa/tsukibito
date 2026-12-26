@@ -130,11 +130,16 @@ function createTray(updates: Updates): Tray {
   const created = new Tray(image);
   created.setToolTip(NAME);
   const openMenu = () => {
-    const { open, update, quit: end } = texts();
-    const version = updates.available;
+    const { open, update, updating, quit: end } = texts();
+    const { available: version, installing } = updates;
     const items: MenuItemConstructorOptions[] = [
       { label: open, click: show },
-      { label: update(version ?? ""), visible: version !== null, click: () => updates.install() },
+      {
+        label: installing ? updating : update(version ?? ""),
+        visible: version !== null,
+        enabled: !installing,
+        click: () => updates.install(),
+      },
       { type: "separator" },
       { label: end, click: () => void quit() },
     ];

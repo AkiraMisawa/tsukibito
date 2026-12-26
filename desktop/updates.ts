@@ -35,11 +35,12 @@ const INSTALL =
 export class Updates {
   /** The version that can be installed */
   available: string | null = null;
+  /** Downloading takes a while, so the menu says that it goes on */
+  installing = false;
   /** The address of the folder with the builds. An app that runs from its source has none */
   readonly #builds?: string;
   readonly #logPath: string;
   readonly #texts: () => Texts["desktop"];
-  #installing = false;
 
   constructor(home: string, texts: () => Texts["desktop"]) {
     this.#logPath = join(home, "update.log");
@@ -53,8 +54,8 @@ export class Updates {
 
   /** The script waits until the app has ended, replaces it, and starts it again. */
   install(): void {
-    if (this.#installing) return;
-    this.#installing = true;
+    if (this.installing) return;
+    this.installing = true;
     rmSync(this.#logPath, { force: true });
     const [program, ...args] = INSTALL;
     const script = spawn(program!, args, {
@@ -72,7 +73,7 @@ export class Updates {
   }
 
   #fail(reason: string): void {
-    this.#installing = false;
+    this.installing = false;
     dialog.showErrorBox(this.#texts().updateFailed, reason);
   }
 

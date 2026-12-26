@@ -65,6 +65,7 @@ export const ja: Texts = {
     quitAnyway: "終了する",
     cancel: "キャンセル",
     update: (version: string) => `${version}に更新`,
+    updating: "更新をダウンロード中…",
     updateReady: (version: string) => `tsukibito ${version}があります`,
     updateHint: "ここを押すと入れます。アプリはいったん閉じて、自動で開き直します",
     updateFailed: "更新できませんでした",

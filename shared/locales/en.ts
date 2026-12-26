@@ -68,6 +68,7 @@ export const en = {
     quitAnyway: "Quit anyway",
     cancel: "Cancel",
     update: (version: string) => `Update to ${version}`,
+    updating: "Downloading the update…",
     updateReady: (version: string) => `tsukibito ${version} is available`,
     updateHint: "Click here to install it. The app closes and starts again by itself.",
     updateFailed: "The update failed",

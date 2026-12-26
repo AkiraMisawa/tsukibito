@@ -200,8 +200,8 @@ async function offerBuilds(files: Record<string, string | Buffer>): Promise<stri
 test("offers another build, and says why it can't install it", { tags: ["APP-4"] }, async () => {
   const builds = await offerBuilds({
     "latest.json": JSON.stringify({ version: "99.0.0" }),
-    "install.ps1": "throw 'No space left'",
-    "install.sh": "echo 'No space left' >&2; exit 1",
+    "install.ps1": "Start-Sleep 1; throw 'No space left'",
+    "install.sh": "sleep 1; echo 'No space left' >&2; exit 1",
   });
   const { electron } = await openDesktop({}, { env: { TSUKIBITO_BUILDS: builds } });
   const menu = ["Open tsukibito", "Update to 99.0.0", "Quit"];
@@ -211,7 +211,9 @@ test("offers another build, and says why it can't install it", { tags: ["APP-4"]
       new Promise<string[]>((resolve) => (dialog.showErrorBox = (...texts) => resolve(texts))),
   );
   await iconMenu(electron, menu[1]);
+  await expect.poll(() => iconMenu(electron)).toContain("Downloading the update…");
   expect(await shown).toEqual(["The update failed", expect.stringContaining("No space left")]);
+  expect(await iconMenu(electron)).toEqual(menu);
 });
 
 const run = promisify(execFile);
