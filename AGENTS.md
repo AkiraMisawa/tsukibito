@@ -34,3 +34,9 @@ tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-gri
 Run `npm run typecheck` and `npm test` before you commit. The tests use the real SDKs of Copilot and Claude with fake models, and the real UI in Google Chrome. Those that depend on the engine run with both. They need no network access. They fail when a line of `SPEC.md` has no passing test, or when they run too few of the lines in `server/`, `shared/` or `web/` (`test/coverage.ts`). Then add the missing spec line and its test rather than lowering the limit.
 
 `npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.
+
+## Pull requests
+
+- A pull request that changes what the user sees shows it in its description: a short GIF or screenshots of every new feature in use. Take new ones when a later commit changes the screens again. A pull request that doesn't change the screens needs no pictures.
+- Show only invented data, in English.
+- Commit the files, remove them in the next commit and push both, so that they don't stay in the code base. Link them as `https://github.com/AkiraMisawa/tsukibito/raw/<first commit>/<path>`. Addresses on raw.githubusercontent.com stop working once the repository is private.

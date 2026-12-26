@@ -115,8 +115,7 @@ export function expertsDirectory(config: Config, home: string): string {
 /**
  * The environment for the Copilot runtime and the sign-in command.
  * GH_TOKEN and GITHUB_TOKEN would win over the sign-in, and they are usually there for something
- * else, so they are left out. COPILOT_GITHUB_TOKEN still works. Without a sign-in, Copilot would
- * take that of the GitHub CLI, so it gets a folder without one.
+ * else, so they are left out. COPILOT_GITHUB_TOKEN still works.
  */
 export function copilotEnv(
   config: Config,
@@ -124,13 +123,7 @@ export function copilotEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
   const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...rest } = env;
-  const directory = copilotDirectory(home);
-  return {
-    ...rest,
-    COPILOT_HOME: directory,
-    COPILOT_GH_HOST: config.copilot.host,
-    GH_CONFIG_DIR: join(directory, "gh"),
-  };
+  return { ...rest, COPILOT_HOME: copilotDirectory(home), COPILOT_GH_HOST: config.copilot.host };
 }
 
 /**
