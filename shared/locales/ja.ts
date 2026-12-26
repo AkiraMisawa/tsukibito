@@ -61,6 +61,8 @@ export const ja: Texts = {
       `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
     "not-sent": (reason) =>
       `リポジトリが変更を受け付けませんでした。あとで自動でもう一度送ります\n${reason}`,
+    "repository-address-incomplete": (name) =>
+      `${name}だけでは場所が分かりません。https://github.com/my-name/${name} のように、URL全体を入れてください`,
     "repository-public": () =>
       "このリポジトリは誰でも読めるため、何も保存していません。先に非公開にしてください",
     "settings-have-secret": (place) =>
@@ -467,11 +469,11 @@ export const ja: Texts = {
       },
       personalRepository: {
         title: "自分用のリポジトリ",
-        help: "この設定と自分の専門家を履歴ごと保存し、ほかのPCでも同じにします。GitHubなら `自分の名前/リポジトリ名`、ほかのGitならアドレスを書きます。非公開のリポジトリにしてください。作り方はREADME.mdにあります。",
+        help: "この設定と自分の専門家を履歴ごと保存し、ほかのPCでも同じにします。非公開のGitリポジトリのURLを、`https://github.com/my-name/tsukibito-settings` のように入れてください。作り方はREADME.mdにあります。",
       },
       "sharing.repository": {
         title: "共有の専門家のリポジトリ",
-        help: "ほかの人と一緒に使う専門家の置き場所です。GitHubなら `会社名/リポジトリ名`、ほかのGitならアドレスを書きます。作り方はREADME.mdにあります。",
+        help: "ほかの人と一緒に使う専門家の置き場所です。GitリポジトリのURLを、`https://github.com/my-company/experts` のように入れてください。作り方はREADME.mdにあります。",
       },
       "sharing.autoUpdate": {
         title: "共有の専門家を自動で最新にする",

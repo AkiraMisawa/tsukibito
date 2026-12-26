@@ -59,6 +59,7 @@ export class GitCopy {
   async fetch(env?: GitEnv): Promise<News> {
     const { address, directory } = this.#place;
     if (/^\w+:\/\/[^/@]*:[^/]*@/.test(address)) throw new UserError("address-has-password");
+    if (!/[/\\:]/.test(address)) throw new UserError("repository-address-incomplete", address);
     if (!existsSync(this.gitDirectory)) {
       mkdirSync(directory, { recursive: true });
       mkdirSync(dirname(this.gitDirectory), { recursive: true });

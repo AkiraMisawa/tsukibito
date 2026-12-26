@@ -413,6 +413,15 @@ test("passwords and keys are found in all places", { tags: ["OWN-7"] }, () => {
   expect(findSecret({})).toBeNull();
 });
 
+test("the settings say that a name alone isn't enough", { tags: ["OWN-8", "SHARE-4"] }, async () => {
+  await changeSetting("personalRepository", "settings");
+  await changeSetting("sharing.repository", "experts");
+  const problem = (detail: string) => ({ problem: { code: "repository-address-incomplete", detail } });
+  expect(await update()).toMatchObject(problem("settings"));
+  const sharing = await post("/api/sharing/update", {});
+  expect(await sharing.json()).toMatchObject(problem("experts"));
+});
+
 test("everything stays here while the repository can't take it", { tags: ["OWN-8"] }, async () => {
   addExpert("stock");
   await use();

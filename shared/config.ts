@@ -44,7 +44,7 @@ export const configSchema = z.strictObject({
     .meta(shownIn("general")),
   /** Added to the instructions of every conversation */
   instructions: z.string().default("").meta(shownIn("general")),
-  /** Holds these settings and the user's own experts: "owner/name" on GitHub, or an address */
+  /** Holds these settings and the user's own experts: an address, or "owner/name" on github.com */
   personalRepository: z.string().min(1).optional().meta(shownIn("general")),
   /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
   defaultModel: z.string().min(1).optional().meta(shownIn("models")),
@@ -98,7 +98,7 @@ export const configSchema = z.strictObject({
   expertsDirectory: z.string().min(1).optional().meta(shownIn("experts")),
   sharing: z
     .strictObject({
-      /** Holds the experts that several people use: "owner/name" on GitHub, or the address of any repository */
+      /** Holds the experts that several people use: an address, or "owner/name" on github.com */
       repository: z.string().min(1).optional(),
       /** Whether changes of others come in without asking */
       autoUpdate: z.boolean().default(true),

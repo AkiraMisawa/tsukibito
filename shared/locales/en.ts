@@ -63,6 +63,8 @@ export const en = {
       `You and others have changed the same lines, so the shared experts stay as they were on this computer: ${files}`,
     "not-sent": (reason: string) =>
       `The repository doesn't take the changes. The app tries again by itself.\n${reason}`,
+    "repository-address-incomplete": (name: string) =>
+      `Enter the whole address of the repository instead of ${name}, such as https://github.com/my-name/${name}`,
     "repository-public": () =>
       "Everybody can read this repository, so nothing was saved there. Make it private first.",
     "settings-have-secret": (place: string) =>
@@ -476,11 +478,11 @@ export const en = {
       },
       personalRepository: {
         title: "Your own repository",
-        help: "Keeps these settings and your own experts, with their history, and brings them to your other computers: `owner/name` on GitHub, or the address of another Git repository. It has to be private. README.md says how to create one.",
+        help: "Keeps these settings and your own experts, with their history, and brings them to your other computers. Enter the address of a private Git repository, such as `https://github.com/my-name/tsukibito-settings`. README.md says how to create one.",
       },
       "sharing.repository": {
         title: "Repository with shared experts",
-        help: "The experts that you use together with others: `owner/name` on GitHub, or the address of another Git repository. README.md says how to create one.",
+        help: "The experts that you use together with others. Enter the address of their Git repository, such as `https://github.com/my-company/experts`. README.md says how to create one.",
       },
       "sharing.autoUpdate": {
         title: "Update shared experts automatically",

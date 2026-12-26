@@ -112,7 +112,7 @@ open "https://github.com/new?name=tsukibito-settings&visibility=private"      # 
 start "https://github.com/new?name=tsukibito-settings&visibility=private"     # Windows, in PowerShell
 ```
 
-Then enter its name in **Settings > General**, such as `my-name/tsukibito-settings`, on each computer. That is all:
+Then enter its address in **Settings > General** on each computer, such as `https://github.com/my-name/tsukibito-settings`. That is all:
 
 - The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
 - The main branch only changes when you merge that branch. The settings page leads to the difference.
@@ -124,9 +124,9 @@ Then enter its name in **Settings > General**, such as `my-name/tsukibito-settin
 
 ## Sharing experts
 
-Several people can use the same experts from another Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
+Several people can use the same experts from another Git repository. If you already have one, enter its address in **Settings > Experts**, such as `https://github.com/my-company/experts`. That is all: the app fetches it and lists its experts below your own.
 
-If there is none yet, create it once like your own one, and enter its name in the settings. Knowledge about your work belongs in a private repository of your company:
+If there is none yet, create it once like your own one, and enter its address in the settings. Knowledge about your work belongs in a private repository of your company:
 
 ```sh
 gh repo create my-company/experts --private
@@ -150,7 +150,11 @@ git push
 - What an expert notes while it works for you stays in your copy. The app doesn't send it to the others yet, so commit and push it there yourself.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
 
-For both repositories, Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings. For a repository that isn't on GitHub, enter its address instead of its name.
+For both repositories:
+
+- They can be on any Git server. If your company has its own GitHub, put its address in place of `https://github.com` above, and set the environment variable `GH_HOST` to its name before you use `gh`.
+- For a repository on github.com, `my-name/tsukibito-settings` is enough in the settings.
+- Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings.
 
 ## Changing code
 
