@@ -304,7 +304,8 @@ test(
     await add("Bags", "Count the bags");
     await expect.poll(async () => (await told()).at(-1)).toContain("out of order");
     await clickLast();
-    await page.getByRole("alert").getByText("out of order").waitFor();
+    await page.getByText("Started by itself").waitFor();
+    expect(await page.getByText("out of order").count()).toBe(1);
 
     await person("tsukibito").click();
     await tab("Usage").click();

@@ -159,6 +159,7 @@ export function Talk(props: Props) {
 
   const working = chat.running && chat.approvals.length === 0;
   const error = problem ? explain(texts, problem) : chat.error;
+  const requestError = request?.problem ? explain(texts, request.problem) : null;
   const notices: { text: string; link?: ReactNode; error?: boolean }[] = [
     ...(models && options.length === 0
       ? [
@@ -175,8 +176,8 @@ export function Talk(props: Props) {
     ...(expert?.problem
       ? [{ text: texts.expert.problem(explain(texts, expert.problem)), error: true }]
       : []),
-    ...(request?.problem ? [{ text: explain(texts, request.problem), error: true }] : []),
-    ...(error ? [{ text: error, error: true }] : []),
+    // Automatic work that has failed has the same reason in both.
+    ...[...new Set([requestError, error])].flatMap((text) => (text ? { text, error: true } : [])),
   ];
 
   return (

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { CoverageReport } from "monocart-coverage-reports";
 import type { Reporter, Vitest } from "vitest/node";
 import { isPartial } from "./specs.ts";
@@ -74,13 +74,14 @@ async function readWebCoverage(webRoot: string, folder: string): Promise<Coverag
     logging: "off",
     sourceFilter: "**/web/**",
   });
+  const assets = join(webRoot, "assets");
   const scripts = new Map(
-    readdirSync(join(webRoot, "assets"))
+    readdirSync(assets)
       .filter((name) => name.endsWith(".js"))
       .map((name) => {
-        const path = join(webRoot, "assets", name);
-        const sourceMap = JSON.parse(readFileSync(`${path}.map`, "utf8"));
-        return [name, { source: readFileSync(path, "utf8"), sourceMap }];
+        const sourceMap = JSON.parse(readFileSync(join(assets, `${name}.map`), "utf8"));
+        sourceMap.sources = sourceMap.sources.map((path: string) => resolve(assets, path));
+        return [name, { source: readFileSync(join(assets, name), "utf8"), sourceMap }];
       }),
   );
   await report.add([...scripts].map(([name, script]) => neverRun(name, script)));
