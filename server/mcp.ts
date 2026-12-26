@@ -2,6 +2,9 @@ import type { MCPServerConfig } from "@github/copilot-sdk";
 import type { Config } from "./config.ts";
 import { UserError } from "./errors.ts";
 
+/** The SDK adds this server for whoever is signed in to GitHub, although nobody has set it up. */
+export const UNWANTED_SERVERS = ["github-mcp-server"];
+
 const ENV_REFERENCE = /\$\{env:([^}]+)\}/g;
 
 /** The configured MCP servers, with ${env:NAME} replaced by the environment variable. */

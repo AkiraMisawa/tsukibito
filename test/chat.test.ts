@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { ChatState, ChatSummary } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
@@ -391,6 +392,35 @@ test("a PDF reaches the model as it is", { tags: ["FILE-1"] }, async () => {
   await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files: [{ name: "a.pdf", data }] });
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests[0]!.body.input)).toContain(data);
+});
+
+test("knows the kinds of images by their content", { tags: ["FILE-1"] }, () => {
+  const kind = (...bytes: (string | number)[]) => {
+    const data = Buffer.concat(
+      bytes.map((part) => (typeof part === "string" ? Buffer.from(part) : Buffer.from([part]))),
+    );
+    return (toAttachment({ name: "a", data: data.toString("base64") }) as { mimeType: string }).mimeType;
+  };
+  expect(kind(0xff, 0xd8, 0xff, 0xe0)).toBe("image/jpeg");
+  expect(kind("GIF89a")).toBe("image/gif");
+  expect(kind("RIFF", 1, 0, 0, 0, "WEBPVP8 ")).toBe("image/webp");
+  expect(kind("RIFF as text")).toBe("text/plain");
+});
+
+test("speaks to Azure OpenAI the way the settings say", { tags: ["CONF-17"] }, async () => {
+  const asked = async (more: object) => {
+    const azureSettings = { baseUrl: azure.url, models: [{ id: "gpt-5" }], ...more };
+    await host.stop();
+    await start({ azure: azureSettings });
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+    await expect.poll(() => azure.requests.length).toBeGreaterThan(0);
+    await post(`/api/chats/${id}/stop`, {});
+    return azure.requests.splice(0)[0]!.path;
+  };
+  expect(await asked({})).toMatch(/\/responses/);
+  const older = await asked({ wireApi: "completions", apiVersion: "2025-01-01" });
+  expect(older).toMatch(/\/chat\/completions\?api-version=2025-01-01$/);
 });
 
 test("a file that is too large is refused with the reason", { tags: ["FILE-2"] }, async () => {

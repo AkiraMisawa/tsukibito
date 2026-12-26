@@ -23,7 +23,7 @@ import { Experts, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
-import { mcpServers } from "./mcp.ts";
+import { mcpServers, UNWANTED_SERVERS } from "./mcp.ts";
 import { azureModelId, azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
@@ -98,6 +98,7 @@ export class Agent {
       clientName: "tsukibito",
       streaming: true,
       mcpServers: mcpServers(config),
+      disabledMcpServers: UNWANTED_SERVERS,
       availableTools: COMMON_TOOLS,
       toolSearch: { enabled: true, deferThreshold: 0 },
       infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },

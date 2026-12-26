@@ -62,9 +62,11 @@ export async function watchNotifications() {
   await page.addInitScript(() => {
     const shown: Notification[] = [];
     class FakeNotification {
-      static permission = "default";
+      static get permission() {
+        return sessionStorage.getItem("permission") ?? "default";
+      }
       static async requestPermission() {
-        return (this.permission = "granted");
+        sessionStorage.setItem("permission", "granted");
       }
       text: string;
       constructor(title: string, { body }: { body: string }) {

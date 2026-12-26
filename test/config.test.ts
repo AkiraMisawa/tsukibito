@@ -1,9 +1,16 @@
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { copilotEnv, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import {
+  copilotEnv,
+  expertsDirectory,
+  homeDirectory,
+  loadConfig,
+  parseConfig,
+} from "../server/config.ts";
 
 describe("config", () => {
-  test("uses the defaults without a file", { tags: ["CONF-16"] }, () => {
+  test("uses the defaults without a file", { tags: ["CONF-18"] }, () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,
@@ -29,6 +36,13 @@ describe("config", () => {
     expect(homeDirectory({ TSUKIBITO_HOME: work })).toBe(work);
   });
 
+  test("takes ~ for the folder of the user", { tags: ["CONF-5"] }, () => {
+    const directory = (path: string) =>
+      expertsDirectory(parseConfig(JSON.stringify({ expertsDirectory: path })), "home");
+    expect(directory("~/experts")).toBe(join(homedir(), "experts"));
+    expect(directory("experts")).toBe(resolve("home", "experts"));
+  });
+
   test("does not pass GitHub tokens for other uses to Copilot", { tags: ["CONF-4"] }, () => {
     const env = { GH_TOKEN: "a", GITHUB_TOKEN: "b", COPILOT_GITHUB_TOKEN: "c", PATH: "d" };
     expect(copilotEnv(parseConfig("{}"), "home", env)).toEqual({
@@ -36,6 +50,7 @@ describe("config", () => {
       PATH: "d",
       COPILOT_HOME: join("home", "copilot"),
       COPILOT_GH_HOST: "https://github.com",
+      GH_CONFIG_DIR: join("home", "copilot", "gh"),
     });
   });
 });
