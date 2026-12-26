@@ -1,6 +1,10 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { CopilotClient, type ResumeSessionConfig } from "@github/copilot-sdk";
+import {
+  CopilotClient,
+  type CopilotSession,
+  type ResumeSessionConfig,
+} from "@github/copilot-sdk";
 import type {
   ChatSummary,
   ExpertRequest,
@@ -18,10 +22,11 @@ import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
-import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+import { azureModelId, azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
+import { UsageLog } from "./usageLog.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
@@ -53,6 +58,7 @@ export class Agent {
   readonly experts: Experts;
   readonly requests: Requests;
   readonly graphs: GraphStore;
+  readonly usage: UsageLog;
   readonly accounts: CopilotAccounts;
   readonly #client: CopilotClient;
   readonly #config: Config;
@@ -74,6 +80,7 @@ export class Agent {
     this.experts = new Experts(config, home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.usage = new UsageLog(join(home, "usage"));
     this.#commonConfig = {
       ...azureModels(config),
       clientName: "tsukibito",
@@ -141,9 +148,7 @@ export class Agent {
     const { expert, access, config } = this.#role(request?.expert);
     const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
     if (request) this.requests.set(session.sessionId, request);
-    const chat = await Chat.open(session, access, this.graphs);
-    this.#chats.set(chat.id, chat);
-    return chat;
+    return this.#openChat(session, access);
   }
 
   /** Opens a conversation. Returns undefined if it doesn't exist. */
@@ -172,7 +177,8 @@ export class Agent {
 
   /** Asks an expert on behalf of tsukibito and waits for the reply. */
   async askExpert(task: ExpertTask, origin: RequestOrigin, signal?: AbortSignal): Promise<string> {
-    const model = this.#chats.get(origin.chatId)!.state.model!;
+    const { state: asker, automatic } = this.#chats.get(origin.chatId)!;
+    const model = asker.model!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
       : this.create(model, { ...task, askedBy: origin, done: false }));
@@ -182,7 +188,7 @@ export class Agent {
     signal?.addEventListener("abort", stop);
     try {
       this.reopenRequest(chat.id);
-      await chat.run(task.message, chat.state.model ?? model);
+      await chat.run(task.message, chat.state.model ?? model, { automatic });
     } finally {
       signal?.removeEventListener("abort", stop);
     }
@@ -230,7 +236,27 @@ export class Agent {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
     const { access, config } = this.#role(this.requests.get(id)?.expert);
     const session = await this.#client.resumeSession(id, config);
-    const chat = await Chat.open(session, access, this.graphs);
+    return this.#openChat(session, access);
+  }
+
+  async #openChat(session: CopilotSession, access: Access): Promise<Chat> {
+    const id = session.sessionId;
+    const chat = await Chat.open(session, {
+      access,
+      readGraph: (graphId) => this.graphs.read(id, graphId),
+      onUsed: ({ models, ...usage }, { state, automatic }) => {
+        const azureModel = azureModelId(state.model!);
+        this.usage.add({
+          ...usage,
+          // Azure OpenAI reports the name of the deployment, and "auto" what Copilot chose.
+          model: azureModel ?? models[0]!,
+          provider: azureModel === null ? "copilot" : "azure",
+          chatId: id,
+          expert: this.requests.get(id)?.expert ?? null,
+          automatic,
+        });
+      },
+    });
     this.#chats.set(id, chat);
     return chat;
   }

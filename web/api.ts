@@ -8,6 +8,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, Settings, SettingsView } from "../shared/settings.ts";
+import type { UsageReport } from "../shared/usage.ts";
 
 class RequestError extends Error {
   readonly problem: Problem;
@@ -63,6 +64,11 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function signOut(id: string): Promise<void> {
   await request(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** `month` is yyyy-mm. */
+export async function fetchUsage(month: string): Promise<UsageReport> {
+  return (await request(`/api/usage?${new URLSearchParams({ month })}`)).json();
 }
 
 export async function fetchModels(): Promise<Models> {

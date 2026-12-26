@@ -88,6 +88,7 @@ export const ja: Texts = {
     experts: "専門家",
     newExpert: "専門家を作る",
     chats: "会話",
+    usage: "使用量",
     settings: "設定",
     waiting: (count) => `確認待ち ${count}件`,
   },
@@ -124,6 +125,28 @@ export const ja: Texts = {
     summary: (sent, cached, received) =>
       `この会話のトークン: 送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
     credits: (credits) => `${credits} AIクレジット`,
+  },
+
+  usagePage: {
+    title: "使用量",
+    month: "月",
+    groupBy: "分け方",
+    groups: { expert: "専門家", chat: "会話", model: "モデル", day: "日" },
+    none: "この月の記録はありません",
+    total: (cost, tokens) => `合計は${cost}、${tokens}トークンです。`,
+    automaticPart: (cost, tokens) => `そのうち、自動で始まった仕事は${cost}、${tokens}トークンです。`,
+    columns: {
+      cost: "金額",
+      yourCost: "金額（自分）",
+      automaticCost: "金額（自動）",
+      tokens: "トークン",
+      yourTokens: "トークン（自分）",
+      automaticTokens: "トークン（自動）",
+    },
+    deletedChat: "消した会話",
+    noPrice: (models, path) =>
+      `${models}は単価が分からないため、金額に入っていません。${path} の "prices" に単価を書くと入ります`,
+    hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。トークンには、やり取りのたびに送り直す分も入ります",
   },
 
   graph: {

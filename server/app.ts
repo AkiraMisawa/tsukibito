@@ -5,14 +5,17 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
+import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
 import { toProblem, UserError } from "./errors.ts";
 import type { Host } from "./host.ts";
 import { settingsSchema, viewSettings } from "./settings.ts";
+import { withCost } from "./usageLog.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
+const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const chatSchema = z.strictObject({
@@ -104,6 +107,14 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
 
+  app.get("/api/usage", async (c) => {
+    const { usage } = await host.agent;
+    const month = c.req.query("month") ?? "";
+    if (!MONTH.test(month)) throw new UserError("bad-request");
+    const records = usage.read(month).map((record) => withCost(record, host.config.prices));
+    return c.json({ months: usage.months(), records } satisfies UsageReport);
+  });
+
   app.get("/api/chats", async (c) => c.json(await (await host.agent).chats(c.req.query("q"))));
 
   app.post("/api/chats", async (c) => {
@@ -137,7 +148,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     const chat = await openChat(c.req.param("id"));
     const attachments = files.map(toAttachment);
     (await host.agent).reopenRequest(chat.id);
-    await chat.send(text, model, attachments);
+    await chat.send(text, model, { attachments });
     return c.body(null, 202);
   });
 

@@ -61,7 +61,6 @@ function toGridColumn(
     ...common,
     type: "number",
     filterUi: "condition",
-    headerAlign: "right",
     value: ({ numbers }) => numbers[index],
     format: (value) => formatNumber(value as number, number),
     tone: (value) => ((value as number) < 0 ? "negative" : "none"),

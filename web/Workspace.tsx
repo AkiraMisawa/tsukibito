@@ -32,6 +32,7 @@ import { chatLink, expertLink, settingsLink, usePlace } from "./place.ts";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { UsageLine } from "./UsageLine.tsx";
+import { UsagePage } from "./UsagePage.tsx";
 import { useOverview } from "./useOverview.ts";
 
 type Props = {
@@ -44,6 +45,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const texts = useTexts();
   const place = usePlace();
   const inSettings = place.kind === "settings";
+  const canTalk = !inSettings && place.kind !== "usage";
   const chatId = place.kind === "chat" ? place.id : null;
   const [models, setModels] = useState<Models | null>(null);
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
@@ -184,6 +186,13 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
       {inSettings ? (
         settings && <SettingsPage view={settings} onChange={onSettingsChange} />
+      ) : place.kind === "usage" ? (
+        <UsagePage
+          chats={chats}
+          experts={experts}
+          configPath={settings?.configPath ?? "config.json"}
+          onError={report}
+        />
       ) : place.kind === "expert" && expert ? (
         <ExpertPage key={expert.id} expert={expert} chats={chats} onDelete={remove} />
       ) : chatId ? (
@@ -199,7 +208,14 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         <HomePage overview={{ chats, experts }} onDelete={remove} />
       )}
 
-      {!inSettings && (
+      {!canTalk && error && (
+        <footer>
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        </footer>
+      )}
+      {canTalk && (
         <footer>
           {approvals.map(({ approval, chatId, from }) => (
             <ApprovalCard

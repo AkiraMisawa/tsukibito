@@ -89,6 +89,7 @@ export const en = {
     experts: "Experts",
     newExpert: "Create an expert",
     chats: "Conversations",
+    usage: "Usage",
     settings: "Settings",
     waiting: (count: number) => `${count} need you`,
   },
@@ -127,6 +128,29 @@ export const en = {
     summary: (sent: string, cached: string, received: string) =>
       `Tokens in this conversation: ${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+  },
+
+  usagePage: {
+    title: "Usage",
+    month: "Month",
+    groupBy: "Show by",
+    groups: { expert: "Expert", chat: "Conversation", model: "Model", day: "Day" },
+    none: "Nothing was used in this month.",
+    total: (cost: string, tokens: string) => `${cost} and ${tokens} tokens in total.`,
+    automaticPart: (cost: string, tokens: string) =>
+      `Of that, work that started by itself took ${cost} and ${tokens} tokens.`,
+    columns: {
+      cost: "Cost",
+      yourCost: "Cost (you)",
+      automaticCost: "Cost (automatic)",
+      tokens: "Tokens",
+      yourTokens: "Tokens (you)",
+      automaticTokens: "Tokens (automatic)",
+    },
+    deletedChat: "Deleted conversation",
+    noPrice: (models: string, path: string) =>
+      `The cost doesn't include ${models}, because the price is not known. Set it under "prices" in ${path}.`,
+    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. Tokens include what is sent again with every message.",
   },
 
   graph: {
