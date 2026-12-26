@@ -204,6 +204,8 @@ test("an edited expert is used without a restart", { tags: ["EXPERT-1"] }, async
   await talk(await createChat({ expert: "stock" }), "Hello");
   expect(bodies("Rewritten")).toHaveLength(1);
 
+  // Windows doesn't delete a folder while Claude Code runs in it, so close the conversations.
+  for (const { id } of await requests()) await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
   rmSync(folder, { recursive: true });
   const experts = await (await app.request(`${ORIGIN}/api/experts`)).json();
   expect(experts).toEqual([]);

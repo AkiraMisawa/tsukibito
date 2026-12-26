@@ -113,6 +113,22 @@ test("the date of a conversation is the one of its last message", { tags: ["CHAT
   expect(await list()).toEqual([before]);
 });
 
+test("lists and searches more conversations than the SDK reads at once", { tags: ["CHAT-7", "CHAT-8"] }, async () => {
+  const ids = await Promise.all(Array.from({ length: 12 }, () => createChat()));
+  await Promise.all(
+    ids.map(async (id) => {
+      await post(`/api/chats/${id}/messages`, { text: "Plan a trip", model: FIRST });
+      await watchUntil(id, (s) => !s.running);
+    }),
+  );
+  const found = await Promise.all([
+    get<ChatSummary[]>("/api/chats"),
+    get<ChatSummary[]>("/api/chats?q=trip"),
+    get<ChatSummary[]>("/api/chats?q=plan"),
+  ]);
+  expect(found.map(({ length }) => length)).toEqual([12, 12, 12]);
+});
+
 test("passes attached images and text on in a form the model can read", { tags: ["FILE-1"] }, async () => {
   const id = await createChat();
   const png =

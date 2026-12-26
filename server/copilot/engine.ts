@@ -11,6 +11,7 @@ import type { ChatSummary, Message, ModelOption, Models } from "../../shared/cha
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
+import { limitTo } from "../limit.ts";
 import { isInside } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
@@ -34,6 +35,8 @@ const EXPERT_TOOLS = [
 ];
 /** Conversations are summarized in the background once they fill this share of the context */
 const SUMMARIZE_AT = 0.5;
+/** How many conversations are read at once. The SDK refuses more than 8. */
+const MOST_READERS = 4;
 const MESSAGES = new Set<string>(["user.message", "assistant.message"]);
 
 /** Runs conversations with the Copilot SDK, which also talks to Azure OpenAI. */
@@ -43,6 +46,7 @@ export class CopilotEngine implements Engine {
   readonly #config: Config;
   readonly #hooks: EngineHooks;
   readonly #commonConfig: ResumeSessionConfig;
+  readonly #limit = limitTo(MOST_READERS);
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
 
@@ -125,14 +129,15 @@ export class CopilotEngine implements Engine {
         .map(async (session) => ({
           id: session.sessionId,
           title: session.summary!,
-          updatedAt: await this.#lastMessageAt(session),
+          updatedAt: await this.#limit(() => this.#lastMessageAt(session)),
           startedAt: session.startTime.toISOString(),
         })),
     );
   }
 
   async read(id: string): Promise<Message[]> {
-    return restoreChat(await this.#savedEvents(id), eventTranslator(() => null)).messages;
+    const events = await this.#limit(() => this.#savedEvents(id));
+    return restoreChat(events, eventTranslator(() => null)).messages;
   }
 
   async delete(id: string): Promise<void> {
