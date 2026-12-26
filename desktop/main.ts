@@ -177,5 +177,5 @@ function integrate(openAtLogin: boolean): void {
 function fail(error: Error): void {
   const reason = error instanceof UserError ? explain(locales[systemLanguage()], error.problem) : error.message;
   dialog.showErrorBox(NAME, reason);
-  app.exit(1);
+  app.quit();
 }

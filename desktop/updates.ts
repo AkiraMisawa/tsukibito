@@ -1,24 +1,31 @@
 import { spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { app, dialog, net, Notification } from "electron";
+import { readIfExists } from "../server/files.ts";
 import type { Texts } from "../shared/locales/index.ts";
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60_000;
 
-/** The command that README.md names for installing the app. The address comes from the environment. */
+/**
+ * Does the same as the command that README.md names for installing the app. If that fails, the reason is
+ * in the log.
+ */
 const INSTALL =
   process.platform === "win32"
     ? [
         "powershell.exe",
         "-NoProfile",
         "-Command",
-        '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $url = $env:TSUKIBITO_BUILDS; irm "$url/install.ps1" | iex',
+        `$url = $env:TSUKIBITO_BUILDS
+         try { irm "$url/install.ps1" | iex }
+         catch { [IO.File]::WriteAllText($env:TSUKIBITO_LOG, $_); exit 1 }`,
       ]
     : [
         "/bin/sh",
         "-c",
-        'script=$(curl -fsSL "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"',
+        `exec 2> "$TSUKIBITO_LOG"
+         script=$(curl -fsSL "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"`,
       ];
 
 /** Looks for newer builds in the place that this one came from. */
@@ -29,6 +36,7 @@ export class Updates {
   readonly #builds?: string;
   readonly #logPath: string;
   readonly #texts: () => Texts["desktop"];
+  #installing = false;
 
   constructor(home: string, texts: () => Texts["desktop"]) {
     this.#logPath = join(home, "update.log");
@@ -42,23 +50,26 @@ export class Updates {
 
   /** The script waits until the app has ended, replaces it, and starts it again. */
   install(): void {
+    if (this.#installing) return;
+    this.#installing = true;
+    rmSync(this.#logPath, { force: true });
     const [program, ...args] = INSTALL;
-    const log = openSync(this.#logPath, "w");
     const script = spawn(program!, args, {
-      env: { ...process.env, TSUKIBITO_BUILDS: this.#builds },
+      env: { ...process.env, TSUKIBITO_BUILDS: this.#builds, TSUKIBITO_LOG: this.#logPath },
+      // It has to go on when the app has ended.
       detached: true,
       windowsHide: true,
-      stdio: ["ignore", log, log],
+      stdio: "ignore",
     });
-    closeSync(log);
     script.unref();
     script.on("error", ({ message }) => this.#fail(message));
     script.on("exit", (code) => {
-      if (code !== 0) this.#fail(readFileSync(this.#logPath, "utf8"));
+      if (code !== 0) this.#fail(readIfExists(this.#logPath) ?? `${program}: ${code}`);
     });
   }
 
   #fail(reason: string): void {
+    this.#installing = false;
     dialog.showErrorBox(this.#texts().updateFailed, reason);
   }
 

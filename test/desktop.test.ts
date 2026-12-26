@@ -112,7 +112,7 @@ test("shows why it could not start", { tags: ["APP-6"] }, async () => {
   const start = async (settings: string) => {
     write("broken/config.json", settings);
     const { code, output } = await runDesktop("broken", probe);
-    expect(code).toBe(1);
+    expect(code).toBe(0);
     return output;
   };
   expect(await start("{")).toContain(`["tsukibito","The settings are not valid.`);

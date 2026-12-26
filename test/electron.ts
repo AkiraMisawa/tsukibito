@@ -23,7 +23,8 @@ export async function launch(home: string, { env, args = [], ...from }: LaunchOp
       : { args: [...sourceArgs(from.probe), ...args] }),
     env: { ...process.env, TSUKIBITO_HOME: home, ...env } as Record<string, string>,
   });
-  await electron.firstWindow();
+  // The app has set up everything else when it loads the page.
+  await (await electron.firstWindow()).waitForURL("http://**");
   // The screen that Linux pretends to have is as small as a pixel, and so is the window at first.
   await electron.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]!.setBounds({ width: 1280, height: 860 }),
