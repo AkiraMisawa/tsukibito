@@ -1,0 +1,88 @@
+// The boundary to what runs the conversations. Everything outside of an engine's own folder uses
+// only what is described here, so that the app works the same with every engine.
+import type { ZodObject } from "zod";
+import type {
+  ChatEvent,
+  ChatState,
+  ChatSummary,
+  Message,
+  Models,
+  RequestOrigin,
+} from "../shared/chat.ts";
+import type { Effort } from "../shared/effort.ts";
+import type { Attachment } from "./attachments.ts";
+import type { Config } from "./config.ts";
+import type { GraphData } from "./graphStore.ts";
+import type { Action, Verdict } from "./permissions.ts";
+
+/** Talks to models, runs their tools and keeps the conversations. */
+export interface Engine {
+  /** Long results of tools are written here, and the model reads them in parts */
+  readonly resultsDirectory: string;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  models(): Promise<Models>;
+  create(role: Role, model: string): Promise<Session>;
+  /** Continues a conversation. Returns undefined if it doesn't exist. */
+  resume(id: string, role: Role): Promise<Session | undefined>;
+  /** Conversations without any message are left out. */
+  chats(): Promise<ChatSummary[]>;
+  /** The messages of a conversation, without opening it and without the data of graphs */
+  read(id: string): Promise<Message[]>;
+  /** Deletes a closed conversation for good, including what is saved. */
+  delete(id: string): Promise<void>;
+}
+
+/** What an engine needs from the app */
+export type EngineHooks = {
+  /** Called before the model uses any tool that is not ours. Can wait for the user. */
+  review(chatId: string, action: Action): Promise<Verdict>;
+  /** Returns the data that draw_graph saved. */
+  readGraph(chatId: string, graphId: string): GraphData | null;
+};
+
+/** An open conversation */
+export interface Session {
+  readonly id: string;
+  /** What was saved up to when it was opened */
+  readonly state: ChatState;
+  /** Passes on everything that changes from now on. */
+  on(listener: (event: ChatEvent) => void): void;
+  /** null stands for the default effort of the model. */
+  switchTo(model: string, effort: Effort | null): Promise<void>;
+  /** Resolves when the message is on its way. The event "finished" tells when the reply is complete. */
+  send(text: string, attachments: Attachment[]): Promise<void>;
+  /** Ends the reply in progress, if there is one. */
+  stop(): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Who the user talks to */
+export type Role = {
+  /**
+   * The folder of an expert, which works with the files and the skills/ in it.
+   * null for tsukibito itself, which has no files.
+   */
+  directory: string | null;
+  instructions: string;
+  /** The user's own, which come last */
+  extraInstructions: string;
+  tools: Tool[];
+  mcpServers: Config["mcpServers"];
+};
+
+/** A tool of the app. It asks for the user's consent itself if it needs that. */
+export type Tool = {
+  name: string;
+  description: string;
+  parameters: ZodObject;
+  /** Whether the model gets the parameters only when it looks for the tool. Saves tokens */
+  rare: boolean;
+  /** Never throws. Tells the model what went wrong instead. */
+  run(input: unknown, call: ToolCall): Promise<ToolOutput>;
+};
+
+export type ToolCall = RequestOrigin & { signal?: AbortSignal };
+
+/** `log` is saved with the conversation, but the model doesn't get it. */
+export type ToolOutput = string | { text: string; log: string };

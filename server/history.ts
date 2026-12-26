@@ -1,6 +1,5 @@
-import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
 import type { ChatSummary, Message } from "../shared/chat.ts";
-import { eventTranslator, restoreChat } from "./events.ts";
+import type { Engine } from "./engine.ts";
 import { normalize, wordsOf } from "./words.ts";
 
 const EXCERPT_BEFORE = 20;
@@ -10,24 +9,17 @@ type CachedText = { updatedAt: string; text: string };
 
 /** Lists and searches saved conversations without opening them. */
 export class History {
-  readonly #client: CopilotClient;
+  readonly #engine: Engine;
   readonly #texts = new Map<string, CachedText>();
 
-  constructor(client: CopilotClient) {
-    this.#client = client;
+  constructor(engine: Engine) {
+    this.#engine = engine;
   }
 
   /** Newest first. Conversations without any message are left out. */
   async list(): Promise<ChatSummary[]> {
-    const sessions = await this.#client.listSessions();
-    return sessions
-      .filter((session) => session.summary)
-      .sort((a, b) => b.modifiedTime.getTime() - a.modifiedTime.getTime())
-      .map((session) => ({
-        id: session.sessionId,
-        title: session.summary!,
-        updatedAt: session.modifiedTime.toISOString(),
-      }));
+    const chats = await this.#engine.chats();
+    return chats.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   }
 
   /**
@@ -49,8 +41,8 @@ export class History {
   }
 
   /** Without the data of graphs */
-  async read(id: string): Promise<Message[]> {
-    return restoreChat(await this.#events(id), eventTranslator(() => null)).messages;
+  read(id: string): Promise<Message[]> {
+    return this.#engine.read(id);
   }
 
   async #text({ id, updatedAt }: ChatSummary): Promise<string> {
@@ -61,17 +53,6 @@ export class History {
     const text = messages.map((message) => message.text.replace(/\s+/g, " ")).join(" ");
     this.#texts.set(id, { updatedAt, text });
     return text;
-  }
-
-  async #events(sessionId: string): Promise<SessionEvent[]> {
-    const events: SessionEvent[] = [];
-    let cursor: string | undefined;
-    for (;;) {
-      const page = await this.#client.rpc.sessions.readPersistedEvents({ sessionId, cursor });
-      events.push(...page.events);
-      if (!page.hasMore) return events;
-      cursor = page.cursor;
-    }
   }
 }
 

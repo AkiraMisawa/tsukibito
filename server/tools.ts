@@ -1,12 +1,7 @@
-import {
-  defineTool,
-  type Tool,
-  type ToolInvocation,
-  type ToolResultObject,
-} from "@github/copilot-sdk";
 import { z } from "zod";
 import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
+import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
@@ -17,8 +12,6 @@ const MAX_FOUND = 10;
 const MAX_TEXT_LENGTH = 6000;
 /** How long the data of a graph is good enough to draw it again */
 const REUSE_MS = 10 * 60_000;
-
-type ToolOutput = string | ToolResultObject;
 
 const askSchema = z.strictObject({
   expert: z.string().describe("Expert id"),
@@ -44,17 +37,16 @@ export function managerTools(agent: Agent): Tool[] {
       "ask_expert",
       "Ask an expert to do some work and wait for the reply. Each request is a separate conversation",
       askSchema,
-      (request, { sessionId, toolCallId, signal }) =>
-        agent.askExpert(request, { chatId: sessionId, callId: toolCallId }, signal),
+      (request, { signal, ...origin }) => agent.askExpert(request, origin, signal),
     ),
     tool(
       "save_expert",
       "Create the folder of a new expert. The user reviews the content and it is saved only if they agree",
       draftSchema,
-      async (draft, { sessionId }) => {
+      async (draft, { chatId }) => {
         agent.experts.check(draft);
         const files = draftFiles(draft);
-        const allowed = await agent.confirm(sessionId, {
+        const allowed = await agent.confirm(chatId, {
           kind: "expert",
           name: draft.name,
           content: files.map(({ path, content }) => `■ ${path}\n${content}`).join("\n"),
@@ -69,9 +61,9 @@ export function managerTools(agent: Agent): Tool[] {
       "save_trigger",
       "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later on the page for automatic work",
       triggerSchema,
-      async (trigger, { sessionId }) => {
+      async (trigger, { chatId }) => {
         const { name } = agent.experts.get(trigger.expert);
-        if (!(await agent.confirm(sessionId, { kind: "trigger", trigger, name }))) {
+        if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name }))) {
           return "The user declined. Ask what to change";
         }
         await agent.triggers.save(trigger, true);
@@ -107,8 +99,8 @@ export function expertTools(agent: Agent, expert: string): Tool[] {
       z.strictObject({
         conclusion: z.string().min(1).describe("One line, in the user's language"),
       }),
-      ({ conclusion }, { sessionId }) => {
-        agent.finishRequest(sessionId, conclusion);
+      ({ conclusion }, { chatId }) => {
+        agent.finishRequest(chatId, conclusion);
         return "Marked as done";
       },
     ),
@@ -142,20 +134,16 @@ function graphTool(agent: Agent): Tool {
     "draw_graph",
     "Show the user a line chart. Pass the address of the data, not the numbers: the app reads it and returns a summary. Daily exchange rates: https://api.frankfurter.dev/v2/rates?from=2025-01-31&base=USD&quotes=JPY",
     graphSchema,
-    async ({ title: _, extremes: __, url, csv, ...options }, { sessionId, signal }) => {
+    async ({ title: _, extremes: __, url, csv, ...options }, { chatId, signal }) => {
       let data: KnownData | null;
-      if (url) data = await load(url, sessionId, signal);
-      else if (csv) data = { csv, id: agent.graphs.save(sessionId, { csv }) };
+      if (url) data = await load(url, chatId, signal);
+      else if (csv) data = { csv, id: agent.graphs.save(chatId, { csv }) };
       else return "Failed: Give either url or csv";
       if (!data) return "The user declined to open the address";
 
       const definition = await defineGraph({ ...options, csv: data.csv });
-      return {
-        textResultForLlm: describeGraph(definition, data.readAt),
-        resultType: "success",
-        // The model doesn't get this part. See eventTranslator.
-        sessionLog: data.id,
-      };
+      // The log lets ToolEvents find the data again.
+      return { text: describeGraph(definition, data.readAt), log: data.id };
     },
   );
 }
@@ -176,10 +164,10 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
           .string()
           .describe("Words that must all appear, separated by spaces. Empty for the latest"),
       }),
-      async ({ words }, { sessionId }) => {
+      async ({ words }, { chatId }) => {
         const chats = await agent.chats(words);
         const found = chats
-          .filter(({ id }) => id !== sessionId)
+          .filter(({ id }) => id !== chatId)
           .filter(({ request }) => !expert || request?.expert === expert)
           .slice(0, MAX_FOUND)
           .map(({ id, title, updatedAt, excerpt, request }) => {
@@ -208,29 +196,24 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
   ];
 }
 
-function tool<T extends z.ZodType>(
+function tool<T extends z.ZodObject>(
   name: string,
   description: string,
   parameters: T,
-  run: (input: z.infer<T>, invocation: ToolInvocation) => Promise<ToolOutput> | ToolOutput,
-  /** Whether the model gets the parameters only when it looks for the tool. Saves tokens */
+  run: (input: z.infer<T>, call: ToolCall) => Promise<ToolOutput> | ToolOutput,
+  /** See `Tool` */
   rare = false,
 ): Tool {
-  return defineTool(name, {
-    description,
-    parameters: z.toJSONSchema(parameters, { io: "input" }),
-    // Tools that need the user's consent ask for it themselves.
-    skipPermission: true,
-    defer: rare ? "auto" : "never",
-    handler: async (input, invocation) => {
+  return {
+    ...{ name, description, parameters, rare },
+    run: async (input, call) => {
       const parsed = parameters.safeParse(input);
       if (!parsed.success) return `Failed: ${z.prettifyError(parsed.error)}`;
       try {
-        return await run(parsed.data, invocation);
+        return await run(parsed.data, call);
       } catch (error) {
-        // If this throws, the SDK doesn't tell the model why.
         return `Failed: ${(error as Error).message}`;
       }
     },
-  }) as Tool;
+  };
 }

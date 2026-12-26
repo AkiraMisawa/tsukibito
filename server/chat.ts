@@ -1,11 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type {
-  CopilotSession,
-  PermissionRequest,
-  PermissionRequestResult,
-} from "@github/copilot-sdk";
 import {
-  addUsage,
   applyChatEvent,
   type ChatEvent,
   type ChatState,
@@ -15,22 +9,13 @@ import {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Attachment } from "./attachments.ts";
-import {
-  eventTranslator,
-  restoreChat,
-  serverEvent,
-  totalUsage,
-  type EventTranslator,
-} from "./events.ts";
-import type { GraphData } from "./graphStore.ts";
-import { judge, type Access } from "./permissions.ts";
+import type { Session } from "./engine.ts";
+import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
 
 type Options = {
   access: Access;
-  /** Returns the data that draw_graph saved */
-  readGraph: (id: string) => GraphData | null;
   /** Called after each reply of the model */
   onUsed: (usage: Usage, chat: Chat) => void;
 };
@@ -43,9 +28,9 @@ type SendOptions = {
   automatic?: boolean;
 };
 
-/** One conversation. Wraps an SDK session and tells every open view what changes. */
+/** One conversation. Wraps the session of an engine and tells every open view what changes. */
 export class Chat {
-  readonly #session: CopilotSession;
+  readonly #session: Session;
   readonly #listeners = new Set<Listener>();
   readonly #options: Options;
   readonly #allowedScopes = new Set<string>();
@@ -55,38 +40,15 @@ export class Chat {
   #automatic = false;
   #lastUsedAt = Date.now();
 
-  private constructor(
-    session: CopilotSession,
-    state: ChatState,
-    options: Options,
-    translate: EventTranslator,
-  ) {
+  constructor(session: Session, options: Options) {
     this.#session = session;
-    this.#state = state;
+    this.#state = session.state;
     this.#options = options;
-    session.on((event) => {
-      for (const chatEvent of translate(event)) this.#publish(chatEvent);
-    });
-  }
-
-  static async open(session: CopilotSession, options: Options): Promise<Chat> {
-    const translate = eventTranslator(options.readGraph);
-    const [events, { servers }, metrics] = await Promise.all([
-      session.getEvents(),
-      session.rpc.mcp.list(),
-      session.rpc.usage.getMetrics(),
-    ]);
-    // The events about servers that failed to connect came before we listened, so ask again.
-    const state = servers
-      .map(({ name, status, error }) => serverEvent(name, status, error))
-      .reduce(applyChatEvent, restoreChat(events, translate));
-    // The saved events have only the usage of summaries, which the totals lack.
-    const usage = addUsage(totalUsage(metrics), state.usage);
-    return new Chat(session, { ...state, usage }, options, translate);
+    session.on((event) => this.#publish(event));
   }
 
   get id(): string {
-    return this.#session.sessionId;
+    return this.#session.id;
   }
 
   get state(): ChatState {
@@ -129,10 +91,9 @@ export class Chat {
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model || effort !== this.#state.effort) {
-        // Without an effort the SDK would keep the last one, also for models that refuse it.
-        await this.#session.rpc.model.switchTo({ modelId: model, reasoningEffort: effort });
+        await this.#session.switchTo(model, effort);
       }
-      await this.#session.send({ prompt: text, attachments });
+      await this.#session.send(text, attachments);
     } catch (error) {
       this.#publish({ type: "failed", error: (error as Error).message });
       this.#publish({ type: "finished" });
@@ -153,13 +114,13 @@ export class Chat {
   }
 
   /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
-  async review(request: PermissionRequest): Promise<PermissionRequestResult> {
-    const judgement = judge(request, this.#options.access);
-    if (judgement.kind === "deny") return { kind: "reject", feedback: judgement.reason };
+  async review(action: Action): Promise<Verdict> {
+    const judgement = judge(action, this.#options.access);
+    if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
     if (judgement.kind === "allow" || (await this.confirm(judgement.question))) {
-      return { kind: "approve-once" };
+      return { allowed: true };
     }
-    return { kind: "reject", feedback: "The user declined." };
+    return { allowed: false, reason: "The user declined." };
   }
 
   /** Asks the user and returns whether they agree. */
@@ -188,12 +149,12 @@ export class Chat {
 
   async stop(): Promise<void> {
     for (const id of this.#waiting.keys()) this.answer(id, "deny");
-    await this.#session.abort();
+    await this.#session.stop();
   }
 
   async close(): Promise<void> {
     await this.stop();
-    await this.#session.disconnect();
+    await this.#session.close();
     // The session can't report the end any more, so tell those who wait for the reply.
     if (this.#state.running) this.#publish({ type: "finished" });
     this.#closed.resolve();

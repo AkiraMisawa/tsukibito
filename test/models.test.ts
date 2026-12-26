@@ -1,7 +1,8 @@
 import type { ModelInfo } from "@github/copilot-sdk";
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../server/config.ts";
-import { azureModels, azureOptions, copilotOptions, putFirst } from "../server/models.ts";
+import { azureModels, azureOptions, copilotOptions } from "../server/copilot/models.ts";
+import { putFirst } from "../server/models.ts";
 
 const config = parseConfig(
   JSON.stringify({

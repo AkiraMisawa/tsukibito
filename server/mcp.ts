@@ -1,4 +1,3 @@
-import type { MCPServerConfig } from "@github/copilot-sdk";
 import type { Config } from "./config.ts";
 import { UserError } from "./errors.ts";
 
@@ -8,7 +7,7 @@ const ENV_REFERENCE = /\$\{env:([^}]+)\}/g;
 export function mcpServers(
   config: Config,
   env: NodeJS.ProcessEnv = process.env,
-): Record<string, MCPServerConfig> {
+): Config["mcpServers"] {
   const fill = (text: string) =>
     text.replace(ENV_REFERENCE, (_, name: string) => {
       const value = env[name];
@@ -19,7 +18,7 @@ export function mcpServers(
     Object.fromEntries(Object.entries(values).map(([key, value]) => [key, fill(value)]));
 
   return Object.fromEntries(
-    Object.entries(config.mcpServers).map(([name, server]): [string, MCPServerConfig] => {
+    Object.entries(config.mcpServers).map(([name, server]) => {
       if ("command" in server) {
         return [name, { ...server, args: server.args.map(fill), env: fillAll(server.env) }];
       }

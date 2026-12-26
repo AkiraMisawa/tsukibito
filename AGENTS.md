@@ -17,6 +17,10 @@ This is a personal repository. Keep company code, data, internal URLs and creden
 
 Instructions and tool descriptions are sent with every message, so keep them short. Leave out what the model already knows.
 
+## Engines
+
+`server/engine.ts` describes what the app needs from an SDK that runs agents. Keep each SDK inside its own folder, such as `server/copilot/`, and what should work the same with every SDK outside of it.
+
 ## ex-grid
 
 tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-grid), an open source project of the same author. Use it wherever the UI shows data in rows and columns. When something in ex-grid is wrong or awkward, work around it here and report it to the author, with the version and the steps.

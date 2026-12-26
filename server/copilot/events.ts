@@ -6,11 +6,11 @@ import {
   type ChatEvent,
   type ChatState,
   type Usage,
-} from "../shared/chat.ts";
-import type { Effort } from "../shared/effort.ts";
-import type { Graph } from "../shared/graph.ts";
-import type { Problem } from "../shared/problems.ts";
-import type { GraphData } from "./graphStore.ts";
+} from "../../shared/chat.ts";
+import type { Effort } from "../../shared/effort.ts";
+import type { Problem } from "../../shared/problems.ts";
+import type { GraphData } from "../graphStore.ts";
+import { ToolEvents } from "../toolEvents.ts";
 
 /** AI credits arrive in billionths. */
 const NANO = 1e9;
@@ -23,39 +23,23 @@ export type EventTranslator = (event: SessionEvent) => ChatEvent[];
  * `readGraph` returns the data that draw_graph saved.
  */
 export function eventTranslator(readGraph: (id: string) => GraphData | null): EventTranslator {
-  /** What the running calls of draw_graph asked for. The events of results don't name the tool */
-  const graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
+  const tools = new ToolEvents(readGraph);
 
   return (event) => {
     if (event.type === "tool.execution_start") {
       const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
-      const activity: ChatEvent = {
-        type: "activity",
-        activity: { tool: mcpToolName ?? toolName, server: mcpServerName },
-      };
-      if (toolName === "draw_graph") graphs.set(toolCallId, event.data.arguments as never);
-      if (toolName !== "ask_expert") return [activity];
-
-      const { title = "", request } = event.data.arguments as { title?: string; request?: string };
-      const message = { id: toolCallId, role: "request" as const, text: title, requestId: request };
-      return [{ type: "message", message }, activity];
+      return tools.started({
+        id: toolCallId,
+        tool: mcpToolName ?? toolName,
+        server: mcpServerName,
+        input: event.data.arguments,
+      });
     }
     if (event.type === "tool.execution_complete") {
       const { toolCallId, result } = event.data;
-      const asked = graphs.get(toolCallId);
-      const done: ChatEvent = { type: "activity", activity: null };
-      graphs.delete(toolCallId);
-      // An id of saved data if the graph could be drawn. Otherwise this repeats `content`.
-      const id = result?.detailedContent;
-      if (!asked || id === undefined || id === result?.content) return [done];
-
-      const { title, ...options } = asked;
-      // The first conversations with graphs have the data itself here.
-      const graph = { ...options, ...(readGraph(id) ?? { csv: id }) };
-      return [
-        { type: "message", message: { id: toolCallId, role: "graph", text: title, graph } },
-        done,
-      ];
+      // Without a log this repeats `content`.
+      const log = result?.detailedContent;
+      return tools.finished(toolCallId, log === result?.content ? undefined : log);
     }
     const chatEvent = toChatEvent(event);
     return chatEvent ? [chatEvent] : [];

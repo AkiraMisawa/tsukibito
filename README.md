@@ -176,7 +176,8 @@ npm run eval         # Checks the decisions of a real model. Uses your account a
 
 [SPEC.md](SPEC.md) lists what the app promises, and every line has a test. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
-- `server/`: runs the Copilot SDK and offers an API to the UI
+- `server/`: runs the conversations and offers an API to the UI
+- `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK
 - `web/`: the UI
 - `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
 
