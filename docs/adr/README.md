@@ -1,0 +1,76 @@
+# Decisions
+
+Why tsukibito is built the way it is, one decision per file. What it does is in [SPEC.md](../../SPEC.md).
+
+The user makes the decisions, and accepts a new file here by merging it. If a change goes against a decision in force, ask the user before you make it.
+
+## When to write one
+
+Only if all three are true. Most changes need none.
+
+1. It is expensive to undo.
+2. Someone who reads the code would ask why, or would "fix" it.
+3. There was a real alternative.
+
+Everything else has a better place. A behavior goes into `SPEC.md`, the reason for a few lines of code into a comment, a rule for daily work into `AGENTS.md`.
+
+## How to write one
+
+Name the file `0010-the-title-in-lowercase.md`, with the next number. [Automatic work stays out of the expert's folder](0006-automatic-work-stays-out-of-the-experts-folder.md) is a good model.
+
+```markdown
+---
+date: 2026-12-26
+governs: [server/triggers.ts, AUTO-5]
+---
+
+# The decision as a short sentence
+
+## Context
+
+The facts that forced a choice. No history of the discussion.
+
+## Decision
+
+What holds from now on, so exact that one can tell whether a change breaks it.
+
+## Cost
+
+What gets worse or harder because of it. Every decision has a price.
+
+## Rejected
+
+- **The other option.** What spoke against it.
+
+## Reopen when
+
+What would have to happen, so that one can notice it.
+```
+
+- `governs` names the few files, folders (`eval/`) and lines of `SPEC.md` where the decision could be broken.
+- Stay below 250 words. If that isn't enough, it is two decisions, or it describes how something works.
+- Write only what you know. Name options that were really considered, with the reason that really counted. If you don't know the reason, ask the user.
+- Give the number, the version or the source instead of "faster", "simpler" or "more robust".
+- Read it again as someone who joins in a year. Delete each sentence that they wouldn't miss.
+
+## How to change one
+
+The text of a decision on `main` never changes. Only its header does: keep `governs` up to date when files move or lines of `SPEC.md` go away.
+
+To decide differently, write a new decision that says in its context what has changed. In the old one, replace `governs` by `replacedBy: 0012-the-new-one.md`.
+
+`npm test -- decisions` checks these rules, and `npm test -- decisions -u` also writes the lists below. A full `npm test` ends with the decisions that govern what you changed.
+
+## In force
+
+| Decision | Governs |
+| --- | --- |
+| [The specification says what, a decision says why](0001-the-specification-says-what-a-decision-says-why.md) | test/specs.ts, test/decisions.ts, test/decisions.test.ts, test/pull-request.ts |
+| [An SDK runs the agents, not our own loop](0002-an-sdk-runs-the-agents-not-our-own-loop.md) | server/agent.ts, CONF-1 |
+| [The app runs on its user's computer](0003-the-app-runs-on-its-users-computer.md) | SAFE-8, server/main.ts |
+| [An expert is a folder of plain files](0004-an-expert-is-a-folder-of-plain-files.md) | server/experts.ts, EXPERT-1, KNOW-1, KNOW-2, TOKEN-1 |
+| [Every request to an expert is its own conversation](0005-every-request-to-an-expert-is-its-own-conversation.md) | server/requests.ts, REQ-1, EXPERT-8, TOKEN-2 |
+| [Automatic work stays out of the expert's folder](0006-automatic-work-stays-out-of-the-experts-folder.md) | server/triggers.ts, AUTO-5, AUTO-7 |
+| [Charts read their data without the model](0007-charts-read-their-data-without-the-model.md) | server/graphs.ts, server/graphStore.ts, CHART-1, SAFE-10 |
+| [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
+| [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
