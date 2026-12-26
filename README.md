@@ -11,7 +11,7 @@ What it can do:
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
-- Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are
+- Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
 - Switch the UI between English and Japanese
 
 ## Getting started

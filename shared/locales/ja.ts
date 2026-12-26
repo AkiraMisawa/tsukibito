@@ -128,6 +128,8 @@ export const ja: Texts = {
 
   graph: {
     source: "データ:",
+    readAt: (time) => `（${time} に取得）`,
+    marks: { highest: "最大", lowest: "最小" },
     writtenByAi: "この数字はAIが書いたものです。使う前に確かめてください。",
     failed: (title, reason) => `「${title}」を描けませんでした: ${reason}`,
   },

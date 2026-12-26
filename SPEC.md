@@ -81,10 +81,12 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 ## Charts
 
-- **CHART-1** The app reads the data of a chart from its address by itself. The model gets a summary instead of the numbers.
+- **CHART-1** The app reads the data of a chart from its address by itself, and keeps all of it. The model gets a summary instead of the numbers.
 - **CHART-2** CSV and the usual forms of JSON can be drawn by date, number or name, as one line or several. Missing values leave gaps.
 - **CHART-3** When a chart cannot be drawn, the model learns why and can try again without asking the user twice.
 - **CHART-4** A chart names the site that its data comes from, or says that the AI wrote the numbers itself.
+- **CHART-5** What a conversation has read in the last 10 minutes is drawn again without reading it or asking again. The chart shows when it was read.
+- **CHART-6** A chart can mark its highest and lowest value. One with more than 20 lines is refused.
 
 ## Tokens
 
@@ -105,7 +107,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
 - **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
-- **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up.
+- **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back.
+- **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 
 ## Judgment
 

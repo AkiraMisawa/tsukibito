@@ -9,6 +9,9 @@ export const HALF_WIDTH_QUERY = "gbp 相場";
 export const JAPANESE_TEXT = "品名";
 export const JAPANESE_TEXT_IN_SHIFT_JIS = Buffer.from([0x95, 0x69, 0x96, 0xbc]);
 
+/** "**Up (yen weaker)** it is.": Markdown in which punctuation comes right before the closing mark */
+export const JAPANESE_BOLD = "**上昇（円安）**です。";
+
 /** What an IME shows while the user types, and what the user confirms */
 export const JAPANESE_TYPED = "にほん";
 export const JAPANESE_CONFIRMED = "日本";

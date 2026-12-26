@@ -14,6 +14,7 @@ import { Chat } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { Experts, type ExpertProfile } from "./experts.ts";
+import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
@@ -51,6 +52,7 @@ export class Agent {
   readonly history: History;
   readonly experts: Experts;
   readonly requests: Requests;
+  readonly graphs: GraphStore;
   readonly accounts: CopilotAccounts;
   readonly #client: CopilotClient;
   readonly #config: Config;
@@ -71,6 +73,7 @@ export class Agent {
     mkdirSync(this.#resultsDirectory);
     this.experts = new Experts(config, home);
     this.requests = new Requests(join(home, "requests.json"));
+    this.graphs = new GraphStore(join(home, "graphs"));
     this.#commonConfig = {
       ...azureModels(config),
       clientName: "tsukibito",
@@ -138,7 +141,7 @@ export class Agent {
     const { expert, access, config } = this.#role(request?.expert);
     const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
     if (request) this.requests.set(session.sessionId, request);
-    const chat = await Chat.open(session, access);
+    const chat = await Chat.open(session, access, this.graphs);
     this.#chats.set(chat.id, chat);
     return chat;
   }
@@ -203,6 +206,7 @@ export class Agent {
     await chat?.close();
     await this.#client.deleteSession(id);
     this.requests.delete(id);
+    this.graphs.delete(id);
   }
 
   async stop(): Promise<void> {
@@ -225,7 +229,8 @@ export class Agent {
   async #resume(id: string): Promise<Chat | undefined> {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
     const { access, config } = this.#role(this.requests.get(id)?.expert);
-    const chat = await Chat.open(await this.#client.resumeSession(id, config), access);
+    const session = await this.#client.resumeSession(id, config);
+    const chat = await Chat.open(session, access, this.graphs);
     this.#chats.set(id, chat);
     return chat;
   }

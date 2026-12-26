@@ -49,6 +49,9 @@ async function open(): Promise<void> {
 
 const message = () => page.getByRole("textbox", { name: "Message" });
 const reply = () => page.locator(".message.assistant");
+/** How many pixels of the conversation are below what the screen shows */
+const belowView = () =>
+  page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
 const card = () => page.getByRole("region", { name: "Question" });
 
 /** Enter does nothing until the models have loaded, so wait for that before pressing it. */
@@ -188,7 +191,7 @@ test(
 
 test(
   "a chart says where its numbers come from, and the end stays in view when it appears",
-  { tags: ["CHART-4", "SCREEN-8"] },
+  { tags: ["CHART-4", "CHART-5", "SCREEN-8"] },
   async () => {
     const data = createHttpServer((_, res) => res.end("month,boxes\nJan,3\nFeb,5\n"));
     data.listen(0, "127.0.0.1");
@@ -220,9 +223,8 @@ test(
       await chart(title).locator("svg, canvas").first().waitFor();
     }
     expect(await chart("From a site").getByRole("link").getAttribute("href")).toBe(url);
+    await chart("From a site").getByText("read on").waitFor();
     await chart("From the AI").getByText("The AI wrote these numbers itself").waitFor();
-    const belowView = () =>
-      page.getByRole("main").evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight);
     await expect.poll(belowView).toBeLessThan(2);
   },
 );
@@ -239,6 +241,9 @@ test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-
   await expect.poll(position).toBeLessThan(100);
   await reply().getByText("Line 99").waitFor();
   expect(await position()).toBeLessThan(100);
+
+  await send("Again");
+  await expect.poll(belowView).toBeLessThan(2);
 });
 
 test(

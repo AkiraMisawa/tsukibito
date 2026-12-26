@@ -9,15 +9,19 @@ import {
 } from "../shared/chat.ts";
 import type { Graph } from "../shared/graph.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { GraphData } from "./graphStore.ts";
 
 /** AI credits arrive in billionths. */
 const NANO = 1e9;
 
+/** Translates an SDK event. Events the UI has no use for become an empty list. */
+export type EventTranslator = (event: SessionEvent) => ChatEvent[];
+
 /**
- * Returns a function that translates the SDK events of one conversation, in their order.
- * Events the UI has no use for become an empty list.
+ * Returns a translator for the events of one conversation, which it has to get in their order.
+ * `readGraph` returns the data that draw_graph saved.
  */
-export function eventTranslator(): (event: SessionEvent) => ChatEvent[] {
+export function eventTranslator(readGraph: (id: string) => GraphData | null): EventTranslator {
   /** What the running calls of draw_graph asked for. The events of results don't name the tool */
   const graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
 
@@ -40,12 +44,13 @@ export function eventTranslator(): (event: SessionEvent) => ChatEvent[] {
       const asked = graphs.get(toolCallId);
       const done: ChatEvent = { type: "activity", activity: null };
       graphs.delete(toolCallId);
-      // The data is there only if the graph could be drawn. Otherwise this repeats `content`.
-      const csv = result?.detailedContent;
-      if (!asked || csv === undefined || csv === result?.content) return [done];
+      // An id of saved data if the graph could be drawn. Otherwise this repeats `content`.
+      const id = result?.detailedContent;
+      if (!asked || id === undefined || id === result?.content) return [done];
 
       const { title, ...options } = asked;
-      const graph = { ...options, csv };
+      // The first conversations with graphs have the data itself here.
+      const graph = { ...options, ...(readGraph(id) ?? { csv: id }) };
       return [
         { type: "message", message: { id: toolCallId, role: "graph", text: title, graph } },
         done,
@@ -129,8 +134,8 @@ function attachmentName(attachment: Attachment): string {
 }
 
 /** Rebuilds a conversation from its saved events. */
-export function restoreChat(events: SessionEvent[]): ChatState {
-  const state = events.flatMap(eventTranslator()).reduce(applyChatEvent, emptyChat);
+export function restoreChat(events: SessionEvent[], translate: EventTranslator): ChatState {
+  const state = events.flatMap(translate).reduce(applyChatEvent, emptyChat);
   return { ...state, running: false, activity: null, error: null };
 }
 

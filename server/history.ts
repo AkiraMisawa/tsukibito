@@ -1,6 +1,6 @@
 import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
 import type { ChatSummary, Message } from "../shared/chat.ts";
-import { restoreChat } from "./events.ts";
+import { eventTranslator, restoreChat } from "./events.ts";
 
 const EXCERPT_BEFORE = 20;
 const EXCERPT_LENGTH = 80;
@@ -47,8 +47,9 @@ export class History {
     return found.filter((chat) => chat !== null);
   }
 
+  /** Without the data of graphs */
   async read(id: string): Promise<Message[]> {
-    return restoreChat(await this.#events(id)).messages;
+    return restoreChat(await this.#events(id), eventTranslator(() => null)).messages;
   }
 
   async #text({ id, updatedAt }: ChatSummary): Promise<string> {
