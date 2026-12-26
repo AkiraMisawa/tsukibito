@@ -31,6 +31,8 @@ type Options = {
   access: Access;
   /** Returns the data that draw_graph saved */
   readGraph: (id: string) => GraphData | null;
+  /** Throws the reason if the model can't be used */
+  checkModel: (model: string) => Promise<void>;
   /** Called after each reply of the model */
   onUsed: (usage: Usage, chat: Chat) => void;
 };
@@ -128,6 +130,7 @@ export class Chat {
     this.#automatic = automatic;
     this.#publish({ type: "started" });
     try {
+      await this.#options.checkModel(model);
       if (model !== this.#state.model || effort !== this.#state.effort) {
         // Without an effort the SDK would keep the last one, also for models that refuse it.
         await this.#session.rpc.model.switchTo({ modelId: model, reasoningEffort: effort });
