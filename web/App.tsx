@@ -1,0 +1,98 @@
+import { useEffect, useReducer, useState } from "react";
+import { applyChatEvent, emptyChat, type Models } from "../shared/chat.ts";
+import { createChat, fetchModels, sendMessage, stopChat, watchChat } from "./api.ts";
+import { Composer } from "./Composer.tsx";
+import { Messages } from "./Messages.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
+
+const chatIdFromUrl = () => location.hash.slice(1) || null;
+
+export function App() {
+  const [models, setModels] = useState<Models | null>(null);
+  const [chatId, setChatId] = useState(chatIdFromUrl);
+  const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
+  /** 画面で選び直したモデル。次に送るときから使う */
+  const [picked, setPicked] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const report = (error: unknown) => setProblem((error as Error).message);
+
+  useEffect(() => {
+    fetchModels().then(setModels, report);
+    const onHashChange = () => setChatId(chatIdFromUrl());
+    addEventListener("hashchange", onHashChange);
+    return () => removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    dispatch({ type: "snapshot", state: emptyChat });
+    setPicked(null);
+    setProblem(null);
+    if (!chatId) return;
+    return watchChat(chatId, dispatch, () => setProblem("この会話を開けませんでした"));
+  }, [chatId]);
+
+  const options = models?.options ?? [];
+  const wanted = picked ?? chat.model;
+  const model = (options.find(({ id }) => id === wanted) ?? options[0])?.id;
+
+  /** 送れたらtrueを返す。会話がまだなければ、ここで作る。 */
+  async function send(text: string): Promise<boolean> {
+    if (!model) return false;
+    setProblem(null);
+    try {
+      const id = chatId ?? (await createChat(model));
+      await sendMessage(id, text, model);
+      if (chatId) setPicked(null);
+      else location.hash = id;
+      return true;
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
+
+  const error = problem ?? chat.error;
+
+  return (
+    <div className="app">
+      <header>
+        <h1>tsukibito</h1>
+        <a className="new-chat" href="#">
+          新しい会話
+        </a>
+      </header>
+
+      <Messages messages={chat.messages} running={chat.running} />
+
+      <footer>
+        {models && options.length === 0 && (
+          <p className="notice">
+            使えるモデルがありません。README.md の手順でGitHubにログインするか、Azure
+            OpenAIを設定してください。
+          </p>
+        )}
+        {models?.copilotProblem && (
+          <p className="notice">GitHub Copilotを使えません: {models.copilotProblem}</p>
+        )}
+        {error && (
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        )}
+        <Composer
+          key={chatId}
+          running={chat.running}
+          disabled={!model}
+          onSend={send}
+          onStop={() => chatId && stopChat(chatId).catch(report)}
+        >
+          <ModelPicker options={options} value={model} onChange={setPicked} />
+          {models?.copilotAccount && (
+            <span className="account">Copilot: {models.copilotAccount}</span>
+          )}
+        </Composer>
+      </footer>
+    </div>
+  );
+}

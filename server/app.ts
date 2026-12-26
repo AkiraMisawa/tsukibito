@@ -1,0 +1,99 @@
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { streamSSE } from "hono/streaming";
+import { z } from "zod";
+import type { ChatEvent } from "../shared/chat.ts";
+import type { Agent } from "./agent.ts";
+
+const HEARTBEAT_MS = 15_000;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+const chatSchema = z.strictObject({ model: z.string().min(1) });
+const messageSchema = z.strictObject({ text: z.string().trim().min(1), model: z.string().min(1) });
+
+export function createApp(agent: Agent, webRoot: string): Hono {
+  const app = new Hono();
+
+  app.use(
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        // 返答に埋め込まれた外部画像のURLから、会話の内容が漏れるのを防ぐ。
+        imgSrc: ["'self'", "data:", "blob:"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        frameAncestors: ["'none'"],
+      },
+    }),
+  );
+
+  // ほかのWebサイトが、ブラウザ経由でこのサーバーを操作するのを防ぐ。
+  app.use(async (c, next) => {
+    const url = new URL(c.req.url);
+    const origin = c.req.header("origin");
+    if (!LOCAL_HOSTS.has(url.hostname) || (origin && origin !== url.origin)) {
+      return c.json({ error: "このアドレスからは使えません" }, 403);
+    }
+    return next();
+  });
+
+  app.onError((error, c) => {
+    console.error(error);
+    return c.json({ error: error.message }, 500);
+  });
+
+  app.get("/api/models", async (c) => c.json(await agent.models()));
+
+  app.post("/api/chats", async (c) => {
+    const body = chatSchema.safeParse(await readJson(c));
+    if (!body.success) return badRequest(c);
+    const chat = await agent.create(body.data.model);
+    return c.json({ id: chat.id }, 201);
+  });
+
+  app.get("/api/chats/:id/events", async (c) => {
+    const chat = await agent.open(c.req.param("id"));
+    if (!chat) return notFound(c);
+
+    return streamSSE(c, async (stream) => {
+      const write = (event: ChatEvent) => void stream.writeSSE({ data: JSON.stringify(event) });
+      const unsubscribe = chat.subscribe(write);
+      const heartbeat = setInterval(() => void stream.write(": ping\n\n"), HEARTBEAT_MS);
+      await new Promise<void>((resolve) => stream.onAbort(resolve));
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
+  app.post("/api/chats/:id/messages", async (c) => {
+    const body = messageSchema.safeParse(await readJson(c));
+    if (!body.success) return badRequest(c);
+    const chat = await agent.open(c.req.param("id"));
+    if (!chat) return notFound(c);
+    await chat.send(body.data.text, body.data.model);
+    return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/stop", async (c) => {
+    const chat = await agent.open(c.req.param("id"));
+    if (!chat) return notFound(c);
+    await chat.stop();
+    return c.body(null, 202);
+  });
+
+  app.use(serveStatic({ root: webRoot }));
+
+  return app;
+}
+
+function readJson(c: Context): Promise<unknown> {
+  return c.req.json().catch(() => null);
+}
+
+function badRequest(c: Context) {
+  return c.json({ error: "送られた内容の形式が正しくありません" }, 400);
+}
+
+function notFound(c: Context) {
+  return c.json({ error: "会話が見つかりません" }, 404);
+}

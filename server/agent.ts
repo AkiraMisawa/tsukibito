@@ -1,0 +1,113 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { CopilotClient, type ResumeSessionConfig, type SystemMessageConfig } from "@github/copilot-sdk";
+import type { Models } from "../shared/chat.ts";
+import { Chat } from "./chat.ts";
+import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
+import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+
+const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネージャーのように、利用者の仕事が滞りなく進むよう支えます。
+- 利用者の言葉で、結論から簡潔に答える
+- 分からないことは分からないと言い、推測には推測と書く
+- 次に必要になりそうなことに気づいたら、一言で知らせる`;
+
+/** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
+export class Agent {
+  readonly #client: CopilotClient;
+  readonly #config: Config;
+  readonly #sessionConfig: ResumeSessionConfig;
+  readonly #chats = new Map<string, Promise<Chat>>();
+
+  private constructor(config: Config, home: string) {
+    this.#config = config;
+    const workspace = join(home, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    this.#sessionConfig = {
+      ...azureModels(config),
+      clientName: "tsukibito",
+      streaming: true,
+      availableTools: [],
+      workingDirectory: workspace,
+      systemMessage: systemMessage(config.instructions),
+    };
+    this.#client = new CopilotClient({
+      // SDKが既定で有効にするツールや設定の読み込みをすべて切り、使うものだけを足していく。
+      mode: "empty",
+      baseDirectory: copilotDirectory(home),
+      workingDirectory: workspace,
+      env: copilotEnv(config, home),
+    });
+  }
+
+  static async start(config: Config, home: string): Promise<Agent> {
+    const agent = new Agent(config, home);
+    await agent.#client.start();
+    return agent;
+  }
+
+  async models(): Promise<Models> {
+    const azure = azureOptions(this.#config);
+    const auth = await this.#client.getAuthStatus();
+    if (!auth.isAuthenticated) {
+      return { options: azure, copilotAccount: null, copilotProblem: null };
+    }
+
+    const copilotAccount = auth.login ?? "ログイン済み";
+    try {
+      const options = [...azure, ...copilotOptions(await this.#client.listModels())];
+      const { defaultModel } = this.#config;
+      return { options: putFirst(options, defaultModel), copilotAccount, copilotProblem: null };
+    } catch (error) {
+      // 会社の設定などでCopilotだけ使えないことがある。Azure OpenAIは使えるようにしておく。
+      const copilotProblem = (error as Error).message;
+      return { options: azure, copilotAccount, copilotProblem };
+    }
+  }
+
+  async create(model: string): Promise<Chat> {
+    const session = await this.#client.createSession({ ...this.#sessionConfig, model });
+    const chat = await Chat.open(session);
+    this.#chats.set(chat.id, Promise.resolve(chat));
+    return chat;
+  }
+
+  /** 会話を開く。なければundefinedを返す。 */
+  async open(id: string): Promise<Chat | undefined> {
+    const opened = this.#chats.get(id);
+    if (opened) return opened;
+
+    const saved = await this.#client.getSessionMetadata(id);
+    if (!saved) return undefined;
+
+    // 同じ会話を同時に2回再開しないよう、待っている間も登録しておく。
+    const opening =
+      this.#chats.get(id) ??
+      this.#client.resumeSession(id, this.#sessionConfig).then((session) => Chat.open(session));
+    this.#chats.set(id, opening);
+    opening.catch(() => this.#chats.delete(id));
+    return opening;
+  }
+
+  async stop(): Promise<void> {
+    await this.#client.stop();
+  }
+}
+
+/** SDKの指示はコーディング用なので、安全に関する部分だけ残して入れ替える。 */
+function systemMessage(instructions: string): SystemMessageConfig {
+  const remove = { action: "remove" } as const;
+  return {
+    mode: "customize",
+    sections: {
+      identity: { action: "replace", content: IDENTITY },
+      tone: remove,
+      tool_efficiency: remove,
+      environment_context: remove,
+      code_change_rules: remove,
+      guidelines: remove,
+      tool_instructions: remove,
+      last_instructions: remove,
+    },
+    ...(instructions && { content: instructions }),
+  };
+}

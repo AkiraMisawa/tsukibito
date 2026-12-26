@@ -1,0 +1,38 @@
+{
+  "name": "tsukibito",
+  "version": "0.1.0",
+  "private": true,
+  "description": "マネージャーのように動く、自分専用のエージェントアプリ",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "login": "node server/login.ts",
+    "build": "vite build",
+    "start": "node --env-file-if-exists=.env server/main.ts",
+    "dev:server": "node --env-file-if-exists=.env --watch server/main.ts",
+    "dev:web": "vite",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@github/copilot-sdk": "^1.0.34",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
