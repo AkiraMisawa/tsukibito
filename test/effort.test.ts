@@ -4,10 +4,10 @@ import { expect, test } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Expert, Models } from "../shared/chat.ts";
 import { closestEffort } from "../shared/effort.ts";
-import type { SettingsView } from "../shared/settings.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import {
   azure,
+  changeSetting,
   createChat,
   FIRST,
   FIRST_NAME,
@@ -146,8 +146,7 @@ test.skipIf(WITH_CLAUDE)("offers the levels from the file, and keeps them when t
   const models = [{ id: "gpt-5", efforts: ["high", "xhigh"] }, { id: "o3-mini" }, { id: "gpt-5-chat" }];
   await host.stop();
   await start({ azure: { baseUrl: azure.url, models } });
-  const { settings } = await get<SettingsView>("/api/settings");
-  expect((await put("/api/settings", { ...settings, defaultEffort: "xhigh" })).status).toBe(200);
+  expect((await changeSetting("defaultEffort", "xhigh")).status).toBe(200);
   expect(JSON.parse(readFileSync(configPath(home), "utf8"))).toMatchObject({
     defaultEffort: "xhigh",
     azure: { models },

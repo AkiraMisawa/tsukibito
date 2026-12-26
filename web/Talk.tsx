@@ -11,7 +11,7 @@ import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import type { Settings } from "../shared/settings.ts";
+import type { ConfigFile } from "../shared/config.ts";
 import {
   answerApproval,
   createChat,
@@ -29,7 +29,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { Line, Messages } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
-import { chatLink, expertLink, homeLink, pageLink } from "./place.ts";
+import { chatLink, expertLink, homeLink, pageLink, settingsLink } from "./place.ts";
 import { describeProgress, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
@@ -46,7 +46,7 @@ type Props = {
   draft?: string;
   overview: Overview;
   models: Models | null;
-  settings?: Settings;
+  settings?: ConfigFile;
   /** What went wrong elsewhere on the page */
   problem: Problem | null;
   onProblem: (problem: Problem | null) => void;
@@ -160,7 +160,7 @@ export function Talk(props: Props) {
     return { event: [texts.chats.startedByItself, start].filter(Boolean).join(": ") };
   }
 
-  const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude;
+  const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
   const working = chat.running && chat.approvals.length === 0;
   const error = problem ? explain(texts, problem) : chat.error;
   const requestError = request?.problem ? explain(texts, request.problem) : null;
@@ -169,7 +169,7 @@ export function Talk(props: Props) {
       ? [
           {
             text: claudeIsOff ? explain(texts, { code: "claude-off" }) : texts.home.noModels,
-            link: <a href={pageLink("settings")}>{texts.home.openSettings}</a>,
+            link: <a href={settingsLink}>{texts.home.openSettings}</a>,
           },
         ]
       : []),

@@ -8,6 +8,7 @@ import {
   loadConfig,
   parseConfig,
 } from "../server/config.ts";
+import { changeSetting } from "../server/configFile.ts";
 
 describe("config", () => {
   test("uses the defaults without a file", { tags: ["CONF-18"] }, () => {
@@ -17,6 +18,7 @@ describe("config", () => {
       instructions: "",
       mcpServers: {},
       prices: {},
+      azure: { models: [], apiKeyEnv: "AZURE_OPENAI_API_KEY", wireApi: "responses" },
       claude: { enabled: false },
       copilot: { host: "https://github.com" },
     });
@@ -24,12 +26,31 @@ describe("config", () => {
 
   test("names a misspelled setting", { tags: ["CONF-2"] }, () => {
     expect(() => parseConfig('{"prot": 1}')).toThrow(/prot/);
-    expect(() => parseConfig('{"port": 1')).toThrow(/JSON/);
+    expect(() => parseConfig('{"port": 1')).toThrow(/config\.json:1 close brace/);
   });
 
   test("refuses an API key in the file", { tags: ["CONF-3"] }, () => {
     const azure = { baseUrl: "https://example.com", models: [{ id: "gpt-5" }], apiKey: "secret" };
     expect(() => parseConfig(JSON.stringify({ azure }))).toThrow(/apiKey/);
+  });
+
+  test("keeps comments with the setting before them", { tags: ["CONF-7"] }, () => {
+    const change = (text: string, path: string[], value: unknown) =>
+      changeSetting(text, path, value).split("\r\n").join("\n");
+    const schema = '"$schema": "./config.schema.json"';
+    const azure = `{ ${schema}, "azure": { "models": [] /* None yet */ } } // The end`;
+    expect(change(azure, ["azure", "wireApi"], "completions")).toBe(`{
+  ${schema},
+  "azure": {
+    "models": [], /* None yet */
+    "wireApi": "completions"
+  }
+} // The end`);
+    const port = `{\r\n  ${schema},\r\n  "port": 5000, // Free\r\n}`;
+    expect(change(port, ["azure", "wireApi"], "completions")).toBe(
+      `{\n  ${schema},\n  "port": 5000, // Free\n  "azure": {\n    "wireApi": "completions"\n  },\n}`,
+    );
+    expect(change(port, ["port"], 3)).toBe(`{\n  ${schema},\n  "port": 3, // Free\n}`);
   });
 
   test("keeps everything in TSUKIBITO_HOME if set", { tags: ["CONF-5"] }, () => {

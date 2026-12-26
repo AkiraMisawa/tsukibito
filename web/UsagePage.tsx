@@ -4,6 +4,7 @@ import type { UsageReport } from "../shared/usage.ts";
 import { fetchUsage } from "./api.ts";
 import { thisMonth } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { settingsFileLink } from "./place.ts";
 import {
   coveredByPlan,
   formatDollars,
@@ -23,13 +24,11 @@ const LONGEST_BAR = "(100% - 9.5em)";
 type Props = {
   chats: ChatSummary[];
   experts: Expert[];
-  /** Where prices can be set */
-  configPath: string;
   onError: (error: unknown) => void;
 };
 
 /** What was spent on what in a month */
-export function UsagePage({ chats, experts, configPath, onError }: Props) {
+export function UsagePage({ chats, experts, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.usagePage;
   const language = useLanguage();
@@ -130,7 +129,10 @@ export function UsagePage({ chats, experts, configPath, onError }: Props) {
               <TableGrid key={grouping} table={table} />
             </Suspense>
             {unpriced.size > 0 && (
-              <p className="notice">{texts.noPrice([...unpriced].join(", "), configPath)}</p>
+              <p className="notice">
+                {texts.noPrice([...unpriced].join(", "))}{" "}
+                <a href={settingsFileLink("prices")}>{texts.addPrice}</a>
+              </p>
             )}
             <small>{texts.hint}</small>
           </>

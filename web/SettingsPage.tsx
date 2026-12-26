@@ -1,186 +1,107 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Models } from "../shared/chat.ts";
-import { languages, locales, type Language } from "../shared/locales/index.ts";
+import type { SettingGroup, SettingKey } from "../shared/config.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import type { Settings, SettingsView } from "../shared/settings.ts";
+import { listSettings, type Setting, type SettingsView } from "../shared/settings.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
-import { fetchModels, saveSettings, toProblem } from "./api.ts";
-import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
+import { changeSetting, fetchModels, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { ModelPicker } from "./ModelPicker.tsx";
+import { SettingItem } from "./SettingItem.tsx";
+import { SettingsNotice } from "./SettingsNotice.tsx";
 
 type Props = { view: SettingsView; onChange: (view: SettingsView) => void };
 
+/** All settings, made from their definition. Every change is saved at once. */
 export function SettingsPage({ view, onChange }: Props) {
   const texts = useTexts();
-  const { settings, azureKey, configPath, defaultExpertsDirectory } = view;
-  const [instructions, setInstructions] = useState(settings.instructions);
-  const [defaultModel, setDefaultModel] = useState(settings.defaultModel ?? "");
-  const [defaultEffort, setDefaultEffort] = useState(settings.defaultEffort);
-  const [expertsDirectory, setExpertsDirectory] = useState(settings.expertsDirectory ?? "");
-  const [claude, setClaude] = useState(settings.claude);
-  const [azureUrl, setAzureUrl] = useState(settings.azure?.baseUrl ?? "");
-  const [azureModels, setAzureModels] = useState(formatModels(settings.azure));
+  const { schema, values, azureKey } = view;
   const [models, setModels] = useState<Models | null>(null);
-  const [state, setState] = useState<"editing" | "saving" | "saved">("editing");
+  const [query, setQuery] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const list = useRef<HTMLDivElement>(null);
 
   const report = (error: unknown) => setProblem(toProblem(error));
-  const loadModels = () => fetchModels().then(setModels, report);
+  const loadModels = () => void fetchModels().then(setModels, report);
 
-  useEffect(() => void loadModels(), []);
+  // The settings decide which models there are.
+  useEffect(loadModels, [values]);
 
-  async function save(changed: Settings) {
-    setProblem(null);
-    setState("saving");
-    try {
-      onChange(await saveSettings(changed));
-      setState("saved");
-    } catch (error) {
-      report(error);
-      setState("editing");
-    }
-  }
+  const settings = useMemo(() => listSettings(schema), [schema]);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = settings.filter(({ key, group }) => {
+    const { title, help } = texts.settings.items[key];
+    const text = [key, texts.settings.groups[group], title, help].join("\n").toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const groups = [...new Set(found.map(({ group }) => group))];
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const models = parseModels(azureModels);
-    await save({
-      ...settings,
-      instructions,
-      defaultModel: defaultModel || null,
-      defaultEffort,
-      expertsDirectory: expertsDirectory.trim() || null,
-      claude,
-      azure: azureUrl.trim() || models.length > 0 ? { baseUrl: azureUrl, models } : null,
-    });
-    await loadModels();
-  }
+  const notes: Partial<Record<SettingKey, ReactNode>> = {
+    "azure.apiKeyEnv": (values.azure || !azureKey.present) && (
+      <p className={azureKey.present ? "dim" : "alert"}>
+        {azureKey.present
+          ? texts.settings.azureKeySet(azureKey.variable)
+          : texts.settings.azureKeyMissing(azureKey.variable)}
+      </p>
+    ),
+    "claude.enabled": values.claude?.enabled && models && <ClaudeState models={models} />,
+  };
+
+  const show = (group: SettingGroup) =>
+    list.current?.querySelector(`[data-group="${group}"]`)?.scrollIntoView();
 
   return (
     <main>
-      <div className="column settings">
-        <section>
-          <h2 id="language">{texts.settings.language}</h2>
-          <select
-            aria-labelledby="language"
-            value={settings.language ?? ""}
-            onChange={(event) =>
-              void save({ ...settings, language: (event.target.value || null) as Language | null })
-            }
-          >
-            <option value="">{texts.settings.languageAuto}</option>
-            {languages.map((language) => (
-              <option key={language} value={language}>
-                {locales[language].languageName}
-              </option>
-            ))}
-          </select>
-        </section>
-
-        <AccountSettings onChange={loadModels} onError={report} />
-
-        <form onSubmit={submit} onChange={() => setState("editing")}>
-          <section>
-            <h2>{texts.settings.conversations}</h2>
-            <label>
-              {texts.settings.instructions}
-              <textarea
-                rows={3}
-                value={instructions}
-                onChange={(event) => setInstructions(event.target.value)}
-              />
-              <small>{texts.settings.instructionsHint}</small>
-            </label>
-            <label>
-              {texts.settings.defaultModel}
-              <ModelPicker
-                options={models?.options ?? []}
-                value={defaultModel}
-                noneLabel={texts.settings.defaultModelAuto}
-                onChange={setDefaultModel}
-              />
-            </label>
-            <div>
-              <EffortPicker
-                offered={offeredEfforts(models?.options ?? [], null)}
-                value={defaultEffort}
-                onChange={setDefaultEffort}
-              />
-              <small>{texts.settings.effortHint}</small>
-            </div>
-          </section>
-
-          <section>
-            <h2 id="experts-directory">{texts.settings.expertsDirectory}</h2>
-            <input
-              aria-labelledby="experts-directory"
-              value={expertsDirectory}
-              placeholder={defaultExpertsDirectory}
-              onChange={(event) => setExpertsDirectory(event.target.value)}
-            />
-            <small>{texts.settings.expertsDirectoryHint}</small>
-          </section>
-
-          <section>
-            <h2>{texts.settings.azure}</h2>
-            <label>
-              {texts.settings.azureUrl}
-              <input
-                type="url"
-                value={azureUrl}
-                placeholder="https://example.openai.azure.com"
-                onChange={(event) => setAzureUrl(event.target.value)}
-              />
-            </label>
-            <label>
-              {texts.settings.azureModels}
-              <textarea
-                rows={2}
-                value={azureModels}
-                onChange={(event) => setAzureModels(event.target.value)}
-              />
-              <small>{texts.settings.azureModelsHint}</small>
-            </label>
-            <small>
-              {azureKey.present
-                ? texts.settings.azureKeySet(azureKey.variable)
-                : texts.settings.azureKeyMissing(azureKey.variable)}
-            </small>
-          </section>
-
-          <section>
-            <h2>{texts.settings.claude}</h2>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={claude}
-                onChange={(event) => setClaude(event.target.checked)}
-              />
-              {texts.settings.claudeOn}
-            </label>
-            {settings.claude && models && <ClaudeState models={models} />}
-            <small>{texts.settings.claudeHint(configPath)}</small>
-          </section>
-
-          <section>
-            {problem && (
-              <p className="notice error" role="alert">
-                {explain(texts, problem)}
-              </p>
-            )}
-            <div className="choices">
-              <button type="submit" className="main" disabled={state === "saving"}>
-                {texts.settings.save}
-              </button>
-              {state === "saved" && <span role="status">{texts.settings.saved}</span>}
-            </div>
-            <small>{texts.settings.other(configPath)}</small>
-          </section>
-        </form>
+      <div className="column wide settings-page">
+        <nav aria-label={texts.settings.parts}>
+          {groups.map((group) => (
+            <button key={group} type="button" className="plain" onClick={() => show(group)}>
+              {texts.settings.groups[group]}
+            </button>
+          ))}
+        </nav>
+        <div ref={list}>
+          <input
+            type="search"
+            placeholder={texts.settings.search}
+            aria-label={texts.settings.search}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <SettingsNotice view={view} />
+          {problem && (
+            <p className="notice error" role="alert">
+              {explain(texts, problem)}
+            </p>
+          )}
+          {groups.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
+          {groups.map((group) => (
+            <section key={group} data-group={group}>
+              <h2>{texts.settings.groups[group]}</h2>
+              {group === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
+              {found
+                .filter((setting) => setting.group === group)
+                .map((setting) => (
+                  <SettingItem
+                    key={setting.key}
+                    setting={setting}
+                    value={valueOf(setting, values)}
+                    view={view}
+                    models={models?.options ?? []}
+                    note={notes[setting.key]}
+                    onChange={async (value) => onChange(await changeSetting(setting.path, value))}
+                  />
+                ))}
+            </section>
+          ))}
+        </div>
       </div>
     </main>
   );
+}
+
+/** What the file says about a setting, or undefined */
+function valueOf({ path }: Setting, values: object): unknown {
+  return path.reduce<unknown>((value, name) => (value as Record<string, unknown>)?.[name], values);
 }
 
 /** Whether Claude can be used, or what is missing */
@@ -194,18 +115,4 @@ function ClaudeState({ models: { options, problems } }: { models: Models }) {
       <span className="chip done">{texts.settings.claudeReady}</span>
     </p>
   );
-}
-
-/** One model per line: "id" or "id = deployment" */
-function formatModels(azure: Settings["azure"]): string {
-  const models = azure?.models ?? [];
-  return models.map(({ id, deployment }) => (deployment ? `${id} = ${deployment}` : id)).join("\n");
-}
-
-function parseModels(text: string): NonNullable<Settings["azure"]>["models"] {
-  const lines = text.split("\n").filter((line) => line.trim());
-  return lines.map((line) => {
-    const [id = "", deployment = ""] = line.split("=").map((part) => part.trim());
-    return deployment ? { id, deployment } : { id };
-  });
 }

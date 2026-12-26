@@ -14,6 +14,7 @@ export const ja: Texts = {
     "account-unavailable": () => "このアカウントは今使えません。ログインし直してください",
     "api-key-missing": (variable) =>
       `環境変数 ${variable} にAzure OpenAIのAPIキーを入れて、起動し直してください`,
+    "azure-incomplete": () => "Azure OpenAIを使うには、設定にエンドポイントとモデルの両方が必要です",
     "bad-request": () => "送られた内容の形式が正しくありません",
     busy: () => "作業中の会話があります。終わるのを待つか止めてから、もう一度試してください",
     "chat-not-found": () => "会話が見つかりません",
@@ -23,6 +24,8 @@ export const ja: Texts = {
     "claude-needs-sign-in": () =>
       "Claudeへのログインが必要です。ターミナルで `npm run login:claude` を実行してから、この画面を読み込み直してください",
     "claude-off": () => "設定でClaudeを使わないことになっています",
+    "config-changed": () =>
+      "ファイルがほかの場所で変わりました。読み直してから、もう一度変えてください",
     "config-invalid": (reason) => `設定に誤りがあります。${reason}`,
     "copilot-failed": (reason) => `GitHub Copilotを使えません: ${reason}`,
     "engine-fixed": () =>
@@ -278,8 +281,8 @@ export const ja: Texts = {
       automaticTokens: "トークン（自動）",
     },
     deletedChat: "消した会話",
-    noPrice: (models, path) =>
-      `${models}は単価が分からないため、金額に入っていません。${path} の "prices" に単価を書くと入ります`,
+    noPrice: (models) => `${models}は単価が分からないため、金額に入っていません。`,
+    addPrice: "設定に単価を書く",
     coveredByPlan: (dollars) => `ほかに、Claudeのプランに含まれる分があります。APIの料金なら${dollars}です。`,
     hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。Claudeは、プランに含まれる分を0ドル、それ以外をAPIの料金からの目安として数えます。トークンには、やり取りのたびに送り直す分も入ります。",
   },
@@ -359,9 +362,98 @@ export const ja: Texts = {
   },
 
   settings: {
-    language: "言語",
+    views: { label: "編集のしかた", page: "画面", json: "JSON" },
+    search: "設定を検索",
+    notFound: "当てはまる設定はありません。",
+    parts: "設定の分類",
+    groups: {
+      general: "全般",
+      models: "モデル",
+      copilot: "GitHub Copilot",
+      azure: "Azure OpenAI",
+      claude: "Claude",
+      experts: "専門家",
+      tools: "外部ツール",
+      app: "アプリ",
+    },
+    items: {
+      language: { title: "言語", help: "アプリの表示に使う言語です。`en` か `ja` です。" },
+      instructions: { title: "毎回の会話に効かせる指示", help: "口調や前提などです。" },
+      defaultModel: { title: "新しい会話で使うモデル", help: "専門家ごとにも変えられます。" },
+      defaultEffort: {
+        title: "エフォート",
+        help: "モデルがどれだけ深く考えるかです。上げるほど時間とトークンがかかります。専門家ごと、メッセージごとにも変えられます。",
+      },
+      prices: {
+        title: "モデルの単価",
+        help: 'Azure OpenAIのモデルの、100万トークンあたりの米ドルです。使用量の画面で使います: { "gpt-5": { "input": 0, "cached": 0, "output": 0 } }',
+      },
+      "copilot.host": {
+        title: "GitHubのアドレス",
+        help: "会社専用のアドレスがあるときだけ変えます。",
+      },
+      "azure.baseUrl": {
+        title: "エンドポイント",
+        help: "https://example.openai.azure.com のような形です。",
+      },
+      "azure.models": {
+        title: "モデル",
+        help: "`id` はモデルの名前です。デプロイ名が違うときは `deployment` に、選べるエフォートが普通と違うときは `efforts` に書きます。",
+      },
+      "azure.apiKeyEnv": {
+        title: "APIキーを入れた環境変数",
+        help: "環境変数の名前です。キーそのものは設定に保存しません。",
+      },
+      "azure.wireApi": { title: "API", help: "completionsは古いモデル用です。" },
+      "azure.apiVersion": { title: "APIのバージョン", help: "v1より前のAPIを使うときだけ書きます。" },
+      "claude.enabled": {
+        title: "Claudeを使う",
+        help: "Claudeのプランで使うには、一度だけターミナルで `npm run login:claude` を実行します。",
+      },
+      "claude.apiKeyEnv": {
+        title: "APIキーを入れた環境変数",
+        help: "プランではなく、使った分だけ払うときに書きます。キーそのものではなく、環境変数の名前です。",
+      },
+      "claude.baseUrl": {
+        title: "ゲートウェイのアドレス",
+        help: "別のサーバーを通してClaudeを使うときだけ書きます。",
+      },
+      expertsDirectory: {
+        title: "専門家のフォルダーを置く場所",
+        help: "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",
+      },
+      mcpServers: {
+        title: "MCPサーバー",
+        help: '別のプログラムのツールを使えるようにします。VS Codeのmcp.jsonの "servers" と同じ形です。',
+      },
+      port: {
+        title: "ポート",
+        help: "アプリのアドレスに入る番号です。起動し直すと変わります。",
+      },
+    },
+
     languageAuto: "ブラウザに合わせる",
-    accounts: "GitHub Copilotのアカウント",
+    defaultModelAuto: "おまかせ",
+    notSet: "未設定",
+    azureModelsHint:
+      "1行に1つ。デプロイ名が違うときは、等号の後ろに書きます: gpt-5 = my-deployment",
+    azureKeySet: (variable) => `APIキーは ${variable} から読んでいます。`,
+    azureKeyMissing: (variable) =>
+      `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
+    claudeReady: "使えます",
+    reset: "元に戻す",
+    editJson: "JSONで編集",
+    waiting: "変更は保存しました。作業中や確認待ちの返信がなくなると反映されます。",
+    mistake: "直るまでは、最後に正しかった設定で動きます。",
+
+    openEditor: "VS Codeで開く",
+    save: "保存",
+    saved: "保存しました",
+    unsaved: "まだ保存していません",
+    loadAgain: "ファイルを読み直す",
+    line: (line, mistake) => `${line}行目: ${mistake}`,
+
+    accounts: "アカウント",
     noAccount: "ログインしていません。",
     active: "使用中",
     use: "このアカウントを使う",
@@ -371,30 +463,5 @@ export const ja: Texts = {
     accountProblem: (reason) => `使えません: ${reason}`,
     continueSignIn: "GitHubの画面に進む",
     signInWaiting: "開いた画面で許可してください。終わるとこの画面が変わります。",
-    conversations: "会話",
-    instructions: "毎回の会話に効かせる指示",
-    instructionsHint: "口調や前提など。",
-    defaultModel: "新しい会話で使うモデル",
-    defaultModelAuto: "おまかせ",
-    effortHint: "モデルがどれだけ深く考えるかです。上げるほど時間とトークンがかかります。専門家ごと、メッセージごとにも変えられます。",
-    expertsDirectory: "専門家のフォルダーを置く場所",
-    expertsDirectoryHint:
-      "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",
-    azure: "Azure OpenAI",
-    azureUrl: "エンドポイント",
-    azureModels: "モデル",
-    azureModelsHint:
-      "1行に1つ。デプロイ名が違うときは、等号の後ろに書きます: gpt-5 = my-deployment",
-    azureKeySet: (variable) => `APIキーは ${variable} から読んでいます。`,
-    azureKeyMissing: (variable) =>
-      `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
-    claude: "Claude",
-    claudeOn: "Claudeを使う",
-    claudeReady: "使えます",
-    claudeHint: (path) =>
-      `Claudeのプランで使うには、一度だけターミナルで \`npm run login:claude\` を実行します。使った分だけ払う場合は、APIキーを入れた環境変数の名前を ${path} の claude.apiKeyEnv に書きます。`,
-    other: (path) => `MCPサーバーなど、ほかの設定は ${path} にあります。`,
-    save: "保存",
-    saved: "保存しました",
   },
 };
