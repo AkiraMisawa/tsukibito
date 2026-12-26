@@ -29,6 +29,7 @@ const MAC = process.platform === "darwin";
 /** Links with other schemes could start any program. */
 const LINKS = /^(https?|mailto|vscode):/;
 
+const T = Date.now(); const log = (what: string) => console.error("TRACE", Date.now() - T, what);
 const home = homeDirectory();
 /** What asks a running app to end, for the scripts that install it */
 const quits = process.argv.includes("--quit");
@@ -43,7 +44,8 @@ let ending = false;
 
 app.setPath("userData", join(home, "window"));
 app.setAppUserModelId(NAME);
-if (app.requestSingleInstanceLock() && !quits) {
+const lock = app.requestSingleInstanceLock(); log(`lock ${lock} ${process.argv.join(' ')}`);
+if (lock && !quits) {
   app.on("second-instance", (_, args) => (args.includes("--quit") ? void quit() : show()));
   app.whenReady().then(start).catch(fail);
 } else {
@@ -51,15 +53,25 @@ if (app.requestSingleInstanceLock() && !quits) {
 }
 
 async function start(): Promise<void> {
+  log("before if ");
   if (MAC) useShellPath();
+  log("after if ");
   const variables = join(home, ".env");
   if (existsSync(variables)) process.loadEnvFile(variables);
 
+  log("before const { host: started, address } = await");
   const { host: started, address } = await serveApp(home);
+  log("after const { host: started, address } = await");
   host = started;
+  log("before if ");
   if (app.isPackaged) integrate(started.config.startAtLogin);
+  log("after if ");
+  log("before window = createWindow");
   window = createWindow(address);
+  log("after window = createWindow");
+  log("before tray = createTray");
   tray = createTray(new Updates(home, () => texts()));
+  log("after tray = createTray");
 
   app.on("activate", show);
   app.on("before-quit", (event) => {
@@ -70,7 +82,9 @@ async function start(): Promise<void> {
   powerMonitor.on("shutdown", () => (ending = true));
   ipcMain.on("show", show);
 
+  log("before await window.loadURL");
   await window.loadURL(address);
+  log("after await window.loadURL");
   const atLogin = process.argv.includes("--hidden") || app.getLoginItemSettings().wasOpenedAtLogin;
   if (!atLogin) show();
 }
@@ -161,19 +175,28 @@ async function quit(): Promise<void> {
     const { response } = await dialog.showMessageBox({ message: quitWhileBusy, buttons, cancelId: 1 });
     if (response === 1) return;
   }
+  log("before await host?.stop");
   await host?.stop();
+  log("after await host?.stop");
   // Otherwise Windows shows the icon until the pointer touches it.
+  log("before tray?.destroy");
   tray?.destroy();
+  log("after tray?.destroy");
   ending = true;
+  log("quit called");
   app.quit();
 }
 
 /** Makes Windows and macOS know the app: at login and, for notifications, in the start menu. */
 function integrate(openAtLogin: boolean): void {
+  log("before app.setLoginItemSettings");
   app.setLoginItemSettings({ openAtLogin, args: ["--hidden"] });
+  log("after app.setLoginItemSettings");
   if (process.platform !== "win32") return;
   const link = join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${NAME}.lnk`);
+  log("before shell.writeShortcutLink");
   shell.writeShortcutLink(link, { target: process.execPath, appUserModelId: NAME });
+  log("after shell.writeShortcutLink");
 }
 
 function fail(error: Error): void {
