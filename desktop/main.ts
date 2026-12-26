@@ -38,8 +38,8 @@ const texts = () => locales[host?.config.language ?? systemLanguage()].desktop;
 let host: Host | undefined;
 let window: BrowserWindow;
 export let tray: Tray | undefined;
-/** Whether the computer is about to log out or shut down, which must not be held up */
-let shuttingDown = false;
+/** Whether the app may end now without asking, also because the computer is shutting down */
+let ending = false;
 
 app.setPath("userData", join(home, "window"));
 app.setAppUserModelId(NAME);
@@ -47,7 +47,7 @@ if (app.requestSingleInstanceLock() && !quits) {
   app.on("second-instance", (_, args) => (args.includes("--quit") ? void quit() : show()));
   app.whenReady().then(start).catch(fail);
 } else {
-  app.exit();
+  app.quit();
 }
 
 async function start(): Promise<void> {
@@ -63,11 +63,11 @@ async function start(): Promise<void> {
 
   app.on("activate", show);
   app.on("before-quit", (event) => {
-    if (shuttingDown) return;
+    if (ending) return;
     event.preventDefault();
     void quit();
   });
-  powerMonitor.on("shutdown", () => (shuttingDown = true));
+  powerMonitor.on("shutdown", () => (ending = true));
   ipcMain.on("show", show);
 
   await window.loadURL(address);
@@ -94,7 +94,7 @@ function createWindow(address: string): BrowserWindow {
     },
   });
   created.on("close", (event) => {
-    if (shuttingDown) return;
+    if (ending) return;
     event.preventDefault();
     created.hide();
   });
@@ -164,7 +164,8 @@ async function quit(): Promise<void> {
   await host?.stop();
   // Otherwise Windows shows the icon until the pointer touches it.
   tray?.destroy();
-  app.exit();
+  ending = true;
+  app.quit();
 }
 
 /** Makes Windows and macOS know the app: at login and, for notifications, in the start menu. */
