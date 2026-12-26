@@ -1,7 +1,7 @@
 import type { ChatSummary, Message, Models } from "../shared/chat.ts";
+import { providerOf } from "../shared/models.ts";
 import { isClaudeChat } from "./claude/engine.ts";
 import type { Engine, Role, Session } from "./engine.ts";
-import { providerOf } from "./models.ts";
 
 /** The engines as one. A conversation stays with the engine that ran its first model. */
 export class Engines implements Engine {

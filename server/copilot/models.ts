@@ -1,9 +1,9 @@
 import type { ModelInfo, NamedProviderConfig, ProviderModelConfig } from "@github/copilot-sdk";
 import type { ModelOption } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
+import { AZURE } from "../../shared/models.ts";
 import type { Config } from "../config.ts";
 import { UserError } from "../errors.ts";
-import { AZURE } from "../models.ts";
 
 /** Azure OpenAI doesn't tell which models can be given an effort, nor which levels they take. */
 const REASONING_MODEL = /^(o1(?!-mini|-preview)|o[3-9]|gpt-[5-9](?!.*chat))/;

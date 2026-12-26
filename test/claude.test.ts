@@ -1,9 +1,11 @@
 import { cpSync, globSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import { modelOptions } from "../server/claude/engine.ts";
-import { claudeEnv, parseConfig } from "../server/config.ts";
+import { claudeEnv, configPath, parseConfig } from "../server/config.ts";
 import type { Models } from "../shared/chat.ts";
+import type { SettingsView } from "../shared/settings.ts";
+import { startFakeAzure } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
@@ -15,6 +17,7 @@ import {
   host,
   ORIGIN,
   post,
+  put,
   restartWith,
   SECOND,
   start,
@@ -50,14 +53,26 @@ test("offers Claude only if it is switched on, and says what is missing", { tags
     return get<Models>("/api/models");
   };
   expect(await modelsWith({ claude: undefined })).toEqual({ options: [], problems: [] });
-  expect(await modelsWith({ claude: {} })).toEqual({
+  expect(await modelsWith({ claude: { enabled: true } })).toEqual({
     options: [],
     problems: [{ code: "claude-needs-sign-in" }],
   });
-  expect(await modelsWith({ claude: { apiKeyEnv: "NO_SUCH_KEY" } })).toEqual({
+  expect(await modelsWith({ claude: { enabled: true, apiKeyEnv: "NO_SUCH_KEY" } })).toEqual({
     options: [],
     problems: [{ code: "claude-key-missing", detail: "NO_SUCH_KEY" }],
   });
+});
+
+test("the switch in the settings keeps the rest of what is set for Claude", { tags: ["CLAUDE-1", "CONF-7"] }, async () => {
+  const switchTo = async (claude: boolean) => {
+    const { settings } = await get<SettingsView>("/api/settings");
+    expect((await put("/api/settings", { ...settings, claude })).status).toBe(200);
+    const { claude: saved } = JSON.parse(readFileSync(configPath(home), "utf8"));
+    expect(saved).toEqual({ enabled: claude, baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" });
+    return (await get<Models>("/api/models")).options.length;
+  };
+  expect(await switchTo(false)).toBe(0);
+  expect(await switchTo(true)).toBeGreaterThan(0);
 });
 
 test("ignores keys that are there for other uses of Claude", { tags: ["CLAUDE-3"] }, () => {
@@ -84,6 +99,18 @@ test("a conversation cannot change between Claude and other models", { tags: ["C
   const response = await post(`/api/chats/${id}/messages`, { text: "Go on", model: "auto" });
   expect(await response.json()).toEqual({ error: { code: "engine-fixed" } });
   expect(await watchUntil(id, () => true)).toMatchObject({ running: false, model: FIRST });
+});
+
+test("an expert for Claude can be asked with another model", { tags: ["CLAUDE-4"] }, async () => {
+  addExpert("stock", "Stock", `model: ${SECOND}\n`);
+  const other = await startFakeAzure({ words: ["No"] });
+  onTestFinished(() => other.close());
+  await restartWith({ words: ["Yes"] }, { azure: { baseUrl: other.url, models: [{ id: "gpt-5" }] } });
+  const id = await createChat({ model: "azure/gpt-5", expert: "stock" });
+  const response = await post(`/api/chats/${id}/messages`, { text: "Hello", model: "azure/gpt-5" });
+  expect(response.ok).toBe(true);
+  const { messages } = await watchUntil(id, (s) => !s.running);
+  expect(messages.at(-1)!.text).toBe("No");
 });
 
 test("reads the long results of its own conversation, but not of others", { tags: ["TOKEN-4", "SAFE-5"] }, async () => {

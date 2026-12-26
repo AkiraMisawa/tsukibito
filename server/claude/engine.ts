@@ -4,10 +4,10 @@ import { basename, join, relative, sep } from "node:path";
 import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
+import { CLAUDE } from "../../shared/models.ts";
 import { claudeDirectory, claudeEnv, type Config } from "../config.ts";
 import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
-import { CLAUDE } from "../models.ts";
 import { isInside } from "../permissions.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
@@ -76,7 +76,7 @@ export class ClaudeEngine implements Engine {
   async stop(): Promise<void> {}
 
   async models(): Promise<Models> {
-    if (!this.#config.claude) return { options: [], problems: [] };
+    if (!this.#config.claude.enabled) return { options: [], problems: [] };
     this.#options ??= this.#readModels();
     try {
       return { options: await this.#options, problems: [] };
@@ -124,7 +124,7 @@ export class ClaudeEngine implements Engine {
       state: restore(before),
       events: new ClaudeEvents({ tools, servers: Object.keys(role.mcpServers), logs, before }),
       start: async (messages, model, effort) => {
-        if (!this.#config.claude) throw new UserError("claude-off");
+        if (!this.#config.claude.enabled) throw new UserError("claude-off");
         const sdk = await import("@anthropic-ai/claude-agent-sdk");
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
         const options = this.#sessionOptions(id, role);
@@ -214,7 +214,7 @@ export class ClaudeEngine implements Engine {
 
   /** Asks Claude Code without sending anything to a model. */
   async #readModels(): Promise<ModelOption[]> {
-    const { apiKeyEnv } = this.#config.claude!;
+    const { apiKeyEnv } = this.#config.claude;
     if (apiKeyEnv && !this.#env.ANTHROPIC_API_KEY) throw new UserError("claude-key-missing", apiKeyEnv);
     const { query } = await import("@anthropic-ai/claude-agent-sdk");
     const nothing = new Promise<never>(() => {});

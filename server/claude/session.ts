@@ -3,11 +3,11 @@ import { PassThrough } from "node:stream";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatState, Message } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
+import { claudeModelId } from "../../shared/models.ts";
 import type { Attachment } from "../attachments.ts";
 import type { Session } from "../engine.ts";
 import { UserError } from "../errors.ts";
 import { serverProblem } from "../mcp.ts";
-import { claudeModelId } from "../models.ts";
 import { hasPlan } from "./account.ts";
 import type { ClaudeEvents } from "./events.ts";
 

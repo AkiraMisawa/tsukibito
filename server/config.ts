@@ -46,14 +46,15 @@ const configSchema = z.strictObject({
   copilot: z
     .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
     .prefault({}),
-  /** Its models are offered only when this is there */
   claude: z
     .strictObject({
+      /** Whether its models are offered */
+      enabled: z.boolean().default(false),
       /** The environment variable with an API key. Without it, the sign-in in a terminal is used */
       apiKeyEnv: z.string().min(1).optional(),
       baseUrl: z.url().optional(),
     })
-    .optional(),
+    .prefault({}),
   azure: z
     .strictObject({
       baseUrl: z.url(),
@@ -137,8 +138,8 @@ export function claudeEnv(
   const others = Object.entries(env).filter(([name]) => !/^(ANTHROPIC|CLAUDE)/i.test(name));
   return {
     ...Object.fromEntries(others),
-    ...(claude?.apiKeyEnv && { ANTHROPIC_API_KEY: env[claude.apiKeyEnv] }),
-    ...(claude?.baseUrl && { ANTHROPIC_BASE_URL: claude.baseUrl }),
+    ...(claude.apiKeyEnv && { ANTHROPIC_API_KEY: env[claude.apiKeyEnv] }),
+    ...(claude.baseUrl && { ANTHROPIC_BASE_URL: claude.baseUrl }),
     CLAUDE_CONFIG_DIR: join(claudeDirectory(home), "sdk"),
     CLAUDE_CODE_TMPDIR: join(claudeDirectory(home), "tmp"),
   };

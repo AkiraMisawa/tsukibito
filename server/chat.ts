@@ -7,10 +7,10 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import { canSwitch } from "../shared/models.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { UserError } from "./errors.ts";
-import { providerOf } from "./models.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -89,9 +89,8 @@ export class Chat {
 
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
     const { effort = null, attachments = [], automatic = false } = options;
-    // Each engine keeps the history of a conversation in its own form.
-    const byClaude = (id: string | null) => id !== null && providerOf(id) === "claude";
-    if (byClaude(model) !== byClaude(this.#state.model)) throw new UserError("engine-fixed");
+    // Only conversations of Copilot can lack a model.
+    if (!canSwitch(this.#state.model ?? "", model)) throw new UserError("engine-fixed");
     this.#automatic = automatic;
     this.#publish({ type: "started" });
     try {

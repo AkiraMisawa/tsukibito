@@ -33,7 +33,7 @@ export let app: Hono;
 export async function start(more: object = {}) {
   const models = [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1", deployment: "second" }];
   const supplier = WITH_CLAUDE
-    ? { claude: { baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" } }
+    ? { claude: { enabled: true, baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" } }
     : { azure: { baseUrl: azure.url, models } };
   const config = { ...supplier, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));

@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { localDay, withCost } from "../server/usageLog.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
-import { usageTable } from "../web/usageTable.ts";
+import { coveredByPlan, usageTable } from "../web/usageTable.ts";
 import {
   app,
   createChat,
@@ -89,7 +89,9 @@ test("counts Claude at the prices of the API, but as nothing if a plan covers it
   const chat = { chatId: "a", expert: null, automatic: false, day: today };
   const record = { ...chat, ...tokens, model: "x", provider: "claude" as const, dollars: 0.5 };
   expect(withCost(record, {}).cost).toBe(0.5);
-  expect(withCost({ ...record, plan: true }, {})).toMatchObject({ cost: 0, dollars: 0.5 });
+  const covered = withCost({ ...record, plan: true }, {});
+  expect(covered).toMatchObject({ cost: 0, dollars: 0.5 });
+  expect(coveredByPlan([withCost(record, {}), covered])).toBe(0.5);
 });
 
 test("refuses a month that is not one", async () => {

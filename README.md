@@ -30,7 +30,7 @@ Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub, set up 
 
 - **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
 - **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
-- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere.
+- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere.
 
 You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
 
@@ -137,7 +137,7 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | `azure.wireApi` | `responses` or `completions` | `responses` |
 | `azure.apiVersion` | API version | The v1 API |
 | `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
-| `claude` | Switches Claude on, also if it is empty: `{}` | Off |
+| `claude.enabled` | Whether Claude is offered | `false` |
 | `claude.apiKeyEnv` | Environment variable with an API key for Claude | None, for the sign-in |
 | `claude.baseUrl` | Address of a gateway for Claude | The one of Anthropic |
 | `prices` | US dollars per million tokens of an Azure OpenAI model, by its `id`: `{ "gpt-5": { "input": 0, "cached": 0, "output": 0 } }`. The usage page needs them to show the cost | None |

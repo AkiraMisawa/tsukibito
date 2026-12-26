@@ -7,6 +7,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import { azureModelId, providerOf, putFirst } from "../shared/models.ts";
 import type { Problem } from "../shared/problems.ts";
 import { Chat } from "./chat.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
@@ -21,7 +22,6 @@ import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
-import { azureModelId, providerOf, putFirst } from "./models.ts";
 import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
@@ -40,8 +40,8 @@ type ExpertTask = {
   effort?: Effort;
 };
 
-/** What a conversation is opened with. `preferredModel` is the one of the expert, if it has one */
-type Opening = { role: Role; access: Access; preferredModel?: string };
+/** What a conversation is opened with */
+type Opening = { role: Role; access: Access };
 
 /** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
@@ -119,8 +119,8 @@ export class Agent {
 
   /** Starts a conversation, with an expert if `request` is given. */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
-    const { role, access, preferredModel } = this.#roleFor(request);
-    const session = await this.#engine.create(role, preferredModel ?? model);
+    const { role, access } = this.#roleFor(request);
+    const session = await this.#engine.create(role, model);
     if (request) this.requests.set(session.id, request);
     return this.#openChat(session, access);
   }
@@ -162,7 +162,7 @@ export class Agent {
     const { state: asker, automatic } = this.#chats.get(origin.chatId)!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
-      : this.create(asker.model!, {
+      : this.create(this.experts.get(task.expert).model ?? asker.model!, {
           expert: task.expert,
           title: task.title,
           askedBy: origin,
@@ -319,7 +319,7 @@ export class Agent {
     }
 
     const expert = this.experts.get(expertId);
-    const { directory, folders, model } = expert;
+    const { directory, folders } = expert;
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
@@ -332,7 +332,6 @@ export class Agent {
         mcpServers: Object.fromEntries(allowed),
       },
       access: { directory, folders },
-      preferredModel: model,
     };
   }
 

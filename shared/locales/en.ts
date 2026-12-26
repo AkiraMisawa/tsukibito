@@ -233,7 +233,7 @@ export const en = {
     earlierRequests: "Recent requests",
     all: "See all requests",
     noModels:
-      "No model is available. Sign in to GitHub or set up Azure OpenAI in the settings.",
+      "No model is available. Sign in to GitHub, set up Azure OpenAI or switch on Claude in the settings.",
     openSettings: "Open settings",
     serverProblem: (server: string, reason: string) =>
       `The MCP server ${server} is not connected: ${reason}`,
@@ -262,6 +262,7 @@ export const en = {
     detail: (sent: string, cached: string, received: string) =>
       `${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+    dollars: (dollars: string) => `${dollars} at API prices`,
   },
 
   usagePage: {
@@ -286,7 +287,8 @@ export const en = {
     deletedChat: "Deleted conversation",
     noPrice: (models: string, path: string) =>
       `The cost doesn't include ${models}, because the price is not known. Set it under "prices" in ${path}.`,
-    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. Tokens include what is sent again with every message.",
+    coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
+    hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
   },
 
   graph: {
@@ -396,6 +398,11 @@ export const en = {
     azureKeySet: (variable: string) => `The API key is read from ${variable}.`,
     azureKeyMissing: (variable: string) =>
       `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
+    claude: "Claude",
+    claudeOn: "Use Claude",
+    claudeReady: "Ready",
+    claudeHint: (path: string) =>
+      `Run \`npm run login:claude\` in a terminal once to use your Claude plan. To pay by use instead, name the environment variable with an API key as claude.apiKeyEnv in ${path}.`,
     other: (path: string) => `MCP servers and other settings are in ${path}.`,
     save: "Save",
     saved: "Saved",

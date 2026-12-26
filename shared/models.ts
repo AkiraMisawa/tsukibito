@@ -1,4 +1,4 @@
-import type { ModelOption, Provider } from "../shared/chat.ts";
+import type { ModelOption, Provider } from "./chat.ts";
 
 /** The ids of Azure OpenAI models are "azure/<model>". */
 export const AZURE = "azure";
@@ -18,6 +18,11 @@ export function claudeModelId(id: string): string | null {
 export function providerOf(id: string): Provider {
   if (azureModelId(id) !== null) return "azure";
   return claudeModelId(id) !== null ? "claude" : "copilot";
+}
+
+/** Whether a conversation can change between two models. Claude keeps the history in its own form. */
+export function canSwitch(from: string, to: string): boolean {
+  return (providerOf(from) === "claude") === (providerOf(to) === "claude");
 }
 
 export function putFirst(options: ModelOption[], id: string | undefined): ModelOption[] {
