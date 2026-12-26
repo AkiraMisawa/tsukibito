@@ -73,8 +73,8 @@ export function readValues(text: string): ConfigFile {
 /** Changes one setting and leaves the rest of the text alone. Without a value, it is removed. */
 export function changeSetting(text: string, path: string[], value: unknown): string {
   // Editing around a mistake could make it worse.
-  readTree(text);
-  let changed = edit(text, path, value);
+  parseConfig(text);
+  let changed = value === undefined ? edit(text, path, value) : set(text, path, value);
   if (value === undefined) {
     // Settings that were together in an object leave it empty behind.
     for (let parent = path.slice(0, -1); parent.length > 0; parent = parent.slice(0, -1)) {
@@ -84,6 +84,35 @@ export function changeSetting(text: string, path: string[], value: unknown): str
     }
   }
   return addSchema(changed);
+}
+
+function set(text: string, path: string[], value: unknown): string {
+  // A new entry comes right behind the last one, before a comment on its line. So the comment is
+  // taken out for a moment, or it would belong to the new entry.
+  const last = lastEntry(text, path);
+  const end = last ? endOf(text, last) : text.length;
+  const comment = /^,?([ \t]*(?:\/\/.*|\/\*.*?\*\/))/.exec(text.slice(end))?.[1];
+  if (!last || !comment) return edit(text, path, value);
+  const start = text.indexOf(comment, end);
+  const changed = edit(text.slice(0, start) + text.slice(start + comment.length), path, value);
+  const comma = endOf(changed, last) + 1;
+  return changed.slice(0, comma) + comment + changed.slice(comma);
+}
+
+/** The path of what a new entry would come after, or undefined if there is an entry already */
+function lastEntry(text: string, path: string[]): string[] | undefined {
+  const tree = parseTree(text)!;
+  if (findNodeAtLocation(tree, path)) return undefined;
+  const parent = path.slice(0, -1);
+  const node = findNodeAtLocation(tree, parent);
+  if (!node) return lastEntry(text, parent);
+  const name = node.children!.at(-1)?.children![0]!.value;
+  return name && [...parent, name];
+}
+
+function endOf(text: string, path: string[]): number {
+  const node = findNodeAtLocation(parseTree(text)!, path)!;
+  return node.offset + node.length;
 }
 
 /** Tells editors where the schema is, unless the file already says so. */

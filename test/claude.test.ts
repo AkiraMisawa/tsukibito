@@ -4,12 +4,12 @@ import { expect, onTestFinished, test } from "vitest";
 import { modelOptions } from "../server/claude/engine.ts";
 import { claudeEnv, configPath, parseConfig } from "../server/config.ts";
 import type { Models } from "../shared/chat.ts";
-import type { SettingsView } from "../shared/settings.ts";
 import { startFakeAzure } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
   azure,
+  changeSetting,
   createChat,
   FIRST,
   get,
@@ -17,7 +17,6 @@ import {
   host,
   ORIGIN,
   post,
-  put,
   restartWith,
   SECOND,
   start,
@@ -65,8 +64,7 @@ test("offers Claude only if it is switched on, and says what is missing", { tags
 
 test("the switch in the settings keeps the rest of what is set for Claude", { tags: ["CLAUDE-1", "CONF-7"] }, async () => {
   const switchTo = async (claude: boolean) => {
-    const { settings } = await get<SettingsView>("/api/settings");
-    expect((await put("/api/settings", { ...settings, claude })).status).toBe(200);
+    expect((await changeSetting("claude.enabled", claude)).status).toBe(200);
     const { claude: saved } = JSON.parse(readFileSync(configPath(home), "utf8"));
     expect(saved).toEqual({ enabled: claude, baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" });
     return (await get<Models>("/api/models")).options.length;

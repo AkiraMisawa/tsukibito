@@ -10,6 +10,7 @@ describe("config", () => {
       instructions: "",
       mcpServers: {},
       prices: {},
+      azure: { models: [], apiKeyEnv: "AZURE_OPENAI_API_KEY", wireApi: "responses" },
       claude: { enabled: false },
       copilot: { host: "https://github.com" },
     });
