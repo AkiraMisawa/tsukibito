@@ -67,7 +67,7 @@ To decide differently, write a new decision that says in its context what has ch
 | --- | --- |
 | [The specification says what, a decision says why](0001-the-specification-says-what-a-decision-says-why.md) | test/specs.ts, test/decisions.ts, test/decisions.test.ts, test/pull-request.ts |
 | [An SDK runs the agents, not our own loop](0002-an-sdk-runs-the-agents-not-our-own-loop.md) | server/agent.ts, CONF-1 |
-| [The app runs on its user's computer](0003-the-app-runs-on-its-users-computer.md) | SAFE-8, server/main.ts |
+| [The app runs on its user's computer](0003-the-app-runs-on-its-users-computer.md) | SAFE-8, server/serve.ts |
 | [An expert is a folder of plain files](0004-an-expert-is-a-folder-of-plain-files.md) | server/experts.ts, EXPERT-1, KNOW-1, KNOW-2, TOKEN-1 |
 | [Every request to an expert is its own conversation](0005-every-request-to-an-expert-is-its-own-conversation.md) | server/requests.ts, REQ-1, EXPERT-8, TOKEN-2 |
 | [Automatic work stays out of the expert's folder](0006-automatic-work-stays-out-of-the-experts-folder.md) | server/triggers.ts, AUTO-5, AUTO-7 |
@@ -75,3 +75,4 @@ To decide differently, write a new decision that says in its context what has ch
 | [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
 | [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
+| [The desktop app is Electron, and a script installs it](0011-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |

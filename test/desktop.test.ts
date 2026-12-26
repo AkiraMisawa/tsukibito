@@ -47,17 +47,13 @@ async function runDesktop(folder: string, probe?: string) {
   return { code, output: Buffer.concat(output).toString() };
 }
 
-test("goes on without its window, and runs only once", { tags: ["APP-2", "APP-7"] }, async () => {
+test("goes on without its window", { tags: ["APP-2", "APP-7"] }, async () => {
   const { electron, window, port, ended } = await openDesktop();
   await expect.poll(() => isVisible(electron)).toBe(true);
-
   await closeWindow(electron);
   expect(await isVisible(electron)).toBe(false);
   expect((await fetch(`http://localhost:${port}`)).ok).toBe(true);
-  expect(await runDesktop("desktop")).toMatchObject({ code: 0 });
-  await expect.poll(() => isVisible(electron)).toBe(true);
 
-  await closeWindow(electron);
   // What a click on a notification does. See web/useNotifications.ts
   await window.evaluate(() => globalThis.window.desktop!.show());
   await expect.poll(() => isVisible(electron)).toBe(true);
@@ -68,6 +64,14 @@ test("goes on without its window, and runs only once", { tags: ["APP-2", "APP-7"
 
   await iconMenu(electron, "Quit");
   expect(await ended).toBe(0);
+});
+
+test("runs only once", { tags: ["APP-7"] }, async () => {
+  const { electron } = await openDesktop();
+  await expect.poll(() => isVisible(electron)).toBe(true);
+  await closeWindow(electron);
+  expect(await runDesktop("desktop")).toMatchObject({ code: 0 });
+  await expect.poll(() => isVisible(electron)).toBe(true);
 });
 
 test("asks before it cuts off a reply", { tags: ["APP-5"] }, async () => {

@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ELECTRON_MIRROR: ${{ vars.ELECTRON_MIRROR }}
+
 jobs:
   pack:
     strategy:
