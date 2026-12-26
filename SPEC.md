@@ -36,7 +36,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-4** GitHub tokens meant for other tools are never used for Copilot.
 - **CONF-5** Settings, history, and login all move together with `TSUKIBITO_HOME`.
 - **CONF-6** An MCP server that cannot be reached is shown with the reason, and the others keep working.
-- **CONF-7** Changes on the settings page apply at once and keep the rest of the file. A mistake changes nothing.
+- **CONF-7** Changes on the settings page apply at once and keep the rest of the file. A mistake changes nothing, and what a page is loading at that moment still arrives.
 - **CONF-8** While a reply is in progress, only the language can be changed.
 - **CONF-9** Without the API key, the app still starts and names the variable to set.
 - **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
