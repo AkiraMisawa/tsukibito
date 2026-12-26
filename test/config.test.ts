@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import { copilotEnv, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 
 describe("設定", () => {
   test("ファイルがなければ既定の値になる", () => {
@@ -24,5 +24,15 @@ describe("設定", () => {
   test("TSUKIBITO_HOMEで保存先を変えられる", () => {
     const work = join(import.meta.dirname, "work");
     expect(homeDirectory({ TSUKIBITO_HOME: work })).toBe(work);
+  });
+
+  test("別の用途のGitHubトークンは、Copilotに渡さない", () => {
+    const env = { GH_TOKEN: "a", GITHUB_TOKEN: "b", COPILOT_GITHUB_TOKEN: "c", PATH: "d" };
+    expect(copilotEnv(parseConfig("{}"), "home", env)).toEqual({
+      COPILOT_GITHUB_TOKEN: "c",
+      PATH: "d",
+      COPILOT_HOME: join("home", "copilot"),
+      COPILOT_GH_HOST: "https://github.com",
+    });
   });
 });

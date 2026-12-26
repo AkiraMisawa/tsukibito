@@ -44,13 +44,18 @@ export function copilotDirectory(home: string): string {
   return join(home, "copilot");
 }
 
-/** Copilotの実行部分とログイン用コマンドに渡す環境変数。 */
+/**
+ * Copilotの実行部分とログイン用コマンドに渡す環境変数。
+ * GH_TOKENとGITHUB_TOKENはログインより優先されるので、別の用途のものが使われないように外す。
+ * トークンで使いたいときはCOPILOT_GITHUB_TOKENに入れる。
+ */
 export function copilotEnv(
   config: Config,
   home: string,
   env: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  return { ...env, COPILOT_HOME: copilotDirectory(home), COPILOT_GH_HOST: config.copilot.host };
+  const { GH_TOKEN: _gh, GITHUB_TOKEN: _github, ...rest } = env;
+  return { ...rest, COPILOT_HOME: copilotDirectory(home), COPILOT_GH_HOST: config.copilot.host };
 }
 
 export function loadConfig(home: string): Config {
