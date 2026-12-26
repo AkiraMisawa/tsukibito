@@ -34,6 +34,8 @@ const COMMAND_TOOLS = process.platform === "win32" ? ["Bash", "PowerShell"] : ["
 const SETTINGS = {
   // Conversations stay until the user deletes them.
   cleanupPeriodDays: 36_500,
+  // The app makes the commits and pull requests.
+  includeGitInstructions: false,
 };
 
 const ENVIRONMENT = {

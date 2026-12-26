@@ -121,6 +121,8 @@ Commands run in the sandbox of the SDK:
 | Claude | Yes | With `bubblewrap` and `socat` | No, so you are asked about every command |
 | GitHub Copilot, Azure OpenAI | Yes | With `bubblewrap` | On recent versions of Windows 11 |
 
+Ubuntu also needs [a profile for `bubblewrap`](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap).
+
 There they can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
 
 The copies are deleted when you delete the conversation.

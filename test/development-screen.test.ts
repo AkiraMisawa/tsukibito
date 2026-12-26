@@ -63,6 +63,8 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   expect(await files.locator("summary").allTextContents()).toEqual([
     ...["a.txt+1-0", "b.txt+1-0", "c.txt+1-0", "price.txt+1-1"],
   ]);
+  const start = () => card().getByRole("heading").first().boundingBox();
+  expect((await start())!.y).toBeGreaterThan(0);
   // Many files begin closed.
   const line = files.getByText("+2", { exact: true });
   expect(await line.isVisible()).toBe(false);
