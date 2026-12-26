@@ -66,7 +66,7 @@ test("counts an AI credit of Copilot as one cent", { tags: ["USAGE-3"] }, () => 
   expect(withCost(record, {}).cost).toBe(0.5);
 });
 
-test("refuses a month that is not one", async () => {
+test("refuses a month that is not one", { tags: ["SAFE-11"] }, async () => {
   expect((await app.request(`${ORIGIN}/api/usage?month=../config`)).status).toBe(400);
 });
 
