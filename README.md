@@ -5,7 +5,7 @@ A personal agent app that works like the manager of an entertainer (*tsukibito* 
 What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
-- Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder
+- Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - List past conversations and requests, and search their text
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
@@ -67,10 +67,12 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 There are three ways to **create** an expert:
 
 - Choose "Create an expert" and describe the work. tsukibito shows a draft and saves it if you agree
-- Accept tsukibito's offer to keep one after it has finished a new kind of work
+- Accept tsukibito's offer after it has finished work that no expert covers. It may also suggest an existing expert that is close enough to take the work on
 - Write the folder yourself. It appears in the list without a restart
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
+
+For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
 

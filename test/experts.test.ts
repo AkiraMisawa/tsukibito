@@ -36,6 +36,12 @@ async function requestThat(matches: (chat: ChatSummary) => boolean): Promise<Cha
   }
 }
 
+/** What the tools returned to the model in the latest conversation */
+function toolResults(): string[] {
+  const input = azure.requests.at(-1)!.body.input as { type?: string; output?: string }[];
+  return input.filter(({ type }) => type === "function_call_output").map(({ output }) => output!);
+}
+
 const sentTo = (who: string) => azure.requests.filter(({ body }) => JSON.stringify(body).includes(who));
 
 test("lets tsukibito ask an expert, who uses its knowledge and adds to it", async () => {
@@ -83,6 +89,78 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", asyn
   expect(first).toContain("[Apples](apple.md)");
   expect(JSON.stringify(sentTo(EXPERT)[1]!.body)).toContain("Count apples by the box");
   expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("State: done");
+});
+
+test("lets tsukibito look into the knowledge of all experts, but not outside of it", async () => {
+  addStockExpert();
+  writeExpert("orders/EXPERT.md", "---\nname: Buyer\ndescription: Orders fruit\n---\n");
+  writeExpert("orders/knowledge/suppliers/north.md", "# North farm\n\nSends apples and pears on Monday\n");
+  writeExpert("empty/EXPERT.md", "---\nname: Beginner\ndescription: Knows nothing yet\n---\n");
+  writeExpert("broken/knowledge/apple.md", "Apples and pears of an expert without a profile\n");
+  writeFileSync(join(home, "secret.md"), "Hidden apples and pears\n");
+  symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
+  const find = (words: string) => ({ name: "find_knowledge", args: { words } });
+  const read = (file: string) => ({ name: "read_knowledge", args: { expert: "orders", file } });
+  await restartWith({
+    words: ["On Monday"],
+    calls: [
+      find("APPLES pears autumn"),
+      find("apple"),
+      find("bananas"),
+      read("suppliers/north.md"),
+      read("../EXPERT.md"),
+      { name: "read_knowledge", args: { expert: "stock", file: "link/secret.md" } },
+    ],
+  });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Who sends pears?", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+
+  const [best, all, none, file, ...outside] = toolResults();
+  const north = { expert: "orders", file: "suppliers/north.md", lines: ["Sends apples and pears on Monday"] };
+  expect(JSON.parse(best!)).toEqual([north]);
+  expect(JSON.parse(all!)).toEqual([
+    north,
+    { expert: "stock", file: "apple.md", lines: ["Count apples by the box"] },
+    { expert: "stock", file: "index.md", lines: ["- [Apples](apple.md): how to count them"] },
+  ]);
+  expect(none).toBe("Nothing found");
+  expect(file).toContain("# North farm");
+  expect(outside).toEqual(Array(2).fill("Failed: Only files in the knowledge folder can be read"));
+});
+
+test("lets tsukibito find its own past conversations, but an expert only its own requests", async () => {
+  addStockExpert();
+  await restartWith({ words: ["Two ", "euros"] });
+  const own = await createChat();
+  await post(`/api/chats/${own}/messages`, { text: "What do lemons cost?", model: FIRST });
+  await watchUntil(own, (s) => !s.running && s.messages.length === 2);
+
+  const calls = [
+    { name: "find_requests", args: { words: "lemons euros" } },
+    { name: "read_request", args: { id: own } },
+    { name: "read_request", args: { id: "unknown" } },
+  ];
+  await restartWith({ words: ["Two euros"], calls });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Lemons again", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+  const [found, text, unknown] = toolResults();
+  expect(JSON.parse(found!)).toEqual([
+    expect.objectContaining({ id: own, title: "What do lemons cost?" }),
+  ]);
+  expect(text).toBe("[request]\nWhat do lemons cost?\n\n[reply]\nTwo euros");
+  expect(unknown).toMatch(/^Failed: /);
+
+  await restartWith({ words: ["No"], calls });
+  const direct = await createChat({ expert: "stock" });
+  await post(`/api/chats/${direct}/messages`, { text: "Lemons again", model: FIRST });
+  await watchUntil(direct, (s) => !s.running && s.messages.length === 2);
+  expect(toolResults()).toEqual([
+    "Nothing found",
+    "Failed: No such request",
+    "Failed: No such request",
+  ]);
 });
 
 test("talks to an expert directly, also after a restart, and can be marked as done", async () => {

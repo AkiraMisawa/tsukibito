@@ -55,6 +55,8 @@ export const ja: Texts = {
     save_expert: "専門家を作っています",
     save_trigger: "自動実行を準備しています",
     draw_graph: "グラフを描いています",
+    find_knowledge: "専門家の知識を調べています",
+    read_knowledge: "専門家の知識を調べています",
     find_requests: "過去の依頼を調べています",
     read_request: "過去の依頼を調べています",
     finish_request: "結論をまとめています",

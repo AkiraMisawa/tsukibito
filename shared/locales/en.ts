@@ -56,6 +56,8 @@ export const en = {
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",
     draw_graph: "Drawing a graph",
+    find_knowledge: "Looking through the knowledge of the experts",
+    read_knowledge: "Looking through the knowledge of the experts",
     find_requests: "Looking through past requests",
     read_request: "Looking through past requests",
     finish_request: "Summing up",

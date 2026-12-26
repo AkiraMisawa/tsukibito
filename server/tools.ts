@@ -10,6 +10,7 @@ import type { Agent } from "./agent.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
+import { findKnowledge, readKnowledge } from "./knowledge.ts";
 import { triggerSchema } from "./triggers.ts";
 
 const MAX_FOUND = 10;
@@ -73,6 +74,21 @@ export function managerTools(agent: Agent): Tool[] {
         return "Switched on. It works while the app is running";
       },
       true,
+    ),
+    tool(
+      "find_knowledge",
+      "Search what all experts wrote down. Returns the files that contain the most of the words",
+      z.strictObject({ words: z.string().min(1).describe("Separated by spaces") }),
+      async ({ words }) => {
+        const found = await findKnowledge(agent.experts, words);
+        return found.length > 0 ? JSON.stringify(found) : "Nothing found";
+      },
+    ),
+    tool(
+      "read_knowledge",
+      "Read a file from find_knowledge, or one that such a file links to",
+      z.strictObject({ expert: z.string(), file: z.string() }),
+      ({ expert, file }) => readKnowledge(agent.experts, expert, file),
     ),
     graphTool(agent),
     ...requestTools(agent),
@@ -140,25 +156,30 @@ function graphTool(agent: Agent): Tool {
   );
 }
 
-/** Tools to look into past requests, limited to those of `expert` if given. */
+/**
+ * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
+ * user discussed with it without any expert.
+ */
 function requestTools(agent: Agent, expert?: string): Tool[] {
   return [
     tool(
       "find_requests",
-      "Find past requests to experts and their conclusions, newest first",
+      expert
+        ? "Find past requests to you and their conclusions, newest first"
+        : "Find past conversations, newest first. Those with experts have a conclusion",
       z.strictObject({
         words: z
           .string()
-          .describe("Words that must all appear, separated by spaces. Empty for the latest requests"),
+          .describe("Words that must all appear, separated by spaces. Empty for the latest"),
       }),
       async ({ words }, { sessionId }) => {
         const chats = await agent.chats(words);
         const found = chats
-          .filter(({ id, request }) => request && id !== sessionId)
-          .filter(({ request }) => !expert || request!.expert === expert)
+          .filter(({ id }) => id !== sessionId)
+          .filter(({ request }) => !expert || request?.expert === expert)
           .slice(0, MAX_FOUND)
           .map(({ id, title, updatedAt, excerpt, request }) => {
-            const { expert, state, conclusion } = request!;
+            const { expert, state, conclusion } = request ?? {};
             return { id, expert, title, updatedAt, state, conclusion, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
@@ -166,11 +187,10 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
     ),
     tool(
       "read_request",
-      "Read the conversation of a past request, for when its conclusion is not enough",
+      "Read a conversation from find_requests, for when its conclusion is not enough",
       z.strictObject({ id: z.string() }),
       async ({ id }) => {
-        const record = agent.requests.get(id);
-        if (!record || (expert && record.expert !== expert)) throw new Error("No such request");
+        if (expert && agent.requests.get(id)?.expert !== expert) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
           .map((message) => `[${message.role === "user" ? "request" : "reply"}]\n${message.text}`)
