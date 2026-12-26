@@ -44,7 +44,7 @@ async function ask(id: string, model: string, effort?: string | null) {
   return watchUntil(id, (s) => !s.running && s.messages.length === before + 2);
 }
 
-test("finds the closest level that a model offers", () => {
+test("finds the closest level that a model offers", { tags: ["CONF-12"] }, () => {
   expect(closestEffort("high", ["low", "medium", "high"])).toBe("high");
   expect(closestEffort("max", ["low", "medium", "high"])).toBe("high");
   expect(closestEffort("none", ["low", "medium", "high"])).toBe("low");
@@ -52,7 +52,7 @@ test("finds the closest level that a model offers", () => {
   expect(closestEffort(null, ["low"])).toBeNull();
 });
 
-test("changes the effort from message to message, and never sends it to a model without it", async () => {
+test("changes the effort from message to message, and never sends it to a model without it", { tags: ["CONF-11", "CONF-12"] }, async () => {
   const id = await createChat();
   expect(await ask(id, FIRST, "high")).toMatchObject({ model: FIRST, effort: "high" });
   // The SDK would go on with the last level here.
@@ -70,7 +70,7 @@ test("changes the effort from message to message, and never sends it to a model 
   expect(await watchUntil(id, () => true)).toMatchObject({ model: FIRST, effort: "low" });
 });
 
-test("uses the effort of the expert, which tsukibito can change for one request", async () => {
+test("uses the effort of the expert, which tsukibito can change for one request", { tags: ["CONF-11", "CONF-12"] }, async () => {
   addExpert("---\nname: Stock keeper\ndescription: Counts\neffort: max\n---\n");
   const request = { expert: "stock", title: "Count", message: "Count the apples" };
   await restartWith({
@@ -87,7 +87,7 @@ test("uses the effort of the expert, which tsukibito can change for one request"
   expect(sent().map(([, effort]) => effort)).toEqual(["medium", "high", "medium", "low", "medium"]);
 });
 
-test("uses the general effort for automatic work, unless the work has its own", async () => {
+test("uses the general effort for automatic work, unless the work has its own", { tags: ["CONF-11"] }, async () => {
   addExpert("---\nname: Stock keeper\ndescription: Counts\n---\n");
   await host.stop();
   await start({ defaultEffort: "low" });
@@ -113,7 +113,7 @@ test("uses the general effort for automatic work, unless the work has its own", 
   ]);
 });
 
-test("changes the model of an expert and keeps the rest of its profile", async () => {
+test("changes the model of an expert and keeps the rest of its profile", { tags: ["CONF-13"] }, async () => {
   const profile = (settings: string) =>
     `---\r\n# Ask before changing this\r\nname: Stock keeper\r\ndescription: ${"Counts and ".repeat(20)}more\r\n${settings}folders: [ ~/stock ]\r\n---\r\n\r\nCost: $1 --- each\r\n`;
   addExpert(profile("model: old\r\n"));
@@ -128,7 +128,7 @@ test("changes the model of an expert and keeps the rest of its profile", async (
   expect((await put("/api/experts/nobody/model", { model: null, effort: null })).status).toBe(400);
 });
 
-test("offers the levels from the file, and keeps them when the settings are saved", async () => {
+test("offers the levels from the file, and keeps them when the settings are saved", { tags: ["CONF-7", "CONF-12"] }, async () => {
   const levels = async () => {
     const { options } = await get<Models>("/api/models");
     return options.map(({ id, efforts }) => [id, efforts]);

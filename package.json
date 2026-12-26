@@ -14,7 +14,8 @@
     "dev:server": "node --env-file-if-exists=.env --watch server/main.ts",
     "dev:web": "vite",
     "typecheck": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --config eval/vitest.config.ts"
   },
   "dependencies": {
     "@ex-grid/chart": "^0.6.0",
@@ -40,6 +41,9 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "monocart-coverage-reports": "^3.3.2",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

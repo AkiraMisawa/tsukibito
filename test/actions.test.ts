@@ -1,0 +1,375 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { NOWHERE, signInAs } from "./fake-github.ts";
+import {
+  card,
+  cells,
+  message,
+  open,
+  page,
+  person,
+  reply,
+  send,
+  tab,
+  talkTo,
+  watchNotifications,
+} from "./browser.ts";
+import { addExpert, write } from "./folders.ts";
+import { azure, get, home, host, restartWith, start } from "./harness.ts";
+
+// What the user can do with the buttons of the screen. What they lead to is checked in more detail
+// by the tests that don't need a browser.
+
+const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
+const by = "Instructions for stock";
+const mcp = (env = {}) => ({
+  command: process.execPath,
+  args: [join(import.meta.dirname, "fake-mcp.mjs")],
+  env,
+});
+
+test(
+  "a reply is stopped, a request marked as done, and a conversation deleted",
+  { tags: ["CHAT-2", "CHAT-9", "REQ-2"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const words = Array.from({ length: 200 }, (_, word) => `${word} `);
+    await restartWith({ words, delayMs: 50 });
+    await open();
+    await talkTo("Stock");
+    await send("Count");
+    await reply().getByText("3 4").waitFor();
+    await button("Stop").click();
+    await button("Send").waitFor();
+    expect(await reply().textContent()).not.toContain("199");
+
+    const topic = page.locator(".topic");
+    await topic.getByText("Needs you").waitFor();
+    await button("Mark as done").click();
+    await topic.getByText("Done").waitFor();
+
+    await button("Delete").click();
+    await topic.getByText("This can't be undone.").waitFor();
+    await button("Cancel").click();
+    await button("Delete").click();
+    await button("Delete").click();
+    await page.getByText("No requests yet").waitFor();
+    expect(await get("/api/chats")).toEqual([]);
+  },
+);
+
+test(
+  "the user sees what a question is about before answering it",
+  { tags: ["SAFE-2", "SAFE-4", "SAFE-7", "EXPERT-10", "AUTO-7"] },
+  async () => {
+    const facts = join(addExpert("stock", "Stock"), "knowledge", "facts.md");
+    const expert = {
+      ...{ id: "billing", name: "Billing", description: "Sends bills", instructions: "Be exact" },
+      ...{ skills: [], knowledge: [] },
+    };
+    const when = { kind: "schedule", time: "07:30", days: [1, 5] };
+    const trigger = { expert: "stock", title: "Morning count", message: "Count the pears", when };
+    const edit = { path: facts, old_str: "Body", new_str: "Heart" };
+    await restartWith(
+      {
+        words: ["Certainly"],
+        calls: [
+          { by, name: "edit", args: edit },
+          { name: "shop-stock", args: { item: "pears" } },
+          { name: "save_expert", args: expert },
+          { name: "save_trigger", args: { ...trigger, effort: "low" } },
+        ],
+      },
+      { mcpServers: { shop: mcp() } },
+    );
+    await open();
+    await send("Do it all");
+    const heading = (name: string) => card().getByRole("heading", { name });
+    const has = async (...texts: string[]) => {
+      for (const text of texts) await card().getByText(text).waitFor();
+    };
+
+    await heading("May I run this tool?").waitFor();
+    await has("shop / stock", '"item": "pears"');
+    await button("Allow stock in this conversation").click();
+
+    await heading('May I create the expert "Billing"?').waitFor();
+    await has("Sends bills", "Be exact");
+    await button("Deny").click();
+
+    await heading("May I let Stock start this by itself?").waitFor();
+    await has("Morning count", "Mon, Fri at 07:30", "Effort: Low", "Count the pears");
+    await has("Up to 200,000 tokens per run and 3 runs per day");
+    await button("Allow").click();
+    await reply().getByText("Certainly").waitFor();
+    expect(await get("/api/experts")).toMatchObject([{ id: "stock" }]);
+
+    await talkTo("Stock");
+    await send("Write it down");
+    await heading("May I write this down?").waitFor();
+    await has("facts.md");
+    expect(await card().locator(".minus").textContent()).toBe("-Body of the facts about stock\n");
+    expect(await card().locator(".plus").textContent()).toBe("+Heart of the facts about stock\n");
+    expect(readFileSync(facts, "utf8")).toContain("Body");
+    await button("Allow once").click();
+    await reply().getByText("Certainly").waitFor();
+    expect(readFileSync(facts, "utf8")).toContain("Heart");
+  },
+);
+
+test(
+  "automatic work is changed, switched off, stopped as a whole and deleted",
+  { tags: ["AUTO-4", "AUTO-5"] },
+  async () => {
+    addExpert("stock", "Stock");
+    addExpert("billing", "Billing");
+    await open();
+    await tab("Automatic work").click();
+    const work = page.getByRole("region", { name: "Automatic work" });
+    await button("Add automatic work").click();
+    await page.getByRole("combobox", { name: "Expert", exact: true }).selectOption("Stock");
+    await page.getByLabel("Title").fill("Morning count");
+    await page.getByLabel("What to do").fill("Count the pears");
+    await page.getByLabel("Mon", { exact: true }).check();
+    await page.getByLabel("Tue", { exact: true }).check();
+    await page.getByLabel("Fri", { exact: true }).check();
+    await page.getByLabel("Tue", { exact: true }).uncheck();
+    await button("Save").click();
+    await work.getByText("Mon, Fri at 09:00").waitFor();
+
+    await button("Edit").click();
+    await page
+      .getByRole("combobox", { name: "When", exact: true })
+      .selectOption("When a file is complete");
+    await page.getByLabel(/^File/).fill("counts.csv");
+    await page.getByLabel("Effort").selectOption("High");
+    await page.getByLabel("Tokens per run, at most").fill("50000");
+    await page.getByLabel("Runs per day, at most").fill("2");
+    await button("Save").click();
+    await page.getByRole("alert").getByText("Write the whole path instead of").waitFor();
+    const path = join(home, "counts.csv");
+    await page.getByLabel(/^File/).fill(path);
+    await button("Save").click();
+    await work.getByText(`When ${path} is complete`).waitFor();
+    await work.getByText("Up to 50,000 tokens per run and 2 runs per day").waitFor();
+    await work.getByText("Effort: High").waitFor();
+
+    const isOn = work.getByRole("switch", { name: 'Start "Morning count" automatically' });
+    await isOn.click();
+    await expect.poll(() => isOn.getAttribute("aria-checked")).toBe("false");
+    await button("Stop all").click();
+    await work.getByText("All automatic work is stopped.").waitFor();
+    expect(await get("/api/triggers")).toMatchObject({
+      paused: true,
+      triggers: [{ enabled: false, when: { kind: "files", path }, effort: "high" }],
+    });
+    await button("Resume").click();
+    await button("Stop all").waitFor();
+
+    await button("Delete").click();
+    await button("Cancel").click();
+    await button("Delete").click();
+    await button("Delete").click();
+    await work.getByText("Nothing is set up yet.").waitFor();
+    expect(await get("/api/triggers")).toEqual({ paused: false, triggers: [] });
+  },
+);
+
+test(
+  "when something fails, the reason is shown and what the user typed stays",
+  { tags: ["SCREEN-11", "CONF-6"] },
+  async () => {
+    const mcpServers = { broken: { command: "tsukibito-no-such-command" } };
+    await restartWith({ words: ["Certainly"] }, { mcpServers });
+    await open();
+    await message().fill("Hello");
+    await page.route("**/messages", (route) => route.abort());
+    await button("Send").click();
+    await page.getByRole("alert").getByText("The app can't be reached.").waitFor();
+    expect(await message().inputValue()).toBe("Hello");
+
+    await page.unroute("**/messages");
+    await button("Send").click();
+    await reply().getByText("Certainly").waitFor();
+    await page.getByText("The MCP server broken is not connected:").waitFor();
+    expect(await page.getByRole("alert").count()).toBe(0);
+  },
+);
+
+test(
+  "models are set up on the settings page and chosen for a message and an expert",
+  { tags: ["CONF-7", "CONF-9", "CONF-13", "CHAT-3"] },
+  async () => {
+    const profile = join(addExpert("stock", "Stock"), "EXPERT.md");
+    await host.stop();
+    await start({ azure: undefined });
+    await open();
+    await page.getByText("No model is available.").waitFor();
+    await page.getByRole("link", { name: "Open settings" }).click();
+    await page.getByLabel("Endpoint").fill(azure.url);
+    await page.getByLabel(/^Models/).fill("gpt-5 = first\n\ngpt-4.1");
+    await button("Save").click();
+    await page.getByRole("status").getByText("Saved").waitFor();
+    const model = page.getByRole("combobox", { name: "Model", exact: true });
+    await model.selectOption("azure/gpt-4.1");
+    await button("Save").click();
+    await page.getByRole("status").getByText("Saved").waitFor();
+    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8"))).toMatchObject({
+      azure: { models: [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1" }] },
+      defaultModel: "azure/gpt-4.1",
+    });
+
+    await talkTo("tsukibito");
+    await expect.poll(() => model.inputValue()).toBe("azure/gpt-4.1");
+    await model.selectOption("azure/gpt-5");
+    await send("Hello");
+    await reply().getByText("Certainly").waitFor();
+    expect(azure.requests.at(-1)!.body.model).toBe("first");
+
+    await person("Stock").click();
+    await tab("Settings").click();
+    // The page before has a choice of the model too, so wait for this one.
+    await page.getByRole("heading", { name: "What it takes care of" }).waitFor();
+    await model.selectOption("azure/gpt-5");
+    await expect.poll(() => readFileSync(profile, "utf8")).toContain("model: azure/gpt-5");
+  },
+);
+
+test(
+  "accounts are added, chosen and signed out on the settings page",
+  { tags: ["CONF-10", "CONF-14"] },
+  async () => {
+    await host.stop();
+    signInAs("one", "two");
+    await start(NOWHERE);
+    await open();
+    await page.getByRole("link", { name: "Settings" }).click();
+    const account = (name: string) => page.getByRole("listitem").filter({ hasText: name });
+    await account("two").getByRole("button", { name: "Sign out" }).click();
+    await account("two").waitFor({ state: "detached" });
+    await account("one").waitFor();
+    expect(await get("/api/accounts")).toMatchObject({ accounts: [{ login: "one" }] });
+
+    await button("Add another account").click();
+    const link = page.getByRole("link", { name: "Continue on GitHub" });
+    expect(await link.getAttribute("href")).toContain("https://a.invalid/login/oauth/authorize");
+
+    // Only GitHub can tell which accounts may be used, so the answer of the server is made up here.
+    const view = (active: string) => ({
+      accounts: ["one", "two"].map((login) => ({
+        ...{ id: login, login, host: "a.invalid", active: login === active, canUse: true },
+        problem: null,
+      })),
+      ...{ signInUrl: null, problem: null },
+    });
+    let active = "one";
+    await page.route("**/api/accounts", (route) => route.fulfill({ json: view(active) }));
+    await page.route("**/api/accounts/two/use", async (route) => {
+      active = "two";
+      await route.fulfill({ status: 204 });
+    });
+    await account("one").getByText("In use").waitFor();
+    expect(await account("one").getByRole("button", { name: "Use this account" }).count()).toBe(0);
+    await account("two").getByRole("button", { name: "Use this account" }).click();
+    await account("two").getByText("In use").waitFor();
+  },
+);
+
+test(
+  "the user hears when automatic work has a question or fails, and what it cost",
+  { tags: ["AUTO-6", "AUTO-8", "AUTO-9", "USAGE-3"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const ask = { name: "web_fetch", args: { url: "https://a.invalid/" }, by };
+    const prices = { "gpt-5": { input: 10_000, cached: 10_000, output: 0 } };
+    await restartWith({ words: ["Certainly"], calls: [ask], refuse: "Count the bags" }, { prices });
+    const { told, clickLast } = await watchNotifications();
+    await open();
+    await tab("Automatic work").click();
+    await button("Turn on notifications").click();
+    const add = async (title: string, message: string) => {
+      await button("Add automatic work").click();
+      await page.getByLabel("Title").fill(title);
+      await page.getByLabel("What to do").fill(message);
+      await button("Save").click();
+      const added = page.locator(".trigger", { hasText: title });
+      await added.getByRole("button", { name: "Run now" }).click();
+    };
+    await add("Pears", "Count the pears");
+    await expect.poll(told).toEqual(["Pears: Needs you"]);
+    // After loading the page again, the user has not been told the same again.
+    await page.reload();
+    await person("Stock").getByText("Needs you").waitFor();
+    expect(await told()).toEqual([]);
+    await person("Stock").click();
+    await button("Deny").click();
+    await reply().getByText("Certainly").waitFor();
+
+    await tab("Automatic work").click();
+    await add("Bags", "Count the bags");
+    await expect.poll(async () => (await told()).at(-1)).toContain("out of order");
+    await clickLast();
+    await page.getByText("Started by itself").waitFor();
+    expect(await page.getByText("out of order").count()).toBe(1);
+
+    await person("tsukibito").click();
+    await tab("Usage").click();
+    // Two replies to 100 tokens each
+    await expect.poll(() => page.locator(".total").textContent()).toBe("$2.00");
+    await expect.poll(cells).toEqual(["Stock", "$2.000", "$0.000", "$2.000", "210"]);
+    expect(await page.getByText("The cost doesn't include").count()).toBe(0);
+  },
+);
+
+test(
+  "a request shows what it is doing, that it goes on, and what it used",
+  { tags: ["CHAT-10", "REQ-5", "TOKEN-5"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const calls = [
+      { name: "tool_search_tool", args: { query: "stock" }, by },
+      { name: "shop-stock", args: { item: "pears" }, by },
+      { name: "finish_request", args: { conclusion: "It is three" }, by },
+    ];
+    const shop = mcp({ DELAY_MS: "2000" });
+    await restartWith({ words: ["Three boxes"], calls }, { mcpServers: { shop } });
+    await open();
+    await talkTo("Stock");
+    await send("Count the pears");
+    await button("Allow once").click();
+    await page.getByText("Running shop / stock").waitFor();
+
+    await talkTo("tsukibito");
+    const progress = page.getByRole("main").getByRole("listitem");
+    await progress.getByText("Stock is working on it.").waitFor();
+    await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
+    await expect.poll(() => progress.count()).toBe(0);
+    await talkTo("Stock");
+    await progress.filter({ hasText: "It is three" }).getByRole("link").click();
+    await reply().getByText("Three boxes").waitFor();
+    // Four replies to 100 tokens each
+    expect(await page.locator(".usage").textContent()).toBe("420 tokens · first");
+  },
+);
+
+test("the list leads to a new expert", { tags: ["EXPERT-12"] }, async () => {
+  await open();
+  await page.getByRole("link", { name: "Create an expert" }).first().click();
+  await expect.poll(() => message().inputValue()).toMatch(/^I want a new expert/);
+});
+
+test("says so when a conversation doesn't exist", { tags: ["SCREEN-11"] }, async () => {
+  await open();
+  await page.evaluate(() => void (location.hash = "unknown"));
+  await page.getByText("This conversation doesn't exist.").waitFor();
+});
+
+test("an expert with a mistake says what it is", { tags: ["EXPERT-2"] }, async () => {
+  write("experts/stock/notes.md", "");
+  await open();
+  await person("stock").click();
+  await page.getByText("This expert can't be used. The folder has no EXPERT.md.").waitFor();
+  await message().fill("Hello");
+  expect(await button("Send").isDisabled()).toBe(true);
+});

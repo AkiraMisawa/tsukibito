@@ -49,13 +49,16 @@ type Props = {
   /** What went wrong elsewhere on the page */
   problem: Problem | null;
   onProblem: (problem: Problem | null) => void;
+  /** Called with the id of a new conversation before it opens */
+  onStart: (chatId: string) => void;
   /** Loads the overview again. */
   onChange: () => Promise<void>;
 };
 
 /** A conversation, or the page to start one from */
 export function Talk(props: Props) {
-  const { chatId, expertId, draft, overview, models, settings, problem, onProblem, onChange } = props;
+  const { chatId, expertId, draft, overview, models, settings, problem } = props;
+  const { onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
   const language = useLanguage();
@@ -97,7 +100,10 @@ export function Talk(props: Props) {
       if (chatId) {
         setPicked(null);
         setPickedEffort(undefined);
-      } else location.hash = chatLink(id);
+      } else {
+        onStart(id);
+        location.hash = chatLink(id);
+      }
       return true;
     } catch (error) {
       report(error);
@@ -153,6 +159,7 @@ export function Talk(props: Props) {
 
   const working = chat.running && chat.approvals.length === 0;
   const error = problem ? explain(texts, problem) : chat.error;
+  const requestError = request?.problem ? explain(texts, request.problem) : null;
   const notices: { text: string; link?: ReactNode; error?: boolean }[] = [
     ...(models && options.length === 0
       ? [
@@ -169,8 +176,8 @@ export function Talk(props: Props) {
     ...(expert?.problem
       ? [{ text: texts.expert.problem(explain(texts, expert.problem)), error: true }]
       : []),
-    ...(request?.problem ? [{ text: explain(texts, request.problem), error: true }] : []),
-    ...(error ? [{ text: error, error: true }] : []),
+    // Automatic work that has failed has the same reason in both.
+    ...[...new Set([requestError, error])].flatMap((text) => (text ? { text, error: true } : [])),
   ];
 
   return (

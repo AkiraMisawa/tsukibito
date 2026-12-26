@@ -21,7 +21,7 @@ test("keeps the code base in English", () => {
   expect(found).toEqual([]);
 });
 
-test("has every text in every language", () => {
+test("has every text in every language", { tags: ["SCREEN-5"] }, () => {
   const paths = (texts: object, prefix = ""): string[] =>
     Object.entries(texts).flatMap(([key, value]) =>
       typeof value === "object" ? paths(value, `${prefix}${key}.`) : `${prefix}${key}`,
@@ -29,7 +29,7 @@ test("has every text in every language", () => {
   for (const language of languages) expect(paths(locales[language])).toEqual(paths(locales.en));
 });
 
-test("follows the browser's languages and falls back to English", () => {
+test("follows the browser's languages and falls back to English", { tags: ["SCREEN-5"] }, () => {
   expect(pickLanguage(["fr-FR", "ja-JP", "en-US"])).toBe("ja");
   expect(pickLanguage(["fr"])).toBe("en");
 });

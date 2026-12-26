@@ -21,9 +21,15 @@ Instructions and tool descriptions are sent with every message, so keep them sho
 
 tsukibito is also a real-life test of [ex-grid](https://github.com/exgrid/ex-grid), an open source project of the same author. Use it wherever the UI shows data in rows and columns. When something in ex-grid is wrong or awkward, work around it here and report it to the author, with the version and the steps.
 
+## Specification
+
+`SPEC.md` lists what the app promises. When the behavior changes, change the line there first, then the test tagged with its id, then the code.
+
 ## Checks
 
-Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI and need no network access.
+Run `npm run typecheck` and `npm test` before you commit. The tests use the real Copilot SDK with a fake Azure OpenAI, and the real UI in Google Chrome. They need no network access. They fail when a line of `SPEC.md` has no passing test, or when they run too few of the lines in `server/`, `shared/` or `web/` (`test/coverage.ts`). Then add the missing spec line and its test rather than lowering the limit.
+
+`npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.
 
 ## Pull requests
 

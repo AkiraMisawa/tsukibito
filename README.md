@@ -28,7 +28,7 @@ npm start
 
 Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
 
-- **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
+- **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. The sign-in of the GitHub CLI (`gh`) is not used. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
 - **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
 
 ## Experts
@@ -154,7 +154,7 @@ Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of V
 }
 ```
 
-`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet.
+`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet. The app keeps `GH_TOKEN` and `GITHUB_TOKEN` away from Copilot, and so from the servers. A server that needs one gets it through its `env`, such as `"GH_TOKEN": "${env:GH_TOKEN}"`.
 
 ### Behind a proxy
 
@@ -170,8 +170,11 @@ Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`.
 npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # Uses the real SDK and a fake Azure OpenAI. Needs no network access
+npm test             # Uses the real SDK, a fake Azure OpenAI and Google Chrome. Needs no network access
+npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
+
+[SPEC.md](SPEC.md) lists what the app promises, and every line has a test. If Google Chrome is not installed, set `CHROME_PATH` to another browser based on Chromium. [eval/README.md](eval/README.md) explains when to run `npm run eval`.
 
 - `server/`: runs the Copilot SDK and offers an API to the UI
 - `web/`: the UI

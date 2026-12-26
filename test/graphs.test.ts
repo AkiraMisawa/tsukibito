@@ -36,13 +36,19 @@ const LONG = Array.from({ length: 3000 }, (_, index) => {
   return { date, rate: 100 + index };
 });
 
-/** Serves `RATES` at /rates, `LONG` at /long, a page at /page and a redirect to another host at /moved. */
+/**
+ * Serves `RATES` at /rates, `LONG` at /long, more than the app reads at /huge, a page at /page,
+ * nothing at /gone, a redirect to another host at /moved and one to itself at /loop.
+ */
 async function startSite() {
   const paths: string[] = [];
   site = createServer((req, res) => {
     paths.push(req.url!);
     const { port } = site!.address() as AddressInfo;
     if (req.url === "/moved") res.writeHead(302, { location: `http://localhost:${port}/rates` }).end();
+    else if (req.url === "/loop") res.writeHead(302, { location: "/loop" }).end();
+    else if (req.url === "/gone") res.writeHead(404).end("Not here");
+    else if (req.url === "/huge") res.end("a,b\n".padEnd(1024 * 1024 + 1, "1,2\n"));
     else if (req.url === "/page") res.end("<html></html>");
     else res.end(JSON.stringify(req.url === "/long" ? LONG : RATES));
   });
@@ -67,7 +73,7 @@ async function draw(calls: object[], decisions: Decision[] = []) {
   return { id, graphs: messages.filter(({ role }) => role === "graph") };
 }
 
-test("draws data from an address without sending the numbers to the model", async () => {
+test("draws data from an address without sending the numbers to the model", { tags: ["CHART-1"] }, async () => {
   const { url, paths } = await startSite();
   const { id, graphs } = await draw([{ title: "GBP/JPY", url: `${url}/rates` }], ["once"]);
 
@@ -84,7 +90,7 @@ test("draws data from an address without sending the numbers to the model", asyn
   expect(restored.messages.filter(({ role }) => role === "graph")).toEqual(graphs);
 });
 
-test("asks again when an address leads to another site, and stops if the user declines", async () => {
+test("asks again when an address leads to another site, and stops if the user declines", { tags: ["SAFE-10"] }, async () => {
   const { url, paths } = await startSite();
   const { graphs } = await draw([{ title: "GBP/JPY", url: `${url}/moved` }], ["session", "deny"]);
 
@@ -92,7 +98,7 @@ test("asks again when an address leads to another site, and stops if the user de
   expect(paths).toEqual(["/moved"]);
 });
 
-test("tells the model what is wrong and lets it try again without asking the user twice", async () => {
+test("tells the model what is wrong and lets it try again without asking the user twice", { tags: ["CHART-3"] }, async () => {
   const { url, paths } = await startSite();
   const { graphs } = await draw(
     [
@@ -109,7 +115,25 @@ test("tells the model what is wrong and lets it try again without asking the use
   );
 });
 
-test("keeps all of the data when there is a lot of it, and sends no more to the model", async () => {
+test("tells the model why data can't be read or drawn", { tags: ["CHART-3"] }, async () => {
+  const { url } = await startSite();
+  const reasons = {
+    "Give either url or csv": {},
+    "larger than 1 MB": { url: `${url}/huge` },
+    "Too many redirects": { url: `${url}/loop` },
+    "HTTP 404": { url: `${url}/gone` },
+    "The URL is not valid": { url: "ftp://127.0.0.1/rates" },
+    "values that are not numbers": { csv: "month,boxes\nJan,3\n", y: ["month"] },
+  };
+  const calls = Object.values(reasons).map((args) => ({ title: "Boxes", ...args }));
+  // Each address is asked about, except for the one that is not valid.
+  const { graphs } = await draw(calls, ["once", "once", "once"]);
+  expect(graphs).toEqual([]);
+  const told = JSON.stringify(azure.requests.at(-1)!.body.input);
+  for (const reason of Object.keys(reasons)) expect(told).toContain(reason);
+});
+
+test("keeps all of the data when there is a lot of it, and sends no more to the model", { tags: ["CHART-1", "CHAT-9"] }, async () => {
   const { url } = await startSite();
   const { id, graphs } = await draw([{ title: "Long", url: `${url}/long` }], ["once"]);
 
@@ -127,7 +151,7 @@ test("keeps all of the data when there is a lot of it, and sends no more to the 
   expect(readdirSync(join(home, "graphs"))).toEqual([]);
 });
 
-test("draws data again without reading it again", async () => {
+test("draws data again without reading it again", { tags: ["CHART-5"] }, async () => {
   const { url, paths } = await startSite();
   const call = { title: "GBP/JPY", url: `${url}/rates` };
   const { graphs } = await draw([call, { ...call, extremes: true }], ["once"]);
@@ -138,7 +162,22 @@ test("draws data again without reading it again", async () => {
   expect(second).toEqual({ ...first, extremes: true });
 });
 
-test("marks the highest and the lowest value", async () => {
+test("asks and reads again in another conversation", { tags: ["CHART-5"] }, async () => {
+  const { url, paths } = await startSite();
+  const args = { title: "GBP/JPY", url: `${url}/rates` };
+  const calls = ["First", "Second"].map((by) => ({ by, name: "draw_graph", args }));
+  await restartWith({ words: ["Done"], calls });
+  for (const text of ["First", "Second"]) {
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+    const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+    await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "session" });
+    await watchUntil(id, (s) => !s.running);
+  }
+  expect(paths).toEqual(["/rates", "/rates"]);
+});
+
+test("marks the highest and the lowest value", { tags: ["CHART-6"] }, async () => {
   const csv = "x,y\n1,5\n2,9\n3,1\n4,9\n";
   const { series } = await defineGraph({ csv, extremes: true });
   expect(series.map(({ name, points }) => [name, points.map(({ x }) => x)])).toEqual([
@@ -148,12 +187,12 @@ test("marks the highest and the lowest value", async () => {
   ]);
 });
 
-test("refuses more lines than anyone can tell apart", async () => {
+test("refuses more lines than anyone can tell apart", { tags: ["CHART-6"] }, async () => {
   const csv = `date,name,y\n${LONG.slice(0, 50).map(({ date }, i) => `${date},n${i},1`).join("\n")}`;
   await expect(defineGraph({ csv, by: "name" })).rejects.toThrow("50 lines");
 });
 
-test("reads the usual forms of tables in JSON", () => {
+test("reads the usual forms of tables in JSON", { tags: ["CHART-2"] }, () => {
   const csv = "key,JPY\n2026-01-05,211.25\n2026-01-06,212.5";
   const rates = { "2026-01-05": { JPY: 211.25 }, "2026-01-06": { JPY: 212.5 } };
   expect(toCsv(JSON.stringify({ base: "GBP", rates }))).toBe(csv);
@@ -169,7 +208,7 @@ test("reads the usual forms of tables in JSON", () => {
   expect(() => toCsv('{"error":"none"}')).toThrow("no table");
 });
 
-test("places dates and numbers in order, and names one after the other", async () => {
+test("places dates and numbers in order, and names one after the other", { tags: ["CHART-2"] }, async () => {
   const dates = await defineGraph({ csv: toCsv(JSON.stringify(RATES)) });
   expect(dates.axis.values).toBe("dates");
   expect(dates.series.map(({ name, points }) => [name, points.map(({ y }) => y)])).toEqual([
@@ -182,7 +221,7 @@ test("places dates and numbers in order, and names one after the other", async (
   expect(names.series[1]!.points).toEqual([{ x: 0, y: 1 }, { x: 1, y: null }]);
 });
 
-test("marks the points when a line would leave some out", async () => {
+test("marks the points when a line would leave some out", { tags: ["CHART-2"] }, async () => {
   const marked = async (csv: string) => {
     const definition = await defineGraph({ csv });
     const { panels } = buildScene(definition, { width: 800, height: 300 });
@@ -192,7 +231,7 @@ test("marks the points when a line would leave some out", async () => {
   expect(await marked("x,y\n1,5\n2,6\n3,\n4,7\n5,8\n")).toBe(0);
 });
 
-test("splits rows into lines, and says so when it is needed", async () => {
+test("splits rows into lines, and says so when it is needed", { tags: ["CHART-2"] }, async () => {
   const csv = "date,quote,rate\n2026-01-05,JPY,157\n2026-01-05,EUR,0.9\n2026-01-06,JPY,158\n";
   await expect(defineGraph({ csv })).rejects.toThrow();
   const { series } = await defineGraph({ csv, by: "quote" });

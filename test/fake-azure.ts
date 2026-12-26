@@ -21,19 +21,27 @@ type Options = {
   words: string[];
   delayMs?: number;
   port?: number;
-  /** Tools to call one by one before replying */
-  calls?: Call[];
+  /** Tools to call one by one before replying. Those in a list are called at the same time. */
+  calls?: (Call | Call[])[];
+  /** Refuses the requests that contain this text. */
+  refuse?: string;
 };
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: Options): Promise<FakeAzure> {
   const { words, delayMs = 0, port = 0 } = options;
   const requests: Request[] = [];
-  const calls = [...(options.calls ?? [])];
+  const calls = (options.calls ?? []).map((call) => [call].flat());
 
   const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
     requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
+
+    if (options.refuse && JSON.stringify(body).includes(options.refuse)) {
+      res.writeHead(400, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
+      return;
+    }
 
     let sequence_number = 0;
     const send = (type: string, data: object) =>
@@ -54,29 +62,30 @@ export async function startFakeAzure(options: Options): Promise<FakeAzure> {
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
-    const index = calls.findIndex(({ by }) => !by || JSON.stringify(body).includes(by));
+    const index = calls.findIndex(([call]) => !call!.by || JSON.stringify(body).includes(call!.by));
     const [next] = index === -1 ? [] : calls.splice(index, 1);
     if (next) {
-      const args = JSON.stringify(next.args);
-      const call = {
-        id: `fc_${requests.length}`,
-        type: "function_call",
-        call_id: `call_${requests.length}`,
-        name: next.name,
-        arguments: args,
-        status: "completed",
-      };
-      const added = { ...call, arguments: "", status: "in_progress" };
-      send("response.output_item.added", { output_index: 0, item: added });
-      send("response.function_call_arguments.done", {
-        item_id: call.id,
-        output_index: 0,
-        arguments: args,
+      const output = next.map(({ name, args }, output_index) => {
+        const number = `${requests.length}_${output_index}`;
+        const call = {
+          id: `fc_${number}`,
+          type: "function_call",
+          call_id: `call_${number}`,
+          name,
+          arguments: JSON.stringify(args),
+          status: "completed",
+        };
+        const added = { ...call, arguments: "", status: "in_progress" };
+        send("response.output_item.added", { output_index, item: added });
+        send("response.function_call_arguments.done", {
+          item_id: call.id,
+          output_index,
+          arguments: call.arguments,
+        });
+        send("response.output_item.done", { output_index, item: call });
+        return call;
       });
-      send("response.output_item.done", { output_index: 0, item: call });
-      send("response.completed", {
-        response: { ...response, status: "completed", output: [call], usage },
-      });
+      send("response.completed", { response: { ...response, status: "completed", output, usage } });
       res.end();
       return;
     }

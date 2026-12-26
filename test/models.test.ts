@@ -16,22 +16,22 @@ function copilotModel(id: string, state: "enabled" | "disabled" = "enabled"): Mo
 }
 
 describe("model options", () => {
-  test("leaves out Azure without a key and names the variable to set", () => {
+  test("leaves out Azure without a key and names the variable to set", { tags: ["CONF-9"] }, () => {
     expect(azureModels(config, {})).toEqual({});
     expect(() => azureOptions(config, {})).toThrow(/AZURE_OPENAI_API_KEY/);
   });
 
-  test("sends the deployment name to Azure", () => {
+  test("sends the deployment name to Azure", { tags: ["CONF-1"] }, () => {
     const { models } = azureModels(config, { AZURE_OPENAI_API_KEY: "key" });
     expect(models).toEqual([{ provider: "azure", id: "gpt-5", wireModel: "my-gpt5" }]);
   });
 
-  test("lists auto first and leaves out models that the company has disabled", () => {
+  test("lists auto first and leaves out models that the company has disabled", { tags: ["CONF-1"] }, () => {
     const models = [copilotModel("a"), copilotModel("auto"), copilotModel("b", "disabled")];
     expect(copilotOptions(models).map(({ id }) => id)).toEqual(["auto", "a"]);
   });
 
-  test("keeps the order when the default model is not found", () => {
+  test("keeps the order when the default model is not found", { tags: ["CONF-1"] }, () => {
     const options = copilotOptions([copilotModel("a")]);
     expect(putFirst(options, "a").map(({ id }) => id)).toEqual(["a", "auto"]);
     expect(putFirst(options, "unknown")).toEqual(options);

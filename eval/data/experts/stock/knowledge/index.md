@@ -1,0 +1,1 @@
+- [warehouses](warehouses.md): what is kept in East and West

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { localDay } from "../server/usageLog.ts";
+import { localDay, withCost } from "../server/usageLog.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
 import { usageTable } from "../web/usageTable.ts";
@@ -25,7 +25,7 @@ function addExpert() {
   );
 }
 
-test("records what was used per conversation, expert and model, also after the conversation is gone", async () => {
+test("records what was used per conversation, expert and model, also after the conversation is gone", { tags: ["USAGE-2"] }, async () => {
   addExpert();
   const args = { expert: "stock", title: "Count", message: "Count" };
   await restartWith({ words: ["Yes"], calls: [{ name: "ask_expert", args }] });
@@ -52,18 +52,25 @@ test("records what was used per conversation, expert and model, also after the c
   expect((await report()).records).toEqual(records);
 });
 
-test("knows the cost where a price is set", async () => {
+test("knows the cost where a price is set", { tags: ["USAGE-3"] }, async () => {
   await restartWith({ words: ["Yes"] }, { prices: { "gpt-5": { input: 10, cached: 1, output: 100 } } });
   await ask(await createChat());
   // 20 new, 80 cached and 5 received tokens
   expect((await report()).records).toMatchObject([{ cost: (20 * 10 + 80 * 1 + 5 * 100) / 1_000_000 }]);
 });
 
+test("counts an AI credit of Copilot as one cent", { tags: ["USAGE-3"] }, () => {
+  const tokens = { input: 100, cached: 80, output: 5 };
+  const chat = { chatId: "a", expert: null, automatic: false, day: today };
+  const record = { ...chat, ...tokens, model: "x", provider: "copilot" as const, credits: 50 };
+  expect(withCost(record, {}).cost).toBe(0.5);
+});
+
 test("refuses a month that is not one", async () => {
   expect((await app.request(`${ORIGIN}/api/usage?month=../config`)).status).toBe(400);
 });
 
-test("adds up by expert, conversation, model or day", () => {
+test("adds up by expert, conversation, model or day", { tags: ["USAGE-1"] }, () => {
   const base = { cached: 0, credits: 0, provider: "copilot", output: 0 } as const;
   const records: PricedUsage[] = [
     { ...base, day: "2026-12-02", chatId: "a", expert: null, model: "x", automatic: false, input: 10, cost: 1 },
