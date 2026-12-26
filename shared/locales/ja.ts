@@ -98,6 +98,7 @@ export const ja: Texts = {
     last: (time) => `前回 ${time}`,
     limits: (tokens, runs) => `1回${tokens}トークン、1日${runs}回まで`,
     schedule: (days, time) => `${days} ${time}`,
+    effort: (level) => `エフォート: ${level}`,
     everyDay: "毎日",
     files: (path) => `${path} がそろったとき`,
     expert: "専門家",
@@ -111,6 +112,7 @@ export const ja: Texts = {
     path: "ファイル",
     pathHint:
       "省略しないパスを書きます。日付のように変わる部分は * にします。最後に書かれるファイルや、完了の印になるファイルが確実です。1分間変わらなければ、書き終わったとみなします",
+    usualEffort: "専門家の設定と同じ",
     maxTokens: "1回のトークンの上限",
     maxRunsPerDay: "1日の回数の上限",
     save: "保存",
@@ -127,6 +129,20 @@ export const ja: Texts = {
     stop: "止める",
     model: "モデル",
     autoModel: "自動",
+  },
+
+  effort: {
+    label: "エフォート",
+    standard: "標準",
+    levels: {
+      none: "なし",
+      minimal: "最小",
+      low: "低",
+      medium: "中",
+      high: "高",
+      xhigh: "特高",
+      max: "最大",
+    },
   },
 
   sidebar: {
@@ -171,6 +187,8 @@ export const ja: Texts = {
     noRequests: "依頼はまだありません。下から直接頼めます",
     noMatches: "当てはまる依頼はありません",
     problem: (reason) => `この専門家は使えません。${reason}`,
+    sameModel: "依頼した側と同じ",
+    usualEffort: "全体の設定と同じ",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
   },
 
@@ -295,6 +313,7 @@ export const ja: Texts = {
     instructionsHint: "口調や前提など。",
     defaultModel: "新しい会話で使うモデル",
     defaultModelAuto: "おまかせ",
+    effortHint: "モデルがどれだけ深く考えるかです。上げるほど時間とトークンがかかります。専門家ごと、メッセージごとにも変えられます",
     expertsDirectory: "専門家のフォルダーを置く場所",
     expertsDirectoryHint:
       "業務の知識がここにたまります。会社のリポジトリなど、置いてよい場所を指してください。",

@@ -1,6 +1,6 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -329,6 +329,30 @@ test(
     await expect.poll(async () => (await cells())[0]).toBe("Stock");
     await page.getByRole("button", { name: "Conversation" }).click();
     await expect.poll(async () => (await cells())[0]).toBe("Morning count");
+  },
+);
+
+test(
+  "the effort is chosen for a message and for an expert",
+  { tags: ["CONF-11", "CONF-13"] },
+  async () => {
+    const folder = addExpert("stock", "Stock");
+    await open();
+    await page.getByLabel("Effort").selectOption("High");
+    await send("Hello");
+    await reply().getByText("Certainly").waitFor();
+    expect(azure.requests[0]!.body).toMatchObject({ reasoning: { effort: "high" } });
+
+    await page.getByRole("link", { name: "Stock", exact: true }).click();
+    const profile = () => readFileSync(join(folder, "EXPERT.md"), "utf8");
+    await page.getByRole("main").getByLabel("Effort").selectOption("Low");
+    await expect.poll(profile).toContain("effort: low");
+    // A message to the expert starts with what was chosen for it.
+    const forMessage = page.locator("footer").getByLabel("Effort");
+    await expect.poll(() => forMessage.inputValue()).toBe("low");
+    await send("Count");
+    await reply().getByText("Certainly").waitFor();
+    expect(azure.requests.at(-1)!.body).toMatchObject({ reasoning: { effort: "low" } });
   },
 );
 

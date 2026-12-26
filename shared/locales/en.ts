@@ -99,6 +99,7 @@ export const en = {
     limits: (tokens: string, runs: number) =>
       `Up to ${tokens} tokens per run and ${runs} runs per day`,
     schedule: (days: string, time: string) => `${days} at ${time}`,
+    effort: (level: string) => `Effort: ${level}`,
     everyDay: "Every day",
     files: (path: string) => `When ${path} is complete`,
     expert: "Expert",
@@ -112,6 +113,7 @@ export const en = {
     path: "File",
     pathHint:
       "The whole path. Use * for a part that changes, such as a date. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute.",
+    usualEffort: "Usual one of the expert",
     maxTokens: "Tokens per run, at most",
     maxRunsPerDay: "Runs per day, at most",
     save: "Save",
@@ -128,6 +130,20 @@ export const en = {
     stop: "Stop",
     model: "Model",
     autoModel: "Auto",
+  },
+
+  effort: {
+    label: "Effort",
+    standard: "Default",
+    levels: {
+      none: "None",
+      minimal: "Minimal",
+      low: "Low",
+      medium: "Medium",
+      high: "High",
+      xhigh: "Extra high",
+      max: "Maximum",
+    },
   },
 
   sidebar: {
@@ -174,6 +190,8 @@ export const en = {
     noRequests: "No requests yet. You can ask directly below.",
     noMatches: "No requests match.",
     problem: (reason: string) => `This expert can't be used. ${reason}`,
+    sameModel: "Same as who asks",
+    usualEffort: "As in the settings",
     newExpertDraft: "I want a new expert. It should take care of ",
   },
 
@@ -302,6 +320,8 @@ export const en = {
     instructionsHint: "Tone, background or anything else to keep in mind.",
     defaultModel: "Model for new conversations",
     defaultModelAuto: "Choose automatically",
+    effortHint:
+      "How much the model thinks. More takes longer and uses more tokens. Experts and messages can have their own.",
     expertsDirectory: "Folder for experts",
     expertsDirectoryHint:
       "Work knowledge is kept here. Choose a place where it is allowed to be, such as a company repository.",

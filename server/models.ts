@@ -1,9 +1,14 @@
 import type { ModelInfo, NamedProviderConfig, ProviderModelConfig } from "@github/copilot-sdk";
 import type { ModelOption } from "../shared/chat.ts";
+import { efforts, type Effort } from "../shared/effort.ts";
 import type { Config } from "./config.ts";
 import { UserError } from "./errors.ts";
 
 const AZURE = "azure";
+
+/** Azure OpenAI doesn't tell which models can be given an effort, nor which levels they take. */
+const REASONING_MODEL = /^(o1(?!-mini|-preview)|o[3-9]|gpt-[5-9](?!.*chat))/;
+const USUAL_EFFORTS: Effort[] = ["low", "medium", "high"];
 
 type AzureModels = { providers?: NamedProviderConfig[]; models?: ProviderModelConfig[] };
 
@@ -46,14 +51,24 @@ export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.en
   const { azure } = config;
   if (!azure) return [];
   if (!env[azure.apiKeyEnv]) throw new UserError("api-key-missing", azure.apiKeyEnv);
-  return azure.models.map(({ id }) => ({ id: `${AZURE}/${id}`, name: id, provider: "azure" }));
+  return azure.models.map(({ id, efforts }) => ({
+    id: `${AZURE}/${id}`,
+    name: id,
+    provider: "azure",
+    efforts: efforts ?? (REASONING_MODEL.test(id) ? USUAL_EFFORTS : []),
+  }));
 }
 
 export function copilotOptions(models: ModelInfo[]): ModelOption[] {
   const usable = models.filter((model) => model.id !== "auto" && model.policy?.state !== "disabled");
   return [
-    { id: "auto", name: "Auto", provider: "copilot" },
-    ...usable.map(({ id, name }): ModelOption => ({ id, name, provider: "copilot" })),
+    { id: "auto", name: "Auto", provider: "copilot", efforts: [] },
+    ...usable.map(({ id, name, supportedReasoningEfforts: offered = [] }): ModelOption => ({
+      id,
+      name,
+      provider: "copilot",
+      efforts: efforts.filter((effort) => offered.includes(effort)),
+    })),
   ];
 }
 

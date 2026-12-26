@@ -1,4 +1,5 @@
 // Work that experts start by themselves, shared by the server and the UI.
+import type { Effort } from "./effort.ts";
 import type { Problem } from "./problems.ts";
 
 export type TriggerDraft = {
@@ -9,6 +10,8 @@ export type TriggerDraft = {
   /** What to ask the expert */
   message: string;
   when: Schedule | FileWatch;
+  /** The usual one of the expert if not given */
+  effort?: Effort;
   /** A run stops once it has sent and received more tokens than this */
   maxTokens: number;
   maxRunsPerDay: number;

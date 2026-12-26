@@ -6,6 +6,7 @@ import type {
   Models,
   UploadedFile,
 } from "../shared/chat.ts";
+import type { Effort } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Accounts, Settings, SettingsView } from "../shared/settings.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
@@ -106,6 +107,14 @@ export async function fetchExperts(): Promise<Expert[]> {
   return (await request("/api/experts")).json();
 }
 
+export async function setExpertModel(
+  id: string,
+  model: string | null,
+  effort: Effort | null,
+): Promise<void> {
+  await send("PUT", `/api/experts/${encodeURIComponent(id)}/model`, { model, effort });
+}
+
 /** With a query, only the conversations that contain its words. */
 export async function fetchChats(query = ""): Promise<ChatSummary[]> {
   return (await request(`/api/chats?${new URLSearchParams({ q: query })}`)).json();
@@ -129,11 +138,13 @@ export async function sendMessage(
   chatId: string,
   text: string,
   model: string,
+  effort: Effort | null,
   files: File[],
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/messages`, {
     text,
     model,
+    effort,
     files: await Promise.all(files.map(encode)),
   });
 }

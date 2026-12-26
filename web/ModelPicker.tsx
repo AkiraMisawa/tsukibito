@@ -19,6 +19,7 @@ export function ModelPicker({ options, value, noneLabel, onChange }: Props) {
   return (
     <select aria-label={texts.model} value={value} onChange={(event) => onChange(event.target.value)}>
       {noneLabel && <option value="">{noneLabel}</option>}
+      {value && !options.some(({ id }) => id === value) && <option value={value}>{value}</option>}
       {GROUPS.map(({ provider, label }) => {
         const models = options.filter((option) => option.provider === provider);
         if (models.length === 0) return null;

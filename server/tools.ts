@@ -31,6 +31,10 @@ const askSchema = z.strictObject({
     .min(1)
     .describe("What to do. The expert can't see this conversation, so include all the background"),
   request: z.string().optional().describe("Id of the earlier request, to continue it"),
+  effort: z
+    .enum(["low", "medium", "high"])
+    .optional()
+    .describe("Only if the task needs less or more thought than usual"),
 });
 
 /** Tools that only tsukibito has */

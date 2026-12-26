@@ -21,13 +21,14 @@ let total = emptyChat.usage;
 
 beforeAll(async () => {
   const own = homeDirectory();
-  const { azure, copilot, defaultModel } = loadConfig(own);
+  const { azure, copilot, defaultModel, defaultEffort } = loadConfig(own);
   home = mkdtempSync(join(tmpdir(), "tsukibito-eval-"));
   cpSync(join(import.meta.dirname, "data"), home, { recursive: true });
   const login = join(copilotDirectory(own), "config.json");
   if (existsSync(login)) cpSync(login, join(copilotDirectory(home), "config.json"));
 
-  agent = await Agent.start(parseConfig(JSON.stringify({ azure, copilot, defaultModel })), home);
+  const config = JSON.stringify({ azure, copilot, defaultModel, defaultEffort });
+  agent = await Agent.start(parseConfig(config), home);
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);
 });

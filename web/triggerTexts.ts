@@ -3,15 +3,17 @@ import type { TriggerDraft } from "../shared/triggers.ts";
 
 /** When it starts, and its limits */
 export function describeTrigger(
-  { when, maxTokens, maxRunsPerDay }: TriggerDraft,
-  texts: Texts["triggers"],
+  { when, effort, maxTokens, maxRunsPerDay }: TriggerDraft,
+  allTexts: Texts,
   language: string,
-): [string, string] {
+): string[] {
+  const texts = allTexts.triggers;
   const start =
     when.kind === "files"
       ? texts.files(when.path)
       : texts.schedule(describeDays(when.days, texts, language), when.time);
-  return [start, texts.limits(maxTokens.toLocaleString(language), maxRunsPerDay)];
+  const limits = texts.limits(maxTokens.toLocaleString(language), maxRunsPerDay);
+  return [start, limits, ...(effort ? [texts.effort(allTexts.effort.levels[effort])] : [])];
 }
 
 function describeDays(days: number[], texts: Texts["triggers"], language: string): string {

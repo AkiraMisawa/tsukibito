@@ -40,6 +40,9 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-8** While a reply is in progress, only the language can be changed.
 - **CONF-9** Without the API key, the app still starts and names the variable to set.
 - **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
+- **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
+- **CONF-12** A model that does not offer the chosen level gets the closest one, and a model without levels gets none.
+- **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
 
 ## Safety
 

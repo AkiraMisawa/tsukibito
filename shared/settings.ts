@@ -1,3 +1,4 @@
+import type { Effort } from "./effort.ts";
 import type { Language } from "./locales/index.ts";
 import type { Problem } from "./problems.ts";
 
@@ -6,6 +7,7 @@ export type Settings = {
   language: Language | null;
   instructions: string;
   defaultModel: string | null;
+  defaultEffort: Effort | null;
   expertsDirectory: string | null;
   azure: { baseUrl: string; models: { id: string; deployment?: string }[] } | null;
 };

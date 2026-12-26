@@ -13,6 +13,7 @@ import {
   type Question,
   type Usage,
 } from "../shared/chat.ts";
+import type { Effort } from "../shared/effort.ts";
 import type { Attachment } from "./attachments.ts";
 import {
   eventTranslator,
@@ -35,6 +36,8 @@ type Options = {
 };
 
 type SendOptions = {
+  /** One that the model offers. The default of the model if not given */
+  effort?: Effort | null;
   attachments?: Attachment[];
   /** Set when the message is not from the user, because the work started by itself */
   automatic?: boolean;
@@ -121,11 +124,14 @@ export class Chat {
   }
 
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
-    const { attachments = [], automatic = false } = options;
+    const { effort = null, attachments = [], automatic = false } = options;
     this.#automatic = automatic;
     this.#publish({ type: "started" });
     try {
-      if (model !== this.#state.model) await this.#session.setModel(model);
+      if (model !== this.#state.model || effort !== this.#state.effort) {
+        // Without an effort the SDK would keep the last one, also for models that refuse it.
+        await this.#session.rpc.model.switchTo({ modelId: model, reasoningEffort: effort });
+      }
       await this.#session.send({ prompt: text, attachments });
     } catch (error) {
       this.#publish({ type: "failed", error: (error as Error).message });

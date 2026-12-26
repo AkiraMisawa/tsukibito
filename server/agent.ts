@@ -13,6 +13,7 @@ import type {
   Question,
   RequestOrigin,
 } from "../shared/chat.ts";
+import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { Chat } from "./chat.ts";
@@ -49,7 +50,13 @@ const EXPERT_TOOLS = [
   ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
 ];
 
-type ExpertTask = { expert: string; title: string; message: string; request?: string };
+type ExpertTask = {
+  expert: string;
+  title: string;
+  message: string;
+  request?: string;
+  effort?: Effort;
+};
 
 /** What depends on who the user talks to. `expert` is null for tsukibito itself */
 type Role = { expert: ExpertProfile | null; access: Access; config: ResumeSessionConfig };
@@ -192,17 +199,25 @@ export class Agent {
   /** Asks an expert on behalf of tsukibito and waits for the reply. */
   async askExpert(task: ExpertTask, origin: RequestOrigin, signal?: AbortSignal): Promise<string> {
     const { state: asker, automatic } = this.#chats.get(origin.chatId)!;
-    const model = asker.model!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
-      : this.create(model, { ...task, askedBy: origin, done: false }));
+      : this.create(asker.model!, {
+          expert: task.expert,
+          title: task.title,
+          askedBy: origin,
+          done: false,
+        }));
 
     // When the user stops the conversation that asks, the expert stops too.
     const stop = () => void chat.stop();
     signal?.addEventListener("abort", stop);
     try {
+      const model = chat.state.model ?? asker.model!;
+      const usual = task.request ? chat.state.effort : this.#usualEffort(task.expert);
+      const effort = await this.#closestEffort(task.effort ?? usual, model);
+      signal?.throwIfAborted();
       this.reopenRequest(chat.id);
-      await chat.run(task.message, chat.state.model ?? model, { automatic });
+      await chat.run(task.message, model, { effort, automatic });
     } finally {
       signal?.removeEventListener("abort", stop);
     }
@@ -240,7 +255,7 @@ export class Agent {
 
   /** Asks an expert without the user. Each run is a request of its own. */
   async #startTrigger(
-    { id, expert, title, message, maxTokens }: Parameters<TriggerStart>[0],
+    { id, expert, title, message, effort, maxTokens }: Parameters<TriggerStart>[0],
     files: string[],
   ): ReturnType<TriggerStart> {
     const { options, problems } = await this.models();
@@ -249,17 +264,25 @@ export class Agent {
     const problem = { code: "interrupted" } as const;
     const chat = await this.create(model, { expert, title, trigger: id, done: false, problem });
     const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
-    return { chatId: chat.id, finished: this.#runAlone(chat, text, maxTokens) };
+    const wanted = effort ?? this.#usualEffort(expert);
+    return { chatId: chat.id, finished: this.#runAlone(chat, text, wanted, maxTokens) };
   }
 
-  async #runAlone(chat: Chat, text: string, maxTokens: number): Promise<void> {
+  async #runAlone(
+    chat: Chat,
+    text: string,
+    wanted: Effort | null,
+    maxTokens: number,
+  ): Promise<void> {
+    const model = chat.state.model!;
+    const effort = await this.#closestEffort(wanted, model);
     let used = 0;
     const unsubscribe = chat.subscribe((event) => {
       if (event.type !== "used") return;
       used += event.usage.input + event.usage.output;
       if (used > maxTokens) void chat.stop();
     });
-    await chat.run(text, chat.state.model!, { automatic: true }).finally(unsubscribe);
+    await chat.run(text, model, { effort, automatic: true }).finally(unsubscribe);
 
     const record = this.requests.get(chat.id);
     // The user may have deleted it. When the app stops, the record already says so.
@@ -272,6 +295,16 @@ export class Agent {
           ? { code: "unexpected", detail: error }
           : undefined;
     this.requests.set(chat.id, { ...record, problem, unread: !chat.watched || undefined });
+  }
+
+  #usualEffort(expert: string): Effort | null {
+    return this.experts.get(expert).effort ?? this.#config.defaultEffort ?? null;
+  }
+
+  async #closestEffort(wanted: Effort | null, model: string): Promise<Effort | null> {
+    if (!wanted) return null;
+    const { options } = await this.models();
+    return closestEffort(wanted, options.find(({ id }) => id === model)?.efforts ?? []);
   }
 
   async #copilotModels(): Promise<ModelOption[]> {

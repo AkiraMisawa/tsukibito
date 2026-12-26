@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { efforts } from "../shared/effort.ts";
 import { languages, type Language } from "../shared/locales/index.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, resolvePath } from "./files.ts";
@@ -27,6 +28,8 @@ const configSchema = z.strictObject({
   language: z.enum(languages as [Language, ...Language[]]).optional(),
   /** Model id for new conversations. When omitted, Azure OpenAI comes before GitHub Copilot */
   defaultModel: z.string().min(1).optional(),
+  /** How much models think, unless an expert or a request says otherwise */
+  defaultEffort: z.enum(efforts).optional(),
   /** Added to the instructions of every conversation */
   instructions: z.string().default(""),
   /** MCP servers by name, in the same form as "servers" in the mcp.json of VS Code */
@@ -57,6 +60,8 @@ const configSchema = z.strictObject({
             id: z.string().min(1),
             /** The deployment name, if it differs from the id */
             deployment: z.string().min(1).optional(),
+            /** The levels of effort it takes, if they are not the usual ones */
+            efforts: z.array(z.enum(efforts)).optional(),
           }),
         )
         .min(1),
