@@ -24,6 +24,7 @@ type Props = { title: string; graph: Graph };
 export default function GraphView({ title, graph }: Props) {
   const texts = useTexts().graph;
   const language = useLanguage();
+  const readAt = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const frame = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
   const [definition, setDefinition] = useState<ChartDefinition | null>(null);
@@ -34,8 +35,10 @@ export default function GraphView({ title, graph }: Props) {
   const [scale, setScale] = useState<ChartOptions["scale"]>();
 
   useEffect(() => {
-    defineGraph(graph).then(setDefinition, (error: Error) => setFailure(error.message));
-  }, [graph]);
+    defineGraph(graph, texts.marks).then(setDefinition, (error: Error) =>
+      setFailure(error.message),
+    );
+  }, [graph, texts]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry!.contentRect.width)));
@@ -74,6 +77,7 @@ export default function GraphView({ title, graph }: Props) {
             <a href={graph.url} target="_blank" rel="noreferrer">
               {URL.parse(graph.url)?.hostname}
             </a>
+            {graph.readAt && texts.readAt(readAt.format(new Date(graph.readAt)))}
           </>
         ) : (
           texts.writtenByAi

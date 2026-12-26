@@ -131,6 +131,8 @@ export const en = {
 
   graph: {
     source: "Data:",
+    readAt: (time: string) => `, read on ${time}`,
+    marks: { highest: "Highest", lowest: "Lowest" },
     writtenByAi: "The AI wrote these numbers itself. Check them before you rely on them.",
     failed: (title: string, reason: string) => `Could not draw "${title}": ${reason}`,
   },

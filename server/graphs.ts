@@ -18,6 +18,7 @@ export const graphSchema = z.strictObject({
   y: z.array(z.string()).optional().describe("Default: all columns of numbers"),
   by: z.string().optional().describe("Column that splits the rows into lines"),
   points: z.boolean().optional().describe("Leave points unjoined"),
+  extremes: z.boolean().optional().describe("Mark the highest and lowest value"),
 });
 
 type Values = Record<string, unknown>;
@@ -57,7 +58,7 @@ export async function downloadCsv(
 }
 
 /** What the model learns about a graph, instead of all the numbers */
-export function describeGraph({ axis, series }: ChartDefinition): string {
+export function describeGraph({ axis, series }: ChartDefinition, readAt?: string): string {
   const write = (x: number) => {
     if (axis.values === "labels") return axis.labels[x];
     return axis.values === "dates" ? dateOf(x) : String(x);
@@ -71,7 +72,8 @@ export function describeGraph({ axis, series }: ChartDefinition): string {
     );
     return `${name}: ${filled.length} values, first ${first}, last ${last}, lowest ${lowest}, highest ${highest}`;
   });
-  return `The user now sees the graph.\n${lines.join("\n")}`;
+  const source = readAt ? ` Its data was read at ${readAt}.` : "";
+  return `The user now sees the graph.${source}\n${lines.join("\n")}`;
 }
 
 /** Day 0 of the axis is 0001-01-01. */

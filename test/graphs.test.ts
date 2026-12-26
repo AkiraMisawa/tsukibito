@@ -1,15 +1,20 @@
+import { readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { buildScene } from "@ex-grid/chart";
 import { afterEach, expect, test } from "vitest";
 import { describeGraph, toCsv } from "../server/graphs.ts";
 import type { ChatState, Decision } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
 import {
+  app,
   azure,
   createChat,
   FIRST,
+  home,
   host,
+  ORIGIN,
   post,
   restartWith,
   start,
@@ -25,14 +30,21 @@ const RATES = [
 let site: ReturnType<typeof createServer> | undefined;
 afterEach(() => void site?.close());
 
-/** Serves `RATES` at /rates, a page at /page and a redirect to another host at /moved. */
+/** More than the SDK keeps of the result of a tool */
+const LONG = Array.from({ length: 3000 }, (_, index) => {
+  const date = new Date(Date.UTC(2016, 0, 1 + index)).toISOString().slice(0, "yyyy-mm-dd".length);
+  return { date, rate: 100 + index };
+});
+
+/** Serves `RATES` at /rates, `LONG` at /long, a page at /page and a redirect to another host at /moved. */
 async function startSite() {
   const paths: string[] = [];
   site = createServer((req, res) => {
     paths.push(req.url!);
     const { port } = site!.address() as AddressInfo;
     if (req.url === "/moved") res.writeHead(302, { location: `http://localhost:${port}/rates` }).end();
-    else res.end(req.url === "/page" ? "<html></html>" : JSON.stringify(RATES));
+    else if (req.url === "/page") res.end("<html></html>");
+    else res.end(JSON.stringify(req.url === "/long" ? LONG : RATES));
   });
   await new Promise<void>((resolve) => site!.listen(0, resolve));
   return { url: `http://127.0.0.1:${(site.address() as AddressInfo).port}`, paths };
@@ -95,6 +107,50 @@ test("tells the model what is wrong and lets it try again without asking the use
   expect(JSON.stringify(azure.requests[1]!.body.input)).toContain(
     "Columns: date (date), base (text), quote (text), rate (decimal)",
   );
+});
+
+test("keeps all of the data when there is a lot of it, and sends no more to the model", async () => {
+  const { url } = await startSite();
+  const { id, graphs } = await draw([{ title: "Long", url: `${url}/long` }], ["once"]);
+
+  expect(graphs[0]!.graph!.csv).toBe(toCsv(JSON.stringify(LONG)));
+  const sent = JSON.stringify(azure.requests.at(-1)!.body.input);
+  expect(sent).toContain("3000 values, first 100 (2016-01-01), last 3099");
+  expect(sent.length - JSON.stringify(azure.requests[0]!.body.input).length).toBeLessThan(1000);
+
+  await host.stop();
+  await start();
+  const restored = await watchUntil(id, () => true);
+  expect(restored.messages.filter(({ role }) => role === "graph")).toEqual(graphs);
+
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
+  expect(readdirSync(join(home, "graphs"))).toEqual([]);
+});
+
+test("draws data again without reading it again", async () => {
+  const { url, paths } = await startSite();
+  const call = { title: "GBP/JPY", url: `${url}/rates` };
+  const { graphs } = await draw([call, { ...call, extremes: true }], ["once"]);
+
+  expect(paths).toEqual(["/rates"]);
+  const [first, second] = graphs.map(({ graph }) => graph!);
+  expect(Date.parse(first!.readAt!)).toBeGreaterThan(Date.now() - 60_000);
+  expect(second).toEqual({ ...first, extremes: true });
+});
+
+test("marks the highest and the lowest value", async () => {
+  const csv = "x,y\n1,5\n2,9\n3,1\n4,9\n";
+  const { series } = await defineGraph({ csv, extremes: true });
+  expect(series.map(({ name, points }) => [name, points.map(({ x }) => x)])).toEqual([
+    ["y", [1, 2, 3, 4]],
+    ["Highest", [2]],
+    ["Lowest", [3]],
+  ]);
+});
+
+test("refuses more lines than anyone can tell apart", async () => {
+  const csv = `date,name,y\n${LONG.slice(0, 50).map(({ date }, i) => `${date},n${i},1`).join("\n")}`;
+  await expect(defineGraph({ csv, by: "name" })).rejects.toThrow("50 lines");
 });
 
 test("reads the usual forms of tables in JSON", () => {

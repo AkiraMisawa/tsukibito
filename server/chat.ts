@@ -12,7 +12,14 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Attachment } from "./attachments.ts";
-import { eventTranslator, restoreChat, serverEvent, totalUsage } from "./events.ts";
+import {
+  eventTranslator,
+  restoreChat,
+  serverEvent,
+  totalUsage,
+  type EventTranslator,
+} from "./events.ts";
+import type { GraphStore } from "./graphStore.ts";
 import { judge, type Access } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -28,17 +35,22 @@ export class Chat {
   #state: ChatState;
   #lastUsedAt = Date.now();
 
-  private constructor(session: CopilotSession, state: ChatState, access: Access) {
+  private constructor(
+    session: CopilotSession,
+    state: ChatState,
+    access: Access,
+    translate: EventTranslator,
+  ) {
     this.#session = session;
     this.#state = state;
     this.#access = access;
-    const translate = eventTranslator();
     session.on((event) => {
       for (const chatEvent of translate(event)) this.#publish(chatEvent);
     });
   }
 
-  static async open(session: CopilotSession, access: Access): Promise<Chat> {
+  static async open(session: CopilotSession, access: Access, graphs: GraphStore): Promise<Chat> {
+    const translate = eventTranslator((id) => graphs.read(session.sessionId, id));
     const [events, { servers }, metrics] = await Promise.all([
       session.getEvents(),
       session.rpc.mcp.list(),
@@ -47,8 +59,8 @@ export class Chat {
     // The events about servers that failed to connect came before we listened, so ask again.
     const state = servers
       .map(({ name, status, error }) => serverEvent(name, status, error))
-      .reduce(applyChatEvent, restoreChat(events));
-    return new Chat(session, { ...state, usage: totalUsage(metrics) }, access);
+      .reduce(applyChatEvent, restoreChat(events, translate));
+    return new Chat(session, { ...state, usage: totalUsage(metrics) }, access, translate);
   }
 
   get id(): string {

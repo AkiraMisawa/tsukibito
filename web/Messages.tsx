@@ -11,9 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type { Message } from "../shared/chat.ts";
 import { useTexts } from "./language.ts";
+import { markdownPlugins } from "./markdown.ts";
 import { readTable } from "./table.ts";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
@@ -68,6 +68,9 @@ export function Messages({ messages, running, activity, heading, renderRequest }
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const lastTop = useRef(0);
+  const last = messages.at(-1);
+  const unanswered = last?.role === "user" ? last.id : null;
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
@@ -75,6 +78,13 @@ export function Messages({ messages, running, activity, heading, renderRequest }
   }
 
   useEffect(follow, [messages, activity]);
+
+  // Whoever sends a message wants to see the reply.
+  useEffect(() => {
+    if (!unanswered) return;
+    following.current = true;
+    follow();
+  }, [unanswered]);
 
   // Keeps the end in view when a graph appears, the input grows or the window shrinks.
   useEffect(() => {
@@ -86,7 +96,10 @@ export function Messages({ messages, running, activity, heading, renderRequest }
 
   function onScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
-    following.current = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE_PX;
+    const atEnd = scrollHeight - scrollTop - clientHeight < FOLLOW_DISTANCE_PX;
+    // The content may have grown since `follow` scrolled, so only moving up means reading back.
+    if (atEnd || scrollTop < lastTop.current) following.current = atEnd;
+    lastTop.current = scrollTop;
   }
 
   return (
@@ -137,7 +150,7 @@ const MessageView = memo(function MessageView({ message, writing }: MessageProps
   return (
     <div className="message assistant">
       <WritingContext value={writing}>
-        <Markdown remarkPlugins={[remarkGfm]} components={components}>
+        <Markdown remarkPlugins={markdownPlugins} components={components}>
           {message.text}
         </Markdown>
       </WritingContext>

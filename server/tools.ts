@@ -9,9 +9,12 @@ import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
 import { draftFiles, draftSchema } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
+import type { GraphData } from "./graphStore.ts";
 
 const MAX_FOUND = 10;
 const MAX_TEXT_LENGTH = 6000;
+/** How long the data of a graph is good enough to draw it again */
+const REUSE_MS = 10 * 60_000;
 
 type ToolOutput = string | ToolResultObject;
 
@@ -78,32 +81,44 @@ export function expertTools(agent: Agent, expert: string): Tool[] {
   ];
 }
 
+type KnownData = GraphData & { id: string };
+
 function graphTool(agent: Agent): Tool {
-  /** Data that could not be drawn yet, so that another try doesn't ask the user again */
-  let pending: { url: string; csv: string } | null = null;
+  /** What was read lately, by address, so that it can be drawn differently without reading it again */
+  const known = new Map<string, KnownData>();
+
+  /** Returns null if the user declines. */
+  async function load(url: string, chatId: string, signal?: AbortSignal): Promise<KnownData | null> {
+    const before = known.get(url);
+    if (before && Date.now() - Date.parse(before.readAt!) < REUSE_MS) return before;
+
+    const allow = ({ href, hostname }: URL) =>
+      agent.confirm(chatId, { kind: "page", url: href, site: hostname });
+    const csv = await downloadCsv(url, allow, signal);
+    if (csv === null) return null;
+    const data = { csv, readAt: new Date().toISOString() };
+    const saved = { ...data, id: agent.graphs.save(chatId, data) };
+    known.set(url, saved);
+    return saved;
+  }
 
   return tool(
     "draw_graph",
     "Show the user a line chart. Pass the address of the data, not the numbers: the app reads it and returns a summary. Daily exchange rates: https://api.frankfurter.dev/v2/rates?from=2025-01-31&base=USD&quotes=JPY",
     graphSchema,
-    async ({ title: _, url, csv, ...options }, { sessionId, signal }) => {
-      if (url && pending?.url !== url) {
-        const allow = ({ href, hostname }: URL) =>
-          agent.confirm(sessionId, { kind: "page", url: href, site: hostname });
-        const downloaded = await downloadCsv(url, allow, signal);
-        if (downloaded === null) return "The user declined to open the address";
-        pending = { url, csv: downloaded };
-      }
-      const data = url ? pending!.csv : csv;
-      if (!data) return "Failed: Give either url or csv";
+    async ({ title: _, extremes: __, url, csv, ...options }, { sessionId, signal }) => {
+      let data: KnownData | null;
+      if (url) data = await load(url, sessionId, signal);
+      else if (csv) data = { csv, id: agent.graphs.save(sessionId, { csv }) };
+      else return "Failed: Give either url or csv";
+      if (!data) return "The user declined to open the address";
 
-      const definition = await defineGraph({ ...options, csv: data });
-      pending = null;
+      const definition = await defineGraph({ ...options, csv: data.csv });
       return {
-        textResultForLlm: describeGraph(definition),
+        textResultForLlm: describeGraph(definition, data.readAt),
         resultType: "success",
         // The model doesn't get this part. See eventTranslator.
-        sessionLog: data,
+        sessionLog: data.id,
       };
     },
   );
