@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { fetchChats } from "./api.ts";
 import { ChatList } from "./ChatList.tsx";
-import { expertLink, newExpertLink, type Place } from "./place.ts";
+import { useTexts } from "./language.ts";
+import { expertLink, newExpertLink, settingsLink, type Place } from "./place.ts";
 import type { Overview } from "./useOverview.ts";
 
 const SEARCH_DELAY_MS = 200;
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Props) {
+  const texts = useTexts().sidebar;
   const { chats, experts } = overview;
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<ChatSummary[] | null>(null);
@@ -37,25 +39,25 @@ export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Prop
   }, [query, chats]);
 
   return (
-    <nav className="sidebar" aria-label="会話と専門家">
+    <nav className="sidebar" aria-label={texts.label}>
       <a className="new-chat" href="#" onClick={onNavigate}>
-        新しい会話
+        {texts.newChat}
       </a>
       <input
         type="search"
-        placeholder="会話と依頼を検索"
-        aria-label="会話と依頼を検索"
+        placeholder={texts.search}
+        aria-label={texts.search}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
       {found ? (
         <>
-          {found.length === 0 && <p className="none">見つかりませんでした</p>}
+          {found.length === 0 && <p className="none">{texts.notFound}</p>}
           <ChatList {...list} chats={found} experts={experts} />
         </>
       ) : (
         <div className="sections">
-          <h2>専門家</h2>
+          <h2>{texts.experts}</h2>
           <ul className="chat-list">
             {experts.map(({ id, name }) => {
               const waiting = chats.filter(
@@ -67,7 +69,7 @@ export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Prop
                     <span className="title">{name}</span>
                   </a>
                   {waiting > 0 && (
-                    <span className="count" title={`確認待ち ${waiting}件`}>
+                    <span className="count" title={texts.waiting(waiting)}>
                       {waiting}
                     </span>
                   )}
@@ -76,12 +78,20 @@ export function Sidebar({ overview, place, onDelete, onError, onNavigate }: Prop
             })}
           </ul>
           <a className="add" href={newExpertLink} onClick={onNavigate}>
-            専門家を作る
+            {texts.newExpert}
           </a>
-          <h2>会話</h2>
+          <h2>{texts.chats}</h2>
           <ChatList {...list} chats={chats.filter(({ request }) => !request)} />
         </div>
       )}
+      <a
+        className="settings-link"
+        href={settingsLink}
+        aria-current={place.kind === "settings" ? "page" : undefined}
+        onClick={onNavigate}
+      >
+        {texts.settings}
+      </a>
     </nav>
   );
 }

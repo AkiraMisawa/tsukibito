@@ -1,11 +1,12 @@
 import type { MessageOptions } from "@github/copilot-sdk";
 import type { UploadedFile } from "../shared/chat.ts";
+import { UserError } from "./errors.ts";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-/** 文章はそのままモデルに渡るので、一度に読める長さに収める。 */
+/** Text goes to the model as it is, so it has to fit into the context. */
 const MAX_TEXT_CHARACTERS = 200_000;
 
-/** ファイルの先頭のバイト列で見分ける、そのままモデルに渡せる種類。 */
+/** Formats that models can read directly, recognized by their first bytes */
 const BINARY_TYPES = [
   { mimeType: "image/png", matches: (b: Buffer) => b.toString("latin1", 0, 8) === "\x89PNG\r\n\x1a\n" },
   { mimeType: "image/jpeg", matches: (b: Buffer) => b.toString("latin1", 0, 3) === "\xff\xd8\xff" },
@@ -20,25 +21,16 @@ const BINARY_TYPES = [
 
 export type Attachment = NonNullable<MessageOptions["attachments"]>[number];
 
-/** 利用者に見せる、添付できない理由。 */
-export class AttachmentError extends Error {}
-
 export function toAttachment({ name, data }: UploadedFile): Attachment {
   const bytes = Buffer.from(data, "base64");
-  if (bytes.length > MAX_FILE_BYTES) {
-    throw new AttachmentError(`${name} は大きすぎます。1つ10MBまでです`);
-  }
+  if (bytes.length > MAX_FILE_BYTES) throw new UserError("attachment-too-large", name);
 
   const binary = BINARY_TYPES.find(({ matches }) => matches(bytes));
   if (binary) return blob(name, binary.mimeType, bytes);
 
   const text = decodeText(bytes);
-  if (text === null) {
-    throw new AttachmentError(`${name} は読めない形式です。画像、PDF、文章のファイルを添付できます`);
-  }
-  if (text.length > MAX_TEXT_CHARACTERS) {
-    throw new AttachmentError(`${name} は長すぎます。文章は20万文字までです`);
-  }
+  if (text === null) throw new UserError("attachment-unreadable", name);
+  if (text.length > MAX_TEXT_CHARACTERS) throw new UserError("attachment-too-long", name);
   return blob(name, "text/plain", Buffer.from(text));
 }
 
@@ -46,14 +38,14 @@ function blob(displayName: string, mimeType: string, bytes: Buffer): Attachment 
   return { type: "blob", displayName, mimeType, data: bytes.toString("base64") };
 }
 
-/** Excelが書き出すCSVなどはShift_JISのことがあるので、UTF-8で読めなければ試す。 */
+/** Tries Shift_JIS after UTF-8, because Excel in Japanese writes CSV files in it. */
 function decodeText(bytes: Buffer): string | null {
   for (const encoding of ["utf-8", "shift_jis"]) {
     try {
       const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
       if (!text.includes("\0")) return text;
     } catch {
-      // この文字コードではないので、次を試す。
+      // Not in this encoding. Try the next one.
     }
   }
   return null;

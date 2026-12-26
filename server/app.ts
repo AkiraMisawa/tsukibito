@@ -5,8 +5,11 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
-import type { Agent } from "./agent.ts";
-import { AttachmentError, toAttachment } from "./attachments.ts";
+import { toAttachment } from "./attachments.ts";
+import type { Chat } from "./chat.ts";
+import { toProblem, UserError } from "./errors.ts";
+import type { Host } from "./host.ts";
+import { settingsSchema, viewSettings } from "./settings.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
@@ -14,7 +17,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const chatSchema = z.strictObject({
   model: z.string().min(1),
-  /** 専門家と直接話すときの、その専門家のid */
+  /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
 });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
@@ -26,14 +29,20 @@ const messageSchema = z
   })
   .refine(({ text, files }) => text || files.length > 0);
 
-export function createApp(agent: Agent, webRoot: string): Hono {
+export function createApp(host: Host, webRoot: string): Hono {
   const app = new Hono();
+
+  const openChat = async (id: string): Promise<Chat> => {
+    const chat = await (await host.agent).open(id);
+    if (!chat) throw new UserError("chat-not-found", undefined, 404);
+    return chat;
+  };
 
   app.use(
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
-        // 返答に埋め込まれた外部画像のURLから、会話の内容が漏れるのを防ぐ。
+        // The URL of an external image in a reply could leak the conversation.
         imgSrc: ["'self'", "data:", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         frameAncestors: ["'none'"],
@@ -41,12 +50,12 @@ export function createApp(agent: Agent, webRoot: string): Hono {
     }),
   );
 
-  // ほかのWebサイトが、ブラウザ経由でこのサーバーを操作するのを防ぐ。
+  // Keeps other websites from using this server through the browser.
   app.use(async (c, next) => {
     const url = new URL(c.req.url);
     const origin = c.req.header("origin");
     if (!LOCAL_HOSTS.has(url.hostname) || (origin && origin !== url.origin)) {
-      return c.json({ error: "このアドレスからは使えません" }, 403);
+      throw new UserError("wrong-address", undefined, 403);
     }
     return next();
   });
@@ -54,80 +63,100 @@ export function createApp(agent: Agent, webRoot: string): Hono {
   app.use(
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
-      onError: (c) => c.json({ error: "添付が多すぎます。合わせて30MBまでです" }, 413),
+      onError: () => {
+        throw new UserError("attachments-too-large", undefined, 413);
+      },
     }),
   );
 
   app.onError((error, c) => {
-    if (error instanceof AttachmentError) return c.json({ error: error.message }, 400);
-    console.error(error);
-    return c.json({ error: error.message }, 500);
+    if (!(error instanceof UserError)) console.error(error);
+    const status = error instanceof UserError ? error.status : 500;
+    return c.json({ error: toProblem(error) }, status);
   });
 
-  app.get("/api/models", async (c) => c.json(await agent.models()));
+  app.get("/api/settings", (c) => c.json(viewSettings(host.home)));
 
-  app.get("/api/experts", (c) => c.json(agent.experts.list()));
+  app.put("/api/settings", async (c) => {
+    await host.changeSettings(await readBody(c, settingsSchema));
+    return c.json(viewSettings(host.home));
+  });
 
-  app.get("/api/chats", async (c) => c.json(await agent.chats(c.req.query("q"))));
+  app.get("/api/accounts", async (c) => c.json(await (await host.agent).accounts.view()));
+
+  app.post("/api/accounts/sign-in", async (c) => {
+    const { accounts } = await host.agent;
+    await accounts.signIn();
+    return c.json(await accounts.view());
+  });
+
+  app.post("/api/accounts/:id/use", async (c) => {
+    await host.useAccount(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/accounts/:id", async (c) => {
+    await host.signOut(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/models", async (c) => c.json(await (await host.agent).models()));
+
+  app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
+
+  app.get("/api/chats", async (c) => c.json(await (await host.agent).chats(c.req.query("q"))));
 
   app.post("/api/chats", async (c) => {
-    const body = chatSchema.safeParse(await readJson(c));
-    if (!body.success) return badRequest(c);
-    const { model, expert } = body.data;
+    const { model, expert } = await readBody(c, chatSchema);
+    const agent = await host.agent;
     const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
     return c.json({ id: chat.id }, 201);
   });
 
   app.delete("/api/chats/:id", async (c) => {
-    await agent.delete(c.req.param("id"));
+    await (await host.agent).delete(c.req.param("id"));
     return c.body(null, 204);
   });
 
   app.get("/api/chats/:id/events", async (c) => {
-    const chat = await agent.open(c.req.param("id"));
-    if (!chat) return notFound(c);
-
+    const chat = await openChat(c.req.param("id"));
     return streamSSE(c, async (stream) => {
       const write = (event: ChatEvent) => void stream.writeSSE({ data: JSON.stringify(event) });
       const unsubscribe = chat.subscribe(write);
       const heartbeat = setInterval(() => void stream.write(": ping\n\n"), HEARTBEAT_MS);
-      await new Promise<void>((resolve) => stream.onAbort(resolve));
+      const left = new Promise<void>((resolve) => stream.onAbort(resolve));
+      // When the conversation closes, the browser connects again and gets it from the new agent.
+      await Promise.race([left, chat.closed]);
       clearInterval(heartbeat);
       unsubscribe();
     });
   });
 
   app.post("/api/chats/:id/messages", async (c) => {
-    const body = messageSchema.safeParse(await readJson(c));
-    if (!body.success) return badRequest(c);
-    const chat = await agent.open(c.req.param("id"));
-    if (!chat) return notFound(c);
-    const attachments = body.data.files.map(toAttachment);
-    agent.reopenRequest(chat.id);
-    await chat.send(body.data.text, body.data.model, attachments);
+    const { text, model, files } = await readBody(c, messageSchema);
+    const chat = await openChat(c.req.param("id"));
+    const attachments = files.map(toAttachment);
+    (await host.agent).reopenRequest(chat.id);
+    await chat.send(text, model, attachments);
     return c.body(null, 202);
   });
 
-  app.post("/api/chats/:id/finish", (c) => {
-    agent.finishRequest(c.req.param("id"));
+  app.post("/api/chats/:id/finish", async (c) => {
+    (await host.agent).finishRequest(c.req.param("id"));
     return c.body(null, 204);
   });
 
   app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
-    const body = answerSchema.safeParse(await readJson(c));
-    if (!body.success) return badRequest(c);
-    const chat = await agent.open(c.req.param("id"));
-    if (!chat) return notFound(c);
-    if (!chat.answer(c.req.param("approvalId"), body.data.decision)) {
-      return c.json({ error: "この確認はもう終わっています" }, 409);
+    const { decision } = await readBody(c, answerSchema);
+    const chat = await openChat(c.req.param("id"));
+    if (!chat.answer(c.req.param("approvalId"), decision)) {
+      throw new UserError("approval-over", undefined, 409);
     }
     return c.body(null, 202);
   });
 
   app.post("/api/chats/:id/stop", async (c) => {
-    const chat = await agent.open(c.req.param("id"));
-    if (!chat) return notFound(c);
-    await chat.stop();
+    await (await openChat(c.req.param("id"))).stop();
     return c.body(null, 202);
   });
 
@@ -136,14 +165,8 @@ export function createApp(agent: Agent, webRoot: string): Hono {
   return app;
 }
 
-function readJson(c: Context): Promise<unknown> {
-  return c.req.json().catch(() => null);
-}
-
-function badRequest(c: Context) {
-  return c.json({ error: "送られた内容の形式が正しくありません" }, 400);
-}
-
-function notFound(c: Context) {
-  return c.json({ error: "会話が見つかりません" }, 404);
+async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
+  const body = schema.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) throw new UserError("bad-request");
+  return body.data;
 }

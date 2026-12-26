@@ -1,62 +1,78 @@
-// サーバーと画面の両方が使う、会話の状態とその更新方法。
+// The state of a conversation and how it changes, shared by the server and the UI.
+import type { Problem } from "./problems.ts";
 
 export type Message = {
   id: string;
-  /** requestは、tsukibitoが専門家に仕事を頼んだことを表す。textは依頼の題名になる */
+  /** "request" means tsukibito asked an expert; `text` is then the title of the request */
   role: "user" | "assistant" | "request";
   text: string;
-  /** 添付したファイルの名前 */
+  /** Names of the attached files */
   files?: string[];
-  /** 前の依頼の続きを頼んだときの、その依頼のid */
+  /** Set when the message continues an earlier request to an expert */
   requestId?: string;
 };
 
-/** 画面からサーバーへ送る、添付ファイルの中身 */
+/** An attachment on its way from the UI to the server */
 export type UploadedFile = {
   name: string;
-  /** base64 */
+  /** Base64 */
   data: string;
 };
 
-/** エージェントが、実行してよいかを利用者に尋ねていること */
-export type Approval = {
-  id: string;
-  /** 尋ねる文 */
-  text: string;
-  /** 開くURL、ツールに渡す値、書き込む内容など */
-  content: string;
-  /** 「この会話では許可」にできる範囲。例: example.com。なければ1回ずつしか許可できない */
-  scope?: string;
-};
+/** Something the agent may only do if the user agrees */
+export type Question =
+  | { kind: "page"; url: string; site: string }
+  | {
+      kind: "tool";
+      server: string;
+      tool: string;
+      /** The arguments as JSON */
+      input: string;
+    }
+  | {
+      kind: "write";
+      files: string[];
+      /** The new file, or the difference to the current one */
+      content: string;
+    }
+  | {
+      kind: "expert";
+      name: string;
+      /** Every file of the new expert */
+      content: string;
+    };
 
-/** 今回だけ許可、この会話では同じ範囲を許可、断る */
+/** A question that is waiting for the user */
+export type Approval = Question & { id: string };
+
+/** Allow once, allow the same thing for the rest of the conversation, or deny */
 export type Decision = "once" | "session" | "deny";
 
-/** モデルとのやり取りの量 */
+/** The tool being run. `server` is set for tools of an MCP server */
+export type Activity = { tool: string; server?: string };
+
+/** Traffic with the model */
 export type Usage = {
-  /** 送ったトークン。前と同じ部分も毎回数える */
+  /** Tokens sent. What was sent before counts again every time */
   input: number;
-  /** inputのうち、前と同じなので安く済んだ分 */
+  /** The part of `input` that was charged at the cached rate */
   cached: number;
   output: number;
-  /** 使ったGitHub CopilotのAIクレジット。Azure OpenAIでは0 */
+  /** GitHub Copilot AI credits. Always 0 for Azure OpenAI */
   credits: number;
 };
 
 export type ChatState = {
   messages: Message[];
   usage: Usage;
-  /** 今選ばれているモデル */
   model: string | null;
-  /** 返答の途中かどうか */
+  /** Whether a reply is in progress */
   running: boolean;
-  /** 返事を待っている承認 */
   approvals: Approval[];
-  /** 実行中のツールの説明 */
-  activity: string | null;
-  /** つながらないMCPサーバーの名前と理由 */
-  brokenServers: Record<string, string>;
-  /** 直前の依頼が失敗したときの理由 */
+  activity: Activity | null;
+  /** MCP servers that are not connected, and why */
+  brokenServers: Record<string, Problem>;
+  /** Why the last message failed */
   error: string | null;
 };
 
@@ -68,64 +84,61 @@ export type ChatEvent =
   | { type: "message"; message: Message }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
-  | { type: "activity"; label: string | null }
-  | { type: "server"; name: string; problem: string | null }
+  | { type: "activity"; activity: Activity | null }
+  | { type: "server"; name: string; problem: Problem | null }
   | { type: "used"; usage: Usage }
   | { type: "failed"; error: string }
   | { type: "finished" };
 
 export type Expert = {
-  /** フォルダーの名前 */
+  /** The name of the folder */
   id: string;
   name: string;
   description: string;
   model: string | null;
-  /** 設定に誤りがあって使えないときの理由 */
-  problem: string | null;
+  /** Why the expert can't be used */
+  problem: Problem | null;
 };
 
-/** 頼んだ会話と、その中で頼んだツールの呼び出し */
+/** The conversation, and the tool call in it, that a request came from */
 export type RequestOrigin = { chatId: string; callId: string };
 
-/** 専門家への1件の依頼。依頼ごとに1つの会話になる */
+/** One piece of work for an expert. Each request is a conversation of its own */
 export type ExpertRequest = {
-  /** 専門家のid */
+  /** Expert id */
   expert: string;
-  /** 作業中、利用者の返事待ち、完了 */
   state: "working" | "waiting" | "done";
-  /** 専門家が残した一行の結論 */
+  /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
-  /** 返事を待っている承認。頼んだ会話からも答えられるように入れておく */
+  /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
 };
 
-/** 履歴の1行分 */
+/** One line in a list of conversations */
 export type ChatSummary = {
   id: string;
   title: string;
-  /** ISO 8601形式の日時 */
+  /** ISO 8601 */
   updatedAt: string;
-  /** 検索で見つかった部分の抜粋 */
+  /** The text around a search hit */
   excerpt?: string;
-  /** 専門家との会話のとき */
+  /** Set for conversations with an expert */
   request?: ExpertRequest;
 };
 
 export type ModelOption = {
-  /** SDKに渡すモデルのid。Azure OpenAIのものは azure/ で始まる */
+  /** The id for the SDK. Azure OpenAI models start with "azure/" */
   id: string;
   name: string;
   provider: "azure" | "copilot";
 };
 
 export type Models = {
-  /** 使えるモデル。先頭が、新しい会話で最初に選ばれる */
+  /** The first one is the default for new conversations */
   options: ModelOption[];
-  /** GitHub Copilotを使うアカウント。ログインしていなければnull */
-  copilotAccount: string | null;
-  /** ログイン済みなのにGitHub Copilotのモデルを取得できなかったときの理由 */
-  copilotProblem: string | null;
+  /** Why models of a supplier are missing */
+  problems: Problem[];
 };
 
 export const emptyChat: ChatState = {
@@ -158,7 +171,7 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     case "answered":
       return { ...state, approvals: state.approvals.filter(({ id }) => id !== event.id) };
     case "activity":
-      return { ...state, activity: event.label };
+      return { ...state, activity: event.activity };
     case "server": {
       const { [event.name]: _, ...others } = state.brokenServers;
       const brokenServers = event.problem ? { ...others, [event.name]: event.problem } : others;
@@ -182,7 +195,7 @@ export function addUsage(a: Usage, b: Usage): Usage {
   };
 }
 
-/** 同じidのメッセージがあれば置き換え、なければ末尾に足す。 */
+/** Replaces the message with the same id, or adds it to the end. */
 function withMessage(state: ChatState, message: Message): ChatState {
   const index = state.messages.findLastIndex((m) => m.id === message.id);
   const messages =

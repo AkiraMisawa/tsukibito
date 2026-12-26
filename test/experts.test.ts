@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
-import { app, azure, createChat, FIRST, home, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { azure, createChat, FIRST, get, home, post, restartWith, watchUntil } from "./harness.ts";
 
-const MANAGER = "あなたは「tsukibito」です";
-const EXPERT = "あなたは「在庫担当」です";
+const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
+const EXPERT = JSON.stringify(`You are "Stock keeper"`).slice(1, -1);
 
 function writeExpert(path: string, content: string) {
   const target = join(home, "experts", path);
@@ -16,14 +16,10 @@ function writeExpert(path: string, content: string) {
 function addStockExpert(settings = "") {
   writeExpert(
     "stock/EXPERT.md",
-    `---\nname: 在庫担当\ndescription: 在庫の調査\n${settings}---\n\n倉庫は2つある。\n`,
+    `---\nname: Stock keeper\ndescription: Checks the stock\n${settings}---\n\nThere are two warehouses.\n`,
   );
-  writeExpert("stock/knowledge/index.md", "- [りんご](apple.md): 数え方\n");
-  writeExpert("stock/knowledge/apple.md", "りんごは箱で数える\n");
-}
-
-async function get<T>(path: string): Promise<T> {
-  return (await app.request(ORIGIN + path)).json() as Promise<T>;
+  writeExpert("stock/knowledge/index.md", "- [Apples](apple.md): how to count them\n");
+  writeExpert("stock/knowledge/apple.md", "Count apples by the box\n");
 }
 
 async function requests(query = ""): Promise<ChatSummary[]> {
@@ -31,7 +27,7 @@ async function requests(query = ""): Promise<ChatSummary[]> {
   return chats.filter(({ request }) => request);
 }
 
-/** 条件に合う依頼が一覧に出るまで待つ。 */
+/** Waits until a request in the list matches. */
 async function requestThat(matches: (chat: ChatSummary) => boolean): Promise<ChatSummary> {
   for (;;) {
     const found = (await requests()).find(matches);
@@ -42,131 +38,140 @@ async function requestThat(matches: (chat: ChatSummary) => boolean): Promise<Cha
 
 const sentTo = (who: string) => azure.requests.filter(({ body }) => JSON.stringify(body).includes(who));
 
-test("tsukibitoが専門家に頼み、専門家は知識を使い、書き足して答える", async () => {
+test("lets tsukibito ask an expert, who uses its knowledge and adds to it", async () => {
   addStockExpert();
   const path = (name: string) => join(home, "experts", "stock", "knowledge", name);
   await restartWith({
-    words: ["りんごは", "3箱です"],
+    words: ["Three ", "boxes"],
     calls: [
-      { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "りんごの数", message: "りんごはいくつ?" } },
+      { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Apple count", message: "How many apples?" } },
       { by: EXPERT, name: "view", args: { path: path("apple.md") } },
-      { by: EXPERT, name: "create", args: { path: path("pear.md"), file_text: "梨は袋で数える\n" } },
-      { by: EXPERT, name: "finish_request", args: { conclusion: "りんごは3箱" } },
+      { by: EXPERT, name: "create", args: { path: path("pear.md"), file_text: "Count pears by the bag\n" } },
+      { by: EXPERT, name: "finish_request", args: { conclusion: "Three boxes of apples" } },
     ],
   });
 
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "りんごを数えて", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Count the apples", model: FIRST });
 
-  // 書き込みの確認は、専門家との会話に出る。頼んだ会話の画面からも答えられるよう、一覧にも載る。
+  // The question comes up in the conversation with the expert. It is also part of the list, so
+  // that it can be answered from the conversation that asked.
   const asking = await requestThat(({ request }) => request!.state === "waiting");
   expect(asking).toMatchObject({
-    title: "りんごの数",
-    request: { expert: "stock", askedBy: { chatId: id }, approvals: [{ content: "梨は袋で数える\n" }] },
+    title: "Apple count",
+    request: { expert: "stock", askedBy: { chatId: id }, approvals: [{ content: "Count pears by the bag\n" }] },
   });
   expect(existsSync(path("pear.md"))).toBe(false);
   await post(`/api/chats/${asking.id}/approvals/${asking.request!.approvals[0]!.id}`, { decision: "once" });
 
   const { messages } = await watchUntil(id, (s) => !s.running && s.messages.length === 3);
   expect(messages.map(({ role, text }) => [role, text])).toEqual([
-    ["user", "りんごを数えて"],
-    ["request", "りんごの数"],
-    ["assistant", "りんごは3箱です"],
+    ["user", "Count the apples"],
+    ["request", "Apple count"],
+    ["assistant", "Three boxes"],
   ]);
   expect(messages[1]!.id).toBe(asking.request!.askedBy!.callId);
-  // Windowsでは、SDKが改行をCRLFにして新しいファイルを書く。
-  expect(readFileSync(path("pear.md"), "utf8").trimEnd()).toBe("梨は袋で数える");
-  expect((await requests("3箱 りんごの数"))[0]).toMatchObject({
+  // On Windows the SDK writes new files with CRLF.
+  expect(readFileSync(path("pear.md"), "utf8").trimEnd()).toBe("Count pears by the bag");
+  expect((await requests("three count"))[0]).toMatchObject({
     id: asking.id,
-    request: { state: "done", conclusion: "りんごは3箱", approvals: [] },
+    request: { state: "done", conclusion: "Three boxes of apples", approvals: [] },
   });
 
   const first = JSON.stringify(sentTo(EXPERT)[0]!.body);
-  expect(first).toContain("倉庫は2つある");
-  expect(first).toContain("[りんご](apple.md)");
-  expect(JSON.stringify(sentTo(EXPERT)[1]!.body)).toContain("りんごは箱で数える");
-  expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("状態: 完了");
+  expect(first).toContain("There are two warehouses");
+  expect(first).toContain("[Apples](apple.md)");
+  expect(JSON.stringify(sentTo(EXPERT)[1]!.body)).toContain("Count apples by the box");
+  expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain("State: done");
 });
 
-test("専門家と直接話せる。起動し直しても続き、利用者が完了にできる", async () => {
+test("talks to an expert directly, also after a restart, and can be marked as done", async () => {
   addStockExpert();
   const id = await createChat({ expert: "stock" });
-  await post(`/api/chats/${id}/messages`, { text: "梨はある?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Do we have pears?", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 2);
   expect(sentTo(EXPERT)).toHaveLength(1);
-  expect(await requests()).toMatchObject([{ title: "梨はある?", request: { state: "waiting" } }]);
+  expect(await requests()).toMatchObject([{ title: "Do we have pears?", request: { state: "waiting" } }]);
 
-  await restartWith({ words: ["はい"] });
+  await restartWith({ words: ["Yes"] });
   await post(`/api/chats/${id}/finish`, {});
   expect(await requests()).toMatchObject([{ request: { state: "done" } }]);
 
-  await post(`/api/chats/${id}/messages`, { text: "続きです", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "One more thing", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 4);
   expect(sentTo(EXPERT)).toHaveLength(1);
   expect(await requests()).toMatchObject([{ request: { state: "waiting" } }]);
 });
 
-test("書き換えの確認には、変わる所が出る。依頼の間は許可にすると、続きは尋ねない", async () => {
+test("shows what an edit changes and doesn't ask again once allowed", async () => {
   addStockExpert();
   const path = join(home, "experts", "stock", "knowledge", "apple.md");
   const edit = (old_str: string, new_str: string) => ({ name: "edit", args: { path, old_str, new_str } });
-  await restartWith({ words: ["はい"], calls: [edit("箱で", "袋で"), edit("袋で", "個で")] });
+  await restartWith({ words: ["Yes"], calls: [edit("box", "bag"), edit("bag", "piece")] });
   const id = await createChat({ expert: "stock" });
-  await post(`/api/chats/${id}/messages`, { text: "直して", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Fix it", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  expect(approvals[0]!.content).toMatch(/^@@.*\n-りんごは箱で数える\n\+りんごは袋で数える/);
+  expect(approvals).toMatchObject([
+    {
+      kind: "write",
+      files: [join("knowledge", "apple.md")],
+      content: expect.stringMatching(/^@@.*\n-Count apples by the box\n\+Count apples by the bag/),
+    },
+  ]);
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "session" });
   await watchUntil(id, (s) => !s.running);
-  expect(readFileSync(path, "utf8")).toBe("りんごは個で数える\n");
+  expect(readFileSync(path, "utf8")).toBe("Count apples by the piece\n");
 });
 
-test("専門家は、許された場所の外を読み書きできない", async () => {
+test("keeps an expert inside the folders it may use", async () => {
   addStockExpert("folders: [../../shared]\n");
   mkdirSync(join(home, "shared"));
-  writeFileSync(join(home, "shared", "memo.txt"), "共有のメモ");
-  writeFileSync(join(home, "secret.txt"), "見せない中身");
-  // 中に見えて外を指すリンク。Windowsでは権限がなくても作れるjunctionになる。
+  writeFileSync(join(home, "shared", "memo.txt"), "shared memo");
+  writeFileSync(join(home, "secret.txt"), "hidden content");
+  // A link that looks inside but points outside. A junction needs no extra rights on Windows.
   symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
   const expert = join(home, "experts", "stock");
   await restartWith({
-    words: ["はい"],
+    words: ["Yes"],
     calls: [
       { name: "view", args: { path: join(home, "shared", "memo.txt") } },
       { name: "view", args: { path: join(home, "secret.txt") } },
       { name: "view", args: { path: join(expert, "knowledge", "link", "secret.txt") } },
       { name: "create", args: { path: join(expert, "knowledge", "link", "new.txt"), file_text: "x" } },
       { name: "create", args: { path: join(home, "shared", "new.txt"), file_text: "x" } },
-      { name: "edit", args: { path: join(expert, "EXPERT.md"), old_str: "在庫の調査", new_str: "x" } },
+      { name: "edit", args: { path: join(expert, "EXPERT.md"), old_str: "Checks the stock", new_str: "x" } },
     ],
   });
   const id = await createChat({ expert: "stock" });
-  await post(`/api/chats/${id}/messages`, { text: "読んで", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 2);
 
   const last = JSON.stringify(azure.requests.at(-1)!.body);
-  expect(last).toContain("共有のメモ");
-  expect(last).not.toContain("見せない中身");
+  expect(last).toContain("shared memo");
+  expect(last).not.toContain("hidden content");
   expect(existsSync(join(home, "shared", "new.txt"))).toBe(false);
   expect(existsSync(join(home, "new.txt"))).toBe(false);
-  expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("在庫の調査");
+  expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("Checks the stock");
 });
 
-test("tsukibitoが作った下書きは、許可したときだけ専門家になる", async () => {
+test("creates an expert drafted by tsukibito only if the user agrees", async () => {
   const draft = {
     id: "stock",
-    name: "在庫担当",
-    description: "在庫の調査",
-    instructions: "倉庫は2つある。",
-    skills: [{ name: "count", description: "数えるとき", body: "箱を数える" }],
-    knowledge: [{ name: "index", body: "- まだない" }],
+    name: "Stock keeper",
+    description: "Checks the stock",
+    instructions: "There are two warehouses.",
+    skills: [{ name: "count", description: "When counting", body: "Count the boxes" }],
+    knowledge: [{ name: "index", body: "- Nothing yet" }],
   };
   const save = { name: "save_expert", args: draft };
-  await restartWith({ words: ["はい"], calls: [save, save, save] });
+  await restartWith({ words: ["Yes"], calls: [save, save, save] });
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "在庫担当を作って", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Create a stock keeper", model: FIRST });
 
   const refused = await watchUntil(id, (s) => s.approvals.length > 0);
-  expect(refused.approvals[0]!.content).toContain("■ skills/count/SKILL.md");
+  expect(refused.approvals).toMatchObject([
+    { kind: "expert", content: expect.stringContaining("■ skills/count/SKILL.md") },
+  ]);
   await post(`/api/chats/${id}/approvals/${refused.approvals[0]!.id}`, { decision: "deny" });
   const again = await watchUntil(
     id,
@@ -176,41 +181,44 @@ test("tsukibitoが作った下書きは、許可したときだけ専門家に�
   await post(`/api/chats/${id}/approvals/${again.approvals[0]!.id}`, { decision: "once" });
 
   await watchUntil(id, (s) => !s.running);
-  expect(await get("/api/experts")).toMatchObject([{ id: "stock", name: "在庫担当", problem: null }]);
-  // 3回目は、既にいるので尋ねずに断る。
-  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("既にいます");
+  expect(await get("/api/experts")).toMatchObject([{ id: "stock", name: "Stock keeper", problem: null }]);
+  // The third call fails without a question, because the expert exists.
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("There is already an expert");
 
-  // 作った専門家と、すぐに話せる。
+  // The new expert is available at once.
   const direct = await createChat({ expert: "stock" });
-  await post(`/api/chats/${direct}/messages`, { text: "お願い", model: FIRST });
+  await post(`/api/chats/${direct}/messages`, { text: "Please", model: FIRST });
   await watchUntil(direct, (s) => !s.running && s.messages.length === 2);
-  expect(JSON.stringify(sentTo(EXPERT)[0]!.body)).toContain("数えるとき");
+  expect(JSON.stringify(sentTo(EXPERT)[0]!.body)).toContain("When counting");
 });
 
-test("頼んだ会話を止めると、専門家も止まる", async () => {
+test("stops the expert together with the conversation that asked", async () => {
   addStockExpert();
   await restartWith({
-    words: ["あ", "い", "う", "え", "お"],
+    words: ["a", "b", "c", "d", "e"],
     delayMs: 1000,
     calls: [
-      { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "長い仕事", message: "お願い" } },
+      { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Long work", message: "Please" } },
     ],
   });
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "お願い", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
   await requestThat(({ request }) => request!.state === "working");
   await post(`/api/chats/${id}/stop`, {});
   await requestThat(({ request }) => request!.state === "waiting");
   await watchUntil(id, (s) => !s.running);
 });
 
-test("設定を読めない専門家は、理由を付けて一覧に出る", async () => {
+test("lists experts that can't be read, with the reason", async () => {
   writeExpert("empty/memo.txt", "");
-  writeExpert("typo/EXPERT.md", "---\nname: 誤り\n---\n");
-  writeExpert("server/EXPERT.md", "---\nname: 鯖\ndescription: x\nmcpServers: [nothing]\n---\n");
+  writeExpert("typo/EXPERT.md", "---\nname: Typo\n---\n");
+  writeExpert("server/EXPERT.md", "---\nname: Server\ndescription: x\nmcpServers: [nothing]\n---\n");
   expect(await get<Expert[]>("/api/experts")).toMatchObject([
-    { id: "empty", problem: "empty/EXPERT.md がありません" },
-    { id: "server", problem: expect.stringContaining("nothing") },
-    { id: "typo", problem: expect.stringContaining("description") },
+    { id: "empty", problem: { code: "expert-profile-missing" } },
+    { id: "server", problem: { code: "mcp-server-unknown", detail: "nothing" } },
+    {
+      id: "typo",
+      problem: { code: "expert-profile-invalid", detail: expect.stringContaining("description") },
+    },
   ]);
 });

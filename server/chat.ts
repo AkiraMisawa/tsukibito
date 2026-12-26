@@ -6,10 +6,10 @@ import type {
 } from "@github/copilot-sdk";
 import {
   applyChatEvent,
-  type Approval,
   type ChatEvent,
   type ChatState,
   type Decision,
+  type Question,
 } from "../shared/chat.ts";
 import type { Attachment } from "./attachments.ts";
 import { restoreChat, serverEvent, toChatEvents, totalUsage } from "./events.ts";
@@ -17,16 +17,14 @@ import { judge, type Access } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
 
-/** 利用者に尋ねること。scopeが同じものは、「この会話では許可」のあと尋ねなくなる */
-export type Question = Omit<Approval, "id">;
-
-/** 1つの会話。SDKのセッションを持ち、今の状態を見ている画面すべてに変化を伝える。 */
+/** One conversation. Wraps an SDK session and tells every open view what changes. */
 export class Chat {
   readonly #session: CopilotSession;
   readonly #listeners = new Set<Listener>();
   readonly #access: Access;
   readonly #allowedScopes = new Set<string>();
   readonly #waiting = new Map<string, (decision: Decision) => void>();
+  readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
   #lastUsedAt = Date.now();
 
@@ -45,7 +43,7 @@ export class Chat {
       session.rpc.mcp.list(),
       session.rpc.usage.getMetrics(),
     ]);
-    // つながらなかったことを知らせるイベントは、ここに来る前に終わっているので読み直す。
+    // The events about servers that failed to connect came before we listened, so ask again.
     const state = servers
       .map(({ name, status, error }) => serverEvent(name, status, error))
       .reduce(applyChatEvent, restoreChat(events));
@@ -60,12 +58,17 @@ export class Chat {
     return this.#state;
   }
 
-  /** 最後に使われていた時刻。画面で開いているか、返答の途中なら今になる。 */
+  /** Resolves when the conversation is closed and no more changes will come. */
+  get closed(): Promise<void> {
+    return this.#closed.promise;
+  }
+
+  /** Now, if a view is open or a reply is in progress. */
   get lastUsedAt(): number {
     return this.#listeners.size > 0 || this.#state.running ? Date.now() : this.#lastUsedAt;
   }
 
-  /** 今の状態を最初に1回渡し、その後は変化を渡す。返り値を呼ぶと止まる。 */
+  /** Passes the current state once and every change after it. Call the result to stop. */
   subscribe(listener: Listener): () => void {
     listener({ type: "snapshot", state: this.#state });
     this.#listeners.add(listener);
@@ -87,32 +90,31 @@ export class Chat {
     }
   }
 
-  /** 送って、返答が終わるまで待つ。 */
+  /** Sends a message and waits until the reply is complete. */
   async run(text: string, model: string): Promise<void> {
-    let finish = () => {};
-    const finished = new Promise<void>((resolve) => (finish = resolve));
-    const unsubscribe = this.subscribe((event) => event.type === "finished" && finish());
+    const finished = Promise.withResolvers<void>();
+    const unsubscribe = this.subscribe(({ type }) => type === "finished" && finished.resolve());
     try {
       await this.send(text, model);
-      await finished;
+      await finished.promise;
     } finally {
       unsubscribe();
     }
   }
 
-  /** エージェントがツールを使う前に呼ばれる。必要なら、利用者が答えるまで待つ。 */
+  /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
   async review(request: PermissionRequest): Promise<PermissionRequestResult> {
     const judgement = judge(request, this.#access);
     if (judgement.kind === "deny") return { kind: "reject", feedback: judgement.reason };
     if (judgement.kind === "allow" || (await this.confirm(judgement.question))) {
       return { kind: "approve-once" };
     }
-    return { kind: "reject", feedback: "利用者が断りました" };
+    return { kind: "reject", feedback: "The user declined." };
   }
 
-  /** 利用者に尋ね、許可されたかどうかを返す。 */
+  /** Asks the user and returns whether they agree. */
   async confirm(question: Question): Promise<boolean> {
-    const { scope } = question;
+    const scope = scopeOf(question);
     if (scope && this.#allowedScopes.has(scope)) return true;
 
     const id = randomUUID();
@@ -124,7 +126,7 @@ export class Chat {
     return decision !== "deny";
   }
 
-  /** 承認への返事。もう待っていなければfalseを返す。 */
+  /** Passes on the user's answer. Returns false if nothing is waiting for it. */
   answer(id: string, decision: Decision): boolean {
     const resolve = this.#waiting.get(id);
     if (!resolve) return false;
@@ -142,13 +144,28 @@ export class Chat {
   async close(): Promise<void> {
     await this.stop();
     await this.#session.disconnect();
-    // 切ったあとは終わりの知らせが届かないので、返答を待っている側に伝える。
+    // The session can't report the end any more, so tell those who wait for the reply.
     if (this.#state.running) this.#publish({ type: "finished" });
+    this.#closed.resolve();
   }
 
   #publish(event: ChatEvent): void {
     this.#state = applyChatEvent(this.#state, event);
     this.#lastUsedAt = Date.now();
     for (const listener of this.#listeners) listener(event);
+  }
+}
+
+/** Questions with the same scope are not asked again after "allow in this conversation". */
+function scopeOf(question: Question): string | null {
+  switch (question.kind) {
+    case "page":
+      return `page:${question.site}`;
+    case "tool":
+      return `tool:${question.server}/${question.tool}`;
+    case "write":
+      return "write";
+    case "expert":
+      return null;
   }
 }

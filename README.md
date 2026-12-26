@@ -1,114 +1,107 @@
 # tsukibito
 
-芸人に付くマネージャーのように動く、自分専用のエージェントアプリです。自分のPCで起動し、ブラウザで使います。
+A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer and you use it in the browser.
 
-今できること:
+What it can do:
 
-- モデルを選んで会話する。会話はPCの中に保存され、URLを開き直すと続きから話せる
-- 専門家を何人でも持ち、tsukibitoに振り分けてもらうか、直接話す。専門家は知識と手順を自分のフォルダーに書きためる
-- 過去の会話と依頼を一覧から開き、本文で検索する
-- 画像、PDF、文章のファイルを添付する。ボタンのほか、ドラッグと貼り付けでも渡せる。ExcelやWordのファイルにはまだ対応していない
-- MCPサーバーをつないで、社内外のツールを使う。実行する前に確認が出る
-- 公開されているWebページを開いて、最新の情報を調べる。開く前に毎回確認が出る。社内のページは開けない
+- Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
+- Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder
+- List past conversations and requests, and search their text
+- Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
+- Use internal and external tools through MCP servers. It asks before it runs them
+- Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
+- Switch the UI between English and Japanese
 
-## 始め方
+## Getting started
 
-Node.js 22.18以上が必要です。
+You need Node.js 22.18 or later.
 
 ```sh
 npm install
-npm run login   # GitHub Copilotを使う場合だけ
 npm start
 ```
 
-起動したら <http://localhost:4321> を開きます。
+Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub or set up Azure OpenAI. You can use both and switch between them in any conversation.
 
-## モデルの供給元
+- **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
+- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
 
-GitHub CopilotとAzure OpenAIを使えます。両方を用意すると、会話ごとに、または会話の途中でも切り替えられます。
+## Experts
 
-- **GitHub Copilot**: `npm run login` でログインすると、契約で使えるモデルが並びます。GitHub Copilotの利用枠を使います。
-- **Azure OpenAI**: 下の設定を書くと並びます。GitHubへのログインは不要で、GitHub Copilotの利用枠も使いません。
-
-## 専門家
-
-同じ種類の仕事を任せる相手です。1人が1つのフォルダーで、中身は普通のMarkdownです。
+An expert takes care of one kind of work. It is a folder of plain Markdown files.
 
 ```
 experts/
   stock/
-    EXPERT.md               紹介と設定
-    knowledge/index.md      知識の索引。専門家は仕事の前に必ず読む
-    knowledge/apple.md      確かめた事実。1つの物に1ファイル
-    skills/count/SKILL.md   手順。どんなときに使うかと、進め方
+    EXPERT.md               profile and settings
+    knowledge/index.md      index of the knowledge, which the expert always sees
+    knowledge/apple.md      confirmed facts, one file per thing
+    skills/count/SKILL.md   a procedure: when to use it and how it goes
 ```
 
-`EXPERT.md` の例です。
+An example of `EXPERT.md`:
 
 ```markdown
 ---
-name: 在庫担当
-description: 倉庫の在庫と、数が合わないときの調査
+name: Stock keeper
+description: The stock of the warehouses, and why counts don't match
 folders: [~/work/stock-batch]
 mcpServers: [files]
 ---
 
-倉庫は東と西の2つ。月末の数は翌月2日に確定する。
+There are two warehouses, east and west. The count of a month is final on the 2nd of the next one.
 ```
 
-| 項目 | 意味 | 省略すると |
+| Setting | Meaning | When omitted |
 | --- | --- | --- |
-| `name` | 画面に出す名前 | 省略できない |
-| `description` | 任せる仕事。tsukibitoはこれを読んで振り分ける | 省略できない |
-| `folders` | 読んでよいフォルダー。コードや結果ファイルの場所など | 自分のフォルダーだけ |
-| `mcpServers` | 使うMCPサーバー | つないであるものすべて |
-| `model` | 使うモデル。例: `azure/gpt-5` | 頼んだ会話と同じ |
+| `name` | Name in the UI | Required |
+| `description` | The work it takes. tsukibito reads this to choose an expert | Required |
+| `folders` | Folders it may read, such as code and result files | Only its own folder |
+| `mcpServers` | MCP servers it uses | All of them |
+| `model` | Model it uses, such as `azure/gpt-5` | The one of the conversation that asks |
 
-**作り方**は3つあります。
+There are three ways to **create** an expert:
 
-- 「専門家を作る」を押して、任せたい仕事を話す。tsukibitoが下書きを見せ、許可すると保存される
-- 新しい種類の仕事が片付いたあとに、tsukibitoの提案を受けて残す
-- フォルダーを自分で書く。起動し直さなくても一覧に出る
+- Choose "Create an expert" and describe the work. tsukibito shows a draft and saves it if you agree
+- Accept tsukibito's offer to keep one after it has finished a new kind of work
+- Write the folder yourself. It appears in the list without a restart
 
-**頼み方**は2つです。tsukibitoに話すと合う専門家に任せてくれます。専門家の名前を開くと直接頼めます。どちらも依頼1件が1つの会話になり、題名、状態、日付、結論が専門家ごとの一覧に並びます。
+There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
 
-専門家が書き込めるのは自分の `knowledge/` と `skills/` だけで、書く前に確認が出ます。
+An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
 
-業務の知識を置くときは、`expertsDirectory` で会社のリポジトリなど、置いてよい場所を指してください。
+If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
 
-## 設定
+## Saving tokens
 
-`~/.tsukibito/config.json` に書きます。変えたら起動し直してください。すべて省略できます。
+The app sends short instructions, loads the descriptions of MCP tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used. You can save more:
 
-```json
-{
-  "instructions": "敬語は使わず、短く答えて。",
-  "azure": {
-    "baseUrl": "https://<リソース名>.openai.azure.com",
-    "models": [{ "id": "gpt-5", "deployment": "<デプロイ名>" }]
-  }
-}
-```
+- Start a new conversation for a new topic. Everything said before is sent again with every message
+- Give simple experts a small `model`, and only the `mcpServers` they need
+- Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
 
-| 項目 | 意味 | 既定の値 |
+## Settings
+
+Most settings are on the settings page. They are saved in `~/.tsukibito/config.json`, which has a few more. Restart after you edit the file.
+
+| Setting | Meaning | Default |
 | --- | --- | --- |
-| `instructions` | 毎回の会話に効かせたい口調や前提 | なし |
-| `defaultModel` | 新しい会話で最初に選ぶモデル。例: `azure/gpt-5`、`auto` | Azure OpenAI、GitHub Copilotの順 |
-| `expertsDirectory` | 専門家のフォルダーを並べる場所。下を参照 | `~/.tsukibito/experts` |
-| `mcpServers` | つなぐMCPサーバー。下を参照 | なし |
-| `port` | 使うポート | `4321` |
-| `copilot.host` | GitHubのアドレス | `https://github.com` |
-| `azure.baseUrl` | Azure OpenAIのエンドポイント | なし |
-| `azure.models` | モデルの名前(`id`)とデプロイ名(`deployment`) | なし |
-| `azure.wireApi` | `responses` または `completions` | `responses` |
-| `azure.apiVersion` | APIのバージョン | v1 API |
-| `azure.apiKeyEnv` | APIキーを入れる環境変数の名前 | `AZURE_OPENAI_API_KEY` |
+| `language` | Language of the UI: `en` or `ja` | The one of the browser |
+| `instructions` | Tone or background for every conversation | None |
+| `defaultModel` | Model for new conversations, such as `azure/gpt-5` or `auto` | Azure OpenAI, then GitHub Copilot |
+| `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
+| `mcpServers` | MCP servers, see below | None |
+| `port` | Port of the app | `4321` |
+| `copilot.host` | Address of GitHub | `https://github.com` |
+| `azure.baseUrl` | Endpoint of Azure OpenAI | None |
+| `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs | None |
+| `azure.wireApi` | `responses` or `completions` | `responses` |
+| `azure.apiVersion` | API version | The v1 API |
+| `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |
 
-APIキーは設定ファイルではなく環境変数に入れます。`.env.example` を `.env` にコピーして書くこともできます。
+### MCP servers
 
-### MCPサーバー
-
-VS Codeの `mcp.json` の `servers` と同じ形で、`mcpServers` に書きます。
+Write them in `mcpServers`, in the same form as `servers` in the `mcp.json` of VS Code.
 
 ```json
 {
@@ -126,21 +119,23 @@ VS Codeの `mcp.json` の `servers` と同じ形で、`mcpServers` に書きま�
 }
 ```
 
-トークンなどは `${env:名前}` と書くと、環境変数や `.env` の値に置き換わります。ブラウザでのログイン(OAuth)が必要なサーバーにはまだ対応していません。
+`${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet.
 
-### 保存場所
+### Where things are kept
 
-設定、ログイン情報の一部、会話の履歴、依頼の記録は `~/.tsukibito` にまとまっています。環境変数 `TSUKIBITO_HOME` で別のフォルダーを指すと、アカウントや設定ごと切り替わります。
+Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
 
-## 開発
+## Development
 
 ```sh
-npm run dev:server   # サーバー。変更すると起動し直す
-npm run dev:web      # 画面。http://localhost:5173 を開く
+npm run dev:server   # The server. Restarts on changes
+npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # 本物のSDKと、偽のAzure OpenAIで確かめる。外部には接続しない
+npm test             # Uses the real SDK and a fake Azure OpenAI. Needs no network access
 ```
 
-- `server/`: Copilot SDKを動かし、画面にAPIを出す
-- `web/`: チャット画面
-- `shared/`: 両方で使う会話の状態
+- `server/`: runs the Copilot SDK and offers an API to the UI
+- `web/`: the UI
+- `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
+
+To add a language, write a file next to `shared/locales/en.ts` and list it in `index.ts`.

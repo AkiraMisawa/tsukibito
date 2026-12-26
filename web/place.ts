@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
-/** 画面に出しているもの。URLの#の後ろで表す */
+/** What the page shows. It is the part of the URL after # */
 export type Place =
   | { kind: "home" }
+  | { kind: "settings" }
   | { kind: "new-expert" }
   | { kind: "expert"; id: string }
   | { kind: "chat"; id: string };
@@ -12,10 +13,12 @@ const EXPERT = "expert/";
 export const expertLink = (id: string) => `#${EXPERT}${encodeURIComponent(id)}`;
 export const chatLink = (id: string) => `#${id}`;
 export const newExpertLink = "#new-expert";
+export const settingsLink = "#settings";
 
 function readPlace(): Place {
   const hash = location.hash.slice(1);
   if (!hash) return { kind: "home" };
+  if (hash === "settings") return { kind: "settings" };
   if (hash === "new-expert") return { kind: "new-expert" };
   if (hash.startsWith(EXPERT)) {
     return { kind: "expert", id: decodeURIComponent(hash.slice(EXPERT.length)) };

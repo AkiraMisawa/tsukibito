@@ -1,17 +1,17 @@
-// 在庫を答えるだけの、標準入出力で話すMCPサーバー。
+// An MCP server over stdio that only knows the stock of items.
 import { createInterface } from "node:readline";
 
 const tool = {
   name: "stock",
-  description: "品物の在庫を調べる",
+  description: "Look up the stock of an item",
   inputSchema: { type: "object", properties: { item: { type: "string" } }, required: ["item"] },
 };
 
-/** 使わないツール。環境変数OTHERSの数だけ増える */
+/** Tools that are never used, as many as the variable OTHERS says */
 const others = Array.from({ length: Number(process.env.OTHERS ?? 0) }, (_, index) => ({
   ...tool,
   name: `other${index}`,
-  description: "使わないツール",
+  description: "Not used",
 }));
 
 function answer({ method, params }) {
@@ -25,7 +25,7 @@ function answer({ method, params }) {
     case "tools/list":
       return { tools: [tool, ...others] };
     case "tools/call": {
-      const text = `${params.arguments.item}は3個 (${process.env.SHOP})`.repeat(Number(process.env.REPEAT ?? 1));
+      const text = `3 ${params.arguments.item} (${process.env.SHOP})`.repeat(Number(process.env.REPEAT ?? 1));
       return { content: [{ type: "text", text }] };
     }
     default:

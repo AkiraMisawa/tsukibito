@@ -1,13 +1,16 @@
 import type { Usage } from "../shared/chat.ts";
+import { useLanguage, useTexts } from "./language.ts";
 
-const format = (value: number) => value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
-
-/** この会話でモデルとやり取りした量 */
+/** How much this conversation has exchanged with the model */
 export function UsageLine({ usage: { input, cached, output, credits } }: { usage: Usage }) {
+  const language = useLanguage();
+  const texts = useTexts().usage;
+  const format = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
+
   return (
     <p className="usage">
-      この会話のトークン: 送信 {format(input)}(うち割引 {format(cached)})、返答 {format(output)}
-      {credits > 0 && `、${format(credits)} AIクレジット`}
+      {texts.summary(format(input), format(cached), format(output))}
+      {credits > 0 && ` · ${texts.credits(format(credits))}`}
     </p>
   );
 }

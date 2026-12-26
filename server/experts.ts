@@ -1,109 +1,112 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import type { Expert } from "../shared/chat.ts";
-import type { Config } from "./config.ts";
+import { expertsDirectory, type Config } from "./config.ts";
+import { isMissingFile, toProblem, UserError } from "./errors.ts";
+import { readIfExists, resolvePath } from "./files.ts";
 
 const PROFILE = "EXPERT.md";
 const INDEX = join("knowledge", "index.md");
 const FRONT_MATTER = /^---\r?\n(.*?)\r?\n---\r?\n?(.*)$/s;
 
 const settingsSchema = z.strictObject({
-  name: z.string().min(1).describe("画面に出す名前"),
-  description: z.string().min(1).describe("どんな依頼を任せるか。tsukibitoはこれを読んで振り分ける"),
-  model: z.string().min(1).optional().describe("使うモデルのid。省略すると、頼んだ側と同じになる"),
+  name: z.string().min(1).describe("Name shown to the user"),
+  description: z
+    .string()
+    .min(1)
+    .describe("Which requests it takes. tsukibito reads this to choose an expert"),
+  model: z.string().min(1).optional().describe("Model id. Defaults to the model of the asker"),
   mcpServers: z
     .array(z.string())
     .optional()
-    .describe("使うMCPサーバーの名前。省略すると、つないであるものをすべて使う"),
+    .describe("Names of the MCP servers to use. Defaults to all of them"),
   folders: z
     .array(z.string().min(1))
     .default([])
-    .describe("読んでよいフォルダー。専門家自身のフォルダーはいつも読める"),
+    .describe("Folders it may read. Its own folder is always readable"),
 });
 
-const fileName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "英小文字、数字、ハイフンで書く");
+const fileName = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]*$/, "Use lowercase letters, digits and hyphens");
 
-/** tsukibitoが作る、新しい専門家の下書き */
+/** A new expert as written by tsukibito */
 export const draftSchema = settingsSchema.extend({
-  id: fileName.describe("フォルダーの名前。英小文字、数字、ハイフン"),
-  instructions: z.string().describe("担当範囲、前提、守ること"),
+  id: fileName.describe("Folder name: lowercase letters, digits and hyphens"),
+  instructions: z.string().describe("Scope, background and rules to keep"),
   skills: z
     .array(
       z.strictObject({
         name: fileName,
-        description: z.string().min(1).describe("どんなときに使う手順か"),
-        body: z.string().min(1).describe("手順と注意点"),
+        description: z.string().min(1).describe("When to use the procedure"),
+        body: z.string().min(1).describe("Steps and pitfalls"),
       }),
     )
     .default([]),
   knowledge: z
     .array(
       z.strictObject({
-        name: fileName.describe("ファイル名から.mdを除いたもの。索引はindex"),
+        name: fileName.describe("File name without .md. The table of contents is index"),
         body: z.string().min(1),
       }),
     )
     .default([])
-    .describe("確かめた事実。1つの物に1ファイル"),
+    .describe("Confirmed facts, one file per thing"),
 });
 
 export type ExpertDraft = z.infer<typeof draftSchema>;
 
-/** フォルダーから読み込んだ専門家 */
+/** An expert as read from its folder */
 export type ExpertProfile = {
   id: string;
-  /** 専門家のフォルダー */
+  /** The folder of the expert */
   directory: string;
   name: string;
   description: string;
   model?: string;
   mcpServers?: string[];
-  /** 読んでよいフォルダーの絶対パス */
+  /** Absolute paths of other folders it may read */
   folders: string[];
   instructions: string;
-  /** 知識の索引の中身 */
+  /** The content of knowledge/index.md */
   index: string;
 };
 
 export type DraftFile = { path: string; content: string };
 
-/** 専門家のフォルダーの置き場。手で書き換えてもすぐ使えるように、毎回読み直す。 */
+/** The folders of the experts. They are read every time, so edits by hand take effect at once. */
 export class Experts {
   readonly #directory: string;
   readonly #servers: Set<string>;
 
   constructor(config: Config, home: string) {
-    this.#directory = config.expertsDirectory
-      ? resolvePath(config.expertsDirectory, home)
-      : join(home, "experts");
+    this.#directory = expertsDirectory(config, home);
     this.#servers = new Set(Object.keys(config.mcpServers));
   }
 
-  /** 読めないものも、理由を付けて含める。 */
+  /** Includes experts that can't be read, with the reason. */
   list(): Expert[] {
     return this.#ids().map((id) => {
       try {
         const { name, description, model = null } = this.#read(id);
         return { id, name, description, model, problem: null };
       } catch (error) {
-        const problem = (error as Error).message;
-        return { id, name: id, description: "", model: null, problem };
+        return { id, name: id, description: "", model: null, problem: toProblem(error) };
       }
     });
   }
 
-  /** 専門家を読み込む。いないときや読めないときは、理由を付けて例外にする。 */
+  /** Throws the reason if the expert doesn't exist or can't be read. */
   get(id: string): ExpertProfile {
-    if (!this.#ids().includes(id)) throw new Error(`専門家「${id}」のフォルダーがありません`);
+    if (!this.#ids().includes(id)) throw new UserError("expert-not-found", id);
     return this.#read(id);
   }
 
-  /** 下書きのまま専門家にできるかを確かめ、できなければ理由を付けて例外にする。 */
+  /** Throws the reason if the draft can't become an expert. */
   check({ id, mcpServers }: ExpertDraft): void {
-    if (this.#ids().includes(id)) throw new Error(`専門家「${id}」は既にいます`);
+    if (this.#ids().includes(id)) throw new UserError("expert-exists", id);
     this.#checkServers(mcpServers);
   }
 
@@ -111,7 +114,7 @@ export class Experts {
     for (const { path, content } of files) {
       const target = join(this.#directory, id, path);
       mkdirSync(dirname(target), { recursive: true });
-      // 同じ名前のものを消さないよう、既にあれば失敗させる。
+      // Fails rather than replacing a file that is already there.
       writeFileSync(target, content, { flag: "wx" });
     }
   }
@@ -123,7 +126,7 @@ export class Experts {
         .map((entry) => entry.name)
         .sort();
     } catch (error) {
-      if (isMissing(error)) return [];
+      if (isMissingFile(error)) return [];
       throw error;
     }
   }
@@ -131,15 +134,15 @@ export class Experts {
   #read(id: string): ExpertProfile {
     const directory = join(this.#directory, id);
     const profile = readIfExists(join(directory, PROFILE));
-    if (profile === null) throw new Error(`${id}/${PROFILE} がありません`);
+    if (profile === null) throw new UserError("expert-profile-missing");
 
     const [, header, instructions] = FRONT_MATTER.exec(profile) ?? [];
     if (header === undefined || instructions === undefined) {
-      throw new Error(`${id}/${PROFILE} の先頭に、--- で囲んだ設定がありません`);
+      throw new UserError("expert-settings-missing");
     }
     const settings = settingsSchema.safeParse(parse(header));
     if (!settings.success) {
-      throw new Error(`${id}/${PROFILE} の設定に誤りがあります\n${z.prettifyError(settings.error)}`);
+      throw new UserError("expert-profile-invalid", z.prettifyError(settings.error));
     }
     this.#checkServers(settings.data.mcpServers);
     return {
@@ -154,9 +157,7 @@ export class Experts {
 
   #checkServers(names: string[] = []): void {
     const unknown = names.filter((name) => !this.#servers.has(name));
-    if (unknown.length > 0) {
-      throw new Error(`MCPサーバー ${unknown.join(", ")} がconfig.jsonにありません`);
-    }
+    if (unknown.length > 0) throw new UserError("mcp-server-unknown", unknown.join(", "));
   }
 }
 
@@ -177,22 +178,4 @@ export function draftFiles(draft: ExpertDraft): DraftFile[] {
 
 function withFrontMatter(settings: object, body: string): string {
   return `---\n${stringify(settings)}---\n\n${body.trim()}\n`;
-}
-
-/** ~ で始まるパスと、baseからの相対パスを絶対パスに直す。 */
-function resolvePath(path: string, base: string): string {
-  return resolve(base, path.replace(/^~(?=$|[/\\])/, homedir()));
-}
-
-function readIfExists(path: string): string | null {
-  try {
-    return readFileSync(path, "utf8");
-  } catch (error) {
-    if (isMissing(error)) return null;
-    throw error;
-  }
-}
-
-function isMissing(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === "ENOENT";
 }

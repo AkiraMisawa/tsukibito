@@ -7,33 +7,19 @@ import {
   type ChatState,
   type Usage,
 } from "../shared/chat.ts";
+import type { Problem } from "../shared/problems.ts";
 
-/** AIクレジットは、この単位で届く */
+/** AI credits arrive in billionths. */
 const NANO = 1e9;
 
-const ACTIVITIES: Record<string, string> = {
-  web_fetch: "ページを開いています",
-  view: "資料を読んでいます",
-  grep: "資料を探しています",
-  glob: "資料を探しています",
-  create: "知識を書いています",
-  edit: "知識を書いています",
-  skill: "手順を確かめています",
-  ask_expert: "専門家の返事を待っています",
-  save_expert: "専門家を作っています",
-  find_requests: "過去の依頼を調べています",
-  read_request: "過去の依頼を調べています",
-  finish_request: "結論をまとめています",
-};
-
-/** SDKのイベントを会話のイベントに直す。画面に関係のないものは空になる。 */
+/** Translates an SDK event. Events the UI has no use for become an empty list. */
 export function toChatEvents(event: SessionEvent): ChatEvent[] {
   if (event.type === "tool.execution_start") {
     const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
-    const label = mcpServerName
-      ? `${mcpServerName} の ${mcpToolName} を実行中`
-      : (ACTIVITIES[toolName] ?? `${toolName} を実行中`);
-    const activity: ChatEvent = { type: "activity", label };
+    const activity: ChatEvent = {
+      type: "activity",
+      activity: { tool: mcpToolName ?? toolName, server: mcpServerName },
+    };
     if (toolName !== "ask_expert") return [activity];
 
     const { title = "", request } = event.data.arguments as { title?: string; request?: string };
@@ -69,7 +55,7 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
         message: { id: event.data.messageId, role: "assistant", text: event.data.content },
       };
     case "tool.execution_complete":
-      return { type: "activity", label: null };
+      return { type: "activity", activity: null };
     case "session.mcp_server_status_changed":
       return serverEvent(event.data.serverName, event.data.status, event.data.error);
     case "assistant.usage": {
@@ -92,25 +78,28 @@ type McpServerStatus = Extract<
   { type: "session.mcp_server_status_changed" }
 >["data"]["status"];
 
-/** MCPサーバーの接続状態を、利用者に伝えることがあるかどうかに直す。 */
 export function serverEvent(name: string, status: McpServerStatus, error?: string): ChatEvent {
+  return { type: "server", name, problem: serverProblem(status, error) };
+}
+
+function serverProblem(status: McpServerStatus, error = "unknown error"): Problem | null {
   switch (status) {
     case "failed":
-      return { type: "server", name, problem: error ?? "理由は分かりません" };
+      return { code: "unexpected", detail: error };
     case "needs-auth":
-      return { type: "server", name, problem: "ログインが必要なサーバーにはまだ対応していません" };
+      return { code: "mcp-needs-sign-in" };
     default:
-      return { type: "server", name, problem: null };
+      return null;
   }
 }
 
 type Attachment = NonNullable<UserMessageEvent["data"]["attachments"]>[number];
 
 function attachmentName(attachment: Attachment): string {
-  return ("displayName" in attachment && attachment.displayName) || "添付ファイル";
+  return ("displayName" in attachment && attachment.displayName) || "file";
 }
 
-/** 保存されたイベントから会話を組み立てる。 */
+/** Rebuilds a conversation from its saved events. */
 export function restoreChat(events: SessionEvent[]): ChatState {
   const state = events.flatMap(toChatEvents).reduce(applyChatEvent, emptyChat);
   return { ...state, running: false, activity: null, error: null };
@@ -118,7 +107,7 @@ export function restoreChat(events: SessionEvent[]): ChatState {
 
 type Metrics = Awaited<ReturnType<CopilotSession["rpc"]["usage"]["getMetrics"]>>;
 
-/** 会話を始めてからの合計。1回ごとの量は保存されないので、開くときはこちらを使う。 */
+/** Totals since the conversation began. Single usage events are not saved, but these are. */
 export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
   return Object.values(modelMetrics)
     .flatMap((metric) => metric?.usage ?? [])

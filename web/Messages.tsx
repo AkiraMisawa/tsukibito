@@ -1,27 +1,32 @@
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Message } from "../shared/chat.ts";
+import { useTexts } from "./language.ts";
 
 const FOLLOW_DISTANCE_PX = 80;
 
 const components: Components = {
   a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
-  // 外部の画像は自動で読み込まず(server/app.tsのimgSrc)、開くかどうかを利用者に任せる。
-  img: ({ src, alt }) => (
-    <a href={src} target="_blank" rel="noreferrer">
-      画像: {alt || src}
-    </a>
-  ),
+  img: ImageLink,
 };
+
+/** External images don't load by themselves (see imgSrc in server/app.ts). The user may open them. */
+function ImageLink({ src = "", alt }: ComponentProps<"img">) {
+  return (
+    <a href={src} target="_blank" rel="noreferrer">
+      {useTexts().chats.image(alt || src)}
+    </a>
+  );
+}
 
 type Props = {
   messages: Message[];
-  /** 返答の途中なら、今していること */
+  /** What is happening, while a reply is in progress */
   activity: string | null;
-  /** 会話の上に出し続けるもの */
+  /** Stays above the messages */
   heading: ReactNode;
-  /** 専門家への依頼の見せ方 */
+  /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
 };
 
@@ -29,14 +34,14 @@ export function Messages({ messages, activity, heading, renderRequest }: Props) 
   const scroller = useRef<HTMLElement>(null);
   const following = useRef(true);
 
-  // 一番下を見ているときだけ、新しい文に合わせて送る。読み返している間は動かさない。
+  // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
     if (following.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }
 
   useEffect(follow, [messages, activity]);
 
-  // 入力欄が伸びたり、窓が縮んだりして見える範囲が狭くなっても、一番下を見せ続ける。
+  // Keeps the end in view when the input grows or the window shrinks.
   useEffect(() => {
     const observer = new ResizeObserver(follow);
     observer.observe(scroller.current!);

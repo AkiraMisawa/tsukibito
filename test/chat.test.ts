@@ -4,12 +4,12 @@ import { expect, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
 import type { ChatState } from "../shared/chat.ts";
 import {
-  agent,
   app,
   azure,
   createChat,
   FIRST,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
@@ -17,102 +17,108 @@ import {
   start,
   watchUntil,
 } from "./harness.ts";
+import {
+  FULL_WIDTH_TEXT,
+  HALF_WIDTH_QUERY,
+  JAPANESE_TEXT,
+  JAPANESE_TEXT_IN_SHIFT_JIS,
+} from "./multilingual.ts";
 
 const openPage = (url: string) => ({ name: "web_fetch", args: { url } });
 const texts = (state: ChatState) => state.messages.map(({ role, text }) => [role, text]);
 
-test("送ったメッセージへの返答が、途中の文も含めて届く", async () => {
+test("streams the reply to a message", async () => {
   const id = await createChat();
-  const partial = watchUntil(id, (s) => s.messages.at(-1)?.text === "承知");
+  const partial = watchUntil(id, (s) => s.messages.at(-1)?.text === "Cer");
   const finished = watchUntil(id, (s) => !s.running && s.messages.length === 2);
 
-  expect((await post(`/api/chats/${id}/messages`, { text: "お願い", model: FIRST })).status).toBe(202);
+  expect((await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST })).status).toBe(202);
 
   expect((await partial).running).toBe(true);
   expect(texts(await finished)).toEqual([
-    ["user", "お願い"],
-    ["assistant", "承知しました"],
+    ["user", "Please"],
+    ["assistant", "Certainly"],
   ]);
   expect(azure.requests).toMatchObject([
     { path: "/openai/v1/responses", apiKey: "test-key", body: { model: "first" } },
   ]);
 });
 
-test("途中でモデルを替えても会話が続き、起動し直しても残る", async () => {
+test("continues after a change of model and after a restart", async () => {
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "1つ目", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 2);
-  await post(`/api/chats/${id}/messages`, { text: "2つ目", model: SECOND });
+  await post(`/api/chats/${id}/messages`, { text: "Second", model: SECOND });
   await watchUntil(id, (s) => !s.running && s.messages.length === 4);
 
-  await agent.stop();
+  await host.stop();
   await start();
 
   const restored = await watchUntil(id, () => true);
   expect(restored.model).toBe(SECOND);
   expect(texts(restored)).toEqual([
-    ["user", "1つ目"],
-    ["assistant", "承知しました"],
-    ["user", "2つ目"],
-    ["assistant", "承知しました"],
+    ["user", "First"],
+    ["assistant", "Certainly"],
+    ["user", "Second"],
+    ["assistant", "Certainly"],
   ]);
   expect(azure.requests.map(({ body }) => body.model)).toEqual(["first", "second"]);
 });
 
-test("履歴を本文で検索でき、消した会話は残らない", async () => {
+test("finds conversations by their text and forgets deleted ones", async () => {
   const fx = await createChat();
-  await post(`/api/chats/${fx}/messages`, { text: "ＧＢＰの相場を調べて", model: FIRST });
+  await post(`/api/chats/${fx}/messages`, { text: FULL_WIDTH_TEXT, model: FIRST });
   await watchUntil(fx, (s) => !s.running);
   const travel = await createChat();
-  await post(`/api/chats/${travel}/messages`, { text: "旅行の計画", model: FIRST });
+  await post(`/api/chats/${travel}/messages`, { text: "Plan a trip", model: FIRST });
   await watchUntil(travel, (s) => !s.running);
-  await createChat(); // 何も送っていない会話は一覧に出ない
+  await createChat(); // Not listed, because nothing was sent
 
   const ids = async (query: string) => {
     const response = await app.request(`${ORIGIN}/api/chats?q=${encodeURIComponent(query)}`);
     return (await response.json()).map(({ id }: { id: string }) => id);
   };
   expect(await ids("")).toEqual([travel, fx]);
-  expect(await ids("gbp 承知")).toEqual([fx]);
-  expect(await ids("ない言葉")).toEqual([]);
+  expect(await ids(`${HALF_WIDTH_QUERY} certainly`)).toEqual([fx]);
+  expect(await ids("missing")).toEqual([]);
 
   await app.request(`${ORIGIN}/api/chats/${fx}`, { method: "DELETE" });
   expect(await ids("")).toEqual([travel]);
   expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
 });
 
-test("添付した画像と文章が、モデルに読める形で届く", async () => {
+test("passes attached images and text on in a form the model can read", async () => {
   const id = await createChat();
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-  // 「品名」をShift_JISで書いたもの。Excelが書き出すCSVを想定している。
-  const csv = Buffer.from([0x95, 0x69, 0x96, 0xbc]).toString("base64");
   const files = [
-    { name: "画面.png", data: png },
-    { name: "在庫.csv", data: csv },
+    { name: "screen.png", data: png },
+    { name: "stock.csv", data: JAPANESE_TEXT_IN_SHIFT_JIS.toString("base64") },
   ];
   await post(`/api/chats/${id}/messages`, { text: "", model: FIRST, files });
 
   const finished = await watchUntil(id, (s) => !s.running);
-  expect(finished.messages[0]!.files).toEqual(["画面.png", "在庫.csv"]);
+  expect(finished.messages[0]!.files).toEqual(["screen.png", "stock.csv"]);
   const input = JSON.stringify(azure.requests[0]!.body.input);
   expect(input).toContain(`data:image/png;base64,${png}`);
-  expect(input).toContain("品名");
+  expect(input).toContain(JAPANESE_TEXT);
 });
 
-test("読めない形式の添付は、理由を示して断る", async () => {
+test("refuses attachments it can't read and says why", async () => {
   const id = await createChat();
   const files = [{ name: "a.zip", data: Buffer.from("PK\x03\x04\0\0").toString("base64") }];
-  const response = await post(`/api/chats/${id}/messages`, { text: "見て", model: FIRST, files });
+  const response = await post(`/api/chats/${id}/messages`, { text: "Look", model: FIRST, files });
   expect(response.status).toBe(400);
-  expect((await response.json()).error).toContain("a.zip");
+  expect(await response.json()).toEqual({
+    error: { code: "attachment-unreadable", detail: "a.zip" },
+  });
 });
 
-test("返答を途中で止められる", async () => {
-  await restartWith({ words: Array(200).fill("あ"), delayMs: 50 });
+test("stops a reply", async () => {
+  await restartWith({ words: Array(200).fill("a"), delayMs: 50 });
 
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "長い話", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });
   await watchUntil(id, (s) => (s.messages.at(-1)?.text.length ?? 0) > 3);
   await post(`/api/chats/${id}/stop`, {});
 
@@ -121,16 +127,16 @@ test("返答を途中で止められる", async () => {
   expect(stopped.messages.at(-1)!.text.length).toBeLessThan(200);
 });
 
-test("ページを開く前に尋ね、許可したサイトは同じ会話でもう尋ねない", async () => {
-  // .invalidは存在しないことが決まっているので、許可しても外部にはつながらない。
+test("asks before it opens a page, but not again for an allowed site", async () => {
+  // .invalid never exists, so nothing outside is contacted.
   const opens = ["https://a.invalid/1", "https://b.invalid/2", "https://b.invalid/3"];
-  await restartWith({ words: ["はい"], calls: opens.map(openPage) });
+  await restartWith({ words: ["Yes"], calls: opens.map(openPage) });
 
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "How much is a pound?", model: FIRST });
   const decide = async (site: string, decision: string) => {
     const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-    expect(approvals).toMatchObject([{ scope: site }]);
+    expect(approvals).toMatchObject([{ kind: "page", site }]);
     await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
   };
   await decide("a.invalid", "deny");
@@ -138,24 +144,24 @@ test("ページを開く前に尋ね、許可したサイトは同じ会話で�
   await watchUntil(id, (s) => !s.running);
 
   const [, denied, ...fetched] = azure.requests.map(({ body }) => JSON.stringify(body.input.at(-1)));
-  expect(denied).toContain("断りました");
+  expect(denied).toContain("declined");
   expect(fetched).toHaveLength(2);
   for (const result of fetched) expect(result).toContain("Failed to fetch https://b.invalid/");
 });
 
-test("確認を待っている間でも止められる", async () => {
-  await restartWith({ words: ["はい"], calls: [openPage("https://a.invalid/")] });
+test("stops while it waits for an answer", async () => {
+  await restartWith({ words: ["Yes"], calls: [openPage("https://a.invalid/")] });
 
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "ポンドはいくら?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "How much is a pound?", model: FIRST });
   await watchUntil(id, (s) => s.approvals.length > 0);
   await post(`/api/chats/${id}/stop`, {});
 
   expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
 });
 
-test("MCPサーバーのツールを、許可を得てから使う", async () => {
-  vi.stubEnv("SHOP_NAME", "本店");
+test("uses the tools of an MCP server after asking", async () => {
+  vi.stubEnv("SHOP_NAME", "Main Street");
   const mcpServers = {
     shop: {
       command: process.execPath,
@@ -164,22 +170,22 @@ test("MCPサーバーのツールを、許可を得てから使う", async () =>
     },
     broken: { command: "tsukibito-no-such-command" },
   };
-  const calls = ["りんご", "みかん"].map((item) => ({ name: "shop-stock", args: { item } }));
-  await restartWith({ words: ["はい"], calls }, { mcpServers });
+  const calls = ["apples", "pears"].map((item) => ({ name: "shop-stock", args: { item } }));
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
 
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
   const asking = await watchUntil(id, (s) => s.approvals.length > 0);
-  expect(asking.approvals).toMatchObject([{ scope: "shop の stock" }]);
+  expect(asking.approvals).toMatchObject([{ kind: "tool", server: "shop", tool: "stock" }]);
   expect(Object.keys(asking.brokenServers)).toEqual(["broken"]);
   await post(`/api/chats/${id}/approvals/${asking.approvals[0]!.id}`, { decision: "session" });
 
-  // 2回目は同じツールなので、尋ねられずに進む。
+  // The second call is for the same tool, so it isn't asked about.
   await watchUntil(id, (s) => !s.running);
-  expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/りんごは3個 \(本店\).*みかんは3個/);
+  expect(JSON.stringify(azure.requests[2]!.body.input)).toMatch(/3 apples \(Main Street\).*3 pears/);
 });
 
-test("使わないMCPのツールは、説明を送らずに必要なときだけ読み込む", async () => {
+test("loads MCP tools only when they are needed", async () => {
   const mcpServers = {
     shop: {
       command: process.execPath,
@@ -189,11 +195,11 @@ test("使わないMCPのツールは、説明を送らずに必要なときだ�
   };
   const calls = [
     { name: "tool_search_tool", args: { pattern: "stock", query: "stock" } },
-    { name: "shop-stock", args: { item: "りんご" } },
+    { name: "shop-stock", args: { item: "apples" } },
   ];
-  await restartWith({ words: ["はい"], calls }, { mcpServers });
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
   await watchUntil(id, (s) => !s.running);
@@ -203,21 +209,21 @@ test("使わないMCPのツールは、説明を送らずに必要なときだ�
   expect(names(0)).not.toContain("shop-stock");
   expect(names(1)).toContain("shop-stock");
   expect(names(1)).not.toContain("shop-other1");
-  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("りんごは3個");
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("3 apples");
 });
 
-test("MCPのツールの長い結果は、全部を送らずに必要な所だけ読める", async () => {
+test("writes long results of MCP tools to a file instead of sending them", async () => {
   const mcpServers = {
     shop: {
       command: process.execPath,
       args: [join(import.meta.dirname, "fake-mcp.mjs")],
-      env: { SHOP: "本店", REPEAT: "5000" },
+      env: { SHOP: "Main Street", REPEAT: "5000" },
     },
   };
-  const calls = [{ name: "shop-stock", args: { item: "りんご" } }];
-  await restartWith({ words: ["はい"], calls }, { mcpServers });
+  const calls = [{ name: "shop-stock", args: { item: "apples" } }];
+  await restartWith({ words: ["Yes"], calls }, { mcpServers });
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "りんごはある?", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "Do we have apples?", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
   await watchUntil(id, (s) => !s.running);
@@ -226,40 +232,40 @@ test("MCPのツールの長い結果は、全部を送らずに必要な所だ�
   expect(last.length).toBeLessThan(20_000);
   const [result] = readdirSync(join(home, "results"));
   expect(last).toContain(result);
-  expect(readFileSync(join(home, "results", result!), "utf8")).toContain("りんごは3個 (本店)");
+  expect(readFileSync(join(home, "results", result!), "utf8")).toContain("3 apples (Main Street)");
 });
 
-test("やり取りした量を数え、開き直しても合計が残る", async () => {
+test("counts tokens and keeps the total after a restart", async () => {
   const id = await createChat();
-  await post(`/api/chats/${id}/messages`, { text: "1つ目", model: FIRST });
+  await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
   const usage = { input: 100, cached: 80, output: 5, credits: 0 };
   expect((await watchUntil(id, (s) => !s.running)).usage).toEqual(usage);
 
-  await restartWith({ words: ["はい"] });
-  await post(`/api/chats/${id}/messages`, { text: "2つ目", model: FIRST });
+  await restartWith({ words: ["Yes"] });
+  await post(`/api/chats/${id}/messages`, { text: "Second", model: FIRST });
   const { usage: total } = await watchUntil(id, (s) => !s.running && s.messages.length === 4);
   expect(total).toEqual({ input: 200, cached: 160, output: 10, credits: 0 });
 });
 
-test("使っていない会話は閉じられ、開けば続きから話せる", async () => {
+test("closes unused conversations, which can still be continued", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   try {
-    await restartWith({ words: ["はい"] });
+    await restartWith({ words: ["Yes"] });
     const id = await createChat();
-    await post(`/api/chats/${id}/messages`, { text: "1つ目", model: FIRST });
+    await post(`/api/chats/${id}/messages`, { text: "First", model: FIRST });
     await watchUntil(id, (s) => !s.running);
     const closed = vi.spyOn(Chat.prototype, "close");
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce());
 
-    await post(`/api/chats/${id}/messages`, { text: "2つ目", model: FIRST });
+    await post(`/api/chats/${id}/messages`, { text: "Second", model: FIRST });
     expect((await watchUntil(id, (s) => !s.running)).messages).toHaveLength(4);
   } finally {
     vi.useRealTimers();
   }
 });
 
-test("Azureのモデルが選択肢の先頭に並ぶ", async () => {
+test("lists Azure models first", async () => {
   const { options } = await (await app.request(`${ORIGIN}/api/models`)).json();
   expect(options.slice(0, 2)).toEqual([
     { id: FIRST, name: "gpt-5", provider: "azure" },
@@ -267,12 +273,12 @@ test("Azureのモデルが選択肢の先頭に並ぶ", async () => {
   ]);
 });
 
-test("ほかのWebサイトからの操作は断る", async () => {
+test("refuses requests from other websites", async () => {
   const fromOtherSite = await post("/api/chats", { model: FIRST }, { origin: "https://evil.example" });
   const rebound = await app.request("http://evil.example:4321/api/models");
   expect([fromOtherSite.status, rebound.status]).toEqual([403, 403]);
 });
 
-test("ない会話を開くと404を返す", async () => {
+test("answers 404 for a conversation that doesn't exist", async () => {
   expect((await app.request(`${ORIGIN}/api/chats/unknown/events`)).status).toBe(404);
 });

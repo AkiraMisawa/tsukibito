@@ -7,7 +7,7 @@ const EXCERPT_LENGTH = 80;
 
 type CachedText = { updatedAt: string; text: string };
 
-/** 保存された会話の一覧と検索。会話を開かずに、保存された内容だけを読む。 */
+/** Lists and searches saved conversations without opening them. */
 export class History {
   readonly #client: CopilotClient;
   readonly #texts = new Map<string, CachedText>();
@@ -16,7 +16,7 @@ export class History {
     this.#client = client;
   }
 
-  /** 新しい順に返す。まだ何も送っていない会話は含めない。 */
+  /** Newest first. Conversations without any message are left out. */
   async list(): Promise<ChatSummary[]> {
     const sessions = await this.#client.listSessions();
     return sessions
@@ -30,8 +30,8 @@ export class History {
   }
 
   /**
-   * 空白で区切った言葉をすべて含む会話を、見つかった部分の抜粋を付けて返す。
-   * labelは、本文のほかに探す文を返す。
+   * Finds the conversations that contain every word of the query.
+   * `label` returns text to search in addition to the messages.
    */
   async search(query: string, label: (id: string) => string): Promise<ChatSummary[]> {
     const words = normalize(query).split(/\s+/).filter(Boolean);
@@ -73,13 +73,13 @@ export class History {
   }
 }
 
-/** 全角と半角、大文字と小文字の違いを無視して比べられるようにする。 */
+/** Makes full-width and half-width characters, and upper and lower case, compare as equal. */
 function normalize(text: string): string {
   return text.normalize("NFKC").toLowerCase();
 }
 
 function excerpt(text: string, index: number): string {
-  // 文字幅をそろえると位置が少しずれることがあるが、抜粋なので差し支えない。
+  // Normalizing can shift positions a little, which doesn't matter for an excerpt.
   const start = Math.max(0, index - EXCERPT_BEFORE);
   const end = start + EXCERPT_LENGTH;
   return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;

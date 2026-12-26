@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { copilotEnv, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 
-describe("設定", () => {
-  test("ファイルがなければ既定の値になる", () => {
+describe("config", () => {
+  test("uses the defaults without a file", () => {
     const config = loadConfig(join(import.meta.dirname, "no-such-folder"));
     expect(config).toEqual({
       port: 4321,
@@ -13,21 +13,21 @@ describe("設定", () => {
     });
   });
 
-  test("書き間違えた項目は、名前を示して断る", () => {
+  test("names a misspelled setting", () => {
     expect(() => parseConfig('{"prot": 1}')).toThrow(/prot/);
   });
 
-  test("APIキーを設定ファイルに書くと断る", () => {
+  test("refuses an API key in the file", () => {
     const azure = { baseUrl: "https://example.com", models: [{ id: "gpt-5" }], apiKey: "secret" };
     expect(() => parseConfig(JSON.stringify({ azure }))).toThrow(/apiKey/);
   });
 
-  test("TSUKIBITO_HOMEで保存先を変えられる", () => {
+  test("keeps everything in TSUKIBITO_HOME if set", () => {
     const work = join(import.meta.dirname, "work");
     expect(homeDirectory({ TSUKIBITO_HOME: work })).toBe(work);
   });
 
-  test("別の用途のGitHubトークンは、Copilotに渡さない", () => {
+  test("does not pass GitHub tokens for other uses to Copilot", () => {
     const env = { GH_TOKEN: "a", GITHUB_TOKEN: "b", COPILOT_GITHUB_TOKEN: "c", PATH: "d" };
     expect(copilotEnv(parseConfig("{}"), "home", env)).toEqual({
       COPILOT_GITHUB_TOKEN: "c",

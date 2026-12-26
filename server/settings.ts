@@ -1,0 +1,61 @@
+import { z } from "zod";
+import { languages } from "../shared/locales/index.ts";
+import type { Settings, SettingsView } from "../shared/settings.ts";
+import { configPath, defaultExpertsDirectory, loadConfig, parseConfig, type Config } from "./config.ts";
+import { readIfExists, writeJson } from "./files.ts";
+
+const DEFAULT_KEY_VARIABLE = "AZURE_OPENAI_API_KEY";
+
+const text = z.string().trim();
+
+export const settingsSchema: z.ZodType<Settings> = z.strictObject({
+  language: z.enum(languages).nullable(),
+  instructions: text,
+  defaultModel: text.min(1).nullable(),
+  expertsDirectory: text.min(1).nullable(),
+  azure: z
+    .strictObject({
+      baseUrl: text,
+      models: z.array(
+        z.strictObject({ id: text.min(1), deployment: text.min(1).optional() }),
+      ),
+    })
+    .nullable(),
+});
+
+export function viewSettings(home: string, env: NodeJS.ProcessEnv = process.env): SettingsView {
+  const { language, instructions, defaultModel, expertsDirectory, azure } = loadConfig(home);
+  const variable = azure?.apiKeyEnv ?? DEFAULT_KEY_VARIABLE;
+  return {
+    settings: {
+      language: language ?? null,
+      instructions,
+      defaultModel: defaultModel ?? null,
+      expertsDirectory: expertsDirectory ?? null,
+      azure: azure ? { baseUrl: azure.baseUrl, models: azure.models } : null,
+    },
+    configPath: configPath(home),
+    defaultExpertsDirectory: defaultExpertsDirectory(home),
+    azureKey: { variable, present: Boolean(env[variable]) },
+  };
+}
+
+/** The content of config.json with the settings applied. Everything else in the file is kept. */
+export function applySettings(home: string, settings: Settings): { file: object; config: Config } {
+  const current = JSON.parse(readIfExists(configPath(home)) ?? "{}");
+  const { language, instructions, defaultModel, expertsDirectory, azure } = settings;
+  // JSON leaves out undefined values, so clearing a setting removes it from the file.
+  const file = {
+    ...current,
+    language: language ?? undefined,
+    instructions: instructions || undefined,
+    defaultModel: defaultModel ?? undefined,
+    expertsDirectory: expertsDirectory ?? undefined,
+    azure: azure ? { ...current.azure, ...azure } : undefined,
+  };
+  return { file, config: parseConfig(JSON.stringify(file)) };
+}
+
+export function saveSettings(home: string, file: object): void {
+  writeJson(configPath(home), file);
+}

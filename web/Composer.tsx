@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { useTexts } from "./language.ts";
 
 type Props = {
   initialText?: string;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function Composer({ initialText = "", running, disabled, onSend, onStop, children }: Props) {
+  const texts = useTexts().composer;
   const [text, setText] = useState(initialText);
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
@@ -25,12 +27,12 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
     !disabled && !running && !sending && (text.trim() !== "" || files.length > 0);
 
   function attach(list: FileList) {
-    // FileListは選び直すと中身が変わるので、先に写しておく。
+    // A FileList changes with the next choice, so copy it first.
     const added = [...list];
     setFiles((current) => [...current, ...added]);
   }
 
-  // 画面のどこに落としても添付にする。既定の動きのままだと、ファイルを開いて画面が移ってしまう。
+  // Files can be dropped anywhere. By default the browser would leave the page to open them.
   useEffect(() => {
     const onDragOver = (event: DragEvent) => event.preventDefault();
     const onDrop = (event: DragEvent) => {
@@ -46,7 +48,7 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
   }, []);
 
   function onPaste(event: ClipboardEvent) {
-    // Excelなどからの貼り付けには画像も付いてくるので、文章があればそちらを優先する。
+    // Copies from apps such as Excel also carry an image. Prefer the text if there is any.
     const { clipboardData } = event;
     if (clipboardData.files.length === 0 || clipboardData.getData("text/plain")) return;
     event.preventDefault();
@@ -64,7 +66,7 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    // 日本語の変換を確定するEnterでは送らない。Safariは確定時にisComposingがfalseになる。
+    // Enter that confirms IME input must not send. In Safari isComposing is false at that moment.
     const composing = event.nativeEvent.isComposing || event.keyCode === 229;
     if (event.key !== "Enter" || event.shiftKey || composing) return;
     event.preventDefault();
@@ -86,7 +88,7 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
               {file.name}
               <button
                 type="button"
-                aria-label={`${file.name} を外す`}
+                aria-label={texts.detach(file.name)}
                 onClick={() => setFiles(files.filter((other) => other !== file))}
               >
                 ×
@@ -99,8 +101,8 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
         autoFocus
         rows={1}
         value={text}
-        placeholder="メッセージを入力(Shift+Enterで改行)"
-        aria-label="メッセージ"
+        placeholder={texts.placeholder}
+        aria-label={texts.label}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
@@ -113,21 +115,21 @@ export function Composer({ initialText = "", running, disabled, onSend, onStop, 
           hidden
           onChange={(event) => {
             if (event.target.files) attach(event.target.files);
-            // 同じファイルをもう一度選べるように空に戻す。
+            // Lets the user choose the same file again.
             event.target.value = "";
           }}
         />
         <button type="button" className="quiet" onClick={() => filePicker.current?.click()}>
-          添付
+          {texts.attach}
         </button>
         {children}
         {running ? (
           <button type="button" onClick={onStop}>
-            止める
+            {texts.stop}
           </button>
         ) : (
           <button type="submit" disabled={!canSend}>
-            送る
+            {texts.send}
           </button>
         )}
       </div>

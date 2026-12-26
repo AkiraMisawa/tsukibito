@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { languages, type Language } from "../shared/locales/index.ts";
+import { UserError } from "./errors.ts";
+import { readIfExists, resolvePath } from "./files.ts";
 
 const mcpServerSchema = z.union([
   z.strictObject({
@@ -21,13 +23,15 @@ const mcpServerSchema = z.union([
 
 const configSchema = z.strictObject({
   port: z.int().min(1).max(65535).default(4321),
-  /** 新しい会話で最初に選ぶモデルのid。省略するとAzure OpenAI、GitHub Copilotの順で決まる */
+  /** The language of the UI. Follows the browser when omitted */
+  language: z.enum(languages as [Language, ...Language[]]).optional(),
+  /** Model id for new conversations. When omitted, Azure OpenAI comes before GitHub Copilot */
   defaultModel: z.string().min(1).optional(),
-  /** 毎回の会話に効かせたい、口調や前提などの指示 */
+  /** Added to the instructions of every conversation */
   instructions: z.string().default(""),
-  /** つなぐMCPサーバー。名前と、VS Codeのmcp.jsonと同じ形の設定 */
+  /** MCP servers by name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z.record(z.string().regex(/^[\w-]+$/), mcpServerSchema).default({}),
-  /** 専門家のフォルダーを並べる場所。会社のリポジトリなどを指せる。省略すると設定と同じ場所のexperts */
+  /** Where the folders of the experts are. It can point into a company repository */
   expertsDirectory: z.string().min(1).optional(),
   copilot: z
     .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
@@ -37,14 +41,14 @@ const configSchema = z.strictObject({
       baseUrl: z.url(),
       wireApi: z.enum(["responses", "completions"]).default("responses"),
       apiVersion: z.string().min(1).optional(),
-      /** APIキーを入れておく環境変数の名前。キーそのものは設定ファイルに書かない */
+      /** The environment variable that holds the API key. The key must not be in this file */
       apiKeyEnv: z.string().min(1).default("AZURE_OPENAI_API_KEY"),
       models: z
         .array(
           z.strictObject({
-            /** モデルの名前。扱える長さや画像の可否を決めるのに使う */
+            /** The model name. It tells the SDK about context size, image input and so on */
             id: z.string().min(1),
-            /** デプロイ名。省略するとidと同じ */
+            /** The deployment name, if it differs from the id */
             deployment: z.string().min(1).optional(),
           }),
         )
@@ -55,19 +59,33 @@ const configSchema = z.strictObject({
 
 export type Config = z.infer<typeof configSchema>;
 
-/** 設定、会話の履歴、ログイン情報を置くフォルダー。変えるとアカウントごと切り替わる。 */
+/** Holds settings, conversations and sign-ins. Another folder means another set of all of them. */
 export function homeDirectory(env: NodeJS.ProcessEnv = process.env): string {
   return env.TSUKIBITO_HOME ? resolve(env.TSUKIBITO_HOME) : join(homedir(), ".tsukibito");
+}
+
+export function configPath(home: string): string {
+  return join(home, "config.json");
 }
 
 export function copilotDirectory(home: string): string {
   return join(home, "copilot");
 }
 
+export function defaultExpertsDirectory(home: string): string {
+  return join(home, "experts");
+}
+
+export function expertsDirectory(config: Config, home: string): string {
+  return config.expertsDirectory
+    ? resolvePath(config.expertsDirectory, home)
+    : defaultExpertsDirectory(home);
+}
+
 /**
- * Copilotの実行部分とログイン用コマンドに渡す環境変数。
- * GH_TOKENとGITHUB_TOKENはログインより優先されるので、別の用途のものが使われないように外す。
- * トークンで使いたいときはCOPILOT_GITHUB_TOKENに入れる。
+ * The environment for the Copilot runtime and the sign-in command.
+ * GH_TOKEN and GITHUB_TOKEN would win over the sign-in, and they are usually there for something
+ * else, so they are left out. COPILOT_GITHUB_TOKEN still works.
  */
 export function copilotEnv(
   config: Config,
@@ -79,27 +97,17 @@ export function copilotEnv(
 }
 
 export function loadConfig(home: string): Config {
-  const path = join(home, "config.json");
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return configSchema.parse({});
-    throw error;
-  }
-  return parseConfig(text, path);
+  return parseConfig(readIfExists(configPath(home)) ?? "{}");
 }
 
-export function parseConfig(text: string, path = "config.json"): Config {
+export function parseConfig(text: string): Config {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${path} をJSONとして読めません: ${(error as Error).message}`);
+    throw new UserError("config-invalid", (error as Error).message);
   }
   const result = configSchema.safeParse(json);
-  if (!result.success) {
-    throw new Error(`${path} の内容に誤りがあります\n${z.prettifyError(result.error)}`);
-  }
+  if (!result.success) throw new UserError("config-invalid", z.prettifyError(result.error));
   return result.data;
 }

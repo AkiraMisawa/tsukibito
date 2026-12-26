@@ -13,7 +13,7 @@ export type FakeAzure = {
 type Call = {
   name: string;
   args: object;
-  /** 指定すると、指示にこの文を含む相手だけが使う。省略すると誰でも使う */
+  /** Only for requests that contain this text. For any request when omitted */
   by?: string;
 };
 
@@ -21,11 +21,11 @@ type Options = {
   words: string[];
   delayMs?: number;
   port?: number;
-  /** 指定すると、答える前にこのツールを順に1つずつ使おうとする */
+  /** Tools to call one by one before replying */
   calls?: Call[];
 };
 
-/** Azure OpenAIのResponses APIのふりをして、決まった文を少しずつ返すサーバー。 */
+/** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: Options): Promise<FakeAzure> {
   const { words, delayMs = 0, port = 0 } = options;
   const requests: Request[] = [];

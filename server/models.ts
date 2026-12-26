@@ -1,21 +1,22 @@
 import type { ModelInfo, NamedProviderConfig, ProviderModelConfig } from "@github/copilot-sdk";
 import type { ModelOption } from "../shared/chat.ts";
 import type { Config } from "./config.ts";
+import { UserError } from "./errors.ts";
 
 const AZURE = "azure";
 
 type AzureModels = { providers?: NamedProviderConfig[]; models?: ProviderModelConfig[] };
 
 /**
- * Azure OpenAIのモデルを、Copilotのモデルと並べて選べるようにSDKへ渡す設定。
- * SDKの中での名前は azure/モデル名 になり、会話の途中でも切り替えられる。
+ * Lets the SDK offer Azure OpenAI models next to those of Copilot. Their ids become
+ * "azure/<model>", and a conversation can switch between the two at any time.
  */
 export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env): AzureModels {
   const { azure } = config;
   if (!azure) return {};
 
   const apiKey = env[azure.apiKeyEnv];
-  if (!apiKey) throw new Error(`環境変数 ${azure.apiKeyEnv} にAzure OpenAIのAPIキーを入れてください`);
+  if (!apiKey) return {};
   return {
     providers: [
       {
@@ -35,15 +36,18 @@ export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env
   };
 }
 
-export function azureOptions(config: Config): ModelOption[] {
-  const models = config.azure?.models ?? [];
-  return models.map(({ id }) => ({ id: `${AZURE}/${id}`, name: id, provider: "azure" }));
+/** Throws the reason if the models are configured but can't be used. */
+export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.env): ModelOption[] {
+  const { azure } = config;
+  if (!azure) return [];
+  if (!env[azure.apiKeyEnv]) throw new UserError("api-key-missing", azure.apiKeyEnv);
+  return azure.models.map(({ id }) => ({ id: `${AZURE}/${id}`, name: id, provider: "azure" }));
 }
 
 export function copilotOptions(models: ModelInfo[]): ModelOption[] {
   const usable = models.filter((model) => model.id !== "auto" && model.policy?.state !== "disabled");
   return [
-    { id: "auto", name: "自動", provider: "copilot" },
+    { id: "auto", name: "Auto", provider: "copilot" },
     ...usable.map(({ id, name }): ModelOption => ({ id, name, provider: "copilot" })),
   ];
 }

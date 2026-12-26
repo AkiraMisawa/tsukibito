@@ -1,13 +1,16 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { PermissionRequest } from "@github/copilot-sdk";
-import type { Question } from "./chat.ts";
+import type { Question } from "../shared/chat.ts";
 
-/** 会話の中で使えるフォルダー */
+/** What a conversation may touch on disk */
 export type Access = {
-  /** 専門家のフォルダー。読めて、知識とスキルは許可を得て書ける。専門家との会話でなければnull */
+  /**
+   * The folder of the expert, or null outside of conversations with experts.
+   * It can be read, and its knowledge and skills can be written if the user agrees.
+   */
   directory: string | null;
-  /** ほかに読んでよいフォルダー */
+  /** Other folders that can be read */
   folders: string[];
 };
 
@@ -18,37 +21,29 @@ type Judgement =
 
 const WRITABLE = ["knowledge", "skills"];
 
-/** エージェントがしようとしていることを、そのまま許すか、断るか、利用者に尋ねるかを決める。 */
+/** Decides whether the agent may do something, may not, or has to ask the user. */
 export function judge(request: PermissionRequest, { directory, folders }: Access): Judgement {
   switch (request.kind) {
     case "url": {
       const site = URL.parse(request.url)?.hostname;
-      if (!site) return { kind: "deny", reason: "URLの形が正しくありません" };
-      return ask({
-        text: "このページを開いてもいいですか?",
-        content: request.url,
-        scope: site,
-      });
+      if (!site) return { kind: "deny", reason: "The URL is not valid." };
+      return { kind: "ask", question: { kind: "page", url: request.url, site } };
     }
     case "mcp": {
-      const { serverName, toolName, args } = request;
-      // toolNameは「サーバー名-ツール名」の形で届く。
-      const prefix = `${serverName}-`;
+      const { serverName: server, toolName, args } = request;
+      // The name arrives as "<server>-<tool>".
+      const prefix = `${server}-`;
       const tool = toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName;
-      return ask({
-        text: `${serverName} の ${tool} を実行してもいいですか?`,
-        content: JSON.stringify(args ?? {}, null, 2),
-        scope: `${serverName} の ${tool}`,
-      });
+      const input = JSON.stringify(args ?? {}, null, 2);
+      return { kind: "ask", question: { kind: "tool", server, tool, input } };
     }
     case "read": {
       const path = resolve(directory ?? "", request.path);
-      if ([directory ?? [], folders].flat().some((folder) => isInside(path, folder))) {
-        return { kind: "allow" };
-      }
+      const readable = [directory ?? [], folders].flat();
+      if (readable.some((folder) => isInside(path, folder))) return { kind: "allow" };
       return {
         kind: "deny",
-        reason: `${path} は読めません。読めるのは専門家のフォルダーと、EXPERT.mdのfoldersに書かれたフォルダーだけです`,
+        reason: `${path} can't be read. Only the expert's own folder and the "folders" in EXPERT.md can.`,
       };
     }
     case "write": {
@@ -58,31 +53,24 @@ export function judge(request: PermissionRequest, { directory, folders }: Access
       const paths = [request.fileName, ...edited.flat()].map((path) => resolve(directory, path));
       const writable = WRITABLE.map((name) => join(directory, name));
       if (!paths.every((path) => writable.some((folder) => isInside(path, folder)))) {
-        return { kind: "deny", reason: `書けるのは ${writable.join(" と ")} の中だけです` };
+        return { kind: "deny", reason: `Only files in ${writable.join(" and ")} can be written.` };
       }
-      const files = new Set(paths.map((path) => relative(directory, path)));
+      const files = [...new Set(paths.map((path) => relative(directory, path)))];
       const isNew = edits.length > 0 && edits.every(({ before }) => !before);
-      return ask({
-        text: `${[...files].join("、")} に書き込んでもいいですか?`,
-        content: (isNew && request.newFileContents) || withoutHeader(request.diff),
-        scope: "知識とスキルへの書き込み",
-      });
+      const content = (isNew && request.newFileContents) || withoutHeader(request.diff);
+      return { kind: "ask", question: { kind: "write", files, content } };
     }
   }
-  return { kind: "deny", reason: "この操作は使えません" };
+  return { kind: "deny", reason: "This is not available." };
 }
 
-function ask(question: Question): Judgement {
-  return { kind: "ask", question };
-}
-
-/** 差分から、ファイル名などを書いた先頭の部分を除く。 */
+/** Drops the lines with file names and hashes from a diff. */
 function withoutHeader(diff: string): string {
   const start = diff.search(/^@@/m);
   return start === -1 ? diff : diff.slice(start);
 }
 
-/** シンボリックリンクをたどった先も含めて、folderの中にあるかどうか。 */
+/** Whether a path is inside a folder, also after following symbolic links. */
 function isInside(path: string, folder: string): boolean {
   const target = realPath(path);
   const root = realPath(folder);
@@ -91,7 +79,7 @@ function isInside(path: string, folder: string): boolean {
   return route !== ".." && !route.startsWith(`..${sep}`) && !isAbsolute(route);
 }
 
-/** まだないファイルは、ある所までの親をたどって求める。行き先のないリンクはnullになる。 */
+/** For a file that doesn't exist yet, follows the parents that do. Null for a dangling link. */
 function realPath(path: string): string | null {
   try {
     return realpathSync.native(path);

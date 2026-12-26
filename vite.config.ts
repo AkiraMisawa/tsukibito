@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// 開発時だけ使う転送先。サーバーは同じオリジンからの要求しか受けないので、originも合わせる。
+// Used in development only. The server accepts its own origin only, so set that too.
 const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
 export default defineConfig({
@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     root: ".",
     include: ["test/**/*.test.ts"],
-    // Windowsでは、SDKの実行部分が最初の返答を出すまでに5秒を超えることがある。
+    // On Windows the first reply of the SDK can take more than 5 seconds.
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

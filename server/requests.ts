@@ -1,26 +1,26 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { RequestOrigin } from "../shared/chat.ts";
+import { readIfExists, writeJson } from "./files.ts";
 
 export type RequestRecord = {
-  /** 専門家のid */
+  /** Expert id */
   expert: string;
-  /** tsukibitoが付けた題名。直接話し始めた依頼にはない */
+  /** Given by tsukibito. Requests the user started directly have none */
   title?: string;
-  /** tsukibitoが頼んだときの、頼んだ会話 */
+  /** Set when tsukibito made the request */
   askedBy?: RequestOrigin;
   done: boolean;
-  /** 一行の結論 */
+  /** One line */
   conclusion?: string;
 };
 
-/** 専門家への依頼の記録。会話のidごとに1件で、会話の中身はSDKが保存する。 */
+/** What we know about requests to experts, by conversation id. The SDK keeps the conversations. */
 export class Requests {
   readonly #path: string;
   readonly #records: Map<string, RequestRecord>;
 
   constructor(path: string) {
     this.#path = path;
-    this.#records = new Map(Object.entries(load(path)));
+    this.#records = new Map(Object.entries(JSON.parse(readIfExists(path) ?? "{}")));
   }
 
   get(id: string): RequestRecord | undefined {
@@ -37,18 +37,6 @@ export class Requests {
   }
 
   #save(): void {
-    // 書いている途中で止まっても壊れないよう、別名で書いてから置き換える。
-    const temporary = `${this.#path}.tmp`;
-    writeFileSync(temporary, JSON.stringify(Object.fromEntries(this.#records), null, 2));
-    renameSync(temporary, this.#path);
-  }
-}
-
-function load(path: string): Record<string, RequestRecord> {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw new Error(`${path} を読めません: ${(error as Error).message}`);
+    writeJson(this.#path, Object.fromEntries(this.#records));
   }
 }

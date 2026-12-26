@@ -1,9 +1,18 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { CopilotClient, type ResumeSessionConfig } from "@github/copilot-sdk";
-import type { ChatSummary, ExpertRequest, Models, RequestOrigin } from "../shared/chat.ts";
-import { Chat, type Question } from "./chat.ts";
+import type {
+  ChatSummary,
+  ExpertRequest,
+  ModelOption,
+  Models,
+  Question,
+  RequestOrigin,
+} from "../shared/chat.ts";
+import { CopilotAccounts } from "./accounts.ts";
+import { Chat } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
+import { toProblem, UserError } from "./errors.ts";
 import { Experts, type ExpertProfile } from "./experts.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
@@ -13,20 +22,20 @@ import type { Access } from "./permissions.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
 
-/** 誰も見ていない会話を閉じるまでの時間。閉じても、開けば続きから話せる。 */
+/** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
 /**
- * ツールが多いときは、使うものだけをtool_search_toolで読み込む。
- * ツールの説明は毎回送られるので、MCPサーバーを何本もつなぐと大きな差になる。
+ * With many tools, the model loads the ones it needs through tool_search_tool. Descriptions of
+ * tools are sent every time, so this makes a big difference with several MCP servers.
  */
 const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
-/** MCPのツールの長い結果はファイルに書き出されるので、それを読むために使う */
+/** To read long results of MCP tools, which are written to files */
 const RESULT_TOOLS = ["builtin:view", "builtin:grep"];
-/** モデルが扱える長さのこの割合まで会話が伸びたら、裏で要約して短くする */
+/** Conversations are summarized in the background once they fill this share of the context */
 const SUMMARIZE_AT = 0.5;
-/** 読み書きできる範囲はpermissions.tsで決める */
+/** permissions.ts decides what they may read and write */
 const EXPERT_TOOLS = [
   ...COMMON_TOOLS,
   ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
@@ -34,25 +43,26 @@ const EXPERT_TOOLS = [
 
 type ExpertTask = { expert: string; title: string; message: string; request?: string };
 
-/** 会話ごとに変わる設定。専門家との会話でなければexpertはnull */
+/** What depends on who the user talks to. `expert` is null for tsukibito itself */
 type Role = { expert: ExpertProfile | null; access: Access; config: ResumeSessionConfig };
 
-/** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
+/** Runs the Copilot SDK, and creates and opens conversations. */
 export class Agent {
   readonly history: History;
   readonly experts: Experts;
   readonly requests: Requests;
+  readonly accounts: CopilotAccounts;
   readonly #client: CopilotClient;
   readonly #config: Config;
   readonly #commonConfig: ResumeSessionConfig;
-  /** ツールの長い結果を書き出すフォルダー */
+  /** Long results of tools are written here */
   readonly #resultsDirectory: string;
   readonly #chats = new Map<string, Chat>();
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #sweeper: NodeJS.Timeout;
 
-  private constructor(config: Config, home: string) {
+  private constructor(config: Config, home: string, onSignedIn: () => void) {
     this.#config = config;
     const workspace = join(home, "workspace");
     mkdirSync(workspace, { recursive: true });
@@ -75,42 +85,43 @@ export class Agent {
       workingDirectory: workspace,
     };
     this.#client = new CopilotClient({
-      // SDKが既定で有効にするツールや設定の読み込みをすべて切り、使うものだけを足していく。
+      // Turns off all the tools and settings the SDK would load by itself. We add what we need.
       mode: "empty",
       baseDirectory: copilotDirectory(home),
       workingDirectory: workspace,
       env: copilotEnv(config, home),
     });
     this.history = new History(this.#client);
+    this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
     this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
   }
 
-  static async start(config: Config, home: string): Promise<Agent> {
-    const agent = new Agent(config, home);
+  /** `onSignedIn` is called when a new account can be used, which takes a new agent. */
+  static async start(config: Config, home: string, onSignedIn = () => {}): Promise<Agent> {
+    const agent = new Agent(config, home, onSignedIn);
     await agent.#client.start();
     return agent;
   }
 
-  async models(): Promise<Models> {
-    const azure = azureOptions(this.#config);
-    const auth = await this.#client.getAuthStatus();
-    if (!auth.isAuthenticated) {
-      return { options: azure, copilotAccount: null, copilotProblem: null };
-    }
-
-    const copilotAccount = auth.login ?? "ログイン済み";
-    try {
-      const options = [...azure, ...copilotOptions(await this.#client.listModels())];
-      const { defaultModel } = this.#config;
-      return { options: putFirst(options, defaultModel), copilotAccount, copilotProblem: null };
-    } catch (error) {
-      // 会社の設定などでCopilotだけ使えないことがある。Azure OpenAIは使えるようにしておく。
-      const copilotProblem = (error as Error).message;
-      return { options: azure, copilotAccount, copilotProblem };
-    }
+  /** Whether a reply is in progress in any conversation */
+  get busy(): boolean {
+    return [...this.#chats.values()].some(({ state }) => state.running);
   }
 
-  /** 会話を新しい順に返す。queryがあれば、その言葉を含むものだけにする。 */
+  async models(): Promise<Models> {
+    // One supplier can fail, for example because of a company policy. Keep the other one.
+    const results = await Promise.allSettled([
+      (async () => azureOptions(this.#config))(),
+      this.#copilotModels(),
+    ]);
+    const options = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+    const problems = results.flatMap((result) =>
+      result.status === "rejected" ? toProblem(result.reason) : [],
+    );
+    return { options: putFirst(options, this.#config.defaultModel), problems };
+  }
+
+  /** Newest first. With a query, only conversations that contain its words. */
   async chats(query = ""): Promise<ChatSummary[]> {
     const found = await (query.trim()
       ? this.history.search(query, (id) => this.#label(id))
@@ -122,7 +133,7 @@ export class Agent {
     });
   }
 
-  /** 会話を始める。requestを渡すと、その専門家への依頼になる。 */
+  /** Starts a conversation, with an expert if `request` is given. */
   async create(model: string, request?: RequestRecord): Promise<Chat> {
     const { expert, access, config } = this.#role(request?.expert);
     const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
@@ -132,19 +143,19 @@ export class Agent {
     return chat;
   }
 
-  /** 会話を開く。なければundefinedを返す。 */
+  /** Opens a conversation. Returns undefined if it doesn't exist. */
   async open(id: string): Promise<Chat | undefined> {
     await this.#closing.get(id);
     const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
-    // 同じ会話を同時に2回再開しないよう、待っている間も登録しておく。
+    // Others who open it in the meantime share this attempt instead of resuming it twice.
     const opening = this.#resume(id).finally(() => this.#opening.delete(id));
     this.#opening.set(id, opening);
     return opening;
   }
 
-  /** 続きを送る前に呼ぶ。専門家がもう一度片付けるまで、完了ではなくなる。 */
+  /** Called before a new message. The request is then not done until the expert finishes again. */
   reopenRequest(id: string): void {
     const record = this.requests.get(id);
     if (record?.done) this.requests.set(id, { ...record, done: false });
@@ -152,18 +163,18 @@ export class Agent {
 
   finishRequest(id: string, conclusion?: string): void {
     const record = this.requests.get(id);
-    if (!record) throw new Error("専門家への依頼ではありません");
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
     this.requests.set(id, { ...record, done: true, conclusion: conclusion ?? record.conclusion });
   }
 
-  /** tsukibitoの代わりに専門家へ頼み、返事が書かれるまで待つ。 */
+  /** Asks an expert on behalf of tsukibito and waits for the reply. */
   async askExpert(task: ExpertTask, origin: RequestOrigin, signal?: AbortSignal): Promise<string> {
     const model = this.#chats.get(origin.chatId)!.state.model!;
     const chat = await (task.request
       ? this.#openRequest(task.request, task.expert)
       : this.create(model, { ...task, askedBy: origin, done: false }));
 
-    // 頼んだ会話を止めたら、専門家の作業も止める。
+    // When the user stops the conversation that asks, the expert stops too.
     const stop = () => void chat.stop();
     signal?.addEventListener("abort", stop);
     try {
@@ -175,16 +186,16 @@ export class Agent {
 
     const { messages, error } = chat.state;
     const answer = messages.findLast(({ role }) => role === "assistant")?.text;
-    const state = this.requests.get(chat.id)?.done ? "完了" : "利用者の返事か、追加の情報を待っている";
-    return `依頼のid: ${chat.id}\n状態: ${state}\n\n${error ? `失敗しました: ${error}` : answer}`;
+    const state = this.requests.get(chat.id)?.done ? "done" : "waiting for the user or for more input";
+    return `Request id: ${chat.id}\nState: ${state}\n\n${error ? `Failed: ${error}` : answer}`;
   }
 
-  /** 会話を開いている利用者に尋ね、許可されたかどうかを返す。 */
+  /** Asks the user in a conversation and returns whether they agree. */
   async confirm(chatId: string, question: Question): Promise<boolean> {
     return this.#chats.get(chatId)!.confirm(question);
   }
 
-  /** 会話を、保存された内容ごと消す。元には戻せない。 */
+  /** Deletes a conversation for good, including what is saved. */
   async delete(id: string): Promise<void> {
     await this.#closing.get(id);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
@@ -196,7 +207,19 @@ export class Agent {
 
   async stop(): Promise<void> {
     clearInterval(this.#sweeper);
+    await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
+    await this.accounts.close();
     await this.#client.stop();
+  }
+
+  async #copilotModels(): Promise<ModelOption[]> {
+    const { isAuthenticated } = await this.#client.getAuthStatus();
+    if (!isAuthenticated) return [];
+    try {
+      return copilotOptions(await this.#client.listModels());
+    } catch (error) {
+      throw new UserError("copilot-failed", (error as Error).message);
+    }
   }
 
   async #resume(id: string): Promise<Chat | undefined> {
@@ -209,12 +232,12 @@ export class Agent {
 
   async #openRequest(id: string, expert: string): Promise<Chat> {
     const chat = this.requests.get(id)?.expert === expert ? await this.open(id) : undefined;
-    if (!chat) throw new Error(`「${expert}」への依頼 ${id} はありません`);
-    if (chat.state.running) throw new Error("この依頼は作業中です。終わってから頼んでください");
+    if (!chat) throw new Error(`There is no request ${id} to "${expert}"`);
+    if (chat.state.running) throw new Error("The request is in progress. Ask again when it has finished");
     return chat;
   }
 
-  /** まとめ役か、指定された専門家としての設定。フォルダーの変更が効くように、開くたびに作る。 */
+  /** Built each time a conversation opens, so that changes in the folder take effect. */
   #role(expertId: string | undefined): Role {
     const { instructions } = this.#config;
     if (expertId === undefined) {
@@ -252,7 +275,7 @@ export class Agent {
     return { expert, access, config };
   }
 
-  /** 会話の本文にはない、依頼の題名と結論 */
+  /** The title and conclusion of a request, which are not part of the messages */
   #label(id: string): string {
     const { title = "", conclusion = "" } = this.requests.get(id) ?? {};
     return `${title} ${conclusion}`;
@@ -265,15 +288,15 @@ export class Agent {
     return { expert, askedBy, conclusion, state, approvals };
   }
 
-  /** 会話ごとにMCPサーバーが起動するので、使っていない会話は閉じて止める。 */
+  /** Each open conversation runs its own MCP servers, so the unused ones are closed. */
   async #closeUnused(): Promise<void> {
     for (const [id, chat] of this.#chats) {
       if (Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
       this.#chats.delete(id);
-      // 閉じ終わる前に開き直されたら、終わるまで待ってもらう。
+      // If someone opens it again in the meantime, they wait until it is closed.
       const closing = chat
         .close()
-        .catch((error) => console.error("会話を閉じられませんでした", error))
+        .catch((error) => console.error("Could not close a conversation", error))
         .finally(() => this.#closing.delete(id));
       this.#closing.set(id, closing);
       await closing;

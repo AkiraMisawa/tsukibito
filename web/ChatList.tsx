@@ -1,16 +1,11 @@
 import { useState } from "react";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import { useLanguage, useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
-
-const STATES: Record<ExpertRequest["state"], string> = {
-  working: "作業中",
-  waiting: "確認待ち",
-  done: "完了",
-};
 
 type Props = {
   chats: ChatSummary[];
-  /** 渡すと、専門家への依頼にその名前を付ける */
+  /** If given, requests to experts show the name of the expert */
   experts?: Expert[];
   currentId?: string;
   onDelete: (id: string) => void;
@@ -18,6 +13,8 @@ type Props = {
 };
 
 export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Props) {
+  const language = useLanguage();
+  const texts = useTexts().chats;
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   return (
@@ -26,7 +23,7 @@ export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Pr
         <li key={chat.id} className={chat.id === currentId ? "current" : undefined}>
           {chat.id === deletingId ? (
             <div className="confirm">
-              <span>消すと元に戻せません</span>
+              <span>{texts.deleteWarning}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -34,10 +31,10 @@ export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Pr
                   onDelete(chat.id);
                 }}
               >
-                消す
+                {texts.confirmDelete}
               </button>
               <button type="button" className="quiet" onClick={() => setDeletingId(null)}>
-                やめる
+                {texts.cancel}
               </button>
             </div>
           ) : (
@@ -50,13 +47,13 @@ export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Pr
                 <span className="title">{chat.title}</span>
                 <span className="detail">
                   {chat.request && !chat.excerpt && <StateBadge state={chat.request.state} />}
-                  {describe(chat, experts)}
+                  {describe(chat, language, experts)}
                 </span>
               </a>
               <button
                 type="button"
                 className="remove"
-                aria-label={`「${chat.title}」を削除`}
+                aria-label={texts.delete(chat.title)}
                 onClick={() => setDeletingId(chat.id)}
               >
                 ×
@@ -70,21 +67,25 @@ export function ChatList({ chats, experts, currentId, onDelete, onNavigate }: Pr
 }
 
 export function StateBadge({ state }: { state: ExpertRequest["state"] }) {
-  return <span className={`state ${state}`}>{STATES[state]}</span>;
+  return <span className={`state ${state}`}>{useTexts().states[state]}</span>;
 }
 
 export function expertName(experts: Expert[], id: string): string {
   return experts.find((expert) => expert.id === id)?.name ?? id;
 }
 
-function describe({ request, excerpt, updatedAt }: ChatSummary, experts?: Expert[]): string {
+function describe(
+  { request, excerpt, updatedAt }: ChatSummary,
+  language: string,
+  experts?: Expert[],
+): string {
   if (excerpt) return excerpt;
   const name = request && experts && expertName(experts, request.expert);
-  return [name, formatDate(updatedAt), request?.conclusion].filter(Boolean).join(" · ");
+  return [name, formatDate(updatedAt, language), request?.conclusion].filter(Boolean).join(" · ");
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, language: string): string {
   const date = new Date(iso);
   const today = date.toDateString() === new Date().toDateString();
-  return date.toLocaleString("ja-JP", today ? { timeStyle: "short" } : { dateStyle: "medium" });
+  return date.toLocaleString(language, today ? { timeStyle: "short" } : { dateStyle: "medium" });
 }

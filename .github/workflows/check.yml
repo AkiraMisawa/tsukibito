@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: npm startだけで画面が開くことを確かめる
+      - name: Check that npm start is enough to open the page
         shell: bash
         run: |
           npm start > "$RUNNER_TEMP/start.log" 2>&1 &

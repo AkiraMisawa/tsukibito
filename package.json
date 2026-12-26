@@ -2,7 +2,7 @@
   "name": "tsukibito",
   "version": "0.1.0",
   "private": true,
-  "description": "マネージャーのように動く、自分専用のエージェントアプリ",
+  "description": "A personal agent app that works like your manager",
   "type": "module",
   "engines": {
     "node": ">=22.18"
