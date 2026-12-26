@@ -36,6 +36,15 @@ export class Host {
     return this.#agent;
   }
 
+  /** Reads from the agent. Replacing it cuts off what it is reading, so the new one is asked again. */
+  async read<T>(from: (agent: Agent) => Promise<T>): Promise<T> {
+    const asked = this.#agent;
+    const [result] = await Promise.allSettled([asked.then(from)]);
+    if (this.#agent !== asked) return this.read(from);
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  }
+
   async changeSettings(settings: Settings): Promise<void> {
     const { file, config } = applySettings(this.home, settings);
     await this.#inTurn(async () => {

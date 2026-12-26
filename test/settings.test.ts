@@ -57,6 +57,17 @@ test("applies new settings at once and keeps the rest of the file", async () => 
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Always rhyme.");
 });
 
+test("answers what a page is loading while new settings replace the agent", async () => {
+  await createChat();
+  const load = () => Promise.all(["/api/accounts", "/api/models", "/api/chats"].map(get));
+  const expected = await load();
+  for (const instructions of ["Be brief.", "Always rhyme.", "Be kind."]) {
+    const loading = load();
+    expect((await change({ instructions })).status).toBe(200);
+    expect(await loading).toEqual(expected);
+  }
+});
+
 test("refuses settings that are not valid and changes nothing", async () => {
   const before = readConfig();
   const response = await change({ azure: { baseUrl: "not a URL", models: [{ id: "gpt-5" }] } });

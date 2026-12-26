@@ -94,7 +94,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json(viewSettings(host.home));
   });
 
-  app.get("/api/accounts", async (c) => c.json(await (await host.agent).accounts.view()));
+  app.get("/api/accounts", async (c) => c.json(await host.read((agent) => agent.accounts.view())));
 
   app.post("/api/accounts/sign-in", async (c) => {
     const { accounts } = await host.agent;
@@ -112,7 +112,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/models", async (c) => c.json(await (await host.agent).models()));
+  app.get("/api/models", async (c) => c.json(await host.read((agent) => agent.models())));
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
 
@@ -169,7 +169,9 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ months: usage.months(), records } satisfies UsageReport);
   });
 
-  app.get("/api/chats", async (c) => c.json(await (await host.agent).chats(c.req.query("q"))));
+  app.get("/api/chats", async (c) =>
+    c.json(await host.read((agent) => agent.chats(c.req.query("q")))),
+  );
 
   app.post("/api/chats", async (c) => {
     const { model, expert } = await readBody(c, chatSchema);
