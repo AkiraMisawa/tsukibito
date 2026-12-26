@@ -127,7 +127,7 @@ test(
     expect(requests.at(-1)?.token).toBe("token of one");
 
     signInAs("two", "one");
-    const onSignedIn = starting.mock.lastCall![2]!;
+    const onSignedIn = starting.mock.lastCall![2].onSignedIn!;
     onSignedIn();
     const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
     expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);

@@ -53,7 +53,7 @@ An example of `EXPERT.md`:
 ---
 name: Stock keeper
 description: The stock of the warehouses, and why counts don't match
-folders: [~/work/stock-batch]
+folders: [stock-batch]
 mcpServers: [files]
 ---
 
@@ -64,10 +64,20 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | --- | --- | --- |
 | `name` | Name in the UI | Required |
 | `description` | The work it takes. tsukibito reads this to choose an expert | Required |
-| `folders` | Folders it may read, such as code and result files | Only its own folder |
+| `folders` | Names of folders it needs, such as code and result files. See below | Only its own folder |
 | `mcpServers` | MCP servers it uses | All of them |
-| `model` | Model it uses, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
-| `effort` | How much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
+| `model` | Recommended model, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
+| `effort` | Recommended effort, which is how much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
+
+`EXPERT.md` can be shared, so it only names the folders. Each user says where they are, on the page of the expert or in the settings, and the expert reads no others:
+
+```json
+"experts": {
+  "stock": { "folders": { "stock-batch": "~/work/stock-batch" }, "model": "azure/gpt-5" }
+}
+```
+
+If a folder is in the same place for everybody, such as a network drive, `folders` in `EXPERT.md` can have its path instead of a name. Then one click on the page of the expert allows it.
 
 There are three ways to **create** an expert:
 
@@ -90,7 +100,7 @@ If experts keep knowledge about your work, set their folder to a place where it 
 Work differs in how clever a model it takes and how much the model has to think. You can decide it in three places, and the most exact one counts:
 
 1. For everything, on the settings page
-2. For an expert, in its tab **Settings** or in `EXPERT.md`
+2. For an expert, in its tab **Settings**. Until you choose there, what its `EXPERT.md` recommends counts
 3. For one message, below the text box. The conversation goes on with it
 
 tsukibito can raise or lower the effort when it asks an expert, if a task is unusually hard or simple. Automatic work can have an effort of its own too.

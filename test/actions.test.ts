@@ -201,7 +201,9 @@ test(
   "models are set up on the settings page and chosen for a message and an expert",
   { tags: ["CONF-7", "CONF-9", "CONF-13", "CHAT-3"] },
   async () => {
-    const profile = join(addExpert("stock", "Stock"), "EXPERT.md");
+    const profile = join(addExpert("stock", "Stock", "effort: low\n"), "EXPERT.md");
+    const shared = readFileSync(profile, "utf8");
+    const saved = () => JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
     await host.stop();
     await start({ azure: undefined });
     await open();
@@ -214,7 +216,7 @@ test(
     await first.selectOption("azure/gpt-4.1");
     await first.locator("..").getByText("Saved").waitFor();
     const model = page.getByRole("combobox", { name: "Model", exact: true });
-    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8"))).toMatchObject({
+    expect(saved()).toMatchObject({
       azure: { models: [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1" }] },
       defaultModel: "azure/gpt-4.1",
     });
@@ -231,9 +233,37 @@ test(
     // The page before has a choice of the model too, so wait for this one.
     await page.getByRole("heading", { name: "What it takes care of" }).waitFor();
     await model.selectOption("azure/gpt-5");
-    await expect.poll(() => readFileSync(profile, "utf8")).toContain("model: azure/gpt-5");
+    await expect.poll(() => saved().experts).toEqual({ stock: { model: "azure/gpt-5" } });
+    const effort = page.getByRole("combobox", { name: "Effort" });
+    await effort.getByRole("option", { name: "As recommended for this expert (Low)" }).waitFor({ state: "attached" });
+    await effort.selectOption("high");
+    await expect.poll(() => saved().experts.stock.effort).toBe("high");
+    expect(readFileSync(profile, "utf8")).toBe(shared);
   },
 );
+
+test("the user says on the page of an expert which folders it may read", { tags: ["EXPERT-14"] }, async () => {
+  addExpert("stock", "Stock", `folders: [${home}, pricer]\n`);
+  const folders = () =>
+    JSON.parse(readFileSync(join(home, "config.json"), "utf8")).experts?.stock.folders;
+  await open();
+  await talkTo("Stock");
+  const notice = page.getByText("This expert can't read these folders yet:");
+  await notice.getByText("pricer").waitFor();
+  await notice.locator("..").getByRole("link", { name: "Open settings" }).click();
+
+  await button(`Allow reading ${home}`).click();
+  await expect.poll(folders).toEqual({ [home]: home });
+  const place = page.getByRole("textbox", { name: "Where pricer is" });
+  await place.fill("~/pricer");
+  await place.press("Enter");
+  await expect.poll(folders).toEqual({ [home]: home, pricer: "~/pricer" });
+  await expect.poll(() => page.getByText("Not allowed yet").count()).toBe(0);
+
+  await tab("Conversation").click();
+  await page.locator(".when").waitFor();
+  expect(await notice.count()).toBe(0);
+});
 
 test(
   "accounts are added, chosen and signed out on the settings page",

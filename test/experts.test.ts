@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
-import { app, azure, createChat, FIRST, get, home, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { write } from "./folders.ts";
+import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
 
 const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
 const EXPERT = JSON.stringify(`You are "Stock keeper"`).slice(1, -1);
@@ -223,14 +225,15 @@ test("names a file by its place in the expert's folder, also behind a link", { t
 });
 
 test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7"] }, async () => {
-  addStockExpert("folders: [../../shared]\n");
+  addStockExpert("folders: [../../shared, vault]\n");
   mkdirSync(join(home, "shared"));
   writeFileSync(join(home, "shared", "memo.txt"), "shared memo");
   writeFileSync(join(home, "secret.txt"), "hidden content");
   // A link that looks inside but points outside. A junction needs no extra rights on Windows.
   symlinkSync(home, join(home, "experts", "stock", "knowledge", "link"), "junction");
   const expert = join(home, "experts", "stock");
-  await restartWith({
+  const folders = { "../../shared": join(home, "shared") };
+  const calls = {
     words: ["Yes"],
     calls: [
       { name: "view", args: { path: join(home, "shared", "memo.txt") } },
@@ -240,7 +243,8 @@ test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7
       { name: "create", args: { path: join(home, "shared", "new.txt"), file_text: "x" } },
       { name: "edit", args: { path: join(expert, "EXPERT.md"), old_str: "Checks the stock", new_str: "x" } },
     ],
-  });
+  };
+  await restartWith(calls, { experts: { stock: { folders } } });
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 2);
@@ -253,7 +257,48 @@ test("keeps an expert inside the folders it may use", { tags: ["SAFE-6", "SAFE-7
   expect(readFileSync(join(expert, "EXPERT.md"), "utf8")).toContain("Checks the stock");
 });
 
-test("creates an expert drafted by tsukibito only if the user agrees", { tags: ["EXPERT-1", "EXPERT-10"] }, async () => {
+test("an expert reads a folder only after the user has allowed it", { tags: ["SAFE-6", "EXPERT-13", "EXPERT-14"] }, async () => {
+  const memo = write("shared/memo.txt", "shared memo");
+  const shared = join(home, "shared");
+  addStockExpert(`folders: [${shared}, pricer]\n`);
+  const profile = join(home, "experts", "stock", "EXPERT.md");
+  const before = readFileSync(profile, "utf8");
+  const calls = ["Morning", "Evening"].map((by) => ({ name: "view", args: { path: memo }, by }));
+  await restartWith({ words: ["Yes"], calls });
+  const id = await createChat({ expert: "stock" });
+  const folders = async () => (await get<Expert[]>("/api/experts"))[0]!.folders;
+  const allow = (name: string, path: string) =>
+    changeSetting(["experts", "stock", "folders", name], path);
+  const ask = async (text: string, count: number) => {
+    await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+    await watchUntil(id, (s) => !s.running && s.messages.length === count);
+    return JSON.stringify(azure.requests.at(-1)!.body);
+  };
+
+  expect(await folders()).toEqual([
+    { name: shared, path: null, suggestion: shared },
+    { name: "pricer", path: null, suggestion: null },
+  ]);
+  const refused = await ask("Morning", 2);
+  expect(refused).toContain("those that the user has allowed");
+  expect(refused).not.toContain("shared memo");
+
+  // The same conversation goes on with what is allowed now.
+  await allow(shared, shared);
+  expect(await folders()).toMatchObject([{ path: shared, suggestion: null }, { path: null }]);
+  expect(await ask("Evening", 4)).toContain("shared memo");
+
+  // Another expert that names the same folder has to be allowed on its own.
+  writeExpert("sales/EXPERT.md", "---\nname: Sales\ndescription: Sells\nfolders: [pricer]\n---\n");
+  await allow("pricer", "~/pricer");
+  expect((await get<Expert[]>("/api/experts"))[0]).toMatchObject({
+    id: "sales",
+    folders: [{ name: "pricer", path: null, suggestion: join(homedir(), "pricer") }],
+  });
+  expect(readFileSync(profile, "utf8")).toBe(before);
+});
+
+test("creates an expert drafted by tsukibito only if the user agrees", { tags: ["EXPERT-1", "EXPERT-10", "EXPERT-13"] }, async () => {
   const draft = {
     id: "stock",
     name: "Stock keeper",
@@ -261,6 +306,7 @@ test("creates an expert drafted by tsukibito only if the user agrees", { tags: [
     instructions: "There are two warehouses.",
     skills: [{ name: "count", description: "When counting", body: "Count the boxes" }],
     knowledge: [{ name: "index", body: "- Nothing yet" }],
+    folders: [{ name: "count", path: "~/count" }],
   };
   const save = { name: "save_expert", args: draft };
   await restartWith({ words: ["Yes"], calls: [save, save, save] });
@@ -269,7 +315,7 @@ test("creates an expert drafted by tsukibito only if the user agrees", { tags: [
 
   const refused = await watchUntil(id, (s) => s.approvals.length > 0);
   expect(refused.approvals).toMatchObject([
-    { kind: "expert", content: expect.stringContaining("■ skills/count/SKILL.md") },
+    { kind: "expert", content: expect.stringMatching(/■ skills\/count\/SKILL\.md\n[^]*■ config\.json\ncount: ~\/count\n/) },
   ]);
   await post(`/api/chats/${id}/approvals/${refused.approvals[0]!.id}`, { decision: "deny" });
   const again = await watchUntil(
@@ -286,6 +332,10 @@ test("creates an expert drafted by tsukibito only if the user agrees", { tags: [
   await watchUntil(id, (s) => !s.running);
   expect(await get("/api/chats")).not.toMatchObject([{ questions: expect.anything() }]);
   expect(await get("/api/experts")).toMatchObject([{ id: "stock", name: "Stock keeper", problem: null }]);
+  const profile = readFileSync(join(home, "experts", "stock", "EXPERT.md"), "utf8");
+  expect(profile).toContain("folders:\n  - count\n");
+  expect(profile).not.toContain("~/count");
+  expect(await get("/api/experts")).toMatchObject([{ folders: [{ path: join(homedir(), "count") }] }]);
   // The third call fails without a question, because the expert exists.
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("There is already an expert");
 

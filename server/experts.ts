@@ -1,9 +1,9 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parse, parseDocument, stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { z } from "zod";
-import type { Expert } from "../shared/chat.ts";
-import { efforts, type Effort } from "../shared/effort.ts";
+import type { Expert, ExpertFolder, ModelChoice } from "../shared/chat.ts";
+import { efforts } from "../shared/effort.ts";
 import { expertsDirectory, facesPath, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { Faces } from "./faces.ts";
@@ -29,10 +29,7 @@ const settingsSchema = z.strictObject({
     .array(z.string())
     .optional()
     .describe("Names of the MCP servers to use. Defaults to all of them"),
-  folders: z
-    .array(z.string().min(1))
-    .default([])
-    .describe("Folders it may read. Its own folder is always readable"),
+  folders: z.array(z.string().min(1)).default([]),
 });
 
 const fileName = z
@@ -42,6 +39,15 @@ const fileName = z
 /** A new expert as written by tsukibito */
 export const draftSchema = settingsSchema.extend({
   id: fileName.describe("Folder name: lowercase letters, digits and hyphens"),
+  folders: z
+    .array(
+      z.strictObject({
+        name: fileName.describe("Short name"),
+        path: z.string().min(1).describe("Where it is on this computer"),
+      }),
+    )
+    .default([])
+    .describe("Folders it may read. Its own folder is always readable"),
   instructions: z.string().describe("Scope, background and rules to keep"),
   skills: z
     .array(
@@ -72,25 +78,34 @@ export type ExpertProfile = {
   directory: string;
   name: string;
   description: string;
-  model?: string;
-  effort?: Effort;
+  usual: ModelChoice;
+  recommended: ModelChoice;
+  chosen: ModelChoice;
   mcpServers?: string[];
-  /** Absolute paths of other folders it may read */
-  folders: string[];
+  folders: ExpertFolder[];
   instructions: string;
   /** The content of knowledge/index.md */
   index: string;
 };
 
-export type DraftFile = { path: string; content: string };
+/** What the settings of this user say about the experts */
+export type ExpertChoices = {
+  read: () => Config["experts"];
+  /** Changes one of them, such as ["stock", "model"] */
+  change: (path: string[], value: unknown) => Promise<void>;
+};
 
 /** The folders of the experts. They are read every time, so edits by hand take effect at once. */
 export class Experts {
   readonly #directory: string;
+  readonly #home: string;
   readonly #servers: Set<string>;
   readonly #faces: Faces;
+  readonly #choices: ExpertChoices;
 
-  constructor(config: Config, home: string) {
+  constructor(config: Config, home: string, choices: ExpertChoices) {
+    this.#home = home;
+    this.#choices = choices;
     this.#directory = expertsDirectory(config, home);
     this.#servers = new Set(Object.keys(config.mcpServers));
     this.#faces = new Faces(facesPath(home));
@@ -103,11 +118,12 @@ export class Experts {
     return ids.map((id, index) => {
       const face = faces[index]!;
       try {
-        const { name, description, model = null, effort = null } = this.#read(id);
-        return { id, name, description, face, model, effort, problem: null };
+        const { name, description, usual, recommended, chosen, folders } = this.#read(id);
+        return { id, name, description, face, usual, recommended, chosen, folders, problem: null };
       } catch (error) {
-        const problem = toProblem(error);
-        return { id, name: id, description: "", face, model: null, effort: null, problem };
+        const none = { model: null, effort: null };
+        const choices = { usual: none, recommended: none, chosen: none, folders: [] };
+        return { id, name: id, description: "", face, ...choices, problem: toProblem(error) };
       }
     });
   }
@@ -124,29 +140,16 @@ export class Experts {
     this.#checkServers(mcpServers);
   }
 
-  add(id: string, files: DraftFile[]): void {
-    for (const { path, content } of files) {
+  /** Creates the expert. The places of its folders go into the settings of this user. */
+  async add(draft: ExpertDraft): Promise<void> {
+    const { id, folders } = draft;
+    for (const { path, content } of draftFiles(draft)) {
       const target = join(this.#directory, id, path);
       mkdirSync(dirname(target), { recursive: true });
       // Fails rather than replacing a file that is already there.
       writeFileSync(target, content, { flag: "wx" });
     }
-  }
-
-  /** Changes the model in the profile and keeps everything else in it. null removes a setting. */
-  setModel(id: string, model: string | null, effort: Effort | null): void {
-    const path = join(this.get(id).directory, PROFILE);
-    const profile = readFileSync(path, "utf8");
-    const header = FRONT_MATTER.exec(profile)![1]!;
-    const settings = parseDocument(header);
-    for (const [name, value] of Object.entries({ model, effort })) {
-      if (value === null) settings.delete(name);
-      else settings.set(name, value);
-    }
-    // Long lines stay as they are.
-    const changed = settings.toString({ lineWidth: 0 }).trimEnd();
-    const lineEnd = profile.includes("\r\n") ? "\r\n" : "\n";
-    writeFileSync(path, profile.replace(header, () => changed.replace(/\r?\n/g, lineEnd)));
+    for (const { name, path } of folders) await this.#choices.change([id, "folders", name], path);
   }
 
   #ids(): string[] {
@@ -174,15 +177,31 @@ export class Experts {
     if (!settings.success) {
       throw new UserError("expert-profile-invalid", z.prettifyError(settings.error));
     }
-    this.#checkServers(settings.data.mcpServers);
+    const { name, description, mcpServers, folders, model = null, effort = null } = settings.data;
+    this.#checkServers(mcpServers);
+    const chosen = { model: null, effort: null, ...this.#choices.read()[id] };
     return {
-      ...settings.data,
-      id,
-      directory,
-      folders: settings.data.folders.map((folder) => resolvePath(folder, directory)),
+      ...{ id, directory, name, description, mcpServers },
+      usual: { model: chosen.model ?? model, effort: chosen.effort ?? effort },
+      recommended: { model, effort },
+      chosen: { model: chosen.model, effort: chosen.effort },
+      folders: folders.map((folder) => this.#locate(folder, id)),
       instructions: instructions.trim(),
       index: readIfExists(join(directory, INDEX))?.trim() ?? "",
     };
+  }
+
+  /** Finds a folder that an expert names. Only the user's own settings say where it may read. */
+  #locate(name: string, expert: string): ExpertFolder {
+    const choices = this.#choices.read();
+    const own = choices[expert]?.folders?.[name];
+    if (own) return { name, path: resolvePath(own, this.#home), suggestion: null };
+    if (/^~|[\\/]/.test(name)) {
+      return { name, path: null, suggestion: resolvePath(name, join(this.#directory, expert)) };
+    }
+    // Another expert may use the same folder.
+    const [other] = Object.values(choices).flatMap(({ folders }) => folders?.[name] ?? []);
+    return { name, path: null, suggestion: other ? resolvePath(other, this.#home) : null };
   }
 
   #checkServers(names: string[] = []): void {
@@ -191,10 +210,18 @@ export class Experts {
   }
 }
 
-export function draftFiles(draft: ExpertDraft): DraftFile[] {
-  const { id: _, instructions, skills, knowledge, ...settings } = draft;
+/** Everything that would be saved for a new expert, for the user to check */
+export function describeDraft(draft: ExpertDraft): string {
+  const files = draftFiles(draft).map(({ path, content }) => `■ ${path}\n${content}`);
+  const places = draft.folders.map(({ name, path }) => `${name}: ${path}\n`);
+  return [...files, ...(places.length > 0 ? [`■ config.json\n${places.join("")}`] : [])].join("\n");
+}
+
+function draftFiles(draft: ExpertDraft): { path: string; content: string }[] {
+  const { id: _, instructions, skills, knowledge, folders, ...settings } = draft;
+  const names = folders.length > 0 && { folders: folders.map(({ name }) => name) };
   return [
-    { path: PROFILE, content: withFrontMatter(settings, instructions) },
+    { path: PROFILE, content: withFrontMatter({ ...settings, ...names }, instructions) },
     ...skills.map(({ name, description, body }) => ({
       path: `skills/${name}/SKILL.md`,
       content: withFrontMatter({ name, description }, body),
