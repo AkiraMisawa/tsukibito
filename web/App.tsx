@@ -48,12 +48,12 @@ export function App() {
   const model = (options.find(({ id }) => id === wanted) ?? options[0])?.id;
 
   /** 送れたらtrueを返す。会話がまだなければ、ここで作る。 */
-  async function send(text: string): Promise<boolean> {
+  async function send(text: string, files: File[]): Promise<boolean> {
     if (!model) return false;
     setProblem(null);
     try {
       const id = chatId ?? (await createChat(model));
-      await sendMessage(id, text, model);
+      await sendMessage(id, text, model, files);
       if (chatId) setPicked(null);
       else location.hash = id;
       return true;

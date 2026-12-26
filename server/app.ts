@@ -1,17 +1,26 @@
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
+import { AttachmentError } from "./attachments.ts";
 
 const HEARTBEAT_MS = 15_000;
+const MAX_BODY_BYTES = 40 * 1024 * 1024;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
 const chatSchema = z.strictObject({ model: z.string().min(1) });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
-const messageSchema = z.strictObject({ text: z.string().trim().min(1), model: z.string().min(1) });
+const messageSchema = z
+  .strictObject({
+    text: z.string().trim(),
+    model: z.string().min(1),
+    files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
+  })
+  .refine(({ text, files }) => text || files.length > 0);
 
 export function createApp(agent: Agent, webRoot: string): Hono {
   const app = new Hono();
@@ -38,7 +47,15 @@ export function createApp(agent: Agent, webRoot: string): Hono {
     return next();
   });
 
+  app.use(
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => c.json({ error: "添付が多すぎます。合わせて30MBまでです" }, 413),
+    }),
+  );
+
   app.onError((error, c) => {
+    if (error instanceof AttachmentError) return c.json({ error: error.message }, 400);
     console.error(error);
     return c.json({ error: error.message }, 500);
   });
@@ -81,7 +98,7 @@ export function createApp(agent: Agent, webRoot: string): Hono {
     if (!body.success) return badRequest(c);
     const chat = await agent.open(c.req.param("id"));
     if (!chat) return notFound(c);
-    await chat.send(body.data.text, body.data.model);
+    await chat.send(body.data.text, body.data.model, body.data.files);
     return c.body(null, 202);
   });
 

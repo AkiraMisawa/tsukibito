@@ -146,6 +146,33 @@ test("履歴を本文で検索でき、消した会話は残らない", async ()
   expect((await app.request(`${ORIGIN}/api/chats/${fx}/events`)).status).toBe(404);
 });
 
+test("添付した画像と文章が、モデルに読める形で届く", async () => {
+  const id = await createChat();
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  // 「品名」をShift_JISで書いたもの。Excelが書き出すCSVを想定している。
+  const csv = Buffer.from([0x95, 0x69, 0x96, 0xbc]).toString("base64");
+  const files = [
+    { name: "画面.png", data: png },
+    { name: "在庫.csv", data: csv },
+  ];
+  await post(`/api/chats/${id}/messages`, { text: "", model: FIRST, files });
+
+  const finished = await watchUntil(id, (s) => !s.running);
+  expect(finished.messages[0]!.files).toEqual(["画面.png", "在庫.csv"]);
+  const input = JSON.stringify(azure.requests[0]!.body.input);
+  expect(input).toContain(`data:image/png;base64,${png}`);
+  expect(input).toContain("品名");
+});
+
+test("読めない形式の添付は、理由を示して断る", async () => {
+  const id = await createChat();
+  const files = [{ name: "a.zip", data: Buffer.from("PK\x03\x04\0\0").toString("base64") }];
+  const response = await post(`/api/chats/${id}/messages`, { text: "見て", model: FIRST, files });
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain("a.zip");
+});
+
 test("返答を途中で止められる", async () => {
   await restartWith({ words: Array(200).fill("あ"), delayMs: 50 });
 

@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatSummary, Decision, Models } from "../shared/chat.ts";
+import type { ChatEvent, ChatSummary, Decision, Models, UploadedFile } from "../shared/chat.ts";
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
@@ -33,8 +33,30 @@ export async function createChat(model: string): Promise<string> {
   return id;
 }
 
-export async function sendMessage(chatId: string, text: string, model: string): Promise<void> {
-  await post(`/api/chats/${chatId}/messages`, { text, model });
+export async function sendMessage(
+  chatId: string,
+  text: string,
+  model: string,
+  files: File[],
+): Promise<void> {
+  await post(`/api/chats/${chatId}/messages`, {
+    text,
+    model,
+    files: await Promise.all(files.map(encode)),
+  });
+}
+
+function encode(file: File): Promise<UploadedFile> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // 空のファイルでは「data:」だけになり、カンマがない。
+      const [, data = ""] = (reader.result as string).split(",");
+      resolve({ name: file.name, data });
+    };
+    reader.onerror = () => reject(new Error(`${file.name} を読めませんでした`));
+    reader.readAsDataURL(file);
+  });
 }
 
 export async function answerApproval(

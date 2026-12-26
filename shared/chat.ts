@@ -4,6 +4,15 @@ export type Message = {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** 添付したファイルの名前 */
+  files?: string[];
+};
+
+/** 画面からサーバーへ送る、添付ファイルの中身 */
+export type UploadedFile = {
+  name: string;
+  /** base64 */
+  data: string;
 };
 
 /** エージェントが、実行してよいかを利用者に尋ねていること */

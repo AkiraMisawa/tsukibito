@@ -9,7 +9,9 @@ import {
   type ChatEvent,
   type ChatState,
   type Decision,
+  type UploadedFile,
 } from "../shared/chat.ts";
+import { toAttachment } from "./attachments.ts";
 import { restoreChat, toChatEvent } from "./events.ts";
 
 type Listener = (event: ChatEvent) => void;
@@ -45,11 +47,12 @@ export class Chat {
     return () => this.#listeners.delete(listener);
   }
 
-  async send(text: string, model: string): Promise<void> {
+  async send(text: string, model: string, files: UploadedFile[] = []): Promise<void> {
+    const attachments = files.map(toAttachment);
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model) await this.#session.setModel(model);
-      await this.#session.send({ prompt: text });
+      await this.#session.send({ prompt: text, attachments });
     } catch (error) {
       this.#publish({ type: "failed", error: (error as Error).message });
       this.#publish({ type: "finished" });

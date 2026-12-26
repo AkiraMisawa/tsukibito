@@ -45,7 +45,18 @@ export function Messages({ messages, waiting }: Props) {
 }
 
 const MessageView = memo(function MessageView({ message }: { message: Message }) {
-  if (message.role === "user") return <div className="message user">{message.text}</div>;
+  if (message.role === "user") {
+    return (
+      <div className="message user">
+        {message.files?.map((name, index) => (
+          <span key={index} className="file">
+            {name}
+          </span>
+        ))}
+        {message.text}
+      </div>
+    );
+  }
   return (
     <div className="message assistant">
       <Markdown remarkPlugins={[remarkGfm]} components={components}>

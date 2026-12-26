@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@github/copilot-sdk";
+import type { SessionEvent, UserMessageEvent } from "@github/copilot-sdk";
 import { applyChatEvent, emptyChat, type ChatEvent, type ChatState } from "../shared/chat.ts";
 
 /** SDKのイベントを会話のイベントに直す。画面に関係のないものはnullになる。 */
@@ -11,7 +11,12 @@ export function toChatEvent(event: SessionEvent): ChatEvent | null {
     case "user.message":
       return {
         type: "message",
-        message: { id: event.id, role: "user", text: event.data.content },
+        message: {
+          id: event.id,
+          role: "user",
+          text: event.data.content,
+          files: event.data.attachments?.map(attachmentName),
+        },
       };
     case "assistant.message_delta":
       return { type: "delta", id: event.data.messageId, text: event.data.deltaContent };
@@ -28,6 +33,12 @@ export function toChatEvent(event: SessionEvent): ChatEvent | null {
     default:
       return null;
   }
+}
+
+type Attachment = NonNullable<UserMessageEvent["data"]["attachments"]>[number];
+
+function attachmentName(attachment: Attachment): string {
+  return ("displayName" in attachment && attachment.displayName) || "添付ファイル";
 }
 
 /** 保存されたイベントから会話を組み立てる。 */
