@@ -156,7 +156,7 @@ type AzureModel = NonNullable<NonNullable<ConfigFile["azure"]>["models"]>[number
 /** How a value is written in a text field. An empty field stands for the default. */
 type Format = { write: (value: unknown) => string; read: (text: string) => unknown };
 
-const asText: Format = { write: (value) => String(value ?? ""), read: (text) => text.trim() };
+export const asText: Format = { write: (value) => String(value ?? ""), read: (text) => text.trim() };
 const asNumber: Format = { write: (value) => String(value ?? ""), read: Number };
 
 /** One model per line: "id" or "id = deployment". What else is set for a model stays. */
@@ -187,7 +187,7 @@ type TextProps = {
 };
 
 /** Saves when the user leaves the field, or with Enter if it has one line. */
-function TextControl(props: TextProps) {
+export function TextControl(props: TextProps) {
   const { label, value, format, multiline, type = "text", placeholder, onChange } = props;
   const written = format.write(value);
   const [text, setText] = useState(written);

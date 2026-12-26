@@ -1,6 +1,6 @@
 import { type ChildProcess, spawnSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -478,7 +478,7 @@ test(
   "the effort is chosen for a message and for an expert",
   { tags: ["CONF-11", "CONF-13"] },
   async () => {
-    const folder = addExpert("stock", "Stock");
+    addExpert("stock", "Stock");
     await open();
     await page.getByLabel("Effort").selectOption("High");
     await send("Hello");
@@ -487,9 +487,7 @@ test(
 
     await person("Stock").click();
     await tab("Settings").click();
-    const profile = () => readFileSync(join(folder, "EXPERT.md"), "utf8");
     await page.getByRole("main").getByLabel("Effort").selectOption("Low");
-    await expect.poll(profile).toContain("effort: low");
     // A message to the expert starts with what was chosen for it.
     await tab("Conversation").click();
     const forMessage = page.locator("footer").getByLabel("Effort");

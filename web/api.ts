@@ -118,14 +118,6 @@ export async function fetchExperts(): Promise<Expert[]> {
   return (await request("/api/experts")).json();
 }
 
-export async function setExpertModel(
-  id: string,
-  model: string | null,
-  effort: Effort | null,
-): Promise<void> {
-  await send("PUT", `/api/experts/${encodeURIComponent(id)}/model`, { model, effort });
-}
-
 export async function fetchNotes(expert: string): Promise<Note[]> {
   return (await request(`/api/experts/${encodeURIComponent(expert)}/notes`)).json();
 }

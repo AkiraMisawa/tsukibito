@@ -245,7 +245,17 @@ export const en = {
   expert: {
     problem: (reason: string) => `This expert can't be used. ${reason}`,
     description: "What it takes care of",
-    descriptionHint: (path: string) => `Its name, description and folders are in ${path}.`,
+    descriptionHint: (path: string) =>
+      `Its name, its description and the names of its folders are in ${path}. They are the same for everybody who uses this expert.`,
+    ownChoice: "This is your own choice. If you share the expert, it stays with you.",
+    recommended: (choice: string) => `As recommended for this expert (${choice})`,
+    folders: "Folders it needs",
+    foldersHint: "The expert can read a folder only after you have said here where it is.",
+    folderPath: (name: string) => `Where ${name} is`,
+    folderPlaceholder: "The whole path",
+    folderMissing: "Not allowed yet",
+    allowFolder: (path: string) => `Allow reading ${path}`,
+    foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
     newExpertDraft: "I want a new expert. It should take care of ",
@@ -429,6 +439,10 @@ export const en = {
       expertsDirectory: {
         title: "Folder for experts",
         help: "Work knowledge is kept here. Choose a place where it is allowed to be, such as a company repository.",
+      },
+      experts: {
+        title: "Your choices for experts",
+        help: "The model, the effort and the places of the folders for each expert. They are not shared. The page of an expert changes them, too.",
       },
       mcpServers: {
         title: "MCP servers",

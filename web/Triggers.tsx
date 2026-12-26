@@ -367,7 +367,7 @@ function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) 
         </>
       )}
       <EffortPicker
-        offered={offeredEfforts(models, experts.find(({ id }) => id === draft.expert)?.model ?? null)}
+        offered={offeredEfforts(models, experts.find(({ id }) => id === draft.expert)?.usual.model ?? null)}
         value={draft.effort ?? null}
         noneLabel={texts.usualEffort}
         onChange={(effort) => change({ effort: effort ?? undefined })}

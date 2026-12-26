@@ -11,7 +11,8 @@ export type Spent = {
   cost: number | null;
 };
 
-type Names = { texts: Texts; chats: ChatSummary[]; experts: Expert[] };
+type Named = Pick<Expert, "id" | "name">;
+type Names = { texts: Texts; chats: ChatSummary[]; experts: Named[] };
 
 const TOKENS: NumberStyle = { prefix: "", suffix: "", decimals: 0, grouped: true, signed: false };
 const DOLLARS: NumberStyle = { ...TOKENS, prefix: "$", decimals: 3 };
@@ -139,7 +140,7 @@ function labelsOf(record: PricedUsage, by: Grouping, { texts, chats, experts }: 
   }
 }
 
-function nameOf(expert: string | null, texts: Texts, experts: Expert[]): string {
+function nameOf(expert: string | null, texts: Texts, experts: Named[]): string {
   if (!expert) return texts.manager;
   return experts.find(({ id }) => id === expert)?.name ?? expert;
 }
