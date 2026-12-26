@@ -229,6 +229,8 @@ test(
 
     await person("Stock").click();
     await tab("Settings").click();
+    // The page before has a choice of the model too, so wait for this one.
+    await page.getByRole("heading", { name: "What it takes care of" }).waitFor();
     await model.selectOption("azure/gpt-5");
     await expect.poll(() => readFileSync(profile, "utf8")).toContain("model: azure/gpt-5");
   },

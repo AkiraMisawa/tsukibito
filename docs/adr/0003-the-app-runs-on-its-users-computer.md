@@ -19,7 +19,7 @@ Automatic work runs only while the computer is awake and the app is open. If thr
 
 ## Rejected
 
-- **One server for everybody.** It can't read the folders on people's computers, which is where the experts find their material. It would also have to keep everyone's sign-ins, and need permissions for each person, a record of who did what and a way to divide the cost.
+- **One server for everybody.** It can read a network drive, but not the folders on people's computers, such as the repositories they are working on. It would also have to keep everyone's sign-ins, and need permissions for each person, a record of who did what and a way to divide the cost.
 
 ## Reopen when
 
