@@ -22,6 +22,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-7** The list shows what needs the user first, then what is in progress, then the rest, each from newest to oldest. It leaves out empty conversations.
 - **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
+- **CHAT-10** While tsukibito or an expert uses a tool, the conversation says which one.
 
 ## Attachments
 
@@ -33,7 +34,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-1** Azure OpenAI and GitHub Copilot models are listed together. The default model comes first, then Azure OpenAI.
 - **CONF-2** A mistake in the settings is refused with the name of the wrong item.
 - **CONF-3** API keys are read only from environment variables, and are refused in the settings file.
-- **CONF-4** GitHub tokens meant for other tools are never used for Copilot.
+- **CONF-4** GitHub tokens and sign-ins meant for other tools, such as the GitHub CLI, are never used for Copilot.
 - **CONF-5** Settings, history, and login all move together with `TSUKIBITO_HOME`.
 - **CONF-6** An MCP server that cannot be reached is shown with the reason, and the others keep working.
 - **CONF-7** Changes on the settings page apply at once and keep the rest of the file. A mistake changes nothing, and what a page is loading at that moment still arrives.
@@ -45,6 +46,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-13** The page of an expert changes its model and how much it thinks, and keeps the rest of its `EXPERT.md`.
 - **CONF-14** The user can sign in to GitHub with several accounts, choose which one to use, and sign out.
 - **CONF-15** An MCP server is started with a command or reached at an address. Its settings can take tokens from environment variables.
+- **CONF-16** Signing in to GitHub gives the model no other tools than before. The app doesn't start MCP servers that are not in the settings.
+- **CONF-17** The settings choose the interface and the version of Azure OpenAI.
 
 ## Safety
 
@@ -72,6 +75,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
 - **EXPERT-11** Every expert keeps its face, whichever experts are added or removed. The first eight look different.
+- **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
 
 ## Requests
 
@@ -79,7 +83,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
-- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and what ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which automatic work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 
 ## Knowledge
 

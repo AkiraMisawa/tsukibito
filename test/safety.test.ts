@@ -3,16 +3,20 @@ import { join } from "node:path";
 import type { PermissionRequest } from "@github/copilot-sdk";
 import { expect, test } from "vitest";
 import { judge } from "../server/permissions.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import { addExpert, write } from "./folders.ts";
 import {
   app,
   azure,
   createChat,
   FIRST,
+  get,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
+  start,
   watchUntil,
 } from "./harness.ts";
 
@@ -65,6 +69,20 @@ test("the model is given only the tools it may use", { tags: ["SAFE-5"] }, async
   expect(toolNames()).toEqual([...MANAGER_TOOLS, ...SHARED_TOOLS].sort());
   await talk(await createChat({ expert: "stock" }), "deny");
   expect(toolNames()).toEqual([...EXPERT_TOOLS, ...SHARED_TOOLS].sort());
+});
+
+test("signing in to GitHub does not give the model more tools", { tags: ["CONF-16"] }, async () => {
+  addExpert("stock", "Stock");
+  await host.stop();
+  const requests = await startFakeGitHub();
+  signInAs("one");
+  await start(NOWHERE);
+  for (const [options, own] of [[{}, MANAGER_TOOLS], [{ expert: "stock" }, EXPERT_TOOLS]] as const) {
+    await talk(await createChat(options), "deny");
+    expect(toolNames()).toEqual([...own, ...SHARED_TOOLS].sort());
+  }
+  expect(await get("/api/accounts")).toMatchObject({ accounts: [{ login: "one", canUse: true }] });
+  expect(requests.map(({ path }) => path)).not.toContain("/mcp/readonly");
 });
 
 test("a tool that was not given cannot be used anyway", { tags: ["SAFE-5"] }, async () => {

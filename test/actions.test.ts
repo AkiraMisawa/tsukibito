@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { NOWHERE, signInAs } from "./accounts.ts";
+import { NOWHERE, signInAs } from "./fake-github.ts";
 import {
   card,
   cells,
@@ -229,6 +229,8 @@ test(
 
     await person("Stock").click();
     await tab("Settings").click();
+    // The page before has a choice of the model too, so wait for this one.
+    await page.getByRole("heading", { name: "What it takes care of" }).waitFor();
     await model.selectOption("azure/gpt-5");
     await expect.poll(() => readFileSync(profile, "utf8")).toContain("model: azure/gpt-5");
   },
@@ -296,7 +298,11 @@ test(
     };
     await add("Pears", "Count the pears");
     await expect.poll(told).toEqual(["Pears: Needs you"]);
-    await clickLast();
+    // After loading the page again, the user has not been told the same again.
+    await page.reload();
+    await person("Stock").getByText("Needs you").waitFor();
+    expect(await told()).toEqual([]);
+    await person("Stock").click();
     await button("Deny").click();
     await reply().getByText("Certainly").waitFor();
 
@@ -315,6 +321,49 @@ test(
     expect(await page.getByText("The cost doesn't include").count()).toBe(0);
   },
 );
+
+test(
+  "a request shows what it is doing, that it goes on, and what it used",
+  { tags: ["CHAT-10", "REQ-5", "TOKEN-5"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const calls = [
+      { name: "tool_search_tool", args: { query: "stock" }, by },
+      { name: "shop-stock", args: { item: "pears" }, by },
+      { name: "finish_request", args: { conclusion: "It is three" }, by },
+    ];
+    const shop = mcp({ DELAY_MS: "2000" });
+    await restartWith({ words: ["Three boxes"], calls }, { mcpServers: { shop } });
+    await open();
+    await talkTo("Stock");
+    await send("Count the pears");
+    await button("Allow once").click();
+    await page.getByText("Running shop / stock").waitFor();
+
+    await talkTo("tsukibito");
+    const progress = page.getByRole("main").getByRole("listitem");
+    await progress.getByText("Stock is working on it.").waitFor();
+    await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
+    await expect.poll(() => progress.count()).toBe(0);
+    await talkTo("Stock");
+    await progress.filter({ hasText: "It is three" }).getByRole("link").click();
+    await reply().getByText("Three boxes").waitFor();
+    // Four replies to 100 tokens each
+    expect(await page.locator(".usage").textContent()).toBe("420 tokens · first");
+  },
+);
+
+test("the list leads to a new expert", { tags: ["EXPERT-12"] }, async () => {
+  await open();
+  await page.getByRole("link", { name: "Create an expert" }).first().click();
+  await expect.poll(() => message().inputValue()).toMatch(/^I want a new expert/);
+});
+
+test("says so when a conversation doesn't exist", { tags: ["SCREEN-11"] }, async () => {
+  await open();
+  await page.evaluate(() => void (location.hash = "unknown"));
+  await page.getByText("This conversation doesn't exist.").waitFor();
+});
 
 test("an expert with a mistake says what it is", { tags: ["EXPERT-2"] }, async () => {
   write("experts/stock/notes.md", "");

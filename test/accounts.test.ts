@@ -1,8 +1,26 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import type { CopilotClient } from "@github/copilot-sdk";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { CopilotAccounts } from "../server/accounts.ts";
-import { NOWHERE, signInAs } from "./accounts.ts";
-import { app, get, host, ORIGIN, post, start } from "./harness.ts";
+import { Agent } from "../server/agent.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
+import { write } from "./folders.ts";
+import {
+  app,
+  createChat,
+  FIRST,
+  get,
+  home,
+  host,
+  ORIGIN,
+  post,
+  restartWith,
+  start,
+  watchUntil,
+} from "./harness.ts";
 
 const { host: github } = NOWHERE.copilot;
 
@@ -66,20 +84,86 @@ test("ends a sign-in, and says so if it can't be kept", { tags: ["CONF-10"] }, a
   expect(refused).toMatchObject({ problem: { code: "no-secure-storage" }, told: 0 });
 });
 
-test("signs out for good", { tags: ["CONF-14"] }, async () => {
+type Listed = { accounts: { id: string; login: string; active: boolean; canUse: boolean }[] };
+const listed = async () => (await get<Listed>("/api/accounts")).accounts;
+
+test("switches between real accounts and signs out for good", { tags: ["CONF-14"] }, async () => {
   await host.stop();
+  const requests = await startFakeGitHub();
   signInAs("one", "two");
   await start(NOWHERE);
-  const logins = async () => {
-    const { accounts } = await get<{ accounts: { login: string }[] }>("/api/accounts");
-    return accounts.map(({ login }) => login);
-  };
-  expect(await logins()).toEqual(["one", "two"]);
-  const id = encodeURIComponent(`${github}:one`);
-  // Without GitHub nobody can tell whether the account may be used.
-  expect((await post(`/api/accounts/${id}/use`, {})).status).toBe(400);
-  expect(await logins()).toEqual(["one", "two"]);
+  expect(await listed()).toMatchObject([
+    { login: "one", active: true, canUse: true },
+    { login: "two", active: false, canUse: true },
+  ]);
+
+  const [one, two] = (await listed()).map(({ id }) => encodeURIComponent(id));
+  expect((await post(`/api/accounts/${two}/use`, {})).status).toBe(204);
+  expect((await listed()).find(({ active }) => active)?.login).toBe("two");
+  requests.length = 0;
+  await get("/api/models");
+  expect(new Set(requests.map(({ token }) => token))).toEqual(new Set(["token of two"]));
+
   const init = { method: "DELETE", headers: { origin: ORIGIN } };
-  expect((await app.request(`${ORIGIN}/api/accounts/${id}`, init)).status).toBe(204);
-  expect(await logins()).toEqual(["two"]);
+  expect((await app.request(`${ORIGIN}/api/accounts/${one}`, init)).status).toBe(204);
+  expect((await listed()).map(({ login }) => login)).toEqual(["two"]);
+});
+
+test(
+  "a new account is used once no reply is in progress",
+  { tags: ["CONF-10", "CONF-14"] },
+  async () => {
+    const starting = vi.spyOn(Agent, "start");
+    onTestFinished(() => starting.mockRestore());
+    const requests = await startFakeGitHub();
+    await host.stop();
+    signInAs("one");
+    const words = Array.from({ length: 30 }, (_, word) => `${word} `);
+    await restartWith({ words, delayMs: 60 }, NOWHERE);
+    const id = await createChat();
+    await post(`/api/chats/${id}/messages`, { text: "Count", model: FIRST });
+
+    await get("/api/models");
+    expect(requests.at(-1)?.token).toBe("token of one");
+
+    signInAs("two", "one");
+    const onSignedIn = starting.mock.lastCall![2]!;
+    onSignedIn();
+    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
+    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
+    const askedAs = async () => {
+      await get("/api/models");
+      return requests.at(-1)?.token;
+    };
+    await expect.poll(askedAs, { timeout: 5000 }).toBe("token of two");
+  },
+);
+
+test("npm run login signs in for tsukibito alone", { tags: ["CONF-5", "CONF-10"] }, async () => {
+  // Stands in for npx, which would download the CLI of Copilot.
+  write("bin/npx.cmd", "@echo %* in %COPILOT_HOME% with [%GH_TOKEN%]\r\n@exit /b 3\r\n");
+  chmodSync(
+    write("bin/npx", '#!/bin/sh\necho "$@ in $COPILOT_HOME with [$GH_TOKEN]"\nexit 3\n'),
+    0o755,
+  );
+  const PATH = [join(home, "bin"), process.env.PATH].join(delimiter);
+  const env = { ...process.env, PATH, TSUKIBITO_HOME: home, GH_TOKEN: "secret" };
+  const child = spawn(process.execPath, ["server/login.ts"], { env });
+  const [output, [code]] = await Promise.all([child.stdout.toArray(), once(child, "exit")]);
+  const told = Buffer.concat(output).toString().trim();
+  expect(told).toBe(`--yes @github/copilot login in ${join(home, "copilot")} with []`);
+  expect(code).toBe(3);
+});
+
+test("does not use the sign-in of the GitHub CLI", { tags: ["CONF-4", "CONF-5"] }, async () => {
+  await host.stop();
+  const requests = await startFakeGitHub();
+  const hosts = write("gh/hosts.yml", "a.invalid:\n  oauth_token: token of gh\n  user: gh\n");
+  vi.stubEnv("GH_CONFIG_DIR", dirname(hosts));
+  await start(NOWHERE);
+  expect(await listed()).toEqual([]);
+  expect(await get("/api/models")).toMatchObject({
+    options: [{ provider: "azure" }, { provider: "azure" }],
+  });
+  expect(requests).toEqual([]);
 });

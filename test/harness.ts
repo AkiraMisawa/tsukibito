@@ -31,6 +31,8 @@ export async function start(more: object = {}) {
 
 beforeEach(async () => {
   vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
+  // The only sign-in from outside that the app accepts
+  vi.stubEnv("COPILOT_GITHUB_TOKEN", undefined);
   home = mkdtempSync(join(tmpdir(), "tsukibito-"));
   azure = await startFakeAzure({ words: ["Cer", "tainly"], delayMs: 20 });
   await start();

@@ -15,8 +15,8 @@ const others = Array.from({ length: Number(process.env.OTHERS ?? 0) }, (_, index
 
 type Request = { method: string; params: { protocolVersion: string; arguments: { item: string } } };
 
-/** What an MCP server answers that only knows the stock of items */
-export function answerMcp({ method, params }: Request): object {
+/** What an MCP server answers that only knows the stock of items. `name` is what its tool is called. */
+export function answerMcp({ method, params }: Request, name = tool.name): object {
   switch (method) {
     case "initialize":
       return {
@@ -25,7 +25,7 @@ export function answerMcp({ method, params }: Request): object {
         serverInfo: { name: "fake", version: "1" },
       };
     case "tools/list":
-      return { tools: [tool, ...others] };
+      return { tools: [{ ...tool, name }, ...others] };
     case "tools/call": {
       const { SHOP, REPEAT = 1, CALL_LOG } = process.env;
       if (CALL_LOG) appendFileSync(CALL_LOG, `${params.arguments.item}\n`);

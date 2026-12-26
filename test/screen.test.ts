@@ -88,6 +88,21 @@ test(
       document.querySelector("textarea")!.dispatchEvent(pasted);
     });
     await page.locator(".composer .file").nth(2).waitFor();
+
+    // The browser drops files only where the page says so, and Excel adds a picture to its text.
+    const leftToBrowser = await page.evaluate(() => {
+      const options = { bubbles: true, cancelable: true };
+      const cells = new DataTransfer();
+      cells.setData("text/plain", "1\t2");
+      cells.items.add(new File(["x"], "cells.png", { type: "image/png" }));
+      const pasted = new ClipboardEvent("paste", { ...options, clipboardData: cells });
+      return {
+        drag: document.body.dispatchEvent(new DragEvent("dragover", options)),
+        cells: document.querySelector("textarea")!.dispatchEvent(pasted),
+      };
+    });
+    expect(leftToBrowser).toEqual({ drag: false, cells: true });
+    expect(await page.locator(".composer .file").count()).toBe(3);
     await page.getByRole("button", { name: "Remove drop.txt" }).click();
     await expect.poll(() => page.locator(".composer .file").count()).toBe(2);
     await readyToSend();
@@ -376,12 +391,22 @@ test(
 
 test(
   "automatic work is added on its page, and the user hears how it ended and what it used",
-  { tags: ["AUTO-5", "AUTO-9", "USAGE-1", "USAGE-3"] },
+  { tags: ["AUTO-5", "AUTO-9", "REQ-5", "USAGE-1", "USAGE-3"] },
   async () => {
     addExpert("stock", "Stock");
     const conclusion = "It is three";
     const finish = { by: "Instructions for stock", name: "finish_request", args: { conclusion } };
     await restartWith({ words: ["Three boxes"], calls: [finish] });
+    const used = {
+      model: "gpt-5",
+      provider: "azure",
+      input: 1000,
+      cached: 0,
+      output: 5,
+      credits: 0,
+    };
+    const older = { day: "2026-01-05", chatId: "a", expert: null, automatic: false, ...used };
+    write("usage/2026-01.json", JSON.stringify([older]));
     const { told, clickLast } = await watchNotifications();
     await open();
     await tab("Automatic work").click();
@@ -410,11 +435,19 @@ test(
     await page.getByRole("button", { name: "Day", exact: true }).click();
     const today = expect.stringMatching(/^\d{4}-\d\d-\d\d$/);
     await expect.poll(cells).toEqual([today, "210", "0", "210"]);
+    await page.getByLabel("Month").selectOption("January 2026");
+    await expect.poll(cells).toEqual(["2026-01-05", "1,005", "1,005", "0"]);
 
+    // The start page names it too, until the user has seen it.
+    await talkTo("tsukibito");
+    const ended = page.getByRole("main").getByRole("listitem").filter({ hasText: "It is three" });
+    await ended.waitFor();
     // A click on the notification leads to what it is about.
     await clickLast();
     await page.getByText("Started by itself: Every day at 07:30").waitFor();
     await reply().getByText("Three boxes").waitFor();
+    await talkTo("tsukibito");
+    await expect.poll(() => ended.count()).toBe(0);
   },
 );
 

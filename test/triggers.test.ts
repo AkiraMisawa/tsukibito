@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -121,6 +121,22 @@ test("starts when new files are complete", { tags: ["AUTO-2"] }, async () => {
   await check();
   await check();
   await ended(2);
+});
+
+test("looks for work every minute", { tags: ["AUTO-1", "AUTO-2"] }, async () => {
+  await host.stop();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  await start();
+  const path = join(home, "summary.csv");
+  await post("/api/triggers", draft({ when: { kind: "files", path } }));
+  writeFileSync(path, "all");
+  const afterAMinute = async () => {
+    vi.advanceTimersByTime(60_000);
+    return (await runs()).length;
+  };
+  await expect.poll(afterAMinute).toBe(1);
+  await ended(1);
 });
 
 test("takes the newest file when it is run at once", { tags: ["AUTO-5"] }, async () => {
