@@ -273,7 +273,7 @@ test("closes unused conversations, which can still be continued", async () => {
 
 test("lists Azure models first", async () => {
   const { options } = await (await app.request(`${ORIGIN}/api/models`)).json();
-  expect(options.slice(0, 2)).toEqual([
+  expect(options.slice(0, 2)).toMatchObject([
     { id: FIRST, name: "gpt-5", provider: "azure" },
     { id: SECOND, name: "gpt-4.1", provider: "azure" },
   ]);

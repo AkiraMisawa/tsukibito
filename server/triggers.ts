@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { access, glob, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { z } from "zod";
+import { efforts } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileWatch,
@@ -48,6 +49,7 @@ export const triggerSchema = z.strictObject({
         ),
     }),
   ]),
+  effort: z.enum(efforts).optional().describe("Only if the usual one of the expert doesn't fit"),
   maxTokens: z.int().min(1000).default(200_000).describe("Limit per run"),
   maxRunsPerDay: z.int().min(1).max(100).default(3),
 });

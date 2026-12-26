@@ -67,7 +67,7 @@ function present(question: Question, allTexts: Texts, language: string): Present
     case "trigger": {
       const { trigger, name } = question;
       const { title, message } = trigger;
-      const lines = [title, ...describeTrigger(trigger, allTexts.triggers, language), "", message];
+      const lines = [title, ...describeTrigger(trigger, allTexts, language), "", message];
       return { question: texts.trigger(name), content: lines.join("\n") };
     }
   }

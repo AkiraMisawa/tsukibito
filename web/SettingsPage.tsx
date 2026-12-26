@@ -5,6 +5,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Settings, SettingsView } from "../shared/settings.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { fetchModels, saveSettings, toProblem } from "./api.ts";
+import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 
@@ -15,6 +16,7 @@ export function SettingsPage({ view, onChange }: Props) {
   const { settings, azureKey, configPath, defaultExpertsDirectory } = view;
   const [instructions, setInstructions] = useState(settings.instructions);
   const [defaultModel, setDefaultModel] = useState(settings.defaultModel ?? "");
+  const [defaultEffort, setDefaultEffort] = useState(settings.defaultEffort);
   const [expertsDirectory, setExpertsDirectory] = useState(settings.expertsDirectory ?? "");
   const [azureUrl, setAzureUrl] = useState(settings.azure?.baseUrl ?? "");
   const [azureModels, setAzureModels] = useState(formatModels(settings.azure));
@@ -46,6 +48,7 @@ export function SettingsPage({ view, onChange }: Props) {
       ...settings,
       instructions,
       defaultModel: defaultModel || null,
+      defaultEffort,
       expertsDirectory: expertsDirectory.trim() || null,
       azure: azureUrl.trim() || models.length > 0 ? { baseUrl: azureUrl, models } : null,
     });
@@ -101,6 +104,15 @@ export function SettingsPage({ view, onChange }: Props) {
               onChange={setDefaultModel}
             />
           </label>
+
+          <div>
+            <EffortPicker
+              offered={offeredEfforts(models?.options ?? [], null)}
+              value={defaultEffort}
+              onChange={setDefaultEffort}
+            />
+            <small>{texts.settings.effortHint}</small>
+          </div>
 
           <label>
             {texts.settings.expertsDirectory}

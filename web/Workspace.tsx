@@ -6,6 +6,7 @@ import {
   type Message,
   type Models,
 } from "../shared/chat.ts";
+import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { SettingsView } from "../shared/settings.ts";
@@ -16,6 +17,7 @@ import {
   fetchModels,
   finishRequest,
   sendMessage,
+  setExpertModel,
   stopChat,
   toProblem,
   watchChat,
@@ -23,6 +25,7 @@ import {
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { expertName, StateBadge } from "./ChatList.tsx";
 import { Composer } from "./Composer.tsx";
+import { EffortPicker } from "./EffortPicker.tsx";
 import { ExpertPage } from "./ExpertPage.tsx";
 import { HomePage } from "./HomePage.tsx";
 import { useTexts } from "./language.ts";
@@ -53,6 +56,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** A model chosen in this view. Used from the next message on */
   const [picked, setPicked] = useState<string | null>(null);
+  /** The same for the effort. null stands for the default of the model */
+  const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** Whether the sidebar is open on a narrow screen. On a wide one it always shows */
   const [listOpen, setListOpen] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -70,6 +75,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   useEffect(() => {
     dispatch({ type: "snapshot", state: emptyChat });
     setPicked(null);
+    setPickedEffort(undefined);
     setProblem(null);
     if (!chatId) return;
     return watchChat(chatId, dispatch, () => setProblem({ code: "chat-not-found" }));
@@ -83,7 +89,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   const options = models?.options ?? [];
   const wanted = picked ?? chat.model ?? expert?.model;
-  const model = (options.find(({ id }) => id === wanted) ?? options[0])?.id;
+  const { id: model, efforts = [] } = options.find(({ id }) => id === wanted) ?? options[0] ?? {};
+  const usualEffort = expert?.effort ?? settings?.settings.defaultEffort;
+  const currentEffort = chat.model ? chat.effort : usualEffort;
+  const effort = closestEffort(pickedEffort === undefined ? currentEffort : pickedEffort, efforts);
 
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */
   async function send(text: string, files: File[]): Promise<boolean> {
@@ -91,9 +100,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     setProblem(null);
     try {
       const id = chatId ?? (await createChat(model, expert?.id));
-      await sendMessage(id, text, model, files);
-      if (chatId) setPicked(null);
-      else location.hash = chatLink(id);
+      await sendMessage(id, text, model, effort, files);
+      if (chatId) {
+        setPicked(null);
+        setPickedEffort(undefined);
+      } else location.hash = chatLink(id);
       return true;
     } catch (error) {
       report(error);
@@ -162,7 +173,12 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       ),
   ];
 
-  const automaticWork = { overview: { chats, experts, triggers }, onChange: reload, onError: report };
+  const automaticWork = {
+    overview: { chats, experts, triggers },
+    models: options,
+    onChange: reload,
+    onError: report,
+  };
   const error = problem ? explain(texts, problem) : chat.error;
   const working = chat.running && chat.approvals.length === 0;
   const activity = working ? describeActivity(texts, chat.activity) : null;
@@ -199,7 +215,16 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           onError={report}
         />
       ) : place.kind === "expert" && expert ? (
-        <ExpertPage key={expert.id} expert={expert} chats={chats} onDelete={remove}>
+        <ExpertPage
+          key={expert.id}
+          expert={expert}
+          chats={chats}
+          models={options}
+          onModelChange={(model, effort) =>
+            void setExpertModel(expert.id, model, effort).then(reload).catch(report)
+          }
+          onDelete={remove}
+        >
           <TriggerList {...automaticWork} expert={expert} />
         </ExpertPage>
       ) : place.kind === "triggers" ? (
@@ -265,6 +290,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             onStop={() => chatId && stopChat(chatId).catch(report)}
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
+            <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
           </Composer>
           {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
         </footer>

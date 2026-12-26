@@ -6,6 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
+- Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - List past conversations and requests, and search their text
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
@@ -63,6 +64,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `folders` | Folders it may read, such as code and result files | Only its own folder |
 | `mcpServers` | MCP servers it uses | All of them |
 | `model` | Model it uses, such as `azure/gpt-5` | The one of the conversation that asks |
+| `effort` | How much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
 
 There are three ways to **create** an expert:
 
@@ -77,6 +79,18 @@ For small questions tsukibito looks into the knowledge of all experts and past c
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does.
 
 If experts keep knowledge about your work, set their folder to a place where it is allowed to be, such as a company repository.
+
+## Model and effort
+
+Work differs in how clever a model it takes and how much the model has to think. You can decide it in three places, and the most exact one counts:
+
+1. For everything, on the settings page
+2. For an expert, on its page or in `EXPERT.md`
+3. For one message, below the text box. The conversation goes on with it
+
+tsukibito can raise or lower the effort when it asks an expert, if a task is unusually hard or simple. Automatic work can have an effort of its own too.
+
+If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot tells the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
 
 ## Automatic work
 
@@ -96,7 +110,7 @@ Automatic work needs the app to be running and the computer to be awake. If it m
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
 - Start a new conversation for a new topic. Everything said before is sent again with every message
-- Give simple experts a small `model`, and only the `mcpServers` they need
+- Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
 
 ## Settings
@@ -108,12 +122,13 @@ Most settings are on the settings page. They are saved in `~/.tsukibito/config.j
 | `language` | Language of the UI: `en` or `ja` | The one of the browser |
 | `instructions` | Tone or background for every conversation | None |
 | `defaultModel` | Model for new conversations, such as `azure/gpt-5` or `auto` | Azure OpenAI, then GitHub Copilot |
+| `defaultEffort` | How much models think, unless an expert or a message says otherwise | The default of the model |
 | `expertsDirectory` | Where the folders of the experts are | `~/.tsukibito/experts` |
 | `mcpServers` | MCP servers, see below | None |
 | `port` | Port of the app | `4321` |
 | `copilot.host` | Address of GitHub | `https://github.com` |
 | `azure.baseUrl` | Endpoint of Azure OpenAI | None |
-| `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs | None |
+| `azure.models` | Name of each model (`id`) and of its deployment (`deployment`) if that differs. `efforts` lists the levels of effort it takes | None |
 | `azure.wireApi` | `responses` or `completions` | `responses` |
 | `azure.apiVersion` | API version | The v1 API |
 | `azure.apiKeyEnv` | Environment variable with the API key | `AZURE_OPENAI_API_KEY` |

@@ -1,4 +1,5 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
+import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
 import type { TriggerDraft } from "./triggers.ts";
@@ -80,6 +81,8 @@ export type ChatState = {
   messages: Message[];
   usage: Usage;
   model: string | null;
+  /** How much the model thinks. null for its own default */
+  effort: Effort | null;
   /** Whether a reply is in progress */
   running: boolean;
   approvals: Approval[];
@@ -92,7 +95,7 @@ export type ChatState = {
 
 export type ChatEvent =
   | { type: "snapshot"; state: ChatState }
-  | { type: "model"; model: string }
+  | { type: "model"; model: string; effort: Effort | null }
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
@@ -109,7 +112,10 @@ export type Expert = {
   id: string;
   name: string;
   description: string;
+  /** null for the one of the conversation that asks */
   model: string | null;
+  /** null for the general default */
+  effort: Effort | null;
   /** Why the expert can't be used */
   problem: Problem | null;
 };
@@ -152,6 +158,8 @@ export type ModelOption = {
   id: string;
   name: string;
   provider: "azure" | "copilot";
+  /** Empty if the effort can't be chosen */
+  efforts: Effort[];
 };
 
 export type Models = {
@@ -165,6 +173,7 @@ export const emptyChat: ChatState = {
   messages: [],
   usage: { input: 0, cached: 0, output: 0, credits: 0, models: [] },
   model: null,
+  effort: null,
   running: false,
   approvals: [],
   activity: null,
@@ -177,7 +186,7 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     case "snapshot":
       return event.state;
     case "model":
-      return { ...state, model: event.model };
+      return { ...state, model: event.model, effort: event.effort };
     case "started":
       return { ...state, running: true, error: null };
     case "delta": {

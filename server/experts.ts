@@ -1,8 +1,9 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parse, stringify } from "yaml";
+import { parse, parseDocument, stringify } from "yaml";
 import { z } from "zod";
 import type { Expert } from "../shared/chat.ts";
+import { efforts, type Effort } from "../shared/effort.ts";
 import { expertsDirectory, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { readIfExists, resolvePath } from "./files.ts";
@@ -18,6 +19,10 @@ const settingsSchema = z.strictObject({
     .min(1)
     .describe("Which requests it takes. tsukibito reads this to choose an expert"),
   model: z.string().min(1).optional().describe("Model id. Defaults to the model of the asker"),
+  effort: z
+    .enum(efforts)
+    .optional()
+    .describe("How much the model thinks. Set it only if the field is unusually simple or hard"),
   mcpServers: z
     .array(z.string())
     .optional()
@@ -66,6 +71,7 @@ export type ExpertProfile = {
   name: string;
   description: string;
   model?: string;
+  effort?: Effort;
   mcpServers?: string[];
   /** Absolute paths of other folders it may read */
   folders: string[];
@@ -90,10 +96,11 @@ export class Experts {
   list(): Expert[] {
     return this.#ids().map((id) => {
       try {
-        const { name, description, model = null } = this.#read(id);
-        return { id, name, description, model, problem: null };
+        const { name, description, model = null, effort = null } = this.#read(id);
+        return { id, name, description, model, effort, problem: null };
       } catch (error) {
-        return { id, name: id, description: "", model: null, problem: toProblem(error) };
+        const problem = toProblem(error);
+        return { id, name: id, description: "", model: null, effort: null, problem };
       }
     });
   }
@@ -117,6 +124,22 @@ export class Experts {
       // Fails rather than replacing a file that is already there.
       writeFileSync(target, content, { flag: "wx" });
     }
+  }
+
+  /** Changes the model in the profile and keeps everything else in it. null removes a setting. */
+  setModel(id: string, model: string | null, effort: Effort | null): void {
+    const path = join(this.get(id).directory, PROFILE);
+    const profile = readFileSync(path, "utf8");
+    const header = FRONT_MATTER.exec(profile)![1]!;
+    const settings = parseDocument(header);
+    for (const [name, value] of Object.entries({ model, effort })) {
+      if (value === null) settings.delete(name);
+      else settings.set(name, value);
+    }
+    // Long lines stay as they are.
+    const changed = settings.toString({ lineWidth: 0 }).trimEnd();
+    const lineEnd = profile.includes("\r\n") ? "\r\n" : "\n";
+    writeFileSync(path, profile.replace(header, () => changed.replace(/\r?\n/g, lineEnd)));
   }
 
   #ids(): string[] {

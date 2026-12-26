@@ -7,6 +7,7 @@ import {
   type ChatState,
   type Usage,
 } from "../shared/chat.ts";
+import type { Effort } from "../shared/effort.ts";
 import type { Graph } from "../shared/graph.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { GraphData } from "./graphStore.ts";
@@ -64,9 +65,11 @@ export function eventTranslator(readGraph: (id: string) => GraphData | null): Ev
 function toChatEvent(event: SessionEvent): ChatEvent | null {
   switch (event.type) {
     case "session.start":
-      return event.data.selectedModel ? { type: "model", model: event.data.selectedModel } : null;
+      return event.data.selectedModel
+        ? modelEvent(event.data.selectedModel, event.data.reasoningEffort)
+        : null;
     case "session.model_change":
-      return { type: "model", model: event.data.newModel };
+      return modelEvent(event.data.newModel, event.data.reasoningEffort);
     case "user.message":
       return {
         type: "message",
@@ -119,6 +122,10 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
     default:
       return null;
   }
+}
+
+function modelEvent(model: string, effort: string | null | undefined): ChatEvent {
+  return { type: "model", model, effort: (effort as Effort | undefined) ?? null };
 }
 
 type McpServerStatus = Extract<

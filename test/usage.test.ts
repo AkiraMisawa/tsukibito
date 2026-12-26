@@ -71,7 +71,7 @@ test("adds up by expert, conversation, model or day", () => {
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "y", automatic: true, input: 40, cost: 4 },
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "z", automatic: true, input: 80, cost: null },
   ];
-  const experts = [{ id: "dev", name: "Development", description: "", model: null, problem: null }];
+  const experts = [{ id: "dev", name: "Development", description: "", model: null, effort: null, problem: null }];
   const chats = [{ id: "b", title: "Fix it", updatedAt: "" }];
   const rows = (by: Parameters<typeof usageTable>[1]) =>
     usageTable(records, by, { texts: en.usagePage, chats, experts }).rows.map(({ texts, numbers }) => [

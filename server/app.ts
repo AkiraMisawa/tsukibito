@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
+import { efforts } from "../shared/effort.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
@@ -24,12 +25,17 @@ const chatSchema = z.strictObject({
   /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
 });
+const expertModelSchema = z.strictObject({
+  model: z.string().min(1).nullable(),
+  effort: z.enum(efforts).nullable(),
+});
 const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
     text: z.string().trim(),
     model: z.string().min(1),
+    effort: z.enum(efforts).nullable().default(null),
     files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
   })
   .refine(({ text, files }) => text || files.length > 0);
@@ -109,6 +115,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
 
+  app.put("/api/experts/:id/model", async (c) => {
+    const { model, effort } = await readBody(c, expertModelSchema);
+    (await host.agent).experts.setModel(c.req.param("id"), model, effort);
+    return c.body(null, 204);
+  });
+
   app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));
 
   app.post("/api/triggers", async (c) => {
@@ -177,11 +189,11 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/messages", async (c) => {
-    const { text, model, files } = await readBody(c, messageSchema);
+    const { text, model, effort, files } = await readBody(c, messageSchema);
     const chat = await openChat(c.req.param("id"));
     const attachments = files.map(toAttachment);
     (await host.agent).reopenRequest(chat.id);
-    await chat.send(text, model, { attachments });
+    await chat.send(text, model, { effort, attachments });
     return c.body(null, 202);
   });
 

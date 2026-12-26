@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import type { Trigger, TriggerDraft } from "../shared/triggers.ts";
 import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts";
 import { expertName, formatDate, StateBadge } from "./ChatList.tsx";
+import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
 import { describeTrigger, weekdayNames } from "./triggerTexts.ts";
@@ -11,6 +12,7 @@ import type { Overview } from "./useOverview.ts";
 
 type Props = {
   overview: Overview;
+  models: ModelOption[];
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
 };
@@ -63,7 +65,8 @@ function NotificationButton() {
 }
 
 /** The automatic work of one expert, or of all of them */
-export function TriggerList({ overview, expert, onChange, onError }: Props & { expert?: Expert }) {
+export function TriggerList(props: Props & { expert?: Expert }) {
+  const { overview, models, expert, onChange, onError } = props;
   const texts = useTexts().triggers;
   const { chats, experts, triggers: all } = overview;
   /** The id of the one that is being changed, or "new" */
@@ -86,6 +89,7 @@ export function TriggerList({ overview, expert, onChange, onError }: Props & { e
   const form = (trigger?: Trigger) => (
     <TriggerForm
       experts={choices}
+      models={models}
       trigger={trigger}
       onCancel={() => setEditing(null)}
       onSave={async (draft) => {
@@ -155,7 +159,7 @@ function TriggerCard({ trigger, expert, lastChat, onChange, onEdit }: CardProps)
           {texts.enabled}
         </label>
       </div>
-      {describeTrigger(trigger, texts, language).map((line) => (
+      {describeTrigger(trigger, allTexts, language).map((line) => (
         <span key={line} className="line">
           {line}
         </span>
@@ -208,6 +212,7 @@ function TriggerCard({ trigger, expert, lastChat, onChange, onEdit }: CardProps)
 
 type FormProps = {
   experts: Expert[];
+  models: ModelOption[];
   /** The one to change. A new one if not given */
   trigger?: Trigger;
   onSave: (draft: TriggerDraft) => Promise<void>;
@@ -222,7 +227,7 @@ const NEW: Omit<TriggerDraft, "expert"> = {
   maxRunsPerDay: 3,
 };
 
-function TriggerForm({ experts, trigger, onSave, onCancel }: FormProps) {
+function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
   const language = useLanguage();
@@ -321,6 +326,12 @@ function TriggerForm({ experts, trigger, onSave, onCancel }: FormProps) {
           </div>
         </>
       )}
+      <EffortPicker
+        offered={offeredEfforts(models, experts.find(({ id }) => id === draft.expert)?.model ?? null)}
+        value={draft.effort ?? null}
+        noneLabel={texts.usualEffort}
+        onChange={(effort) => change({ effort: effort ?? undefined })}
+      />
       <label>
         {texts.maxTokens}
         <input
@@ -353,8 +364,8 @@ function TriggerForm({ experts, trigger, onSave, onCancel }: FormProps) {
 }
 
 function draftOf(trigger: Trigger): TriggerDraft {
-  const { expert, title, message, when, maxTokens, maxRunsPerDay } = trigger;
-  return { expert, title, message, when, maxTokens, maxRunsPerDay };
+  const { expert, title, message, when, effort, maxTokens, maxRunsPerDay } = trigger;
+  return { expert, title, message, when, effort, maxTokens, maxRunsPerDay };
 }
 
 function formatTime(iso: string, language: string): string {
