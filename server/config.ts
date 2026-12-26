@@ -27,6 +27,8 @@ const configSchema = z.strictObject({
   instructions: z.string().default(""),
   /** つなぐMCPサーバー。名前と、VS Codeのmcp.jsonと同じ形の設定 */
   mcpServers: z.record(z.string().regex(/^[\w-]+$/), mcpServerSchema).default({}),
+  /** 専門家のフォルダーを並べる場所。会社のリポジトリなどを指せる。省略すると設定と同じ場所のexperts */
+  expertsDirectory: z.string().min(1).optional(),
   copilot: z
     .strictObject({ host: z.url({ protocol: /^https$/ }).default("https://github.com") })
     .prefault({}),

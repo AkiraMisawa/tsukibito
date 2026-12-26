@@ -2,10 +2,13 @@
 
 export type Message = {
   id: string;
-  role: "user" | "assistant";
+  /** requestは、tsukibitoが専門家に仕事を頼んだことを表す。textは依頼の題名になる */
+  role: "user" | "assistant" | "request";
   text: string;
   /** 添付したファイルの名前 */
   files?: string[];
+  /** 前の依頼の続きを頼んだときの、その依頼のid */
+  requestId?: string;
 };
 
 /** 画面からサーバーへ送る、添付ファイルの中身 */
@@ -16,24 +19,17 @@ export type UploadedFile = {
 };
 
 /** エージェントが、実行してよいかを利用者に尋ねていること */
-export type Approval = { id: string } & (
-  | {
-      kind: "page";
-      url: string;
-      /** そのページのサイト。例: example.com */
-      site: string;
-    }
-  | {
-      kind: "tool";
-      /** MCPサーバーの名前 */
-      server: string;
-      tool: string;
-      /** ツールに渡す値をJSONで書いたもの */
-      input: string;
-    }
-);
+export type Approval = {
+  id: string;
+  /** 尋ねる文 */
+  text: string;
+  /** 開くURL、ツールに渡す値、書き込む内容など */
+  content: string;
+  /** 「この会話では許可」にできる範囲。例: example.com。なければ1回ずつしか許可できない */
+  scope?: string;
+};
 
-/** 今回だけ許可、この会話では同じサイトやツールを許可、断る */
+/** 今回だけ許可、この会話では同じ範囲を許可、断る */
 export type Decision = "once" | "session" | "deny";
 
 export type ChatState = {
@@ -65,6 +61,32 @@ export type ChatEvent =
   | { type: "failed"; error: string }
   | { type: "finished" };
 
+export type Expert = {
+  /** フォルダーの名前 */
+  id: string;
+  name: string;
+  description: string;
+  model: string | null;
+  /** 設定に誤りがあって使えないときの理由 */
+  problem: string | null;
+};
+
+/** 頼んだ会話と、その中で頼んだツールの呼び出し */
+export type RequestOrigin = { chatId: string; callId: string };
+
+/** 専門家への1件の依頼。依頼ごとに1つの会話になる */
+export type ExpertRequest = {
+  /** 専門家のid */
+  expert: string;
+  /** 作業中、利用者の返事待ち、完了 */
+  state: "working" | "waiting" | "done";
+  /** 専門家が残した一行の結論 */
+  conclusion?: string;
+  askedBy?: RequestOrigin;
+  /** 返事を待っている承認。頼んだ会話からも答えられるように入れておく */
+  approvals: Approval[];
+};
+
 /** 履歴の1行分 */
 export type ChatSummary = {
   id: string;
@@ -73,6 +95,8 @@ export type ChatSummary = {
   updatedAt: string;
   /** 検索で見つかった部分の抜粋 */
   excerpt?: string;
+  /** 専門家との会話のとき */
+  request?: ExpertRequest;
 };
 
 export type ModelOption = {

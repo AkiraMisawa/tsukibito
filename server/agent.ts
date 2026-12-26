@@ -1,30 +1,43 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { CopilotClient, type ResumeSessionConfig, type SystemMessageConfig } from "@github/copilot-sdk";
-import type { Models } from "../shared/chat.ts";
-import { Chat } from "./chat.ts";
+import { CopilotClient, type ResumeSessionConfig } from "@github/copilot-sdk";
+import type { ChatSummary, ExpertRequest, Models, RequestOrigin } from "../shared/chat.ts";
+import { Chat, type Question } from "./chat.ts";
 import { copilotDirectory, copilotEnv, type Config } from "./config.ts";
+import { Experts, type ExpertProfile } from "./experts.ts";
 import { History } from "./history.ts";
+import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { azureModels, azureOptions, copilotOptions, putFirst } from "./models.ts";
+import { Requests, type RequestRecord } from "./requests.ts";
+import { expertTools, managerTools } from "./tools.ts";
 
 /** 誰も見ていない会話を閉じるまでの時間。閉じても、開けば続きから話せる。 */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
-const IDENTITY = `あなたは「tsukibito」です。芸人に付くマネージャーのように、利用者の仕事が滞りなく進むよう支えます。
-- 利用者の言葉で、結論から簡潔に答える
-- 分からないことは分からないと言い、推測には推測と書く
-- 相場、天気、ニュースのように変わりやすいことは、公開されているページを開いて確かめ、そのURLを添える
-- 次に必要になりそうなことに気づいたら、一言で知らせる`;
+const COMMON_TOOLS = ["builtin:web_fetch", "mcp:*", "custom:*"];
+/** 読み書きできる範囲はpermissions.tsで決める */
+const EXPERT_TOOLS = [
+  ...COMMON_TOOLS,
+  ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
+];
+
+type ExpertTask = { expert: string; title: string; message: string; request?: string };
+
+/** 会話ごとに変わる設定。専門家との会話でなければexpertはnull */
+type Role = { expert: ExpertProfile | null; config: ResumeSessionConfig };
 
 /** Copilot SDKの実行部分を起動し、会話を作ったり開いたりする。 */
 export class Agent {
   readonly history: History;
+  readonly experts: Experts;
+  readonly requests: Requests;
   readonly #client: CopilotClient;
   readonly #config: Config;
-  readonly #sessionConfig: ResumeSessionConfig;
-  readonly #chats = new Map<string, Promise<Chat>>();
+  readonly #commonConfig: ResumeSessionConfig;
+  readonly #chats = new Map<string, Chat>();
+  readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #sweeper: NodeJS.Timeout;
 
@@ -32,18 +45,17 @@ export class Agent {
     this.#config = config;
     const workspace = join(home, "workspace");
     mkdirSync(workspace, { recursive: true });
-    this.#sessionConfig = {
+    this.experts = new Experts(config, home);
+    this.requests = new Requests(join(home, "requests.json"));
+    this.#commonConfig = {
       ...azureModels(config),
       clientName: "tsukibito",
       streaming: true,
       mcpServers: mcpServers(config),
-      availableTools: ["builtin:web_fetch", "mcp:*"],
-      onPermissionRequest: async (request, { sessionId }) => {
-        const chat = await this.#chats.get(sessionId);
-        return chat ? chat.ask(request) : { kind: "user-not-available" };
-      },
+      availableTools: COMMON_TOOLS,
+      onPermissionRequest: async (request, { sessionId }) =>
+        this.#chats.get(sessionId)?.review(request) ?? { kind: "user-not-available" },
       workingDirectory: workspace,
-      systemMessage: systemMessage(config.instructions),
     };
     this.#client = new CopilotClient({
       // SDKが既定で有効にするツールや設定の読み込みをすべて切り、使うものだけを足していく。
@@ -81,38 +93,88 @@ export class Agent {
     }
   }
 
-  async create(model: string): Promise<Chat> {
-    const session = await this.#client.createSession({ ...this.#sessionConfig, model });
-    const chat = await Chat.open(session);
-    this.#chats.set(chat.id, Promise.resolve(chat));
+  /** 会話を新しい順に返す。queryがあれば、その言葉を含むものだけにする。 */
+  async chats(query = ""): Promise<ChatSummary[]> {
+    const found = await (query.trim()
+      ? this.history.search(query, (id) => this.#label(id))
+      : this.history.list());
+    return found.map((chat) => {
+      const record = this.requests.get(chat.id);
+      if (!record) return chat;
+      return { ...chat, title: record.title ?? chat.title, request: this.#progress(chat.id, record) };
+    });
+  }
+
+  /** 会話を始める。requestを渡すと、その専門家への依頼になる。 */
+  async create(model: string, request?: RequestRecord): Promise<Chat> {
+    const { expert, config } = this.#role(request?.expert);
+    const session = await this.#client.createSession({ ...config, model: expert?.model ?? model });
+    if (request) this.requests.set(session.sessionId, request);
+    const chat = await Chat.open(session, expert);
+    this.#chats.set(chat.id, chat);
     return chat;
   }
 
   /** 会話を開く。なければundefinedを返す。 */
   async open(id: string): Promise<Chat | undefined> {
     await this.#closing.get(id);
-    const opened = this.#chats.get(id);
+    const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
-    const saved = await this.#client.getSessionMetadata(id);
-    if (!saved) return undefined;
-
     // 同じ会話を同時に2回再開しないよう、待っている間も登録しておく。
-    const opening =
-      this.#chats.get(id) ??
-      this.#client.resumeSession(id, this.#sessionConfig).then((session) => Chat.open(session));
-    this.#chats.set(id, opening);
-    opening.catch(() => this.#chats.delete(id));
+    const opening = this.#resume(id).finally(() => this.#opening.delete(id));
+    this.#opening.set(id, opening);
     return opening;
+  }
+
+  /** 続きを送る前に呼ぶ。専門家がもう一度片付けるまで、完了ではなくなる。 */
+  reopenRequest(id: string): void {
+    const record = this.requests.get(id);
+    if (record?.done) this.requests.set(id, { ...record, done: false });
+  }
+
+  finishRequest(id: string, conclusion?: string): void {
+    const record = this.requests.get(id);
+    if (!record) throw new Error("専門家への依頼ではありません");
+    this.requests.set(id, { ...record, done: true, conclusion: conclusion ?? record.conclusion });
+  }
+
+  /** tsukibitoの代わりに専門家へ頼み、返事が書かれるまで待つ。 */
+  async askExpert(task: ExpertTask, origin: RequestOrigin, signal?: AbortSignal): Promise<string> {
+    const model = this.#chats.get(origin.chatId)!.state.model!;
+    const chat = await (task.request
+      ? this.#openRequest(task.request, task.expert)
+      : this.create(model, { ...task, askedBy: origin, done: false }));
+
+    // 頼んだ会話を止めたら、専門家の作業も止める。
+    const stop = () => void chat.stop();
+    signal?.addEventListener("abort", stop);
+    try {
+      this.reopenRequest(chat.id);
+      await chat.run(task.message, chat.state.model ?? model);
+    } finally {
+      signal?.removeEventListener("abort", stop);
+    }
+
+    const { messages, error } = chat.state;
+    const answer = messages.findLast(({ role }) => role === "assistant")?.text;
+    const state = this.requests.get(chat.id)?.done ? "完了" : "利用者の返事か、追加の情報を待っている";
+    return `依頼のid: ${chat.id}\n状態: ${state}\n\n${error ? `失敗しました: ${error}` : answer}`;
+  }
+
+  /** 会話を開いている利用者に尋ね、許可されたかどうかを返す。 */
+  async confirm(chatId: string, question: Question): Promise<boolean> {
+    return this.#chats.get(chatId)!.confirm(question);
   }
 
   /** 会話を、保存された内容ごと消す。元には戻せない。 */
   async delete(id: string): Promise<void> {
     await this.#closing.get(id);
-    const chat = await this.#chats.get(id);
+    const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
     await chat?.close();
     await this.#client.deleteSession(id);
+    this.requests.delete(id);
   }
 
   async stop(): Promise<void> {
@@ -120,11 +182,66 @@ export class Agent {
     await this.#client.stop();
   }
 
+  async #resume(id: string): Promise<Chat | undefined> {
+    if (!(await this.#client.getSessionMetadata(id))) return undefined;
+    const { expert, config } = this.#role(this.requests.get(id)?.expert);
+    const chat = await Chat.open(await this.#client.resumeSession(id, config), expert);
+    this.#chats.set(id, chat);
+    return chat;
+  }
+
+  async #openRequest(id: string, expert: string): Promise<Chat> {
+    const chat = this.requests.get(id)?.expert === expert ? await this.open(id) : undefined;
+    if (!chat) throw new Error(`「${expert}」への依頼 ${id} はありません`);
+    if (chat.state.running) throw new Error("この依頼は作業中です。終わってから頼んでください");
+    return chat;
+  }
+
+  /** まとめ役か、指定された専門家としての設定。フォルダーの変更が効くように、開くたびに作る。 */
+  #role(expertId: string | undefined): Role {
+    const { instructions } = this.#config;
+    if (expertId === undefined) {
+      const servers = Object.keys(this.#config.mcpServers);
+      const systemMessage = managerInstructions(this.experts.list(), servers, instructions);
+      const config = { ...this.#commonConfig, systemMessage, tools: managerTools(this) };
+      return { expert: null, config };
+    }
+
+    const expert = this.experts.get(expertId);
+    const { mcpServers = {} } = this.#commonConfig;
+    const allowed = Object.entries(mcpServers).filter(
+      ([name]) => expert.mcpServers?.includes(name) ?? true,
+    );
+    const config = {
+      ...this.#commonConfig,
+      systemMessage: expertInstructions(expert, instructions),
+      tools: expertTools(this, expert.id),
+      availableTools: EXPERT_TOOLS,
+      mcpServers: Object.fromEntries(allowed),
+      enableSkills: true,
+      skillDirectories: [join(expert.directory, "skills")],
+      workingDirectory: expert.directory,
+    };
+    return { expert, config };
+  }
+
+  /** 会話の本文にはない、依頼の題名と結論 */
+  #label(id: string): string {
+    const { title = "", conclusion = "" } = this.requests.get(id) ?? {};
+    return `${title} ${conclusion}`;
+  }
+
+  #progress(id: string, { expert, askedBy, conclusion, done }: RequestRecord): ExpertRequest {
+    const { running = false, approvals = [] } = this.#chats.get(id)?.state ?? {};
+    const working = running && approvals.length === 0;
+    const state = working ? "working" : done && !running ? "done" : "waiting";
+    return { expert, askedBy, conclusion, state, approvals };
+  }
+
   /** 会話ごとにMCPサーバーが起動するので、使っていない会話は閉じて止める。 */
   async #closeUnused(): Promise<void> {
-    for (const [id, opening] of this.#chats) {
-      const chat = await opening.catch(() => null);
-      if (!chat || Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
+    for (const [id, chat] of this.#chats) {
+      if (Date.now() - chat.lastUsedAt < UNUSED_LIMIT_MS) continue;
       this.#chats.delete(id);
       // 閉じ終わる前に開き直されたら、終わるまで待ってもらう。
       const closing = chat
@@ -135,30 +252,4 @@ export class Agent {
       await closing;
     }
   }
-}
-
-/** SDKはモデルに現在時刻をUTCで伝えるので、利用者の時間帯を補う。 */
-function identity(): string {
-  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-  return `${IDENTITY}
-- 利用者の時間帯は ${timeZone}。日時はこの時間帯に直して書く`;
-}
-
-/** SDKの指示はコーディング用なので、安全に関する部分だけ残して入れ替える。 */
-function systemMessage(instructions: string): SystemMessageConfig {
-  const remove = { action: "remove" } as const;
-  return {
-    mode: "customize",
-    sections: {
-      identity: { action: "replace", content: identity() },
-      tone: remove,
-      tool_efficiency: remove,
-      environment_context: remove,
-      code_change_rules: remove,
-      guidelines: remove,
-      tool_instructions: remove,
-      last_instructions: remove,
-    },
-    ...(instructions && { content: instructions }),
-  };
 }

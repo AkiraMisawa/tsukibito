@@ -1,8 +1,40 @@
 import type { SessionEvent, UserMessageEvent } from "@github/copilot-sdk";
 import { applyChatEvent, emptyChat, type ChatEvent, type ChatState } from "../shared/chat.ts";
 
-/** SDKのイベントを会話のイベントに直す。画面に関係のないものはnullになる。 */
-export function toChatEvent(event: SessionEvent): ChatEvent | null {
+const ACTIVITIES: Record<string, string> = {
+  web_fetch: "ページを開いています",
+  view: "資料を読んでいます",
+  grep: "資料を探しています",
+  glob: "資料を探しています",
+  create: "知識を書いています",
+  edit: "知識を書いています",
+  skill: "手順を確かめています",
+  ask_expert: "専門家の返事を待っています",
+  save_expert: "専門家を作っています",
+  find_requests: "過去の依頼を調べています",
+  read_request: "過去の依頼を調べています",
+  finish_request: "結論をまとめています",
+};
+
+/** SDKのイベントを会話のイベントに直す。画面に関係のないものは空になる。 */
+export function toChatEvents(event: SessionEvent): ChatEvent[] {
+  if (event.type === "tool.execution_start") {
+    const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
+    const label = mcpServerName
+      ? `${mcpServerName} の ${mcpToolName} を実行中`
+      : (ACTIVITIES[toolName] ?? `${toolName} を実行中`);
+    const activity: ChatEvent = { type: "activity", label };
+    if (toolName !== "ask_expert") return [activity];
+
+    const { title = "", request } = event.data.arguments as { title?: string; request?: string };
+    const message = { id: toolCallId, role: "request" as const, text: title, requestId: request };
+    return [{ type: "message", message }, activity];
+  }
+  const chatEvent = toChatEvent(event);
+  return chatEvent ? [chatEvent] : [];
+}
+
+function toChatEvent(event: SessionEvent): ChatEvent | null {
   switch (event.type) {
     case "session.start":
       return event.data.selectedModel ? { type: "model", model: event.data.selectedModel } : null;
@@ -26,15 +58,6 @@ export function toChatEvent(event: SessionEvent): ChatEvent | null {
         type: "message",
         message: { id: event.data.messageId, role: "assistant", text: event.data.content },
       };
-    case "tool.execution_start": {
-      const { toolName, mcpServerName, mcpToolName } = event.data;
-      const label = mcpServerName
-        ? `${mcpServerName} の ${mcpToolName} を実行中`
-        : toolName === "web_fetch"
-          ? "ページを開いています"
-          : `${toolName} を実行中`;
-      return { type: "activity", label };
-    }
     case "tool.execution_complete":
       return { type: "activity", label: null };
     case "session.mcp_server_status_changed":
@@ -73,9 +96,6 @@ function attachmentName(attachment: Attachment): string {
 
 /** 保存されたイベントから会話を組み立てる。 */
 export function restoreChat(events: SessionEvent[]): ChatState {
-  const state = events
-    .map(toChatEvent)
-    .filter((event) => event !== null)
-    .reduce(applyChatEvent, emptyChat);
+  const state = events.flatMap(toChatEvents).reduce(applyChatEvent, emptyChat);
   return { ...state, running: false, activity: null, error: null };
 }

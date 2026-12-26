@@ -18,7 +18,7 @@ const BINARY_TYPES = [
   { mimeType: "application/pdf", matches: (b: Buffer) => b.toString("latin1", 0, 5) === "%PDF-" },
 ];
 
-type Attachment = NonNullable<MessageOptions["attachments"]>[number];
+export type Attachment = NonNullable<MessageOptions["attachments"]>[number];
 
 /** 利用者に見せる、添付できない理由。 */
 export class AttachmentError extends Error {}

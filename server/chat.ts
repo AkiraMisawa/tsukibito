@@ -10,47 +10,51 @@ import {
   type ChatEvent,
   type ChatState,
   type Decision,
-  type UploadedFile,
 } from "../shared/chat.ts";
-import { toAttachment } from "./attachments.ts";
-import { restoreChat, serverEvent, toChatEvent } from "./events.ts";
+import type { Attachment } from "./attachments.ts";
+import { restoreChat, serverEvent, toChatEvents } from "./events.ts";
+import { judge, type Access } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
 
-/** 利用者への尋ね方と、「この会話では許可」のときにSDKへ覚えさせる範囲 */
-type Question = {
-  ask: (id: string) => Approval;
-  allowForSession: PermissionRequestResult;
-};
+/** 利用者に尋ねること。scopeが同じものは、「この会話では許可」のあと尋ねなくなる */
+export type Question = Omit<Approval, "id">;
 
 /** 1つの会話。SDKのセッションを持ち、今の状態を見ている画面すべてに変化を伝える。 */
 export class Chat {
   readonly #session: CopilotSession;
   readonly #listeners = new Set<Listener>();
+  readonly #access: Access | null;
+  readonly #allowedScopes = new Set<string>();
   readonly #waiting = new Map<string, (decision: Decision) => void>();
   #state: ChatState;
   #lastUsedAt = Date.now();
 
-  private constructor(session: CopilotSession, state: ChatState) {
+  private constructor(session: CopilotSession, state: ChatState, access: Access | null) {
     this.#session = session;
     this.#state = state;
+    this.#access = access;
     session.on((event) => {
-      const chatEvent = toChatEvent(event);
-      if (chatEvent) this.#publish(chatEvent);
+      for (const chatEvent of toChatEvents(event)) this.#publish(chatEvent);
     });
   }
 
-  static async open(session: CopilotSession): Promise<Chat> {
+  /** accessは、専門家との会話で使えるフォルダー。ほかの会話ではファイルに触れない。 */
+  static async open(session: CopilotSession, access: Access | null): Promise<Chat> {
     const [events, { servers }] = await Promise.all([session.getEvents(), session.rpc.mcp.list()]);
     // つながらなかったことを知らせるイベントは、ここに来る前に終わっているので読み直す。
     const state = servers
       .map(({ name, status, error }) => serverEvent(name, status, error))
       .reduce(applyChatEvent, restoreChat(events));
-    return new Chat(session, state);
+    return new Chat(session, state, access);
   }
 
   get id(): string {
     return this.#session.sessionId;
+  }
+
+  get state(): ChatState {
+    return this.#state;
   }
 
   /** 最後に使われていた時刻。画面で開いているか、返答の途中なら今になる。 */
@@ -68,8 +72,7 @@ export class Chat {
     };
   }
 
-  async send(text: string, model: string, files: UploadedFile[] = []): Promise<void> {
-    const attachments = files.map(toAttachment);
+  async send(text: string, model: string, attachments: Attachment[] = []): Promise<void> {
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model) await this.#session.setModel(model);
@@ -81,25 +84,41 @@ export class Chat {
     }
   }
 
-  /** エージェントがツールを使う前に呼ばれる。利用者が答えるまで待つ。 */
-  async ask(request: PermissionRequest): Promise<PermissionRequestResult> {
-    const question = toQuestion(request);
-    // 尋ね方を決めていない種類は、画面に出さずに断る。
-    if (!question) return { kind: "reject" };
+  /** 送って、返答が終わるまで待つ。 */
+  async run(text: string, model: string): Promise<void> {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => (finish = resolve));
+    const unsubscribe = this.subscribe((event) => event.type === "finished" && finish());
+    try {
+      await this.send(text, model);
+      await finished;
+    } finally {
+      unsubscribe();
+    }
+  }
+
+  /** エージェントがツールを使う前に呼ばれる。必要なら、利用者が答えるまで待つ。 */
+  async review(request: PermissionRequest): Promise<PermissionRequestResult> {
+    const judgement = judge(request, this.#access);
+    if (judgement.kind === "deny") return { kind: "reject", feedback: judgement.reason };
+    if (judgement.kind === "allow" || (await this.confirm(judgement.question))) {
+      return { kind: "approve-once" };
+    }
+    return { kind: "reject", feedback: "利用者が断りました" };
+  }
+
+  /** 利用者に尋ね、許可されたかどうかを返す。 */
+  async confirm(question: Question): Promise<boolean> {
+    const { scope } = question;
+    if (scope && this.#allowedScopes.has(scope)) return true;
 
     const id = randomUUID();
     const decision = await new Promise<Decision>((resolve) => {
       this.#waiting.set(id, resolve);
-      this.#publish({ type: "asked", approval: question.ask(id) });
+      this.#publish({ type: "asked", approval: { id, ...question } });
     });
-    switch (decision) {
-      case "once":
-        return { kind: "approve-once" };
-      case "session":
-        return question.allowForSession;
-      case "deny":
-        return { kind: "reject", feedback: "利用者が断りました" };
-    }
+    if (scope && decision === "session") this.#allowedScopes.add(scope);
+    return decision !== "deny";
   }
 
   /** 承認への返事。もう待っていなければfalseを返す。 */
@@ -120,6 +139,8 @@ export class Chat {
   async close(): Promise<void> {
     await this.stop();
     await this.#session.disconnect();
+    // 切ったあとは終わりの知らせが届かないので、返答を待っている側に伝える。
+    if (this.#state.running) this.#publish({ type: "finished" });
   }
 
   #publish(event: ChatEvent): void {
@@ -127,32 +148,4 @@ export class Chat {
     this.#lastUsedAt = Date.now();
     for (const listener of this.#listeners) listener(event);
   }
-}
-
-function toQuestion(request: PermissionRequest): Question | null {
-  if (request.kind === "url") {
-    const { url } = request;
-    const site = URL.parse(url)?.hostname;
-    if (!site) return null;
-    return {
-      ask: (id) => ({ id, kind: "page", url, site }),
-      allowForSession: { kind: "approve-for-session", domain: site },
-    };
-  }
-  if (request.kind === "mcp") {
-    const { serverName, toolName, args } = request;
-    const input = JSON.stringify(args ?? {}, null, 2);
-    // toolNameは「サーバー名-ツール名」の形で届く。
-    const tool = toolName.startsWith(`${serverName}-`)
-      ? toolName.slice(serverName.length + 1)
-      : toolName;
-    return {
-      ask: (id) => ({ id, kind: "tool", server: serverName, tool, input }),
-      allowForSession: {
-        kind: "approve-for-session",
-        approval: { kind: "mcp", serverName, toolName: tool },
-      },
-    };
-  }
-  return null;
 }

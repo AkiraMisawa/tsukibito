@@ -1,5 +1,5 @@
 import type { CopilotClient, SessionEvent } from "@github/copilot-sdk";
-import type { ChatSummary } from "../shared/chat.ts";
+import type { ChatSummary, Message } from "../shared/chat.ts";
 import { restoreChat } from "./events.ts";
 
 const EXCERPT_BEFORE = 20;
@@ -29,13 +29,16 @@ export class History {
       }));
   }
 
-  /** 空白で区切った言葉をすべて含む会話を、見つかった部分の抜粋を付けて返す。 */
-  async search(query: string): Promise<ChatSummary[]> {
+  /**
+   * 空白で区切った言葉をすべて含む会話を、見つかった部分の抜粋を付けて返す。
+   * labelは、本文のほかに探す文を返す。
+   */
+  async search(query: string, label: (id: string) => string): Promise<ChatSummary[]> {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     const chats = await this.list();
     const found = await Promise.all(
       chats.map(async (chat) => {
-        const text = await this.#text(chat);
+        const text = `${await this.#text(chat)} ${label(chat.id)}`.trim();
         const target = normalize(text);
         if (!words.every((word) => target.includes(word))) return null;
         return { ...chat, excerpt: excerpt(text, target.indexOf(words[0] ?? "")) };
@@ -44,17 +47,21 @@ export class History {
     return found.filter((chat) => chat !== null);
   }
 
+  async read(id: string): Promise<Message[]> {
+    return restoreChat(await this.#events(id)).messages;
+  }
+
   async #text({ id, updatedAt }: ChatSummary): Promise<string> {
     const cached = this.#texts.get(id);
     if (cached?.updatedAt === updatedAt) return cached.text;
 
-    const { messages } = restoreChat(await this.#read(id));
+    const messages = await this.read(id);
     const text = messages.map((message) => message.text.replace(/\s+/g, " ")).join(" ");
     this.#texts.set(id, { updatedAt, text });
     return text;
   }
 
-  async #read(sessionId: string): Promise<SessionEvent[]> {
+  async #events(sessionId: string): Promise<SessionEvent[]> {
     const events: SessionEvent[] = [];
     let cursor: string | undefined;
     for (;;) {

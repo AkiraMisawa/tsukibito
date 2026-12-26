@@ -6,13 +6,17 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
-import { AttachmentError } from "./attachments.ts";
+import { AttachmentError, toAttachment } from "./attachments.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
-const chatSchema = z.strictObject({ model: z.string().min(1) });
+const chatSchema = z.strictObject({
+  model: z.string().min(1),
+  /** 専門家と直接話すときの、その専門家のid */
+  expert: z.string().min(1).optional(),
+});
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
@@ -62,15 +66,15 @@ export function createApp(agent: Agent, webRoot: string): Hono {
 
   app.get("/api/models", async (c) => c.json(await agent.models()));
 
-  app.get("/api/chats", async (c) => {
-    const query = c.req.query("q")?.trim();
-    return c.json(await (query ? agent.history.search(query) : agent.history.list()));
-  });
+  app.get("/api/experts", (c) => c.json(agent.experts.list()));
+
+  app.get("/api/chats", async (c) => c.json(await agent.chats(c.req.query("q"))));
 
   app.post("/api/chats", async (c) => {
     const body = chatSchema.safeParse(await readJson(c));
     if (!body.success) return badRequest(c);
-    const chat = await agent.create(body.data.model);
+    const { model, expert } = body.data;
+    const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
     return c.json({ id: chat.id }, 201);
   });
 
@@ -98,8 +102,15 @@ export function createApp(agent: Agent, webRoot: string): Hono {
     if (!body.success) return badRequest(c);
     const chat = await agent.open(c.req.param("id"));
     if (!chat) return notFound(c);
-    await chat.send(body.data.text, body.data.model, body.data.files);
+    const attachments = body.data.files.map(toAttachment);
+    agent.reopenRequest(chat.id);
+    await chat.send(body.data.text, body.data.model, attachments);
     return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/finish", (c) => {
+    agent.finishRequest(c.req.param("id"));
+    return c.body(null, 204);
   });
 
   app.post("/api/chats/:id/approvals/:approvalId", async (c) => {

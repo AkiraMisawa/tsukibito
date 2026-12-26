@@ -1,4 +1,11 @@
-import type { ChatEvent, ChatSummary, Decision, Models, UploadedFile } from "../shared/chat.ts";
+import type {
+  ChatEvent,
+  ChatSummary,
+  Decision,
+  Expert,
+  Models,
+  UploadedFile,
+} from "../shared/chat.ts";
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, init);
@@ -19,8 +26,12 @@ export async function fetchModels(): Promise<Models> {
   return (await request("/api/models")).json();
 }
 
+export async function fetchExperts(): Promise<Expert[]> {
+  return (await request("/api/experts")).json();
+}
+
 /** 会話の一覧。queryがあれば、その言葉を含むものだけを返す。 */
-export async function fetchChats(query: string): Promise<ChatSummary[]> {
+export async function fetchChats(query = ""): Promise<ChatSummary[]> {
   return (await request(`/api/chats?${new URLSearchParams({ q: query })}`)).json();
 }
 
@@ -28,9 +39,14 @@ export async function deleteChat(chatId: string): Promise<void> {
   await request(`/api/chats/${chatId}`, { method: "DELETE" });
 }
 
-export async function createChat(model: string): Promise<string> {
-  const { id } = await (await post("/api/chats", { model })).json();
+/** 会話を作り、idを返す。expertを渡すと、その専門家と直接話す会話になる。 */
+export async function createChat(model: string, expert?: string): Promise<string> {
+  const { id } = await (await post("/api/chats", { model, expert })).json();
   return id;
+}
+
+export async function finishRequest(chatId: string): Promise<void> {
+  await post(`/api/chats/${chatId}/finish`, {});
 }
 
 export async function sendMessage(

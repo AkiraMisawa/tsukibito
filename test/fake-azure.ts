@@ -10,12 +10,19 @@ export type FakeAzure = {
   close: () => void;
 };
 
+type Call = {
+  name: string;
+  args: object;
+  /** 指定すると、指示にこの文を含む相手だけが使う。省略すると誰でも使う */
+  by?: string;
+};
+
 type Options = {
   words: string[];
   delayMs?: number;
   port?: number;
   /** 指定すると、答える前にこのツールを順に1つずつ使おうとする */
-  calls?: { name: string; args: object }[];
+  calls?: Call[];
 };
 
 /** Azure OpenAIのResponses APIのふりをして、決まった文を少しずつ返すサーバー。 */
@@ -47,13 +54,14 @@ export async function startFakeAzure(options: Options): Promise<FakeAzure> {
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
-    const next = calls.shift();
+    const index = calls.findIndex(({ by }) => !by || JSON.stringify(body).includes(by));
+    const [next] = index === -1 ? [] : calls.splice(index, 1);
     if (next) {
       const args = JSON.stringify(next.args);
       const call = {
-        id: `fc_${calls.length}`,
+        id: `fc_${requests.length}`,
         type: "function_call",
-        call_id: `call_${calls.length}`,
+        call_id: `call_${requests.length}`,
         name: next.name,
         arguments: args,
         status: "completed",
