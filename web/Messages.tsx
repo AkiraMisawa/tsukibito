@@ -1,7 +1,8 @@
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import type { Message } from "../shared/chat.ts";
+import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import type { Message, RequestResult } from "../shared/chat.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
+import { useTexts } from "./language.ts";
 import { usePeople, type Person } from "./people.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
@@ -22,6 +23,15 @@ type Props = {
   opening: "manager" | { event: string } | null;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
+  /** Shows what an expert has answered */
+  renderResult: (result: RequestResult) => ReactNode;
+  /** What goes to the model later: messages, and results that are on the screen already */
+  queue: Message[];
+  /** Why the messages wait */
+  queueNote: string;
+  onTakeBack: (message: Message) => void;
+  /** Changes when the user sends a message */
+  sent: number;
   /** How many questions to the user there are */
   questions: number;
   /** The questions, which come last */
@@ -29,13 +39,14 @@ type Props = {
 };
 
 export function Messages(props: Props) {
-  const { messages, person, running, activity, opening, renderRequest, questions, children } = props;
+  const { messages, person, running, activity, opening, questions, children } = props;
+  const { renderRequest, renderResult, queue, queueNote, onTakeBack, sent } = props;
   const people = usePeople();
+  const texts = useTexts().chats;
   const scroller = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
-  const lastSent = messages.findLast(({ role }) => role === "user")?.id;
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
@@ -50,13 +61,13 @@ export function Messages(props: Props) {
     lastTop.current = element.scrollTop;
   }
 
-  useEffect(follow, [messages, activity]);
+  useEffect(follow, [messages, queue, activity]);
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
     following.current = true;
     scrollToEnd();
-  }, [lastSent]);
+  }, [sent]);
 
   // The user reads a long question from its start, and scrolls to the buttons at its end.
   useLayoutEffect(() => {
@@ -93,6 +104,17 @@ export function Messages(props: Props) {
   }
 
   const renderMessage = (message: Message, index: number) => {
+    const { id, role, results } = message;
+    if (results) {
+      return (
+        <Fragment key={id}>
+          {results.map((result) => (
+            <Fragment key={result.id}>{renderResult(result)}</Fragment>
+          ))}
+          {role === "user" && <OwnMessage message={message} />}
+        </Fragment>
+      );
+    }
     if (message.role === "user") {
       if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} />;
       if (opening === "manager") {
@@ -114,8 +136,15 @@ export function Messages(props: Props) {
         </details>
       );
     }
+    if (message.role === "resume") {
+      return (
+        <p key={message.id} className="event">
+          {texts.resumed}
+        </p>
+      );
+    }
     return (
-      <Line key={message.id} person={person} goesOn={(messages[index - 1]?.role ?? "user") !== "user"}>
+      <Line key={message.id} person={person} goesOn={speaks(messages[index - 1])}>
         {message.role === "request" ? (
           renderRequest(message)
         ) : (
@@ -125,6 +154,7 @@ export function Messages(props: Props) {
     );
   };
 
+  const unsent = queue.filter(({ results }) => !results);
   return (
     <main ref={scroller} onScroll={noticeScroll}>
       <div className="column" aria-live="polite" ref={content}>
@@ -135,10 +165,27 @@ export function Messages(props: Props) {
             <p className="dim">{activity}…</p>
           </div>
         )}
+        {queue.filter(({ results }) => results).map(renderMessage)}
         {children}
+        {unsent.map((message) => (
+          <div key={message.id} className="unsent">
+            {renderMessage(message, messages.length)}
+            <p className="dim small">
+              {queueNote}{" "}
+              <button type="button" className="plain" onClick={() => onTakeBack(message)}>
+                {texts.takeBack}
+              </button>
+            </p>
+          </div>
+        ))}
       </div>
     </main>
   );
+}
+
+/** Whether a message shows the face of who replies, so that the next one can go on without it */
+export function speaks(message: Message | undefined): boolean {
+  return message !== undefined && !["user", "report", "resume"].includes(message.role);
 }
 
 type LineProps = {

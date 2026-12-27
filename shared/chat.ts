@@ -8,16 +8,32 @@ export type Message = {
   id: string;
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, and "change"
-   * that an expert published a change to a repository. `text` is then the title.
+   * that an expert published a change to a repository. `text` is then the title. The app itself
+   * sends "report", which has only `results`, and "resume", after it was closed during a reply.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "report" | "resume";
   text: string;
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
   requestId?: string;
+  /** What came out of requests to experts since the message before */
+  results?: RequestResult[];
   graph?: Graph;
   change?: PublishedChange;
+};
+
+/** What an expert has answered to tsukibito */
+export type RequestResult = {
+  /** Of the request */
+  id: string;
+  title: string;
+  /** "waiting" if the expert needs an answer to go on */
+  state: "done" | "waiting" | "failed";
+  /** The answer of the expert. Empty if it has failed */
+  text: string;
+  /** Why it has failed */
+  problem?: Problem;
 };
 
 export type PublishedChange = {
@@ -120,6 +136,8 @@ export type Usage = {
 
 export type ChatState = {
   messages: Message[];
+  /** Messages that wait until the reply in progress is complete, or until an expert can begin */
+  queue: Message[];
   usage: Usage;
   model: string | null;
   /** How much the model thinks. null for its own default */
@@ -140,6 +158,7 @@ export type ChatEvent =
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
+  | { type: "queue"; messages: Message[] }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
   | { type: "activity"; activity: Activity | null }
@@ -191,7 +210,8 @@ export type RequestOrigin = { chatId: string; callId: string };
 export type ExpertRequest = {
   /** Expert id */
   expert: string;
-  state: "working" | "waiting" | "done";
+  /** "queued" until the expert can begin, "waiting" for the user */
+  state: "queued" | "working" | "waiting" | "done";
   /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
@@ -242,6 +262,7 @@ export type Models = {
 
 export const emptyChat: ChatState = {
   messages: [],
+  queue: [],
   usage: { input: 0, cached: 0, output: 0, credits: 0, models: [] },
   model: null,
   effort: null,
@@ -266,6 +287,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     }
     case "message":
       return withMessage(state, event.message);
+    case "queue":
+      return { ...state, queue: event.messages };
     case "asked":
       return { ...state, approvals: [...state.approvals, event.approval] };
     case "answered":

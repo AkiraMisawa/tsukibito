@@ -23,6 +23,10 @@ export class SharedCopy implements Copy {
     return this.#git.fetch(env);
   }
 
+  async changesFiles({ commit: news }: News): Promise<boolean> {
+    return this.#git.isMerging || (news !== null && !(await this.#git.includes(news)));
+  }
+
   async takeIn({ commit: news }: News): Promise<void> {
     if (news) await this.#merge(news);
     this.#git.markUpdated();

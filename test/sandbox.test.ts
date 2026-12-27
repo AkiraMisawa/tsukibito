@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, test, vi } from "vitest";
@@ -30,7 +30,7 @@ test("commands can write only to the copies", { tags: ["DEV-3"] }, () => {
   });
   expect(sandboxConfig({ directory, readable, hidden })).toMatchObject({
     enabled: true,
-    userPolicy: { filesystem: { readwritePaths: [directory], readonlyPaths: readable } },
+    userPolicy: { filesystem: { readwritePaths: [directory] } },
   });
 });
 
@@ -67,14 +67,34 @@ test("commands get no variables with keys", { tags: ["DEV-4"] }, () => {
 });
 
 test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () => {
+  const place = workspace();
   const own = (...parts: string[]) => join(homedir(), ...parts);
-  const path = [own(".tools", "node", "bin"), own("scripts"), homedir(), own("bin"), own("..", "shared", "bin")];
-  expect(programFolders({ PATH: path.join(delimiter) })).toEqual([
-    own(".tools", "node"),
+  const path = [
+    own(".tools", "node", "bin"),
+    own(".pyenv", "shims"),
+    own(".cargo", "bin"),
     own("scripts"),
-    own(".gitconfig"),
-    own(".config", "git"),
+    homedir(),
+    own("bin"),
+    own("..", "shared", "bin"),
+  ];
+  const folders = programFolders({ PATH: path.join(delimiter) });
+  expect(folders.slice(0, 5)).toEqual([
+    own(".tools", "node"),
+    own(".pyenv"),
+    own(".cargo", "bin"),
+    own("scripts"),
+    own("bin"),
   ]);
+  const opened = (...parts: string[]) => folders.some((folder) => isInside(own(...parts), folder));
+  expect(opened(".gitconfig")).toBe(true);
+  expect(opened(".local", "lib", "python3.14")).toBe(true);
+  expect(opened(".local", "share", "keyrings")).toBe(false);
+  expect(opened(".cargo", "credentials.toml")).toBe(false);
+
+  const { readonlyPaths } = sandboxConfig(place).userPolicy!.filesystem!;
+  const nix = existsSync("/nix/store") ? ["/nix/store"] : [];
+  expect(readonlyPaths).toEqual([...place.readable, ...nix]);
 });
 
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {

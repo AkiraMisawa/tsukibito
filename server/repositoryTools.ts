@@ -43,7 +43,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
       "Show the user everything you changed in a copy. If they agree, it is published as a pull request, or added to the one of this request",
       z.strictObject({
         repository: names,
-        title: z.string().min(1).describe("What the change does, in one line"),
+        title: z.string().min(1).describe("What the change does, in one line. After the first time, only what is new"),
         description: z
           .string()
           .min(1)

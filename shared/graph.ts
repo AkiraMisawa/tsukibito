@@ -2,7 +2,6 @@
 import {
   ChartDefinition,
   type ChartAxisOptions,
-  type ChartPoint,
   type ChartSeriesOptions,
 } from "@ex-grid/chart";
 import {
@@ -40,14 +39,9 @@ const TICKS_PER_DAY = 864_000_000_000n;
 /** To look at every row before deciding what a column holds */
 const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-/**
- * Throws an error that says why if the data can't be drawn this way.
- * `names` are for the marks of the highest and lowest value.
- */
-export async function defineGraph(
-  { csv, x, y, by, points: unjoined, extremes }: Graph,
-  names = { highest: "Highest", lowest: "Lowest" },
-): Promise<ChartDefinition> {
+/** Throws an error that says why if the data can't be drawn this way. */
+export async function defineGraph(graph: Graph): Promise<ChartDefinition> {
+  const { csv, x, y, by, points: unjoined, extremes } = graph;
   const table = await readTable(csv);
   const across = x
     ? findColumn(table, x)
@@ -68,50 +62,22 @@ export async function defineGraph(
   }
 
   const series = [...lines].flatMap(([line, rows]) =>
-    values.flatMap((column): ChartSeriesOptions[] => {
+    values.map((column): ChartSeriesOptions => {
       const name = [line, !line || values.length > 1 ? column.name : ""].filter(Boolean).join(" ");
-      const points = rows
-        .map(({ position, row }) => ({ x: position, y: readNumber(column, row) }))
-        .sort((a, b) => a.x - b.x);
-      const common = {
-        kind: unjoined ? ("observation" as const) : ("level" as const),
+      return {
+        id: name,
+        name,
+        kind: unjoined ? "observation" : "level",
         // Rates and prices would look flat. The axis shows that it is cut.
         fromZero: false,
+        points: rows
+          .map(({ position, row }) => ({ x: position, y: readNumber(column, row) }))
+          .sort((a, b) => a.x - b.x),
+        ...(extremes && { pointLabels: { at: ["highest", "lowest"] } }),
       };
-      // ExChart 0.6 leaves out a value between two gaps unless the points are marked.
-      const keys = hasLoneValue(points) ? { colour: name, marker: "all" } : { colour: name };
-      const drawn = { ...common, id: name, name, points, keys };
-      if (!extremes) return [drawn];
-
-      // Lines of one point each, so that the pointer still follows the line itself.
-      const marks = findExtremes(points).map(({ kind, point }) => ({
-        ...common,
-        id: `${name}/${kind}`,
-        name: count > 1 ? `${name}: ${names[kind]}` : names[kind],
-        points: [point],
-        keys: { colour: name, marker: kind },
-      }));
-      return [drawn, ...marks];
     }),
   );
   return new ChartDefinition({ axis, series });
-}
-
-/** The first of the highest and the first of the lowest values. Empty if there are no values. */
-function findExtremes(points: ChartPoint[]) {
-  const [first, ...others] = points.filter(({ y }) => y !== null);
-  if (!first) return [];
-  const highest = others.reduce((best, point) => (point.y! > best.y! ? point : best), first);
-  const lowest = others.reduce((best, point) => (point.y! < best.y! ? point : best), first);
-  return [
-    { kind: "highest" as const, point: highest },
-    { kind: "lowest" as const, point: lowest },
-  ];
-}
-
-function hasLoneValue(points: ChartPoint[]): boolean {
-  const isGap = (index: number) => (points[index]?.y ?? null) === null;
-  return points.some((_, index) => !isGap(index) && isGap(index - 1) && isGap(index + 1));
 }
 
 async function readTable(csv: string): Promise<Snapshot> {

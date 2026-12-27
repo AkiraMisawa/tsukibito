@@ -21,7 +21,9 @@ export interface Engine {
   start(): Promise<void>;
   stop(): Promise<void>;
   models(): Promise<Models>;
-  create(role: Role, model: string): Promise<Session>;
+  /** The id for a new conversation, which is created only when it is needed */
+  newId(model: string): string;
+  create(id: string, role: Role, model: string): Promise<Session>;
   /** Continues a conversation. Returns undefined if it doesn't exist. */
   resume(id: string, role: Role): Promise<Session | undefined>;
   /** Conversations without any message are left out. */
@@ -52,7 +54,10 @@ export interface Session {
   on(listener: (event: ChatEvent) => void): void;
   /** null stands for the default effort of the model. */
   switchTo(model: string, effort: Effort | null): Promise<void>;
-  /** Resolves when the message is on its way. The event "finished" tells when the reply is complete. */
+  /**
+   * Resolves when the message is on its way. The event "finished" tells when the reply is complete.
+   * The text can come from the app itself, so read it back with `toMessage`.
+   */
   send(text: string, attachments: Attachment[]): Promise<void>;
   /** Ends the reply in progress, if there is one. */
   stop(): Promise<void>;

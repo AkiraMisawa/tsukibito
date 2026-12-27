@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { describeAsked } from "../server/appMessages.ts";
 import { JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { agent, home, type Outcome, talk } from "./app.ts";
+import { agent, answered, home, type Outcome, talk } from "./app.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
 
@@ -18,20 +19,26 @@ describe("tsukibito", () => {
   // The experts give fixed answers here, so that only the decisions of tsukibito use tokens.
   beforeEach(() => {
     asked = [];
+    answered.results = [];
     vi.spyOn(agent, "askExpert").mockImplementation(async (task) => {
       asked.push(task);
-      return `Request id: ${task.expert}-1\nState: done\n\n${answers[task.expert]}`;
+      const id = `${task.expert}-1`;
+      answered.results.push({ id, title: task.title, state: "done", text: answers[task.expert]! });
+      answered.followUp ||= task.follow_up ?? false;
+      return describeAsked(id, true);
     });
   });
 
   test(
     "hands work to the expert in charge with the facts it needs",
-    { tags: ["JUDGE-1"] },
+    { tags: ["JUDGE-1", "JUDGE-10"] },
     async () => {
       await talk(undefined, messages.topic, messages.difference);
       expect(asked.map(({ expert }) => expert)).toEqual(["stock"]);
-      const [{ message }] = asked as [Task];
+      const [{ message, follow_up }] = asked as [Task];
       for (const fact of messages.differenceFacts) expect(message).toMatch(fact);
+      // The user reads the answer in the conversation, so a reply about it would only cost tokens.
+      expect(follow_up ?? false).toBe(false);
     },
   );
 
@@ -41,11 +48,17 @@ describe("tsukibito", () => {
     expect(reply).toMatch(/[a-z]{3,}/i);
   });
 
-  test("splits work between experts and reports both answers", { tags: ["JUDGE-3"] }, async () => {
-    const { reply } = await talk(undefined, messages.twoExperts);
+  test("splits work between experts", { tags: ["JUDGE-3"] }, async () => {
+    await talk(undefined, messages.twoExperts);
     expect(asked.map(({ expert }) => expert).sort()).toEqual(["billing", "stock"]);
-    expect(reply).toMatch(/1,?240/);
-    expect(reply).toMatch(/7/);
+  });
+
+  test("goes on with answers that it has to combine", { tags: ["JUDGE-10"] }, async () => {
+    const { reply } = await talk(undefined, messages.combine);
+    expect(asked.map(({ expert }) => expert).sort()).toEqual(["billing", "stock"]);
+    expect(asked.every(({ follow_up }) => follow_up)).toBe(true);
+    // 1,240 boxes for 7 invoices
+    expect(reply).toMatch(/177/);
   });
 
   test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {

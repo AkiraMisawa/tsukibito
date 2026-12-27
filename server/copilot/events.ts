@@ -8,6 +8,7 @@ import {
   type Usage,
 } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
+import { toMessage } from "../appMessages.ts";
 import type { GraphData } from "../graphStore.ts";
 import { serverProblem } from "../mcp.ts";
 import { ToolEvents } from "../toolEvents.ts";
@@ -54,16 +55,10 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
         : null;
     case "session.model_change":
       return modelEvent(event.data.newModel, event.data.reasoningEffort);
-    case "user.message":
-      return {
-        type: "message",
-        message: {
-          id: event.id,
-          role: "user",
-          text: event.data.content,
-          files: event.data.attachments?.map(attachmentName),
-        },
-      };
+    case "user.message": {
+      const { content, attachments } = event.data;
+      return { type: "message", message: toMessage(event.id, content, attachments?.map(attachmentName)) };
+    }
     case "assistant.message_delta":
       return { type: "delta", id: event.data.messageId, text: event.data.deltaContent };
     case "assistant.message":

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -65,6 +66,12 @@ export class PersonalCopy implements Copy {
   async fetch(env?: GitEnv): Promise<News> {
     if (await isPublic(this.#place.address)) throw new UserError("repository-public");
     return this.#git.fetch(env);
+  }
+
+  async changesFiles({ commit, own }: News): Promise<boolean> {
+    if (this.#git.isMerging || existsSync(this.#away)) return true;
+    for (const news of [commit, own]) if (news && !(await this.#git.includes(news))) return true;
+    return false;
   }
 
   async takeIn({ commit, own }: News): Promise<void> {
@@ -236,6 +243,7 @@ export class PersonalCopy implements Copy {
       mkdirSync(dirname(here), { recursive: true });
       renameSync(join(this.#away, id), here);
     }
+    rmdirSync(this.#away);
   }
 
   /** Settings from elsewhere may name another repository, or none. This computer stays with its own. */

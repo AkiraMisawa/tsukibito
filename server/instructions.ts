@@ -30,7 +30,7 @@ ${MANNERS}
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert, then sum up the result. Split requests that span several experts, and ask at the same time where one doesn't depend on another. If no expert fits, do the work yourself, with the help of find_knowledge and find_requests. Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough. The user can open an expert's reply on screen, so give the main points instead of copying it.
+Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. If no expert fits, do the work yourself, with the help of find_knowledge and find_requests. Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough.
 ${list.join("\n") || "There are none yet."}
 
 When an expert should start by itself, at set times or once files such as the results of a batch are complete, set it up with save_trigger.
@@ -67,7 +67,7 @@ function codeRules(repositories: Repository[]): string {
 You can change these repositories:
 ${list.join("\n")}
 1. open_repository gives you a copy for this request. Read, change and test the code only there: use full paths, and start each command with cd to it
-2. Commands run in a sandbox where they can. Ask to leave it only for something that fails because of it
+2. Commands run in a sandbox where they can. It has no settings. Ask to leave it only for something that fails because of it
 3. Run the tests and look at git diff before you call propose_change. It commits and publishes, so never do that yourself. People review and merge
 4. If a change spans several repositories, propose the one that others depend on first
 `;

@@ -15,7 +15,9 @@ export type Copy = {
   readonly updatedAt: string | null;
   /** Downloads what the repository has. The files stay as they are. */
   fetch(env?: GitEnv): Promise<News>;
-  /** Changes the files. Only called while no reply is in progress. */
+  /** Whether `takeIn` would change files that a reply in progress may be using */
+  changesFiles(news: News): Promise<boolean>;
+  /** Makes the files up to date. */
   takeIn(news: News): Promise<void>;
   /** Sends what the repository doesn't have. Returns false if it has something new again. */
   send(news: News, env?: GitEnv): Promise<boolean>;
@@ -26,8 +28,8 @@ type Options<C extends Copy> = {
   find: () => { id: string; copy: C } | null;
   /** Whether to update without being asked. The first time it does in any case. */
   isAutomatic: () => boolean;
-  /** Runs `work` unless a reply is in progress. Returns whether it did. */
-  whenIdle: (work: () => Promise<void>) => Promise<boolean>;
+  /** Runs `work`. If it `needsRest`, it doesn't while a reply is in progress. Returns whether it did. */
+  run: (work: () => Promise<void>, needsRest: boolean) => Promise<boolean>;
 };
 
 /** Keeps a copy and its repository the same. */
@@ -113,7 +115,8 @@ export class Sync<C extends Copy> {
   /** Takes in what was fetched, and sends the rest. */
   async #finish(copy: C, env?: GitEnv, attempts = ATTEMPTS): Promise<void> {
     const news = this.#news!;
-    if (!(await this.#options.whenIdle(() => copy.takeIn(news)))) return;
+    const needsRest = await copy.changesFiles(news);
+    if (!(await this.#options.run(() => copy.takeIn(news), needsRest))) return;
     this.#news = null;
     if (await copy.send(news, env)) this.#problem = null;
     else if (attempts > 1) await this.#update(copy, env, attempts - 1);
