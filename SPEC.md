@@ -171,7 +171,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 What the user has to do. No model is involved in any of it.
 
-- **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees.
+- **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees. They can write the next message at once, and one that couldn't be saved comes back.
 - **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names.
 - **TASK-3** If the message names a meeting that is in the calendar, the task is due when that meeting starts.
 - **TASK-4** A message from somebody with open tasks can move the due date of one of them instead of adding another.

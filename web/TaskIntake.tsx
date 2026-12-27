@@ -40,7 +40,6 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   const [wanted, setWanted] = useState<boolean>();
   const people = usePeople();
   const input = useRef<HTMLTextAreaElement>(null);
-  const submitting = useRef(false);
   const heading = useId();
 
   // A message can be pasted anywhere on the page.
@@ -116,21 +115,23 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
     return found?.starts ? found : null;
   }
 
+  /** The user can go on with the next message at once, and a second Enter doesn't add this one again. */
   async function submit() {
-    // A second Enter must not add it twice.
-    if (!draft || submitting.current) return;
-    submitting.current = true;
-    await save(draft).finally(() => (submitting.current = false));
+    if (!draft || !(target ? draft.due : draft.title)) return;
+    clear();
+    if (await save(draft)) return;
+    setText((next) => (next.trim() ? `${text}\n\n${next}` : text));
+    setChanges((next) => ({ ...changes, ...next }));
+    setChanged((next) => next || changed);
+    setWanted((next) => next ?? wanted);
   }
 
-  async function save(draft: TaskDraft) {
-    if (target) {
-      if (!draft.due) return;
-      const source = [target.source, draft.source].filter(Boolean).join("\n\n");
-      const { due, dueTime } = draft;
-      const change = { due, dueTime, source: source.slice(-MAX_SOURCE_LENGTH) };
-      if (await onChangeDue(target, change)) clear();
-    } else if (draft.title && (await onAdd(draft, await chooseHelper(draft)))) clear();
+  /** Returns whether it worked. */
+  async function save(draft: TaskDraft): Promise<boolean> {
+    if (!target) return onAdd(draft, await chooseHelper(draft));
+    const source = [target.source, draft.source].filter(Boolean).join("\n\n");
+    const { due, dueTime } = draft;
+    return onChangeDue(target, { due, dueTime, source: source.slice(-MAX_SOURCE_LENGTH) });
   }
 
   function renderDueChoices() {

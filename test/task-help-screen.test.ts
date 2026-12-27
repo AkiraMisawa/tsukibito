@@ -91,7 +91,7 @@ test("a task goes to an expert later, and back again", { tags: ["TASK-18", "TASK
 
   // Another expert can do it as well.
   const expert = pane().getByLabel("Expert");
-  expect(await expert.inputValue()).toBe("pears");
+  await expect.poll(() => expert.inputValue()).toBe("pears");
   await expert.selectOption("Bond desk");
   await pane().getByRole("button", { name: "Let the expert do it" }).click();
   await pane().getByRole("heading", { name: "Bond desk" }).waitFor();

@@ -79,8 +79,8 @@ test("a pasted message becomes a task", { tags: ["TASK-1", "TASK-9", "TASK-11"] 
   await toast().getByText('"Count all pears" is in the plan: by Thu').waitFor();
   await expect.poll(() => intake().inputValue()).toBe("");
   const due = { asker: "Kim", due: THURSDAY, dueTime: "12:00", minutes: 120 };
-  expect(await tasks()).toMatchObject([{ title: "Count all pears", ...due }]);
   await expect.poll(() => titles("Today")).toEqual(["Count all pears"]);
+  expect(await tasks()).toMatchObject([{ title: "Count all pears", ...due }]);
   await region("Today").getByText("2 h of 6 h 30 min").waitFor();
 
   await button("Undo").click();
@@ -97,6 +97,34 @@ test("a pasted message becomes a task", { tags: ["TASK-1", "TASK-9", "TASK-11"] 
   await paste("Tidy up");
   await expect.poll(() => intake().inputValue()).toBe("Order boxes\n\nTidy up");
   expect(azure.requests).toEqual([]);
+});
+
+test("the user can write the next message while one is saved", { tags: ["TASK-1"] }, async () => {
+  await openTasks();
+  let answer = Promise.withResolvers<"continue" | "abort">();
+  await page.route("**/api/tasks", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route[await answer.promise]();
+  });
+
+  await intake().fill("Count the pears");
+  await intake().press("Enter");
+  await intake().press("Enter");
+  await intake().fill("Order boxes");
+  answer.resolve("continue");
+  await toast().getByText('"Count the pears" is in the plan').waitFor();
+  expect(await intake().inputValue()).toBe("Order boxes");
+  expect(await tasks()).toMatchObject([{ title: "Count the pears" }]);
+
+  answer = Promise.withResolvers();
+  await field("What to do").fill("Order ten boxes");
+  await intake().press("Enter");
+  await intake().fill("Tidy up");
+  answer.resolve("abort");
+  await main().getByRole("alert").waitFor();
+  await expect.poll(() => intake().inputValue()).toBe("Order boxes\n\nTidy up");
+  expect(await field("What to do").inputValue()).toBe("Order ten boxes");
+  expect(await tasks()).toHaveLength(1);
 });
 
 test("an unclear due date is asked for", { tags: ["TASK-2"] }, async () => {

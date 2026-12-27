@@ -47,8 +47,14 @@ export function TasksPage(props: Props) {
     if (view === "finished") fetchFinishedTasks().then(setFinished, report);
   }, [view, board.tasks]);
 
-  // Without this, the tasks are still there.
-  useEffect(() => void fetchHelpers().then(setHelpers, () => {}), [board.tasks, experts]);
+  useEffect(() => {
+    let current = true;
+    // Without this, the tasks are still there.
+    fetchHelpers().then((found) => current && setHelpers(found), () => {});
+    return () => {
+      current = false;
+    };
+  }, [board.tasks, experts]);
 
   return (
     <div className="with-panel">
