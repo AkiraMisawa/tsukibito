@@ -369,6 +369,44 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   expect(await tooWide()).toBeLessThanOrEqual(0);
 });
 
+test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-18"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await send("How many are there?");
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+  const list = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  const part = (name: string) => list.getByRole("button", { name });
+  const entries = () => list.getByRole("list").getByRole("link").evaluateAll((all) => all.map((e) => e.ariaLabel));
+  expect(await part("Projects").textContent()).toBe("Projects");
+
+  await part("Projects").click();
+  await expect.poll(entries).toEqual(["Stock", null]);
+  expect(await part("Projects").getAttribute("aria-expanded")).toBe("false");
+  expect(await part("Projects").textContent()).toBe("ProjectsNeeds you");
+  expect(await part("Experts").textContent()).toBe("Experts");
+  // The number that the project had goes to the expert.
+  await message().press("ControlOrMeta+2");
+  await heading("Stock").waitFor();
+
+  await page.reload();
+  await part("Projects").waitFor();
+  expect(await entries()).toEqual(["Stock", null]);
+  await part("Experts").click();
+  await expect.poll(entries).toEqual([]);
+  expect(await part("Experts").textContent()).toBe("ExpertsNeeds you");
+
+  // On a narrow screen the list closes for an entry, but not for a heading.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await part("Projects").click();
+  await expect.poll(entries).toEqual(["Move the stock", null]);
+  await person("Move the stock").click();
+  await list.waitFor({ state: "hidden" });
+});
+
 test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PROJ-14"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn(), learn()] });

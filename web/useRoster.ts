@@ -5,6 +5,10 @@ import { isShortcut } from "./keys.ts";
 const NARROW = matchMedia("(max-width: 820px)");
 /** Where the browser remembers whether the list is open beside the page */
 const STORED = "roster";
+/** Where it remembers which parts of the list are folded */
+const STORED_FOLDED = "roster-folded";
+
+export type Part = "projects" | "experts";
 
 function subscribe(onChange: () => void) {
   NARROW.addEventListener("change", onChange);
@@ -42,4 +46,21 @@ export function useRoster() {
   /** Lets go of the page again. Beside it, the list stays */
   const uncover = () => setOpenOver(false);
   return { isOpen, covers: isOver && isOpen, toggle, uncover };
+}
+
+/** Which parts of the list on the left are folded */
+export function useFolded() {
+  const [folded, setFolded] = useState<Part[]>(() =>
+    JSON.parse(localStorage.getItem(STORED_FOLDED) ?? "[]"),
+  );
+
+  function toggle(part: Part) {
+    const changed = folded.includes(part)
+      ? folded.filter((other) => other !== part)
+      : [...folded, part];
+    setFolded(changed);
+    localStorage.setItem(STORED_FOLDED, JSON.stringify(changed));
+  }
+
+  return { folded, toggle };
 }
