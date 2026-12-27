@@ -22,6 +22,8 @@ type Props = {
   view: TasksView;
   /** The id of the open task */
   current?: string;
+  /** Whether the pane with that task is open */
+  paneOpen: boolean;
   experts: Expert[];
   projects: Project[];
   onChange: () => Promise<void>;
@@ -30,7 +32,7 @@ type Props = {
 
 /** What the user has to do: taking it in, the plan as a list or a calendar, and what is finished */
 export function TasksPage(props: Props) {
-  const { board, view, current, experts, projects, onChange, onCalendarsChange } = props;
+  const { board, view, current, paneOpen, experts, projects, onChange, onCalendarsChange } = props;
   const allTexts = useTexts();
   const texts = allTexts.tasks;
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -104,7 +106,7 @@ export function TasksPage(props: Props) {
           )}
         </div>
       </main>
-      {task && (
+      {task && paneOpen && (
         <TaskPane
           key={task.id}
           task={task}

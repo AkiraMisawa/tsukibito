@@ -358,12 +358,14 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
     });
   expect(await tooWide()).toBeLessThanOrEqual(0);
   expect(await pane().isVisible()).toBe(false);
-  await page.getByRole("link", { name: "Requests 1" }).click();
+  const button = page.getByRole("button", { name: "Side pane" });
+  await expect.poll(() => button.textContent()).toBe("1");
+  await button.click();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByRole("button", { name: "Allow once" }).click();
   await pane().getByText("Certainly").waitFor();
   expect(await tooWide()).toBeLessThanOrEqual(0);
-  await pane().getByRole("link", { name: "Close" }).click();
+  await button.click();
   await expect.poll(() => pane().isVisible()).toBe(false);
   await page.getByRole("main").getByText("How many are there?").waitFor();
   await page.getByRole("link", { name: "Settings", exact: true }).last().click();
@@ -371,7 +373,7 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   expect(await tooWide()).toBeLessThanOrEqual(0);
 });
 
-test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-18"] }, async () => {
+test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
   await addProject();
@@ -407,6 +409,51 @@ test("the projects and the experts are folded, each with its heading", { tags: [
   await expect.poll(entries).toEqual(["Move the stock", null]);
   await person("Move the stock").click();
   await list.waitFor({ state: "hidden" });
+});
+
+test("a key closes the pane on the right and opens it again", { tags: ["SCREEN-18"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
+  await addProject({ goal: "Empty by March" });
+  await open();
+  const button = page.getByRole("button", { name: "Side pane" });
+  await message().waitFor();
+  expect(await button.count()).toBe(0);
+  await goTo("Move the stock");
+  await send("How many are there?");
+  await card().waitFor();
+  await pane().getByRole("link", { name: "Count" }).click();
+  // The pane has the question now.
+  await pane().getByRole("region", { name: "Question" }).waitFor();
+  await expect.poll(() => card().count()).toBe(1);
+
+  // It works while typing, and types nothing.
+  await message().first().press("ControlOrMeta+.");
+  await pane().waitFor({ state: "hidden" });
+  expect(await button.getAttribute("aria-expanded")).toBe("false");
+  await expect.poll(() => button.textContent()).toBe("1");
+  expect(await message().inputValue()).toBe("");
+  // The question goes to the conversation, or nobody would see it.
+  await page.getByRole("main").getByRole("region", { name: "Question" }).waitFor();
+  await page.reload();
+  await card().waitFor();
+  expect(await pane().count()).toBe(0);
+
+  // It comes back with the same request, also by a link to it.
+  await button.click();
+  await pane().getByRole("heading", { name: "Count" }).waitFor();
+  await page.keyboard.press("ControlOrMeta+.");
+  await pane().waitFor({ state: "hidden" });
+  await page.getByRole("main").getByRole("link", { name: "Count" }).click();
+  await pane().getByRole("heading", { name: "Count" }).waitFor();
+
+  // Another conversation leaves it closed until something is opened in it.
+  await page.keyboard.press("ControlOrMeta+.");
+  await page.goto(`${new URL(page.url()).origin}/#project/move-the-stock/new`);
+  await expect.poll(() => page.getByRole("main").getByText("How many are there?").count()).toBe(0);
+  expect(await pane().count()).toBe(0);
+  await page.goto(`${new URL(page.url()).origin}/#project/move-the-stock/files`);
+  await pane().getByRole("link", { name: "Files" }).waitFor();
 });
 
 test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PROJ-14"] }, async () => {

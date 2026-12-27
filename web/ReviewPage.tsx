@@ -20,21 +20,23 @@ import { Talk, type TalkProps } from "./Talk.tsx";
 /** With more lines than this, files without a comment begin closed. */
 const MANY_LINES = 1500;
 
-type Props = { chat: ChatSummary } & Pick<
+type Props = {
+  chat: ChatSummary;
+  /** Whether the pane with the conversation is open */
+  talking: boolean;
+} & Pick<
   TalkProps,
   "overview" | "models" | "settings" | "onStart" | "onChange"
 >;
 
 /** What a pull request changes, with the drafts, and beside it the conversation with the review agent */
-export function ReviewPage({ chat, ...rest }: Props) {
+export function ReviewPage({ chat, talking, ...rest }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.review;
   const { id, request } = chat;
   const [review, setReview] = useState<ReviewView | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [talkProblem, setTalkProblem] = useState<Problem | null>(null);
-  /** Whether a narrow window shows the conversation. A wide one always does */
-  const [talking, setTalking] = useState(false);
 
   const reload = async () => setReview(await fetchReview(id));
   const { version } = request!.review!;
@@ -72,9 +74,6 @@ export function ReviewPage({ chat, ...rest }: Props) {
                 {texts.by(review.author)}
               </p>
             )}
-            <button type="button" className="button show-pane" onClick={() => setTalking(true)}>
-              {allTexts.tabs.talk}
-            </button>
           </header>
           {review?.files && <Findings {...review} />}
           {review?.files && (
@@ -95,10 +94,8 @@ export function ReviewPage({ chat, ...rest }: Props) {
           />
         )}
       </div>
-      <aside className={talking ? "half panel pane" : "half panel pane tucked"} aria-label={allTexts.tabs.talk}>
-        <button type="button" className="plain close-pane" onClick={() => setTalking(false)}>
-          {allTexts.project.close}
-        </button>
+      {/* It is there while it is closed, too, because opening a conversation is what marks it as seen. */}
+      <aside className="half panel pane" aria-label={allTexts.tabs.talk} hidden={!talking}>
         <Talk
           {...rest}
           chatId={id}
