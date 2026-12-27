@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft } from "../shared/projects.ts";
 import {
   card,
@@ -14,6 +15,7 @@ import {
   send,
   tab,
   talkTo,
+  watchNotifications,
 } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
@@ -303,7 +305,9 @@ test("repositories and folders are added and removed one by one", { tags: ["PROJ
   await page.getByRole("textbox", { name: "The whole path" }).fill("~/east");
   await page.getByRole("textbox", { name: "The whole path" }).press("Enter");
   await page.getByRole("button", { name: "Stop reading ~/east" }).waitFor();
-  expect(await readProject()).toMatchObject({ repositories: ["/two.git"], folders: ["~/west", "~/east"] });
+  // The page shows a change while it is still being saved.
+  const saved = { repositories: ["/two.git"], folders: ["~/west", "~/east"] };
+  await expect.poll(readProject).toMatchObject(saved);
 
   await field.fill("no address");
   await field.press("Enter");
@@ -369,6 +373,43 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   await page.getByRole("link", { name: "Settings", exact: true }).last().click();
   await page.getByRole("textbox", { name: "Goal" }).waitFor();
   expect(await tooWide()).toBeLessThanOrEqual(0);
+});
+
+test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await send("How many are there?");
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+  const list = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  const part = (name: string) => list.getByRole("button", { name });
+  const entries = () => list.getByRole("list").getByRole("link").evaluateAll((all) => all.map((e) => e.ariaLabel));
+  expect(await part("Projects").textContent()).toBe("Projects");
+
+  await part("Projects").click();
+  await expect.poll(entries).toEqual(["Stock", null]);
+  expect(await part("Projects").getAttribute("aria-expanded")).toBe("false");
+  expect(await part("Projects").textContent()).toBe("ProjectsNeeds you");
+  expect(await part("Experts").textContent()).toBe("Experts");
+  // The number that the project had goes to the expert.
+  await message().press("ControlOrMeta+2");
+  await heading("Stock").waitFor();
+
+  await page.reload();
+  await expect.poll(entries).toEqual(["Stock", null]);
+  await part("Experts").click();
+  await expect.poll(entries).toEqual([]);
+  expect(await part("Experts").textContent()).toBe("ExpertsNeeds you");
+
+  // On a narrow screen the list closes for an entry, but not for a heading.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await part("Projects").click();
+  await expect.poll(entries).toEqual(["Move the stock", null]);
+  await person("Move the stock").click();
+  await list.waitFor({ state: "hidden" });
 });
 
 test("a key closes the pane on the right and opens it again", { tags: ["SCREEN-18"] }, async () => {
@@ -485,6 +526,87 @@ test("a project has a model, and shows what it has used", { tags: ["PROJ-15", "P
   await used.click();
   await page.getByRole("button", { name: "Project", exact: true }).click();
   await page.getByRole("gridcell", { name: "Move the stock" }).waitFor();
+});
+
+test("the user hears of a project what they want to hear", { tags: ["AUTO-9", "PROJ-30"] }, async () => {
+  for (const id of ["pears", "plums", "apples"]) addExpert(id, id);
+  /** What tsukibito does when the user says to count them */
+  const count = (id: string) => ({
+    ...{ by: `Count the ${id}`, name: "ask_expert" },
+    args: { expert: id, title: `Many ${id}`, message: "Count", follow_up: true },
+  });
+  const finish = (id: string) => ({
+    ...{ by: `Instructions for ${id}`, name: "finish_request" },
+    args: { conclusion: "Counted" },
+  });
+  const look = { by: "Instructions for plums", name: "web_fetch", args: { url: "https://a.invalid/" } };
+  const when = { kind: "schedule", time: "12:00", days: [] };
+  const plan = {
+    ...{ by: "Every day", name: "save_trigger" },
+    args: { expert: "apples", title: "Daily count", message: "Count", when },
+  };
+  const calls = [count("pears"), finish("pears"), count("plums"), look, count("apples"), finish("apples"), plan];
+  await restartWith({ words: ["ok"], calls });
+  const quiet = await addProject({ name: "Quiet", notifyManager: false, notifyRequests: "needed" });
+  const loud = await addProject({ name: "Loud" });
+  const { told, clickLast } = await watchNotifications();
+  await open();
+  await goTo("Loud");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settingsPart("Notifications").click();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  await page.getByRole("button", { name: "Turn on notifications" }).waitFor({ state: "detached" });
+  await person("tsukibito").click();
+
+  const say = async (project: string, text: string) => {
+    const { id } = await (await post("/api/chats", { model: FIRST, project })).json();
+    await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+    return id as string;
+  };
+  const wentOn = async (id: string) =>
+    (await get<ChatSummary[]>("/api/chats")).find((chat) => chat.id === id)?.wentOn;
+  // It ends and tsukibito goes on, but only the question of the next one comes.
+  const pears = await say(quiet, "Count the pears");
+  await expect.poll(() => wentOn(pears)).toBeTruthy();
+  await say(quiet, "Count the plums");
+  await expect.poll(told).toEqual(["Many plums: Needs you"]);
+
+  const apples = await say(loud, "Count the apples");
+  await expect.poll(async () => (await told()).slice(1).sort()).toEqual([
+    "Count the apples: tsukibito has gone on with the answers",
+    "Many apples: Done · Counted",
+  ]);
+  await post(`/api/chats/${apples}/messages`, { text: "Every day", model: FIRST });
+  await expect.poll(async () => (await told()).slice(3)).toEqual([
+    "Count the apples: Needs you · May I let apples start this by itself?",
+  ]);
+  await clickLast();
+  await card().waitFor();
+
+  // The settings say what comes, before the user has to find out.
+  await goTo("Quiet");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settingsPart("Notifications").click();
+  const preview = (count: number) => page.getByText(`${count} of the latest 3 would notify you.`).waitFor();
+  const toggle = (name: string) => page.getByRole("switch", { name });
+  await preview(1);
+  await toggle("tsukibito").click();
+  await preview(2);
+  const which = page.getByRole("combobox", { name: "Requests and automatic work" });
+  await which.selectOption("All that end or ask");
+  await preview(3);
+  await which.selectOption("None");
+  await preview(1);
+  await toggle("Notifications of this project").click();
+  await preview(0);
+  expect(await which.isDisabled()).toBe(true);
+  expect(await toggle("tsukibito").isDisabled()).toBe(true);
+  await toggle("Notifications of this project").click();
+  await which.selectOption("All that end or ask");
+  await preview(3);
+  // What is as usual doesn't stand in the file.
+  const file = () => readFileSync(join(home, "projects", quiet, "PROJECT.md"), "utf8");
+  await expect.poll(file).not.toContain("notify");
 });
 
 test("a conversation becomes a project, and moves to another one", { tags: ["PROJ-17"] }, async () => {

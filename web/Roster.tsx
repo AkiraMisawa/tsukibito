@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
@@ -23,6 +23,7 @@ import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import { useNumberKeys } from "./useNumberKeys.ts";
 import type { Overview } from "./useOverview.ts";
+import { useFolded, type Part } from "./useRoster.ts";
 
 type State = ExpertRequest["state"];
 
@@ -51,10 +52,12 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   const waiting = chats.filter(needsUser).length;
   const own = experts.filter(({ shared }) => !shared);
   const shared = experts.filter(({ shared }) => shared);
+  const { folded, toggle } = useFolded();
+  const isShown = (part: Part) => !folded.includes(part);
   const links = [
     homeLink,
-    ...projects.map(({ id }) => projectLink(id)),
-    ...[...own, ...shared].map(({ id }) => linkToExpert(chats, id)),
+    ...(isShown("projects") ? projects.map(({ id }) => projectLink(id)) : []),
+    ...(isShown("experts") ? [...own, ...shared].map(({ id }) => linkToExpert(chats, id)) : []),
   ];
   const showsNumbers = useNumberKeys(links, onNavigate);
   const roster = useRef<HTMLElement>(null);
@@ -77,8 +80,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
     const own = chats.filter((chat) => chat.project === id);
     const isPaused = project.state === "paused";
     const news = isPaused ? allTexts.project.news.paused : describeProject(own, allTexts);
-    const states = own.map(stateOf);
-    const state = (["waiting", "working"] as const).find((each) => states.includes(each));
+    const state = findOpenState(own);
     return (
       <li key={id}>
         <a
@@ -127,8 +129,36 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
     );
   };
 
+  const section = (part: Part, chats: ChatSummary[], children: ReactNode) => {
+    const state = isShown(part) ? undefined : findOpenState(chats);
+    return (
+      <>
+        <h2>
+          <button
+            type="button"
+            className="plain"
+            aria-expanded={isShown(part)}
+            onClick={() => toggle(part)}
+          >
+            {texts[part]}
+            <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+              <path d="M2.5 4.5L6 8l3.5-3.5" />
+            </svg>
+            {state && <StateChip state={state} />}
+          </button>
+        </h2>
+        {isShown(part) && <ul>{children}</ul>}
+      </>
+    );
+  };
+
   return (
-    <nav className="roster" ref={roster} aria-label={texts.label} onClick={onNavigate}>
+    <nav
+      className="roster"
+      ref={roster}
+      aria-label={texts.label}
+      onClick={({ target }) => (target as Element).closest("a") && onNavigate()}
+    >
       <p className="brand">
         <Mark />
         tsukibito
@@ -148,33 +178,39 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
           </span>
         </span>
       </a>
-      <h2>{texts.projects}</h2>
-      <ul>
-        {projects.map(projectEntry)}
-        <Creation link={newProjectLink()} label={texts.newProject} current={kind === "new-project"} />
-        {archived > 0 && (
-          <li>
-            <a
-              className="plain"
-              href={pageLink("archive")}
-              aria-current={kind === "archive" ? "page" : undefined}
-            >
-              {texts.archive(archived)}
-            </a>
-          </li>
-        )}
-      </ul>
-      <h2>{texts.experts}</h2>
-      <ul>
-        {own.map(entry)}
-        <Creation link={pageLink("new-expert")} label={texts.newExpert} current={kind === "new-expert"} />
-        {shared.length > 0 && (
-          <li>
-            <h2>{texts.sharedExperts}</h2>
-          </li>
-        )}
-        {shared.map(entry)}
-      </ul>
+      {section(
+        "projects",
+        chats.filter(({ project }) => projects.some(({ id }) => id === project)),
+        <>
+          {projects.map(projectEntry)}
+          <Creation link={newProjectLink()} label={texts.newProject} current={kind === "new-project"} />
+          {archived > 0 && (
+            <li>
+              <a
+                className="plain"
+                href={pageLink("archive")}
+                aria-current={kind === "archive" ? "page" : undefined}
+              >
+                {texts.archive(archived)}
+              </a>
+            </li>
+          )}
+        </>,
+      )}
+      {section(
+        "experts",
+        chats.filter(({ request }) => experts.some(({ id }) => id === request?.expert)),
+        <>
+          {own.map(entry)}
+          <Creation link={pageLink("new-expert")} label={texts.newExpert} current={kind === "new-expert"} />
+          {shared.length > 0 && (
+            <li>
+              <h2>{texts.sharedExperts}</h2>
+            </li>
+          )}
+          {shared.map(entry)}
+        </>,
+      )}
       <div className="foot">
         <a href={pageLink("usage")}>
           <span className="dim">{texts.monthUsage}</span>
@@ -206,6 +242,12 @@ function Creation({ link, label, current }: CreationProps) {
       </a>
     </li>
   );
+}
+
+/** Whether one of them needs the user, or else is in progress */
+function findOpenState(chats: ChatSummary[]) {
+  const states = chats.map(stateOf);
+  return (["waiting", "working"] as const).find((state) => states.includes(state));
 }
 
 /** How a project stands, from its conversations */

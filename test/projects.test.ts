@@ -101,6 +101,7 @@ test("a project is a folder that the user can edit", { tags: ["PROJ-1", "PROJ-9"
   expect((await projects())[0]!.problem!.detail).toContain("missing");
   expect((await patch("/api/projects/none", { name: "Move" })).status).toBe(404);
   expect((await patch(`/api/projects/${id}`, { name: " " })).status).toBe(400);
+  expect((await patch(`/api/projects/${id}`, { notifyRequests: "some" })).status).toBe(400);
 });
 
 test("the goal and the rules reach everybody who works on the project", { tags: ["PROJ-2", "PROJ-4"] }, async () => {

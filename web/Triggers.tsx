@@ -4,6 +4,7 @@ import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { Trigger, TriggerDraft } from "../shared/triggers.ts";
 import type { PricedUsage } from "../shared/usage.ts";
+import { AllowNotifications } from "./AllowNotifications.tsx";
 import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
@@ -39,9 +40,6 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
   const { chats, experts, triggers: all } = overview;
   const { paused } = all;
   const [editing, setEditing] = useState<Editing>(null);
-  const [permission, setPermission] = useState(() =>
-    "Notification" in window ? Notification.permission : "granted",
-  );
   const shown = all.triggers.filter((trigger) => !expert || trigger.expert === expert.id);
   const choices = (expert ? [expert] : experts).filter(({ problem }) => !problem);
   const runs = useMemo(
@@ -62,7 +60,6 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
         <div className="lead">
           <div className="dim small">
             <p>{texts.intro}</p>
-            {permission === "denied" && <p>{texts.notifyDenied}</p>}
           </div>
           <div className="choices">
             {!expert && all.triggers.length > 0 && (
@@ -74,15 +71,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
                 {paused ? texts.resume : texts.pause}
               </button>
             )}
-            {permission === "default" && (
-              // Browsers show their question only after a click.
-              <button
-                type="button"
-                onClick={() => void Notification.requestPermission().then(setPermission)}
-              >
-                {texts.notify}
-              </button>
-            )}
+            <AllowNotifications />
             {choices.length > 0 && editing !== "new" && (
               <>
                 <button type="button" onClick={() => setEditing("new")}>
