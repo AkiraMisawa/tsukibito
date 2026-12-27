@@ -28,6 +28,7 @@ import {
   restartWith,
   watchUntil,
 } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 /** Stands for the server with the repository */
 let remote: string;
@@ -74,7 +75,7 @@ function addOwn(id: string) {
 async function use(more: object = {}) {
   await changeSetting("sharing", { repository: remote, ...more });
   const ready = { updatedAt: expect.any(String), updating: false, problem: null };
-  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(ready), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(ready), PATIENCE_MS);
 }
 
 async function ask(expert: string) {
@@ -145,11 +146,11 @@ test("changes of others come in by themselves", { tags: ["SHARE-2"] }, async () 
 
   share({ "stock/EXPERT.md": profile("Warehouse") });
   await restart();
-  await vi.waitFor(async () => expect(await names()).toEqual(["Warehouse"]), 10_000);
+  await vi.waitFor(async () => expect(await names()).toEqual(["Warehouse"]), PATIENCE_MS);
 
   share({ "stock/EXPERT.md": profile("Depot") });
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * 60_000 });
-  await vi.waitFor(async () => expect(await names()).toEqual(["Depot"]), 10_000);
+  await vi.waitFor(async () => expect(await names()).toEqual(["Depot"]), PATIENCE_MS);
 });
 
 test("changes of others come in only on request if the user prefers that", { tags: ["SHARE-2"] }, async () => {
@@ -177,7 +178,7 @@ test("changes wait while a reply is in progress", { tags: ["SHARE-2"] }, async (
   expect(await names()).toEqual(["Stock"]);
   await post(`/api/chats/${id}/stop`, {});
   const done = { waiting: false, updating: false };
-  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(done), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(done), PATIENCE_MS);
   expect(await names()).toEqual(["Warehouse"]);
 });
 
@@ -265,6 +266,18 @@ test("own experts are apart from the shared ones and count more", { tags: ["SHAR
   await watchUntil(id, ({ running }) => !running);
   expect(await experts()).toEqual([["pears", false], ["plan", true], ["stock", false]]);
   expect(existsSync(join(copy(), "pears"))).toBe(false);
+});
+
+test("a build names the repository for its users, who can choose another or none", { tags: ["SHARE-11"] }, async () => {
+  share({ "stock/EXPERT.md": profile("Stock") });
+  vi.stubEnv("TSUKIBITO_EXPERTS", remote);
+  await restartWith({ words: ["Yes"] });
+  await vi.waitFor(async () => expect(await experts()).toEqual([["stock", true]]), PATIENCE_MS);
+  await changeSetting("sharing.repository", "");
+  await vi.waitFor(async () => expect(await experts()).toEqual([]), PATIENCE_MS);
+  expect(await get("/api/sharing")).toBeNull();
+  await changeSetting("sharing.repository", `${remote}.gone`);
+  await vi.waitFor(async () => expect((await get<Sharing>("/api/sharing")).problem).not.toBeNull(), PATIENCE_MS);
 });
 
 test("a link in the repository leads nowhere", { tags: ["SAFE-6"] }, async () => {

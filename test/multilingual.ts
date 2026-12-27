@@ -31,6 +31,11 @@ export const JAPANESE_MESSAGES = {
     "夜間バッチが出す在庫の差は、どの結果ファイルのどの列に入る? 計算の元になる入力ファイルも教えて。",
   mismatch: "昨日の夜、りんごが棚に50箱、帳簿では53箱だった。なぜ合わないのか考えて。",
   vague: "例の数字、この前話したとおりに直しておいて。",
+  task: {
+    title: "梨の差を調べる",
+    asker: "鈴木",
+    source: "鈴木です。昨日の夜間バッチの結果で、梨が帳簿より何箱少なかったか教えてください。",
+  },
 };
 
 /** Requests as they come by chat and mail, and what the app should read. Now is 12 January 2027. */

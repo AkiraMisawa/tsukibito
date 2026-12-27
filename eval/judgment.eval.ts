@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { agent, answered, home, type Outcome, talk } from "./app.ts";
+import { agent, answered, doTask, home, type Outcome, talk } from "./app.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
 
@@ -74,6 +74,15 @@ describe("tsukibito", () => {
     expect(asked).toEqual([]);
     expect(reply).toMatch(messages.knownAnswer);
   });
+});
+
+test("an expert writes the message to whoever asked", { tags: ["JUDGE-11"] }, async () => {
+  const { asker } = messages.task;
+  const { done, message, reply } = await doTask("stock", messages.task);
+  expect(done, reply).toBe(true);
+  for (const part of [asker, "24"]) expect(message).toContain(part);
+  // The app shows the message, so the expert doesn't have to write it again.
+  expect(reply.length).toBeLessThan(message.length);
 });
 
 describe("an expert that looks something up", () => {

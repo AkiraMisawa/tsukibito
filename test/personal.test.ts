@@ -37,6 +37,7 @@ import {
   restartWith,
   watchUntil,
 } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 /** Everything of a test that is outside of the folder of the app */
 let folder: string;
@@ -71,7 +72,7 @@ const fine = { updatedAt: expect.any(String), updating: false, waiting: false, p
 /** Names the repository in the settings and waits until everything is the same. */
 async function use(name = remote) {
   await changeSetting("personalRepository", name);
-  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject(fine), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject(fine), PATIENCE_MS);
 }
 
 /** The app on the other computer, where only the repository was named */
@@ -197,10 +198,10 @@ test("changes are saved by themselves, with their history and nothing else", { t
 
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * 60_000 });
   const pear = "experts/stock/knowledge/pear.md";
-  await vi.waitFor(() => expect(filesIn("tsukibito")).toContain(pear), 10_000);
+  await vi.waitFor(() => expect(filesIn("tsukibito")).toContain(pear), PATIENCE_MS);
   vi.setSystemTime(Date.now() + 5 * 60_000);
   await vi.waitFor(() => expect(existsSync(join(laptop, pear))).toBe(true), 15_000);
-  await vi.waitFor(() => expect(onLaptop!.config.defaultEffort).toBe("high"), 10_000);
+  await vi.waitFor(() => expect(onLaptop!.config.defaultEffort).toBe("high"), PATIENCE_MS);
 
   expect(git(remote, "log", "-1", "--format=%s", "tsukibito").trim()).toBe("Update settings, stock");
   const saved = filesIn("tsukibito").filter((path) => path !== "config.json");
@@ -225,7 +226,7 @@ test("nothing comes in while a reply is in progress", { tags: ["OWN-3"] }, async
   expect(await update()).toMatchObject({ waiting: true });
   expect(read(join(home, "experts/stock/EXPERT.md"))).toBe(profile("stock"));
   await post(`/api/chats/${id}/stop`, {});
-  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject(fine), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject(fine), PATIENCE_MS);
   expect(read(join(home, "experts/stock/EXPERT.md"))).toBe(profile("Warehouse"));
 });
 
@@ -401,7 +402,7 @@ test("nothing is saved where everybody can read it", { tags: ["OWN-7"] }, async 
   const { port } = server.address() as AddressInfo;
   await changeSetting("personalRepository", `http://127.0.0.1:${port}/kim/settings.git`);
   const problem = { code: "repository-public" };
-  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject({ problem }), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/personal")).toMatchObject({ problem }), PATIENCE_MS);
   expect(asked).toBe("/kim/settings.git/info/refs?service=git-upload-pack");
   server.close();
 });

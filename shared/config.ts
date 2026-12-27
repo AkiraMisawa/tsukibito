@@ -104,8 +104,11 @@ export const configSchema = z.strictObject({
   parallelRequests: z.int().min(1).max(20).default(3).meta(shownIn("experts")),
   sharing: z
     .strictObject({
-      /** Holds the experts that several people use: an address, or "owner/name" on github.com */
-      repository: z.string().min(1).optional(),
+      /**
+       * Holds the experts that several people use: an address, or "owner/name" on github.com. When
+       * omitted, the one that the build names. An empty text stands for none
+       */
+      repository: z.string().optional(),
       /** Whether changes of others come in without asking */
       autoUpdate: z.boolean().default(true),
     })
@@ -141,6 +144,8 @@ export const configSchema = z.strictObject({
     .refine(({ start, end }) => start < end, "The working day ends before it starts")
     .prefault({})
     .meta(shownIn("tasks")),
+  /** What experts may use per day for tasks that they begin by themselves */
+  taskTokensPerDay: z.int().min(0).default(300_000).meta(shownIn("tasks")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

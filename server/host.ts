@@ -200,6 +200,8 @@ export class Host {
         change: (path, value) => this.changeSetting(["experts", ...path], value),
       },
       parallelRequests: () => this.#config.parallelRequests,
+      tasks: this.tasks,
+      taskTokensPerDay: () => this.#config.taskTokensPerDay,
     });
   }
 
@@ -283,7 +285,7 @@ function check(text: string): Config {
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
     const { $schema, language, port, prices, experts, parallelRequests, ...others } = config;
-    const { personalRepository, sharing, workday, ...rest } = others;
+    const { personalRepository, sharing, workday, taskTokensPerDay, ...rest } = others;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

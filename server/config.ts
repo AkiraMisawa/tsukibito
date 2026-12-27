@@ -36,12 +36,17 @@ export function expertsDirectory(config: Config, home: string): string {
     : defaultExpertsDirectory(home);
 }
 
+/** The repository that a build for a team names, for users who don't name one */
+export function defaultSharedRepository(env: NodeJS.ProcessEnv = process.env): string | null {
+  return env.TSUKIBITO_EXPERTS || null;
+}
+
 /** The repository with the shared experts, and where its copy is on this computer */
 export function sharedExperts(
   config: Config,
   home: string,
 ): { address: string; directory: string; ownExperts: string } | null {
-  const { repository } = config.sharing;
+  const repository = config.sharing.repository ?? defaultSharedRepository();
   if (!repository) return null;
   const { address, folder } = findRepository(repository, config);
   return { address, directory: join(home, "shared", folder), ownExperts: expertsDirectory(config, home) };
