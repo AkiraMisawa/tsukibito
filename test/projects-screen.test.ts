@@ -40,6 +40,12 @@ async function addProject(draft: Partial<ProjectDraft> = {}): Promise<string> {
   return (await response.json()).id;
 }
 
+/** What is typed before the page is there would be lost. */
+async function goTo(name: string): Promise<void> {
+  await person(name).click();
+  await heading(name).waitFor();
+}
+
 const readProject = async () => (await get<Project[]>("/api/projects"))[0]!;
 
 test(
@@ -111,7 +117,7 @@ test(
     await restartWith({ words: ["Certainly"], calls, delayMs: 100 });
     await addProject();
     await open();
-    await person("Move the stock").click();
+    await goTo("Move the stock");
     await send("First things first");
     await pane().getByRole("heading", { name: "Needs you 2" }).waitFor();
     await page.getByRole("link", { name: "New conversation" }).click();
@@ -131,7 +137,7 @@ test(
     // It comes back when the user has been elsewhere, and the experts have none of it.
     await talkTo("Stock");
     await tab("Settings").click();
-    await person("Move the stock").click();
+    await goTo("Move the stock");
     await page.getByRole("main").getByText("First things first").waitFor();
 
     // A file goes to the conversation that it is dropped on.
@@ -170,7 +176,7 @@ test(
     write(`${folder}/files/long.csv`, `Shelf,Boxes\n${"West,4\n".repeat(40_000)}`);
     writeFileSync(join(home, folder, "files", "picture.png"), Buffer.from([0x89, 0, 0xff]));
     await open();
-    await person("Move the stock").click();
+    await goTo("Move the stock");
     await pane().getByRole("link", { name: "Files" }).click();
     await pane().getByRole("link", { name: "At most 5 boxes" }).click();
     await pane().getByRole("link", { name: "why" }).click();
@@ -216,7 +222,7 @@ test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"
   for (const [id, name] of [["stock", "Stock"], ["sales", "Sales"]] as const) addExpert(id, name);
   const id = await addProject({ folders: ["~/west"] });
   await open();
-  await person("Move the stock").click();
+  await goTo("Move the stock");
   await page.getByRole("banner").or(page.locator(".stage > header")).getByRole("link", { name: "Settings" }).click();
   // Each of them is saved while the one before may be on its way.
   await page.getByRole("textbox", { name: "Goal" }).fill("Empty by March");
@@ -256,7 +262,7 @@ test("a mistake in PROJECT.md is shown with the reason", { tags: ["PROJ-9"] }, a
   const id = await addProject();
   mkdirSync(join(home, "projects", "other"));
   await open();
-  await person("Move the stock").click();
+  await goTo("Move the stock");
   await send("Hello");
   await reply().getByText("Certainly").waitFor();
   await settle();
@@ -277,7 +283,7 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   await page.setViewportSize({ width: 360, height: 640 });
   await open();
   await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await person("Move the stock").click();
+  await goTo("Move the stock");
   await send("How many are there?");
   await card().waitFor();
   const tooWide = () =>
