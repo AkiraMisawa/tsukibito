@@ -632,6 +632,8 @@ export const ja: Texts = {
     detail: (sent, cached, received) =>
       `送信 ${sent}(うち割引 ${cached})、返答 ${received}`,
     credits: (credits) => `${credits} AIクレジット`,
+    creditsAtLeast: (credits) => `${credits} AIクレジット以上`,
+    creditsUnknown: "AIクレジット不明",
     dollars: (dollars) => `APIの料金で${dollars}`,
   },
 
@@ -653,10 +655,14 @@ export const ja: Texts = {
       tokens: "トークン",
       yourTokens: "トークン（自分）",
       automaticTokens: "トークン（自動）",
+      unreported: "金額不明の返答",
     },
+    atLeast: (cost) => `${cost}以上`,
     deletedChat: "消した会話",
     noPrice: (models) => `${models}は単価が分からないため、金額に入っていません。`,
     addPrice: "設定に単価を書く",
+    unreported: (count) =>
+      `GitHub Copilotが消費量を報告しなかった返答や要約が${count}件あります。その分は金額に入っていないため、実際はもっと高いかもしれません。`,
     coveredByPlan: (dollars) => `ほかに、Claudeのプランに含まれる分があります。APIの料金なら${dollars}です。`,
     hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。Claudeは、プランに含まれる分を0ドル、それ以外をAPIの料金からの目安として数えます。トークンには、やり取りのたびに送り直す分も入ります。",
   },

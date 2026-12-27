@@ -230,7 +230,7 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
     close: async () => {},
   };
   const access = { directory: home, writable: [], folders: [], workspace: null };
-  const chat = new Chat(session, { access, basis: null, onEvent: () => {} });
+  const chat = new Chat(session, { access, basis: null, complete: (message) => message, onEvent: () => {} });
   const read = () => chat.review({ kind: "read", path: "EXPERT.md" });
   await chat.send("Count", FIRST);
   expect(await read()).toEqual({ allowed: true });

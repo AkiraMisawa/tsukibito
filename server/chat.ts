@@ -23,6 +23,8 @@ type Options = {
   access: Access;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
+  /** Puts back what the app has left out of a message to the model */
+  complete: (message: Message) => Message;
   /** Called with every change, before the views are told */
   onEvent: (event: ChatEvent, chat: Chat) => void;
 };
@@ -52,9 +54,12 @@ export class Chat {
 
   constructor(session: Session, options: Options) {
     this.#session = session;
-    this.#state = session.state;
+    const { complete } = options;
+    this.#state = { ...session.state, messages: session.state.messages.map(complete) };
     this.#options = options;
-    session.on((event) => this.#publish(event));
+    session.on((event) =>
+      this.#publish(event.type === "message" ? { ...event, message: complete(event.message) } : event),
+    );
   }
 
   get id(): string {

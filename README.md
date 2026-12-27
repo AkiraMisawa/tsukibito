@@ -75,7 +75,7 @@ An expert takes care of one kind of work. It is a folder of plain Markdown files
 experts/
   stock/
     EXPERT.md               profile and settings
-    knowledge/index.md      index of the knowledge, which the expert always sees
+    knowledge/index.md      index of the knowledge, of which the expert always sees the first 8,000 characters
     knowledge/apple.md      confirmed facts, one file per thing
     skills/count/SKILL.md   a procedure: when to use it and how it goes
 ```
@@ -121,7 +121,7 @@ There are three ways to **create** an expert:
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
 
-The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
+The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Of long answers it gets only the beginning and the end, and reads the rest when it needs it. You always see all of it. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
 
 Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
 
@@ -155,7 +155,7 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 Under **Files** is what the project keeps:
 
 - **Results**: files that the experts have made for you or for each other. The page shows text, Markdown and CSV, and saves a copy of anything else.
-- **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ...").
+- **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project.
 
@@ -172,6 +172,8 @@ projects/
 Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.
 
 All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects.
+
+A request goes on only in its own project. If you refer to it elsewhere, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
 
 In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 

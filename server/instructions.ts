@@ -2,12 +2,15 @@ import type { Expert } from "../shared/chat.ts";
 import type { ProjectFile } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { ExpertProfile } from "./experts.ts";
+import { fileLines } from "./projectNews.ts";
 import type { ProjectProfile } from "./projects.ts";
 import type { Repository } from "./repositoryAddress.ts";
 
-/** How many files of a project are named in its instructions. They are sent with every message */
-const MAX_LISTED = 40;
-const MAX_TITLE_LENGTH = 100;
+// These are sent with every message.
+/** How much of what a project keeps is named in its instructions */
+const MAX_LISTED = { memory: 40, files: 10 };
+/** Characters of the index of an expert's knowledge */
+const MAX_INDEX_LENGTH = 8000;
 
 const MANNERS = `- Reply in the language the user writes in. Lead with the conclusion and keep it short
 - Say so when you don't know, and mark guesses as guesses
@@ -112,7 +115,16 @@ ${repositories.length > 0 ? codeRules(repositories) : ""}
 ${expert.instructions}
 ${project ? `\n${projectForRequest(project, files, true)}\n` : ""}${task ? `\n${describeTask(task)}\n` : ""}
 # Index of knowledge (knowledge/index.md)
-${expert.index || "Nothing yet."}`;
+${describeIndex(expert.index)}`;
+}
+
+function describeIndex(index: string): string {
+  if (index.length <= MAX_INDEX_LENGTH) return index || "Nothing yet.";
+  const end = index.lastIndexOf("\n", MAX_INDEX_LENGTH);
+  const shown = index.slice(0, end > 0 ? end : MAX_INDEX_LENGTH);
+  const left = index.slice(shown.length).trim().split("\n").length;
+  return `${shown}
+(Lines left out here because the index is long: ${left}. Look for them in the file if nothing above fits. When you add to it, move lines that belong together to a file of their own and link that)`;
 }
 
 function describeTask({ asker }: Task): string {
@@ -155,14 +167,7 @@ ${goal ? `The goal: ${goal}\n` : ""}${instructions ? `Everybody has to keep to t
 
 function listFiles(files: ProjectFile[]): string {
   if (files.length === 0) return "There is nothing in it yet.";
-  const lines = files
-    .slice(0, MAX_LISTED)
-    .map(({ file, kind, title }) =>
-      kind === "memory" ? `- ${file}: ${title.slice(0, MAX_TITLE_LENGTH)}` : `- ${file}`,
-    );
-  const more = files.length - lines.length;
-  if (more > 0) lines.push(`- and ${more} older ones`);
-  return `What there is, newest first:\n${lines.join("\n")}`;
+  return `What there is, newest first:\n${fileLines(files, MAX_LISTED).join("\n")}`;
 }
 
 function codeRules(repositories: Repository[]): string {
