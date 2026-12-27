@@ -200,7 +200,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         )
       );
     }
-    if (place.kind === "new-project") return <NewProject experts={experts} onChange={reload} />;
+    if (place.kind === "new-project") {
+      const from = chats.find(({ id }) => id === place.from);
+      // The conversation gives the project its first name.
+      return <NewProject key={from?.id} from={from} experts={experts} onChange={reload} />;
+    }
     if (place.kind === "archive") {
       return <ArchivePage projects={projects} onChange={reload} onError={report} />;
     }
@@ -215,7 +219,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
     if (place.kind === "usage") {
-      return <UsagePage chats={chats} experts={experts} onError={report} />;
+      return <UsagePage chats={chats} experts={experts} projects={projects} onError={report} />;
     }
     if (place.kind === "expert" && expert) {
       if (tab === "requests") {
@@ -273,7 +277,13 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   function renderProject(project: Project) {
     if (inProjectSettings) {
       return (
-        <ProjectSettings key={project.id} project={project} experts={experts} onChange={reload} />
+        <ProjectSettings
+          key={project.id}
+          project={project}
+          experts={experts}
+          models={models?.options ?? []}
+          onChange={reload}
+        />
       );
     }
     const limit = settings?.values.parallelRequests ?? settings?.schema.properties?.parallelRequests?.default;
@@ -285,6 +295,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         file={place.kind === "project" ? place.file : undefined}
         open={open}
         limit={limit as number | undefined}
+        usage={usage.filter((record) => record.project === project.id)}
         board={board}
         overview={overview}
         models={models}

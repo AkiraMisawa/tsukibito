@@ -1,3 +1,4 @@
+import type { Effort } from "./effort.ts";
 import type { Problem } from "./problems.ts";
 
 /** What the user says about a project. All of it is in its PROJECT.md */
@@ -13,6 +14,9 @@ export type ProjectDraft = {
   repositories: string[];
   /** Folders and files on this computer that the experts may read in it */
   folders: string[];
+  /** For new work of experts that have none of their own. null stands for the usual one */
+  model: string | null;
+  effort: Effort | null;
 };
 
 /**

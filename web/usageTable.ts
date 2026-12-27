@@ -1,5 +1,6 @@
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
+import type { Project } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { formatNumber, type NumberStyle, type Table } from "./table.ts";
 
@@ -11,13 +12,13 @@ export type Spent = {
   cost: number | null;
 };
 
-type Named = Pick<Expert, "id" | "name">;
-type Names = { texts: Texts; chats: ChatSummary[]; experts: Named[] };
+type Named = Pick<Expert | Project, "id" | "name">;
+type Names = { texts: Texts; chats: ChatSummary[]; experts: Named[]; projects: Named[] };
 
 const TOKENS: NumberStyle = { prefix: "", suffix: "", decimals: 0, grouped: true, signed: false };
 const DOLLARS: NumberStyle = { ...TOKENS, prefix: "$", decimals: 3 };
 
-/** One row per expert, conversation, model or day. The most expensive ones come first. Without prices, tokens take the place of the cost. */
+/** One row per expert, project, conversation, model or day. The most expensive ones come first. Without prices, tokens take the place of the cost. */
 export function usageTable(records: PricedUsage[], by: Grouping, names: Names): Table {
   const { groups, columns } = names.texts.usagePage;
   const header = (text: string, number: NumberStyle | null = null) => ({ header: text, number });
@@ -121,16 +122,20 @@ export function splitByOrigin(records: PricedUsage[]): [PricedUsage[], PricedUsa
   return [records.filter(({ automatic }) => automatic), records.filter(({ automatic }) => !automatic)];
 }
 
-function keyOf({ expert, chatId, model, day }: PricedUsage, by: Grouping): string {
-  return { expert: expert ?? "", chat: chatId, model, day }[by];
+function keyOf({ expert, project, chatId, model, day }: PricedUsage, by: Grouping): string {
+  return { expert: expert ?? "", project: project ?? "", chat: chatId, model, day }[by];
 }
 
-function labelsOf(record: PricedUsage, by: Grouping, { texts, chats, experts }: Names): string[] {
-  const { expert, chatId, model, day } = record;
+function labelsOf(record: PricedUsage, by: Grouping, names: Names): string[] {
+  const { texts, chats, experts, projects } = names;
+  const { expert, project, chatId, model, day } = record;
   const name = nameOf(expert, texts, experts);
   switch (by) {
     case "expert":
       return [name];
+    case "project":
+      // Its id is made of its name, so it tells which one it was.
+      return [projects.find(({ id }) => id === project)?.name ?? project ?? texts.project.outside];
     case "chat":
       return [chats.find(({ id }) => id === chatId)?.title ?? texts.usagePage.deletedChat, name];
     case "model":

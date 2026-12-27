@@ -11,10 +11,18 @@ import {
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
+import { efforts } from "../shared/effort.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState } from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
-import { decodeText, readIfExists, resolvePath, writeJson, writeText } from "./files.ts";
+import {
+  decodeText,
+  readIfExists,
+  removeFolder,
+  resolvePath,
+  writeJson,
+  writeText,
+} from "./files.ts";
 import { titleOf } from "./notes.ts";
 import { isInside } from "./permissions.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
@@ -32,6 +40,8 @@ const fields = {
   experts: z.array(z.string().min(1)),
   repositories: addressesSchema,
   folders: z.array(z.string().trim().min(1)),
+  model: z.string().min(1).nullable(),
+  effort: z.enum(efforts).nullable(),
 };
 
 const settingsSchema = z.strictObject({
@@ -40,6 +50,8 @@ const settingsSchema = z.strictObject({
   experts: fields.experts.default([]),
   repositories: fields.repositories.default([]),
   folders: fields.folders.default([]),
+  model: fields.model.default(null),
+  effort: fields.effort.default(null),
 });
 
 const instructions = z.string().trim();
@@ -88,8 +100,9 @@ export class Projects {
       try {
         return { ...place, ...this.#read(id), problem: null };
       } catch (error) {
-        const nothing = { goal: "", instructions: "", experts: [], repositories: [], folders: [] };
-        return { ...place, name: id, ...nothing, problem: toProblem(error) };
+        const texts = { name: id, goal: "", instructions: "" };
+        const nothing = { experts: [], repositories: [], folders: [], model: null, effort: null };
+        return { ...place, ...texts, ...nothing, problem: toProblem(error) };
       }
     });
     return projects.sort((a, b) => a.name.localeCompare(b.name));
@@ -144,8 +157,8 @@ export class Projects {
   }
 
   /** Deletes the folder with everything in it. Delete its conversations first. */
-  delete(id: string): void {
-    rmSync(this.#folder(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  delete(id: string): Promise<void> {
+    return removeFolder(this.#folder(id));
   }
 
   /** The project that a conversation belongs to. Projects whose folder is gone don't count. */
@@ -167,6 +180,16 @@ export class Projects {
   addChat(chatId: string, id: string): void {
     this.#folder(id);
     this.#chats.set(chatId, id);
+    this.#saveChats();
+  }
+
+  /** Moves conversations into a project, or out of theirs. */
+  assign(chatIds: string[], id: string | null): void {
+    if (id !== null) this.#folder(id);
+    for (const chatId of chatIds) {
+      if (id === null) this.#chats.delete(chatId);
+      else this.#chats.set(chatId, id);
+    }
     this.#saveChats();
   }
 
@@ -266,7 +289,8 @@ export class Projects {
   #write(id: string, { instructions, ...settings }: ProjectDraft): void {
     const directory = join(this.#directory, id);
     mkdirSync(directory, { recursive: true });
-    writeText(join(directory, PROFILE), withFrontMatter(settings, instructions));
+    const known = Object.entries(settings).filter(([, value]) => value !== null);
+    writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(known), instructions));
   }
 
   /** Names the folder for people who look into it. A name can be in any script. */

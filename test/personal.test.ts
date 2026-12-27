@@ -21,6 +21,7 @@ import {
   parseConfig,
   readValues,
 } from "../server/configFile.ts";
+import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
 import { GitCopy } from "../server/gitCopy.ts";
 import { comparePage } from "../server/repositoryOnWeb.ts";
@@ -114,7 +115,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await onLaptop?.stop();
   onLaptop = undefined;
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await removeFolder(folder);
 });
 
 test("naming a repository brings settings and experts to every computer", { tags: ["OWN-1"] }, async () => {
@@ -210,7 +211,7 @@ test("changes are saved by themselves, with their history and nothing else", { t
 
 test("nothing comes in while a reply is in progress", { tags: ["OWN-3"] }, async () => {
   addExpert("stock");
-  await restartWith({ words: Array(40).fill("a "), delayMs: 100 });
+  await restartWith({ words: Array(600).fill("a "), delayMs: 100 });
   await use();
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });

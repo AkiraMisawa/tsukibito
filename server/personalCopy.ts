@@ -74,7 +74,8 @@ export class PersonalCopy implements Copy {
     return false;
   }
 
-  async takeIn({ commit, own }: News): Promise<void> {
+  async takeIn(latest: News): Promise<void> {
+    const { commit, own } = latest;
     // They say what must not be saved, so nothing is while there is a mistake in them.
     parseConfig(readConfigText(this.#place.home));
     // The user may have changed their mind in the meantime.
@@ -93,7 +94,7 @@ export class PersonalCopy implements Copy {
     }
     this.#keepRepository();
     await this.#save();
-    this.#git.markUpdated();
+    this.#git.markUpdated(latest);
   }
 
   async send(news: News, asking?: Asking): Promise<boolean> {

@@ -7,6 +7,7 @@ import type {
   ChatSummary,
   ExpertRequest,
   Message,
+  ModelChoice,
   Models,
   Question,
   RequestOrigin,
@@ -254,7 +255,6 @@ export class Agent {
   /** Asks an expert on behalf of tsukibito, which hears of the result later. */
   async askExpert(task: ExpertTask, origin: RequestOrigin): Promise<string> {
     const asker = this.#chats.get(origin.chatId)!.state;
-    const { usual } = this.experts.get(task.expert);
     const project = this.projects.of(origin.chatId);
     if (project !== undefined && !this.projects.includes(project, task.expert)) {
       throw new Error(`"${task.expert}" is not in this project. The user can add it in its settings`);
@@ -263,9 +263,12 @@ export class Agent {
     if (task.request !== undefined && known?.expert !== task.expert) {
       throw new Error(`There is no request ${task.request} to "${task.expert}"`);
     }
+    const usual = this.#usualFor(task.expert, project);
     const model = known ? undefined : (usual.model ?? asker.model!);
     const id = task.request ?? this.#engine.newId(model!);
-    const effort = await this.#effortFor(task, known ? id : undefined, model);
+    const effort = known
+      ? await this.#changedEffort(id, task.effort)
+      : await this.#closestEffort(task.effort ?? usual.effort, model!);
     const { expert, title } = task;
     const askedAt = new Date().toISOString();
     const record = this.requests.get(id) ?? { expert, title, askedBy: origin, askedAt, done: false };
@@ -308,7 +311,30 @@ export class Agent {
       return this.goOn();
     }
     this.projects.setState(id, state);
-    for (const chatId of this.projects.chatsOf(id)) {
+    await this.#breakOff(this.projects.chatsOf(id));
+  }
+
+  /**
+   * Moves a conversation into a project, or out of one with null, together with the requests that
+   * were made in it. It works as one of the project from the next message on.
+   */
+  async move(id: string, project: string | null): Promise<void> {
+    if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
+    const { expert } = this.requests.get(id) ?? {};
+    if (project !== null && expert !== undefined && !this.projects.includes(project, expert)) {
+      throw new UserError("expert-not-in-project", this.experts.get(expert).name);
+    }
+    const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
+    const moved = [id, ...asked];
+    this.projects.assign(moved, project);
+    this.usage.move(moved, project ?? undefined);
+    await this.#breakOff(moved.filter((each) => this.projects.isPaused(each)));
+    this.goOn();
+  }
+
+  /** Interrupts replies in projects that are paused now. */
+  async #breakOff(chatIds: string[]): Promise<void> {
+    for (const chatId of chatIds) {
       if (!this.#dispatcher.isActive(chatId)) continue;
       this.#dispatcher.suspend(chatId);
       const chat = this.#chats.get(chatId) ?? (await this.#opening.get(chatId));
@@ -323,7 +349,7 @@ export class Agent {
     for (let chats = this.projects.chatsOf(id); chats[0]; chats = this.projects.chatsOf(id)) {
       await this.delete(chats[0]);
     }
-    this.projects.delete(id);
+    await this.projects.delete(id);
   }
 
   /** Deletes a conversation for good, including what is saved. */
@@ -362,11 +388,11 @@ export class Agent {
       throw new UserError("expert-not-in-project", this.experts.get(expert).name);
     }
     const { options, problems } = await this.models();
-    const { usual } = this.experts.get(expert);
+    const usual = this.#usualFor(expert, project);
     const model = usual.model ?? options[0]?.id;
     if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
     const id = this.#engine.newId(model);
-    const effort = await this.#effortFor({ expert, effort: wanted }, undefined, model);
+    const effort = await this.#closestEffort(wanted ?? usual.effort, model);
     if (project !== undefined) this.projects.addChat(id, project);
     this.requests.set(id, { expert, title, trigger, askedAt: new Date().toISOString(), done: false });
     const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
@@ -375,20 +401,21 @@ export class Agent {
     return id;
   }
 
-  /** What a request asks for, or else what is usual. For a request that goes on, the same as before */
-  async #effortFor(
-    { expert, effort }: { expert: string; effort?: Effort },
-    chatId?: string,
-    model?: string,
-  ): Promise<Effort | null | undefined> {
-    if (chatId === undefined) return this.#closestEffort(effort ?? this.#usualEffort(expert), model!);
+  /** What an expert works with, or else what the project says */
+  #usualFor(expert: string, project: string | undefined): ModelChoice {
+    const { usual } = this.experts.get(expert);
+    const general = project === undefined ? undefined : this.projects.get(project);
+    return {
+      model: usual.model ?? general?.model ?? null,
+      effort: usual.effort ?? general?.effort ?? this.#config.defaultEffort ?? null,
+    };
+  }
+
+  /** For a request that goes on. Without a new effort, everything stays as it is. */
+  async #changedEffort(chatId: string, effort?: Effort): Promise<Effort | null | undefined> {
     if (!effort) return undefined;
     const chat = await this.open(chatId);
     return this.#closestEffort(effort, chat?.state.model ?? "");
-  }
-
-  #usualEffort(expert: string): Effort | null {
-    return this.experts.get(expert).usual.effort ?? this.#config.defaultEffort ?? null;
   }
 
   async #closestEffort(wanted: Effort | null, model: string): Promise<Effort | null> {
@@ -545,6 +572,7 @@ export class Agent {
       plan,
       chatId: id,
       expert: this.requests.get(id)?.expert ?? null,
+      project: this.projects.of(id),
       automatic,
     });
     const { maxTokens } = this.#dispatcher.current(id) ?? {};

@@ -6,7 +6,6 @@ const PAGES = [
   "usage",
   "new-expert",
   "new-trigger",
-  "new-project",
   "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
@@ -22,6 +21,8 @@ export type TasksView = (typeof TASK_VIEWS)[number];
 export type Place =
   | { kind: "home" }
   | { kind: (typeof PAGES)[number] }
+  /** `from` is the conversation that moves into the project */
+  | { kind: "new-project"; from?: string }
   /** `file` is the open one of what the expert knows */
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
   /** `file` is the open one of what the project keeps */
@@ -34,6 +35,7 @@ export type Place =
 
 const EXPERT = "expert";
 const PROJECT = "project";
+const NEW_PROJECT = "new-project";
 const TASKS = "tasks";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
@@ -43,6 +45,7 @@ export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const settingsLink = `#${SETTINGS}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;
+export const newProjectLink = (from?: string) => `#${[NEW_PROJECT, ...(from ? [from] : [])].join("/")}`;
 export function tasksLink(view: TasksView = "list", task?: string): string {
   const parts = task ? [view, task] : view === "list" ? [] : [view];
   return `#${[TASKS, ...parts].join("/")}`;
@@ -70,6 +73,7 @@ function readPlace(): Place {
   if (page) return { kind: page };
   const [kind, ...parts] = hash.split("/");
   if (kind === SETTINGS) return { kind, json: parts[0] === JSON_VIEW, setting: parts[1] };
+  if (kind === NEW_PROJECT) return { kind, from: parts[0] };
   if (kind === TASKS) {
     return { kind, view: TASK_VIEWS.find((each) => each === parts[0]) ?? "list", task: parts[1] };
   }

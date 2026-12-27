@@ -46,13 +46,14 @@ export class SharedCopy implements Copy {
     return this.#git.isMerging || (news !== null && !(await this.#git.includes(news)));
   }
 
-  async takeIn({ commit: news }: News): Promise<void> {
+  async takeIn(latest: News): Promise<void> {
+    const news = latest.commit;
     if (news) {
       await this.#merge(news);
       const shared = await this.proposals.finish(news, this.#options.ownExperts);
       for (const id of shared) this.#putAside(id);
     }
-    this.#git.markUpdated();
+    this.#git.markUpdated(latest);
   }
 
   /** Nothing gets to the others by itself. The user proposes it. */

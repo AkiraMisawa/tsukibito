@@ -320,6 +320,12 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.put("/api/chats/:id/project", async (c) => {
+    const { project } = await readBody(c, z.strictObject({ project: z.string().min(1).nullable() }));
+    await (await host.agent).move(c.req.param("id"), project);
+    return c.body(null, 204);
+  });
+
   app.get("/api/chats/:id/events", async (c) => {
     const chat = await openChat(c.req.param("id"));
     (await host.agent).markRead(chat.id);

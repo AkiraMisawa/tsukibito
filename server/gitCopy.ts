@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isMissingFile, UserError } from "./errors.ts";
+import { readIfExists } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 
 /** Two people who each add a file to the same knowledge both add a line to its index. Keep both. */
@@ -43,6 +44,8 @@ export class GitCopy {
   readonly program: string | undefined;
   readonly gitDirectory: string;
   readonly #place: Place;
+  /** What Git needs to know for commits. Starting it takes a while on Windows, so it is asked once. */
+  #author: Promise<string[]> | null = null;
 
   constructor(place: Place) {
     this.#place = place;
@@ -56,9 +59,14 @@ export class GitCopy {
     return statSync(this.#mark, { throwIfNoEntry: false })?.mtime.toISOString() ?? null;
   }
 
+  /** The branch that counts, as far as it is known */
+  get branch(): string {
+    return readIfExists(this.#mark) || "main";
+  }
+
   /** Saves the time as the one of a file, so that it is still known after a restart. */
-  markUpdated(): void {
-    writeFileSync(this.#mark, "");
+  markUpdated({ branch }: News): void {
+    writeFileSync(this.#mark, branch);
   }
 
   /** Downloads what the repository has. The files stay as they are. */
@@ -157,9 +165,12 @@ export class GitCopy {
 
   /** Commits need a name. Git asks for one if the user has never set it. */
   async runAsUser(args: string[], options?: Options): Promise<string> {
-    const known = await this.run(["config", "user.email"]).catch(() => null);
-    const name = known ? [] : ["-c", "user.name=tsukibito", "-c", "user.email=tsukibito@localhost"];
-    return this.run(["-c", "commit.gpgSign=false", ...name, ...args], options);
+    this.#author ??= this.run(["config", "user.email"])
+      .catch(() => "")
+      .then((known) =>
+        known ? [] : ["-c", "user.name=tsukibito", "-c", "user.email=tsukibito@localhost"],
+      );
+    return this.run(["-c", "commit.gpgSign=false", ...(await this.#author), ...args], options);
   }
 
   async run(args: string[], options?: Options): Promise<string> {
