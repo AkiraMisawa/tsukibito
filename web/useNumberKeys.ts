@@ -12,8 +12,9 @@ export function useNumberKeys(links: string[], onNavigate: () => void): boolean 
   const [shown, setShown] = useState(false);
 
   const open = useEffectEvent((event: KeyboardEvent): boolean => {
-    // The place of the key, because some keyboards have the digits on the shifted level.
-    const [, digit] = /^Digit([1-9])$/.exec(event.code) ?? [];
+    // The place of the key, because some keyboards have the digits on the shifted level. Programs
+    // that press keys may not name it.
+    const [, digit] = /^(?:Digit)?([1-9])$/.exec(event.code || event.key) ?? [];
     const link = links[Number(digit) - 1];
     if (!isShortcut(event) || !link) return false;
     // Otherwise the browser would switch to another tab.

@@ -711,11 +711,42 @@ test("a number opens an entry of the list", { tags: ["SCREEN-12"] }, async () =>
   await expect.poll(() => numbers.count()).toBe(0);
   await page.keyboard.up("ControlOrMeta");
 
+  // Some programs that press keys name only the character.
+  await page.evaluate(() => {
+    const isMac = /^Mac/.test(navigator.platform);
+    const press = { key: "2", ctrlKey: !isMac, metaKey: isMac, bubbles: true };
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", press));
+  });
+  await page.getByRole("heading", { name: "Move the stock", exact: true }).waitFor();
+
   // Without the key, or with another one, a number is just a number.
   await message().fill("");
   await message().press("2");
   await page.keyboard.press("ControlOrMeta+Shift+3");
   expect(await message().inputValue()).toBe("2");
+});
+
+test("what isn't sent yet stays where it was typed", { tags: ["SCREEN-14"] }, async () => {
+  addExpert("stock", "Stock");
+  await open();
+  await message().fill("Count the pears");
+  const file = { name: "pears.txt", mimeType: "text/plain", buffer: Buffer.from("12") };
+  await page.locator("input[type=file]").setInputFiles(file);
+  await talkTo("Stock");
+  expect(await message().inputValue()).toBe("");
+  await message().fill("Count the apples");
+  await talkTo("tsukibito");
+  expect(await message().inputValue()).toBe("Count the pears");
+  await page.getByText("pears.txt").waitFor();
+  // Once it is sent, it is gone.
+  await page.getByRole("button", { name: "Send" }).click();
+  await reply().getByText("Certainly").waitFor();
+  expect(await message().inputValue()).toBe("");
+  await talkTo("tsukibito");
+  expect(await message().inputValue()).toBe("");
+  expect(await page.locator(".files").count()).toBe(0);
+  await talkTo("Stock");
+  expect(await message().inputValue()).toBe("Count the apples");
 });
 
 test("a key closes the list and opens it again", { tags: ["SCREEN-13"] }, async () => {

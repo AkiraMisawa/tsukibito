@@ -326,6 +326,7 @@ export function Talk(props: TalkProps) {
           <ProjectPause project={project} onChange={onChange} onError={report} />
         ) : (
           <Composer
+            place={chatId ?? JSON.stringify([expertId, project?.id, draft])}
             placeholder={placeholder()}
             initialText={draft}
             running={chat.running}
