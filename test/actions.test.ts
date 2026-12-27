@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { NOWHERE, signInAs } from "./fake-github.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import {
   card,
   cells,
@@ -16,7 +16,19 @@ import {
   watchNotifications,
 } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, get, home, host, restartWith, start } from "./harness.ts";
+import {
+  azure,
+  changeSetting,
+  createChat,
+  get,
+  home,
+  host,
+  post,
+  restartWith,
+  settle,
+  start,
+  watchUntil,
+} from "./harness.ts";
 
 // What the user can do with the buttons of the screen. What they lead to is checked in more detail
 // by the tests that don't need a browser.
@@ -58,6 +70,41 @@ test(
     expect(await get("/api/chats")).toEqual([]);
   },
 );
+
+test("the screen says where Copilot has not reported the cost", { tags: ["USAGE-4"] }, async () => {
+  const credits = [null, 50, null];
+  await startFakeGitHub(() => credits.shift()!);
+  signInAs("one");
+  await restartWith({ words: ["Yes"] }, NOWHERE);
+  const project = (await (await post("/api/projects", { name: "Move" })).json()).id;
+  const id = await createChat({ project, model: "gpt-x" });
+  const other = await createChat({ model: "gpt-x" });
+  for (const chat of [id, id, other]) {
+    await post(`/api/chats/${chat}/messages`, { text: "Please", model: "gpt-x" });
+    await watchUntil(chat, (s) => !s.running);
+    await settle();
+  }
+
+  await open();
+  const visit = async (place: string) => {
+    await page.goto(`${page.url().split("#")[0]}#${place}`);
+    await page.reload();
+  };
+  await visit(id);
+  await page.getByText("210 tokens · 50+ AI credits").waitFor();
+  await page.getByText("$0.50+ this month").waitFor();
+  await visit(other);
+  await page.getByText("105 tokens · AI credits unknown").waitFor();
+
+  await tab("Usage").click();
+  await expect.poll(() => page.locator(".total").textContent()).toBe("$0.50+");
+  await page.getByText("GitHub Copilot has not reported: 2.").waitFor();
+  expect(await page.getByText("The cost doesn't include").count()).toBe(0);
+  await button("Project").click();
+  await expect
+    .poll(cells)
+    .toEqual(["Move", "$0.500", "$0.500", "$0.000", "210", "1", "Without a project", "", "", "$0.000", "105", "1"]);
+});
 
 test(
   "the user sees what a question is about before answering it",

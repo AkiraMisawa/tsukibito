@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, type RunnerTask } from "vitest";
 import { Agent } from "../server/agent.ts";
-import { withResults } from "../server/appMessages.ts";
+import { withReport } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 import { Tasks } from "../server/tasks.ts";
@@ -95,7 +95,7 @@ export async function talk(expert: string | undefined, ...messages: string[]): P
   const send = async (message: string) => {
     const results = answered.results.splice(0);
     answered.followUp = false;
-    const text = results.length > 0 ? withResults(message, results, []) : message;
+    const text = withReport(message, { results, open: [], changes: { changed: [], deleted: [] } });
     await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });
     while (agent.busy) await sleep(100);
   };

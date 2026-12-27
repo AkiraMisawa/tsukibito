@@ -102,6 +102,28 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { ta
   expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain('state=\\\"done\\\"');
 });
 
+test("gives an expert the beginning of a long index", { tags: ["KNOW-1", "TOKEN-6"] }, async () => {
+  addStockExpert();
+  const talk = async () => {
+    const id = await createChat({ expert: "stock" });
+    await post(`/api/chats/${id}/messages`, { text: "Count", model: FIRST });
+    await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+    return JSON.stringify(azure.requests.at(-1)!.body);
+  };
+  const lines = Array.from({ length: 300 }, (_, i) => `- [shelf ${i}](${i}.md): what is on shelf ${i}`);
+  writeExpert("stock/knowledge/index.md", lines.join("\n"));
+  const sent = await talk();
+  const named = lines.filter((line) => sent.includes(line));
+  expect(named).toEqual(lines.slice(0, named.length));
+  expect(named.join("\n").length).toBeGreaterThan(7500);
+  expect(named.join("\n").length).toBeLessThanOrEqual(8000);
+  expect(sent).toContain(`left out here because the index is long: ${300 - named.length}.`);
+
+  // One line can be too long, too.
+  writeExpert("stock/knowledge/index.md", "x".repeat(9000));
+  expect(await talk()).toMatch(/[^x]x{8000}\\n.*index is long: 1\./);
+});
+
 test("lets tsukibito look into the knowledge of all experts, but not outside of it", { tags: ["KNOW-3", "SAFE-5"] }, async () => {
   addStockExpert();
   writeExpert("orders/EXPERT.md", "---\nname: Buyer\ndescription: Orders fruit\n---\n");

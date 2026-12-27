@@ -21,13 +21,15 @@ export type UsageRecord = {
   /** The part of `input` that was charged at the cached rate */
   cached: number;
   output: number;
-  /** GitHub Copilot AI credits */
+  /** GitHub Copilot AI credits, as far as it has reported them */
   credits: number;
+  /** For how many replies and summaries Copilot has reported no credits */
+  unreported?: number;
   /** What Claude cost in US dollars, at the prices of the API */
   dollars?: number;
 };
 
-/** `cost` is in US dollars, or null if the price of the model is not known */
+/** `cost` is in US dollars, or null if nothing is known of it */
 export type PricedUsage = UsageRecord & { cost: number | null };
 
 export type UsageReport = {
