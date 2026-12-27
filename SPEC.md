@@ -62,7 +62,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 Every other section holds for Claude as well, unless a line names another supplier.
 
 - **CLAUDE-1** The models of Claude can be chosen like the others once Claude is switched on in the settings.
-- **CLAUDE-2** Without a sign-in or an API key, the app says what to do.
+- **CLAUDE-2** Without a sign-in or an API key, or in a build of the desktop app without Claude, the app says what to do.
 - **CLAUDE-3** Keys, sign-ins and settings for other uses of Claude on the same computer are never used.
 - **CLAUDE-4** A conversation stays with Claude or with the other models. A change between them is refused, and changes nothing.
 - **CLAUDE-5** The usage of Claude counts as much as it costs at the prices of the API, but as nothing if a Claude plan covers it. The page then says what it would have cost.
@@ -216,6 +216,17 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
+
+## Desktop app
+
+- **APP-1** One command installs the app on Windows or on a Mac with an Apple chip, for one user and without administrator rights. The app needs no other programs. The same command replaces it with the build that is there now, and a failed download changes nothing.
+- **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
+- **APP-3** The app starts at login without its window, unless the settings say no.
+- **APP-4** The app says when there is another build. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
+- **APP-6** When the app cannot start, it shows the reason.
+- **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
+- **APP-8** The window shows nothing but the app. Links lead to the usual browser.
+- **APP-9** On a Mac, the app finds the programs of MCP servers where the terminal of the user finds them.
 
 ## Judgment
 

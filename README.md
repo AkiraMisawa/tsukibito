@@ -1,6 +1,6 @@
 # tsukibito
 
-A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer and you use it in the browser.
+A personal agent app that works like the manager of an entertainer (*tsukibito* in Japanese). It runs on your computer, in a window of its own or in the browser.
 
 What it can do:
 
@@ -22,6 +22,31 @@ What it can do:
 
 ## Getting started
 
+### Desktop app
+
+For Windows and for Macs with an Apple chip. It needs no other programs. In PowerShell on Windows:
+
+```powershell
+$url = 'https://github.com/AkiraMisawa/tsukibito/releases/latest/download'; irm "$url/install.ps1" | iex
+```
+
+In the terminal on a Mac:
+
+```sh
+url=https://github.com/AkiraMisawa/tsukibito/releases/latest/download; curl -fsSL $url/install.sh | sh -s $url
+```
+
+This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/releases) for you alone, without administrator rights, and opens it. The app takes about 600 MB.
+
+- **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
+- **At login** the app starts without its window. Turn this off in the settings.
+- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. The command above does the same. The app closes for it, starts again and goes on with its work.
+- **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
+
+The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
+
+### From the source
+
 You need Node.js 22.19 or later.
 
 ```sh
@@ -29,11 +54,15 @@ npm install
 npm start
 ```
 
-Open <http://localhost:4321>, go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Claude. You can use all of them side by side.
+This runs the app in the terminal, for the browser at <http://localhost:4321>. `npm run desktop` shows it in its own window instead.
+
+### Models
+
+Go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Claude. You can use all of them side by side.
 
 - **GitHub Copilot**: offers the models of your plan and uses its quota. You can sign in with several accounts and choose the one to use. The sign-in of the GitHub CLI (`gh`) is not used. If the app says that there is no secure place to keep the sign-in, run `npm run login` in a terminal instead.
-- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. Then restart.
-- **Claude**: runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere, and doesn't use the connectors of your account. Claude Code tells the model the email address of the account, and has no setting against that.
+- **Azure OpenAI**: needs no GitHub account and doesn't use the Copilot quota. Put the API key in the environment variable `AZURE_OPENAI_API_KEY`, or copy `.env.example` to `.env` and write it there. For the desktop app, that file is `~/.tsukibito/.env`. Then restart.
+- **Claude**: only when you run the app from the source, because its terms don't say that others may hand it out. It runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere, and doesn't use the connectors of your account. Claude Code tells the model the email address of the account, and has no setting against that.
 
 You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
 
@@ -93,7 +122,7 @@ There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that
 
 The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
 
-Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When you close the app, the work stops, and it goes on by itself when you open the app again. Nothing goes on while the computer sleeps.
+Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
 
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 
@@ -244,7 +273,7 @@ An expert can start by itself. Tell tsukibito what to do and when, or add it in 
 - **At a set time**, on every day or on some days of the week
 - **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
 
-Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The browser can notify you, as long as the app is open in a tab.
+Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The desktop app notifies you, also while its window is closed. The browser can do so too, as long as the app is open in a tab.
 
 A run stops when it has used its number of tokens. It can go slightly over, because the count arrives after each reply of the model. There is also a limit for the runs per day.
 
@@ -275,7 +304,7 @@ The page **Settings** explains every setting. The tab **JSON** next to it shows 
 ```
 
 - `$schema` leads to a file that the app writes. With it, VS Code completes names, explains them and marks mistakes
-- Changes apply without a restart, except for `port`. While a reply is in progress, they wait until it is done
+- Changes apply without a restart, except for `port` and `startAtLogin`. While a reply is in progress, they wait until it is done
 - While the file has a mistake, the app keeps the last settings that worked, and the page shows the line
 
 ### MCP servers
@@ -316,7 +345,7 @@ Settings, conversations, requests, projects and part of the sign-in are in `~/.t
 npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
-npm test             # Uses the real SDKs, fake models and Google Chrome. Needs no network access
+npm test             # Uses the real SDKs, fake models and Google Chrome. Fetches Electron from GitHub once
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 
@@ -325,6 +354,19 @@ npm run eval         # Checks the decisions of a real model. Uses your account a
 - `server/`: runs the conversations and offers an API to the UI
 - `server/engine.ts`: the boundary to what talks to the models. Only `server/copilot/` uses the Copilot SDK, and only `server/claude/` the Claude Agent SDK
 - `web/`: the UI
+- `desktop/`: the window and the icon of the desktop app, and what packs and installs it
 - `shared/`: the state of a conversation, and the texts of the UI in `shared/locales/`
 
 To add a language, write a file next to `shared/locales/en.ts` and list it in `index.ts`.
+
+### Handing out the desktop app
+
+`npm run pack` writes the app for the system that it runs on into `out/`, with the scripts that install it. [desktop.yml](.github/workflows/desktop.yml) does this on GitHub for Windows and macOS, and tries out the result. A tag such as `v0.2.0` publishes it as a release.
+
+To hand out the app from another server, such as Artifactory, add these to the repository on GitHub. Then every change on `main` puts a build there instead, and the apps look there for updates.
+
+| Name | Meaning |
+| --- | --- |
+| `BUILDS_URL` | Variable with the address of a folder on the server. Files are put there with `PUT` |
+| `BUILDS_TOKEN` | Secret that allows this |
+| `ELECTRON_MIRROR` | Variable with an address that offers the [releases of Electron](https://github.com/electron/electron/releases/), if GitHub can't be reached. It ends with `/` |

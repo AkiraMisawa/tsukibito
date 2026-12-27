@@ -1,0 +1,278 @@
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { type AddressInfo, createServer as createSocket } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { promisify } from "node:util";
+import electronPath from "electron";
+import type { ElectronApplication } from "playwright-core";
+import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
+import { useShellPath } from "../desktop/environment.ts";
+import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
+import { write } from "./folders.ts";
+import { azure, freePort, home, restartWith } from "./harness.ts";
+
+const WINDOWS = process.platform === "win32";
+
+const source = mkdtempSync(join(tmpdir(), "tsukibito-desktop-"));
+beforeAll(() => copySource(source, inject("webRoot")));
+afterAll(() => rmSync(source, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+
+const opened: ElectronApplication[] = [];
+// Runs before the harness deletes the data.
+afterEach(async () => {
+  for (const electron of opened.splice(0)) await electron.close().catch(() => {});
+});
+
+/** Starts the desktop app with data of its own, next to the app of the harness. */
+async function openDesktop(settings: object = {}, options: Parameters<typeof launch>[1] = {}) {
+  const port = await freePort();
+  const models = [{ id: "gpt-5" }];
+  write("desktop/config.json", JSON.stringify({ port, language: "en", azure: { baseUrl: azure.url, models }, ...settings }));
+  const electron = await launch(join(home, "desktop"), options);
+  opened.push(electron);
+  const ended = once(electron.process(), "exit").then(([code]) => code as number);
+  const window = await electron.firstWindow();
+  await window.getByRole("textbox", { name: "Message" }).waitFor({ state: "attached" });
+  return { electron, window, port, ended };
+}
+
+const isVisible = (electron: ElectronApplication) =>
+  electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible());
+const closeWindow = (electron: ElectronApplication) =>
+  electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+
+/** Runs the desktop app until it ends by itself, and returns what it wrote. */
+async function runDesktop(folder: string, probe?: string) {
+  const env = { ...process.env, TSUKIBITO_HOME: join(home, folder) };
+  const child = spawn(electronPath as unknown as string, sourceArgs(probe), { env });
+  const [output, [code]] = await Promise.all([child.stdout.toArray(), once(child, "exit")]);
+  return { code, output: Buffer.concat(output).toString() };
+}
+
+test("goes on without its window", { tags: ["APP-2", "APP-7"] }, async () => {
+  const { electron, window, port, ended } = await openDesktop();
+  await expect.poll(() => isVisible(electron)).toBe(true);
+  await closeWindow(electron);
+  expect(await isVisible(electron)).toBe(false);
+  expect((await fetch(`http://localhost:${port}`)).ok).toBe(true);
+
+  // What a click on a notification does. See web/useNotifications.ts
+  await window.evaluate(() => globalThis.window.desktop!.show());
+  await expect.poll(() => isVisible(electron)).toBe(true);
+
+  await closeWindow(electron);
+  expect(await iconMenu(electron, "Open tsukibito")).toEqual(["Open tsukibito", "Quit"]);
+  await expect.poll(() => isVisible(electron)).toBe(true);
+
+  await iconMenu(electron, "Quit");
+  expect(await ended).toBe(0);
+});
+
+test("runs only once", { tags: ["APP-7"] }, async () => {
+  const { electron } = await openDesktop();
+  await expect.poll(() => isVisible(electron)).toBe(true);
+  await closeWindow(electron);
+  expect(await runDesktop("desktop")).toMatchObject({ code: 0 });
+  await expect.poll(() => isVisible(electron)).toBe(true);
+});
+
+test("ends without a question, and goes on with a reply at the next start", { tags: ["APP-2", "REQ-7"] }, async () => {
+  await restartWith({ words: Array(200).fill("a"), delayMs: 100 });
+  const { electron, window, ended } = await openDesktop();
+  const message = window.getByRole("textbox", { name: "Message" });
+  await message.fill("A long story");
+  await window.getByRole("button", { name: "Send", disabled: false }).waitFor();
+  await message.press("Enter");
+  await window.locator(".message.assistant").getByText("a").waitFor();
+  await iconMenu(electron, "Quit");
+  expect(await ended).toBe(0);
+
+  await restartWith({ words: ["The end"] });
+  await openDesktop();
+  await expect.poll(() => JSON.stringify(azure.requests)).toContain("A long story");
+});
+
+test("ends at once when the computer shuts down", { tags: ["APP-2"] }, async () => {
+  const { electron, ended } = await openDesktop();
+  await electron.evaluate(({ app, powerMonitor }) => {
+    powerMonitor.emit("shutdown");
+    setTimeout(() => app.quit());
+  });
+  expect(await ended).toBe(0);
+});
+
+const PRINT_ERRORS = `require("electron").dialog.showErrorBox = (...texts) => console.log(JSON.stringify(texts));`;
+
+test("shows why it could not start", { tags: ["APP-6"] }, async () => {
+  const probe = write("probe.cjs", PRINT_ERRORS);
+  const start = async (settings: string) => {
+    write("broken/config.json", settings);
+    const { code, output } = await runDesktop("broken", probe);
+    expect(code).toBe(0);
+    return output;
+  };
+  expect(await start("{")).toContain(`["tsukibito","The settings are not valid.`);
+
+  const other = createSocket().listen(0, "127.0.0.1");
+  await once(other, "listening");
+  expect(await start(JSON.stringify({ port: (other.address() as AddressInfo).port }))).toContain("EADDRINUSE");
+  other.close();
+});
+
+test("ends without an error while it is still opening", { tags: ["APP-2"] }, async () => {
+  const quit = `require("electron").app.on("web-contents-created", (_, page) =>
+    page.once("did-start-loading", () => require("electron").app.quit()));`;
+  const probe = write("probe.cjs", PRINT_ERRORS + quit);
+  write("early/config.json", JSON.stringify({ port: await freePort() }));
+  const { code, output } = await runDesktop("early", probe);
+  expect(code).toBe(0);
+  expect(output).not.toContain("tsukibito");
+});
+
+test("trusts the certificates that are installed on the computer", { tags: ["CONF-23"] }, async () => {
+  const probe = write(
+    "probe.cjs",
+    `const tls = require("node:tls");
+     const { getCACertificates } = tls;
+     const [known, other] = getCACertificates("bundled");
+     tls.setDefaultCACertificates([known]);
+     tls.getCACertificates = (type) => (type === "system" ? [other] : getCACertificates(type));`,
+  );
+  const { electron } = await openDesktop({}, { probe });
+  const trusted = await electron.evaluate(() =>
+    process.getBuiltinModule("node:tls").getCACertificates("default"),
+  );
+  expect(trusted).toHaveLength(2);
+});
+
+test("starts at login without its window", { tags: ["APP-3"] }, async () => {
+  // Keeps what the app would change on this computer.
+  const probe = write(
+    "probe.cjs",
+    `const { app, shell } = require("electron");
+     app.setLoginItemSettings = (settings) => (globalThis.login = settings);
+     shell.writeShortcutLink = () => {};`,
+  );
+  const open = async (startAtLogin: boolean, args: string[]) => {
+    const env = { ELECTRON_FORCE_IS_PACKAGED: "true" };
+    const { electron, ended } = await openDesktop({ startAtLogin }, { env, probe, args });
+    const login = await electron.evaluate(() => (globalThis as unknown as { login: object }).login);
+    return { electron, ended, login };
+  };
+  const first = await open(true, ["--hidden"]);
+  expect(first.login).toEqual({ openAtLogin: true, args: ["--hidden"] });
+  expect(await isVisible(first.electron)).toBe(false);
+  await iconMenu(first.electron, "Open tsukibito");
+  await expect.poll(() => isVisible(first.electron)).toBe(true);
+  await iconMenu(first.electron, "Quit");
+  await first.ended;
+
+  expect((await open(false, [])).login).toMatchObject({ openAtLogin: false });
+});
+
+test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {
+  const { electron, window, port } = await openDesktop();
+  await electron.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    shell.openExternal = async (url) => void opened.push(url);
+    Object.assign(globalThis, { opened });
+  });
+  const opened = () => electron.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+  await window.evaluate(() => {
+    for (const url of ["https://example.com/a", "file:///etc/hosts"]) globalThis.window.open(url);
+    location.href = "https://example.com/b";
+  });
+  await expect.poll(opened).toEqual(["https://example.com/a", "https://example.com/b"]);
+  expect(electron.windows()).toHaveLength(1);
+  expect(window.url()).toContain(`http://localhost:${port}/`);
+});
+
+/** Offers builds from memory, as a release or a server of a company would. */
+async function offerBuilds(files: Record<string, string | Buffer>): Promise<string> {
+  const server: Server = createServer(({ url }, response) => {
+    const file = files[url!.slice(1)];
+    response.writeHead(file === undefined ? 404 : 200).end(file);
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+test("offers another build, and says why it can't install it", { tags: ["APP-4"] }, async () => {
+  const builds = await offerBuilds({
+    "latest.json": JSON.stringify({ version: "99.0.0" }),
+    "install.ps1": "Start-Sleep 1; throw 'No space left'",
+    "install.sh": "sleep 1; echo 'No space left' >&2; exit 1",
+  });
+  const { electron } = await openDesktop({}, { env: { TSUKIBITO_BUILDS: builds } });
+  const menu = ["Open tsukibito", "Update to 99.0.0", "Quit"];
+  await expect.poll(() => iconMenu(electron)).toEqual(menu);
+  const shown = electron.evaluate(
+    ({ dialog }) =>
+      new Promise<string[]>((resolve) => (dialog.showErrorBox = (...texts) => resolve(texts))),
+  );
+  await iconMenu(electron, menu[1]);
+  await expect.poll(() => iconMenu(electron)).toContain("Downloading the update…");
+  expect(await shown).toEqual(["The update failed", expect.stringContaining("No space left")]);
+  expect(await iconMenu(electron)).toEqual(menu);
+});
+
+const run = promisify(execFile);
+
+test("changes nothing when a download fails", { tags: ["APP-1"] }, async () => {
+  const builds = await offerBuilds({});
+  const folder = join(home, "installed");
+  const env = { ...process.env, LOCALAPPDATA: folder, TEMP: home, HOME: folder };
+  const installing = WINDOWS
+    ? run("powershell.exe", ["-NoProfile", "-Command", `$url = '${builds}'; iex (Get-Content -Raw desktop/install.ps1)`], { env })
+    : run("sh", ["desktop/install.sh", builds], { env: { ...env, PATH: macTools() } });
+  await expect(installing).rejects.toThrow("404");
+  for (const path of ["Programs", "Applications/tsukibito.app"]) expect(existsSync(join(folder, path))).toBe(false);
+});
+
+/** Pretends to be a Mac, whose programs note the calls in a file. */
+function macTools(): string {
+  const tools = { uname: "echo Darwin arm64", open: `echo open "$@" >> "${join(home, "calls")}"` };
+  for (const [name, script] of Object.entries(tools)) {
+    chmodSync(write(`tools/${name}`, `#!/bin/sh\n${script}\n`), 0o755);
+  }
+  return [join(home, "tools"), process.env.PATH].join(delimiter);
+}
+
+test.skipIf(WINDOWS)("replaces the app once it has closed", { tags: ["APP-1"] }, async () => {
+  const pack = async (version: string) => {
+    const program = "pack/tsukibito.app/Contents/MacOS/tsukibito";
+    // Goes on for a moment after it has been asked to end, as the real app does.
+    const script = `#!/bin/sh\necho ${version} "$@" >> "${join(home, "calls")}"\nsleep 0.5 &\n`;
+    chmodSync(write(program, script), 0o755);
+    await run("zip", ["-qr", "../app.zip", "."], { cwd: join(home, "pack") });
+    return readFileSync(join(home, "app.zip"));
+  };
+  const files: Record<string, Buffer> = {};
+  const builds = await offerBuilds(files);
+  const env = { ...process.env, HOME: home, PATH: macTools() };
+  const app = join(home, "Applications", "tsukibito.app");
+  for (const version of ["1.0.0", "1.1.0"]) {
+    files["tsukibito-darwin-arm64.zip"] = await pack(version);
+    await run("sh", ["desktop/install.sh", `${builds}/`], { env });
+  }
+  expect(readFileSync(join(app, "Contents/MacOS/tsukibito"), "utf8")).toContain("1.1.0");
+  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`open -n ${app}\n1.0.0 --quit\nopen -n ${app}\n`);
+});
+
+test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubEnv("PATH", "/usr/bin");
+  useShellPath(join(home, "no-shell"));
+  expect(process.env.PATH).toBe("/usr/bin");
+
+  if (WINDOWS) return;
+  mkdirSync(join(home, "shell"));
+  const shell = write("shell/sh", '#!/bin/sh\necho Welcome\nPATH=/opt/tools:/usr/bin exec "$2"\n');
+  chmodSync(shell, 0o755);
+  useShellPath(shell);
+  expect(process.env.PATH).toBe("/opt/tools:/usr/bin");
+});
