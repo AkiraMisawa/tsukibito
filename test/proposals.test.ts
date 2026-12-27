@@ -259,7 +259,8 @@ test("the user gets a branch if the server takes no pull requests from the app",
   // The user opens it by hand.
   const html_url = "https://forge.invalid/1";
   const { branch: head } = proposal!;
-  forge.pullRequests.push({ title: "", body: "", base: "main", head, html_url, state: "open", merged_at: null });
+  const opened = { number: 1, title: "", body: "", base: "main", head, html_url };
+  forge.pullRequests.push({ ...opened, state: "open", merged_at: null });
   await update();
   expect((await look("stock")).proposal).toEqual({ branch: head, url: html_url, opened: true, reason: null });
   await proposeNow("stock", "stock/knowledge/facts.md");

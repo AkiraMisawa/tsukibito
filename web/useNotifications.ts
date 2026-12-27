@@ -3,6 +3,7 @@ import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
+import { describePullRequest } from "./requests.ts";
 
 declare global {
   interface Window {
@@ -41,11 +42,13 @@ export function useNotifications(
       // tsukibito tells what came out of the requests that it made.
       const place = askedBy?.chatId ?? id;
       // The list may arrive only after the user has read the answer and moved on.
-      const seen = !request!.unread && !request!.approvals[0];
+      const needy = request!.pullRequests.find(({ needsWork }) => needsWork);
+      const seen = !request!.unread && !request!.approvals[0] && !needy;
       const open = openChats.includes(id) || openChats.includes(place);
       if (document.hasFocus() && (seen || open)) continue;
 
-      const detail = problem ? explain(texts, problem) : conclusion;
+      const news = needy && describePullRequest(needy, texts);
+      const detail = problem ? explain(texts, problem) : (news ?? conclusion);
       const body = [texts.states[state], detail].filter(Boolean).join(" · ");
       const notification = new Notification(title, { body, tag: id });
       notification.onclick = () => {
@@ -60,7 +63,9 @@ export function useNotifications(
 }
 
 /** Changes when there is something new to tell. */
-function standOf({ state, approvals }: ExpertRequest): string {
+function standOf({ state, approvals, pullRequests }: ExpertRequest): string {
   if (approvals[0]) return approvals[0].id;
-  return state === "working" || state === "queued" ? IN_PROGRESS : "ended";
+  if (state === "working" || state === "queued") return IN_PROGRESS;
+  const needy = pullRequests.filter(({ needsWork }) => needsWork);
+  return needy.length > 0 ? JSON.stringify(needy) : "ended";
 }

@@ -2272,6 +2272,30 @@ i.meeting {
 }
 
 /* A project in which nothing goes on */
+.pull-request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-bottom: 8px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+}
+
+.pull-request.needy {
+  background: var(--wait-back);
+}
+
+.pull-request p {
+  flex: 1 1 240px;
+}
+
+.pull-request small {
+  display: block;
+}
+
 .pause {
   display: flex;
   flex-wrap: wrap;
