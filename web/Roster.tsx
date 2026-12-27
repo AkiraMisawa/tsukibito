@@ -199,9 +199,8 @@ function Creation({ link, label, current }: CreationProps) {
   return (
     <li>
       <a className="person" href={link} aria-current={current ? "page" : undefined}>
-        <svg className="add" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
-          <circle cx="22" cy="22" r="20" />
-          <path d="M22 15v14M15 22h14" />
+        <svg className="add" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 2v12M2 8h12" />
         </svg>
         <span className="dim">{label}</span>
       </a>
@@ -240,7 +239,7 @@ function findLatest(chats: ChatSummary[], expert: string): ChatSummary | undefin
 /** Two bars, as in the icon of the page */
 function Mark() {
   return (
-    <svg viewBox="0 0 18 20" width="18" height="20" fill="currentColor" aria-hidden="true">
+    <svg viewBox="0 0 18 20" width="14" height="16" fill="currentColor" aria-hidden="true">
       <rect width="9" height="20" rx="2" />
       <rect x="12" y="10" width="6" height="10" rx="1.5" opacity="0.55" />
     </svg>

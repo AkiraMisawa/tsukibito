@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { pickLanguage } from "../shared/locales/index.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import { fetchSettings } from "./api.ts";
+import { AppearanceContext, useChosenAppearance } from "./appearance.ts";
 import { LanguageContext } from "./language.ts";
 import { askBeforeLeaving, useReturn } from "./leaving.ts";
 import { Workspace } from "./Workspace.tsx";
@@ -13,6 +14,7 @@ export function App() {
   /** undefined while loading, null if the settings can't be read */
   const [settings, setSettings] = useState<SettingsView | null>();
   const language = settings?.values.language ?? pickLanguage(navigator.languages);
+  const appearance = useChosenAppearance(settings?.values.appearance);
 
   useEffect(() => {
     fetchSettings().then(setSettings, () => setSettings(null));
@@ -39,11 +41,13 @@ export function App() {
 
   useEffect(askBeforeLeaving, []);
 
-  // Waiting keeps the page from appearing in the wrong language first.
+  // Waiting keeps the page from appearing in the wrong language or size first.
   if (settings === undefined) return null;
   return (
     <LanguageContext value={language}>
-      <Workspace settings={settings} onSettingsChange={setSettings} />
+      <AppearanceContext value={appearance}>
+        <Workspace settings={settings} onSettingsChange={setSettings} />
+      </AppearanceContext>
     </LanguageContext>
   );
 }

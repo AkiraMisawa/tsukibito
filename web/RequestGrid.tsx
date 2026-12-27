@@ -56,14 +56,14 @@ function describeColumns(
         const state = stateOf(chat);
         return state && <StateChip state={state} />;
       },
-      least: 112,
+      least: 8,
     },
-    expert: { value: ({ request }) => people(workerOn(request)).name, least: 132, from: 520 },
-    project: { value: ({ project }) => project && projects?.get(project), least: 132, from: 860 },
+    expert: { value: ({ request }) => people(workerOn(request)).name, least: 11, from: 37 },
+    project: { value: ({ project }) => project && projects?.get(project), least: 11, from: 61 },
     title: {
       value: ({ title }) => title,
       link: ({ id }) => chatLink(id),
-      least: 180,
+      least: 13,
       share: 1.15,
     },
     pullRequest: {
@@ -71,16 +71,16 @@ function describeColumns(
         const { repository, number } = request?.review ?? {};
         return repository && texts.review.name(repository, number!);
       },
-      least: 132,
-      from: 520,
+      least: 11,
+      from: 37,
     },
     conclusion: {
       value: ({ excerpt, request }) =>
         excerpt ??
         (request?.problem ? explain(texts, request.problem) : (describeReview(request, texts) ?? request?.conclusion)),
-      least: 160,
+      least: 11.5,
       share: 1.1,
-      from: 720,
+      from: 51,
     },
     origin: {
       value: ({ request }) => {
@@ -88,21 +88,21 @@ function describeColumns(
         if (request?.trigger || request?.automatic) return origins.automatic;
         return request?.askedBy ? people().name : origins.user;
       },
-      least: 108,
-      from: 900,
+      least: 7.5,
+      from: 64,
     },
     updatedAt: {
       value: ({ updatedAt }) => toMinute(updatedAt),
       format: (value) => formatMoment(String(value), language),
-      least: 124,
-      from: 400,
+      least: 9,
+      from: 28,
     },
     tokens: {
       type: "number",
       value: ({ id }) => tokens?.get(id),
       format: (value) => value.toLocaleString(language),
-      least: 108,
-      from: 640,
+      least: 7.5,
+      from: 45,
     },
   };
 }

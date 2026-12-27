@@ -112,6 +112,7 @@ test("changes made during a reply are used once it is done", { tags: ["CONF-8"] 
     values: { language: "ja" },
     waiting: false,
   });
+  expect(await (await changeSetting("appearance.fontSize", 16)).json()).toMatchObject({ waiting: false });
   expect(await (await changeSetting("instructions", "Be brief.")).json()).toMatchObject({
     values: { instructions: "Be brief." },
     waiting: true,

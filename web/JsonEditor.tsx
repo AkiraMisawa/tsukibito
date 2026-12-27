@@ -5,6 +5,7 @@ import { jsonDefaults } from "monaco-editor/languages/features/json/register.js"
 import JsonWorker from "monaco-editor/language/json/json.worker.js?worker";
 import { useEffect, useRef } from "react";
 import type { SettingSchema } from "../shared/settings.ts";
+import { useAppearance, type Appearance } from "./appearance.ts";
 import { useTexts } from "./language.ts";
 
 type Props = {
@@ -37,11 +38,12 @@ self.MonacoEnvironment = {
 export default function JsonEditor(props: Props) {
   const { text, version, schema, path } = props;
   const texts = useTexts();
+  const appearance = useAppearance();
   const place = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneCodeEditor>(null);
   /** The editor is made once and calls what is current. */
-  const current = useRef({ ...props, texts });
-  current.current = { ...props, texts };
+  const current = useRef({ ...props, texts, appearance });
+  current.current = { ...props, texts, appearance };
 
   useEffect(() => {
     const model = monaco.editor.createModel(current.current.text, "json", FILE);
@@ -51,11 +53,9 @@ export default function JsonEditor(props: Props) {
       automaticLayout: true,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
-      fontFamily: getComputedStyle(place.current!).getPropertyValue("--mono"),
-      fontSize: 14,
-      lineHeight: 24,
+      ...toFontOptions(current.current.appearance),
       tabSize: 2,
-      padding: { top: 12, bottom: 12 },
+      padding: { top: 8, bottom: 8 },
       quickSuggestions: { strings: true, other: true, comments: false },
       // The lists would be cut off at the edge of the editor.
       fixedOverflowWidgets: true,
@@ -81,6 +81,9 @@ export default function JsonEditor(props: Props) {
       model.dispose();
     };
   }, []);
+
+  // The file can say something else about the font once it is saved.
+  useEffect(() => editor.current!.updateOptions(toFontOptions(appearance)), [appearance]);
 
   useEffect(() => {
     jsonDefaults.setDiagnosticsOptions({
@@ -116,3 +119,9 @@ export default function JsonEditor(props: Props) {
 
   return <div className="editor" ref={place} />;
 }
+
+const toFontOptions = ({ codeFont, fontSize }: Appearance) => ({
+  fontFamily: codeFont,
+  fontSize,
+  lineHeight: Math.round(1.5 * fontSize),
+});

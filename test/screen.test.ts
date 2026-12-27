@@ -401,7 +401,7 @@ test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async ()
     words: ["Done"],
     calls: [{ name: "create", args: { path, file_text: long } }],
   });
-  await page.setViewportSize({ width: 1200, height: 400 });
+  await page.setViewportSize({ width: 1200, height: 360 });
   await open();
   await talkTo("Stock");
   const top = async () => (await card().getByRole("heading").boundingBox())!.y;
@@ -415,11 +415,11 @@ test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async ()
   await start();
   await page.reload();
   await start();
-  // Whoever is at its end stays there.
-  await page.getByRole("main").hover();
+  // Whoever is at its end stays there. The file above it scrolls by itself.
+  await card().getByRole("heading").hover();
   await page.mouse.wheel(0, 100_000);
   await expect.poll(belowView).toBeLessThan(2);
-  await page.setViewportSize({ width: 1200, height: 380 });
+  await page.setViewportSize({ width: 1200, height: 340 });
   await expect.poll(belowView).toBeLessThan(2);
 });
 
@@ -467,7 +467,7 @@ test("a table keeps its numbers readable when their font comes late", { tags: ["
   const row = `| ${numbers.join(" | ")} |\n`;
   await restartWith({ words: [`| a | b |\n|---|---|\n${row}`] });
   const textShown = Promise.withResolvers<void>();
-  await page.route(/m-plus.*woff2/, async (route) => {
+  await page.route(/plex-sans.*woff2/, async (route) => {
     await textShown.promise;
     await route.continue();
   });

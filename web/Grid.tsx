@@ -16,16 +16,13 @@ import {
   type ReactNode,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
+import { useAppearance } from "./appearance.ts";
 import { useLanguage } from "./language.ts";
 
-const ROW_HEIGHT_PX = 40;
-const HEADER_HEIGHT_PX = 36;
+/** Of the header too, in relation to the text */
+const ROW_HEIGHT = 2;
 const SCROLLBAR_PX = 12;
 const BORDERS_PX = 2;
-export const GRID_FONT = {
-  family: '"M PLUS 2 Variable", "Yu Gothic UI", "Hiragino Sans", sans-serif',
-  sizePx: 14,
-};
 /** ex-grid brings its own translations. Languages without one get English */
 const WORDS: Partial<Record<Language, (id: string) => string | undefined>> = {
   ja: japaneseGridWords,
@@ -42,11 +39,11 @@ export type Column<Row> = {
   render?: (row: Row) => ReactNode;
   /** Where the value leads to */
   link?: (row: Row) => string;
-  /** The narrowest it gets, in pixels */
+  /** The narrowest it gets, in relation to the size of the text like "em" in CSS */
   least: number;
   /** Its part of the width that is left over */
   share?: number;
-  /** Left out if the grid is narrower than this */
+  /** Left out if the grid is narrower than this, also in relation to the text */
   from?: number;
 };
 
@@ -62,6 +59,7 @@ type Props<Row> = {
 /** An ex-grid that is as wide as its parent */
 export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
   const language = useLanguage();
+  const { fontSize, font } = useAppearance();
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -76,20 +74,23 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
     return () => observer.disconnect();
   }, []);
 
-  const shown = columns.filter(({ from = 0 }) => size.width >= from);
-  const least = shown.reduce((sum, column) => sum + column.least, 0);
+  const shown = columns.filter(({ from = 0 }) => size.width >= from * fontSize);
+  const least = shown.reduce((sum, column) => sum + column.least * fontSize, 0);
+  const rowHeight = Math.round(ROW_HEIGHT * fontSize);
   const visibleRows = Math.min(rows.length, maxRows ?? rows.length);
   const contentHeight =
-    HEADER_HEIGHT_PX + visibleRows * ROW_HEIGHT_PX + (least > size.width ? SCROLLBAR_PX : 0);
+    (1 + visibleRows) * rowHeight + (least > size.width ? SCROLLBAR_PX : 0);
   const scrolls = maxRows ? rows.length > maxRows : contentHeight > size.height;
   const rest = Math.max(0, size.width - (scrolls ? SCROLLBAR_PX : 0) - least);
 
   const gridColumns = useMemo(() => {
     const shares = shown.reduce((sum, { share = 0 }) => sum + share, 0);
-    return shown.map((column) =>
-      toGridColumn(column, column.least + Math.floor((rest * (column.share ?? 0)) / (shares || 1))),
-    );
-  }, [columns, shown.length, rest]);
+    return shown.map((column) => {
+      const extra = (rest * (column.share ?? 0)) / (shares || 1);
+      return toGridColumn(column, Math.floor(column.least * fontSize + extra));
+    });
+  }, [columns, shown.length, rest, fontSize]);
+  const gridFont = useMemo(() => ({ family: font, sizePx: fontSize }), [font, fontSize]);
 
   return (
     <div
@@ -105,13 +106,13 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
         <ExGrid
           rows={rows}
           columns={gridColumns}
-          rowHeight={ROW_HEIGHT_PX}
-          headerHeight={HEADER_HEIGHT_PX}
+          rowHeight={rowHeight}
+          headerHeight={rowHeight}
           headerDisplay="compact"
           viewportWidth="stretch"
           viewportHeight="stretch"
           highlightHoverRow
-          font={GRID_FONT}
+          font={gridFont}
           ariaLabel={label}
           commandLabel={WORDS[language]}
           locale={language}

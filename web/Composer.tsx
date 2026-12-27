@@ -90,7 +90,7 @@ export function Composer(props: Props) {
         void submit();
       }}
     >
-      <div className="pill">
+      <div className="entry">
         {files.length > 0 && (
           <ul className="files">
             {files.map((file, index) => (
@@ -120,7 +120,7 @@ export function Composer(props: Props) {
         />
         <button
           type="button"
-          className="round"
+          className="icon"
           aria-label={texts.attach}
           title={texts.attach}
           onClick={() => filePicker.current?.click()}
@@ -140,7 +140,7 @@ export function Composer(props: Props) {
         {running && (
           <button
             type="button"
-            className={hasContent ? "round" : "round main"}
+            className={hasContent ? "icon" : "icon main"}
             aria-label={texts.stop}
             title={texts.stop}
             onClick={onStop}
@@ -151,7 +151,7 @@ export function Composer(props: Props) {
         {(!running || hasContent) && (
           <button
             type="submit"
-            className="round main"
+            className="icon main"
             aria-label={texts.send}
             title={texts.send}
             disabled={!canSend}
