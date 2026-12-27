@@ -11,6 +11,7 @@ import {
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
+import { efforts } from "../shared/effort.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState } from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
@@ -32,6 +33,8 @@ const fields = {
   experts: z.array(z.string().min(1)),
   repositories: addressesSchema,
   folders: z.array(z.string().trim().min(1)),
+  model: z.string().min(1).nullable(),
+  effort: z.enum(efforts).nullable(),
 };
 
 const settingsSchema = z.strictObject({
@@ -40,6 +43,8 @@ const settingsSchema = z.strictObject({
   experts: fields.experts.default([]),
   repositories: fields.repositories.default([]),
   folders: fields.folders.default([]),
+  model: fields.model.default(null),
+  effort: fields.effort.default(null),
 });
 
 const instructions = z.string().trim();
@@ -88,8 +93,9 @@ export class Projects {
       try {
         return { ...place, ...this.#read(id), problem: null };
       } catch (error) {
-        const nothing = { goal: "", instructions: "", experts: [], repositories: [], folders: [] };
-        return { ...place, name: id, ...nothing, problem: toProblem(error) };
+        const texts = { name: id, goal: "", instructions: "" };
+        const nothing = { experts: [], repositories: [], folders: [], model: null, effort: null };
+        return { ...place, ...texts, ...nothing, problem: toProblem(error) };
       }
     });
     return projects.sort((a, b) => a.name.localeCompare(b.name));
@@ -266,7 +272,8 @@ export class Projects {
   #write(id: string, { instructions, ...settings }: ProjectDraft): void {
     const directory = join(this.#directory, id);
     mkdirSync(directory, { recursive: true });
-    writeText(join(directory, PROFILE), withFrontMatter(settings, instructions));
+    const known = Object.entries(settings).filter(([, value]) => value !== null);
+    writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(known), instructions));
   }
 
   /** Names the folder for people who look into it. A name can be in any script. */

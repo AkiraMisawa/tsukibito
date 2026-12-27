@@ -1388,6 +1388,14 @@ input[type="search"]:focus-visible {
   text-align: center;
 }
 
+.topic .load {
+  white-space: normal;
+}
+
+.load a {
+  white-space: nowrap;
+}
+
 .slots {
   display: inline-flex;
   gap: 4px;

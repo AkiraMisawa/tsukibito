@@ -100,18 +100,19 @@ test("refuses a month that is not one", { tags: ["SAFE-11"] }, async () => {
   expect((await app.request(`${ORIGIN}/api/usage?month=../config`)).status).toBe(400);
 });
 
-test("adds up by expert, conversation, model or day", { tags: ["USAGE-1"] }, () => {
+test("adds up by expert, project, conversation, model or day", { tags: ["USAGE-1"] }, () => {
   const base = { cached: 0, credits: 0, provider: "copilot", output: 0 } as const;
   const records: PricedUsage[] = [
     { ...base, day: "2026-12-02", chatId: "a", expert: null, model: "x", automatic: false, input: 10, cost: 1 },
-    { ...base, day: "2026-12-02", chatId: "b", expert: "dev", model: "x", automatic: false, input: 20, cost: 2 },
+    { ...base, day: "2026-12-02", chatId: "b", expert: "dev", project: "move", model: "x", automatic: false, input: 20, cost: 2 },
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "y", automatic: true, input: 40, cost: 4 },
     { ...base, day: "2026-12-01", chatId: "c", expert: "dev", model: "z", automatic: true, input: 80, cost: null },
   ];
   const experts = [{ id: "dev", name: "Development" }];
+  const projects = [{ id: "move", name: "Move the stock" }];
   const chats = [{ id: "b", title: "Fix it", updatedAt: "", startedAt: "" }];
   const rows = (by: Parameters<typeof usageTable>[1]) =>
-    usageTable(records, by, { texts: en, chats, experts }).rows.map(({ texts, numbers }) => [
+    usageTable(records, by, { texts: en, chats, experts, projects }).rows.map(({ texts, numbers }) => [
       ...texts.slice(0, -4),
       ...numbers.slice(-4),
     ]);
@@ -121,6 +122,11 @@ test("adds up by expert, conversation, model or day", { tags: ["USAGE-1"] }, () 
     ["Development", 6, 2, 4, 140],
     ["tsukibito", 1, 1, 0, 10],
   ]);
+  expect(rows("project")).toEqual([
+    ["Without a project", 5, 1, 4, 130],
+    ["Move the stock", 2, 2, 0, 20],
+  ]);
+  expect(usageTable(records, "project", { texts: en, chats, experts, projects: [] }).rows[1]!.texts[0]).toBe("move");
   expect(rows("chat")).toEqual([
     ["Deleted conversation", "Development", 4, 0, 4, 120],
     ["Fix it", "Development", 2, 2, 0, 20],
@@ -130,6 +136,6 @@ test("adds up by expert, conversation, model or day", { tags: ["USAGE-1"] }, () 
   expect(rows("day").map(([day]) => day)).toEqual(["2026-12-01", "2026-12-02"]);
 
   const unpriced = records.map((record) => ({ ...record, cost: null }));
-  const { columns } = usageTable(unpriced, "model", { texts: en, chats, experts });
+  const { columns } = usageTable(unpriced, "model", { texts: en, chats, experts, projects });
   expect(columns.map(({ header }) => header)).toEqual(["Model", "Tokens", "Tokens (you)", "Tokens (automatic)"]);
 });

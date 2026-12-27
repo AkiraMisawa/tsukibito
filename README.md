@@ -143,6 +143,7 @@ An expert takes care of a kind of work for years. A project has one goal, needs 
 | Experts | Those that tsukibito may ask | All of them |
 | Repositories | Those whose code the experts may change in it. See "Changing code" | Only those of each expert |
 | Folders and files | What the experts may read in it, where it is on your computer | Only those of each expert |
+| Model and effort | For its new conversations, requests and automatic work. An expert with its own keeps it | As in the settings |
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to tell the expert something.
 
@@ -165,7 +166,7 @@ projects/
 
 Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.
 
-All projects share the limit of requests in progress. The top of the page shows how many there are.
+All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects.
 
 In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 

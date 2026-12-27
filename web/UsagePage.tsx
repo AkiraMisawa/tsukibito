@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { Project } from "../shared/projects.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { fetchUsage } from "./api.ts";
 import { thisMonth } from "./dates.ts";
@@ -17,18 +18,19 @@ import {
 } from "./usageTable.ts";
 
 const TableGrid = lazy(() => import("./TableGrid.tsx"));
-const GROUPINGS: Grouping[] = ["expert", "chat", "model", "day"];
+const GROUPINGS: Grouping[] = ["expert", "project", "chat", "model", "day"];
 /** Leaves room for the total beside the longest bar */
 const LONGEST_BAR = "(100% - 9.5em)";
 
 type Props = {
   chats: ChatSummary[];
   experts: Expert[];
+  projects: Project[];
   onError: (error: unknown) => void;
 };
 
 /** What was spent on what in a month */
-export function UsagePage({ chats, experts, onError }: Props) {
+export function UsagePage({ chats, experts, projects, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.usagePage;
   const language = useLanguage();
@@ -46,10 +48,10 @@ export function UsagePage({ chats, experts, onError }: Props) {
   }, [month]);
 
   const records = report?.records ?? [];
-  const names = { texts: allTexts, chats, experts };
+  const names = { texts: allTexts, chats, experts, projects };
   const table = useMemo(
     () => usageTable(records, grouping, names),
-    [report, grouping, allTexts, chats, experts],
+    [report, grouping, allTexts, chats, experts, projects],
   );
   const { inDollars, bars } = usageBars(records, names);
   const total = spent(records);

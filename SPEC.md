@@ -148,6 +148,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-12** Automatic work can belong to a project. What it starts is a request of that project, and it is deleted with the project.
 - **PROJ-13** A project can be paused. What is in progress breaks off, nothing begins, and messages wait. When the user resumes it, the work goes on from there, and a question that was open is asked again. Automatic work of the meantime is not made up for.
 - **PROJ-14** A project can be archived. It is then paused, leaves the list on the left and no longer counts among what needs the user. It keeps everything, and the user can bring it back.
+- **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
+- **PROJ-16** The page of a project shows what the project has used in this month.
 
 ## Knowledge
 
@@ -191,7 +193,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Usage
 
-- **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, conversation, model, or day, with automatic work apart.
+- **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, project, conversation, model, or day, with automatic work apart.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 

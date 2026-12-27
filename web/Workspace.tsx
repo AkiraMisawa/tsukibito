@@ -196,7 +196,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
     if (place.kind === "usage") {
-      return <UsagePage chats={chats} experts={experts} onError={report} />;
+      return <UsagePage chats={chats} experts={experts} projects={projects} onError={report} />;
     }
     if (place.kind === "expert" && expert) {
       if (tab === "requests") {
@@ -252,7 +252,13 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   function renderProject(project: Project) {
     if (inProjectSettings) {
       return (
-        <ProjectSettings key={project.id} project={project} experts={experts} onChange={reload} />
+        <ProjectSettings
+          key={project.id}
+          project={project}
+          experts={experts}
+          models={models?.options ?? []}
+          onChange={reload}
+        />
       );
     }
     const limit = settings?.values.parallelRequests ?? settings?.schema.properties?.parallelRequests?.default;
@@ -264,6 +270,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         file={place.kind === "project" ? place.file : undefined}
         open={open}
         limit={limit as number | undefined}
+        usage={usage.filter((record) => record.project === project.id)}
         overview={overview}
         models={models}
         settings={settings?.values}

@@ -327,6 +327,7 @@ export const ja: Texts = {
     load: {
       working: (count, limit) => `同時に動かす${limit}件のうち${count}件が作業中`,
       queued: (count) => `順番待ち${count}件`,
+      spent: (amount) => `今月${amount}`,
     },
     greeting: (goal) => `「${goal}」のために、何から始めますか。頼みごとはいくつ続けて送っても大丈夫です。`,
     ask: (name) => `${name}について頼む`,
@@ -387,6 +388,9 @@ export const ja: Texts = {
     repositories: "リポジトリ",
     repositoriesHint:
       "Gitリポジトリのアドレスを1行に1つ書きます。専門家は、依頼ごとに別のコピーでコードを変えます。いつもの作業フォルダーには触りません。",
+    model: "モデルと考える量",
+    modelHint:
+      "このプロジェクトの新しい会話と、依頼と、自動実行に使います。専門家に自分のモデルや考える量があれば、そちらを使います。",
     create: "作る",
     newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
     remove: "プロジェクトを削除",
@@ -415,7 +419,7 @@ export const ja: Texts = {
   usagePage: {
     month: "月",
     groupBy: "分け方",
-    groups: { expert: "専門家", chat: "会話", model: "モデル", day: "日" },
+    groups: { expert: "専門家", project: "プロジェクト", chat: "会話", model: "モデル", day: "日" },
     none: "この月の記録はありません",
     tokens: (count) => `${count}トークン`,
     costByExpert: "専門家ごとの金額",

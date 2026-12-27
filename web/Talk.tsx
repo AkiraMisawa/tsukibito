@@ -105,9 +105,9 @@ export function Talk(props: TalkProps) {
   const options = (models?.options ?? []).filter(
     ({ id }) => !chat.model || canSwitch(chat.model, id),
   );
-  const wanted = picked ?? chat.model ?? expert?.usual.model;
+  const wanted = picked ?? chat.model ?? expert?.usual.model ?? project?.model;
   const { id: model, efforts = [] } = options.find(({ id }) => id === wanted) ?? options[0] ?? {};
-  const usualEffort = expert?.usual.effort ?? settings?.defaultEffort;
+  const usualEffort = expert?.usual.effort ?? project?.effort ?? settings?.defaultEffort;
   const currentEffort = chat.model ? chat.effort : usualEffort;
   const effort = closestEffort(pickedEffort === undefined ? currentEffort : pickedEffort, efforts);
 

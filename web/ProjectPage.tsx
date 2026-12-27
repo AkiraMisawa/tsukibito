@@ -2,17 +2,19 @@ import { useMemo, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, ProjectFile } from "../shared/projects.ts";
+import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
 import { formatMoment } from "./dates.ts";
 import { Face } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, projectLink, type ProjectView } from "./place.ts";
+import { chatLink, pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
 import { byUrgency, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
+import { formatSpent, spent } from "./usageTable.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What has ended before is folded away */
@@ -28,13 +30,16 @@ type Props = {
   open: OpenChats;
   /** How many requests can be in progress at once. Not set if the settings can't be read */
   limit?: number;
+  /** What it used in this month */
+  usage: PricedUsage[];
 } & Pick<
   TalkProps,
   "overview" | "models" | "settings" | "problem" | "onProblem" | "onStart" | "onChange"
 >;
 
 /** The conversation about a project, and beside it one request, all requests, or the files */
-export function ProjectPage({ project, view, file, open, limit, problem, onProblem, ...rest }: Props) {
+export function ProjectPage(props: Props) {
+  const { project, view, file, open, limit, usage, problem, onProblem, ...rest } = props;
   const texts = useTexts().project;
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
@@ -108,7 +113,7 @@ export function ProjectPage({ project, view, file, open, limit, problem, onProbl
           expertId={null}
           project={project}
           besideId={open.request}
-          heading={limit !== undefined && <Load chats={chats} limit={limit} />}
+          heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
         />
@@ -154,9 +159,13 @@ function PaneProblem({ problem }: { problem: Problem }) {
   );
 }
 
-/** How much is in progress on this computer. All projects share it */
-function Load({ chats, limit }: { chats: ChatSummary[]; limit: number }) {
-  const texts = useTexts().project.load;
+type LoadProps = { chats: ChatSummary[]; limit: number; usage: PricedUsage[] };
+
+/** How much is in progress on this computer, which all projects share, and what this one has used */
+function Load({ chats, limit, usage }: LoadProps) {
+  const allTexts = useTexts();
+  const texts = allTexts.project.load;
+  const language = useLanguage();
   const count = (state: string) => chats.filter(({ request }) => request?.state === state).length;
   const working = count("working");
   const queued = count("queued");
@@ -169,6 +178,14 @@ function Load({ chats, limit }: { chats: ChatSummary[]; limit: number }) {
       </span>
       {texts.working(working, limit)}
       {queued > 0 && ` · ${texts.queued(queued)}`}
+      {usage.length > 0 && (
+        <>
+          {" · "}
+          <a href={pageLink("usage")}>
+            {texts.spent(formatSpent(spent(usage), allTexts, language))}
+          </a>
+        </>
+      )}
     </p>
   );
 }

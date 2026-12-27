@@ -2,9 +2,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
+import { localDay } from "../server/usageLog.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Triggers } from "../shared/triggers.ts";
+import type { UsageReport } from "../shared/usage.ts";
 import type { Call } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
@@ -21,8 +23,10 @@ import {
   patch,
   put,
   restartWith,
+  SECOND,
   settle,
   watchUntil,
+  WITH_CLAUDE,
 } from "./harness.ts";
 import { JAPANESE_TEXT } from "./multilingual.ts";
 
@@ -398,6 +402,45 @@ test("a question comes again after a pause, however often there is one", { tags:
   await settle();
   expect(readFileSync(path, "utf8")).toContain("In bags");
   expect((await count()).request!.problem).toBeUndefined();
+});
+
+test("a project has a model and an effort of its own", { tags: ["PROJ-15", "PROJ-16", "USAGE-1"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales", `model: ${SECOND}\n`);
+  const calls = [ask("stock", "Count"), ask("sales", "Sell")];
+  await restartWith({ words: ["Certainly"], calls }, { defaultModel: SECOND });
+  const project = await addProject({ model: FIRST, effort: "low" });
+  const talk = await createChat({ project });
+  await post(`/api/chats/${talk}/messages`, { text: "Both", model: SECOND });
+  await settle();
+  const base = { title: "Morning count", message: "Count", maxTokens: 200_000, maxRunsPerDay: 9 };
+  const when = { kind: "schedule", time: "07:30", days: [] };
+  await post("/api/triggers", { ...base, when, expert: "stock", project, enabled: true });
+  const [trigger] = (await get<Triggers>("/api/triggers")).triggers;
+  await post(`/api/triggers/${trigger!.id}/run`, {});
+  await settle();
+
+  const used = [];
+  for (const { id, title, request } of await chats()) {
+    if (!request) continue;
+    const { model, effort } = await watchUntil(id, () => true);
+    used.push([title, model, effort]);
+  }
+  expect(used.sort()).toEqual([
+    ["Count", FIRST, "low"],
+    ["Morning count", FIRST, "low"],
+    // The second model of Azure OpenAI knows no effort.
+    ["Sell", SECOND, WITH_CLAUDE ? "low" : null],
+  ]);
+  const { records } = await get<UsageReport>(`/api/usage?month=${localDay(new Date()).slice(0, 7)}`);
+  expect(records.map((record) => record.project)).toEqual(records.map(() => project));
+
+  // What isn't set isn't in the file.
+  const profile = () => readFileSync(join(home, "projects", project, "PROJECT.md"), "utf8");
+  expect(profile()).toContain("effort: low");
+  await patch(`/api/projects/${project}`, { effort: null });
+  expect(profile()).not.toContain("effort");
+  expect(await projects()).toMatchObject([{ model: FIRST, effort: null }]);
 });
 
 test("automatic work can belong to a project", { tags: ["PROJ-12", "PROJ-13", "AUTO-7"] }, async () => {
