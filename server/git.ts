@@ -11,6 +11,9 @@ export type GitOptions = {
   signal?: AbortSignal;
 };
 
+/** Keeps Git Credential Manager from opening a window to sign in while nobody is waiting for it. */
+export const QUIET = { GCM_INTERACTIVE: "never" };
+
 export type GitOutput = { stdout: Buffer; stderr: string };
 
 /** Runs the Git of the user, with their sign-ins and settings. Throws what Git says went wrong. */

@@ -1,12 +1,10 @@
 import type { Problem } from "../shared/problems.ts";
 import type { SyncState } from "../shared/sharing.ts";
 import { toProblem, UserError } from "./errors.ts";
-import type { GitOptions } from "./git.ts";
+import { QUIET, type GitOptions } from "./git.ts";
 import type { Asking, News } from "./gitCopy.ts";
 
 const UPDATE_INTERVAL_MS = 5 * 60_000;
-/** Keeps Git Credential Manager from opening a window to sign in while nobody is waiting for it. */
-const QUIET = { GCM_INTERACTIVE: "never" };
 /** How often to begin again when others send something at the same time */
 const ATTEMPTS = 3;
 
