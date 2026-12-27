@@ -1,6 +1,6 @@
 import { cpSync, globSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { modelOptions } from "../server/claude/engine.ts";
 import { claudeEnv, configPath, parseConfig } from "../server/config.ts";
 import type { Models } from "../shared/chat.ts";
@@ -60,6 +60,16 @@ test("offers Claude only if it is switched on, and says what is missing", { tags
     options: [],
     problems: [{ code: "claude-key-missing", detail: "NO_SUCH_KEY" }],
   });
+});
+
+test("says that a build comes without Claude", { tags: ["CLAUDE-2"] }, async () => {
+  const sdk = "@anthropic-ai/claude-agent-sdk";
+  vi.doMock(sdk, () => {
+    throw new Error("Not there");
+  });
+  onTestFinished(() => void vi.doUnmock(sdk));
+  const { problems } = await get<Models>("/api/models");
+  expect(problems).toEqual([{ code: "claude-not-included" }]);
 });
 
 test("the switch in the settings keeps the rest of what is set for Claude", { tags: ["CLAUDE-1", "CONF-7"] }, async () => {

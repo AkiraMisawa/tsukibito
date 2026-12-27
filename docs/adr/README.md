@@ -67,7 +67,7 @@ To decide differently, write a new decision that says in its context what has ch
 | --- | --- |
 | [The specification says what, a decision says why](0001-the-specification-says-what-a-decision-says-why.md) | test/specs.ts, test/decisions.ts, test/decisions.test.ts, test/pull-request.ts |
 | [An SDK runs the agents, not our own loop](0002-an-sdk-runs-the-agents-not-our-own-loop.md) | server/agent.ts, CONF-1 |
-| [The app runs on its user's computer](0003-the-app-runs-on-its-users-computer.md) | SAFE-8, server/main.ts |
+| [The app runs on its user's computer](0003-the-app-runs-on-its-users-computer.md) | SAFE-8, server/serve.ts |
 | [An expert is a folder of plain files](0004-an-expert-is-a-folder-of-plain-files.md) | server/experts.ts, EXPERT-1, KNOW-1, KNOW-2, TOKEN-1 |
 | [Every request to an expert is its own conversation](0005-every-request-to-an-expert-is-its-own-conversation.md) | server/requests.ts, REQ-1, EXPERT-8, TOKEN-2 |
 | [Automatic work stays out of the expert's folder](0006-automatic-work-stays-out-of-the-experts-folder.md) | server/triggers.ts, AUTO-5, AUTO-7 |
@@ -81,7 +81,8 @@ To decide differently, write a new decision that says in its context what has ch
 | [Experts work in the background and answer the user directly](0015-experts-work-in-the-background-and-answer-the-user-directly.md) | server/agent.ts, server/dispatcher.ts, EXPERT-3, EXPERT-16, REQ-6, REQ-7 |
 | [The screen lists projects above the experts](0016-the-screen-lists-projects-above-the-experts.md) | web/Roster.tsx, web/place.ts, web/ProjectPage.tsx, REQ-5, PROJ-2, PROJ-10 |
 | [A project is a folder that its agents write to without asking](0017-a-project-is-a-folder-that-its-agents-write-to-without-asking.md) | server/projects.ts, server/projectTools.ts, PROJ-5, PROJ-9, SAFE-5, SAFE-7 |
-| [Each user has a repository that the app writes to](0018-each-user-has-a-repository-that-the-app-writes-to.md) | server/personalCopy.ts, OWN-1, OWN-3, OWN-4 |
+| [The desktop app is Electron, and a script installs it](0018-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
+| [Each user has a repository that the app writes to](0019-each-user-has-a-repository-that-the-app-writes-to.md) | server/personalCopy.ts, OWN-1, OWN-3, OWN-4 |
 
 ## Replaced
 

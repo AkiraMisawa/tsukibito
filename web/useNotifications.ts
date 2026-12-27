@@ -4,6 +4,13 @@ import { explain } from "../shared/problems.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
 
+declare global {
+  interface Window {
+    /** What desktop/preload.cjs offers. Missing in the browser */
+    desktop?: { show: () => void };
+  }
+}
+
 const IN_PROGRESS = "in progress";
 
 /**
@@ -43,6 +50,8 @@ export function useNotifications(
       const notification = new Notification(title, { body, tag: id });
       notification.onclick = () => {
         window.focus();
+        // The window of the desktop app may be hidden.
+        window.desktop?.show();
         location.hash = chatLink(place);
         notification.close();
       };

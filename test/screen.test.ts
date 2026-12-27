@@ -26,7 +26,7 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, home, restartWith } from "./harness.ts";
+import { azure, changeSetting, freePort, home, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -635,14 +635,6 @@ test(
     expect(await start({ mcpServers: { shop } })).toContain("the environment variable NOT_SET");
   },
 );
-
-async function freePort(): Promise<number> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  return port;
-}
 
 function stop({ pid }: ChildProcess): void {
   // taskkill fails when one of the processes ends by itself in the meantime.
