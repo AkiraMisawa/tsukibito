@@ -8,6 +8,8 @@ export type UsageRecord = {
   chatId: string;
   /** Expert id, or null for conversations with tsukibito */
   expert: string | null;
+  /** Project id, if the conversation belongs to one */
+  project?: string;
   model: string;
   provider: Provider;
   /** Set if a Claude plan covers it */

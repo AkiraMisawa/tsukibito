@@ -1,11 +1,20 @@
 import { useRef, useState } from "react";
-import type { Expert } from "../shared/chat.ts";
+import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
-import { changeProject, createProject, deleteProject, setProjectState, toProblem } from "./api.ts";
+import {
+  changeProject,
+  createProject,
+  deleteProject,
+  moveChat,
+  setProjectState,
+  toProblem,
+} from "./api.ts";
+import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { homeLink, pageLink, projectLink } from "./place.ts";
+import { ModelPicker } from "./ModelPicker.tsx";
+import { chatLink, homeLink, pageLink, projectLink } from "./place.ts";
 import { asText, TextControl, type Format } from "./SettingItem.tsx";
 
 const NOTHING: ProjectDraft = {
@@ -15,22 +24,36 @@ const NOTHING: ProjectDraft = {
   experts: [],
   repositories: [],
   folders: [],
+  model: null,
+  effort: null,
 };
 
-type NewProps = { experts: Expert[]; onChange: () => Promise<void> };
+/** Longer than this, a title is a question rather than a name. */
+const MAX_NAME = 60;
+const nameFrom = (title = "") => (title.length <= MAX_NAME ? title : "");
+
+type Common = { experts: Expert[]; onChange: () => Promise<void> };
+type NewProps = Common & {
+  /** The conversation that moves into the project */
+  from?: ChatSummary;
+};
 
 /** The page to create a project */
-export function NewProject({ experts, onChange }: NewProps) {
+export function NewProject({ from, experts, onChange }: NewProps) {
   const texts = useTexts();
-  const [draft, setDraft] = useState(NOTHING);
+  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
   const [problem, setProblem] = useState<Problem | null>(null);
 
   async function create() {
     setProblem(null);
     try {
-      const id = await createProject(draft);
+      const expert = from?.request?.expert;
+      // Whoever works on the conversation works on the project, too.
+      const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
+      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      if (from) await moveChat(from.id, id);
       await onChange();
-      location.hash = projectLink(id);
+      location.hash = from ? chatLink(from.id) : projectLink(id);
     } catch (error) {
       setProblem(toProblem(error));
     }
@@ -45,6 +68,7 @@ export function NewProject({ experts, onChange }: NewProps) {
             void create();
           }}
         >
+          {from && <p>{texts.project.from(from.title)}</p>}
           <Fields
             draft={draft}
             experts={experts}
@@ -64,11 +88,11 @@ export function NewProject({ experts, onChange }: NewProps) {
   );
 }
 
-type SettingsProps = NewProps & { project: Project };
+type SettingsProps = Common & { project: Project; models: ModelOption[] };
 
 /** What the user has said about a project. Every change is saved at once. */
-export function ProjectSettings({ project, experts, onChange }: SettingsProps) {
-  const { project: texts, chats: chatTexts } = useTexts();
+export function ProjectSettings({ project, experts, models, onChange }: SettingsProps) {
+  const { project: texts, chats: chatTexts, composer, expert: expertTexts } = useTexts();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [deleting, setDeleting] = useState(false);
   /** What the user has changed, until the project comes back with it */
@@ -98,6 +122,8 @@ export function ProjectSettings({ project, experts, onChange }: SettingsProps) {
     });
   }
 
+  const draft = { ...project, ...unsaved };
+
   const setState = (state: ProjectState) =>
     run(async () => {
       await setProjectState(project.id, state);
@@ -117,7 +143,28 @@ export function ProjectSettings({ project, experts, onChange }: SettingsProps) {
         {project.problem ? (
           <PageProblem problem={project.problem} />
         ) : (
-          <Fields draft={{ ...project, ...unsaved }} experts={experts} onChange={change} />
+          <>
+            <Fields draft={draft} experts={experts} onChange={change} />
+            <section>
+              <h2>{texts.model}</h2>
+              <p className="small dim">{texts.modelHint}</p>
+              <label>
+                {composer.model}
+                <ModelPicker
+                  options={models}
+                  value={draft.model ?? ""}
+                  noneLabel={expertTexts.usualEffort}
+                  onChange={(model) => void change({ model: model || null })}
+                />
+              </label>
+              <EffortPicker
+                offered={offeredEfforts(models, draft.model)}
+                value={draft.effort}
+                noneLabel={expertTexts.usualEffort}
+                onChange={(effort) => void change({ effort })}
+              />
+            </section>
+          </>
         )}
         <section>
           <h2>{texts.rest}</h2>
