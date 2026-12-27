@@ -71,7 +71,7 @@ test("the review agent looks at a pull request of someone else", { tags: ["REVIE
   const servers = { mcpServers: { tickets: { type: "http", url: "https://tickets.invalid" } } };
   const calls = [
     READ,
-    { name: SHELL_TOOL, args: { command: "ls */price.txt", description: "List" } },
+    { name: SHELL_TOOL, args: { command: "git -C pricer-1 grep four", description: "Search" } },
     { name: "find_knowledge", args: { words: "digits" } },
   ];
   await restartWith({ words: ["Fine"], calls }, servers);
@@ -97,7 +97,7 @@ test("the review agent looks at a pull request of someone else", { tags: ["REVIE
   for (const text of ["by ann", BODY, "bob, price.txt:2: Typo", "2-two", "2+2", "4+four", "## AGENTS.md (+0 -1)"]) {
     expect(read ?? "", text).toContain(text);
   }
-  expect(command).toContain("pricer-1/price.txt");
+  expect(command).toContain("price.txt:four");
   expect(knowledge).toContain("Prices have two digits");
 
   const [workspace] = readdirSync(join(home, "work"));
