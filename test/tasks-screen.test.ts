@@ -24,7 +24,9 @@ const draft = () => region("New task");
 const field = (name: string) => draft().getByLabel(name, { exact: true });
 const show = (view: string) =>
   page.getByRole("navigation", { name: "Ways to see" }).getByRole("link", { name: view }).click();
-const copied = () => page.evaluate(() => navigator.clipboard.readText());
+/** Windows changes the ends of lines in the clipboard. */
+const copied = async () =>
+  (await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
 const tasks = async () => (await get<TaskView>("/api/tasks")).tasks;
 /** The titles in a part of the list */
 const titles = (part: string) => region(part).locator("b").allTextContents();
@@ -75,7 +77,7 @@ test("a pasted message becomes a task", { tags: ["TASK-1", "TASK-9", "TASK-11"] 
   await field("Time it still takes").selectOption({ label: "2 h" });
   await button("Add").click();
   await toast().getByText('"Count all pears" is in the plan: by Thu').waitFor();
-  expect(await intake().inputValue()).toBe("");
+  await expect.poll(() => intake().inputValue()).toBe("");
   const due = { asker: "Kim", due: THURSDAY, dueTime: "12:00", minutes: 120 };
   expect(await tasks()).toMatchObject([{ title: "Count all pears", ...due }]);
   await expect.poll(() => titles("Today")).toEqual(["Count all pears"]);

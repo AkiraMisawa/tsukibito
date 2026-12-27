@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Project } from "../shared/projects.ts";
 import type { TaskDraft } from "../shared/tasks.ts";
 import { asText, TextControl } from "./SettingItem.tsx";
@@ -109,15 +109,16 @@ type MomentProps = {
 
 /** A day or a time. What is being typed stays until it has been saved. */
 function MomentField({ type, label, value, onChange }: MomentProps) {
-  const [typed, setTyped] = useState(value ?? "");
-  useEffect(() => setTyped(value ?? ""), [value]);
+  const [{ typed, saved }, setState] = useState({ typed: value ?? "", saved: value });
+  // Not in an effect, because the field would show the old value for a moment then.
+  if (saved !== value) setState({ typed: value ?? "", saved: value });
   return (
     <input
       type={type}
       aria-label={label}
       value={typed}
       onChange={({ target: { value } }) => {
-        setTyped(value);
+        setState({ typed: value, saved });
         if (type === "time" || !value || value >= FIRST_DAY) onChange(value || null);
       }}
     />
