@@ -5,6 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+import { japaneseGridWords } from "@ex-grid/core";
 import { expect, onTestFinished, test } from "vitest";
 import { ja } from "../shared/locales/ja.ts";
 import {
@@ -25,7 +26,7 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, home, restartWith } from "./harness.ts";
+import { azure, changeSetting, home, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -276,6 +277,17 @@ test(
   },
 );
 
+test("a table has its commands in the language of the user", { tags: ["SCREEN-5"] }, async () => {
+  await restartWith({ words: ["| Fruit | Boxes |\n|---|---|\n| Pear | 1 |\n"] });
+  await changeSetting("language", "ja");
+  await open();
+  await page.getByRole("textbox", { name: ja.composer.label }).fill("How many?");
+  await page.getByRole("button", { name: ja.composer.send }).click();
+  const menu = page.getByRole("button", { name: japaneseGridWords("column-menu") });
+  await menu.last().click({ force: true });
+  await page.getByRole("menuitem", { name: japaneseGridWords("sort-descending") }).waitFor();
+});
+
 test(
   "a chart says where its numbers come from, and the end stays in view when it appears",
   { tags: ["CHART-4", "CHART-5", "SCREEN-8"] },
@@ -428,7 +440,7 @@ test(
     await expect.poll(cells).toEqual(["Pear", "1,200", "Fig", "30", "Plum", "7"]);
 
     await openMenu();
-    await page.locator("form").getByRole("combobox").first().selectOption("Greater than");
+    await page.locator("form").getByRole("combobox").first().selectOption("is greater than");
     await page.locator("form").getByRole("textbox").first().fill("10");
     await page.getByRole("button", { name: "OK", exact: true }).click();
     await expect.poll(cells).toEqual(["Pear", "1,200", "Fig", "30"]);
@@ -441,6 +453,28 @@ test(
     await expect.poll(copied).toMatch(/^1,200\r?\n30\r?\n$/);
   },
 );
+
+test("a table keeps its numbers readable when their font comes late", { tags: ["SCREEN-7"] }, async () => {
+  const numbers = ["$98,765,432.10", "$12,345,678.90"];
+  const row = `| ${numbers.join(" | ")} |\n`;
+  await restartWith({ words: [`| a | b |\n|---|---|\n${row}`] });
+  const textShown = Promise.withResolvers<void>();
+  await page.route(/m-plus.*woff2/, async (route) => {
+    await textShown.promise;
+    await route.continue();
+  });
+  // Too narrow for the table, so that no column is wider than it has to be.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await open();
+  await send("How much?");
+  await reply().getByText(numbers[0]!).waitFor();
+  textShown.resolve();
+  await page.evaluate(() => document.fonts.ready);
+  await reply().getByRole("gridcell").first().waitFor({ state: "attached" });
+  // The grid shows ##### a moment after it notices the font.
+  await page.waitForTimeout(300);
+  expect(await cells()).toEqual(numbers);
+});
 
 test(
   "automatic work is added on its page, and the user hears how it ended and what it used",

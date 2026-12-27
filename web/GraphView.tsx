@@ -35,10 +35,8 @@ export default function GraphView({ title, graph }: Props) {
   const [scale, setScale] = useState<ChartOptions["scale"]>();
 
   useEffect(() => {
-    defineGraph(graph, texts.marks).then(setDefinition, (error: Error) =>
-      setFailure(error.message),
-    );
-  }, [graph, texts]);
+    defineGraph(graph).then(setDefinition, (error: Error) => setFailure(error.message));
+  }, [graph]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry!.contentRect.width)));

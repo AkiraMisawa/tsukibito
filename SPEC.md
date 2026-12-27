@@ -152,7 +152,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **CHART-3** When a chart cannot be drawn, the model learns why and can try again without asking the user twice.
 - **CHART-4** A chart names the site that its data comes from, or says that the AI wrote the numbers itself.
 - **CHART-5** What a conversation has read in the last 10 minutes is drawn again without reading it or asking again. The chart shows when it was read.
-- **CHART-6** A chart can mark its highest and lowest value. One with more than 20 lines is refused.
+- **CHART-6** A chart can show its highest and lowest value next to the line. One with more than 20 lines is refused.
 - **CHART-7** Each line of a chart with several can be hidden and shown again.
 
 ## Tokens
