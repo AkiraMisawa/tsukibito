@@ -160,14 +160,15 @@ test("adds only what can be read", { tags: ["TASK-14", "TASK-15"] }, async () =>
 
 test("keeps the last meetings while a calendar can't be read", { tags: ["TASK-14"] }, async () => {
   await addCalendar(address);
-  const soon = new Date(Date.now() + LATER_MS);
-  text = calendarOf(meetingOn(localDay(soon), "Weekly"), meetingOn(localDay(soon), "Interview"));
+  const [soon, later] = [1, 2].map((times) => new Date(Date.now() + times * LATER_MS)) as [Date, Date];
+  // On the day of the last look, because a new week can begin in between. It leaves out the one before.
+  text = calendarOf(meetingOn(localDay(later), "Weekly"), meetingOn(localDay(later), "Interview"));
   // It is read again only after some minutes.
   expect((await get<CalendarView>("/api/calendars")).meetings).toHaveLength(1);
   expect((await host.calendars.view(soon)).meetings).toHaveLength(2);
 
   status = 503;
-  const broken = await host.calendars.view(new Date(Date.now() + 2 * LATER_MS));
+  const broken = await host.calendars.view(later);
   expect(broken.calendars[0]!.problem).toEqual({
     code: "calendar-unreachable",
     detail: "HTTP 503",
