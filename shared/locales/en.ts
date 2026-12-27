@@ -41,6 +41,8 @@ export const en = {
     "mcp-variable-missing": (variable: string) =>
       `An MCP server needs the environment variable ${variable}, which is not set.`,
     "mcp-needs-sign-in": () => "Servers that need a browser sign-in are not supported yet.",
+    "project-invalid": (reason: string) => `PROJECT.md is not valid. ${reason}`,
+    "project-not-found": () => "This project doesn't exist.",
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
     "message-sent": () => "This message is on its way already.",
     "no-model": () => "No model is available.",
@@ -84,6 +86,8 @@ export const en = {
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
     read_knowledge: "Looking through the knowledge of the experts",
+    save_to_project: "Keeping something in the project",
+    read_from_project: "Reading what the project keeps",
     find_requests: "Looking through past requests",
     read_request: "Looking through past requests",
     finish_request: "Summing up",
@@ -198,6 +202,8 @@ export const en = {
   sidebar: {
     label: "tsukibito and the experts",
     toggle: "Menu",
+    projects: "Projects",
+    newProject: "Create a project",
     experts: "Experts",
     sharedExperts: "Shared experts",
     newExpert: "Create an expert",
@@ -244,6 +250,7 @@ export const en = {
     columns: {
       state: "State",
       expert: "Expert",
+      project: "Project",
       title: "Request",
       conclusion: "Finding",
       origin: "Asked by",
@@ -292,6 +299,75 @@ export const en = {
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
     newExpertDraft: "I want a new expert. It should take care of ",
+  },
+
+  project: {
+    problem: (reason: string) => `This project can't be used. ${reason}`,
+    noGoal: "There is no goal yet",
+    /** What a project has to say on the left */
+    news: {
+      fresh: (count: number) => (count === 1 ? "1 new report" : `${count} new reports`),
+      busy: (working: number, queued: number) =>
+        [working > 0 && `${working} in progress`, queued > 0 && `${queued} in line`]
+          .filter(Boolean)
+          .join(", "),
+      idle: "Nothing is in progress",
+      none: "No requests yet",
+    },
+    load: {
+      working: (count: number, limit: number) => `${count} of up to ${limit} requests in progress`,
+      queued: (count: number) => `${count} in line`,
+    },
+    greeting: (goal: string) => `What comes first for "${goal}"? You can ask for several things, one after the other.`,
+    ask: (name: string) => `Ask about ${name}`,
+
+    pane: "Requests and files",
+    views: { requests: "Requests", files: "Files", settings: "Settings" },
+    back: "Back",
+    backToTalk: "Back to the conversation",
+    close: "Close",
+    noRequests: "No requests yet. What you ask for in the conversation appears here.",
+    older: (count: number) => `Older ones (${count})`,
+    talks: (count: number) => `Earlier conversations (${count})`,
+    outside: "Without a project",
+
+    results: "Results",
+    resultsHint: "Files that the work in this project has made. Everybody who works on it can use them.",
+    noResults: "No files yet.",
+    given: "Your folders and files",
+    givenHint: "The experts read them where they are, and never change them. Nothing is copied.",
+    givenPlaceholder: "The whole path",
+    addGiven: "Add",
+    removeGiven: (path: string) => `Stop reading ${path}`,
+    memory: "Memory",
+    memoryHint:
+      "What everybody who works on this project should know. tsukibito and the experts write it down by themselves. Tell tsukibito what else to remember.",
+    noMemory: "Nothing yet.",
+    writtenBy: (name: string, time: string) => `${name}, ${time}`,
+    seeSource: "See where it comes from",
+    save: "Save a copy",
+    delete: "Delete",
+    notText: "This file can't be shown here. Save a copy to open it.",
+    cut: "This is only the beginning. Save a copy to see everything.",
+
+    name: "Name",
+    namePlaceholder: "Move the stock to the new warehouse",
+    goal: "Goal",
+    goalHint: "Say how you will know that it is done. This helps tsukibito decide what to do next.",
+    instructions: "Rules",
+    instructionsHint: "Everybody who works on this project gets them.",
+    experts: "Experts",
+    expertsHint: "They bring what they know. If you choose none, tsukibito can ask all of them.",
+    repositories: "Repositories",
+    repositoriesHint:
+      "The address of a Git repository in each line. The experts can change the code, each request in a copy of its own. Your working folders stay as they are.",
+    create: "Create",
+    newDetail: "Experts, repositories and files for one goal",
+    remove: "Delete the project",
+    removeHint:
+      "Its conversations, memory and results are deleted. Your folders, repositories and pull requests stay.",
+    confirmRemove: "Delete everything",
+    folder: (path: string) => `This project is in the folder ${path}. You can change its files by hand, too.`,
   },
 
   knowledge: {

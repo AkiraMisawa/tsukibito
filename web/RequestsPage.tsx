@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import type { Project } from "../shared/projects.ts";
 import { fetchChats } from "./api.ts";
 import { useTexts } from "./language.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
@@ -8,18 +9,26 @@ import { byUrgency } from "./requests.ts";
 const RequestGrid = lazy(() => import("./RequestGrid.tsx"));
 
 const SEARCH_DELAY_MS = 200;
-const COLUMNS: RequestColumn[] = ["state", "expert", "title", "conclusion", "origin", "updatedAt"];
-const COLUMNS_OF_ONE = COLUMNS.filter((name) => name !== "expert");
+const COLUMNS: RequestColumn[] = [
+  "state",
+  "expert",
+  "project",
+  "title",
+  "conclusion",
+  "origin",
+  "updatedAt",
+];
 
 type Props = {
   chats: ChatSummary[];
+  projects: Project[];
   /** Only the requests of one expert */
   expert?: string;
   onError: (error: unknown) => void;
 };
 
 /** All conversations, or the requests of one expert, to look through and to search */
-export function RequestsPage({ chats, expert, onError }: Props) {
+export function RequestsPage({ chats, projects, expert, onError }: Props) {
   const texts = useTexts().requests;
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<ChatSummary[] | null>(null);
@@ -27,6 +36,12 @@ export function RequestsPage({ chats, expert, onError }: Props) {
     () => byUrgency(found ?? chats).filter(({ request }) => !expert || request?.expert === expert),
     [found, chats, expert],
   );
+
+  const names = useMemo(() => new Map(projects.map(({ id, name }) => [id, name])), [projects]);
+  const columns = useMemo(() => {
+    const left = [...(expert ? ["expert"] : []), ...(names.size === 0 ? ["project"] : [])];
+    return COLUMNS.filter((name) => !left.includes(name));
+  }, [names, expert]);
 
   useEffect(() => {
     if (!query.trim()) return setFound(null);
@@ -60,11 +75,7 @@ export function RequestsPage({ chats, expert, onError }: Props) {
         <p className="dim">{found ? texts.notFound : texts.none}</p>
       ) : (
         <Suspense>
-          <RequestGrid
-            label={texts.label}
-            chats={shown}
-            columns={expert ? COLUMNS_OF_ONE : COLUMNS}
-          />
+          <RequestGrid label={texts.label} chats={shown} columns={columns} projects={names} />
         </Suspense>
       )}
     </main>

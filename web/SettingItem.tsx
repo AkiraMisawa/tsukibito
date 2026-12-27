@@ -156,7 +156,7 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
 type AzureModel = NonNullable<NonNullable<ConfigFile["azure"]>["models"]>[number];
 
 /** How a value is written in a text field. An empty field stands for the default. */
-type Format = { write: (value: unknown) => string; read: (text: string) => unknown };
+export type Format = { write: (value: unknown) => string; read: (text: string) => unknown };
 
 export const asText: Format = { write: (value) => String(value ?? ""), read: (text) => text.trim() };
 const asNumber: Format = { write: (value) => String(value ?? ""), read: Number };
@@ -184,13 +184,15 @@ type TextProps = {
   format: Format;
   multiline?: boolean;
   type?: "text" | "number";
-  placeholder: string;
+  /** Whether a form refuses to go on without it */
+  required?: boolean;
+  placeholder?: string;
   onChange: (value: unknown) => Promise<void>;
 };
 
 /** Saves when the user leaves the field, or with Enter if it has one line. */
 export function TextControl(props: TextProps) {
-  const { label, value, format, multiline, type = "text", placeholder, onChange } = props;
+  const { label, value, format, multiline, type = "text", required, placeholder, onChange } = props;
   const written = format.write(value);
   const [text, setText] = useState(written);
 
@@ -204,6 +206,7 @@ export function TextControl(props: TextProps) {
   const field = {
     "aria-label": label,
     value: text,
+    required,
     placeholder,
     onBlur: save,
   };
