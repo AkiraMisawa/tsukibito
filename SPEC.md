@@ -15,7 +15,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 ## Conversation
 
 - **CHAT-1** A reply appears as it is being written.
-- **CHAT-2** A reply can be stopped midway, even while the app is waiting for an answer from the user.
+- **CHAT-2** A reply can be stopped midway, even while the app is waiting for an answer from the user. From then on, it opens no more files or pages and runs no more commands.
 - **CHAT-3** The model can be changed in the middle of a conversation.
 - **CHAT-4** A conversation continues where it left off after a restart, or after being closed for lack of use.
 - **CHAT-5** When the model fails, the reason is shown and the conversation can go on.

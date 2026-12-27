@@ -15,6 +15,7 @@ import { judge, type Access, type Action, type Verdict } from "./permissions.ts"
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
+const STOPPED = "The work was stopped.";
 
 type Listener = (event: ChatEvent) => void;
 
@@ -45,6 +46,8 @@ export class Chat {
   #state: ChatState;
   #automatic = false;
   #closing = false;
+  /** Set from the moment that a reply is stopped until the next message */
+  #stopping: Promise<void> | undefined;
   #lastUsedAt = Date.now();
 
   constructor(session: Session, options: Options) {
@@ -100,6 +103,7 @@ export class Chat {
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
     const { effort = null, attachments = [], automatic = false } = options;
     this.#automatic = automatic;
+    this.#stopping = undefined;
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model || effort !== this.#state.effort) {
@@ -121,6 +125,14 @@ export class Chat {
 
   /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
   async review(action: Action): Promise<Verdict> {
+    const verdict = await this.#check(action);
+    if (!this.#stopping) return verdict;
+    // Until the agent has stopped, it would go on with whatever it hears, also with a refusal.
+    await this.#stopping.catch(() => {});
+    return verdict.allowed ? { allowed: false, reason: STOPPED } : verdict;
+  }
+
+  async #check(action: Action): Promise<Verdict> {
     const judgement = judge(action, this.#options.access);
     if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
     try {
@@ -159,18 +171,19 @@ export class Chat {
   }
 
   async stop(): Promise<void> {
+    this.#stopping = this.#session.stop();
     for (const id of this.#waiting.keys()) this.answer(id, "deny");
-    await this.#session.stop();
+    await this.#stopping;
   }
 
   async close(): Promise<void> {
     this.#closing = true;
     // The model stops first, or it would go on without the answers and ask for something else.
-    const stopped = this.#session.stop();
+    this.#stopping = this.#session.stop();
     // Not the same as a refusal: if the work goes on after a restart, the question comes again.
     for (const answer of this.#waiting.values()) answer.reject(new Error(CLOSED));
     this.#waiting.clear();
-    await stopped;
+    await this.#stopping;
     await this.#session.close();
     // The session can't report the end any more, so tell those who wait for the reply.
     if (this.#state.running) this.#publish({ type: "finished" });
