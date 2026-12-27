@@ -96,7 +96,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
-- **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it.
+- **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it. The request stays, with what was asked, and can go on later.
 - **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply.
 - **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
 
