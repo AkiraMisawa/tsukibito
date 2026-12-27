@@ -9,7 +9,7 @@ const MAX_VISIBLE_ROWS = 15;
 const MENU_BUTTON_PX = 20;
 const MAX_WIDTH = 26;
 
-/** A table of a reply as a grid, to sort, filter, add up and copy to Excel */
+/** A table of a reply as a grid, to sort, filter, add up and copy */
 export default function TableGrid({ table }: { table: Table }) {
   const label = useTexts().table;
   const font = useGridFont();
@@ -44,10 +44,5 @@ function toColumn(
     share: 1,
   };
   if (!number) return { ...common, value: ({ texts }) => texts[index] };
-  return {
-    ...common,
-    type: "number",
-    value: ({ numbers }) => numbers[index],
-    format: (value) => formatNumber(value as number, number),
-  };
+  return { ...common, type: "number", value: ({ numbers }) => numbers[index], number };
 }
