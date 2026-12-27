@@ -45,7 +45,7 @@ The builds are not signed. The commands work anyway, but Windows warns about a z
 
 ### From the source
 
-You need Node.js 22.18 or later.
+You need Node.js 22.19 or later.
 
 ```sh
 npm install
@@ -258,9 +258,11 @@ Write them in `mcpServers` in the file, in the same form as `servers` in the `mc
 
 `${env:NAME}` stands for a variable from the environment or `.env`. Use it for tokens. Servers that need a sign-in in the browser (OAuth) are not supported yet. The app keeps `GH_TOKEN` and `GITHUB_TOKEN` away from Copilot, and so from the servers. A server that needs one gets it through its `env`, such as `"GH_TOKEN": "${env:GH_TOKEN}"`.
 
-### Behind a proxy
+### In the network of a company
 
-Set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
+The app trusts the certificates that are installed on the computer, so charts and pull requests also work with servers that have a certificate of the company.
+
+Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
 
 ### Where things are kept
 

@@ -1,5 +1,6 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { isInside } from "./permissions.ts";
 
 /** Where an expert changes code, and what its commands may see */
@@ -18,14 +19,49 @@ export function secretVariables(env: NodeJS.ProcessEnv = process.env): string[] 
   return Object.keys(env).filter((name) => secret.test(name));
 }
 
-/** Folders in the home folder of the user where programs are, such as those of a version manager */
+/**
+ * The folders of PATH. A sandbox can't follow links that are in a folder it hides, such as those of
+ * Nix in the home folder of the user, so there are none in them.
+ */
+export function searchPath(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.PATH ?? "").split(delimiter).filter(isAbsolute).map(withoutLinks);
+}
+
+function withoutLinks(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path; // It doesn't exist.
+  }
+}
+
+/**
+ * What programs need of the folders right in the home folder of the user, besides `bin`. The rest
+ * of these folders can hold settings and sign-ins, as `.cargo/credentials.toml` or `.docker/config.json`.
+ */
+const NEEDED = [
+  [".gitconfig"],
+  [".config", "git"],
+  [".local", "lib"],
+  [".local", "share", "pipx"],
+  [".local", "share", "uv", "python"],
+  [".local", "share", "uv", "tools"],
+  [".rustup"],
+  [".volta", "tools"],
+  ["go", "pkg"],
+];
+
+/** Where in the home folder of the user programs are, such as those of a version manager */
 export function programFolders(env: NodeJS.ProcessEnv = process.env): string[] {
-  const home = homedir();
-  const folders = (env.PATH ?? "")
-    .split(delimiter)
-    .filter((folder) => folder && isInside(folder, home))
-    .map((folder) => (/^(bin|shims)$/.test(basename(folder)) ? dirname(folder) : folder))
+  const home = withoutLinks(homedir());
+  const folders = searchPath(env)
+    .filter((folder) => isInside(folder, home))
+    .map((folder) => {
+      const parent = dirname(folder);
+      const isInstallation = basename(folder) === "bin" && ![parent, dirname(parent)].includes(home);
+      return isInstallation || basename(folder) === "shims" ? parent : folder;
+    })
     // Some people have programs right in their home folder.
     .filter((folder) => !isInside(home, folder));
-  return [...new Set(folders), join(home, ".gitconfig"), join(home, ".config", "git")];
+  return [...new Set(folders), ...NEEDED.map((parts) => join(home, ...parts))];
 }

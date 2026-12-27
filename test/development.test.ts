@@ -5,12 +5,13 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
@@ -314,9 +315,22 @@ test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] 
   expect(lastBody()).not.toContain("TOP SECRET");
 });
 
+test.runIf(SANDBOX)("commands find programs behind links in the home folder", { tags: ["DEV-3"] }, async () => {
+  const tools = mkdtempSync(join(tmpdir(), "tsukibito-tools-"));
+  const own = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => [tools, own].forEach((folder) => rmSync(folder, { recursive: true })));
+  writeFileSync(join(tools, "greet"), "#!/bin/sh\necho hello\n", { mode: 0o755 });
+  // As Nix does it
+  symlinkSync(tools, join(own, "first"));
+  symlinkSync(join(own, "first"), join(own, "profile"));
+  vi.stubEnv("PATH", `${join(own, "profile")}${delimiter}${process.env.PATH}`);
+  await runInCopy(["greet"], "deny");
+  expect(outputs().at(-1)).toContain("hello");
+});
+
 test.runIf(SANDBOX && WITH_CLAUDE)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {
   await runInCopy(['mkdir -p "$npm_config_cache" && echo "cache: $npm_config_cache"'], "deny");
-  expect(outputs().at(-1)).toMatch(/^cache: .+\/tmp\/.*npm$/);
+  expect(outputs().at(-1)).toMatch(/^cache: .*\/tmp\/.*npm$/);
 });
 
 test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it", { tags: ["DEV-5"] }, async () => {
@@ -332,6 +346,17 @@ test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it"
   await restartWith({ words: ["ok"], calls: [leave("two"), leave("two")] });
   expect((await talk(id, "session")).questions).toHaveLength(2);
   expect(readFileSync(notes, "utf8")).toBe("two\n");
+});
+
+test("commands in another folder explain nothing again", { tags: ["TOKEN-8"] }, async () => {
+  await runInCopy(["echo one", "echo two"], "once");
+  expect(outputs().slice(-2)).toEqual([
+    expect.stringContaining("one"),
+    expect.stringContaining("two"),
+  ]);
+  const input = azure.requests.at(-1)!.body.input as { role?: string }[];
+  // Claude Code explains the sandbox and the computer in a message like this.
+  expect(input.filter(({ role }) => role === "system")).toHaveLength(WITH_CLAUDE ? 1 : 0);
 });
 
 test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"] }, async () => {

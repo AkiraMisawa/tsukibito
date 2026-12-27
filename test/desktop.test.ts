@@ -144,6 +144,22 @@ test("ends without an error while it is still opening", { tags: ["APP-2"] }, asy
   expect(output).not.toContain("tsukibito");
 });
 
+test("trusts the certificates that are installed on the computer", { tags: ["CONF-23"] }, async () => {
+  const probe = write(
+    "probe.cjs",
+    `const tls = require("node:tls");
+     const { getCACertificates } = tls;
+     const [known, other] = getCACertificates("bundled");
+     tls.setDefaultCACertificates([known]);
+     tls.getCACertificates = (type) => (type === "system" ? [other] : getCACertificates(type));`,
+  );
+  const { electron } = await openDesktop({}, { probe });
+  const trusted = await electron.evaluate(() =>
+    process.getBuiltinModule("node:tls").getCACertificates("default"),
+  );
+  expect(trusted).toHaveLength(2);
+});
+
 test("starts at login without its window", { tags: ["APP-3"] }, async () => {
   // Keeps what the app would change on this computer.
   const probe = write(

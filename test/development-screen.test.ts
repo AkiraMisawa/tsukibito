@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { card, message, open, page, person, readyToSend } from "./browser.ts";
+import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { home, restartWith, SHELL_TOOL } from "./harness.ts";
@@ -25,7 +25,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
     ],
   });
   await open();
-  await person("Developer").click();
+  await talkTo("Developer");
   await ask("Start");
   await card().getByText("May I download this repository").waitFor();
   expect(await card().textContent()).toContain(forge.address);

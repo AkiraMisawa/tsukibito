@@ -16,6 +16,10 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 const setting = (name: string) => page.getByRole("region", { name, exact: true });
 const readText = () => readFileSync(configPath(home), "utf8");
 const writeText = (text: string) => writeFileSync(configPath(home), text);
+// Of the text in the editor
+const IS_MAC = process.platform === "darwin";
+const START = IS_MAC ? "Meta+ArrowUp" : "Control+Home";
+const END = IS_MAC ? "Meta+ArrowDown" : "Control+End";
 /** The user comes back to the window from another program. */
 const comeBack = () => page.evaluate(() => dispatchEvent(new Event("focus")));
 
@@ -125,7 +129,7 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   // What a mistake is, and where
   const before = readText();
   await editor().focus();
-  await page.keyboard.press("Control+Home");
+  await page.keyboard.press(START);
   await page.keyboard.press("End");
   await page.keyboard.type('\n"prot": 1,');
   await status().getByText("Line 2: Property prot is not allowed.").waitFor();
@@ -133,11 +137,11 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   await page.getByRole("alert").getByText("config.json:2").waitFor();
   expect(readText()).toBe(before);
   await editor().focus();
-  await page.keyboard.press("Control+Shift+K");
+  await page.keyboard.press("ControlOrMeta+Shift+K");
   await expect.poll(() => button("Save").isDisabled()).toBe(true);
 
   // Now that it has found a mistake, it knows the names too.
-  await page.keyboard.press("Control+End");
+  await page.keyboard.press(END);
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("End");
@@ -147,7 +151,7 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
   await expect.poll(async () => (await lines()).join("\n")).toContain('"instructions": ""');
   await page.keyboard.type("Always rhyme.");
   await status().getByText("Not saved yet").waitFor();
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   await status().getByText("Saved", { exact: true }).waitFor();
   expect(readText()).toContain("// Mine");
   expect(readText()).toContain('"instructions": "Always rhyme."');
@@ -183,7 +187,7 @@ test("what isn't saved stays while the file changes elsewhere", { tags: ["CONF-2
   await expect.poll(lines).toEqual(['{ "instructions": "Second" }']);
 
   await editor().focus();
-  await page.keyboard.press("Control+Home");
+  await page.keyboard.press(START);
   await page.keyboard.type("// Mine\n");
   await view("Page").click();
   await view("JSON").click();
