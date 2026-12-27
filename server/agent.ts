@@ -5,7 +5,6 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   ChatEvent,
   ChatSummary,
-  ExpertFolder,
   ExpertRequest,
   Message,
   Models,
@@ -25,14 +24,16 @@ import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
-import { Experts, type ExpertChoices } from "./experts.ts";
+import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
+import { Projects, type ProjectProfile } from "./projects.ts";
 import { Repositories } from "./repositories.ts";
+import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { expertTools, managerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
@@ -68,13 +69,17 @@ type AgentOptions = {
   parallelRequests: () => number;
 };
 
+/** Where a new conversation belongs: to an expert, to a project, or to neither */
+type Belonging = { expert?: string; project?: string };
+
 /** What a conversation is opened with */
-type Opening = { role: Role; access: Access };
+type Opening = { role: Role; access: Access; basis: unknown };
 
 /** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
   readonly history: History;
   readonly experts: Experts;
+  readonly projects: Projects;
   readonly requests: Requests;
   readonly graphs: GraphStore;
   readonly repositories: Repositories;
@@ -101,6 +106,7 @@ export class Agent {
     this.#config = config;
     this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home, choices);
+    this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.repositories = new Repositories(home, config.gitPath);
@@ -162,8 +168,10 @@ export class Agent {
       ? this.history.search(query, (id) => this.#label(id))
       : this.history.list());
     const chats = [...this.#notBegun(begun, query), ...begun];
+    const projects = this.projects.ofAll();
     return chats
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .map((chat) => ({ ...chat, project: projects.get(chat.id) }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
         if (!record) {
@@ -174,12 +182,13 @@ export class Agent {
       });
   }
 
-  /** Starts a conversation, with an expert if `request` is given. */
-  async create(model: string, request?: RequestRecord): Promise<Chat> {
+  /** Starts a conversation, with tsukibito unless an expert is named. */
+  async create(model: string, { expert, project }: Belonging = {}): Promise<Chat> {
     this.#creating++;
     try {
       const id = this.#engine.newId(model);
-      return await this.#begin(id, model, request);
+      if (project !== undefined) this.projects.addChat(id, project);
+      return await this.#begin(id, model, expert === undefined ? undefined : { expert, done: false });
     } finally {
       this.#creating--;
     }
@@ -189,7 +198,7 @@ export class Agent {
   async open(id: string): Promise<Chat | undefined> {
     await this.#closing.get(id);
     const chat = this.#chats.get(id);
-    if (chat && this.#hasOldFolders(id, chat)) await this.#close(id, chat);
+    if (chat && this.#isOutdated(id, chat)) await this.#close(id, chat);
     const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
@@ -243,6 +252,11 @@ export class Agent {
   async askExpert(task: ExpertTask, origin: RequestOrigin): Promise<string> {
     const asker = this.#chats.get(origin.chatId)!.state;
     const { usual } = this.experts.get(task.expert);
+    const project = this.projects.of(origin.chatId);
+    const chosen = project === undefined ? [] : this.projects.get(project).experts;
+    if (chosen.length > 0 && !chosen.includes(task.expert)) {
+      throw new Error(`"${task.expert}" is not in this project. The user can add it in its settings`);
+    }
     const known = task.request === undefined ? undefined : this.requests.get(task.request);
     if (task.request !== undefined && known?.expert !== task.expert) {
       throw new Error(`There is no request ${task.request} to "${task.expert}"`);
@@ -255,6 +269,7 @@ export class Agent {
     const record = this.requests.get(id) ?? { expert, title, askedBy: origin, askedAt, done: false };
     const followUp = task.follow_up ? this.#dispatcher.current(origin.chatId)?.id : undefined;
     this.#dropResult(id);
+    if (!known && project !== undefined) this.projects.addChat(id, project);
     this.requests.set(id, {
       ...record,
       ...{ reportTo: origin.chatId, followUp, told: undefined, done: false, problem: undefined },
@@ -277,6 +292,21 @@ export class Agent {
     return this.#chats.get(chatId)!.confirm(question);
   }
 
+  /** Whether a conversation may read a file. Throws the reason if not. */
+  async checkReading(chatId: string, path: string): Promise<void> {
+    const verdict = await this.#chats.get(chatId)!.review({ kind: "read", path });
+    if (!verdict.allowed) throw new Error(verdict.reason);
+  }
+
+  /** Deletes a project with its conversations. What it only names stays. */
+  async deleteProject(id: string): Promise<void> {
+    // tsukibito may still ask someone until its conversation is gone.
+    for (let chats = this.projects.chatsOf(id); chats[0]; chats = this.projects.chatsOf(id)) {
+      await this.delete(chats[0]);
+    }
+    this.projects.delete(id);
+  }
+
   /** Deletes a conversation for good, including what is saved. */
   async delete(id: string): Promise<void> {
     await this.#closing.get(id);
@@ -289,6 +319,7 @@ export class Agent {
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
     this.requests.delete(id);
+    this.projects.forgetChat(id);
     this.graphs.delete(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
@@ -447,28 +478,28 @@ export class Agent {
 
   async #resume(id: string): Promise<Chat | undefined> {
     const saved = this.requests.get(id);
-    const request = saved && this.#withWorkspace(saved);
+    const request = saved && this.#withWorkspace(id, saved);
     if (request !== saved) this.requests.set(id, request!);
-    const { role, access } = this.#roleFor(request);
+    const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.resume(id, role);
-    if (session) return this.#openChat(session, access);
+    if (session) return this.#openChat(session, opening);
     // It may not have begun yet, because it waits in line.
     const [first] = this.#dispatcher.messages(id);
     return first?.model ? this.#begin(id, first.model, request) : undefined;
   }
 
   async #begin(id: string, model: string, given?: RequestRecord): Promise<Chat> {
-    const request = given && this.#withWorkspace(given);
-    const { role, access } = this.#roleFor(request);
+    const request = given && this.#withWorkspace(id, given);
+    const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.create(id, role, model);
     if (request) this.requests.set(id, request);
-    return this.#openChat(session, access);
+    return this.#openChat(session, opening);
   }
 
-  #openChat(session: Session, access: Access): Chat {
+  #openChat(session: Session, opening: Omit<Opening, "role">): Chat {
     const { id } = session;
     const chat = new Chat(session, {
-      access,
+      ...opening,
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
         this.#dispatcher.notice(chat, event);
@@ -499,36 +530,53 @@ export class Agent {
   }
 
   /** An expert can get its first repository after a request has begun. */
-  #withWorkspace(request: RequestRecord): RequestRecord {
-    if (request.workspace || this.experts.get(request.expert).repositories.length === 0) return request;
+  #withWorkspace(chatId: string, request: RequestRecord): RequestRecord {
+    const { expert, project } = this.#basisOf(chatId, request);
+    if (request.workspace || repositoriesOf(expert!, project).length === 0) return request;
     return { ...request, workspace: randomUUID().slice(0, 8) };
   }
 
+  /** What the user has set up for a conversation */
+  #basisOf(chatId: string, request?: RequestRecord): { expert?: ExpertProfile; project?: ProjectProfile } {
+    const project = this.projects.of(chatId);
+    return {
+      expert: request && this.experts.get(request.expert),
+      project: project === undefined ? undefined : this.projects.get(project),
+    };
+  }
+
   /** Built each time a conversation opens, so that changes in the folder take effect. */
-  #roleFor({ expert: expertId, trigger, workspace: id }: Partial<RequestRecord> = {}): Opening {
+  #roleFor(chatId: string, request?: RequestRecord): Opening {
     const { instructions: extraInstructions } = this.#config;
-    if (expertId === undefined) {
-      const instructions = managerInstructions(this.experts.list(), Object.keys(this.#mcpServers));
+    const { expert, project } = this.#basisOf(chatId, request);
+    const files = project ? this.projects.files(project.id) : [];
+    if (!expert) {
+      const experts = this.experts
+        .list()
+        .filter(({ id }) => !project?.experts.length || project.experts.includes(id));
       return {
         role: {
           directory: null,
           workspace: null,
-          instructions,
+          instructions: managerInstructions(experts, Object.keys(this.#mcpServers), project, files),
           extraInstructions,
-          tools: managerTools(this),
+          tools: managerTools(this, project),
           mcpServers: this.#mcpServers,
         },
         access: { directory: null, folders: [], workspace: null },
+        basis: { project },
       };
     }
 
-    const expert = this.experts.get(expertId);
-    const { directory, repositories } = expert;
-    const folders = readableFolders(expert);
+    const { directory } = expert;
+    const repositories = repositoriesOf(expert, project);
+    const folders = readableFolders(expert, project);
+    const { workspace: id, trigger } = request!;
     const workspace = id === undefined ? null : this.repositories.workspace(id);
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
+    const place = { expert, repositories, project };
     return {
       role: {
         directory,
@@ -537,12 +585,13 @@ export class Agent {
           readable: [directory, ...folders, ...repositories.map((one) => this.repositories.store(one))],
           hidden: [homedir(), this.#home],
         },
-        instructions: expertInstructions(expert, trigger !== undefined),
+        instructions: expertInstructions({ ...place, files, automatic: trigger !== undefined }),
         extraInstructions,
-        tools: expertTools(this, expert, id),
+        tools: expertTools(this, { ...place, workspace: id }),
         mcpServers: Object.fromEntries(allowed),
       },
       access: { directory, folders, workspace },
+      basis: { folders, project },
     };
   }
 
@@ -598,14 +647,29 @@ export class Agent {
     return closing;
   }
 
-  /** Whether the user has changed what the expert may read since the conversation was opened */
-  #hasOldFolders(id: string, chat: Chat): boolean {
-    const expert = this.experts.list().find((each) => each.id === this.requests.get(id)?.expert);
-    if (!expert || expert.problem || this.#dispatcher.isActive(id)) return false;
-    return !isDeepStrictEqual(chat.folders, readableFolders(expert));
+  /** Whether the user has changed what a conversation may use since it was opened */
+  #isOutdated(id: string, chat: Chat): boolean {
+    if (this.#dispatcher.isActive(id)) return false;
+    try {
+      const { expert, project } = this.#basisOf(id, this.requests.get(id));
+      const folders = expert && { folders: readableFolders(expert, project) };
+      return !isDeepStrictEqual(chat.basis, { ...folders, project });
+    } catch {
+      // With a mistake in a file, it goes on as before.
+      return false;
+    }
   }
 }
 
-function readableFolders({ folders }: { folders: ExpertFolder[] }): string[] {
-  return folders.flatMap(({ path }) => path ?? []);
+/** Whose code an expert may change. Copies need different names, and the project is more specific. */
+function repositoriesOf({ repositories }: ExpertProfile, project?: ProjectProfile): Repository[] {
+  const chosen = project?.repositories ?? [];
+  const names = new Set(chosen.map(({ name }) => name.toLowerCase()));
+  return [...chosen, ...repositories.filter(({ name }) => !names.has(name.toLowerCase()))];
+}
+
+/** What an expert may read besides its own folder */
+function readableFolders({ folders }: ExpertProfile, project?: ProjectProfile): string[] {
+  const own = folders.flatMap(({ path }) => path ?? []);
+  return project ? [...own, project.directory, ...project.folders] : own;
 }

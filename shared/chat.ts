@@ -237,6 +237,8 @@ export type ChatSummary = {
   excerpt?: string;
   /** Set for conversations with an expert */
   request?: ExpertRequest;
+  /** Id of the project that it belongs to */
+  project?: string;
   /** What tsukibito asks in a conversation of its own. Not set if it has no question */
   questions?: Approval[];
 };

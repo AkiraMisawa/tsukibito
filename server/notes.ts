@@ -34,7 +34,7 @@ export async function readNote(experts: Experts, expert: string, file: string): 
   return text.replace(/^---\r?\n.*?\r?\n---\r?\n/s, "");
 }
 
-function titleOf(file: string, text: string): string {
+export function titleOf(file: string, text: string): string {
   // Every skill has the same file name, so take the name of its folder.
   const name = basename(file) === SKILL ? basename(dirname(file)) : basename(file, ".md");
   return HEADING.exec(text)?.[1] ?? name;

@@ -1,0 +1,326 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
+import type { Project, ProjectDraft, ProjectFile, ShownFile } from "../shared/projects.ts";
+import type { Call } from "./fake-azure.ts";
+import { startFakeForge } from "./fake-forge.ts";
+import { addExpert, write } from "./folders.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  get,
+  home,
+  ORIGIN,
+  post,
+  patch,
+  restartWith,
+  settle,
+  watchUntil,
+} from "./harness.ts";
+import { JAPANESE_TEXT } from "./multilingual.ts";
+
+const MANAGER = "ask_expert";
+const STOCK = "Instructions for stock";
+const SALES = "Instructions for sales";
+
+const ask = (expert: string, title: string): Call => ({
+  by: MANAGER,
+  name: "ask_expert",
+  args: { expert, title, message: `Please: ${title}` },
+});
+const keep = (by: string, args: object): Call => ({ by, name: "save_to_project", args });
+
+/** Creates a project and returns its id. */
+async function addProject(draft: Partial<ProjectDraft> = {}): Promise<string> {
+  const response = await post("/api/projects", { name: "Move the stock", ...draft });
+  return (await response.json()).id;
+}
+
+const projects = () => get<Project[]>("/api/projects");
+const files = (id: string) => get<ProjectFile[]>(`/api/projects/${id}/files`);
+const chats = () => get<ChatSummary[]>("/api/chats");
+const shown = (id: string, file: string) =>
+  get<ShownFile>(`/api/projects/${id}/file?${new URLSearchParams({ file })}`);
+const remove = (path: string) => app.request(ORIGIN + path, { method: "DELETE" });
+
+async function say(chatId: string, text = "Go") {
+  await post(`/api/chats/${chatId}/messages`, { text, model: FIRST });
+  await settle();
+  return watchUntil(chatId, (s) => !s.running);
+}
+
+/** Everything that was sent to the model by whoever has this in its instructions */
+const sentTo = (who: string) =>
+  azure.requests.map(({ body }) => JSON.stringify(body)).filter((body) => body.includes(who));
+
+test("a project is a folder that the user can edit", { tags: ["PROJ-1", "PROJ-9"] }, async () => {
+  expect(await projects()).toEqual([]);
+  const id = await addProject({ goal: "Done by March", folders: ["~/stock"] });
+  expect(id).toBe("move-the-stock");
+  expect(await addProject()).toBe("move-the-stock-2");
+  expect(await addProject({ name: JAPANESE_TEXT })).toBe("project");
+  await remove("/api/projects/move-the-stock-2");
+
+  const file = join(home, "projects", id, "PROJECT.md");
+  writeFileSync(file, readFileSync(file, "utf8").replace("March", "April"));
+  expect((await projects())[0]).toMatchObject({ id, goal: "Done by April", folders: ["~/stock"] });
+  await patch(`/api/projects/${id}`, { name: "Move", instructions: "Count twice" });
+  const changed = { name: "Move", goal: "Done by April", instructions: "Count twice" };
+  expect((await projects())[0]).toMatchObject(changed);
+
+  for (const [text, reason] of [
+    ["---\nname: Move\nexpert: stock\n---\n", "expert"],
+    ["---\nname: [\n---\n", "Flow"],
+    ["Only text", "name"],
+  ] as const) {
+    writeFileSync(file, text);
+    const [broken, other] = await projects();
+    expect(broken).toMatchObject({ id, name: id, problem: { code: "project-invalid" } });
+    expect(broken!.problem!.detail).toContain(reason);
+    expect(other).toMatchObject({ id: "project", problem: null });
+  }
+  rmSync(file);
+  expect((await projects())[0]!.problem!.detail).toContain("missing");
+  expect((await patch("/api/projects/none", { name: "Move" })).status).toBe(404);
+  expect((await patch(`/api/projects/${id}`, { name: " " })).status).toBe(400);
+});
+
+test("the goal and the rules reach everybody who works on the project", { tags: ["PROJ-2", "PROJ-4"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"], calls: [ask("stock", "Count")] });
+  const project = await addProject({ goal: "Empty by March", instructions: "Count twice" });
+  const id = await createChat({ project });
+  await say(id);
+  for (const who of [MANAGER, STOCK]) {
+    expect(sentTo(who)[0]).toContain("Empty by March");
+    expect(sentTo(who)[0]).toContain("Count twice");
+  }
+  const [count, talk] = await chats();
+  expect(count).toMatchObject({ title: "Count", project, request: { askedBy: { chatId: id } } });
+  expect(talk).toMatchObject({ id, project });
+
+  const before = azure.requests.length;
+  await say(await createChat({ expert: "stock" }));
+  await say(await createChat());
+  const others = JSON.stringify(azure.requests.slice(before));
+  expect(others).not.toContain("Empty by March");
+  expect(others).not.toContain("save_to_project");
+});
+
+test("a change of the project counts from the next message on", { tags: ["PROJ-1"] }, async () => {
+  const project = await addProject({ goal: "Empty by March" });
+  const id = await createChat({ project });
+  await say(id, "One");
+  await patch(`/api/projects/${project}`, { name: "Move", goal: "Empty by April" });
+  const { messages } = await say(id, "Two");
+  expect(messages.map(({ role }) => role)).toEqual(["user", "assistant", "user", "assistant"]);
+  const [first, last] = [azure.requests[0], azure.requests.at(-1)].map((r) => JSON.stringify(r!.body));
+  expect(first).toContain("March");
+  expect(last).toContain("April");
+  expect(last).not.toContain("March");
+  // With a mistake in the file, an open conversation goes on as before.
+  write(`projects/${project}/PROJECT.md`, "---\n---\n");
+  expect((await say(id, "Three")).messages).toHaveLength(6);
+});
+
+test("tsukibito asks only the experts of the project", { tags: ["PROJ-3"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const calls = [ask("sales", "Sell"), ask("stock", "Count")];
+  await restartWith({ words: ["ok"], calls });
+  await say(await createChat({ project: await addProject({ experts: ["stock"] }) }));
+  expect(sentTo(MANAGER)[0]).toContain("Work about stock");
+  expect(sentTo(MANAGER)[0]).not.toContain("Work about sales");
+  expect(sentTo(MANAGER).at(-1)).toContain("is not in this project");
+  expect((await chats()).map(({ title }) => title)).not.toContain("Sell");
+
+  await restartWith({ words: ["ok"], calls: [ask("sales", "Sell")] });
+  await say(await createChat({ project: await addProject() }));
+  expect((await chats()).map(({ title }) => title)).toContain("Sell");
+});
+
+test("what one writes down reaches all others in the project", { tags: ["PROJ-5", "PROJ-6"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const limit = { kind: "memory", name: "limit.md", content: "# At most 5 boxes\n\nPer shelf" };
+  const table = { kind: "files", name: "count.csv", content: "shelf,boxes\n1,4\n" };
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, limit),
+      ask("stock", "Count"),
+      keep(STOCK, table),
+      // Nobody has asked for the other one to be replaced.
+      keep(STOCK, { ...limit, content: "# At most 9 boxes" }),
+    ],
+  });
+  const project = await addProject();
+  const id = await createChat({ project });
+  const { approvals } = await say(id);
+  expect(approvals).toEqual([]);
+  expect(sentTo(STOCK)[0]).toContain("memory/limit.md: At most 5 boxes");
+  expect(sentTo(STOCK).at(-1)).toContain("Read it first");
+
+  const [count] = await chats();
+  const kept = await files(project);
+  expect(kept).toHaveLength(2);
+  expect(kept).toContainEqual(
+    expect.objectContaining({ file: "memory/limit.md", title: "At most 5 boxes", chatId: id, expert: null }),
+  );
+  expect(kept).toContainEqual(
+    expect.objectContaining({ file: "files/count.csv", kind: "files", chatId: count!.id, expert: "stock" }),
+  );
+  expect(await shown(project, "files/count.csv")).toEqual({ text: table.content, cut: false });
+
+  // A later conversation knows what there is, and reads it.
+  const path = join(home, "projects", project, "files", "count.csv");
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { by: MANAGER, name: "read_from_project", args: { file: "memory/limit.md" } },
+      { by: MANAGER, name: "read_from_project", args: {} },
+      ask("sales", "Sell"),
+      { by: SALES, name: "view", args: { path } },
+      keep(SALES, { ...limit, content: "# At most 9 boxes", replace: true }),
+      keep(SALES, { ...table, content: "" }),
+    ],
+  });
+  await say(await createChat({ project }));
+  expect(sentTo(MANAGER)[1]).toContain("Per shelf");
+  expect(sentTo(MANAGER)[2]).toContain("files/count.csv: count.csv");
+  expect(sentTo(SALES)[0]).toContain("- files/count.csv");
+  expect(sentTo(SALES)[1]).toContain("1,4");
+  const left = await files(project);
+  expect(left).toEqual([expect.objectContaining({ title: "At most 9 boxes", expert: "sales" })]);
+});
+
+test("nothing is written outside of the memory and the files", { tags: ["PROJ-5", "SAFE-6", "SAFE-7", "SAFE-11"] }, async () => {
+  addExpert("stock", "Stock");
+  const secret = write("secret.txt", "plum-Orchid");
+  write("experts/stock/knowledge/shelves.md", "Nine shelves");
+  const bad = ["../PROJECT.md", "a/b.md", "", ".hidden.md", "nul.md", "limit.txt", "a:b.md", "a. "];
+  const calls = bad.map((name) => keep(STOCK, { kind: "memory", name, content: "# No" }));
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      ...calls,
+      keep(STOCK, { kind: "files", name: "secret.txt", copy: secret }),
+      keep(STOCK, { kind: "files", name: "empty.txt" }),
+      keep(STOCK, { kind: "files", name: "gone.txt", content: "" }),
+      keep(STOCK, { kind: "files", name: "shelves.md", copy: "knowledge/shelves.md" }),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project, expert: "stock" }));
+  expect(await files(project)).toEqual([expect.objectContaining({ file: "files/shelves.md" })]);
+  expect(await shown(project, "files/shelves.md")).toEqual({ text: "Nine shelves", cut: false });
+  expect(sentTo(STOCK).join()).not.toContain("plum-Orchid");
+
+  // The addresses of the app lead nowhere else either.
+  const folder = join(home, "projects", project, "files");
+  symlinkSync(home, join(folder, "link"), "junction");
+  for (const file of ["PROJECT.md", "../../config.json", "files/../PROJECT.md", "files/link/secret.txt", "files", ""]) {
+    const query = new URLSearchParams({ file });
+    for (const way of ["file", "copy"]) {
+      expect((await app.request(`${ORIGIN}/api/projects/${project}/${way}?${query}`)).status).toBe(404);
+    }
+    expect((await remove(`/api/projects/${project}/file?${query}`)).status).toBe(404);
+  }
+  expect(await files(project)).toHaveLength(1);
+  for (const id of ["..", "%2e%2e", "none"]) {
+    expect((await app.request(`${ORIGIN}/api/projects/${id}/files`)).status).toBe(404);
+  }
+});
+
+test("the user saves and deletes what a project keeps", { tags: ["PROJ-6"] }, async () => {
+  const project = await addProject();
+  write(`projects/${project}/files/page.html`, "<script>alert(1)</script>");
+  write(`projects/${project}/files/long.txt`, "a".repeat(200_001));
+  writeFileSync(join(home, "projects", project, "files", "picture.png"), Buffer.from([0x89, 0, 0xff]));
+  expect(await shown(project, "files/picture.png")).toEqual({ text: null, cut: false });
+  const long = await shown(project, "files/long.txt");
+  expect(long).toMatchObject({ cut: true });
+  expect(long.text).toHaveLength(200_000);
+
+  const copy = await app.request(`${ORIGIN}/api/projects/${project}/copy?file=files/page.html`);
+  expect(await copy.text()).toBe("<script>alert(1)</script>");
+  // The browser must not open it as a page of the app.
+  expect(copy.headers.get("content-disposition")).toBe("attachment");
+  expect(copy.headers.get("content-type")).toBe("application/octet-stream");
+
+  expect((await remove(`/api/projects/${project}/file?file=files/page.html`)).ok).toBe(true);
+  expect((await files(project)).map(({ title }) => title).sort()).toEqual(["long.txt", "picture.png"]);
+});
+
+test("an expert reads the folders of the project in place", { tags: ["PROJ-7", "SAFE-6"] }, async () => {
+  addExpert("stock", "Stock");
+  const folder = join(tmpdir(), `results-${Date.now()}`);
+  mkdirSync(folder);
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  writeFileSync(join(folder, "west.txt"), "1,240 boxes");
+  const look: Call = { by: STOCK, name: "view", args: { path: join(folder, "west.txt") } };
+  await restartWith({ words: ["ok"], calls: [look] });
+  await say(await createChat({ expert: "stock" }));
+  expect(sentTo(STOCK).at(-1)).not.toContain("1,240 boxes");
+
+  await restartWith({ words: ["ok"], calls: [look] });
+  await say(await createChat({ expert: "stock", project: await addProject({ folders: [folder] }) }));
+  expect(sentTo(STOCK).at(-1)).toContain("1,240 boxes");
+});
+
+test("an expert changes the repositories of the project", { tags: ["PROJ-7", "DEV-1"] }, async () => {
+  addExpert("stock", "Stock");
+  const forge = await startFakeForge();
+  const open: Call = { by: STOCK, name: "open_repository", args: { repository: "pricer" } };
+  await restartWith({ words: ["ok"], calls: [open] });
+  const id = await createChat({ expert: "stock" });
+  await say(id);
+  expect(sentTo(STOCK)[0]).not.toContain("open_repository");
+
+  await restartWith({ words: ["ok"], calls: [open] });
+  const project = await addProject({ repositories: [forge.address] });
+  const other = await createChat({ expert: "stock", project });
+  await post(`/api/chats/${other}/messages`, { text: "Go", model: FIRST });
+  const { approvals } = await watchUntil(other, (s) => s.approvals.length > 0);
+  expect(approvals[0]).toMatchObject({ kind: "repository", address: forge.address });
+  await post(`/api/chats/${other}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await settle();
+  expect(sentTo(STOCK).at(-1)).toContain("Branch: main");
+});
+
+test("a project is deleted with everything in it", { tags: ["PROJ-8"] }, async () => {
+  addExpert("stock", "Stock");
+  const folder = write("own/west.txt", "1,240 boxes");
+  const project = await addProject({ folders: [join(home, "own")] });
+  const own = await createChat();
+  await say(own);
+  const calls = [ask("stock", "Count"), keep(STOCK, { kind: "files", name: "a.md", content: "# A" })];
+  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 300, calls });
+  await post(`/api/chats/${await createChat({ project })}/messages`, { text: "Go", model: FIRST });
+  await expect.poll(() => files(project)).toHaveLength(1);
+
+  // Also while an expert is still at work
+  expect((await remove(`/api/projects/${project}`)).status).toBe(204);
+  await settle();
+  expect(await projects()).toEqual([]);
+  expect((await chats()).map(({ id }) => id)).toEqual([own]);
+  expect(existsSync(join(home, "projects", project))).toBe(false);
+  expect(existsSync(folder)).toBe(true);
+  expect((await post("/api/chats", { model: FIRST, project })).status).toBe(404);
+});
+
+test("the conversations stay when the folder of a project is gone", { tags: ["PROJ-9"] }, async () => {
+  const project = await addProject();
+  const id = await createChat({ project });
+  await say(id);
+  rmSync(join(home, "projects", project), { recursive: true });
+  await restartWith({ words: ["Fine"] });
+  expect((await say(id, "Still there?")).messages).toHaveLength(4);
+  expect((await chats())[0]).not.toHaveProperty("project");
+  // A new project with the same name doesn't get them.
+  expect(await addProject()).toBe(`${project}-2`);
+});

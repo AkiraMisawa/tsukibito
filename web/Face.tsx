@@ -88,14 +88,51 @@ export type FaceProps = {
 
 /** The face of an expert or of tsukibito. The name always stands beside it. */
 export function Face({ shape, state = "done" }: FaceProps) {
-  const { path, colour, left, right, eyes } = shape === undefined ? MANAGER : EXPERTS[shape]!;
   return (
     <svg className={`face ${state}`} viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+      <Features shape={shape} />
+    </svg>
+  );
+}
+
+/** Where up to three faces stand together, as x, y and size */
+const PLACES = [
+  [[6, 6, 0.74]],
+  [
+    [1, 1, 0.56],
+    [18, 18, 0.56],
+  ],
+  [
+    [11, 0, 0.5],
+    [0, 21, 0.5],
+    [22, 21, 0.5],
+  ],
+];
+
+/** A project looks like the experts who work on it, or like tsukibito if none is chosen for it. */
+export function GroupFace({ shapes }: { shapes: number[] }) {
+  if (shapes.length === 0) return <Face />;
+  const places = PLACES[Math.min(shapes.length, PLACES.length) - 1]!;
+  return (
+    <svg className="face" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+      {places.map(([x, y, size], index) => (
+        <g key={index} transform={`translate(${x} ${y}) scale(${size})`}>
+          <Features shape={shapes[index]} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function Features({ shape }: Pick<FaceProps, "shape">) {
+  const { path, colour, left, right, eyes } = shape === undefined ? MANAGER : EXPERTS[shape]!;
+  return (
+    <>
       <path d={path} fill={colour} />
       <g className="eyes" fill={shape === undefined ? "#fff" : "#17191c"}>
         <ellipse cx={left} cy={eyes} rx="2" ry="3" />
         <ellipse cx={right} cy={eyes} rx="2" ry="3" />
       </g>
-    </svg>
+    </>
   );
 }

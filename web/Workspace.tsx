@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { Models } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
+import type { Project } from "../shared/projects.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { changeSetting, fetchModels, fetchUsage, toProblem } from "./api.ts";
@@ -9,6 +10,9 @@ import { ExpertSettings } from "./ExpertSettings.tsx";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { meet, PeopleContext } from "./people.ts";
+import { ProjectHeader } from "./ProjectHeader.tsx";
+import { ProjectPage } from "./ProjectPage.tsx";
+import { NewProject, ProjectSettings } from "./ProjectSettings.tsx";
 import {
   expertLink,
   homeLink,
@@ -29,6 +33,7 @@ import { Talk } from "./Talk.tsx";
 import { TriggersPage } from "./Triggers.tsx";
 import { UsagePage } from "./UsagePage.tsx";
 import { useNotifications } from "./useNotifications.ts";
+import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
 
 type Props = {
@@ -50,18 +55,22 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The conversation that was started last. The overview lists it only a moment later */
-  const [started, setStarted] = useState<{ id: string; expert: string | null }>();
+  const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string }>();
 
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
-  const { chats, experts } = overview;
+  const { chats, experts, projects } = overview;
   const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
 
   const inSettings = place.kind === "settings";
   const chatId = place.kind === "chat" ? place.id : null;
-  useNotifications(overview === emptyOverview ? undefined : chats, chatId);
   const chat = chats.find(({ id }) => id === chatId);
-  const partner = started?.id === chatId ? started.expert : chat?.request?.expert;
+  const begun = started?.id === chatId ? started : undefined;
+  const projectId = place.kind === "project" ? place.id : (begun?.project ?? chat?.project);
+  const project = projects.find(({ id }) => id === projectId);
+  const open = useOpenChats(place, project, chats, started?.id);
+  useNotifications(overview === emptyOverview ? undefined : chats, [open.talk, open.request]);
+  const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
   const tab: ExpertTab = place.kind === "expert" ? place.tab : "talk";
@@ -109,6 +118,43 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     ];
   }
 
+  function renderHeader() {
+    if (inSettings) {
+      return (
+        <>
+          <h1>{texts.sidebar.settings}</h1>
+          <Tabs label={texts.settings.views.label} tabs={settingsTabs()} />
+        </>
+      );
+    }
+    if (project) {
+      return (
+        <ProjectHeader
+          project={project}
+          chats={chats.filter((chat) => chat.project === project.id)}
+          inSettings={inProjectSettings}
+        />
+      );
+    }
+    if (place.kind === "new-project") {
+      return (
+        <div className="who">
+          <h1>{texts.sidebar.newProject}</h1>
+          <p className="dim">{texts.project.newDetail}</p>
+        </div>
+      );
+    }
+    return (
+      <StageHeader
+        person={people(expertId)}
+        detail={expertId ? (expert?.description ?? "") : news}
+        problem={expert?.problem}
+        state={chat && stateOf(chat)}
+        tabs={tabs()}
+      />
+    );
+  }
+
   function renderPage() {
     const automaticWork = {
       overview,
@@ -122,14 +168,34 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       const View = place.json ? SettingsFile : SettingsPage;
       return <View view={settings} setting={place.setting} onChange={onSettingsChange} />;
     }
-    if (place.kind === "requests") return <RequestsPage chats={chats} onError={report} />;
+    if (place.kind === "requests") {
+      return <RequestsPage chats={chats} projects={projects} onError={report} />;
+    }
+    if (place.kind === "new-project") return <NewProject experts={experts} onChange={reload} />;
+    if (project) return renderProject(project);
+    // It is still loading, or the project is gone.
+    if (place.kind === "project") {
+      return (
+        <main className="sheet">
+          {overview !== emptyOverview && <p>{texts.problems["project-not-found"]()}</p>}
+        </main>
+      );
+    }
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
     if (place.kind === "usage") {
       return <UsagePage chats={chats} experts={experts} onError={report} />;
     }
     if (place.kind === "expert" && expert) {
       if (tab === "requests") {
-        return <RequestsPage key={expert.id} chats={chats} expert={expert.id} onError={report} />;
+        return (
+          <RequestsPage
+            key={expert.id}
+            chats={chats}
+            projects={projects}
+            expert={expert.id}
+            onError={report}
+          />
+        );
       }
       if (tab === "triggers") return <TriggersPage {...automaticWork} expert={expert} />;
       if (tab === "knowledge" && !expert.problem) {
@@ -171,10 +237,38 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
+  function renderProject(project: Project) {
+    if (inProjectSettings) {
+      return (
+        <ProjectSettings key={project.id} project={project} experts={experts} onChange={reload} />
+      );
+    }
+    const limit = settings?.values.parallelRequests ?? settings?.schema.properties?.parallelRequests?.default;
+    return (
+      <ProjectPage
+        key={project.id}
+        project={project}
+        view={place.kind === "project" ? place.view : "talk"}
+        file={place.kind === "project" ? place.file : undefined}
+        open={open}
+        limit={limit as number | undefined}
+        overview={overview}
+        models={models}
+        settings={settings?.values}
+        problem={problem}
+        onProblem={setProblem}
+        onStart={(id) => setStarted({ id, expert: null, project: project.id })}
+        onChange={reload}
+      />
+    );
+  }
+
+  const inProjectSettings = place.kind === "project" && place.view === "settings";
   const waiting = chats.filter(needsUser).length;
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
-  const showsProblem = !talks && !["home", "new-expert", "new-trigger"].includes(place.kind);
+  const showsProblem =
+    !talks && !["home", "new-expert", "new-trigger", "project"].includes(place.kind);
 
   /** The roster lies over the page, so a click beside it only closes it. */
   function closeRoster(event: MouseEvent) {
@@ -192,7 +286,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         <Roster
           overview={overview}
           place={place}
-          current={expertId}
+          current={project ? null : expertId}
+          currentProject={project?.id}
           usage={usage}
           onNavigate={() => setRosterOpen(false)}
         />
@@ -206,20 +301,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             >
               {texts.sidebar.toggle}
             </button>
-            {inSettings ? (
-              <>
-                <h1>{texts.sidebar.settings}</h1>
-                <Tabs label={texts.settings.views.label} tabs={settingsTabs()} />
-              </>
-            ) : (
-              <StageHeader
-                person={people(expertId)}
-                detail={expertId ? (expert?.description ?? "") : news}
-                problem={expert?.problem}
-                state={chat && stateOf(chat)}
-                tabs={tabs()}
-              />
-            )}
+            {renderHeader()}
           </header>
           {renderPage()}
           {showsProblem && problem && (

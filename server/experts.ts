@@ -269,6 +269,6 @@ function draftFiles(draft: ExpertDraft): { path: string; content: string }[] {
   ];
 }
 
-function withFrontMatter(settings: object, body: string): string {
+export function withFrontMatter(settings: object, body: string): string {
   return `---\n${stringify(settings)}---\n\n${body.trim()}\n`;
 }
