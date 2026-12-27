@@ -19,6 +19,9 @@ const NOTHING: ProjectDraft = {
   effort: null,
   managerModel: null,
   managerEffort: null,
+  notify: true,
+  notifyManager: true,
+  notifyRequests: "all",
 };
 
 /** Longer than this, a title is a question rather than a name. */

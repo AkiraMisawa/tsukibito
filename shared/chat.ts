@@ -268,6 +268,8 @@ export type ChatSummary = {
   project?: string;
   /** What tsukibito asks in a conversation of its own. Not set if it has no question */
   questions?: Approval[];
+  /** When tsukibito last ended a reply that no message of the user had begun (ISO 8601) */
+  wentOn?: { at: string; problem?: Problem };
 };
 
 /** Who a model comes from */
