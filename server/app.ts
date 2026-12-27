@@ -45,6 +45,8 @@ const chatSchema = z.strictObject({
   /** Id of the project that the conversation is about */
   project: z.string().min(1).optional(),
 });
+/** `version` is the one that the user has seen. */
+const choiceSchema = z.strictObject({ version: z.string(), paths: z.array(z.string()) });
 const savedTriggerSchema = triggerSchema.extend({
   enabled: z.boolean(),
   /** Id of the project that it belongs to. tsukibito can't choose it */
@@ -173,6 +175,16 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/experts/:id/note", async (c) => {
     const { experts } = await host.agent;
     return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
+  });
+
+  app.get("/api/experts/:id/unshared", async (c) =>
+    c.json(await host.compareExpert(c.req.param("id"))),
+  );
+
+  app.post("/api/experts/:id/propose", async (c) => {
+    const id = c.req.param("id");
+    await host.proposeExpert(id, await readBody(c, choiceSchema));
+    return c.json(await host.compareExpert(id));
   });
 
   app.get("/api/projects", async (c) => c.json((await host.agent).projects.list()));

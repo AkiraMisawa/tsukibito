@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isMissingFile, UserError } from "./errors.ts";
+import { readIfExists } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 
 /** Two people who each add a file to the same knowledge both add a line to its index. Keep both. */
@@ -35,13 +36,21 @@ type Place = {
 
 type Options = Asking & Pick<GitOptions, "input">;
 
+type PushResult = { taken: boolean; late: boolean; answer: string };
+
 /** A copy of a repository on this computer that the app looks after */
 export class GitCopy {
+  readonly address: string;
+  readonly program: string | undefined;
   readonly gitDirectory: string;
   readonly #place: Place;
+  /** What Git needs to know for commits. Starting it takes a while on Windows, so it is asked once. */
+  #author: Promise<string[]> | null = null;
 
   constructor(place: Place) {
     this.#place = place;
+    this.address = place.address;
+    this.program = place.program;
     this.gitDirectory = place.gitDirectory ?? join(place.directory, ".git");
   }
 
@@ -50,9 +59,14 @@ export class GitCopy {
     return statSync(this.#mark, { throwIfNoEntry: false })?.mtime.toISOString() ?? null;
   }
 
+  /** The branch that counts, as far as it is known */
+  get branch(): string {
+    return readIfExists(this.#mark) || "main";
+  }
+
   /** Saves the time as the one of a file, so that it is still known after a restart. */
-  markUpdated(): void {
-    writeFileSync(this.#mark, "");
+  markUpdated({ branch }: News): void {
+    writeFileSync(this.#mark, branch);
   }
 
   /** Downloads what the repository has. The files stay as they are. */
@@ -76,6 +90,15 @@ export class GitCopy {
     const [commit = null, own = null] = refs.map((ref) => commits.get(ref));
     const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(listed)?.[1] ?? "main";
     return { commit, branch, own };
+  }
+
+  /** Downloads a branch and returns its commit, or null if the repository doesn't have it any more. */
+  async fetchBranch(branch: string, asking?: Asking): Promise<string | null> {
+    const place = ["--", this.address, `refs/heads/${branch}`];
+    const [commit] = (await this.run(["ls-remote", ...place], asking)).split("\t");
+    if (!commit) return null;
+    await this.run(["fetch", "--quiet", ...place], asking);
+    return commit;
   }
 
   /**
@@ -103,15 +126,20 @@ export class GitCopy {
   }
 
   /** `late` means that someone else has changed the branch in the meantime. */
-  async push(branch: string, asking?: Asking): Promise<{ taken: boolean; late: boolean; answer: string }> {
-    const args = ["push", "--", this.#place.address, `HEAD:refs/heads/${branch}`];
+  async push(branch: string, asking?: Asking, commit = "HEAD"): Promise<PushResult> {
+    const args = ["push", "--", this.#place.address, `${commit}:refs/heads/${branch}`];
     try {
-      const { stderr } = await this.#git(args, { ...asking, env: { ...asking?.env, LC_ALL: "C" } });
+      const { stderr } = await this.read(args, { ...asking, env: { ...asking?.env, LC_ALL: "C" } });
       return { taken: true, late: false, answer: stderr };
     } catch (error) {
       const answer = (error as Error).message;
       return { taken: false, late: /^ ! \[rejected\]/m.test(answer), answer };
     }
+  }
+
+  /** The same repository with the files in another folder */
+  at(directory: string): GitCopy {
+    return new GitCopy({ ...this.#place, directory, gitDirectory: this.gitDirectory });
   }
 
   /** The hash of a commit or a file, or null if it doesn't exist */
@@ -122,29 +150,32 @@ export class GitCopy {
     );
   }
 
-  /** Whether the copy already has a commit */
-  includes(commit: string): Promise<boolean> {
-    return this.run(["merge-base", "--is-ancestor", commit, "HEAD"]).then(
+  /** Whether a commit is a part of another, or of what the copy has */
+  includes(commit: string, other = "HEAD"): Promise<boolean> {
+    return this.run(["merge-base", "--is-ancestor", commit, other]).then(
       () => true,
       () => false,
     );
   }
 
   /** Runs a command of Git that lists files. */
-  async list([command = "", ...args]: string[]): Promise<string[]> {
-    return (await this.run([command, "-z", ...args])).split("\0").filter(Boolean);
+  async list([command = "", ...args]: string[], options?: Options): Promise<string[]> {
+    return (await this.run([command, "-z", ...args], options)).split("\0").filter(Boolean);
   }
 
   /** Commits need a name. Git asks for one if the user has never set it. */
   async runAsUser(args: string[], options?: Options): Promise<string> {
-    const known = await this.run(["config", "user.email"]).catch(() => null);
-    const name = known ? [] : ["-c", "user.name=tsukibito", "-c", "user.email=tsukibito@localhost"];
-    return this.run(["-c", "commit.gpgSign=false", ...name, ...args], options);
+    this.#author ??= this.run(["config", "user.email"])
+      .catch(() => "")
+      .then((known) =>
+        known ? [] : ["-c", "user.name=tsukibito", "-c", "user.email=tsukibito@localhost"],
+      );
+    return this.run(["-c", "commit.gpgSign=false", ...(await this.#author), ...args], options);
   }
 
   async run(args: string[], options?: Options): Promise<string> {
     try {
-      return (await this.#git(args, options)).stdout.toString();
+      return (await this.read(args, options)).stdout.toString();
     } catch (error) {
       if (isMissingFile(error)) throw new UserError("git-missing");
       throw new UserError("git-failed", (error as Error).message);
@@ -155,7 +186,8 @@ export class GitCopy {
     return join(this.gitDirectory, "tsukibito-updated");
   }
 
-  #git(args: string[], options?: Options): Promise<GitOutput> {
+  /** Runs Git and returns the bytes that it writes. */
+  read(args: string[], options?: Options): Promise<GitOutput> {
     const { directory, program } = this.#place;
     const place = [`--git-dir=${this.gitDirectory}`, `--work-tree=${directory}`];
     return git([...place, ...args], { ...options, directory, program });

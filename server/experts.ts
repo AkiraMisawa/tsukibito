@@ -10,7 +10,7 @@ import { Faces } from "./faces.ts";
 import { readIfExists, resolvePath } from "./files.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
 
-const PROFILE = "EXPERT.md";
+export const PROFILE = "EXPERT.md";
 const INDEX = join("knowledge", "index.md");
 /** The settings at the start of a Markdown file, and the rest of it */
 export const FRONT_MATTER = /^---\r?\n(.*?)\r?\n---\r?\n?(.*)$/s;
@@ -95,7 +95,7 @@ export type ExpertProfile = {
 };
 
 /** Where the folder of an expert is, and whether it comes from the shared repository */
-type Place = { directory: string; shared: boolean };
+export type Place = { directory: string; shared: boolean };
 
 /** What the settings of this user say about the experts */
 export type ExpertChoices = {
@@ -148,6 +148,13 @@ export class Experts {
     return this.#read(id);
   }
 
+  /** Throws if there is no such expert. */
+  place(id: string): Place {
+    const place = this.#find().get(id);
+    if (!place) throw new UserError("expert-not-found", id);
+    return place;
+  }
+
   /** Throws the reason if the draft can't become an expert. */
   check({ id, mcpServers }: ExpertDraft): void {
     if (this.#find().has(id)) throw new UserError("expert-exists", id);
@@ -172,13 +179,15 @@ export class Experts {
     const add = (shared: boolean) => (entry: Dirent) =>
       found.set(entry.name, { directory: join(entry.parentPath, entry.name), shared });
     if (this.#sharedDirectory) sharedFolders(this.#sharedDirectory).forEach(add(true));
-    foldersIn(this.#directory).filter((entry) => !entry.isFile()).forEach(add(false));
+    foldersIn(this.#directory)
+      // Something may be left of an own expert that has become a shared one.
+      .filter((entry) => !entry.isFile() && (!found.has(entry.name) || hasProfile(entry)))
+      .forEach(add(false));
     return new Map([...found.keys()].sort().map((id) => [id, found.get(id)!]));
   }
 
   #read(id: string): ExpertProfile {
-    const { directory } = this.#find().get(id) ?? {};
-    if (!directory) throw new UserError("expert-not-found", id);
+    const { directory } = this.place(id);
     const profile = readIfExists(join(directory, PROFILE));
     if (profile === null) throw new UserError("expert-profile-missing");
 
@@ -229,9 +238,11 @@ export class Experts {
 export function sharedFolders(directory: string): Dirent[] {
   return foldersIn(directory).filter(
     // A link could lead anywhere on this computer.
-    (entry) => entry.isDirectory() && existsSync(join(directory, entry.name, PROFILE)),
+    (entry) => entry.isDirectory() && hasProfile(entry),
   );
 }
+
+const hasProfile = ({ parentPath, name }: Dirent) => existsSync(join(parentPath, name, PROFILE));
 
 function foldersIn(directory: string): Dirent[] {
   try {

@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "vite";
 import type { TestProject } from "vitest/node";
+import { removeFolder } from "../server/files.ts";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -14,7 +15,7 @@ declare module "vitest" {
 }
 
 /** Builds the screen once for all tests, as `npm start` does. */
-export default async function setup({ provide }: TestProject): Promise<() => void> {
+export default async function setup({ provide }: TestProject): Promise<() => Promise<void>> {
   const folder = mkdtempSync(join(tmpdir(), "tsukibito-web-"));
   const webRoot = join(folder, "dist");
   // Vitest sets this to "test", which would make a development build. That behaves differently.
@@ -26,5 +27,5 @@ export default async function setup({ provide }: TestProject): Promise<() => voi
 
   provide("webRoot", webRoot);
   provide("webCoverage", mkdtempSync(join(folder, "coverage-")));
-  return () => rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  return () => removeFolder(folder);
 }

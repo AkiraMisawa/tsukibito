@@ -15,7 +15,14 @@ import { efforts } from "../shared/effort.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState } from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
-import { decodeText, readIfExists, resolvePath, writeJson, writeText } from "./files.ts";
+import {
+  decodeText,
+  readIfExists,
+  removeFolder,
+  resolvePath,
+  writeJson,
+  writeText,
+} from "./files.ts";
 import { titleOf } from "./notes.ts";
 import { isInside } from "./permissions.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
@@ -150,8 +157,8 @@ export class Projects {
   }
 
   /** Deletes the folder with everything in it. Delete its conversations first. */
-  delete(id: string): void {
-    rmSync(this.#folder(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  delete(id: string): Promise<void> {
+    return removeFolder(this.#folder(id));
   }
 
   /** The project that a conversation belongs to. Projects whose folder is gone don't count. */

@@ -7,6 +7,7 @@ import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { asText, TextControl } from "./SettingItem.tsx";
+import { ShareExpert } from "./ShareExpert.tsx";
 
 type Props = {
   expert: Expert;
@@ -24,7 +25,7 @@ export function ExpertSettings(props: Props) {
   const { expert, models, isSaved, taskMode, onChange, onTaskModeChange } = props;
   const texts = useTexts();
   const [failure, setFailure] = useState<Problem | null>(null);
-  const { id, description, usual, recommended, chosen, onlyHere, folders, problem } = expert;
+  const { id, shared, description, usual, recommended, chosen, onlyHere, folders, problem } = expert;
 
   async function run(change: Promise<void>) {
     setFailure(null);
@@ -96,6 +97,14 @@ export function ExpertSettings(props: Props) {
               />
             ))}
           </section>
+        )}
+        {!problem && !onlyHere && (
+          <ShareExpert
+            key={id}
+            id={id}
+            shared={shared}
+            onError={(error) => setFailure(error ? toProblem(error) : null)}
+          />
         )}
         {isSaved && (
           <section>

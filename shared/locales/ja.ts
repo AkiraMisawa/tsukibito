@@ -41,6 +41,7 @@ export const ja: Texts = {
     "expert-profile-invalid": (reason) => `EXPERT.mdに誤りがあります。${reason}`,
     "expert-profile-missing": () => "フォルダーにEXPERT.mdがありません",
     "expert-settings-missing": () => "EXPERT.mdの先頭に、--- で囲んだ設定がありません",
+    "expert-changed": () => "この専門家のファイルがその間に変わりました。もう一度中身を見てください",
     interrupted: () => "終わる前にアプリが閉じられました",
     "mcp-server-unknown": (names) => `config.jsonにないMCPサーバーです: ${names}`,
     "mcp-variable-missing": (variable) => `MCPサーバーに使う環境変数 ${variable} がありません`,
@@ -76,6 +77,11 @@ export const ja: Texts = {
       `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
     "not-sent": (reason) =>
       `リポジトリが変更を受け付けませんでした。あとで自動でもう一度送ります\n${reason}`,
+    "not-proposed": (reason) =>
+      `共有のリポジトリが受け付けなかったので、何も共有していません\n${reason}`,
+    "proposal-merged": () =>
+      "この専門家の前回のプルリクエストがマージされました。先に設定で共有の専門家を更新してください",
+    "sharing-off": () => "共有の専門家がまだこのPCに届いていません。設定で更新してください",
     "repository-address-incomplete": (name) =>
       `${name}だけでは場所が分かりません。https://github.com/my-name/${name} のように、URL全体を入れてください`,
     "repository-public": () =>
@@ -485,6 +491,27 @@ export const ja: Texts = {
     onlyHere: "このPCだけに置く",
     onlyHereHint: "自分用のリポジトリから、この専門家のフォルダーを外します。それまでの履歴は残ります。",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
+  },
+
+  sharing: {
+    title: "共有",
+    same: "ここにあるものは、すべて共有されています。",
+    some: (count) => `ほかの人にまだ渡っていないファイルが${count}個あります。`,
+    onlyYou: "自分だけの専門家です。",
+    allProposed: "まだ渡っていないものは、すべてプルリクエストに入っています。",
+    ownCounts: "すべて取り込まれるまで、このPCでは自分の版を使います。",
+    look: "共有するものを選ぶ…",
+    hint: "選んだファイルでプルリクエストを作ります。共有のリポジトリを読める人には、すぐに見えます。マージされると、ほかの人の専門家に入ります。上で選んだ自分の設定は渡りません。",
+    needed: "このファイルがないと、ほかの人は使えません。",
+    isProposed: "プルリクエストに入っています。",
+    personal: (found) => `個人的な内容かもしれません: ${found}`,
+    propose: (count) => `${count}個のファイルでプルリクエストを作る`,
+    add: (count) => `${count}個のファイルをプルリクエストに足す`,
+    cancel: "やめる",
+    see: "プルリクエストを見る",
+    open: "そこでプルリクエストを作る",
+    onlyBranch: (branch, reason) =>
+      `ファイルはブランチ ${branch} に入れましたが、プルリクエストは作れませんでした: ${reason}`,
   },
 
   project: {
