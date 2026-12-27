@@ -71,7 +71,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 - **SAFE-1** A web page is opened only after the user allows it.
 - **SAFE-2** An MCP tool runs only after the user allows it.
-- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
+- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
 - **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, those of its project, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
@@ -287,6 +287,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else.
 - **SCREEN-15** The settings choose the size of the text, the font, and the font for code. Tables, buttons and fields grow with the text. A change shows at once, and the setting stays in its place.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
+- **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
 
 ## Desktop app

@@ -609,6 +609,8 @@ export const en = {
     cancel: "Cancel",
 
     image: (description: string) => `Image: ${description}`,
+    copyCode: "Copy the code",
+    copied: "Copied",
     finish: "Mark as done",
     move: "Move…",
     moveTo: "Move to a project",
