@@ -197,6 +197,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
 - **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
 - **PROJ-21** The settings of a project have parts, each with an address of its own. The user adds and removes repositories and folders one by one in one of them, and what the server refuses stays in its field.
+- **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
 
 ## Tasks
 
@@ -244,7 +245,7 @@ What the user has to do. No model is involved in any of it.
 - **AUTO-6** When a run cannot start or reaches its limit, the reason is shown.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
-- **AUTO-9** The browser notifies the user when an expert has ended or has a question while the user looks at something else, once the user has turned this on.
+- **AUTO-9** The browser notifies the user when an expert has ended or has a question, and when tsukibito has a question or has gone on by itself, while the user looks at something else. The user turns this on first.
 
 ## Charts
 

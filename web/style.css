@@ -3180,13 +3180,17 @@ i.automatic {
 }
 
 /* The names of models have very different lengths. */
-.row:has(select) > :first-child {
+.row:has(.pick) > :first-child {
   flex-basis: 100%;
 }
 
 .row > :last-child {
   flex: none;
   max-width: 100%;
+}
+
+.row > .switch {
+  margin-right: -2px;
 }
 
 .row :is(b, small) {
@@ -3199,6 +3203,12 @@ i.automatic {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.examples {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .settings .choice {

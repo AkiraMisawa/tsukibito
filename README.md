@@ -148,6 +148,7 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Folders and files | What may be read in it, where it is on your computer | Only those of each expert |
 | Model and effort of tsukibito | For its new conversations with you | As in the settings |
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
+| Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to add something.
 

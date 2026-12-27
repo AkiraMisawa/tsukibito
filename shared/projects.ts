@@ -20,7 +20,16 @@ export type ProjectDraft = {
   /** For new conversations with tsukibito. null stands for the usual one */
   managerModel: string | null;
   managerEffort: Effort | null;
+  /** Whether the user hears of it while they look at something else. Without this, of nothing below */
+  notify: boolean;
+  /** Of questions of tsukibito, and of what it has done by itself */
+  notifyManager: boolean;
+  notifyRequests: NotifyRequests;
 };
+
+/** "needed" stands for those that need the user */
+export const notifyRequests = ["all", "needed", "none"] as const;
+export type NotifyRequests = (typeof notifyRequests)[number];
 
 /**
  * In a paused project nothing goes on or begins. An archived one is paused, too, and out of the way.
