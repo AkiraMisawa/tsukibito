@@ -73,6 +73,8 @@ type Stamps = Record<string, string>;
 export type TriggerStart = (
   trigger: TriggerDraft & { id: string },
   files: string[],
+  /** Whether the user started it, and not its time or its files */
+  byHand: boolean,
 ) => Promise<string>;
 
 type Runner = {
@@ -179,12 +181,12 @@ export class Triggers {
     this.#save();
   }
 
-  /** Runs a trigger at once, also if it is switched off. Limits apply. */
+  /** Runs a trigger at once, also if it is switched off or all of them are paused. Limits apply. */
   async runNow(id: string): Promise<void> {
     const trigger = this.#get(id);
     if (this.#isRunning(trigger)) throw new UserError("busy", undefined, 409);
     const files = trigger.when.kind === "files" ? await newestFile(trigger.when) : [];
-    await this.#run(trigger, files, new Date());
+    await this.#run(trigger, files, new Date(), true);
   }
 
   /** Runs every trigger that is due. A trigger that missed several times runs once. */
@@ -227,7 +229,7 @@ export class Triggers {
     return added;
   }
 
-  async #run(trigger: Stored, files: string[], now: Date): Promise<void> {
+  async #run(trigger: Stored, files: string[], now: Date, byHand = false): Promise<void> {
     const { id, runs, maxRunsPerDay } = trigger;
     const today = localDay(now);
     const count = runs.day === today ? runs.count : 0;
@@ -241,7 +243,7 @@ export class Triggers {
     trigger.runs = { day: today, count: count + 1 };
     this.#starting.add(id);
     try {
-      trigger.lastRun = { at, chatId: await this.#runner.start(trigger, files) };
+      trigger.lastRun = { at, chatId: await this.#runner.start(trigger, files, byHand) };
     } catch (error) {
       trigger.lastRun = { at, problem: toProblem(error) };
     }
