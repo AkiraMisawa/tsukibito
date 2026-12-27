@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { allowedKinds } from "../shared/permissions.ts";
-import { projectStates, type ShownFile } from "../shared/projects.ts";
+import { projectStates, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TaskView } from "../shared/tasks.ts";
@@ -66,6 +66,13 @@ const messageSchema = z
     files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
   })
   .refine(({ text, files }) => text || files.length > 0);
+
+/** `updatedAt` is that of the file that the user has corrected. */
+const correctionSchema = z.strictObject({
+  file: z.string().regex(/^memory\/[^/\\]+$/),
+  text: z.string().regex(/\S/),
+  updatedAt: z.string(),
+});
 
 /** A comment that the user writes on a line of a pull request */
 const remarkSchema = z.strictObject({
@@ -241,6 +248,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.post("/api/projects/:id/restart", async (c) => {
+    await (await host.agent).restart(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
   app.delete("/api/projects/:id", async (c) => {
     await (await host.agent).deleteProject(c.req.param("id"));
     return c.body(null, 204);
@@ -256,6 +268,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     const text = all && all.slice(0, MAX_SHOWN_CHARACTERS);
     return c.json({ text, cut: text !== all } satisfies ShownFile);
   });
+
+  app.put("/api/projects/:id/file", async (c) => {
+    const { file, text, updatedAt } = await readBody(c, correctionSchema);
+    (await host.agent).projects.correct(c.req.param("id"), file, text, updatedAt);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/projects/:id/share", async (c) =>
+    c.json((await host.agent).shareOf(c.req.param("id")) satisfies ProjectShare),
+  );
 
   app.delete("/api/projects/:id/file", async (c) => {
     (await host.agent).projects.remove(c.req.param("id"), c.req.query("file") ?? "");

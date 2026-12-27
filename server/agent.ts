@@ -13,7 +13,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { ProjectFile, ProjectState } from "../shared/projects.ts";
+import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
@@ -35,7 +35,12 @@ import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
-import { managerInstructions, requestInstructions, reviewInstructions } from "./instructions.ts";
+import {
+  managerInstructions,
+  requestInstructions,
+  reviewInstructions,
+  shareOf,
+} from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
@@ -51,7 +56,7 @@ import { Standards } from "./standards.ts";
 import { SecretGuard } from "./secretGuard.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
-import { managerTools, requestTools, reviewerTools } from "./tools.ts";
+import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
 import { normalize, wordsOf } from "./words.ts";
@@ -507,6 +512,25 @@ export class Agent {
     }
     this.projects.setState(id, state);
     await this.#breakOff(this.projects.chatsOf(id));
+  }
+
+  /** About how many tokens a project adds to each conversation and request */
+  shareOf(id: string): ProjectShare {
+    const project = this.projects.get(id);
+    return shareOf(project, this.projects.files(id), projectTools(this, project));
+  }
+
+  /** Closes tsukibito's conversations in a project and has it go on with its replies. */
+  async restart(project: string): Promise<void> {
+    const own = this.projects.chatsOf(project).filter((id) => !this.requests.get(id));
+    await this.#breakOff(own);
+    // Those without a reply in progress open again with their next message, or when someone looks.
+    await Promise.all(
+      own.map(async (id) => {
+        const chat = this.#chats.get(id);
+        if (chat && !this.#dispatcher.isActive(id)) await this.#close(id, chat);
+      }),
+    );
   }
 
   /**
