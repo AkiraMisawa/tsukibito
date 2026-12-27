@@ -29,7 +29,7 @@ export class DailyTokens {
   /** The number of tokens per day, if it is used up */
   usedUp(now = new Date()): number | null {
     const limit = this.#from.limit();
-    return this.#spent(now) > limit ? limit : null;
+    return this.#spent(now) >= limit ? limit : null;
   }
 
   #spent(now: Date): number {

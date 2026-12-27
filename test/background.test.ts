@@ -24,6 +24,7 @@ import {
 
 const MANAGER = "ask_expert";
 const STOCK = "Instructions for stock";
+const PRODUCT = "Instructions for product";
 const SLOW = { words: ["a", "b", "c", "d", "e"], delayMs: 300 };
 
 const ask = (title: string, more: object = {}) => ({
@@ -170,6 +171,50 @@ test("tsukibito goes on once, when all answers that it needs are there", { tags:
   expect(state.messages[4]!.results).toHaveLength(2);
   expect(state.queue).toEqual([]);
   expect(bodies(MANAGER)).toHaveLength(3);
+});
+
+test("tsukibito waits for everyone that it asks in one reply, one after another", { tags: ["EXPERT-16"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("product", "Product");
+  const args = {
+    ...{ expert: "stock", title: "Daily count", message: "Count" },
+    when: { kind: "schedule", time: "12:00", days: [] },
+  };
+  const calls = [
+    ask("Count", { follow_up: true }),
+    // Asks the user, so that the first expert ends before the second one is asked.
+    { by: MANAGER, name: "save_trigger", args },
+    finish,
+    ask("Total", { expert: "product", follow_up: true }),
+    { ...finish, by: PRODUCT },
+  ];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat();
+  await say(id, "Compare them");
+  const { approvals } = await watchUntil(id, ({ approvals, queue }) => approvals.length > 0 && queue.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
+  await settle();
+  const { messages } = await see(id);
+  const reports = messages.filter(({ role }) => role === "report");
+  expect(reports.map(({ results }) => results!.map(({ title }) => title))).toEqual([["Count", "Total"]]);
+  expect(messages.at(-1)!.role).toBe("assistant");
+});
+
+test("tsukibito doesn't go on after a reply that the user has stopped", { tags: ["EXPERT-16", "EXPERT-15"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("product", "Product");
+  const both = [ask("Count", { follow_up: true }), ask("Total", { expert: "product", follow_up: true })];
+  const calls = [both, finish, { ...finish, by: PRODUCT }];
+  await restartWith({ ...SLOW, calls });
+  const id = await createChat();
+  await say(id, "Compare them");
+  await expect.poll(async () => Object.keys(await states())).toHaveLength(2);
+  await post(`/api/chats/${id}/stop`, {});
+  await settle();
+  expect(await states()).toEqual({ Count: "done", Total: "done" });
+  const { messages, queue } = await see(id);
+  expect(messages.some(({ role }) => role === "report")).toBe(false);
+  expect(queue.flatMap(({ results }) => results!.map(({ title }) => title)).sort()).toEqual(["Count", "Total"]);
 });
 
 test("the conversation that asked shows how it ended between the user and the expert", { tags: ["EXPERT-17"] }, async () => {

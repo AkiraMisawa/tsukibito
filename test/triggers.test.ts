@@ -16,6 +16,7 @@ import {
   post,
   put,
   restartWith,
+  settle,
   start,
   watchUntil,
 } from "./harness.ts";
@@ -186,6 +187,75 @@ test("stops a run at its limit and doesn't start more than allowed per day", { t
   expect(used(true)).toMatchObject([{ input: 1000, output: 50, expert: "stock" }]);
   expect(used(false)).toHaveLength(1);
   expect((await runs()).find((chat) => chat.id === run!.id)!.request!.problem).toBeUndefined();
+});
+
+test("stops as soon as a run has used exactly its limit", { tags: ["AUTO-3"] }, async () => {
+  const view = { name: "view", args: { path: join(home, "experts", "stock", "EXPERT.md") } };
+  await restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
+  // Every reply counts 105 tokens.
+  await post("/api/triggers", draft({ maxTokens: 1050 }));
+  await check(afternoon(1));
+  await ended(1);
+  expect(azure.requests).toHaveLength(10);
+});
+
+/** What the model was sent about the automatic work */
+const sent = () => azure.requests.filter(({ body }) => JSON.stringify(body).includes("Count the apples"));
+
+const pause = async (paused: boolean) => {
+  expect((await post("/api/triggers/pause", { paused })).ok).toBe(true);
+};
+
+test("a pause holds back what is in line, but not the user", { tags: ["AUTO-4", "REQ-7"] }, async () => {
+  const slow = { words: ["a", "b", "c"], delayMs: 300 };
+  await restartWith(slow, { parallelRequests: 1 });
+  await post("/api/triggers", draft());
+  const manual = await createChat({ expert: "stock" });
+  await post(`/api/chats/${manual}/messages`, { text: "By hand", model: FIRST });
+  await check(afternoon(1));
+  expect(await runs()).toMatchObject([{ request: { state: "queued" } }]);
+  await pause(true);
+  await settle();
+  expect(await runs()).toMatchObject([{ request: { state: "queued" } }]);
+  await restartWith(slow, { parallelRequests: 1 });
+  await settle();
+  expect(sent()).toHaveLength(0);
+
+  // Neither what the user writes there nor what the user starts is automatic.
+  const [run] = await runs();
+  await post(`/api/chats/${run!.id}/messages`, { text: "Only the pears", model: FIRST });
+  await post("/api/triggers", draft({ title: "At once", message: "Count the plums" }));
+  const { id } = (await triggers()).triggers[1]!;
+  await post(`/api/triggers/${id}/run`, {});
+  await settle();
+  expect(sent()).toHaveLength(0);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages.map(({ text }) => text)).toEqual(["Only the pears", "abc"]);
+  expect(JSON.stringify(azure.requests.map(({ body }) => body))).toContain("Count the plums");
+
+  await pause(false);
+  await ended(2);
+  expect(sent()).toHaveLength(1);
+});
+
+test("a pause breaks off what is in progress, which goes on afterwards", { tags: ["AUTO-4"] }, async () => {
+  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 300 });
+  await post("/api/triggers", draft());
+  await check(afternoon(1));
+  const [run] = await runs();
+  await watchUntil(run!.id, ({ messages }) => messages.some(({ role }) => role === "assistant"));
+  await post(`/api/chats/${run!.id}/messages`, { text: "And the pears", model: FIRST });
+  await pause(true);
+  await settle();
+  const texts = async () => (await watchUntil(run!.id, () => true)).messages.map(({ text }) => text);
+  // What the user has written in the meantime is not automatic.
+  expect((await texts()).slice(-2)).toEqual(["And the pears", "abcde"]);
+  expect(await runs()).toMatchObject([{ request: { state: "queued" } }]);
+
+  await pause(false);
+  await ended(1);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages.slice(-2)).toMatchObject([{ role: "resume" }, { role: "assistant", text: "abcde" }]);
 });
 
 test("pauses everything without making up for it later", { tags: ["AUTO-4"] }, async () => {

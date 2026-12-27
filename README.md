@@ -311,7 +311,7 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 ## Automatic work
 
-An expert can start by itself. Tell tsukibito what to do and when, or add it in the tab **Automatic work**. Only what you have agreed to runs, and one button stops all of it.
+An expert can start by itself. Tell tsukibito what to do and when, or add it in the tab **Automatic work**. Only what you have agreed to runs, and one button stops all of it. What is in progress then breaks off, and goes on when you resume.
 
 - **At a set time**, on every day or on some days of the week
 - **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
