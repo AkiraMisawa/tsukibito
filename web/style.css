@@ -42,6 +42,20 @@
   --plus: light-dark(#e3f5e9, #1c3a29);
   --minus: light-dark(#fdebe8, #47251f);
   --manager: light-dark(#3b4754, #6f7d8c);
+  /* Code, by the names that Shiki gives its parts */
+  --code-foreground: var(--ink);
+  --code-token-keyword: light-dark(#86309b, #d6a5e8);
+  --code-token-function: var(--link);
+  --code-token-string: light-dark(#1f6b3b, #a3d39c);
+  --code-token-string-expression: var(--code-token-string);
+  --code-token-constant: light-dark(#9a4700, #ffc166);
+  --code-token-comment: var(--dim);
+  --code-token-parameter: var(--ink);
+  --code-token-punctuation: var(--ink);
+  --code-token-link: var(--link);
+  --code-token-inserted: var(--code-token-string);
+  --code-token-deleted: var(--alert);
+  --code-token-changed: var(--code-token-constant);
   /* web/appearance.ts sets the size and the fonts. */
   font: 400 14px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
@@ -864,6 +878,28 @@ li:nth-child(3n) .eyes {
   border-radius: var(--corner);
   background: var(--card);
   overflow-x: auto;
+}
+
+.code {
+  position: relative;
+}
+
+.code pre {
+  padding-right: calc(var(--control) + 4px);
+}
+
+/* It stays while long lines are scrolled. */
+.code button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: var(--card);
+  color: var(--dim);
+}
+
+.code button:hover {
+  background: var(--bubble);
+  color: var(--ink);
 }
 
 .assistant code {
