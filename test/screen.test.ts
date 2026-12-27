@@ -376,10 +376,13 @@ test("a reply does not move what the user has scrolled up to", { tags: ["SCREEN-
   await reply().getByText("Line 30").waitFor();
   const position = () => page.getByRole("main").evaluate((e) => e.scrollTop);
   await page.getByRole("main").hover();
+  const end = await position();
   await page.mouse.wheel(0, -100_000);
-  await expect.poll(position).toBeLessThan(100);
+  // Not the very top, because Chrome adds the lines that arrive while the wheel turns.
+  await expect.poll(position).toBeLessThan(end / 2);
+  const chosen = await position();
   await reply().getByText("Line 99").waitFor();
-  expect(await position()).toBeLessThan(100);
+  expect(await position()).toBeLessThanOrEqual(chosen);
 
   await send("Again");
   await expect.poll(belowView).toBeLessThan(2);
