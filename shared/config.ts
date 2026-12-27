@@ -141,6 +141,8 @@ export const configSchema = z.strictObject({
     .refine(({ start, end }) => start < end, "The working day ends before it starts")
     .prefault({})
     .meta(shownIn("tasks")),
+  /** What experts may use per day for tasks that they begin by themselves */
+  taskTokensPerDay: z.int().min(0).default(300_000).meta(shownIn("tasks")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

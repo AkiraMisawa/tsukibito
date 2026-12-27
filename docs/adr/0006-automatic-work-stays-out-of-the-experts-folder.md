@@ -1,6 +1,6 @@
 ---
 date: 2026-12-26
-governs: [server/triggers.ts, AUTO-5, AUTO-7]
+governs: [server/triggers.ts, AUTO-5, AUTO-7, TASK-22]
 ---
 
 # Automatic work stays out of the expert's folder

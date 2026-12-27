@@ -37,6 +37,8 @@ import { Projects, type ProjectProfile } from "./projects.ts";
 import { Repositories } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
+import { TaskHelpers } from "./taskHelpers.ts";
+import type { Tasks } from "./tasks.ts";
 import { expertTools, managerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
@@ -45,6 +47,8 @@ import { normalize, wordsOf } from "./words.ts";
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
+/** What stops an expert who has used enough tokens */
+const LIMITS = new Set<string | undefined>(["token-limit", "task-limit"]);
 
 type ExpertTask = {
   expert: string;
@@ -69,7 +73,13 @@ type AgentOptions = {
   choices: ExpertChoices;
   /** How many requests may be in progress at once */
   parallelRequests: () => number;
+  tasks: Tasks;
+  /** How much the tasks that experts begin by themselves may use per day */
+  taskTokensPerDay: () => number;
 };
+
+/** A conversation that is about to begin */
+type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
 
 /** Where a new conversation belongs: to an expert, to a project, or to neither */
 type Belonging = { expert?: string; project?: string };
@@ -87,12 +97,14 @@ export class Agent {
   readonly repositories: Repositories;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
+  readonly helpers: TaskHelpers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
   readonly #dispatcher: Dispatcher;
+  readonly #tasks: Tasks;
   readonly #chats = new Map<string, Chat>();
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
@@ -102,10 +114,11 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, tasks, taskTokensPerDay }: AgentOptions,
   ) {
     this.#home = home;
     this.#config = config;
+    this.#tasks = tasks;
     this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home, choices);
     this.projects = new Projects(home);
@@ -119,6 +132,7 @@ export class Agent {
         this.#dispatcher.messages(chatId).some(({ maxTokens }) => maxTokens !== undefined),
       isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
+    this.helpers = new TaskHelpers({ ...this, tasks, tokensPerDay: taskTokensPerDay });
     this.#dispatcher = new Dispatcher(new Outbox(join(home, "outbox")), {
       limit: parallelRequests,
       counts: (chatId) => this.requests.get(chatId) !== undefined,
@@ -221,10 +235,12 @@ export class Agent {
     }
   }
 
-  finishRequest(id: string, conclusion?: string): void {
+  /** `reply` is for whoever has given the user the task that the request is about. */
+  finishRequest(id: string, conclusion?: string, reply?: string): void {
     const record = this.requests.get(id);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
     this.requests.set(id, { ...record, done: true, conclusion: conclusion ?? record.conclusion });
+    this.#tasks.prepare(id, reply);
     // An expert does this during its last reply, the user at any time after it.
     if (this.#isOpen(id)) return;
     this.#dropResult(id);
@@ -282,6 +298,28 @@ export class Agent {
     // What goes wrong from here on is part of the result.
     void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
+  }
+
+  /** Has an expert do a task of the user. `automatic` means that the user wasn't asked. */
+  async doTask(id: string, expert: string, automatic: boolean): Promise<void> {
+    if (automatic && !this.helpers.mayStart()) throw new UserError("task-not-begun", undefined, 409);
+    const { title, source, project } = this.#tasks.get(id);
+    const prepared = await this.#prepare({ expert, project: project ?? undefined });
+    await this.leaveTask(id);
+    this.#tasks.handOver(id, prepared.chatId);
+    const text = source && source !== title ? `${title}\n\n${source}` : title;
+    const maxTokens = automatic ? ("shared" as const) : undefined;
+    this.#launch({ ...prepared, text, maxTokens }, { expert, title });
+  }
+
+  /** Ends the work on a task, because the user needs no more of it. A result that is there stays. */
+  async leaveTask(id: string): Promise<void> {
+    const { help } = this.#tasks.get(id);
+    if (!help || !this.requests.get(help.request)) return;
+    if (this.#isOpen(help.request)) await this.stopRequest(help.request);
+    const record = this.requests.get(help.request)!;
+    this.requests.set(help.request, { ...record, done: true, problem: undefined, unread: undefined });
+    if (help.minutes === undefined) this.#tasks.takeBack(id);
   }
 
   /** Ends the work of an expert, also if it hasn't begun. */
@@ -363,6 +401,8 @@ export class Agent {
     await this.#engine.delete(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
+    const task = this.#tasks.ofRequest(id);
+    if (task && !task.doneAt) this.#tasks.takeBack(task.id);
     this.requests.delete(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
@@ -384,6 +424,17 @@ export class Agent {
     { id: trigger, expert, project, title, message, effort: wanted, maxTokens }: Parameters<TriggerStart>[0],
     files: string[],
   ): Promise<string> {
+    const prepared = await this.#prepare({ expert, project, effort: wanted });
+    const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
+    return this.#launch({ ...prepared, text, maxTokens }, { expert, title, trigger });
+  }
+
+  /** Finds out how an expert works if tsukibito hasn't asked it. */
+  async #prepare({ expert, project, effort: wanted }: {
+    expert: string;
+    project?: string;
+    effort?: Effort;
+  }): Promise<Prepared> {
     if (project !== undefined && !this.projects.includes(project, expert)) {
       throw new UserError("expert-not-in-project", this.experts.get(expert).name);
     }
@@ -391,14 +442,22 @@ export class Agent {
     const usual = this.#usualFor(expert, project);
     const model = usual.model ?? options[0]?.id;
     if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
-    const id = this.#engine.newId(model);
     const effort = await this.#closestEffort(wanted ?? usual.effort, model);
-    if (project !== undefined) this.projects.addChat(id, project);
-    this.requests.set(id, { expert, title, trigger, askedAt: new Date().toISOString(), done: false });
-    const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
+    const chatId = this.#engine.newId(model);
+    if (project !== undefined) this.projects.addChat(chatId, project);
+    return { chatId, model, effort };
+  }
+
+  /** Begins a request. Returns its id. */
+  #launch(
+    message: Prepared & Pick<Outgoing, "text" | "maxTokens">,
+    about: Pick<RequestRecord, "expert" | "title" | "trigger">,
+  ): string {
+    const { chatId } = message;
+    this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add({ chatId: id, text, model, effort, maxTokens }).catch(() => {});
-    return id;
+    void this.#dispatcher.add(message).catch(() => {});
+    return chatId;
   }
 
   /** What an expert works with, or else what the project says */
@@ -444,7 +503,7 @@ export class Agent {
     this.requests.set(chatId, {
       ...record,
       // Whoever has finished doesn't need more tokens.
-      problem: done && problem?.code === "token-limit" ? undefined : problem,
+      problem: done && LIMITS.has(problem?.code) ? undefined : problem,
       unread: (!stopped && !seen) || undefined,
     });
     if (stopped) this.#giveUp(chatId);
@@ -576,8 +635,13 @@ export class Agent {
       automatic,
     });
     const { maxTokens } = this.#dispatcher.current(id) ?? {};
-    if (maxTokens === undefined || state.usage.input + state.usage.output <= maxTokens) return;
-    void this.#dispatcher.interrupt(id, { code: "token-limit", detail: String(maxTokens) });
+    if (maxTokens === undefined) return;
+    if (maxTokens === "shared") {
+      const limit = this.helpers.usedUp();
+      if (limit !== null) void this.#dispatcher.interrupt(id, { code: "task-limit", detail: String(limit) });
+    } else if (state.usage.input + state.usage.output > maxTokens) {
+      void this.#dispatcher.interrupt(id, { code: "token-limit", detail: String(maxTokens) });
+    }
   }
 
   /** An expert can get its first repository after a request has begun. */
@@ -627,7 +691,7 @@ export class Agent {
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert.mcpServers?.includes(name) ?? true,
     );
-    const place = { expert, repositories, project };
+    const place = { expert, repositories, project, task: this.#tasks.ofRequest(chatId) };
     return {
       role: {
         directory,

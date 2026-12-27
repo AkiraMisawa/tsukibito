@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { Expert, ExpertFolder, ModelOption } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
+import { taskModes, type TaskMode } from "../shared/tasks.ts";
 import { toProblem } from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
@@ -12,20 +13,24 @@ type Props = {
   models: ModelOption[];
   /** Whether it belongs into the personal repository of the user */
   isSaved: boolean;
+  taskMode: TaskMode;
   /** Changes the user's own settings for this expert. Without a value, a setting is removed. */
   onChange: (path: string[], value: unknown) => Promise<void>;
+  onTaskModeChange: (mode: TaskMode) => Promise<void>;
 };
 
 /** How an expert works for this user. What holds for everybody is changed in its file. */
-export function ExpertSettings({ expert, models, isSaved, onChange }: Props) {
+export function ExpertSettings(props: Props) {
+  const { expert, models, isSaved, taskMode, onChange, onTaskModeChange } = props;
   const texts = useTexts();
   const [failure, setFailure] = useState<Problem | null>(null);
   const { id, description, usual, recommended, chosen, onlyHere, folders, problem } = expert;
 
-  async function change(path: string[], value: unknown) {
+  async function run(change: Promise<void>) {
     setFailure(null);
-    await onChange(path, value).catch((error) => setFailure(toProblem(error)));
+    await change.catch((error) => setFailure(toProblem(error)));
   }
+  const change = (path: string[], value: unknown) => run(onChange(path, value));
 
   return (
     <main>
@@ -59,6 +64,24 @@ export function ExpertSettings({ expert, models, isSaved, onChange }: Props) {
               onChange={(effort) => void change(["effort"], effort ?? undefined)}
             />
             <small>{texts.expert.ownChoice}</small>
+          </section>
+        )}
+        {!problem && (
+          <section>
+            <label>
+              {texts.expert.tasks}
+              <select
+                value={taskMode}
+                onChange={({ target }) => void run(onTaskModeChange(target.value as TaskMode))}
+              >
+                {taskModes.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {texts.expert.taskModes[mode]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <small>{texts.expert.tasksHint}</small>
           </section>
         )}
         {folders.length > 0 && (

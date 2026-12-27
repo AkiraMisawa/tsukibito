@@ -21,7 +21,13 @@ import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
-import { dayOffSchema, taskChangeSchema, taskSchema } from "./tasks.ts";
+import {
+  dayOffSchema,
+  helperSchema,
+  taskChangeSchema,
+  taskModeSchema,
+  taskSchema,
+} from "./tasks.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
@@ -233,13 +239,54 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.patch("/api/tasks/:id", async (c) => {
-    host.tasks.change(c.req.param("id"), await readBody(c, taskChangeSchema));
+  /** Who could do the open tasks that nobody works on, by the id of the task */
+  app.get("/api/tasks/helpers", async (c) => {
+    const { helpers } = await host.agent;
+    const tasks = host.tasks.list().tasks.filter(({ doneAt, help }) => !doneAt && !help);
+    const found = helpers.find(tasks);
+    return c.json(
+      Object.fromEntries(tasks.flatMap(({ id }, at) => (found[at] ? [[id, found[at]]] : []))),
+    );
+  });
+
+  /** Who could do a task that isn't added yet */
+  app.post("/api/tasks/helpers", async (c) => {
+    const draft = await readBody(c, taskSchema);
+    return c.json((await host.agent).helpers.find([draft])[0]);
+  });
+
+  app.put("/api/tasks/modes/:expert", async (c) => {
+    const { mode } = await readBody(c, taskModeSchema);
+    host.tasks.setMode((await host.agent).experts.get(c.req.param("expert")).id, mode);
     return c.body(null, 204);
   });
 
-  app.delete("/api/tasks/:id", (c) => {
-    host.tasks.delete(c.req.param("id"));
+  app.patch("/api/tasks/:id", async (c) => {
+    const id = c.req.param("id");
+    const change = await readBody(c, taskChangeSchema);
+    if (change.done) await (await host.agent).leaveTask(id);
+    host.tasks.change(id, change);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/tasks/:id", async (c) => {
+    const id = c.req.param("id");
+    await (await host.agent).leaveTask(id);
+    host.tasks.delete(id);
+    return c.body(null, 204);
+  });
+
+  /** Has an expert do a task. */
+  app.post("/api/tasks/:id/help", async (c) => {
+    const { expert, starts } = await readBody(c, helperSchema);
+    await (await host.agent).doTask(c.req.param("id"), expert, starts);
+    return c.body(null, 202);
+  });
+
+  app.delete("/api/tasks/:id/help", async (c) => {
+    const id = c.req.param("id");
+    await (await host.agent).leaveTask(id);
+    host.tasks.takeBack(id);
     return c.body(null, 204);
   });
 

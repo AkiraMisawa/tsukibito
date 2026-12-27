@@ -184,6 +184,13 @@ What the user has to do. No model is involved in any of it.
 - **TASK-15** The address of a calendar stays on this computer, outside the settings. Neither the screen nor an error shows it again.
 - **TASK-16** The start page of tsukibito says how many tasks are planned for today, and whether time is missing.
 - **TASK-17** A task can belong to a project, which lists its tasks beside the conversation.
+- **TASK-18** If a task fits the field of an expert, the screen offers that this expert does it, both before the task is added and later. The user can also give it to another expert. No model is used to find the expert. If several fit equally well, none is offered.
+- **TASK-19** The expert gets the title and the message of the task, and needs the same permissions as for any other request. What an expert works on, and what waits for the user, comes first in the list.
+- **TASK-20** The expert writes the message to whoever asked. The user can change it, and copies it and finishes the task in one step. The app sends nothing, and the task stays open until the user finishes it.
+- **TASK-21** As soon as the expert is done, the plan holds only the time to check the result.
+- **TASK-22** The user decides for each expert whether it asks before it begins with a task, begins as soon as the task is added, or gets no tasks. Without a decision it asks. This holds on one computer only. Before a task is added, the screen says who will begin, and the user can prevent it.
+- **TASK-23** What experts begin by themselves stops at a number of tokens per day, which the user can change. After that, and while all automatic work is stopped, they ask first.
+- **TASK-24** The user can take a task back from an expert. Taking it back, finishing it, or deleting it ends the work on it.
 
 ## Knowledge
 
@@ -271,3 +278,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-8** tsukibito finds the tools that it has to look for, such as the one that sets up automatic work.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
+- **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.

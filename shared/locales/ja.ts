@@ -54,6 +54,10 @@ export const ja: Texts = {
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>
       "このPCにはログイン情報を安全に置く場所がありません。ターミナルで `npm run login` を実行してください",
+    "task-limit": (limit) =>
+      `専門家が自動で始めるタスクに使える今日の${Number(limit).toLocaleString("ja")}トークンを使い切ったので、止めました。メッセージを送ると続けられます`,
+    "task-not-begun": () =>
+      "自動実行を止めているか、今日のトークンを使い切ったので、専門家は自動では始めませんでした。タスクは計画に入っています",
     "task-not-found": () => "このタスクはもうありません。",
     "token-limit": (limit) =>
       `${Number(limit).toLocaleString("ja")}トークンの上限を超えたので止めました。メッセージを送ると続けられます`,
@@ -285,6 +289,33 @@ export const ja: Texts = {
     delete: "削除",
     close: "閉じる",
 
+    helper: {
+      title: "専門家に任せる",
+      fits: (name) => `${name}の分野のタスクです。`,
+      hint: (asker) =>
+        asker
+          ? `結果と、${asker}さんへの返事の下書きが届くので、あとは確かめるだけです。返事が勝手に送られることはありません。`
+          : "結果が届くので、あとは確かめるだけです。",
+      expert: "専門家",
+      choose: "専門家を選ぶ",
+      give: "任せる",
+      canDo: (name) => `${name}にもできます。`,
+      letDo: (name) => `${name}に任せる`,
+      begins: (name) => `足すと、${name}が始めます。`,
+      notNow: "自分でやる",
+      begun: (name) => `${name}が始めます。`,
+      open: "会話を見る",
+      see: "タスクを見る",
+      takeBack: "自分でやる",
+      takenBack: (title) => `「${title}」を自分のタスクに戻しました。`,
+      reply: (asker) => (asker ? `${asker}さんへの返事` : "返事"),
+      copyAndFinish: "コピーして完了",
+      copiedAndFinished: (title) =>
+        `コピーしました。あとは貼り付けるだけです。「${title}」は完了です。`,
+      toCheck: "確かめるだけ",
+      atWork: "専門家が進めている",
+    },
+
     draft: "新しいタスク",
     noDueFound: "いつまでかが、はっきり書かれていません。",
     inTimeFor: (meeting) => `カレンダーの「${meeting}」に間に合うようにします。`,
@@ -432,6 +463,14 @@ export const ja: Texts = {
     description: "任せる仕事",
     descriptionHint: (path) =>
       `名前、任せる仕事、使うフォルダーの名前は ${path} にあります。この専門家を使う全員に共通です。`,
+    tasks: "この分野のタスク",
+    taskModes: {
+      ask: "聞いてから始める",
+      auto: "足したらすぐ自動で始める",
+      never: "任せない",
+    },
+    tasksHint:
+      "このPCだけの設定です。専門家が自動で始めるタスクに1日に使えるトークンの上限は、設定の「タスク」で決めます。",
     ownChoice: "自分だけの設定です。専門家を共有しても、ほかの人には渡りません。",
     recommended: (choice) => `この専門家のおすすめ(${choice})`,
     folders: "使うフォルダー",
@@ -678,6 +717,10 @@ export const ja: Texts = {
       "workday.end": { title: "仕事を終える時刻", help: "時刻のない期限は、ここまでと考えます。" },
       "workday.breakStart": { title: "休憩の始まり", help: "休憩にはタスクを入れません。" },
       "workday.breakEnd": { title: "休憩の終わり", help: "始まりと同じ時刻にすると、休憩なしになります。" },
+      taskTokensPerDay: {
+        title: "タスクの自動実行に使えるトークン（1日）",
+        help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",
+      },
       "workday.days": { title: "仕事をする曜日", help: "1日だけの休みは、カレンダーで決めます。" },
       "workday.buffer": {
         title: "急な頼みのためにあけておく時間",

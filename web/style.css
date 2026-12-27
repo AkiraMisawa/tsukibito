@@ -1703,6 +1703,70 @@ mark {
   font-weight: 700;
 }
 
+.task-row .offer {
+  grid-column: 2 / -1;
+  justify-self: start;
+  margin-bottom: 9px;
+}
+
+:is(.task-row .offer, .helper-choice button) {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 13px;
+}
+
+.helper-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 14px;
+}
+
+.task-help {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.task-help .helper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.task-help select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+
+.task-help .reply {
+  display: grid;
+  gap: 4px;
+}
+
+.task-help textarea {
+  field-sizing: content;
+  width: 100%;
+  max-height: 26rem;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
 .task-check {
   width: 36px;
   padding: 0;
@@ -1742,7 +1806,7 @@ mark {
   padding-top: 16px;
 }
 
-.task-pane > .scroll > * {
+.pane.task-pane > .scroll > * {
   margin: 0;
 }
 

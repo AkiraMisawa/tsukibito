@@ -20,8 +20,8 @@ export type Outgoing = {
   /** Those of the conversation when omitted */
   model?: string;
   effort?: Effort | null;
-  /** Set if the work started by itself */
-  maxTokens?: number;
+  /** Set if the work started by itself. "shared" if tasks share what they may use per day */
+  maxTokens?: number | "shared";
   /** Whether the user waits for it. It then doesn't wait for other requests */
   direct?: boolean;
   /** How often it was sent. More than once if the app was closed during the reply */

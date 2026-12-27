@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineGraph } from "../shared/graph.ts";
+import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
 import { isIncoming } from "./appMessages.ts";
 import type { Tool } from "./engine.ts";
@@ -115,18 +116,28 @@ type ExpertPlace = {
   /** Names the folder with their copies, if there are any */
   workspace?: string;
   project?: ProjectProfile;
+  /** The task of the user that the request is about */
+  task?: Task;
 };
 
-export function expertTools(agent: Agent, { expert, repositories, workspace, project }: ExpertPlace): Tool[] {
+export function expertTools(
+  agent: Agent,
+  { expert, repositories, workspace, project, task }: ExpertPlace,
+): Tool[] {
+  const result = z.strictObject({
+    conclusion: z.string().min(1).describe("One line, in the user's language"),
+    reply: z
+      .string()
+      .optional()
+      .describe(`The whole message to ${task?.asker}. Leave it out if it hasn't changed`),
+  });
   return [
     tool(
       "finish_request",
       "Mark the current request as done and leave a conclusion for the list of requests",
-      z.strictObject({
-        conclusion: z.string().min(1).describe("One line, in the user's language"),
-      }),
-      ({ conclusion }, { chatId }) => {
-        agent.finishRequest(chatId, conclusion);
+      task?.asker ? result : (result.omit({ reply: true }) as typeof result),
+      ({ conclusion, reply }, { chatId }) => {
+        agent.finishRequest(chatId, conclusion, reply);
         return "Marked as done";
       },
     ),

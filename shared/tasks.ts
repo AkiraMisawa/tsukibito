@@ -20,6 +20,18 @@ export type TaskDraft = {
   project: string | null;
   /** The message that it comes from */
   source: string;
+  /** Set if an expert does it */
+  help?: TaskHelp;
+};
+
+/** What an expert does for a task */
+export type TaskHelp = {
+  /** Id of the request to the expert */
+  request: string;
+  /** The message to whoever asked, as the expert has written it or the user has changed it */
+  reply?: string;
+  /** How long the user would need without the expert. Set once there only is something to check */
+  minutes?: number;
 };
 
 export type Task = TaskDraft & {
@@ -36,4 +48,20 @@ export type TaskList = {
   daysOff: string[];
 };
 
-export type TaskView = TaskList & { workday: Workday };
+/** Whether an expert begins with a task when the user agrees, by itself, or never */
+export const taskModes = ["ask", "auto", "never"] as const;
+export type TaskMode = (typeof taskModes)[number];
+
+/** An expert whose field fits a task */
+export type TaskHelper = {
+  /** Expert id */
+  expert: string;
+  /** Whether it begins without being asked */
+  starts: boolean;
+};
+
+export type TaskView = TaskList & {
+  workday: Workday;
+  /** By expert id. "ask" for those that aren't in it */
+  modes: Record<string, TaskMode>;
+};

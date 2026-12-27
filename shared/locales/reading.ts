@@ -58,6 +58,8 @@ export type ReadingWords = {
   greeting: string;
   /** What a title doesn't need: what is left over without the date, and polite phrases */
   leftover: string;
+  /** Words that don't tell what a message is about */
+  common: string;
 };
 
 const LATIN_MONTH =
@@ -113,6 +115,8 @@ export const readingWords: Record<Language, ReadingWords> = {
     greeting:
       "^(?:(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))\\b[^.!?]{0,20}|this is \\w+(?: (?:from|in|at) [^.!?]{1,30})?|thanks[^.!?]*|thank you[^.!?]*|hope you[^.!?]*)$",
     leftover: "^(?:[\\s,:;-]|(?:please|pls|can you|could you|would you)\\s)+",
+    common:
+      "a about after again all also an and any are as ask at back be because been before but by can change check could create data day did do does doe done each end explain expert file find first for from get give go had has have hello help here hi how if in into is it its just know last let like list look make many may me message more most much my need new next no not now number of on one only open or other our out over please prepare question reply request report result review say see send should show so some task team tell than thank that the their them then there these they thing this those time to today tomorrow up update us use user want was we week were what when where which who why will with work would write year yesterday you your morning afternoon evening month meeting monday tuesday wednesday thursday friday saturday sunday",
   },
   ja: {
     script: "[\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Han}]",
@@ -160,5 +164,7 @@ export const readingWords: Record<Language, ReadingWords> = {
       "^(?:おはよう.*|こんにちは.*|こんばんは.*|お疲れ.*|おつかれ.*|お世話に.*|いつも.*(?:世話|ありがとう).*|.{1,14}(?:さん|様|と申します)|(?:\\p{Script=Han}{1,4}|[\\p{Script=Katakana}ー]{2,10})です|すみません|恐れ入ります.{0,4}|よろしく.*|宜しく.*|お願い.*)$",
     leftover:
       "^(?:[\\s、,:：]|に|へ|は|を|で|から|より)+|(?<=[をに])、|(?<=[てで])(?:もらえ|頂け|いただけ|くれ|くださ|下さ|ほし|欲し).{0,14}$|(?<=.)[をの]?(?:よろしく|宜しく)?(?:お願い|おねがい|御願い).{0,8}$",
+    common:
+      "お願い 願い 確認 連絡 対応 送付 送っ 送る 共有 依頼 質問 回答 返事 返信 報告 資料 データ ファイル 結果 作成 作っ 作る 更新 変更 修正 調べ 調べる 教え 教える 見る 見 出し 出す 使う 使っ 行う 必要 場合 内容 件 今日 明日 昨日 本日 今週 来週 先週 今月 来月 先月 午前 午後 朝 昼 月曜 火曜 水曜 木曜 金曜 土曜 日曜 曜日 会議 時間 期限 急ぎ 至急 専門家 担当 仕事 作業 方法 理由 予定 お世話 世話 疲れ 皆さん",
   },
 };
