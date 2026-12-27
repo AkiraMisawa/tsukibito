@@ -169,23 +169,51 @@ All projects share the limit of requests in progress. The top of the page shows 
 
 In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
-## Sharing experts
+## Your own repository
 
-Several people can use the same experts from a Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
-
-If there is none yet, create it once with the [GitHub CLI](https://cli.github.com). Knowledge about your work belongs in a private repository of your company:
+The app can keep your settings and your own experts in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh repo create my-company/experts --private --add-readme --clone
+gh repo create tsukibito-settings --private
 ```
 
-Then put the first expert into it, and enter the name in the settings:
+Git alone can't create a repository on GitHub. Without the GitHub CLI, open the page that does it, where name and visibility are already filled in, and confirm:
 
 ```sh
-cp -r ~/.tsukibito/experts/stock experts/
+open "https://github.com/new?name=tsukibito-settings&visibility=private"      # macOS
+start "https://github.com/new?name=tsukibito-settings&visibility=private"     # Windows, in PowerShell
+```
+
+Then enter its address in **Settings > General** on each computer, such as `https://github.com/my-name/tsukibito-settings`. That is all:
+
+- The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
+- The main branch only changes when you merge that branch. The settings page leads to the difference.
+- Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Projects, conversations and sign-ins stay on the computer.
+- If a computer already has other settings or experts, those in the repository count. The app moves the ones of the computer to `~/.tsukibito/replaced`.
+- To keep an expert on one computer only, say so in its tab **Settings**. An expert that is a Git repository itself is never saved.
+- The settings are the same everywhere, so write paths that start with `~` where you can.
+- The app saves no settings with a password or a key in them. Write `${env:NAME}` instead, as described in "MCP servers".
+
+## Sharing experts
+
+Several people can use the same experts from another Git repository. If you already have one, enter its address in **Settings > Experts**, such as `https://github.com/my-company/experts`. That is all: the app fetches it and lists its experts below your own.
+
+If there is none yet, create it once like your own one, and enter its address in the settings. Knowledge about your work belongs in a private repository of your company:
+
+```sh
+gh repo create my-company/experts --private
+open "https://github.com/new?owner=my-company&name=experts&visibility=private"      # macOS, without the GitHub CLI
+start "https://github.com/new?owner=my-company&name=experts&visibility=private"     # Windows, without the GitHub CLI
+```
+
+The repository can stay empty at first. When others should use one of your experts too, move its folder there. For an expert in the folder `my-expert`:
+
+```sh
+git clone https://github.com/my-company/experts.git
+mv ~/.tsukibito/experts/my-expert experts/
 cd experts
-git add stock
-git commit -m "Add the stock keeper"
+git add my-expert
+git commit -m "Add an expert"
 git push
 ```
 
@@ -193,8 +221,12 @@ git push
 - The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
 - What an expert notes while it works for you stays in your copy. The app doesn't send it to the others yet, so commit and push it there yourself.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
+
+For both repositories:
+
+- They can be on any Git server. If your company has its own GitHub, put its address in place of `https://github.com` above, and set the environment variable `GH_HOST` to its name before you use `gh`.
+- For a repository on github.com, `my-name/tsukibito-settings` is enough in the settings.
 - Git signs in as it does in a terminal. Git for Windows opens the browser for that the first time. If the app doesn't find Git, enter its path in the settings.
-- For a repository that isn't on GitHub, enter its address instead of its name.
 
 ## Changing code
 

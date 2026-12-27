@@ -10,15 +10,17 @@ import { asText, TextControl } from "./SettingItem.tsx";
 type Props = {
   expert: Expert;
   models: ModelOption[];
+  /** Whether it belongs into the personal repository of the user */
+  isSaved: boolean;
   /** Changes the user's own settings for this expert. Without a value, a setting is removed. */
   onChange: (path: string[], value: unknown) => Promise<void>;
 };
 
 /** How an expert works for this user. What holds for everybody is changed in its file. */
-export function ExpertSettings({ expert, models, onChange }: Props) {
+export function ExpertSettings({ expert, models, isSaved, onChange }: Props) {
   const texts = useTexts();
   const [failure, setFailure] = useState<Problem | null>(null);
-  const { id, description, usual, recommended, chosen, folders, problem } = expert;
+  const { id, description, usual, recommended, chosen, onlyHere, folders, problem } = expert;
 
   async function change(path: string[], value: unknown) {
     setFailure(null);
@@ -70,6 +72,22 @@ export function ExpertSettings({ expert, models, onChange }: Props) {
                 onChange={(path) => change(["folders", folder.name], path)}
               />
             ))}
+          </section>
+        )}
+        {isSaved && (
+          <section>
+            <div className="choice">
+              <span>{texts.expert.onlyHere}</span>
+              <button
+                type="button"
+                className="switch"
+                role="switch"
+                aria-label={texts.expert.onlyHere}
+                aria-checked={onlyHere}
+                onClick={() => void change(["onlyHere"], !onlyHere || undefined)}
+              />
+            </div>
+            <small>{texts.expert.onlyHereHint}</small>
           </section>
         )}
         <section>

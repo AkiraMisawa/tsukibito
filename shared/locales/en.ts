@@ -67,6 +67,14 @@ export const en = {
     "git-missing": () => "Git was not found. Install it, or enter its path in the settings.",
     "sharing-conflict": (files: string) =>
       `You and others have changed the same lines, so the shared experts stay as they were on this computer: ${files}`,
+    "not-sent": (reason: string) =>
+      `The repository doesn't take the changes. The app tries again by itself.\n${reason}`,
+    "repository-address-incomplete": (name: string) =>
+      `Enter the whole address of the repository instead of ${name}, such as https://github.com/my-name/${name}`,
+    "repository-public": () =>
+      "Everybody can read this repository, so nothing was saved there. Make it private first.",
+    "settings-have-secret": (place: string) =>
+      `The settings were not saved, because there seems to be a password or a key in ${place}. Put it into an environment variable and write \${env:NAME} instead.`,
     unexpected: (message: string) => message,
   },
 
@@ -317,6 +325,8 @@ export const en = {
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
+    onlyHere: "Keep it on this computer only",
+    onlyHereHint: "Your own repository then no longer has its folder. Its history there stays.",
     newExpertDraft: "I want a new expert. It should take care of ",
   },
 
@@ -516,7 +526,11 @@ export const en = {
       "claude.baseUrl": { title: "Address of a gateway", help: "Only if requests go through one." },
       expertsDirectory: {
         title: "Folder for experts",
-        help: "Your own experts and what they know about your work. Choose a place where that is allowed to be.",
+        help: "Your own experts and what they know about your work. Choose a place where that is allowed to be. Your own repository only saves them in the usual place.",
+      },
+      personalRepository: {
+        title: "Your own repository",
+        help: "Keeps these settings and your own experts, with their history, and brings them to your other computers. Enter the address of a private Git repository, such as `https://github.com/my-name/tsukibito-settings`. README.md says how to create one.",
       },
       parallelRequests: {
         title: "Requests at the same time",
@@ -524,7 +538,7 @@ export const en = {
       },
       "sharing.repository": {
         title: "Repository with shared experts",
-        help: "The experts that you use together with others: `owner/name` on GitHub, or the address of another Git repository. README.md says how to create one.",
+        help: "The experts that you use together with others. Enter the address of their Git repository, such as `https://github.com/my-company/experts`. README.md says how to create one.",
       },
       "sharing.autoUpdate": {
         title: "Update shared experts automatically",
@@ -540,7 +554,7 @@ export const en = {
       },
       gitPath: {
         title: "Path of Git",
-        help: "Only if the app doesn't find Git by itself. It needs it for shared experts and for changing code.",
+        help: "Only if the app doesn't find Git by itself. It needs it for the repositories.",
       },
       port: { title: "Port", help: "Part of the address of the app. Applies after a restart." },
       startAtLogin: {
@@ -559,13 +573,18 @@ export const en = {
     azureKeyMissing: (variable: string) =>
       `The API key is not set. Put it in the environment variable ${variable} or in .env, then restart.`,
     claudeReady: "Ready",
-    sharing: {
+    repository: {
       never: "Not fetched yet.",
       updating: "Updating…",
       waiting: "There is news. It comes in once no reply is in progress.",
-      experts: (count: number) => (count === 1 ? "1 expert" : `${count || "No"} experts`),
-      updatedAt: (experts: string, time: string) => `${experts}, up to date as of ${time}.`,
       update: "Update now",
+      experts: (count: number) => (count === 1 ? "1 expert" : `${count || "No"} experts`),
+      sharedAsOf: (experts: string, time: string) => `${experts}, up to date as of ${time}.`,
+      savedAsOf: (time: string) => `Everything is saved as of ${time}.`,
+      unmerged: "There are changes that are not on the main branch yet.",
+      showUnmerged: "Look at them and merge",
+      replaced: (directory: string) =>
+        `The repository had other versions of some files. The ones of this computer are now in ${directory}`,
     },
     reset: "Reset",
     editJson: "Edit as JSON",

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -230,6 +232,22 @@ test("the experts stay as they were when the repository can't be read", { tags: 
   await changeSetting("sharing.repository", "https://kim:secret@example.com/experts.git");
   expect(await update()).toMatchObject({ updatedAt: null, problem: { code: "address-has-password" } });
 });
+
+test.for(["sharing.repository", "personalRepository"])(
+  "the app ends without waiting for a server that never answers: %s",
+  { tags: ["OWN-8", "SHARE-4"] },
+  async (setting) => {
+    const server = createServer().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const asked = once(server, "connection") as Promise<[Socket]>;
+    const { port } = server.address() as AddressInfo;
+    await changeSetting(setting, `http://127.0.0.1:${port}/experts`);
+    const [socket] = await asked;
+    await restartWith({ words: ["Yes"] });
+    socket.destroy();
+    server.close();
+  },
+);
 
 test("own experts are apart from the shared ones and count more", { tags: ["SHARE-5"] }, async () => {
   share({ "stock/EXPERT.md": profile("Shared stock"), "plan/EXPERT.md": profile("Plan") });
