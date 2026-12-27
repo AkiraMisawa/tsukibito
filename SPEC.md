@@ -216,6 +216,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
+- **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
+- **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
 
 ## Desktop app
 
