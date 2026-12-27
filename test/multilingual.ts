@@ -32,3 +32,49 @@ export const JAPANESE_MESSAGES = {
   mismatch: "昨日の夜、りんごが棚に50箱、帳簿では53箱だった。なぜ合わないのか考えて。",
   vague: "例の数字、この前話したとおりに直しておいて。",
 };
+
+/** Requests as they come by chat and mail, and what the app should read. Now is 12 January 2027. */
+export const JAPANESE_REQUESTS = [
+  {
+    name: "a chat with its head",
+    text: "[8:52] 佐藤\nおはようございます。\n棚卸しの表を明日の15時までに送ってもらえますか?",
+    reading: { title: "棚卸しの表を送って", asker: "佐藤", due: "2027-01-13", dueTime: "15:00" },
+  },
+  {
+    name: "a mail",
+    text: "差出人: 鈴木 <suzuki@example.com>\n件名: Re: 梨の価格\n\n15日(金)までに差の理由を教えてください。",
+    reading: { title: "梨の価格", asker: "鈴木", due: "2027-01-15", dueTime: null },
+  },
+  {
+    name: "somebody who introduces themselves",
+    text: "お疲れさまです、田中です。\n来週の火曜までに回答をお願いします。",
+    reading: { title: "回答", asker: "田中", due: "2027-01-19", dueTime: null },
+  },
+  {
+    name: "a date after a comma",
+    text: "棚卸しの表を、木曜の15時までに送ってください。よろしくお願いします。",
+    reading: { title: "棚卸しの表を送って", asker: "", due: "2027-01-14", dueTime: "15:00" },
+  },
+  {
+    name: "a note of the user",
+    text: "月末までに伊藤さんへ在庫の一覧を送る",
+    reading: { title: "伊藤さんへ在庫の一覧を送る", asker: "伊藤", due: "2027-01-29", dueTime: null },
+  },
+  {
+    name: "the meeting of a day",
+    text: "明日の昼の会議で聞かれそうなので、それまでに箱数をください",
+    reading: { due: "2027-01-13", dueTime: "12:15", meeting: "倉庫の打ち合わせ" },
+  },
+  {
+    name: "a weekday that doesn't fit the date",
+    text: "1/15(木)までに返信",
+    reading: { due: null, maybe: ["2027-01-15"] },
+  },
+  {
+    name: "a date that isn't a deadline",
+    text: "梨の件、急がないので来週の火曜で大丈夫です",
+    reading: { due: null, maybe: ["2027-01-19"] },
+  },
+  { name: "an end of a period", text: "1/20までの価格をください", reading: { due: null } },
+];
+export const JAPANESE_MEETING = "倉庫の打ち合わせ";

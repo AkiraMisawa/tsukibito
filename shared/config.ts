@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
 
@@ -13,10 +14,13 @@ export type SettingGroup =
   | "azure"
   | "claude"
   | "experts"
+  | "tasks"
   | "tools"
   | "app";
 
 const shownIn = (group: SettingGroup) => ({ group });
+
+const time = (usual: string) => z.string().regex(TIME_PATTERN).default(usual);
 
 const mcpServerSchema = z.union([
   z.strictObject({
@@ -125,6 +129,21 @@ export const configSchema = z.strictObject({
     )
     .default({})
     .meta(shownIn("experts")),
+  /** When the user works. The plan for the tasks fills this time */
+  workday: z
+    .strictObject({
+      start: time("09:00"),
+      end: time("18:00"),
+      breakStart: time("12:00"),
+      breakEnd: time("13:00"),
+      /** From 0 (Sunday) to 6 */
+      days: z.array(z.int().min(0).max(6)).default([1, 2, 3, 4, 5]),
+      /** Minutes of every day that stay free for sudden requests */
+      buffer: z.int().min(0).max(480).default(90),
+    })
+    .refine(({ start, end }) => start < end, "The working day ends before it starts")
+    .prefault({})
+    .meta(shownIn("tasks")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

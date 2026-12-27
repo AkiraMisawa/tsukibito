@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { localDay, withCost } from "../server/usageLog.ts";
+import { withCost } from "../server/usageLog.ts";
+import { localDay } from "../shared/days.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
 import { coveredByPlan, usageTable } from "../web/usageTable.ts";

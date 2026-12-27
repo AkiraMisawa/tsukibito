@@ -14,6 +14,7 @@ import {
   readConfigText,
   readValues,
 } from "./configFile.ts";
+import { Calendars } from "./calendars.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
 import { mcpServers } from "./mcp.ts";
@@ -21,6 +22,7 @@ import { PersonalCopy } from "./personalCopy.ts";
 import type { Choice } from "./proposals.ts";
 import { SharedCopy } from "./sharedCopy.ts";
 import { Sync } from "./sync.ts";
+import { Tasks } from "./tasks.ts";
 
 /** How often to look at the settings file, and whether a new agent can take over */
 const CHECK_MS = 1000;
@@ -41,6 +43,8 @@ export class Host {
   #timer?: NodeJS.Timeout;
   #stopped = false;
 
+  readonly tasks: Tasks;
+  readonly calendars: Calendars;
   /** The experts of a team */
   readonly sharing: Sync<SharedCopy>;
   /** The settings and own experts of the user */
@@ -50,6 +54,8 @@ export class Host {
 
   private constructor(home: string) {
     this.home = home;
+    this.tasks = new Tasks(home);
+    this.calendars = new Calendars(home);
     const run = (work: () => Promise<void>, needsRest: boolean) => this.#sync(work, needsRest);
     this.sharing = new Sync({
       find: () => {
@@ -277,7 +283,7 @@ function check(text: string): Config {
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
     const { $schema, language, port, prices, experts, parallelRequests, ...others } = config;
-    const { personalRepository, sharing, ...rest } = others;
+    const { personalRepository, sharing, workday, ...rest } = others;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

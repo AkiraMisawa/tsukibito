@@ -9,16 +9,18 @@ import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { chatLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
+import { ProjectTasks } from "./ProjectTasks.tsx";
 import { byUrgency, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
+import type { Board } from "./useBoard.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What has ended before is folded away */
 const MAX_DONE = 10;
 /** What can stand beside the conversation. The first one does if nothing else is chosen */
-const LISTS = ["requests", "files", "triggers"] as const;
+const LISTS = ["requests", "tasks", "files", "triggers"] as const;
 
 type Props = {
   project: Project;
@@ -28,13 +30,16 @@ type Props = {
   open: OpenChats;
   /** How many requests can be in progress at once. Not set if the settings can't be read */
   limit?: number;
+  /** null until the tasks are loaded */
+  board: Board | null;
 } & Pick<
   TalkProps,
   "overview" | "models" | "settings" | "problem" | "onProblem" | "onStart" | "onChange"
 >;
 
-/** The conversation about a project, and beside it one request, all requests, or the files */
-export function ProjectPage({ project, view, file, open, limit, problem, onProblem, ...rest }: Props) {
+/** The conversation about a project, and beside it one request, all requests, the tasks or the files */
+export function ProjectPage(props: Props) {
+  const { project, view, file, open, limit, board, problem, onProblem, ...rest } = props;
   const texts = useTexts().project;
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
@@ -83,6 +88,15 @@ export function ProjectPage({ project, view, file, open, limit, problem, onProbl
           />
         ) : list === "files" ? (
           <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
+        ) : list === "tasks" ? (
+          board && (
+            <ProjectTasks
+              project={project.id}
+              board={board}
+              onChange={rest.onChange}
+              onError={report}
+            />
+          )
         ) : list === "triggers" ? (
           <ProjectTriggers
             project={project}
