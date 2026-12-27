@@ -214,7 +214,7 @@ export function Talk(props: TalkProps) {
 
   function placeholder() {
     if (expertId) return texts.composer.askExpert(person.name);
-    return project ? texts.project.ask(project.name) : texts.composer.askManager;
+    return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
   }
 
   function describeOpening() {

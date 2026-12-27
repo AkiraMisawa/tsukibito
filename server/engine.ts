@@ -67,8 +67,8 @@ export interface Session {
 /** Who the user talks to */
 export type Role = {
   /**
-   * The folder of an expert, which works with the files and the skills/ in it.
-   * null for tsukibito itself, which has no files.
+   * The folder to work in, with its files and the skills/ in it: that of an expert, or that of a
+   * project if tsukibito works on a request itself. null for its conversations, which have no files.
    */
   directory: string | null;
   /**

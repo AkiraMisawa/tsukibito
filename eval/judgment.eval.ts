@@ -23,7 +23,7 @@ describe("tsukibito", () => {
     vi.spyOn(agent, "askExpert").mockImplementation(async (task) => {
       asked.push(task);
       const id = `${task.expert}-1`;
-      answered.results.push({ id, title: task.title, state: "done", text: answers[task.expert]! });
+      answered.results.push({ id, title: task.title, state: "done", text: answers[task.expert!]! });
       answered.followUp ||= task.follow_up ?? false;
       return describeAsked(id, true);
     });

@@ -40,13 +40,17 @@ const askSchema = z.strictObject({
     .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
 });
 
-/** Tools of tsukibito */
+const askInProjectSchema = askSchema.extend({
+  expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
+});
+
+/** Tools of tsukibito in a conversation */
 export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
   return [
     tool(
       "ask_expert",
       "Ask an expert to do some work. Each request is a separate conversation that goes on in the background",
-      askSchema,
+      project ? askInProjectSchema : askSchema,
       (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
     ),
     tool(
@@ -87,12 +91,22 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       },
       true,
     ),
+    ...knowledgeTools(agent),
+    ...(project ? [keepingTool(agent, project, { expert: null }), readingTool(agent, project)] : []),
+    graphTool(agent),
+    ...pastTools(agent),
+  ];
+}
+
+/** Tools to look into what the experts know */
+function knowledgeTools({ experts }: Agent): Tool[] {
+  return [
     tool(
       "find_knowledge",
       "Search what all experts wrote down. Returns the files that contain the most of the words",
       z.strictObject({ words: z.string().min(1).describe("Separated by spaces") }),
       async ({ words }) => {
-        const found = await findKnowledge(agent.experts, words);
+        const found = await findKnowledge(experts, words);
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },
     ),
@@ -100,16 +114,14 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       "read_knowledge",
       "Read a file from find_knowledge, or one that such a file links to",
       z.strictObject({ expert: z.string(), file: z.string() }),
-      ({ expert, file }) => readKnowledge(agent.experts, expert, file),
+      ({ expert, file }) => readKnowledge(experts, expert, file),
     ),
-    ...(project ? [keepingTool(agent, project, null), readingTool(agent, project)] : []),
-    graphTool(agent),
-    ...requestTools(agent),
   ];
 }
 
-type ExpertPlace = {
-  expert: ExpertProfile;
+type RequestPlace = {
+  /** Not set if tsukibito does it itself */
+  expert?: ExpertProfile;
   /** Whose code it may change here */
   repositories: Repository[];
   /** Names the folder with their copies, if there are any */
@@ -117,7 +129,12 @@ type ExpertPlace = {
   project?: ProjectProfile;
 };
 
-export function expertTools(agent: Agent, { expert, repositories, workspace, project }: ExpertPlace): Tool[] {
+/** Tools of whoever works on a request */
+export function requestTools(
+  agent: Agent,
+  { expert, repositories, workspace, project }: RequestPlace,
+): Tool[] {
+  const { id = null, directory = project?.directory } = expert ?? {};
   return [
     tool(
       "finish_request",
@@ -131,9 +148,11 @@ export function expertTools(agent: Agent, { expert, repositories, workspace, pro
       },
     ),
     ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
-    ...(project ? [keepingTool(agent, project, expert)] : []),
+    // An expert knows where its own knowledge is.
+    ...(expert ? [] : knowledgeTools(agent)),
+    ...(project ? [keepingTool(agent, project, { expert: id, directory })] : []),
     graphTool(agent),
-    ...requestTools(agent, expert.id),
+    ...pastTools(agent, id),
   ];
 }
 
@@ -180,7 +199,7 @@ function graphTool(agent: Agent): Tool {
  * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
  * user discussed with it without any expert.
  */
-function requestTools(agent: Agent, expert?: string): Tool[] {
+function pastTools(agent: Agent, expert: string | null = null): Tool[] {
   return [
     tool(
       "find_requests",

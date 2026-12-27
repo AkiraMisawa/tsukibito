@@ -29,7 +29,7 @@ import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
-import { expertInstructions, managerInstructions } from "./instructions.ts";
+import { managerInstructions, requestInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
@@ -38,7 +38,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
-import { expertTools, managerTools } from "./tools.ts";
+import { managerTools, requestTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
 import { normalize, wordsOf } from "./words.ts";
@@ -46,9 +46,12 @@ import { normalize, wordsOf } from "./words.ts";
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
+/** Where an expert can write if the user agrees */
+const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 
 type ExpertTask = {
-  expert: string;
+  /** Without one, tsukibito does it itself in the background. Only in a project */
+  expert?: string;
   title: string;
   message: string;
   request?: string;
@@ -263,22 +266,23 @@ export class Agent {
 
   /** Asks an expert on behalf of tsukibito, which hears of the result later. */
   async askExpert(task: ExpertTask, origin: RequestOrigin): Promise<string> {
+    const { expert = null, title } = task;
     const asker = this.#chats.get(origin.chatId)!.state;
     const project = this.projects.of(origin.chatId);
-    if (project !== undefined && !this.projects.includes(project, task.expert)) {
-      throw new Error(`"${task.expert}" is not in this project. The user can add it in its settings`);
+    if (project === undefined && expert === null) throw new Error("Name an expert");
+    if (project !== undefined && !this.projects.includes(project, expert)) {
+      throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
     }
     const known = task.request === undefined ? undefined : this.requests.get(task.request);
-    if (task.request !== undefined && known?.expert !== task.expert) {
-      throw new Error(`There is no request ${task.request} to "${task.expert}"`);
+    if (task.request !== undefined && known?.expert !== expert) {
+      throw new Error(`There is no request ${task.request} ${expert ? `to "${expert}"` : "without an expert"}`);
     }
-    const usual = this.#usualFor(task.expert, project);
+    const usual = this.#usualFor(expert, project);
     const model = known ? undefined : (usual.model ?? asker.model!);
     const id = task.request ?? this.#engine.newId(model!);
     const effort = known
       ? await this.#changedEffort(id, task.effort)
       : await this.#closestEffort(task.effort ?? usual.effort, model!);
-    const { expert, title } = task;
     const askedAt = new Date().toISOString();
     const record = this.requests.get(id) ?? { expert, title, askedBy: origin, askedAt, done: false };
     const followUp = task.follow_up ? this.#dispatcher.current(origin.chatId)?.id : undefined;
@@ -329,8 +333,8 @@ export class Agent {
    */
   async move(id: string, project: string | null): Promise<void> {
     if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
-    const { expert } = this.requests.get(id) ?? {};
-    if (project !== null && expert !== undefined && !this.projects.includes(project, expert)) {
+    const { expert = null } = this.requests.get(id) ?? {};
+    if (project !== null && expert !== null && !this.projects.includes(project, expert)) {
       throw new UserError("expert-not-in-project", this.experts.get(expert).name);
     }
     const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
@@ -413,12 +417,12 @@ export class Agent {
   }
 
   /** What an expert works with, or else what the project says */
-  #usualFor(expert: string, project: string | undefined): ModelChoice {
-    const { usual } = this.experts.get(expert);
+  #usualFor(expert: string | null, project: string | undefined): ModelChoice {
+    const usual = expert === null ? undefined : this.experts.get(expert).usual;
     const general = project === undefined ? undefined : this.projects.get(project);
     return {
-      model: usual.model ?? general?.model ?? null,
-      effort: usual.effort ?? general?.effort ?? this.#config.defaultEffort ?? null,
+      model: usual?.model ?? general?.model ?? null,
+      effort: usual?.effort ?? general?.effort ?? this.#config.defaultEffort ?? null,
     };
   }
 
@@ -594,7 +598,7 @@ export class Agent {
   /** An expert can get its first repository after a request has begun. */
   #withWorkspace(chatId: string, request: RequestRecord): RequestRecord {
     const { expert, project } = this.#basisOf(chatId, request);
-    if (request.workspace || repositoriesOf(expert!, project).length === 0) return request;
+    if (request.workspace || repositoriesOf(expert, project).length === 0) return request;
     return { ...request, workspace: randomUUID().slice(0, 8) };
   }
 
@@ -602,7 +606,7 @@ export class Agent {
   #basisOf(chatId: string, request?: RequestRecord): { expert?: ExpertProfile; project?: ProjectProfile } {
     const project = this.projects.of(chatId);
     return {
-      expert: request && this.experts.get(request.expert),
+      expert: request?.expert ? this.experts.get(request.expert) : undefined,
       project: project === undefined ? undefined : this.projects.get(project),
     };
   }
@@ -612,7 +616,7 @@ export class Agent {
     const { instructions: extraInstructions } = this.#config;
     const { expert, project } = this.#basisOf(chatId, request);
     const files = project ? this.projects.files(project.id) : [];
-    if (!expert) {
+    if (!request) {
       const experts = this.experts
         .list()
         .filter(({ id }) => !project?.experts.length || project.experts.includes(id));
@@ -625,18 +629,19 @@ export class Agent {
           tools: managerTools(this, project),
           mcpServers: this.#mcpServers,
         },
-        access: { directory: null, folders: [], workspace: null },
+        access: { directory: null, writable: [], folders: [], workspace: null },
         basis: { project },
       };
     }
 
-    const { directory } = expert;
+    // Outside of a project, tsukibito has no files.
+    const directory = expert?.directory ?? project?.directory ?? null;
     const repositories = repositoriesOf(expert, project);
     const folders = readableFolders(expert, project);
-    const { workspace: id, trigger } = request!;
+    const { workspace: id, trigger } = request;
     const workspace = id === undefined ? null : this.repositories.workspace(id);
     const allowed = Object.entries(this.#mcpServers).filter(
-      ([name]) => expert.mcpServers?.includes(name) ?? true,
+      ([name]) => expert?.mcpServers?.includes(name) ?? true,
     );
     const place = { expert, repositories, project };
     return {
@@ -644,15 +649,19 @@ export class Agent {
         directory,
         workspace: workspace === null ? null : {
           directory: workspace,
-          readable: [directory, ...folders, ...repositories.map((one) => this.repositories.store(one))],
+          readable: [
+            directory ?? [],
+            folders,
+            repositories.map((one) => this.repositories.store(one)),
+          ].flat(),
           hidden: [homedir(), this.#home],
         },
-        instructions: expertInstructions({ ...place, files, automatic: trigger !== undefined }),
+        instructions: requestInstructions({ ...place, files, automatic: trigger !== undefined }),
         extraInstructions,
-        tools: expertTools(this, { ...place, workspace: id }),
+        tools: requestTools(this, { ...place, workspace: id }),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, folders, workspace },
+      access: { directory, writable: expert ? KNOWLEDGE_FOLDERS : [], folders, workspace },
       basis: { folders, project },
     };
   }
@@ -714,8 +723,9 @@ export class Agent {
   #isOutdated(id: string, chat: Chat): boolean {
     if (this.#dispatcher.isActive(id)) return false;
     try {
-      const { expert, project } = this.#basisOf(id, this.requests.get(id));
-      const folders = expert && { folders: readableFolders(expert, project) };
+      const request = this.requests.get(id);
+      const { expert, project } = this.#basisOf(id, request);
+      const folders = request && { folders: readableFolders(expert, project) };
       return !isDeepStrictEqual(chat.basis, { ...folders, project });
     } catch {
       // With a mistake in a file, it goes on as before.
@@ -724,15 +734,16 @@ export class Agent {
   }
 }
 
-/** Whose code an expert may change. Copies need different names, and the project is more specific. */
-function repositoriesOf({ repositories }: ExpertProfile, project?: ProjectProfile): Repository[] {
+/** What code a request may change. Copies need different names, and the project is more specific. */
+function repositoriesOf(expert?: ExpertProfile, project?: ProjectProfile): Repository[] {
   const chosen = project?.repositories ?? [];
   const names = new Set(chosen.map(({ name }) => name.toLowerCase()));
-  return [...chosen, ...repositories.filter(({ name }) => !names.has(name.toLowerCase()))];
+  const own = expert?.repositories ?? [];
+  return [...chosen, ...own.filter(({ name }) => !names.has(name.toLowerCase()))];
 }
 
-/** What an expert may read besides its own folder */
-function readableFolders({ folders }: ExpertProfile, project?: ProjectProfile): string[] {
-  const own = folders.flatMap(({ path }) => path ?? []);
+/** What a request may read besides the folder that it works in */
+function readableFolders(expert?: ExpertProfile, project?: ProjectProfile): string[] {
+  const own = expert?.folders.flatMap(({ path }) => path ?? []) ?? [];
   return project ? [...own, project.directory, ...project.folders] : own;
 }

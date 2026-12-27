@@ -522,7 +522,7 @@ export const en = {
     resultsHint: "Files that the work in this project has made. Everybody who works on it can use them.",
     noResults: "No files yet.",
     given: "Your folders and files",
-    givenHint: "The experts read them where they are, and never change them. Nothing is copied.",
+    givenHint: "Requests read them where they are, and never change them. Nothing is copied.",
     givenPlaceholder: "The whole path",
     addGiven: "Add",
     removeGiven: (path: string) => `Stop reading ${path}`,
@@ -560,10 +560,10 @@ export const en = {
     instructions: "Rules",
     instructionsHint: "Everybody who works on this project gets them.",
     experts: "Experts",
-    expertsHint: "They bring what they know. If you choose none, tsukibito can ask all of them.",
+    expertsHint: "They bring what they know. If you choose none, tsukibito can ask all of them. What fits none of them, it does itself.",
     repositories: "Repositories",
     repositoriesHint:
-      "The address of a Git repository in each line. The experts can change the code, each request in a copy of its own. Your working folders stay as they are.",
+      "The address of a Git repository in each line. The code can be changed, by each request in a copy of its own. Your working folders stay as they are.",
     model: "Model and effort",
     modelHint:
       "For new conversations, requests and automatic work of this project. An expert with a model or an effort of its own keeps it.",

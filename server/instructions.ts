@@ -12,6 +12,9 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 - Say so when you don't know, and mark guesses as guesses
 - For things that change, such as prices, weather or news, check a public page and add its URL`;
 
+const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
+const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
+
 const KNOWLEDGE_RULES = `# How to work
 Your folder is the current directory. knowledge/ holds confirmed facts and skills/ holds procedures.
 1. Read the knowledge that the index below points to. Use a skill if one fits. Look for similar past requests with find_requests and reuse what helps
@@ -23,8 +26,8 @@ Your folder is the current directory. knowledge/ holds confirmed facts and skill
    - Add a link with one line of explanation to knowledge/index.md
    - Leave out guesses, the story of this request, and secrets such as passwords
 4. When you find a procedure worth repeating, write it to skills/<name>/SKILL.md. Start with name and description (when to use it) between --- lines, and link to knowledge/ for facts
-5. Do independent reads in one go. In large files, find the place with grep and read only that range
-6. Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
+5. ${READING_RULE}
+6. ${FINISHING_RULE}`;
 
 /** Instructions for tsukibito itself, which manages the experts. `files` are those of the project. */
 export function managerInstructions(
@@ -35,13 +38,16 @@ export function managerInstructions(
 ): string {
   const available = experts.filter(({ problem }) => !problem);
   const list = available.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`);
+  const whenNoneFits = project
+    ? "If no expert fits, use ask_expert without naming one: you then do the work yourself in the background, where you can open files."
+    : "If no expert fits, do the work yourself, with the help of find_knowledge and find_requests.";
   return `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
 ${MANNERS}
 - When you notice something the user is likely to need next, mention it in a sentence
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. If no expert fits, do the work yourself, with the help of find_knowledge and find_requests. Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough.
+Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough.
 ${list.join("\n") || "There are none yet."}
 
 When an expert should start by itself, at set times or once files such as the results of a batch are complete, set it up with save_trigger.
@@ -52,8 +58,9 @@ Create experts with save_expert.
 - When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert${project ? `\n\n${managerInProject(project, files)}` : ""}`;
 }
 
-type ExpertPlace = {
-  expert: ExpertProfile;
+type RequestPlace = {
+  /** Not set if tsukibito does it itself */
+  expert?: ExpertProfile;
   /** Whose code it may change here */
   repositories: Repository[];
   project?: ProjectProfile;
@@ -63,7 +70,30 @@ type ExpertPlace = {
   automatic: boolean;
 };
 
-export function expertInstructions({ expert, repositories, project, files, automatic }: ExpertPlace): string {
+/** Instructions for whoever works on a request */
+export function requestInstructions({ expert, ...place }: RequestPlace): string {
+  return expert ? expertInstructions(expert, place) : ownInstructions(place);
+}
+
+/** For tsukibito, when it does a request itself */
+function ownInstructions({ repositories, project, files }: Omit<RequestPlace, "expert">): string {
+  return `You are "tsukibito", who manages the user's work with the help of experts. You do one request that fits none of them, in the background. It comes from your conversation with the user, or from the user directly.
+${MANNERS}
+${timeZone()}
+
+# How to work
+1. Look for what is known already with find_knowledge, which searches what the experts wrote down, and find_requests
+2. ${READING_RULE}
+3. ${FINISHING_RULE}
+
+${repositories.length > 0 ? codeRules(repositories) : ""}
+${project ? projectForRequest(project, files) : ""}`;
+}
+
+function expertInstructions(
+  expert: ExpertProfile,
+  { repositories, project, files, automatic }: Omit<RequestPlace, "expert">,
+): string {
   const folders = expert.folders.map(
     ({ name, path }) => `- ${name}: ${path ?? "not allowed yet. If you need it, ask the user to set it in your settings"}`,
   );
@@ -77,7 +107,7 @@ ${KNOWLEDGE_RULES}
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
 ${repositories.length > 0 ? codeRules(repositories) : ""}
 ${expert.instructions}
-${project ? `\n${expertInProject(project, files)}\n` : ""}
+${project ? `\n${projectForRequest(project, files, true)}\n` : ""}
 # Index of knowledge (knowledge/index.md)
 ${expert.index || "Nothing yet."}`;
 }
@@ -88,17 +118,17 @@ function managerInProject(project: ProjectProfile, files: ProjectFile[]): string
   const { folders, repositories } = project;
   const only = [...folders, ...repositories.map(({ name }) => name)];
   return `${describeProject(project)}
-- The experts get all of this, so don't repeat it when you ask them
+- Every request gets all of this, so don't repeat it when you ask
 - ${KEEP}
 - Read what helps from the list below with read_from_project
-${only.length > 0 ? `- Only the experts can open these folders and repositories: ${only.join(", ")}\n` : ""}
+${only.length > 0 ? `- Only whoever works on a request can open these folders and repositories: ${only.join(", ")}\n` : ""}
 ${listFiles(files)}`;
 }
 
-function expertInProject(project: ProjectProfile, files: ProjectFile[]): string {
+function projectForRequest(project: ProjectProfile, files: ProjectFile[], hasKnowledge = false): string {
   const { directory, folders } = project;
   return `${describeProject(project)}
-- ${KEEP}. What helps beyond this project goes to your knowledge/ as usual
+- ${KEEP}${hasKnowledge ? ". What helps beyond this project goes to your knowledge/ as usual" : ""}
 - Before you start, read what helps from the list below. The files are in ${directory}
 ${folders.length > 0 ? `- You can also read: ${folders.join(", ")}\n` : ""}
 ${listFiles(files)}`;
