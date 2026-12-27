@@ -357,7 +357,7 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   expect(await tooWide()).toBeLessThanOrEqual(0);
   expect(await pane().isVisible()).toBe(false);
   const button = page.getByRole("button", { name: "Side pane" });
-  expect(await button.textContent()).toBe("1");
+  await expect.poll(() => button.textContent()).toBe("1");
   await button.click();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByRole("button", { name: "Allow once" }).click();
@@ -391,7 +391,7 @@ test("a key closes the pane on the right and opens it again", { tags: ["SCREEN-1
   await message().first().press("ControlOrMeta+.");
   await pane().waitFor({ state: "hidden" });
   expect(await button.getAttribute("aria-expanded")).toBe("false");
-  expect(await button.textContent()).toBe("1");
+  await expect.poll(() => button.textContent()).toBe("1");
   expect(await message().inputValue()).toBe("");
   // The question goes to the conversation, or nobody would see it.
   await page.getByRole("main").getByRole("region", { name: "Question" }).waitFor();

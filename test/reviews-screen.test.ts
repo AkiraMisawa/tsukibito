@@ -130,7 +130,7 @@ test("the user talks with the review agent beside the difference", { tags: ["REV
 
   // In a narrow window, the conversation comes over the difference.
   await page.setViewportSize({ width: 700, height: 700 });
-  expect(await message().isVisible()).toBe(false);
+  await message().waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Side pane" }).click();
   await message().waitFor();
   await page.keyboard.press("ControlOrMeta+.");
