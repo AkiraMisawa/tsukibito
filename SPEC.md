@@ -54,6 +54,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-20** The settings file can be edited in the app and in any editor, and applies without a restart. While it has a mistake, the last settings stay in use, and the settings show the line.
 - **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
+- **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
 
 ## Claude
 
@@ -164,6 +165,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
 - **TOKEN-6** What is sent with every message stays within a fixed size.
 - **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take, or 200,000 tokens with Claude.
+- **TOKEN-8** What the model is told about the sandbox is sent once, wherever commands run.
 
 ## Usage
 
