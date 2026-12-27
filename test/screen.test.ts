@@ -398,7 +398,7 @@ test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async ()
   });
   await page.setViewportSize({ width: 1200, height: 400 });
   await open();
-  await person("Stock").click();
+  await talkTo("Stock");
   const top = async () => (await card().getByRole("heading").boundingBox())!.y;
   const start = async () => {
     await card().waitFor();
