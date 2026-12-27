@@ -20,6 +20,8 @@ type Hooks = {
   limit: () => number;
   /** Whether a conversation counts towards the limit */
   counts: (chatId: string) => boolean;
+  /** Whether nothing goes to a conversation for now */
+  paused: (chatId: string) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
   /** Writes the text of a message at the last moment. */
   compose: (message: Outgoing) => string;
@@ -140,6 +142,18 @@ export class Dispatcher {
     if (active === this.#active.get(chatId)) await active.chat?.stop();
   }
 
+  /** Breaks off the reply in progress. It goes on once the conversation isn't paused any more. */
+  suspend(chatId: string): void {
+    const active = this.#active.get(chatId);
+    if (!active) return;
+    this.#active.delete(chatId);
+    active.arrival.resolve();
+    // This says nothing against the message, however often it happens.
+    this.#outbox.save({ ...active.message, attempts: Math.min(active.message.attempts, 1) });
+    this.#hooks.onQueue(chatId);
+    this.next();
+  }
+
   /** Forgets a conversation that is being deleted. */
   forget(chatId: string): void {
     this.#active.get(chatId)?.arrival.resolve();
@@ -170,6 +184,7 @@ export class Dispatcher {
     for (const message of this.#outbox.all) {
       const { chatId, direct, attempts, held } = message;
       if (held || passed.has(chatId) || this.#active.has(chatId)) continue;
+      if (this.#hooks.paused(chatId)) continue;
       passed.add(chatId);
       const urgent = direct && attempts === 0;
       if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
@@ -214,6 +229,7 @@ export class Dispatcher {
       // The reply can be complete before we know that the message has arrived.
       if (!chat.state.running) this.#end(active);
     } catch (error) {
+      if (active !== this.#active.get(chatId)) return;
       const { results } = active.message;
       if (results && !active.message.arrived) this.hold(chatId, [...results, ...(this.held(chatId)?.results ?? [])]);
       active.problem = toProblem(error);

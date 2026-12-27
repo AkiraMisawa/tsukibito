@@ -1574,6 +1574,65 @@ input[type="search"]:focus-visible {
   gap: 16px;
 }
 
+/* Beside a conversation there is room for one column. */
+.pane .trigger {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.pane .trigger > :is(.what, dl, .acts) {
+  grid-row: auto;
+  grid-column: 2;
+}
+
+.pane .acts {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pane .triggers {
+  margin: 12px 0;
+}
+
+/* A project in which nothing goes on */
+.pause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 14px 16px 14px 20px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+}
+
+.pause p {
+  flex: 1 1 240px;
+}
+
+.roster li > .plain {
+  padding: 0 10px;
+}
+
+.archive li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.archive a {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.archive :is(b, small) {
+  display: block;
+}
+
 .switch {
   display: grid;
   place-items: center;

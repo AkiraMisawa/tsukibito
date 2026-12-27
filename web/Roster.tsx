@@ -39,7 +39,9 @@ type Props = {
 
 /** tsukibito, the projects and the experts, with how they are getting on */
 export function Roster({ overview, place, current, currentProject, usage, onNavigate }: Props) {
-  const { chats, experts, projects } = overview;
+  const { current: chats, experts } = overview;
+  const projects = overview.projects.filter(({ state }) => state !== "archived");
+  const archived = overview.projects.length - projects.length;
   const allTexts = useTexts();
   const texts = allTexts.sidebar;
   const language = useLanguage();
@@ -55,8 +57,8 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   ];
   const showsNumbers = useNumberKeys(links, onNavigate);
   const roster = useRef<HTMLElement>(null);
-  const isCreating = kind === "new-expert" || kind === "new-project";
-  const atManager = current === null && !currentProject && !isCreating && kind !== "settings";
+  const isElsewhere = ["new-expert", "new-project", "archive", "settings"].includes(kind);
+  const atManager = current === null && !currentProject && !isElsewhere;
 
   useEffect(() => {
     roster.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
@@ -72,6 +74,8 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   const projectEntry = (project: Project) => {
     const { id, name, experts, problem } = project;
     const own = chats.filter((chat) => chat.project === id);
+    const isPaused = project.state === "paused";
+    const news = isPaused ? allTexts.project.news.paused : describeProject(own, allTexts);
     const states = own.map(stateOf);
     const state = (["waiting", "working"] as const).find((each) => states.includes(each));
     return (
@@ -87,7 +91,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
           <span id={`news-of-project-${id}`}>
             <b>{name}</b>
             <span className={problem ? "news alert" : "news"}>
-              {problem ? explain(allTexts, problem) : describeProject(own, allTexts)}
+              {problem ? explain(allTexts, problem) : news}
             </span>
           </span>
           {state && <StateChip state={state} />}
@@ -147,6 +151,17 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <ul>
         {projects.map(projectEntry)}
         <Creation page="new-project" label={texts.newProject} current={kind} />
+        {archived > 0 && (
+          <li>
+            <a
+              className="plain"
+              href={pageLink("archive")}
+              aria-current={kind === "archive" ? "page" : undefined}
+            >
+              {texts.archive(archived)}
+            </a>
+          </li>
+        )}
       </ul>
       <h2>{texts.experts}</h2>
       <ul>

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
-import type { Project, ProjectDraft, ProjectFile, ShownFile } from "../shared/projects.ts";
+import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
+import type { Triggers } from "../shared/triggers.ts";
 import type { Call } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
@@ -14,9 +15,11 @@ import {
   FIRST,
   get,
   home,
+  host,
   ORIGIN,
   post,
   patch,
+  put,
   restartWith,
   settle,
   watchUntil,
@@ -323,4 +326,119 @@ test("the conversations stay when the folder of a project is gone", { tags: ["PR
   expect((await chats())[0]).not.toHaveProperty("project");
   // A new project with the same name doesn't get them.
   expect(await addProject()).toBe(`${project}-2`);
+});
+
+const setState = (id: string, state: ProjectState) => put(`/api/projects/${id}/state`, { state });
+const finish = (by: string): Call => ({ by, name: "finish_request", args: { conclusion: "Counted" } });
+
+/** The state of each request by its title */
+async function states(): Promise<Record<string, string>> {
+  const requests = (await chats()).filter(({ request }) => request);
+  return Object.fromEntries(requests.map(({ title, request }) => [title, request!.state]));
+}
+
+test("a paused project goes on where it was", { tags: ["PROJ-13"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const calls = [[ask("stock", "Count"), ask("sales", "Sell")]];
+  const slow = { words: ["a", "b", "c", "d", "e"], delayMs: 300 };
+  await restartWith({ ...slow, calls }, { parallelRequests: 1 });
+  const id = await addProject();
+  const talk = await createChat({ project: id });
+  const other = await createChat();
+  await post(`/api/chats/${talk}/messages`, { text: "Both", model: FIRST });
+  await expect.poll(async () => Object.values(await states()).sort()).toEqual(["queued", "working"]);
+  const working = (await chats()).find(({ request }) => request?.state === "working")!;
+  await watchUntil(working.id, (s) => s.messages.some(({ role }) => role === "assistant"));
+
+  expect((await setState(id, "paused")).ok).toBe(true);
+  expect((await projects())[0]!.state).toBe("paused");
+  expect(Object.values(await states())).toEqual(["queued", "queued"]);
+  // Everything else goes on, and what the user says in the project waits.
+  await say(other, "Hello");
+  await post(`/api/chats/${talk}/messages`, { text: "And then?", model: FIRST });
+  const { queue, running } = await watchUntil(talk, () => true);
+  expect({ running, last: queue.at(-1)!.text }).toEqual({ running: false, last: "And then?" });
+  const before = azure.requests.length;
+  await restartWith({ words: ["Here it is"], calls: [finish(STOCK), finish(SALES)] });
+  await settle();
+  expect(Object.values(await states())).toEqual(["queued", "queued"]);
+  expect(azure.requests.length).toBeLessThanOrEqual(before);
+
+  azure.requests.length = 0;
+  await setState(id, "active");
+  await settle();
+  expect(await states()).toEqual({ Count: "done", Sell: "done" });
+  const { messages } = await watchUntil(working.id, () => true);
+  expect(messages.map(({ role }) => role)).toContain("resume");
+  expect(sentTo("You were interrupted before you had finished").length).toBeGreaterThan(0);
+  expect((await watchUntil(talk, () => true)).messages.map(({ text }) => text)).toContain("And then?");
+});
+
+test("a question comes again after a pause, however often there is one", { tags: ["PROJ-13"] }, async () => {
+  addExpert("stock", "Stock");
+  const path = join(home, "experts", "stock", "knowledge", "pears.md");
+  const learn = { by: STOCK, name: "create", args: { path, file_text: "In bags" } };
+  // More often than the app begins with a message that brings it down.
+  const ROUNDS = 6;
+  await restartWith({ words: ["Certainly"], calls: [ask("stock", "Count"), ...Array<Call>(ROUNDS + 1).fill(learn)] });
+  const id = await addProject();
+  await post(`/api/chats/${await createChat({ project: id })}/messages`, { text: "Go", model: FIRST });
+  const count = async () => (await chats()).find(({ title }) => title === "Count")!;
+  const asked = () => expect.poll(async () => (await count()).request!.approvals.length).toBe(1);
+  await asked();
+  for (let round = 0; round < ROUNDS; round++) {
+    await setState(id, round % 2 ? "archived" : "paused");
+    expect((await count()).request).toMatchObject({ state: "queued", approvals: [] });
+    await setState(id, "active");
+    await asked();
+  }
+  const { id: chat, request } = await count();
+  await post(`/api/chats/${chat}/approvals/${request!.approvals[0]!.id}`, { decision: "once" });
+  await settle();
+  expect(readFileSync(path, "utf8")).toContain("In bags");
+  expect((await count()).request!.problem).toBeUndefined();
+});
+
+test("automatic work can belong to a project", { tags: ["PROJ-12", "PROJ-13", "AUTO-7"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const results = join(home, "results-of-the-batch");
+  mkdirSync(results);
+  const trigger = {
+    ...{ expert: "stock", title: "Morning count", message: "Count the apples" },
+    ...{ when: { kind: "files", path: join(results, "*.csv") }, maxTokens: 200_000, maxRunsPerDay: 9 },
+  };
+  await restartWith({ words: ["Certainly"], calls: [{ by: MANAGER, name: "save_trigger", args: trigger }] });
+  const id = await addProject({ instructions: "Count twice", experts: ["stock"] });
+  const talk = await createChat({ project: id });
+  await post(`/api/chats/${talk}/messages`, { text: "Every morning", model: FIRST });
+  const { approvals } = await watchUntil(talk, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${talk}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await settle();
+  const saved = async () => (await get<Triggers>("/api/triggers")).triggers;
+  expect(await saved()).toMatchObject([{ title: "Morning count", project: id, enabled: true }]);
+
+  /** Has a file come, if it is named, and returns the runs. A file counts once it is the same in two checks. */
+  async function arrive(name?: string): Promise<ChatSummary[]> {
+    if (name) writeFileSync(join(results, name), "1");
+    for (const _ of [1, 2]) await (await host.agent).triggers.check();
+    await settle();
+    return (await chats()).filter(({ request }) => request?.trigger);
+  }
+  expect(await arrive("one.csv")).toMatchObject([{ title: "Morning count", project: id }]);
+  expect(sentTo(STOCK).at(-1)).toContain("Count twice");
+  await setState(id, "paused");
+  expect(await arrive("two.csv")).toHaveLength(1);
+  await setState(id, "active");
+  expect(await arrive()).toHaveLength(1);
+  expect(await arrive("three.csv")).toHaveLength(2);
+
+  // Whoever has left the project doesn't start in it.
+  await patch(`/api/projects/${id}`, { experts: ["sales"] });
+  expect(await arrive("four.csv")).toHaveLength(2);
+  const problem = { code: "expert-not-in-project", detail: "Stock" };
+  expect((await saved())[0]!.lastRun).toMatchObject({ problem });
+  await remove(`/api/projects/${id}`);
+  expect(await saved()).toEqual([]);
 });

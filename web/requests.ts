@@ -1,6 +1,7 @@
 import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
+import type { Project } from "../shared/projects.ts";
 import { ask } from "./ApprovalCard.tsx";
 
 const URGENCY = ["waiting", "working", "queued", "done"];
@@ -25,15 +26,27 @@ export function needsUser(chat: ChatSummary): boolean {
   return stateOf(chat) === "waiting";
 }
 
+/** Why a request hasn't begun yet, or doesn't go on */
+export function describeWait(name: string, project: Project | undefined, { home }: Texts): string {
+  return project && project.state !== "active" ? home.paused(name) : home.queued(name);
+}
+
 /** How a request stands, in one sentence */
-export function describeProgress(chat: ChatSummary, name: string, texts: Texts): string {
+export function describeProgress(
+  chat: ChatSummary,
+  name: string,
+  projects: Project[],
+  texts: Texts,
+): string {
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
   if (!request) return "";
   const { state, problem, approvals, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
   if (state === "working") return texts.home.working(name);
-  if (state === "queued") return texts.home.queued(name);
+  if (state === "queued") {
+    return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
+  }
   if (state === "done") return conclusion;
   return approvals[0] ? texts.home.asks(name, ask(approvals[0], texts)) : texts.home.awaitsReply(name);
 }

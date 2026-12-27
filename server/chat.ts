@@ -13,6 +13,9 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 
+/** What the model hears of a question that ends without an answer */
+const CLOSED = "The app was closed before the user answered.";
+
 type Listener = (event: ChatEvent) => void;
 
 type Options = {
@@ -41,6 +44,7 @@ export class Chat {
   readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
   #automatic = false;
+  #closing = false;
   #lastUsedAt = Date.now();
 
   constructor(session: Session, options: Options) {
@@ -129,6 +133,7 @@ export class Chat {
 
   /** Asks the user and returns whether they agree. Throws if the conversation closes before that. */
   async confirm(question: Question): Promise<boolean> {
+    if (this.#closing) throw new Error(CLOSED);
     const scope = scopeOf(question);
     if (scope && this.#allowedScopes.has(scope)) return true;
 
@@ -159,11 +164,13 @@ export class Chat {
   }
 
   async close(): Promise<void> {
+    this.#closing = true;
+    // The model stops first, or it would go on without the answers and ask for something else.
+    const stopped = this.#session.stop();
     // Not the same as a refusal: if the work goes on after a restart, the question comes again.
-    const closed = new Error("The app was closed before the user answered.");
-    for (const answer of this.#waiting.values()) answer.reject(closed);
+    for (const answer of this.#waiting.values()) answer.reject(new Error(CLOSED));
     this.#waiting.clear();
-    await this.stop();
+    await stopped;
     await this.#session.close();
     // The session can't report the end any more, so tell those who wait for the reply.
     if (this.#state.running) this.#publish({ type: "finished" });
