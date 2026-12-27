@@ -84,6 +84,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [The desktop app is Electron, and a script installs it](0018-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
 | [Each user has a repository that the app writes to](0019-each-user-has-a-repository-that-the-app-writes-to.md) | server/personalCopy.ts, OWN-1, OWN-3, OWN-4 |
 | [Tasks live in the app, and the plan needs no model](0020-tasks-live-in-the-app-and-the-plan-needs-no-model.md) | shared/plan.ts, shared/readMessage.ts, server/tasks.ts, server/calendars.ts, TASK-2, TASK-5, TASK-8, TASK-15 |
+| [tsukibito gets only a part of a long answer](0021-tsukibito-gets-only-a-part-of-a-long-answer.md) | server/appMessages.ts, server/chatStore.ts, TOKEN-2 |
 
 ## Replaced
 

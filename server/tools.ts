@@ -16,7 +16,7 @@ import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 
 const MAX_FOUND = 10;
-const MAX_TEXT_LENGTH = 6000;
+const PAGE_LENGTH = 6000;
 /** How long the data of a graph is good enough to draw it again */
 const REUSE_MS = 10 * 60_000;
 
@@ -219,17 +219,22 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
     tool(
       "read_request",
       "Read a conversation from find_requests, for when its conclusion is not enough",
-      z.strictObject({ id: z.string() }),
-      async ({ id }) => {
+      z.strictObject({
+        id: z.string(),
+        page: z.int().min(1).max(999).optional().describe("1 is the end. The higher, the further back"),
+      }),
+      async ({ id, page = 1 }) => {
         if (expert && agent.requests.get(id)?.expert !== expert) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
           .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
           .join("\n\n");
-        // The conclusion is at the end, so cut from the front.
-        return text.length > MAX_TEXT_LENGTH
-          ? `(beginning left out)\n${text.slice(-MAX_TEXT_LENGTH)}`
-          : text;
+        const pages = Math.max(1, Math.ceil(text.length / PAGE_LENGTH));
+        if (page > pages) throw new Error(`There are only ${pages} pages`);
+        // The conclusion is at the end, so count from there.
+        const end = text.length - (page - 1) * PAGE_LENGTH;
+        const part = text.slice(Math.max(0, end - PAGE_LENGTH), end).toWellFormed();
+        return pages > 1 ? `(page ${page} of ${pages}, from the end)\n${part}` : part;
       },
     ),
   ];

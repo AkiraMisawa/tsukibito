@@ -33,6 +33,8 @@ export type RequestResult = {
   state: "done" | "waiting" | "failed";
   /** The answer of the expert. Empty if it has failed */
   text: string;
+  /** Names the whole answer, where `text` is only what tsukibito has got of it */
+  kept?: string;
   /** Why it has failed */
   problem?: Problem;
 };

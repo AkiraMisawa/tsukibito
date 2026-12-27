@@ -15,9 +15,10 @@ import type {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAsked, isIncoming, withReport } from "./appMessages.ts";
+import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
+import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import type { Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
@@ -49,6 +50,10 @@ import { normalize, wordsOf } from "./words.ts";
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
+/** Characters of answers that go to tsukibito with a message. The user has seen all of them */
+const ANSWERS_LENGTH = 4000;
+/** The same where tsukibito goes on because of the answers */
+const NEEDED_ANSWERS_LENGTH = 12_000;
 /** What stops an expert who has used enough tokens */
 const LIMITS = new Set<string | undefined>(["token-limit", "task-limit"]);
 
@@ -96,6 +101,8 @@ export class Agent {
   readonly projects: Projects;
   readonly requests: Requests;
   readonly graphs: GraphStore;
+  /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
+  readonly answers: ChatStore<string>;
   readonly repositories: Repositories;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
@@ -128,6 +135,7 @@ export class Agent {
     this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.answers = new ChatStore(join(home, "answers"));
     this.repositories = new Repositories(home, config.gitPath);
     this.usage = new UsageLog(join(home, "usage"));
     this.pullRequests = new PullRequestWatch(home, {
@@ -445,6 +453,7 @@ export class Agent {
     this.pullRequests.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
+    this.answers.delete(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
     }
@@ -609,12 +618,28 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ chatId, text, results = [] }: Outgoing): string {
+  #compose({ id, chatId, text, results = [] }: Outgoing): string {
+    const whole = results.map(({ text }) => text);
+    const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
+    const short = results.map((result, index) => {
+      if (parts[index] === whole[index]) return result;
+      const kept = this.answers.save(chatId, whole[index]!, `${id}-${index}`);
+      return { ...result, text: parts[index]!, kept };
+    });
     const open = this.requests.all.flatMap(([id, { title = "", reportTo }]) =>
       reportTo === chatId && this.#isOpen(id) ? { id, title } : [],
     );
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    return withReport(text, { results, open, changes });
+    return withReport(text, { results: short, open, changes });
+  }
+
+  /** Shows the user all of the answers of which tsukibito has got a part. */
+  #complete(chatId: string, message: Message): Message {
+    const results = message.results?.map(({ kept, ...result }) => {
+      const text = kept === undefined ? null : this.answers.read(chatId, kept);
+      return text === null ? result : { ...result, text };
+    });
+    return results ? { ...message, results } : message;
   }
 
   /** What is kept in the project of a conversation */
@@ -671,6 +696,7 @@ export class Agent {
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
+      complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
         if (event.type === "message" && isIncoming(event.message)) news.told();
