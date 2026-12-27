@@ -15,6 +15,7 @@ import type {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
+import type { Standards as StandardsView } from "../shared/standards.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
 import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
@@ -22,7 +23,7 @@ import { Chat } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
-import type { Config } from "./config.ts";
+import { sharedExperts, type Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { DailyTokens } from "./dailyTokens.ts";
@@ -37,13 +38,15 @@ import { managerInstructions, requestInstructions, reviewInstructions } from "./
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
+import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
-import type { Repository } from "./repositoryAddress.ts";
+import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
+import { Standards } from "./standards.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, requestTools, reviewerTools } from "./tools.ts";
@@ -118,10 +121,12 @@ export class Agent {
   readonly triggers: Triggers;
   readonly pullRequests: PullRequestWatch;
   readonly reviews: CodeReviews;
+  readonly standards: Standards;
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
+  readonly #permissions: PermissionStore;
   readonly #home: string;
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
@@ -151,8 +156,10 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
+    this.#permissions = new PermissionStore(join(home, "permissions.json"));
     this.repositories = new Repositories(home, config.gitPath);
-    this.reviews = new CodeReviews(home, this.repositories);
+    this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
+    this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
@@ -551,6 +558,7 @@ export class Agent {
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     this.answers.delete(id);
+    this.#permissions.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
     }
@@ -816,6 +824,7 @@ export class Agent {
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
+      permissions: this.#permissions,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
@@ -951,6 +960,18 @@ export class Agent {
       basis: { folders: [], project: undefined },
       files: this.#filesFor(chatId),
     };
+  }
+
+  /** The standards, and the repositories to choose from for them */
+  viewStandards(): StandardsView {
+    const known = [
+      ...this.#knownRepositories(),
+      ...this.reviews.repositories.map((address) => toRepository(address, "")),
+    ].filter(({ address }) => webPlace(address));
+    const repositories = known.filter(({ address }, index) => {
+      return known.findIndex((other) => isSameOnWeb(other.address, address)) === index;
+    });
+    return { standards: this.standards.list(), repositories };
   }
 
   /** The code that experts and projects name */

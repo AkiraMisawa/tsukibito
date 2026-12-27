@@ -463,6 +463,30 @@ test(
   },
 );
 
+test("code has the colours of its language and can be copied", { tags: ["SCREEN-17"] }, async () => {
+  const commands = "git fetch origin &&\ngit push --force  # <b>";
+  const block = (language: string) => `\`\`\`${language}\n${commands}\n\`\`\`\n\n`;
+  await restartWith({ words: [block("sh"), block("no-such-language"), block("")] });
+  await open();
+  await send("How do I push?");
+  const known = reply().locator("pre").first();
+  const colourOf = (text: string) =>
+    known.getByText(text, { exact: true }).first().evaluate((part) => getComputedStyle(part).color);
+  await known.locator("span span").first().waitFor();
+  const colours = await Promise.all(["git", "fetch", "&&", "# <b>"].map(colourOf));
+  expect(new Set(colours).size).toBe(4);
+  expect(await reply().locator("pre").allTextContents()).toEqual(Array(3).fill(commands));
+  expect(await reply().locator("pre").last().locator("span").count()).toBe(0);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await reply().getByRole("button", { name: "Copy the code" }).first().click();
+  await reply().getByRole("button", { name: "Copied" }).waitFor();
+  // Windows may give back other line breaks.
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll("\r\n", "\n")).toBe(commands);
+  await reply().getByRole("button", { name: "Copied" }).waitFor({ state: "detached" });
+});
+
 test("a table waits for its font, and keeps its numbers readable", { tags: ["SCREEN-7"] }, async () => {
   const numbers = ["$98,765,432.10", "$12,345,678.90"];
   const row = `| ${numbers.join(" | ")} |\n`;

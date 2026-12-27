@@ -1,14 +1,14 @@
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { ReviewRequests } from "../shared/reviews.ts";
-import { startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { ANSWERS, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { azure, changeSetting, FIRST, get, host, patch, post, restartWith, SECOND, settle } from "./harness.ts";
 
 // What others ask the user to review.
 
 const READ = { name: "read_pull_request", args: {} };
-const DRAFT = { name: "draft_review", args: { summary: "Fine.", comments: [] } };
+const DRAFT = { name: "draft_review", args: { ...ANSWERS, summary: "Fine.", comments: [] } };
 
 /** A GitHub where someone has opened pull requests, and an expert who works with its repository */
 async function openForge(...titles: string[]): Promise<FakeForge> {

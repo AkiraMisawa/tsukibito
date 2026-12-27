@@ -30,6 +30,7 @@ import {
   writeJson,
   writeText,
 } from "./files.ts";
+import { idFrom } from "./ids.ts";
 import { titleOf } from "./notes.ts";
 import { isInside } from "./permissions.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
@@ -150,7 +151,8 @@ export class Projects {
 
   /** Returns the id. */
   add(draft: ProjectDraft): string {
-    const id = this.#newId(draft.name);
+    // A project whose folder is gone can still have conversations.
+    const id = idFrom(draft.name, "project", [...this.#ids(), ...this.#chats.values()]);
     this.#write(id, draft);
     return id;
   }
@@ -310,18 +312,6 @@ export class Projects {
       ([key, value]) => !isDeepStrictEqual(value, NOTHING[key as keyof ProjectDraft]),
     );
     writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(chosen), instructions));
-  }
-
-  /** Names the folder for people who look into it. A name can be in any script. */
-  #newId(name: string): string {
-    const words = name.normalize("NFKC").toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    const base = words.join("-").slice(0, 40).replace(/-$/, "") || "project";
-    // A project whose folder is gone can still have conversations.
-    const known = [...this.#ids(), ...this.#chats.values()];
-    const taken = new Set(known.map((id) => id.toLowerCase()));
-    let id = base;
-    for (let number = 2; taken.has(id); number++) id = `${base}-${number}`;
-    return id;
   }
 
   #sources(directory: string): Record<string, Source> {

@@ -1,20 +1,18 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
 import type { PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
+import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { Repository } from "./repositoryAddress.ts";
+import { readRules } from "./repositoryRules.ts";
 import { tool } from "./tool.ts";
-
-/** Files with rules for whoever changes the code */
-export const RULES = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"];
 
 /** Tools to change the code of repositories. `workspace` names the folder with the copies. */
 export function repositoryTools(agent: Agent, repositories: Repository[], workspace: string): Tool[] {
   const { repositories: copies } = agent;
   const names = z.enum(repositories.map(({ name }) => name));
+  const checksFor = ({ address }: Repository) => toChecks(agent.standards.forRepository(address));
   const find = (name: string) => repositories.find((repository) => repository.name === name)!;
 
   return [
@@ -30,11 +28,18 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           if (!allowed) return "The user declined";
         }
         const { directory, base } = await copies.open(workspace, repository);
-        const rules = RULES.filter((file) => existsSync(join(directory, file)));
+        const { reviews, rules, documents, linters } = await readRules(copies, repository, {
+          commit: `refs/remotes/origin/${base}`,
+          changed: [""],
+        });
+        const toRead = [...rules, ...reviews.map(({ path }) => path)];
         return [
           `Folder: ${directory}`,
           `Branch: ${base}`,
-          ...(rules.length > 0 ? [`Read first, and keep to it: ${rules.join(", ")}`] : []),
+          ...(toRead.length > 0 ? [`Read first, and keep to it: ${toRead.join(", ")}`] : []),
+          ...(documents.length > 0 ? [`Design and guidelines: ${documents.join(", ")}`] : []),
+          ...(linters.length > 0 ? [`Settings of linters and the like, to run before propose_change: ${linters.join(", ")}`] : []),
+          `# Standards of the user\nKeep to them from the start. propose_change needs an answer to every line.\n${listChecks(checksFor(repository))}`,
         ].join("\n");
       },
     ),
@@ -52,16 +57,21 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           .string()
           .regex(/^[a-z0-9][a-z0-9-]{0,40}$/, "Use lowercase letters, digits and hyphens")
           .describe("Two or three words that name the branch, such as fix-rounding"),
+        ...findingFields,
       }),
-      async ({ repository: name, title, description, branch: words }, { chatId }) => {
+      async (input, { chatId }) => {
+        const { repository: name, title, description, branch: words, structure, standards } = input;
         const repository = find(name);
         const { base, branch: before, files, tree } = await copies.change(workspace, repository);
         if (files.length === 0) return "Failed: Nothing has changed";
+        const checks = withAnswers(checksFor(repository), standards);
+        requireAnswers(structure, checks);
 
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
-        const proposal = { repository: name, title, description, branch, base, again, files };
-        if (!(await agent.confirm(chatId, { kind: "change", ...proposal }))) {
+        const about = { repository: name, title, description, branch, base, again };
+        const findings = { structure: structure!, checks };
+        if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files }))) {
           return "The user declined. Ask what to change";
         }
         const message = `${title}\n\n${description}`;

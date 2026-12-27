@@ -13,11 +13,12 @@ import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { codeOf } from "../server/answers.ts";
 import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
-import type { Approval, Decision, FileChange } from "../shared/chat.ts";
-import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
+import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
+import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
@@ -62,6 +63,7 @@ const propose = (more: object = {}): Call => ({
     title: "Round prices",
     description: "Prices were not rounded",
     branch: "round-prices",
+    ...ANSWERS,
     ...more,
   },
 });
@@ -222,6 +224,32 @@ test("a change becomes a pull request once the user allows it", { tags: ["DEV-7"
   );
   expect(forge.pullRequests).toHaveLength(1);
   expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
+});
+
+test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {
+  const forge = await startFakeForge({
+    files: { "price.txt": "one\n", "REVIEW.md": "Be kind\n", "ARCHITECTURE.md": "One file per price\n", "ruff.toml": "" },
+  });
+  write("standards/digits.md", "---\nname: Digits\n---\n\n- Prices have two digits.\n");
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  for (const text of ["keep to it: REVIEW.md", "Design and guidelines: ARCHITECTURE.md", "propose_change: ruff.toml", "## Digits (id: digits)"]) {
+    expect(lastBody(), text).toContain(text);
+  }
+  writeFileSync(copy("price.txt"), "1.00\n");
+  const line = codeOf({ id: "digits", item: "Prices have two digits." });
+  const answer = { line, verdict: "kept", reason: "It is 1.00." };
+  const standards = [...ANSWERS.standards, answer];
+  await restartWith({ words: ["ok"], calls: [propose({ structure: undefined }), propose({ standards })] });
+  const { questions } = await talk(id);
+  expect(lastBody()).toContain("Nothing was taken. Answer these, too:");
+  expect(questions).toHaveLength(1);
+  const [question] = questions as Extract<Question, { kind: "change" }>[];
+  expect(question!.structure).toBe(ANSWERS.structure);
+  expect(question!.checks).toHaveLength(standards.length);
+  expect(question!.checks.at(-1)).toMatchObject({ standard: "Digits", verdict: "kept", reason: "It is 1.00." });
+  // Others don't get to see it.
+  expect(forge.pullRequests).toMatchObject([{ body: "Prices were not rounded" }]);
 });
 
 test("without a pull request, the user learns where to open one", { tags: ["DEV-7"] }, async () => {

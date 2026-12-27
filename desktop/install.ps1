@@ -10,8 +10,17 @@
   $old = "$folder.old"
   $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
 
+  # Windows refuses a change while a program that has just ended, or a virus scanner, still uses a file.
+  function Retry($change) {
+    $deadline = (Get-Date).AddSeconds(60)
+    while ($true) {
+      try { return & $change } catch { if ((Get-Date) -gt $deadline) { throw } }
+      Start-Sleep -Milliseconds 200
+    }
+  }
+
   function Remove-Folder($path) {
-    if (Test-Path $path) { Remove-Item $path -Recurse -Force }
+    Retry { if (Test-Path $path) { Remove-Item $path -Recurse -Force } }
   }
 
   function Close-App {
@@ -44,8 +53,8 @@
 
   Close-App
   Remove-Folder $old
-  if (Test-Path $folder) { Rename-Item $folder $old }
-  Rename-Item $new $folder
+  Retry { if (Test-Path $folder) { Rename-Item $folder $old } }
+  Retry { Rename-Item $new $folder }
 
   # Lists the app in the settings of Windows, where the user can remove it.
   $entry = New-Item "$registry\Uninstall\tsukibito" -Force

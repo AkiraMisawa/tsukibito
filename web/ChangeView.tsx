@@ -1,4 +1,5 @@
 import type { FileChange, PublishedChange, Question } from "../shared/chat.ts";
+import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
@@ -9,13 +10,14 @@ type Proposal = Extract<Question, { kind: "change" }>;
 
 /** Everything that would be published */
 export function ProposedChange({ proposal }: { proposal: Proposal }) {
-  const { title, description, files } = proposal;
+  const { title, description, structure, checks, files } = proposal;
   return (
     <>
       <h4>{title}</h4>
       <div className="message assistant">
         <ReplyText text={description} writing={false} />
       </div>
+      <Findings structure={structure} checks={checks} />
       <div className="changed-files">
         {files.map((file) => (
           <ChangedFile key={file.path} file={file} open={files.length <= FEW_FILES} />

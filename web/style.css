@@ -42,6 +42,20 @@
   --plus: light-dark(#e3f5e9, #1c3a29);
   --minus: light-dark(#fdebe8, #47251f);
   --manager: light-dark(#3b4754, #6f7d8c);
+  /* Code, by the names that Shiki gives its parts */
+  --code-foreground: var(--ink);
+  --code-token-keyword: light-dark(#86309b, #d6a5e8);
+  --code-token-function: var(--link);
+  --code-token-string: light-dark(#1f6b3b, #a3d39c);
+  --code-token-string-expression: var(--code-token-string);
+  --code-token-constant: light-dark(#9a4700, #ffc166);
+  --code-token-comment: var(--dim);
+  --code-token-parameter: var(--ink);
+  --code-token-punctuation: var(--ink);
+  --code-token-link: var(--link);
+  --code-token-inserted: var(--code-token-string);
+  --code-token-deleted: var(--alert);
+  --code-token-changed: var(--code-token-constant);
   /* web/appearance.ts sets the size and the fonts. */
   font: 400 14px/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
@@ -483,13 +497,22 @@ header > .tabs {
   min-height: var(--bar);
 }
 
-button.roster-toggle {
+:is(button.roster-toggle, button.pane-toggle) {
   justify-content: center;
-  width: var(--control);
+  min-width: var(--control);
   margin-right: -4px;
 }
 
-.roster-toggle svg {
+button.pane-toggle {
+  gap: 6px;
+  margin-left: auto;
+}
+
+.pane-toggle .badge {
+  margin-left: 0;
+}
+
+:is(.roster-toggle, .pane-toggle) svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -866,6 +889,28 @@ li:nth-child(3n) .eyes {
   overflow-x: auto;
 }
 
+.code {
+  position: relative;
+}
+
+.code pre {
+  padding-right: calc(var(--control) + 4px);
+}
+
+/* It stays while long lines are scrolled. */
+.code button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: var(--card);
+  color: var(--dim);
+}
+
+.code button:hover {
+  background: var(--bubble);
+  color: var(--ink);
+}
+
 .assistant code {
   font: 400 0.93em/1.5 var(--mono);
 }
@@ -955,6 +1000,14 @@ li:nth-child(3n) .eyes {
 
 .approval .order {
   margin-top: 8px;
+}
+
+.approval :is(.notice, .findings) {
+  margin: 8px 0 0;
+}
+
+.approval .assistant ul {
+  margin: 0 0 8px;
 }
 
 .approval .choices {
@@ -1374,10 +1427,6 @@ input[type="search"]:focus-visible {
   font-size: 1rem;
 }
 
-.review .show-pane {
-  margin-left: auto;
-}
-
 .review summary {
   position: sticky;
   top: -10px;
@@ -1500,6 +1549,132 @@ section > .remark {
   margin-top: 4px;
 }
 
+:is(.review, .findings) h3 {
+  margin-bottom: 4px;
+}
+
+.findings {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.findings h3 + * + h3 {
+  margin-top: 8px;
+}
+
+.findings h3 a {
+  margin-left: 8px;
+  font-size: var(--small);
+  font-weight: 400;
+}
+
+.findings summary {
+  position: static;
+  padding: 0;
+}
+
+.findings .broken {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.findings ul,
+.standards ul {
+  margin: 0;
+  padding: 2px 0 4px 1.3rem;
+  list-style: disc;
+}
+
+.findings li {
+  padding: 2px 0;
+}
+
+.findings li small {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.findings li p {
+  color: var(--dim);
+}
+
+/* Standards: what must hold in the code */
+
+.standards > section {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.standards > button {
+  align-self: start;
+}
+
+.standards header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.standards header small {
+  margin-right: auto;
+}
+
+.standards summary {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.standards form {
+  display: grid;
+  gap: 12px;
+}
+
+.standards form > label {
+  display: grid;
+  gap: 4px;
+}
+
+.standards :is(input:not([type]), textarea) {
+  width: 100%;
+  min-height: var(--control);
+  padding: 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+
+.standards fieldset {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.standards legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.standards fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.standards .chosen {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.7rem;
+}
+
 footer.sending {
   padding: 8px 16px;
   border-top: 1px solid var(--rule);
@@ -1521,7 +1696,9 @@ footer.sending {
 
 /* What an expert knows */
 
+/* Where a pane lies over the page, the header above it stays free. */
 .with-panel {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -1571,6 +1748,10 @@ footer.sending {
 
 .panel.pane {
   flex: 0 0 clamp(24rem, 38%, 34rem);
+}
+
+.pane[hidden] {
+  display: none;
 }
 
 /* A file can be as wide as a table */
@@ -1636,18 +1817,6 @@ footer.sending {
 
 .pane .scroll > .assistant {
   margin-top: 8px;
-}
-
-.close-pane {
-  margin-left: auto;
-}
-
-.pane > .close-pane {
-  margin-right: 16px;
-}
-
-:is(.close-pane, .button.show-pane) {
-  display: none;
 }
 
 .item {
@@ -2107,10 +2276,6 @@ mark {
 }
 
 /* The calendar needs the whole width, so the task lies over it. */
-.with-panel:has(> .over) {
-  position: relative;
-}
-
 .panel.pane.over {
   position: absolute;
   inset: 0 0 0 auto;
@@ -3118,14 +3283,6 @@ i.automatic {
   .panel.pane.reading {
     width: min(720px, 100%);
   }
-
-  .pane.tucked {
-    display: none;
-  }
-
-  :is(.close-pane, .button.show-pane) {
-    display: inline-flex;
-  }
 }
 
 @media (max-width: 1000px) {
@@ -3163,6 +3320,7 @@ i.automatic {
   }
 
   .stage > header > .who {
+    flex-basis: 5rem;
     min-height: var(--bar);
     align-items: center;
   }

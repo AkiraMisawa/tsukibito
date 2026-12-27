@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { open, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
@@ -55,8 +55,12 @@ await step("updates from its menu", async () => {
   assert(openAtLogin, "It must start at login");
   const update = `Update to ${NEXT}`;
   await until(async () => (await iconMenu(electron)).includes(update));
+  // Something else, such as a virus scanner, may still read a file when the app has ended.
+  const file = await open(program);
   await iconMenu(electron, update);
   await until(() => process.exitCode !== null);
+  await sleep(5000);
+  await file.close();
   await until(answers);
   if (!WINDOWS) return;
   const link = "$([Environment]::GetFolderPath('Programs'))\\tsukibito.lnk";

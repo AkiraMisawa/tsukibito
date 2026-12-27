@@ -24,6 +24,22 @@ export type ReviewComment = Remark & {
 export const decisions = ["comment", "approve", "request-changes"] as const;
 export type ReviewDecision = (typeof decisions)[number];
 
+/** Whether the code keeps to an item of a standard, or has nothing to do with it */
+export const verdicts = ["kept", "broken", "unrelated"] as const;
+export type Verdict = (typeof verdicts)[number];
+
+/** What the agent says about one item of a standard */
+export type Check = {
+  /** Of the standard */
+  id: string;
+  /** The name of the standard */
+  standard: string;
+  item: string;
+  /** null until the agent has answered */
+  verdict: Verdict | null;
+  reason: string;
+};
+
 /** What the user thinks of a pull request, before and after it goes to GitHub */
 export type Review = {
   /** Of the pull request */
@@ -38,6 +54,12 @@ export type Review = {
   /** Markdown. What the review says besides the comments */
   summary: string;
   comments: ReviewComment[];
+  /** Markdown. What the agent says about the architecture. Empty until then */
+  structure: string;
+  /** Every item of the standards for this repository */
+  checks: Check[];
+  /** The files of the repository with rules that the agent got */
+  rules: string[];
   /** What went to GitHub last */
   sent: { url: string; decision: ReviewDecision; at: string } | null;
 };

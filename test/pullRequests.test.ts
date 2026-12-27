@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { open, page, watchNotifications } from "./browser.ts";
-import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import {
   app,
@@ -50,7 +50,7 @@ async function publish(forge: FakeForge): Promise<string> {
   const change = { title: "Round prices", description: "Not rounded", branch: "round" };
   await restartWith({
     words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...change } }],
+    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
   });
   await say(id);
   return id;
@@ -171,7 +171,7 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   const change = { title: "Test it", description: "With a test", branch: "round" };
   await restartWith({
     words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...change } }],
+    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
   });
   await say(id);
   await post(`/api/chats/${id}/finish`, {});

@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
-import { message, open, page, reply, send, tab } from "./browser.ts";
-import { startFakeForge, type FakeForge } from "./fake-forge.ts";
-import { addExpert } from "./folders.ts";
+import { ja } from "../shared/locales/ja.ts";
+import { card, message, open, page, reply, send, tab } from "./browser.ts";
+import { ANSWERS, startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { addExpert, write } from "./folders.ts";
 import { host, restartWith } from "./harness.ts";
 
 // The page of the review agent.
@@ -11,6 +12,7 @@ const READ = { name: "read_pull_request", args: {} };
 const DRAFTS = {
   name: "draft_review",
   args: {
+    ...ANSWERS,
     summary: "Two questions.",
     comments: [
       { file: "price.txt", line: 2, text: "Why a **digit**?" },
@@ -109,7 +111,7 @@ test("the user checks the drafts beside the difference and sends them", { tags: 
   ]);
 });
 
-test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5"] }, async () => {
+test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5", "SCREEN-18"] }, async () => {
   const forge = await startFakeForge();
   await review(`${await propose(forge)} Look at the digits`);
   await tab("Reviews").click();
@@ -128,10 +130,10 @@ test("the user talks with the review agent beside the difference", { tags: ["REV
 
   // In a narrow window, the conversation comes over the difference.
   await page.setViewportSize({ width: 700, height: 700 });
-  expect(await message().isVisible()).toBe(false);
-  await main().getByRole("button", { name: "Conversation" }).click();
+  await message().waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Side pane" }).click();
   await message().waitFor();
-  await pane().getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("ControlOrMeta+.");
   await message().waitFor({ state: "hidden" });
 });
 
@@ -203,4 +205,97 @@ test("the user has the agent begin with what waits, and lets it begin by itself"
   await reviewRequests.check();
   await main().getByRole("link", { name: "Add a price" }).click();
   await pane().getByText("Review agent · Automatic").waitFor();
+});
+
+test("the page shows what holds, the architecture first", { tags: ["REVIEW-10", "REVIEW-12"] }, async () => {
+  const forge = await startFakeForge();
+  await review(await propose(forge));
+  const findings = main().locator(".findings");
+  expect(await findings.getByRole("heading").allTextContents()).toEqual([
+    "Architecture",
+    "Standards Change the standards",
+  ]);
+  await findings.getByText("The price stays in its own file.").waitFor();
+  // What is broken is open, and the rest one click away.
+  await findings.getByText("The price is not the job of this file.").waitFor();
+  expect(await findings.getByText("Looked at price.txt.").first().isVisible()).toBe(false);
+  await findings.getByText("9 kept").click();
+  await findings.getByText("Looked at price.txt.").first().waitFor();
+  await findings.getByText("2 not concerned").waitFor();
+  await findings.getByText("AGENTS.md").waitFor();
+  expect(await findings.getByText("not answered yet").count()).toBe(0);
+});
+
+test("the user says what must hold in which repository", { tags: ["REVIEW-11", "REVIEW-13"] }, async () => {
+  addExpert("dev", "Developer", 'repositories: ["https://forge.invalid/acme/pricer.git"]\n');
+  write("standards/broken.md", "---\nname: Broken\n---\n");
+  await openReviews();
+  await main().getByRole("link", { name: "Change the standards" }).click();
+  const section = (name: string) => main().getByRole("region", { name, exact: true });
+  await section("Architecture").getByText("Every repository · 6 lines").waitFor();
+  await section("broken").getByText("There is no list with - in it").waitFor();
+  await section("broken").getByRole("button", { name: "Delete" }).click();
+  await button("Cancel").click();
+  await section("broken").getByRole("button", { name: "Delete" }).click();
+  await button("Delete my version").click();
+  await section("broken").waitFor({ state: "detached" });
+
+  // One that comes with the app, for a repository that an expert works with and for another one
+  await section("Quant libraries").getByText("No repository yet · 8 lines").waitFor();
+  await button('Edit "Quant libraries"').click();
+  await main().getByRole("radio", { name: "Only these:" }).waitFor();
+  await main().getByRole("checkbox", { name: "pricer" }).check();
+  await editor("Other repositories, one address per line").fill("https://forge.invalid/acme/curves.git\n");
+  await button("Save").click();
+  await section("Quant libraries").getByText("pricer, https://forge.invalid/acme/curves.git · 8 lines").waitFor();
+  await section("Quant libraries").getByText("Yours").waitFor();
+  await button('Edit "Quant libraries"').click();
+  await main().getByRole("checkbox", { name: "pricer" }).uncheck();
+  await button("Save").click();
+  await section("Quant libraries").getByText("https://forge.invalid/acme/curves.git · 8 lines", { exact: true }).waitFor();
+  await button("Back to the original").click();
+  await button("Delete my version").click();
+  await section("Quant libraries").getByText("No repository yet · 8 lines").waitFor();
+
+  await button("New standard").click();
+  expect(await button("Save").isDisabled()).toBe(true);
+  await button("Cancel").click();
+  await button("New standard").click();
+  await editor("Name").fill("Our prices");
+  await editor("What must hold").fill("They have two digits.\n\nThey are positive.");
+  await button("Save").click();
+  await section("Our prices").getByText("Every repository · 2 lines").waitFor();
+  await section("Our prices").getByText("They are positive.").waitFor();
+});
+
+test("standards of the app are in the language of the user", { tags: ["REVIEW-11"] }, async () => {
+  const { architecture } = ja.standards.builtIn;
+  await restartWith({ words: [] }, { language: "ja" });
+  await open();
+  await page.getByRole("link", { name: ja.tabs.reviews, exact: true }).click();
+  await main().getByRole("link", { name: ja.review.changeStandards }).click();
+  await main().getByRole("heading", { name: architecture.name }).waitFor();
+  await main().getByText(architecture.items[0]!).waitFor();
+  await main().getByRole("button", { name: ja.standards.edit, exact: false }).first().click();
+  await main().getByRole("radio", { name: ja.standards.all }).check();
+  await main().getByRole("button", { name: ja.standards.save }).click();
+  await main().getByText(ja.standards.from.own).waitFor();
+  const [own] = (await host.agent.then((agent) => agent.standards.list())).filter(({ source }) => source === "own");
+  expect(own).toMatchObject({ name: architecture.name, items: architecture.items });
+});
+
+test("the user decides what the agent keeps for the next reviews", { tags: ["REVIEW-14", "REVIEW-15"] }, async () => {
+  const forge = await startFakeForge();
+  await review(await propose(forge));
+  const keep = { name: "keep_standard", args: { item: "Prices have two digits.", linter: "ruff PLR2004" } };
+  await restartWith({ words: ["Kept"], calls: [keep] });
+  await send("Always look at the digits here");
+  await card().getByText("May I have reviews check this from now on?").waitFor();
+  await card().getByText("Prices have two digits.").waitFor();
+  await card().getByText(forge.address).waitFor();
+  await card().getByText("A linter can check this in the repository: ruff PLR2004.").waitFor();
+  await card().getByRole("button", { name: "Allow" }).click();
+  await reply().getByText("Kept").waitFor();
+  const standards = (await host.agent).standards.list();
+  expect(standards.at(-1)).toMatchObject({ name: "pricer", items: ["Prices have two digits."] });
 });

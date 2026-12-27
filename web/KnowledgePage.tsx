@@ -14,11 +14,13 @@ type Props = {
   expert: Expert;
   /** The open note */
   file?: string;
+  /** Whether the pane with the note is open */
+  paneOpen: boolean;
   onError: (error: unknown) => void;
 };
 
 /** What an expert has written down, to read. The files are changed by hand or by the expert. */
-export function KnowledgePage({ expert: { id }, file, onError }: Props) {
+export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props) {
   const texts = useTexts().knowledge;
   const language = useLanguage();
   const [notes, setNotes] = useState<Note[] | null>(null);
@@ -69,7 +71,7 @@ export function KnowledgePage({ expert: { id }, file, onError }: Props) {
           </Suspense>
         )}
       </main>
-      {file && (
+      {file && paneOpen && (
         <aside className="panel" aria-label={file}>
           <header>
             <p className="path">{file}</p>
