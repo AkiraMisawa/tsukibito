@@ -162,9 +162,8 @@ test("keeps the last meetings while a calendar can't be read", { tags: ["TASK-14
   await addCalendar(address);
   const soon = new Date(Date.now() + LATER_MS);
   const later = new Date(Date.now() + 2 * LATER_MS);
-  // Late on a Sunday that is another week, in which the meetings of this one aren't shown any more.
-  const day = localDay(later);
-  text = calendarOf(meetingOn(day, "Weekly"), meetingOn(day, "Interview"));
+  // A new week may begin until then, and the view leaves out the one before.
+  text = calendarOf(meetingOn(localDay(later), "Weekly"), meetingOn(localDay(later), "Interview"));
   // It is read again only after some minutes.
   expect((await get<CalendarView>("/api/calendars")).meetings).toHaveLength(1);
   expect((await host.calendars.view(soon)).meetings).toHaveLength(2);

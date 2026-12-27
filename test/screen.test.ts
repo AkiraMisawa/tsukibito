@@ -5,6 +5,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { japaneseGridWords } from "@ex-grid/core";
 import { expect, onTestFinished, test } from "vitest";
 import { ja } from "../shared/locales/ja.ts";
@@ -401,7 +402,7 @@ test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async ()
     words: ["Done"],
     calls: [{ name: "create", args: { path, file_text: long } }],
   });
-  await page.setViewportSize({ width: 1200, height: 400 });
+  await page.setViewportSize({ width: 1200, height: 360 });
   await open();
   await talkTo("Stock");
   const top = async () => (await card().getByRole("heading").boundingBox())!.y;
@@ -415,11 +416,11 @@ test("a long question is shown from its start", { tags: ["SCREEN-8"] }, async ()
   await start();
   await page.reload();
   await start();
-  // Whoever is at its end stays there.
-  await page.getByRole("main").hover();
+  // Whoever is at its end stays there. The file above it scrolls by itself.
+  await card().getByRole("heading").hover();
   await page.mouse.wheel(0, 100_000);
   await expect.poll(belowView).toBeLessThan(2);
-  await page.setViewportSize({ width: 1200, height: 380 });
+  await page.setViewportSize({ width: 1200, height: 340 });
   await expect.poll(belowView).toBeLessThan(2);
 });
 
@@ -462,13 +463,15 @@ test(
   },
 );
 
-test("a table keeps its numbers readable when their font comes late", { tags: ["SCREEN-7"] }, async () => {
+test("a table waits for its font, and keeps its numbers readable", { tags: ["SCREEN-7"] }, async () => {
   const numbers = ["$98,765,432.10", "$12,345,678.90"];
   const row = `| ${numbers.join(" | ")} |\n`;
   await restartWith({ words: [`| a | b |\n|---|---|\n${row}`] });
   const textShown = Promise.withResolvers<void>();
-  await page.route(/m-plus.*woff2/, async (route) => {
+  await page.route(/plex-sans.*woff2/, async (route) => {
     await textShown.promise;
+    // What other languages need comes later.
+    if (!route.request().url().includes("-latin-")) await setTimeout(500);
     await route.continue();
   });
   // Too narrow for the table, so that no column is wider than it has to be.
@@ -478,9 +481,13 @@ test("a table keeps its numbers readable when their font comes late", { tags: ["
   await reply().getByText(numbers[0]!).waitFor();
   textShown.resolve();
   await page.evaluate(() => document.fonts.ready);
-  await reply().getByRole("gridcell").first().waitFor({ state: "attached" });
-  // The grid shows ##### a moment after it notices the font.
+  const menu = reply().getByRole("button", { name: "Column menu", includeHidden: true }).first();
+  await menu.waitFor({ state: "attached" });
+  const first = await menu.elementHandle();
+  // The grid begins anew, or shows #####, a moment after it notices more of the font.
+  await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
+  expect(await first!.evaluate((button) => button.isConnected)).toBe(true);
   expect(await cells()).toEqual(numbers);
 });
 

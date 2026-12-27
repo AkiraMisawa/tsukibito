@@ -35,7 +35,7 @@ export function EntryList({ entries, label, placeholder = label, removeLabel, on
               <span className="path">{entry}</span>
               <button
                 type="button"
-                className="round"
+                className="icon"
                 aria-label={removeLabel(entry)}
                 title={removeLabel(entry)}
                 onClick={() => void onChange(entries.filter((each) => each !== entry))}

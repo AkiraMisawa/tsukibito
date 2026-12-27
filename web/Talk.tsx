@@ -277,7 +277,11 @@ export function Talk(props: TalkProps) {
 
   return (
     <>
-      {!summary && heading && <div className="topic">{heading}</div>}
+      {!summary && heading && (
+        <div className="topic">
+          <div>{heading}</div>
+        </div>
+      )}
       {summary && (
         <TopicLine
           chat={summary}
@@ -406,43 +410,45 @@ function TopicLine(props: TopicProps) {
 
   return (
     <div className="topic">
-      {state && <StateChip state={state} />}
-      {/* tsukibito can work for itself. */}
-      {heading ?? <p title={title}>{request && name !== origin ? `${name} · ${origin}` : name}</p>}
-      {deleting ? (
-        <>
-          <span>{texts.deleteWarning}</span>
-          <button type="button" className="plain alert" onClick={onDelete}>
-            {texts.confirmDelete}
-          </button>
-          <button type="button" className="plain" onClick={() => setDeleting(false)}>
-            {texts.cancel}
-          </button>
-        </>
-      ) : (
-        <>
-          {task && (
-            <a className="plain" href={tasksLink("list", task.id)}>
-              {tasks.helper.see}
-            </a>
-          )}
-          {newLink && (
-            <a className="plain" href={newLink}>
-              {request ? texts.newRequest : texts.new}
-            </a>
-          )}
-          {/* What was asked in a conversation goes with it. */}
-          {!request?.askedBy && !request?.review && <MovePicker chat={chat} projects={projects} onMove={onMove} />}
-          {canFinish && (
-            <button type="button" className="plain" onClick={onFinish}>
-              {texts.finish}
+      <div>
+        {state && <StateChip state={state} />}
+        {/* tsukibito can work for itself. */}
+        {heading ?? <p title={title}>{request && name !== origin ? `${name} · ${origin}` : name}</p>}
+        {deleting ? (
+          <>
+            <span>{texts.deleteWarning}</span>
+            <button type="button" className="plain alert" onClick={onDelete}>
+              {texts.confirmDelete}
             </button>
-          )}
-          <button type="button" className="plain" onClick={() => setDeleting(true)}>
-            {texts.delete}
-          </button>
-        </>
-      )}
+            <button type="button" className="plain" onClick={() => setDeleting(false)}>
+              {texts.cancel}
+            </button>
+          </>
+        ) : (
+          <>
+            {task && (
+              <a className="plain" href={tasksLink("list", task.id)}>
+                {tasks.helper.see}
+              </a>
+            )}
+            {newLink && (
+              <a className="plain" href={newLink}>
+                {request ? texts.newRequest : texts.new}
+              </a>
+            )}
+            {/* What was asked in a conversation goes with it. */}
+            {!request?.askedBy && !request?.review && <MovePicker chat={chat} projects={projects} onMove={onMove} />}
+            {canFinish && (
+              <button type="button" className="plain" onClick={onFinish}>
+                {texts.finish}
+              </button>
+            )}
+            <button type="button" className="plain" onClick={() => setDeleting(true)}>
+              {texts.delete}
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

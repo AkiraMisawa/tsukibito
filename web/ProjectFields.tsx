@@ -3,7 +3,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { asText, TextControl } from "./SettingItem.tsx";
+import { asText, TextControl } from "./TextControl.tsx";
 
 type Change = (change: Partial<ProjectDraft>) => Promise<unknown>;
 type AboutProps = { draft: ProjectDraft; onChange: Change };

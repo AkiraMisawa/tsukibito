@@ -352,6 +352,7 @@ The page **Settings** explains every setting. The tab **JSON** next to it shows 
 - `$schema` leads to a file that the app writes. With it, VS Code completes names, explains them and marks mistakes
 - Changes apply without a restart, except for `port` and `startAtLogin`. While a reply is in progress, they wait until it is done
 - While the file has a mistake, the app keeps the last settings that worked, and the page shows the line
+- **Appearance** has the size of the text and the fonts, for example `"appearance": { "fontSize": 13, "fontFamily": "Meiryo", "codeFontFamily": "Cascadia Code" }`. Every font on the computer works
 
 ### MCP servers
 

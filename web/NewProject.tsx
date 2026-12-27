@@ -6,7 +6,7 @@ import { createProject, moveChat, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
 import { chatLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
-import { TextControl, type Format } from "./SettingItem.tsx";
+import { TextControl, type Format } from "./TextControl.tsx";
 
 const NOTHING: ProjectDraft = {
   name: "",

@@ -19,6 +19,26 @@ const CLAUDE_TESTS = "test/claude.test.ts";
 export default defineConfig({
   root: "web",
   plugins: [react()],
+  css: {
+    postcss: {
+      plugins: [
+        {
+          // IBM Plex Sans JP stands 7% of its size too high in its line, which shows in every button.
+          postcssPlugin: "level-font",
+          AtRuleExit: {
+            "font-face"(face) {
+              const has = (text: string) => face.some((line) => line.toString().includes(text));
+              if (!has("IBM Plex Sans JP") || has("ascent-override")) return;
+              face.append(
+                { prop: "ascent-override", value: "113%" },
+                { prop: "descent-override", value: "37%" },
+              );
+            },
+          },
+        },
+      ],
+    },
+  },
   // The security policy of the page allows no fonts written into the CSS (see server/app.ts).
   build: { outDir: "../dist", emptyOutDir: true, assetsInlineLimit: 0 },
   server: {
