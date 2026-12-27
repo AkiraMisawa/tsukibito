@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
@@ -171,6 +171,17 @@ test("starts at login without its window", { tags: ["APP-3"] }, async () => {
   await first.ended;
 
   expect((await open(false, [])).login).toMatchObject({ openAtLogin: false });
+});
+
+test("uses the shared experts that the build names", { tags: ["SHARE-11"] }, async () => {
+  const about = join(source, "package.json");
+  const text = readFileSync(about, "utf8");
+  onTestFinished(() => writeFileSync(about, text));
+  const experts = join(home, "remote");
+  writeFileSync(about, JSON.stringify({ ...JSON.parse(text), experts }));
+  const { port } = await openDesktop();
+  const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json();
+  expect(settings).toMatchObject({ defaultSharedRepository: experts });
 });
 
 test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {

@@ -123,6 +123,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SHARE-8** While a pull request is open, further files of the same expert go into it.
 - **SHARE-9** Before the user shares a file, the app points out what looks personal in it, such as a home folder or a mail address.
 - **SHARE-10** Once a pull request is merged, what the others have made of its files comes in, and what was noted here since then stays. An own expert becomes the shared one. What the others didn't get of it stays on this computer, and its old folder is put aside.
+- **SHARE-11** A build of the app can name the repository with the shared experts, so that its users have them without any setting. They can name another one, or none.
 
 ## Development
 

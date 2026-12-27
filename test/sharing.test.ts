@@ -267,6 +267,18 @@ test("own experts are apart from the shared ones and count more", { tags: ["SHAR
   expect(existsSync(join(copy(), "pears"))).toBe(false);
 });
 
+test("a build names the repository for its users, who can choose another or none", { tags: ["SHARE-11"] }, async () => {
+  share({ "stock/EXPERT.md": profile("Stock") });
+  vi.stubEnv("TSUKIBITO_EXPERTS", remote);
+  await restartWith({ words: ["Yes"] });
+  await vi.waitFor(async () => expect(await experts()).toEqual([["stock", true]]), 10_000);
+  await changeSetting("sharing.repository", "");
+  await vi.waitFor(async () => expect(await experts()).toEqual([]), 10_000);
+  expect(await get("/api/sharing")).toBeNull();
+  await changeSetting("sharing.repository", `${remote}.gone`);
+  await vi.waitFor(async () => expect((await get<Sharing>("/api/sharing")).problem).not.toBeNull(), 10_000);
+});
+
 test("a link in the repository leads nowhere", { tags: ["SAFE-6"] }, async () => {
   addOwn("mine");
   share({ "stock/EXPERT.md": profile("Stock"), "target.txt": join(home, "experts", "mine") });

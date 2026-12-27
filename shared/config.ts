@@ -100,8 +100,11 @@ export const configSchema = z.strictObject({
   parallelRequests: z.int().min(1).max(20).default(3).meta(shownIn("experts")),
   sharing: z
     .strictObject({
-      /** Holds the experts that several people use: an address, or "owner/name" on github.com */
-      repository: z.string().min(1).optional(),
+      /**
+       * Holds the experts that several people use: an address, or "owner/name" on github.com. When
+       * omitted, the one that the build names. An empty text stands for none
+       */
+      repository: z.string().optional(),
       /** Whether changes of others come in without asking */
       autoUpdate: z.boolean().default(true),
     })

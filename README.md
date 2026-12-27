@@ -209,6 +209,7 @@ start "https://github.com/new?owner=my-company&name=experts&visibility=private" 
 The repository can stay empty at first.
 
 - Every folder in the repository that has an `EXPERT.md` is an expert. The app ignores the others.
+- If you hand out the app, your build can name the repository, so that nobody has to enter it. See "[Handing out the desktop app](#handing-out-the-desktop-app)". Those who run the app from its source set the environment variable `TSUKIBITO_EXPERTS` instead. `"sharing": { "repository": "" }` in the settings file turns shared experts off.
 - The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
 - What a shared expert notes while it works for you stays on your computer, too.
@@ -371,4 +372,5 @@ To hand out the app from another server, such as Artifactory, add these to the r
 | --- | --- |
 | `BUILDS_URL` | Variable with the address of a folder on the server. Files are put there with `PUT` |
 | `BUILDS_TOKEN` | Secret that allows this |
+| `EXPERTS_URL` | Variable with the address of the repository with the shared experts. Users of these builds then have them without any setting. This one also works for releases |
 | `ELECTRON_MIRROR` | Variable with an address that offers the [releases of Electron](https://github.com/electron/electron/releases/), if GitHub can't be reached. It ends with `/` |
