@@ -30,6 +30,8 @@ type Props = {
   /** The open one of what the project keeps */
   file?: string;
   open: OpenChats;
+  /** Whether the pane beside the conversation is open */
+  paneOpen: boolean;
   /** How many requests can be in progress at once. Not set if the settings can't be read */
   limit?: number;
   /** What it used in this month */
@@ -43,7 +45,8 @@ type Props = {
 
 /** The conversation about a project, and beside it one request, all requests, the tasks or the files */
 export function ProjectPage(props: Props) {
-  const { project, view, file, open, limit, usage, board, problem, onProblem, ...rest } = props;
+  const { project, view, file, open, paneOpen, limit, usage, board, ...others } = props;
+  const { problem, onProblem, ...rest } = others;
   const texts = useTexts().project;
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
@@ -55,8 +58,6 @@ export function ProjectPage(props: Props) {
   const back = projectLink(project.id, file ? "files" : "requests");
   const title = request?.title ?? shownFile?.title ?? file;
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
-  const nothingOpen = !request && (view === "talk" || view === "new");
-  const look = [nothingOpen && "tucked", !request && file && "reading"].filter(Boolean).join(" ");
 
   function renderPane() {
     if (request) {
@@ -125,41 +126,37 @@ export function ProjectPage(props: Props) {
           chatId={open.talk}
           expertId={null}
           project={project}
-          besideId={open.request}
+          besideId={paneOpen ? open.request : null}
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
         />
       </div>
-      <aside className={`half panel pane ${look}`} aria-label={texts.pane}>
-        <header>
-          {title === undefined ? (
-            <Tabs
-              label={texts.pane}
-              tabs={LISTS.map((each) => ({
-                label: texts.views[each],
-                link: projectLink(project.id, each),
-                current: each === list,
-              }))}
-            />
-          ) : (
-            <>
-              <a className="plain" href={back}>
-                {texts.back}
-              </a>
-              {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
-              <h2 title={title}>{title}</h2>
-            </>
-          )}
-          <a
-            className="plain close-pane"
-            href={open.talk ? chatLink(open.talk) : projectLink(project.id, "new")}
-          >
-            {texts.close}
-          </a>
-        </header>
-        {renderPane()}
-      </aside>
+      {paneOpen && (
+        <aside className={!request && file ? "half panel pane reading" : "half panel pane"} aria-label={texts.pane}>
+          <header>
+            {title === undefined ? (
+              <Tabs
+                label={texts.pane}
+                tabs={LISTS.map((each) => ({
+                  label: texts.views[each],
+                  link: projectLink(project.id, each),
+                  current: each === list,
+                }))}
+              />
+            ) : (
+              <>
+                <a className="plain" href={back}>
+                  {texts.back}
+                </a>
+                {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
+                <h2 title={title}>{title}</h2>
+              </>
+            )}
+          </header>
+          {renderPane()}
+        </aside>
+      )}
     </div>
   );
 }
