@@ -24,6 +24,8 @@ export const en = {
       `Set the environment variable ${variable} to your Anthropic API key, then restart.`,
     "claude-needs-sign-in": () =>
       "Claude needs a sign-in. Run `npm run login:claude` in a terminal, then reload this page.",
+    "claude-not-included": () =>
+      "This build comes without Claude. To use it, get the source of tsukibito and start it with `npm run desktop`.",
     "claude-off": () => "Claude is switched off in the settings.",
     "config-changed": () =>
       "The file was changed somewhere else in the meantime. Load it again and repeat your changes.",
@@ -65,6 +67,20 @@ export const en = {
     "sharing-conflict": (files: string) =>
       `You and others have changed the same lines, so the shared experts stay as they were on this computer: ${files}`,
     unexpected: (message: string) => message,
+  },
+
+  /** The app in a window of its own. */
+  desktop: {
+    open: "Open tsukibito",
+    quit: "Quit",
+    update: (version: string) => `Update to ${version}`,
+    updating: "Downloading the update…",
+    updateReady: (version: string) => `tsukibito ${version} is available`,
+    updateHint: "Click here to install it. The app closes and starts again by itself.",
+    updateFailed: "The update failed",
+    cut: "Cut",
+    copy: "Copy",
+    paste: "Paste",
   },
 
   activities: {
@@ -507,6 +523,10 @@ export const en = {
         help: "Only if the app doesn't find Git by itself. It needs it for shared experts and for changing code.",
       },
       port: { title: "Port", help: "Part of the address of the app. Applies after a restart." },
+      startAtLogin: {
+        title: "Start at login",
+        help: "Whether the desktop app starts without its window when you log in. Applies after a restart.",
+      },
     },
 
     languageAuto: "Same as the browser",
