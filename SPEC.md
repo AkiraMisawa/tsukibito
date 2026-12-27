@@ -73,9 +73,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-2** An MCP tool runs only after the user allows it.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
-- **SAFE-5** Only an expert with repositories can run commands. tsukibito reads no files other than long results of its tools and the knowledge of its experts, and writes none.
-- **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
-- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories are the exception.
+- **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
+- **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, those of its project, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories and what its project keeps are the exceptions.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
@@ -111,7 +111,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Development
 
-- **DEV-1** An expert can change the code of the Git repositories that its `EXPERT.md` names. It gets a copy of the latest commit for each request, so the user's own files and other requests stay as they are.
+- **DEV-1** An expert can change the code of the Git repositories that its `EXPERT.md` or its project names. It gets a copy of the latest commit for each request, so the user's own files and other requests stay as they are.
 - **DEV-2** A repository is downloaded only after the user has allowed its address, once on each computer. An address with a password is refused.
 - **DEV-3** Inside its copies, an expert changes files without asking. Commands run without asking in a sandbox, where they can write only to these copies and to temporary files.
 - **DEV-4** Commands in the sandbox see neither the conversations, settings and sign-ins of the app nor keys in environment variables. In the home folder of the user, they see only programs.
@@ -131,6 +131,20 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
+
+## Projects
+
+- **PROJ-1** A project brings together experts, repositories, and folders for one goal. The user creates, changes, and deletes it. What is changed counts from the next message on.
+- **PROJ-2** A project has its own conversation with tsukibito. What is asked there belongs to the project, is listed beside the conversation by state, and opens there.
+- **PROJ-3** In a project, tsukibito can ask only the experts that are chosen for it, or all of them if none is.
+- **PROJ-4** The goal and the rules of a project reach tsukibito and every expert who works on it, and no other conversation.
+- **PROJ-5** tsukibito and the experts keep what matters to a project in its memory, and results in its files, without asking the user. Every later conversation of the project knows what there is and can read it. Nothing is written elsewhere, and no file of another request is replaced by accident.
+- **PROJ-6** The user reads the memory and the files beside the conversation, sees who wrote them, saves copies, and deletes them.
+- **PROJ-7** An expert who works on a project can read its folders in place and change the code of its repositories.
+- **PROJ-8** Deleting a project deletes its conversations, its memory, and its files. The folders and repositories that it names stay.
+- **PROJ-9** A project is a folder with a `PROJECT.md`. Edits by hand count without a restart. A mistake in it is shown with the reason, and everything else keeps working.
+- **PROJ-10** The list on the left shows how each project stands, and whether something in it needs the user or is new. The start page of tsukibito names the project of each request.
+- **PROJ-11** A project shows how many requests are in progress, of those that the settings allow at once.
 
 ## Knowledge
 

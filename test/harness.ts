@@ -104,10 +104,14 @@ export function put(path: string, body: unknown) {
   return send("PUT", path, body);
 }
 
+export function patch(path: string, body: unknown) {
+  return send("PATCH", path, body);
+}
+
 /** Changes one setting, such as "azure.baseUrl". Without a value, it gets its default again. */
 export function changeSetting(key: string | string[], value?: unknown) {
   const path = typeof key === "string" ? key.split(".") : key;
-  return send("PATCH", "/api/settings", { path, value });
+  return patch("/api/settings", { path, value });
 }
 
 /** Waits until neither tsukibito nor an expert is at work. */

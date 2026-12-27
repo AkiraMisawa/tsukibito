@@ -1,0 +1,69 @@
+import { resolve } from "node:path";
+import { z } from "zod";
+import type { Agent } from "./agent.ts";
+import type { Tool, ToolCall } from "./engine.ts";
+import type { ExpertProfile } from "./experts.ts";
+import type { ProjectProfile } from "./projects.ts";
+import { tool } from "./tool.ts";
+
+const MAX_READ_LENGTH = 20_000;
+
+const keepSchema = z.strictObject({
+  kind: z.enum(["memory", "files"]),
+  name: z.string().describe("File name, such as tolerance.md. In the memory always .md"),
+  content: z
+    .string()
+    .optional()
+    .describe("The whole file, in the user's language. Begin Markdown with a heading. Empty to delete the file"),
+  replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
+});
+
+const copySchema = keepSchema.extend({
+  copy: z.string().optional().describe("Path of a file to copy, instead of content"),
+});
+
+/**
+ * Lets everybody who works on a project keep something in it. The user isn't asked: it reaches only
+ * later work on the same project, which needs permission for everything else, and the user sees it.
+ */
+export function keepingTool(agent: Agent, { id }: ProjectProfile, expert: ExpertProfile | null): Tool {
+  const { projects } = agent;
+
+  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<string> {
+    const { kind, name, content, copy, replace = false } = input;
+    const keeping = { kind, name, replace, chatId, expert: expert?.id ?? null };
+    if (copy) {
+      const path = resolve(expert!.directory, copy);
+      await agent.checkReading(chatId, path);
+      return `Saved as ${projects.keep(id, { ...keeping, content: { path } })}`;
+    }
+    if (content === undefined) return "Failed: Give the content";
+    if (content) return `Saved as ${projects.keep(id, { ...keeping, content: { text: content } })}`;
+    projects.remove(id, `${kind}/${name}`);
+    return "Deleted";
+  }
+
+  const description = "Keep something in the memory or the files of this project";
+  // tsukibito itself has no files to copy.
+  return expert
+    ? tool("save_to_project", description, copySchema, keep)
+    : tool("save_to_project", description, keepSchema, keep);
+}
+
+/** For tsukibito, which can't open files. */
+export function readingTool({ projects }: Agent, { id }: ProjectProfile): Tool {
+  return tool(
+    "read_from_project",
+    "Read something from the memory or the files of this project. Without a file, lists what there is now",
+    z.strictObject({ file: z.string().optional().describe("Such as memory/tolerance.md") }),
+    ({ file }) => {
+      if (!file) {
+        const all = projects.files(id).map(({ file, title }) => `${file}: ${title}`);
+        return all.join("\n") || "Nothing yet";
+      }
+      const text = projects.read(id, file);
+      if (text === null) return "This file isn't text";
+      return text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;
+    },
+  );
+}

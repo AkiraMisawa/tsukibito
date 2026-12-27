@@ -73,11 +73,16 @@ To decide differently, write a new decision that says in its context what has ch
 | [Automatic work stays out of the expert's folder](0006-automatic-work-stays-out-of-the-experts-folder.md) | server/triggers.ts, AUTO-5, AUTO-7 |
 | [Charts read their data without the model](0007-charts-read-their-data-without-the-model.md) | server/graphs.ts, server/graphStore.ts, CHART-1, SAFE-10 |
 | [Tests fake the model, not the SDK or the browser](0008-tests-fake-the-model-not-the-sdk-or-the-browser.md) | test/harness.ts, test/fake-azure.ts, eval/ |
-| [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md) | web/Roster.tsx, web/place.ts, REQ-5 |
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
 | [Shared files say what an expert needs, settings say where](0011-shared-files-say-what-an-expert-needs-settings-say-where.md) | server/experts.ts, shared/config.ts, CONF-13, SAFE-6, EXPERT-13, EXPERT-14 |
 | [Shared experts are a Git repository that each app copies](0012-shared-experts-are-a-git-repository-that-each-app-copies.md) | server/sharing.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5 |
 | [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, DEV-3, DEV-5 |
 | [The app does not trust the copy of a repository](0014-the-app-does-not-trust-the-copy-of-a-repository.md) | server/repositories.ts, DEV-1, DEV-7, DEV-10 |
 | [Experts work in the background and answer the user directly](0015-experts-work-in-the-background-and-answer-the-user-directly.md) | server/agent.ts, server/dispatcher.ts, EXPERT-3, EXPERT-16, REQ-6, REQ-7 |
-| [The desktop app is Electron, and a script installs it](0016-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
+| [The screen lists projects above the experts](0016-the-screen-lists-projects-above-the-experts.md) | web/Roster.tsx, web/place.ts, web/ProjectPage.tsx, REQ-5, PROJ-2, PROJ-10 |
+| [A project is a folder that its agents write to without asking](0017-a-project-is-a-folder-that-its-agents-write-to-without-asking.md) | server/projects.ts, server/projectTools.ts, PROJ-5, PROJ-9, SAFE-5, SAFE-7 |
+| [The desktop app is Electron, and a script installs it](0018-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
+
+## Replaced
+
+- [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md), by [0016-the-screen-lists-projects-above-the-experts.md](0016-the-screen-lists-projects-above-the-experts.md)

@@ -84,7 +84,7 @@ export const answered: { results: RequestResult[]; followUp: boolean } = { resul
 
 /** Starts a conversation, sends the messages in turn, and returns where it ended. */
 export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
-  const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
+  const chat = await agent.create(model, { expert });
   const approvals = allowWriting(chat);
   const send = async (message: string) => {
     const results = answered.results.splice(0);

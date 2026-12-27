@@ -1,6 +1,6 @@
 ---
 date: 2026-12-26
-governs: [web/Roster.tsx, web/place.ts, REQ-5]
+replacedBy: 0016-the-screen-lists-projects-above-the-experts.md
 ---
 
 # The screen is a roster of experts

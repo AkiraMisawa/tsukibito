@@ -41,6 +41,8 @@ export const ja: Texts = {
     "mcp-server-unknown": (names) => `config.jsonにないMCPサーバーです: ${names}`,
     "mcp-variable-missing": (variable) => `MCPサーバーに使う環境変数 ${variable} がありません`,
     "mcp-needs-sign-in": () => "ブラウザでのログインが必要なサーバーにはまだ対応していません",
+    "project-invalid": (reason) => `PROJECT.mdに誤りがあります。${reason}`,
+    "project-not-found": () => "このプロジェクトは見つかりません。",
     "note-not-found": (file) => `${file} はもうありません`,
     "message-sent": () => "このメッセージはもう送られています",
     "no-model": () => "使えるモデルがありません",
@@ -97,6 +99,8 @@ export const ja: Texts = {
     draw_graph: "グラフを描いています",
     find_knowledge: "専門家の知識を調べています",
     read_knowledge: "専門家の知識を調べています",
+    save_to_project: "プロジェクトに書き残しています",
+    read_from_project: "プロジェクトの資料を読んでいます",
     find_requests: "過去の依頼を調べています",
     read_request: "過去の依頼を調べています",
     finish_request: "結論をまとめています",
@@ -210,6 +214,8 @@ export const ja: Texts = {
   sidebar: {
     label: "付き人と専門家",
     toggle: "一覧",
+    projects: "プロジェクト",
+    newProject: "プロジェクトを作る",
     experts: "専門家",
     sharedExperts: "共有の専門家",
     newExpert: "専門家を作る",
@@ -255,6 +261,7 @@ export const ja: Texts = {
     columns: {
       state: "状態",
       expert: "専門家",
+      project: "プロジェクト",
       title: "依頼",
       conclusion: "わかったこと",
       origin: "依頼元",
@@ -299,6 +306,73 @@ export const ja: Texts = {
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
+  },
+
+  project: {
+    problem: (reason) => `このプロジェクトは使えません。${reason}`,
+    noGoal: "目的はまだありません",
+    news: {
+      fresh: (count) => `新しい報告が${count}件あります`,
+      busy: (working, queued) =>
+        [working > 0 && `${working}件が作業中`, queued > 0 && `${queued}件が順番待ち`]
+          .filter(Boolean)
+          .join("、"),
+      idle: "動いている依頼はありません",
+      none: "まだ依頼がありません",
+    },
+    load: {
+      working: (count, limit) => `同時に動かす${limit}件のうち${count}件が作業中`,
+      queued: (count) => `順番待ち${count}件`,
+    },
+    greeting: (goal) => `「${goal}」のために、何から始めますか。頼みごとはいくつ続けて送っても大丈夫です。`,
+    ask: (name) => `${name}について頼む`,
+
+    pane: "依頼と資料",
+    views: { requests: "依頼", files: "資料", settings: "設定" },
+    back: "戻る",
+    backToTalk: "会話に戻る",
+    close: "閉じる",
+    noRequests: "まだ依頼がありません。会話から頼むと、ここに並びます。",
+    older: (count) => `それより前（${count}件）`,
+    talks: (count) => `これまでの会話（${count}件）`,
+    outside: "プロジェクトのない依頼",
+
+    results: "成果物",
+    resultsHint: "依頼が作ったファイルです。ほかの依頼も読んで使えます。",
+    noResults: "まだありません。",
+    given: "渡した資料",
+    givenHint: "パソコンのフォルダーやファイルを、その場所のまま専門家が読みます。書き換えもコピーもしません。",
+    givenPlaceholder: "フォルダーかファイルのパス",
+    addGiven: "追加",
+    removeGiven: (path) => `${path} を読むのをやめる`,
+    memory: "覚えたこと",
+    memoryHint:
+      "このプロジェクトの全員が知っておくことです。付き人と専門家が自分で書き残します。付き人に「覚えて」と言っても増えます。",
+    noMemory: "まだありません。",
+    writtenBy: (name, time) => `${name}、${time}`,
+    seeSource: "もとの会話を見る",
+    save: "保存",
+    delete: "削除",
+    notText: "このファイルはここに表示できません。保存して開いてください。",
+    cut: "長いので、はじめの部分だけを表示しています。全体は保存して確かめてください。",
+
+    name: "名前",
+    namePlaceholder: "例: 新しい倉庫への移行",
+    goal: "目的",
+    goalHint: "終わったと言えるのはどんな状態かを書くと、付き人が進め方を決めやすくなります。",
+    instructions: "守ってほしいこと",
+    instructionsHint: "このプロジェクトのすべての依頼に伝えます。",
+    experts: "参加する専門家",
+    expertsHint: "専門家が持つ知識と手順は、そのまま使えます。選ばなければ、付き人がすべての専門家から選びます。",
+    repositories: "リポジトリ",
+    repositoriesHint:
+      "Gitリポジトリのアドレスを1行に1つ書きます。専門家は、依頼ごとに別のコピーでコードを変えます。いつもの作業フォルダーには触りません。",
+    create: "作る",
+    newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
+    remove: "プロジェクトを削除",
+    removeHint: "会話、覚えたこと、成果物が消えます。渡した資料、リポジトリ、プルリクエストは残ります。",
+    confirmRemove: "すべて消す",
+    folder: (path) => `このプロジェクトは ${path} にあります。中のファイルは自分で書き換えることもできます。`,
   },
 
   knowledge: {

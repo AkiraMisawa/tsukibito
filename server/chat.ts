@@ -17,6 +17,8 @@ type Listener = (event: ChatEvent) => void;
 
 type Options = {
   access: Access;
+  /** What it was opened with, to compare it with what would be used now */
+  basis: unknown;
   /** Called with every change, before the views are told */
   onEvent: (event: ChatEvent, chat: Chat) => void;
 };
@@ -66,9 +68,9 @@ export class Chat {
     return this.#closed.promise;
   }
 
-  /** What the expert may read besides its own folder */
-  get folders(): string[] {
-    return this.#options.access.folders;
+  /** See `Options` */
+  get basis(): unknown {
+    return this.#options.basis;
   }
 
   /** Whether a view is open */

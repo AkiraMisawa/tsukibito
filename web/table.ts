@@ -51,12 +51,16 @@ export function readTable(table: Element): Table | null {
   const headers = header.map(readText);
   const rows = body.map((cells) => cells.map(readText));
   if ([headers, ...rows].flat().includes(null)) return null;
+  const found = toTable(headers as string[], rows as string[][]);
+  return found.columns.some(({ number }) => number) ? found : null;
+}
 
-  const columns = headers.map((text, index) => {
-    const values = (rows as string[][]).map((texts) => texts[index] ?? "");
-    return { header: text!, values, ...readNumbers(values) };
+/** Finds the columns whose texts are all numbers. Rows may have fewer texts than there are headers. */
+export function toTable(headers: string[], rows: string[][]): Table {
+  const columns = headers.map((header, index) => {
+    const values = rows.map((texts) => texts[index] ?? "");
+    return { header, values, ...readNumbers(values) };
   });
-  if (columns.every(({ number }) => !number)) return null;
   return {
     columns: columns.map(({ header, number }) => ({ header, number })),
     rows: rows.map((_, row) => ({
