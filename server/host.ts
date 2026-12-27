@@ -1,7 +1,9 @@
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { Config, ConfigFile } from "../shared/config.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { Unshared } from "../shared/sharing.ts";
 import { Agent } from "./agent.ts";
 import { personalRepository, sharedExperts } from "./config.ts";
 import {
@@ -17,6 +19,7 @@ import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
 import { mcpServers } from "./mcp.ts";
 import { PersonalCopy } from "./personalCopy.ts";
+import type { Choice } from "./proposals.ts";
 import { SharedCopy } from "./sharedCopy.ts";
 import { Sync } from "./sync.ts";
 import { Tasks } from "./tasks.ts";
@@ -58,7 +61,8 @@ export class Host {
       find: () => {
         const place = sharedExperts(this.#config, home);
         const program = this.#config.gitPath;
-        return place && { id: place.directory, copy: new SharedCopy({ ...place, program }) };
+        const replaced = join(home, "replaced");
+        return place && { id: place.directory, copy: new SharedCopy({ ...place, replaced, program }) };
       },
       isAutomatic: () => this.#config.sharing.autoUpdate,
       run,
@@ -147,6 +151,25 @@ export class Host {
     return this.#inTurn(async () => {
       if (readConfigText(this.home) !== base) throw new UserError("config-changed", undefined, 409);
       await this.#save(text);
+    });
+  }
+
+  /** What an expert has and the others don't. null as long as that isn't known */
+  async compareExpert(id: string): Promise<Unshared | null> {
+    const { experts } = await this.#agent;
+    const { copy } = this.sharing;
+    return copy?.updatedAt ? copy.proposals.compare(experts.place(id)) : null;
+  }
+
+  /** Opens a pull request with files of an expert, because the user asked for it. */
+  async proposeExpert(id: string, choice: Choice): Promise<void> {
+    const { experts } = await this.#agent;
+    const { name } = experts.get(id);
+    // The others may have merged the last files. They should be here before more are compared.
+    if (this.#config.sharing.autoUpdate) await this.sharing.update();
+    await this.sharing.use(async (copy, signal) => {
+      if (!copy?.updatedAt) throw new UserError("sharing-off");
+      await copy.proposals.propose(experts.place(id), name, choice, { signal });
     });
   }
 

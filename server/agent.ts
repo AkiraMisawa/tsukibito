@@ -358,7 +358,7 @@ export class Agent {
     for (let chats = this.projects.chatsOf(id); chats[0]; chats = this.projects.chatsOf(id)) {
       await this.delete(chats[0]);
     }
-    this.projects.delete(id);
+    await this.projects.delete(id);
   }
 
   /** Deletes a conversation for good, including what is saved. */

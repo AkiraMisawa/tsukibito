@@ -1,3 +1,4 @@
+import type { FileChange } from "./chat.ts";
 import type { Problem } from "./problems.ts";
 
 /** How files on this computer that belong to a Git repository are getting on */
@@ -20,4 +21,35 @@ export type Personal = SyncState & {
   replaced: string | null;
   /** The page with what was saved and isn't on the main branch yet */
   unmerged: string | null;
+};
+
+/** What an expert has on this computer and the shared repository doesn't */
+export type Unshared = {
+  /** Changes with the files, so that nothing is shared that the user hasn't seen */
+  version: string;
+  /** Whether the others have this expert, too */
+  isKnown: boolean;
+  files: UnsharedFile[];
+  /** The last one with files of this expert, until it is merged or closed */
+  proposal: Proposal | null;
+};
+
+export type UnsharedFile = FileChange & {
+  /** Whether the proposal has it as it is here */
+  isProposed: boolean;
+  /** Whether the others can't use the expert without it */
+  isNeeded: boolean;
+  /** What looks personal in it */
+  personal: string[];
+};
+
+/** Files on their way to the others */
+export type Proposal = {
+  branch: string;
+  /** The pull request, or the page to open one. null if the server doesn't say */
+  url: string | null;
+  /** Whether there is a pull request */
+  opened: boolean;
+  /** Why the app couldn't open one, in the words of the server */
+  reason: string | null;
 };

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { toProblem } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
+import { QUIET } from "./git.ts";
 import { forgeOf, type Forge } from "./pullRequests.ts";
 import { describeNeeds, lookAt, type PullRequestView } from "./reviews.ts";
 
@@ -136,7 +137,7 @@ export class PullRequestWatch {
       for (const { url, address, number, state, settled } of all) {
         const isDue = state === "open" && now >= (this.#next.get(url) ?? 0);
         if (!isDue || this.#stopped || isPaused(chatId)) continue;
-        const forge = forges.get(address) ?? forgeOf(address, { program, quiet: true });
+        const forge = forges.get(address) ?? forgeOf(address, { program, env: QUIET });
         forges.set(address, forge);
         try {
           this.#update(chatId, url, await lookAt(await forge, number, settled.until));

@@ -923,6 +923,32 @@ li:nth-child(3n) .eyes {
   margin-top: 6px;
 }
 
+.chosen-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+}
+
+.chosen-file + .chosen-file {
+  margin-top: 12px;
+}
+
+.chosen-file > input {
+  width: 18px;
+  height: 18px;
+  margin: 6px 0 0;
+  accent-color: var(--act);
+}
+
+.chosen-file small {
+  display: block;
+}
+
+.changed-files + .choices {
+  margin-top: 16px;
+}
+
 .count {
   margin-left: 8px;
   padding: 0 6px;

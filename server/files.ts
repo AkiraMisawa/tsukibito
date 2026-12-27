@@ -1,4 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { isMissingFile } from "./errors.ts";
@@ -24,6 +25,14 @@ export function writeText(path: string, text: string, secret = false): void {
   const temporary = `${path}.tmp`;
   writeFileSync(temporary, text, secret ? { mode: 0o600 } : {});
   renameSync(temporary, path);
+}
+
+/**
+ * Deletes a folder. Windows refuses that while a program is still ending in it, so this tries again.
+ * `rmSync` of Node 24 has the same options, but gives up when Windows refuses.
+ */
+export function removeFolder(path: string): Promise<void> {
+  return rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 /** Makes a path absolute. It may start with ~ or be relative to `base`. */

@@ -1,12 +1,10 @@
 import type { Problem } from "../shared/problems.ts";
 import type { SyncState } from "../shared/sharing.ts";
 import { toProblem, UserError } from "./errors.ts";
-import type { GitOptions } from "./git.ts";
+import { QUIET, type GitOptions } from "./git.ts";
 import type { Asking, News } from "./gitCopy.ts";
 
 const UPDATE_INTERVAL_MS = 5 * 60_000;
-/** Keeps Git Credential Manager from opening a window to sign in while nobody is waiting for it. */
-const QUIET = { GCM_INTERACTIVE: "never" };
 /** How often to begin again when others send something at the same time */
 const ATTEMPTS = 3;
 
@@ -79,6 +77,20 @@ export class Sync<C extends Copy> {
     while (this.#updating) await this.#updating;
     const copy = this.#find();
     if (copy) await this.#start(() => this.#update(copy));
+  }
+
+  /** null if the settings name no repository */
+  get copy(): C | null {
+    return this.#find();
+  }
+
+  /** Runs `work` while nothing comes in or goes out. */
+  async use<T>(work: (copy: C | null, signal: AbortSignal) => Promise<T>): Promise<T> {
+    while (this.#updating) await this.#updating;
+    const result = work(this.#find(), this.#ending.signal);
+    const done = () => void (this.#updating = null);
+    this.#updating = result.then(done, done);
+    return result;
   }
 
   /** Waits until the files are complete, but not for the server. The next start goes on with that. */

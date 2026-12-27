@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FileChange } from "../shared/chat.ts";
-import { decodeText } from "./files.ts";
+import { readDifference, shorten } from "./difference.ts";
+import { removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 import type { Repository } from "./repositoryAddress.ts";
 
@@ -19,9 +20,6 @@ export type Change = {
   /** For `publish` */
   tree: string;
 };
-
-/** Longer differences are left out, because nobody reads them on the screen. */
-const MOST_CHARACTERS = 100_000;
 
 /**
  * Downloads repositories and makes copies of them for requests.
@@ -105,7 +103,8 @@ export class Repositories {
     const input = [...new Set(paths)].map((path) => `${path}\0`).join("");
     await inCopy(["update-index", "--add", "--remove", "--replace", "-z", "--stdin"], input);
     const tree = text(await inCopy(["write-tree"]));
-    return { base, branch, files: await this.#difference(store, commit!, tree), tree };
+    const files = await readDifference(this.#inside(store), commit!, tree);
+    return { base, branch, files: files.map(shorten), tree };
   }
 
   /** Commits a change and pushes it. Returns what the server says, such as an address to go on. */
@@ -126,8 +125,7 @@ export class Repositories {
 
   /** Deletes the copies of a request. */
   async remove(workspace: string): Promise<void> {
-    const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
-    rmSync(join(this.#workspaces, workspace), options);
+    await removeFolder(join(this.#workspaces, workspace));
     if (!existsSync(this.#stores)) return;
     for (const name of readdirSync(this.#stores)) {
       const store = join(this.#stores, name);
@@ -176,29 +174,6 @@ export class Repositories {
     await inCopy(["checkout", "--quiet", "-B", base, "--track", `origin/${base}`]);
   }
 
-  async #difference(store: string, from: string, to: string): Promise<FileChange[]> {
-    const compare = async (form: string[]) => {
-      const args = ["diff-tree", "-r", "--no-renames", ...form, from, to];
-      const { stdout } = await this.#inside(store)(args);
-      // Every character stands for one byte, because the files can have different encodings.
-      return stdout.toString("latin1");
-    };
-    const numbers = (await compare(["--numstat", "-z"])).split("\0").filter(Boolean);
-    const patch = await compare(["--patch", "--no-ext-diff", "--no-textconv", "--no-color"]);
-    const parts = patch.split(/^diff --git .*\n/m).slice(1);
-    return numbers.map((line, index) => {
-      const [added, removed, ...path] = line.split("\t");
-      const content = withoutHeader(decode(parts[index]!));
-      return {
-        path: decode(path.join("\t")),
-        // Git gives no numbers for files that aren't text.
-        added: Number(added) || 0,
-        removed: Number(removed) || 0,
-        content: content.length > MOST_CHARACTERS ? null : content,
-      };
-    });
-  }
-
   #inside(store: string) {
     return (args: string[], options?: GitOptions) =>
       this.#git([`--git-dir=${store}`, ...args], options);
@@ -211,19 +186,6 @@ export class Repositories {
 
 function refs(workspace: string): string {
   return `refs/tsukibito/${workspace}`;
-}
-
-/** Drops the lines with names and hashes. Those about a new or deleted file and its rights stay. */
-function withoutHeader(patch: string): string {
-  const start = patch.search(/^@@/m);
-  const header = start === -1 ? patch : patch.slice(0, start);
-  const changes = start === -1 ? "" : patch.slice(start);
-  return (header.replace(/^(index|---|\+\+\+) .*\n/gm, "") + changes).trimEnd();
-}
-
-function decode(bytes: string): string {
-  const buffer = Buffer.from(bytes, "latin1");
-  return decodeText(buffer) ?? buffer.toString();
 }
 
 function text({ stdout }: { stdout: Buffer }, end = "\n"): string {

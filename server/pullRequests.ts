@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { git } from "./git.ts";
+import { git, type GitOptions } from "./git.ts";
 import { webPlace } from "./repositoryAddress.ts";
+import { within } from "./repositoryOnWeb.ts";
 
 type Draft = {
   address: string;
@@ -29,12 +30,8 @@ export class ForgeError extends Error {
   }
 }
 
-type ForgeOptions = {
-  /** The Git to run, if it isn't the one on the PATH */
-  program?: string;
-  /** Whether Git must not ask the user to sign in */
-  quiet?: boolean;
-};
+/** How to run Git, which knows the sign-in */
+type SignIn = Pick<GitOptions, "program" | "env" | "signal">;
 
 const TIMEOUT_MS = 30_000;
 
@@ -42,11 +39,16 @@ const pullRequestSchema = z.object({
   number: z.int(),
   html_url: z.url({ protocol: /^https?$/ }),
 });
+const stateSchema = pullRequestSchema.extend({
+  state: z.enum(["open", "closed"]),
+  merged_at: z.string().nullish(),
+  merge_commit_sha: z.string().nullish(),
+});
 
 type OpenPullRequest = z.infer<typeof pullRequestSchema>;
 
 /** Signs in to the GitHub that has a repository, as Git does. */
-export async function forgeOf(address: string, options: ForgeOptions = {}): Promise<Forge> {
+export async function forgeOf(address: string, options: SignIn = {}): Promise<Forge> {
   const place = webPlace(address);
   if (!place) throw new Error("The repository is not on a server");
   const root = `${apiOf(place.origin)}/repos/${place.path}`;
@@ -56,7 +58,7 @@ export async function forgeOf(address: string, options: ForgeOptions = {}): Prom
       method: body ? "POST" : "GET",
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: within(TIMEOUT_MS, options.signal),
     });
     const answer = await response.text();
     if (!response.ok) throw new ForgeError(place.origin, response.status, reasonIn(answer));
@@ -66,18 +68,38 @@ export async function forgeOf(address: string, options: ForgeOptions = {}): Prom
   return { owner, text, json: async (path, body) => JSON.parse(await text(path, body)) };
 }
 
-/**
- * Opens a pull request on GitHub for a published branch, or finds the one it already has.
- * `program` is the Git to run, if it isn't the one on the PATH.
- */
-export async function openPullRequest(draft: Draft, program?: string): Promise<OpenPullRequest> {
+/** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
+export async function openPullRequest(draft: Draft, options?: SignIn): Promise<OpenPullRequest> {
   const { address, branch, base, title, description } = draft;
-  const forge = await forgeOf(address, { program });
-  const query = new URLSearchParams({ head: `${forge.owner}:${branch}`, state: "open" });
-  const [existing] = z.array(pullRequestSchema).parse(await forge.json(`/pulls?${query}`));
+  const forge = await forgeOf(address, options);
+  const [existing] = z.array(pullRequestSchema).parse(await findByBranch(forge, branch, "open"));
   if (existing) return existing;
   const created = await forge.json("/pulls", { title, body: description, head: branch, base });
   return pullRequestSchema.parse(created);
+}
+
+/**
+ * What became of the last pull request of a branch, or null if there is none. `merged` is the
+ * commit on the main branch.
+ */
+export async function readPullRequest(
+  { address, branch }: Pick<Draft, "address" | "branch">,
+  options?: SignIn,
+): Promise<{ url: string; state: "open" | "merged" | "closed"; merged: string | null } | null> {
+  const forge = await forgeOf(address, options);
+  const [last] = z.array(stateSchema).parse(await findByBranch(forge, branch, "all"));
+  if (!last) return null;
+  const { html_url: url, state, merged_at, merge_commit_sha: commit = null } = last;
+  return merged_at ? { url, state: "merged", merged: commit } : { url, state, merged: null };
+}
+
+function findByBranch(forge: Forge, branch: string, state: "open" | "all"): Promise<unknown> {
+  return forge.json(`/pulls?${new URLSearchParams({ head: `${forge.owner}:${branch}`, state })}`);
+}
+
+/** GitHub and others name an address to go on when a new branch is pushed. */
+export function addressIn(answer: string): string | null {
+  return /^remote:\s*(https?:\/\/\S+)/m.exec(answer)?.[1] ?? null;
 }
 
 function apiOf(origin: string): string {
@@ -87,12 +109,10 @@ function apiOf(origin: string): string {
 }
 
 /** The sign-in that Git uses for this place */
-async function tokenFor({ origin, path }: Place, { program, quiet }: ForgeOptions): Promise<string> {
+async function tokenFor({ origin, path }: Place, options: SignIn): Promise<string> {
   const { protocol, host } = new URL(origin);
   const input = `protocol=${protocol.slice(0, -1)}\nhost=${host}\npath=${path}.git\n\n`;
-  // Git Credential Manager would open a window.
-  const env = quiet ? { GCM_INTERACTIVE: "never" } : undefined;
-  const { stdout } = await git(["credential", "fill"], { input, program, env });
+  const { stdout } = await git(["credential", "fill"], { ...options, input });
   const token = /^password=(.*)$/m.exec(stdout.toString())?.[1];
   if (!token) throw new Error(`Git has no sign-in for ${origin}`);
   return token;

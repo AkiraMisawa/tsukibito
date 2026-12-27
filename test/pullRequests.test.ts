@@ -112,12 +112,12 @@ test("the app says how a pull request stands until it is merged", { tags: ["DEV-
   expect(await standing(id)).toMatchObject({ state: "done", pullRequest: passed });
 
   // With nothing in progress, it looks less often.
-  opinions.merged_at = "2026-12-27T03:00:00Z";
+  await forge.merge();
   await check(6);
   expect((await standing(id)).pullRequest.state).toBe("open");
   await check(7);
   expect((await standing(id)).pullRequest.state).toBe("merged");
-  opinions.merged_at = null;
+  Object.assign(forge.pullRequests[0]!, { state: "open", merged_at: null });
   await check(60);
   expect((await standing(id)).pullRequest.state).toBe("merged");
   expect(azure.requests.length).toBe(asked);

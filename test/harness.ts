@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import type { Hono } from "hono";
 import { afterEach, beforeEach, inject, vi } from "vitest";
 import { createApp } from "../server/app.ts";
 import { configPath } from "../server/config.ts";
+import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
 import { startFakeAzure, type FakeModel, type FakeOptions } from "./fake-azure.ts";
@@ -70,7 +71,7 @@ afterEach(async () => {
   await host.stop();
   azure.close();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await removeFolder(home);
 });
 
 /** Below the ports that systems give out by themselves, so that nothing takes it before the app does */
