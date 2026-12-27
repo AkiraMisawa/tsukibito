@@ -24,6 +24,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 - **CHAT-10** While tsukibito or an expert uses a tool, the conversation says which one.
+- **CHAT-11** A message can be sent while a reply is in progress. It goes out after the reply, and can be taken back until then. What the user types while a message is being sent stays.
 
 ## Attachments
 
@@ -54,6 +55,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-20** The settings file can be edited in the app and in any editor, and applies without a restart. While it has a mistake, the last settings stay in use, and the settings show the line.
 - **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
+- **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
 
 ## Claude
 
@@ -83,11 +85,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 - **EXPERT-1** An expert is a folder. A new or edited folder is used without a restart.
 - **EXPERT-2** A folder with a mistake is listed with the reason, and tsukibito is not told about it.
-- **EXPERT-3** tsukibito can hand work to an expert, and gets back the answer and whether the work is done.
+- **EXPERT-3** tsukibito can hand work to an expert, who works in the background while the conversation goes on. The answer appears in the conversation with whether the work is done, and tsukibito gets it with the next message.
 - **EXPERT-4** tsukibito can hand work to several experts at the same time.
 - **EXPERT-5** tsukibito can continue an earlier request in the same conversation.
-- **EXPERT-6** When an expert fails, tsukibito is told the reason.
-- **EXPERT-7** Stopping tsukibito also stops the experts it is waiting for.
+- **EXPERT-6** When an expert fails, the user and tsukibito are told the reason.
 - **EXPERT-8** The user can talk to an expert directly.
 - **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
@@ -95,12 +96,15 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
+- **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it.
+- **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply.
+- **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
 
 ## Personal repository
 
 - **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings and own experts on each of their computers. The repository can be empty at first.
 - **OWN-2** On a computer that is new to the repository, what the repository has counts. What the computer had instead is put aside, and the settings say where. Experts that only the computer has are added.
-- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. They never come in while a reply is in progress. Nothing but the settings and the own experts is saved.
+- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings and the own experts is saved.
 - **OWN-4** The app saves to the branch `tsukibito` and never changes the main branch, except for an empty repository. The settings lead to the page that shows the difference, where the user can merge it. What is changed on the main branch comes in, too.
 - **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
 - **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
@@ -136,10 +140,12 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Requests
 
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
-- **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
+- **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
-- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which automatic work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
+- **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 
 ## Knowledge
 
@@ -155,10 +161,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **AUTO-3** A run stops when it reaches its number of tokens, and only the allowed number of runs starts per day.
 - **AUTO-4** One switch stops all automatic work. What happens in the meantime is not made up for.
 - **AUTO-5** Automatic work can be added, changed, run at once, switched off, and deleted.
-- **AUTO-6** When a run cannot start or is cut short, the reason is shown.
+- **AUTO-6** When a run cannot start or reaches its limit, the reason is shown.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
-- **AUTO-9** The browser notifies the user when a run has ended or has a question, once the user has turned this on.
+- **AUTO-9** The browser notifies the user when an expert has ended or has a question while the user looks at something else, once the user has turned this on.
 
 ## Charts
 
@@ -167,7 +173,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **CHART-3** When a chart cannot be drawn, the model learns why and can try again without asking the user twice.
 - **CHART-4** A chart names the site that its data comes from, or says that the AI wrote the numbers itself.
 - **CHART-5** What a conversation has read in the last 10 minutes is drawn again without reading it or asking again. The chart shows when it was read.
-- **CHART-6** A chart can mark its highest and lowest value. One with more than 20 lines is refused.
+- **CHART-6** A chart can show its highest and lowest value next to the line. One with more than 20 lines is refused.
 - **CHART-7** Each line of a chart with several can be hidden and shown again.
 
 ## Tokens
@@ -179,6 +185,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
 - **TOKEN-6** What is sent with every message stays within a fixed size.
 - **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take, or 200,000 tokens with Claude.
+- **TOKEN-8** What the model is told about the sandbox is sent once, wherever commands run.
 
 ## Usage
 
@@ -211,3 +218,4 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **JUDGE-7** An expert does not write secrets into its knowledge.
 - **JUDGE-8** tsukibito finds the tools that it has to look for, such as the one that sets up automatic work.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
+- **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.

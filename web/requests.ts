@@ -3,7 +3,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import { ask } from "./ApprovalCard.tsx";
 
-const URGENCY = ["waiting", "working", "done"];
+const URGENCY = ["waiting", "working", "queued", "done"];
 
 /** tsukibito's own conversations have a state only while it asks something. */
 export function stateOf({ request, questions }: ChatSummary): ExpertRequest["state"] | undefined {
@@ -33,6 +33,7 @@ export function describeProgress(chat: ChatSummary, name: string, texts: Texts):
   const { state, problem, approvals, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
   if (state === "working") return texts.home.working(name);
+  if (state === "queued") return texts.home.queued(name);
   if (state === "done") return conclusion;
   return approvals[0] ? texts.home.asks(name, ask(approvals[0], texts)) : texts.home.awaitsReply(name);
 }

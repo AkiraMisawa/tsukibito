@@ -1,25 +1,24 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   applyChatEvent,
   type ChatEvent,
   type ChatState,
   type Decision,
+  type Message,
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
-import { canSwitch } from "../shared/models.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
-import { UserError } from "./errors.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 
 type Listener = (event: ChatEvent) => void;
-type UsedEvent = Extract<ChatEvent, { type: "used" }>;
 
 type Options = {
   access: Access;
-  /** Called after each reply of the model */
-  onUsed: (event: UsedEvent, chat: Chat) => void;
+  /** Called with every change, before the views are told */
+  onEvent: (event: ChatEvent, chat: Chat) => void;
 };
 
 type SendOptions = {
@@ -36,7 +35,7 @@ export class Chat {
   readonly #listeners = new Set<Listener>();
   readonly #options: Options;
   readonly #allowedScopes = new Set<string>();
-  readonly #waiting = new Map<string, (decision: Decision) => void>();
+  readonly #waiting = new Map<string, PromiseWithResolvers<Decision>>();
   readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
   #automatic = false;
@@ -94,8 +93,6 @@ export class Chat {
 
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
     const { effort = null, attachments = [], automatic = false } = options;
-    // Only conversations of Copilot can lack a model.
-    if (!canSwitch(this.#state.model ?? "", model)) throw new UserError("engine-fixed");
     this.#automatic = automatic;
     this.#publish({ type: "started" });
     try {
@@ -110,38 +107,34 @@ export class Chat {
     }
   }
 
-  /** Sends a message and waits until the reply is complete. */
-  async run(text: string, model: string, options?: SendOptions): Promise<void> {
-    const finished = Promise.withResolvers<void>();
-    const unsubscribe = this.subscribe(({ type }) => type === "finished" && finished.resolve());
-    try {
-      await this.send(text, model, options);
-      await finished.promise;
-    } finally {
-      unsubscribe();
-    }
+  /** Shows the messages that wait for their turn. */
+  showQueue(messages: Message[]): void {
+    if (isDeepStrictEqual(messages, this.#state.queue)) return;
+    this.#publish({ type: "queue", messages });
   }
 
   /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
   async review(action: Action): Promise<Verdict> {
     const judgement = judge(action, this.#options.access);
     if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
-    if (judgement.kind === "allow" || (await this.confirm(judgement.question))) {
-      return { allowed: true };
+    try {
+      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question));
+      return allowed ? { allowed } : { allowed, reason: "The user declined." };
+    } catch (error) {
+      return { allowed: false, reason: (error as Error).message };
     }
-    return { allowed: false, reason: "The user declined." };
   }
 
-  /** Asks the user and returns whether they agree. */
+  /** Asks the user and returns whether they agree. Throws if the conversation closes before that. */
   async confirm(question: Question): Promise<boolean> {
     const scope = scopeOf(question);
     if (scope && this.#allowedScopes.has(scope)) return true;
 
     const id = randomUUID();
-    const decision = await new Promise<Decision>((resolve) => {
-      this.#waiting.set(id, resolve);
-      this.#publish({ type: "asked", approval: { id, ...question } });
-    });
+    const answer = Promise.withResolvers<Decision>();
+    this.#waiting.set(id, answer);
+    this.#publish({ type: "asked", approval: { id, ...question } });
+    const decision = await answer.promise;
     // A command can connect to a site many times.
     const forAll = decision === "session" || (decision === "once" && question.kind === "network");
     if (scope && forAll) this.#allowedScopes.add(scope);
@@ -150,11 +143,11 @@ export class Chat {
 
   /** Passes on the user's answer. Returns false if nothing is waiting for it. */
   answer(id: string, decision: Decision): boolean {
-    const resolve = this.#waiting.get(id);
-    if (!resolve) return false;
+    const answer = this.#waiting.get(id);
+    if (!answer) return false;
     this.#waiting.delete(id);
     this.#publish({ type: "answered", id });
-    resolve(decision);
+    answer.resolve(decision);
     return true;
   }
 
@@ -164,6 +157,10 @@ export class Chat {
   }
 
   async close(): Promise<void> {
+    // Not the same as a refusal: if the work goes on after a restart, the question comes again.
+    const closed = new Error("The app was closed before the user answered.");
+    for (const answer of this.#waiting.values()) answer.reject(closed);
+    this.#waiting.clear();
     await this.stop();
     await this.#session.close();
     // The session can't report the end any more, so tell those who wait for the reply.
@@ -174,7 +171,7 @@ export class Chat {
   #publish(event: ChatEvent): void {
     this.#state = applyChatEvent(this.#state, event);
     this.#lastUsedAt = Date.now();
-    if (event.type === "used") this.#options.onUsed(event, this);
+    this.#options.onEvent(event, this);
     for (const listener of this.#listeners) listener(event);
   }
 }

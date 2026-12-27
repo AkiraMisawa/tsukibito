@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -128,9 +129,13 @@ export class CopilotEngine implements Engine {
     };
   }
 
-  async create(role: Role, model: string): Promise<Session> {
+  newId(): string {
+    return randomUUID();
+  }
+
+  async create(sessionId: string, role: Role, model: string): Promise<Session> {
     const config = await this.#sessionConfig(role);
-    return this.#open(await this.#client.createSession({ ...config, model }));
+    return this.#open(await this.#client.createSession({ ...config, sessionId, model }));
   }
 
   async resume(id: string, role: Role): Promise<Session | undefined> {

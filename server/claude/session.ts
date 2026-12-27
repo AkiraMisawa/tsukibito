@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { PassThrough } from "node:stream";
 import type { Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatEvent, ChatState, Message } from "../../shared/chat.ts";
+import type { ChatEvent, ChatState } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
 import { claudeModelId } from "../../shared/models.ts";
+import { toMessage } from "../appMessages.ts";
 import type { Attachment } from "../attachments.ts";
 import type { Session } from "../engine.ts";
 import { UserError } from "../errors.ts";
@@ -73,9 +74,8 @@ export class ClaudeSession implements Session {
       this.#replying = false;
       throw error;
     }
-    const files = attachments.map(({ name }) => name);
-    const message: Message = { id: randomUUID(), role: "user", text };
-    this.#publish({ type: "message", message: files.length > 0 ? { ...message, files } : message });
+    const message = toMessage(randomUUID(), text, attachments.map(({ name }) => name));
+    this.#publish({ type: "message", message });
     this.#process.messages.write({
       type: "user",
       parent_tool_use_id: null,

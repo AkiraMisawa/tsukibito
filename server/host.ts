@@ -50,7 +50,7 @@ export class Host {
 
   private constructor(home: string) {
     this.home = home;
-    const whenIdle = (work: () => Promise<void>) => this.#whenIdle(work);
+    const run = (work: () => Promise<void>, needsRest: boolean) => this.#sync(work, needsRest);
     this.sharing = new Sync({
       find: () => {
         const place = sharedExperts(this.#config, home);
@@ -59,7 +59,7 @@ export class Host {
         return place && { id: place.directory, copy: new SharedCopy({ ...place, replaced, program }) };
       },
       isAutomatic: () => this.#config.sharing.autoUpdate,
-      whenIdle,
+      run,
     });
     this.personal = new Sync({
       find: () => {
@@ -68,7 +68,7 @@ export class Host {
         return place && { id: place.gitDirectory, copy: new PersonalCopy({ ...place, home, program }) };
       },
       isAutomatic: () => true,
-      whenIdle,
+      run,
     });
     this.#text = readConfigText(home);
     this.#config = check(this.#text);
@@ -193,6 +193,7 @@ export class Host {
         read: () => this.#config.experts,
         change: (path, value) => this.changeSetting(["experts", ...path], value),
       },
+      parallelRequests: () => this.#config.parallelRequests,
     });
   }
 
@@ -224,11 +225,11 @@ export class Host {
     this.#problem = null;
   }
 
-  /** Runs `work` unless a reply is in progress. Returns whether it did. */
-  #whenIdle(work: () => Promise<void>): Promise<boolean> {
+  /** Runs `work` on the files of a repository. Returns whether it did. */
+  #sync(work: () => Promise<void>, needsRest: boolean): Promise<boolean> {
     return this.#inTurn(async () => {
       const agent = await this.#agent.catch(() => null);
-      if (agent?.busy) return false;
+      if (needsRest && agent?.busy) return false;
       this.#isTakingIn = true;
       await work().finally(() => (this.#isTakingIn = false));
       return true;
@@ -240,6 +241,8 @@ export class Host {
     // If the last one could not start, new settings are the way out.
     const agent = await this.#agent.catch(() => null);
     if (this.waiting && !this.#stopped && !agent?.busy) await this.#replace(agent);
+    // The new settings may let more requests begin.
+    else agent?.goOn();
   }
 
   async #replace(previous: Agent | null): Promise<void> {
@@ -273,8 +276,8 @@ function check(text: string): Config {
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
-    const { $schema, language, port, prices, experts, personalRepository, ...others } = config;
-    const { sharing, ...rest } = others;
+    const { $schema, language, port, prices, experts, parallelRequests, ...others } = config;
+    const { personalRepository, sharing, ...rest } = others;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

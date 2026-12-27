@@ -108,9 +108,13 @@ export class GitCopy {
     }
   }
 
-  /** The app was stopped in the middle of a merge. The files may have marks of a conflict. */
+  /** Whether the app was stopped in the middle of a merge. The files may have marks of a conflict. */
+  get isMerging(): boolean {
+    return existsSync(join(this.gitDirectory, "MERGE_HEAD"));
+  }
+
   async giveUpMerge(): Promise<void> {
-    if (existsSync(join(this.gitDirectory, "MERGE_HEAD"))) await this.run(["merge", "--abort"]);
+    if (this.isMerging) await this.run(["merge", "--abort"]);
   }
 
   /** `late` means that someone else has changed the branch in the meantime. */

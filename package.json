@@ -5,7 +5,7 @@
   "description": "A personal agent app that works like your manager",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "login": "node server/login.ts",
@@ -20,11 +20,11 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.358",
-    "@ex-grid/chart": "^0.6.0",
-    "@ex-grid/chart-react": "^0.6.0",
-    "@ex-grid/core": "^0.6.0",
-    "@ex-grid/data": "^0.6.0",
-    "@ex-grid/react": "^0.6.0",
+    "@ex-grid/chart": "^0.7.0",
+    "@ex-grid/chart-react": "^0.7.0",
+    "@ex-grid/core": "^0.7.0",
+    "@ex-grid/data": "^0.7.0",
+    "@ex-grid/react": "^0.7.0",
     "@fontsource-variable/m-plus-2": "^6.0.0",
     "@fontsource/ibm-plex-mono": "^6.0.0",
     "@github/copilot-sdk": "^1.0.34",

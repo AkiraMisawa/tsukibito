@@ -1,11 +1,13 @@
 import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, type RunnerTask } from "vitest";
 import { Agent } from "../server/agent.ts";
+import { withResults } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
-import { addUsage, type Approval, emptyChat } from "../shared/chat.ts";
+import { addUsage, type Approval, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
 
@@ -30,7 +32,10 @@ beforeAll(async () => {
   const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
   const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts }));
   const change = () => Promise.reject(new Error("The settings stay as they are"));
-  agent = await Agent.start(config, home, { choices: { read: () => config.experts, change } });
+  agent = await Agent.start(config, home, {
+    choices: { read: () => config.experts, change },
+    parallelRequests: () => config.parallelRequests,
+  });
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);
 });
@@ -74,11 +79,24 @@ export type Outcome = {
   conclusion?: string;
 };
 
+/** What experts have answered. tsukibito gets it with the next message, or without one if it goes on. */
+export const answered: { results: RequestResult[]; followUp: boolean } = { results: [], followUp: false };
+
 /** Starts a conversation, sends the messages in turn, and returns where it ended. */
 export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
   const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
   const approvals = allowWriting(chat);
-  for (const message of messages) await chat.run(message, chat.state.model ?? model);
+  const send = async (message: string) => {
+    const results = answered.results.splice(0);
+    answered.followUp = false;
+    const text = results.length > 0 ? withResults(message, results, []) : message;
+    await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });
+    while (agent.busy) await sleep(100);
+  };
+  for (const message of messages) {
+    await send(message);
+    while (answered.followUp) await send("");
+  }
 
   const { error, usage, messages: written } = chat.state;
   total = addUsage(total, usage);

@@ -10,6 +10,7 @@ export function StateChip({ state }: { state: State }) {
 }
 
 const ICONS: Record<State, string> = {
+  queued: "M3 6h.01M6 6h.01M9 6h.01",
   waiting: "M4 4.2a2 2 0 1 1 2.9 1.8C6.3 6.3 6 6.7 6 7.3M6 9.9v.01",
   working: "M6 1.8a4.2 4.2 0 1 1-4.2 4.2",
   done: "M2.6 6.3l2.3 2.3 4.5-5",

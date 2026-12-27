@@ -1,0 +1,233 @@
+import type { ChatEvent } from "../shared/chat.ts";
+import type { Problem } from "../shared/problems.ts";
+import { isIncoming, resume } from "./appMessages.ts";
+import type { Chat } from "./chat.ts";
+import { toProblem, UserError } from "./errors.ts";
+import type { Outbox, Outgoing } from "./outbox.ts";
+
+/** Gives up after this, in case the message itself brings the app down. */
+const MAX_ATTEMPTS = 5;
+
+export type Ending = {
+  /** Why there is no complete reply */
+  problem?: Problem;
+  /** Whether the user ended it */
+  stopped: boolean;
+};
+
+type Hooks = {
+  /** How many requests may be in progress at once */
+  limit: () => number;
+  /** Whether a conversation counts towards the limit */
+  counts: (chatId: string) => boolean;
+  open: (message: Outgoing) => Promise<Chat>;
+  /** Writes the text of a message at the last moment. */
+  compose: (message: Outgoing) => string;
+  /** What waits for a conversation has changed. */
+  onQueue: (chatId: string) => void;
+  /** Called when a reply is complete, or can't be had. */
+  onEnd: (message: Outgoing, ending: Ending) => void;
+};
+
+/** A message on its way to the model, or being answered */
+type Active = {
+  message: Outgoing;
+  /** Resolves when the conversation has the message */
+  delivery: Promise<void>;
+  chat?: Chat;
+  sent: boolean;
+  stopped: boolean;
+  problem?: Problem;
+};
+
+/**
+ * Sends messages to conversations: one after another in each of them, and to no more experts at once
+ * than the user allows. What was under way when the app was closed goes on at the next start.
+ */
+export class Dispatcher {
+  readonly #outbox: Outbox;
+  readonly #hooks: Hooks;
+  /** By the id of the conversation */
+  readonly #active = new Map<string, Active>();
+  #stopped = false;
+
+  constructor(outbox: Outbox, hooks: Hooks) {
+    this.#outbox = outbox;
+    this.#hooks = hooks;
+  }
+
+  /** What is in progress stays in the outbox. */
+  stop(): void {
+    this.#stopped = true;
+  }
+
+  get busy(): boolean {
+    return this.#active.size > 0;
+  }
+
+  /** Whether a message is on its way to a conversation, or being answered there */
+  isActive(chatId: string): boolean {
+    return this.#active.has(chatId);
+  }
+
+  /** Everything to a conversation that has no complete reply, oldest first */
+  messages(chatId: string): Outgoing[] {
+    return this.#outbox.of(chatId);
+  }
+
+  /** The message that is being answered in a conversation */
+  current(chatId: string): Outgoing | undefined {
+    return this.#active.get(chatId)?.message;
+  }
+
+  /** What still waits for its turn in a conversation */
+  waiting(chatId: string): Outgoing[] {
+    return this.messages(chatId).filter(({ id }) => id !== this.current(chatId)?.id);
+  }
+
+  /** Resolves when the message has arrived, or waits for its turn. */
+  async add(draft: Parameters<Outbox["add"]>[0]): Promise<void> {
+    const message = this.#outbox.add(draft);
+    this.next();
+    const active = this.#active.get(message.chatId);
+    this.#hooks.onQueue(message.chatId);
+    if (active?.message.id === message.id) await active.delivery;
+  }
+
+  /** What goes to a conversation with its next message */
+  held(chatId: string): Outgoing | undefined {
+    return this.messages(chatId).find(({ held }) => held);
+  }
+
+  get allHeld(): Outgoing[] {
+    return this.#outbox.all.filter(({ held }) => held);
+  }
+
+  /** Changes what goes to a conversation with its next message. */
+  hold(chatId: string, results: Outgoing["results"] = []): void {
+    const held = this.held(chatId);
+    if (held && results.length === 0) this.#outbox.delete(held.id);
+    else if (held) this.#outbox.save({ ...held, results });
+    else if (results.length > 0) this.#outbox.add({ chatId, text: "", results, held: true });
+    this.#hooks.onQueue(chatId);
+  }
+
+  /** Sends what is held without waiting for another message. */
+  release(chatId: string): void {
+    const held = this.held(chatId);
+    if (held) this.#outbox.save({ ...held, held: undefined });
+    this.next();
+  }
+
+  /** Takes back what waits for a conversation, or only one message. Returns whether there was any. */
+  cancel(chatId: string, id?: string): boolean {
+    const waiting = this.waiting(chatId).filter((message) => !id || message.id === id);
+    for (const message of waiting) this.#outbox.delete(message.id);
+    if (waiting.length > 0) this.#hooks.onQueue(chatId);
+    return waiting.length > 0;
+  }
+
+  /** Ends the reply in progress. */
+  async interrupt(chatId: string, problem?: Problem): Promise<void> {
+    const active = this.#active.get(chatId);
+    if (!active) return;
+    active.stopped = !problem;
+    active.problem = problem;
+    await active.chat?.stop();
+  }
+
+  /** Forgets a conversation that is being deleted. */
+  forget(chatId: string): void {
+    this.#active.delete(chatId);
+    for (const { id } of this.messages(chatId)) this.#outbox.delete(id);
+    this.next();
+  }
+
+  /** Has to be told what happens in every conversation. */
+  notice(chat: Chat, event: ChatEvent): void {
+    const active = this.#active.get(chat.id);
+    if (!active || this.#stopped) return;
+    if (event.type === "message" && isIncoming(event.message) && !active.message.arrived) {
+      active.message = { ...active.message, arrived: true };
+      this.#outbox.save(active.message);
+      this.#hooks.onQueue(chat.id);
+    }
+    if (event.type === "finished" && active.sent) this.#end(active);
+    // Who waits for the user makes room for another.
+    if (event.type === "asked") this.next();
+  }
+
+  /** Sends whatever can go now. */
+  next(): void {
+    if (this.#stopped) return;
+    const passed = new Set<string>();
+    for (const message of this.#outbox.all) {
+      const { chatId, direct, attempts, held } = message;
+      if (held || passed.has(chatId) || this.#active.has(chatId)) continue;
+      passed.add(chatId);
+      const urgent = direct && attempts === 0;
+      if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
+      const active: Active = { message, delivery: Promise.resolve(), sent: false, stopped: false };
+      this.#active.set(chatId, active);
+      active.delivery = this.#deliver(active);
+      // The user hears of it from `onEnd`, or from `add`.
+      active.delivery.catch(() => {});
+    }
+  }
+
+  get #working(): number {
+    return [...this.#active].filter(
+      ([chatId, { chat }]) => this.#hooks.counts(chatId) && !chat?.state.approvals.length,
+    ).length;
+  }
+
+  async #deliver(active: Active): Promise<void> {
+    const { chatId, attempts, model, effort, attachments, maxTokens, arrived } = active.message;
+    try {
+      if (attempts >= MAX_ATTEMPTS) throw new UserError("interrupted");
+      const chat = await this.#hooks.open(active.message);
+      active.chat = chat;
+      if (this.#stopped || active !== this.#active.get(chatId)) return;
+      if (active.stopped) return this.#end(active);
+      active.message = { ...active.message, attempts: attempts + 1 };
+      if (!arrived) this.#addHeld(active.message);
+      this.#outbox.save(active.message);
+      const composed = this.#hooks.compose(active.message);
+      const text = arrived ? resume(composed) : composed;
+      await chat.send(text, model ?? chat.state.model!, {
+        effort: effort === undefined ? chat.state.effort : effort,
+        attachments: arrived ? [] : attachments,
+        automatic: maxTokens !== undefined,
+      });
+      active.sent = true;
+      // The reply can be complete before we know that the message has arrived.
+      if (!chat.state.running) this.#end(active);
+    } catch (error) {
+      const { results } = active.message;
+      if (results && !active.message.arrived) this.hold(chatId, [...results, ...(this.held(chatId)?.results ?? [])]);
+      active.problem = toProblem(error);
+      this.#end(active);
+      throw error;
+    }
+  }
+
+  #addHeld(message: Outgoing): void {
+    const held = this.held(message.chatId);
+    if (!held) return;
+    message.results = [...(message.results ?? []), ...held.results!];
+    this.#outbox.delete(held.id);
+  }
+
+  #end(active: Active): void {
+    const { message, chat, stopped, sent } = active;
+    // The app may be closing, or the conversation may be gone.
+    if (this.#stopped || this.#active.get(message.chatId) !== active) return;
+    this.#active.delete(message.chatId);
+    this.#outbox.delete(message.id);
+    const error = sent ? chat!.state.error : null;
+    const problem = active.problem ?? (error ? { code: "unexpected" as const, detail: error } : undefined);
+    this.#hooks.onEnd(message, { problem, stopped });
+    this.#hooks.onQueue(message.chatId);
+    this.next();
+  }
+}

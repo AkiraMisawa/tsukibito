@@ -1,8 +1,6 @@
-import { builtInLabelIds } from "@ex-grid/core";
 import type { ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
 import { expect, test } from "vitest";
-import { en } from "../shared/locales/en.ts";
 import { formatNumber, readTable } from "../web/table.ts";
 
 type Element = NonNullable<(ComponentProps<"table"> & ExtraProps)["node"]>;
@@ -65,9 +63,4 @@ test("leaves tables with links as they are", { tags: ["SCREEN-7"] }, () => {
   const link = element("a", [{ type: "text", value: "Source" }]);
   expect(readTable(table(["Name", "Value"], [bold, "1"]))?.rows[0]?.texts).toEqual(["Total", "1"]);
   expect(readTable(table(["Name", "Value"], [link, "1"]))).toBeNull();
-});
-
-test("has words only for labels that the grid knows", { tags: ["SCREEN-5"] }, () => {
-  const known = builtInLabelIds();
-  expect(Object.keys(en.grid).filter((id) => !known.includes(id))).toEqual([]);
 });

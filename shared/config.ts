@@ -96,6 +96,8 @@ export const configSchema = z.strictObject({
     .meta(shownIn("claude")),
   /** The user's own experts */
   expertsDirectory: z.string().min(1).optional().meta(shownIn("experts")),
+  /** How many requests to experts are in progress at once. The others wait in line */
+  parallelRequests: z.int().min(1).max(20).default(3).meta(shownIn("experts")),
   sharing: z
     .strictObject({
       /** Holds the experts that several people use: an address, or "owner/name" on github.com */

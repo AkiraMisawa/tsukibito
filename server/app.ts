@@ -237,12 +237,18 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/messages", async (c) => {
-    const { text, model, effort, files } = await readBody(c, messageSchema);
-    const chat = await openChat(c.req.param("id"));
+    const { files, ...message } = await readBody(c, messageSchema);
     const attachments = files.map(toAttachment);
-    (await host.agent).reopenRequest(chat.id);
-    await chat.send(text, model, { effort, attachments });
+    await (await host.agent).send(c.req.param("id"), { ...message, attachments });
     return c.body(null, 202);
+  });
+
+  app.delete("/api/chats/:id/queue/:messageId", async (c) => {
+    const agent = await host.agent;
+    if (!agent.takeBack(c.req.param("id"), c.req.param("messageId"))) {
+      throw new UserError("message-sent", undefined, 409);
+    }
+    return c.body(null, 204);
   });
 
   app.post("/api/chats/:id/finish", async (c) => {
@@ -260,7 +266,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/stop", async (c) => {
-    await (await openChat(c.req.param("id"))).stop();
+    await (await host.agent).stopReply(c.req.param("id"));
     return c.body(null, 202);
   });
 

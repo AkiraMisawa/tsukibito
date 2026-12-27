@@ -211,11 +211,15 @@ test("nothing comes in while a reply is in progress", { tags: ["OWN-3"] }, async
   addExpert("stock");
   await restartWith({ words: Array(40).fill("a "), delayMs: 100 });
   await use();
-  onGitHub((directory) => write(join(directory, "experts/stock/EXPERT.md"), profile("Warehouse")));
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });
   await watchUntil(id, ({ running }) => running);
+  // What is new here is saved all the same.
+  addExpert("plan");
+  expect(await update()).toMatchObject(fine);
+  expect(filesIn("tsukibito")).toContain("experts/plan/EXPERT.md");
 
+  onGitHub((directory) => write(join(directory, "experts/stock/EXPERT.md"), profile("Warehouse")));
   expect(await update()).toMatchObject({ waiting: true });
   expect(read(join(home, "experts/stock/EXPERT.md"))).toBe(profile("stock"));
   await post(`/api/chats/${id}/stop`, {});
