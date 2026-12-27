@@ -1,16 +1,19 @@
+import { gridCellTextMeasure } from "@ex-grid/core";
 import { useMemo } from "react";
 import { Grid, GRID_FONT, type Column } from "./Grid.tsx";
 import { useTexts } from "./language.ts";
 import { formatNumber, type Table, type TableRow } from "./table.ts";
 
 const MAX_VISIBLE_ROWS = 15;
-const CELL_PADDING_PX = 20;
 const MENU_BUTTON_PX = 20;
 const MAX_WIDTH_PX = 360;
 
+// The widths of the columns are measured in this font, so wait for it before the first table.
+await document.fonts.load(`${GRID_FONT.sizePx}px ${GRID_FONT.family}`).catch(() => {});
+
 /** A table of a reply as a grid, to sort, filter, add up and copy to Excel */
 export default function TableGrid({ table }: { table: Table }) {
-  const label = useTexts().grid.grid!;
+  const label = useTexts().table;
   const columns = useMemo(() => table.columns.map((_, index) => toColumn(table, index)), [table]);
   return <Grid label={label} rows={table.rows} columns={columns} maxRows={MAX_VISIBLE_ROWS} />;
 }
@@ -19,15 +22,13 @@ function toColumn({ columns, rows }: Table, index: number): Column<TableRow> {
   const { header, number } = columns[index]!;
   const measureCell = ({ texts, numbers }: TableRow) => {
     const value = numbers[index] ?? null;
-    if (!number || value === null) return measure(texts[index]!);
-    // The grid shows ##### as soon as its estimate is too wide, so take the widest characters.
-    return measure(formatNumber(value, number).replace(/\d/g, "0").replace(/[^\d.,]/g, "W"));
+    return measure(!number || value === null ? texts[index]! : formatNumber(value, number));
   };
   const least = Math.max(measure(header) + MENU_BUTTON_PX, ...rows.map(measureCell));
   const common = {
     name: String(index),
     header,
-    least: Math.min(MAX_WIDTH_PX, Math.ceil(least) + CELL_PADDING_PX),
+    least: Math.min(MAX_WIDTH_PX, Math.ceil(least)),
     share: 1,
   };
   if (!number) return { ...common, value: ({ texts }) => texts[index] };
@@ -39,10 +40,8 @@ function toColumn({ columns, rows }: Table, index: number): Column<TableRow> {
   };
 }
 
-const canvas = document.createElement("canvas").getContext("2d")!;
-
-/** How wide a text is in the grid. Headers are bold, so take that for all. */
+/** How wide a cell must be for the grid to show all of a text. Headers are bold, so take that for all. */
 function measure(text: string): number {
-  canvas.font = `600 ${GRID_FONT.sizePx}px ${GRID_FONT.family}`;
-  return canvas.measureText(text).width;
+  const cell = gridCellTextMeasure({ font: GRID_FONT, document }, { bold: true });
+  return cell.textWidthPx(text) + 2 * cell.cellHorizontalPaddingPx;
 }

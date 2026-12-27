@@ -6,7 +6,7 @@ import { buildScene } from "@ex-grid/chart";
 import { afterEach, expect, test } from "vitest";
 import { describeGraph, toCsv } from "../server/graphs.ts";
 import type { ChatState, Decision } from "../shared/chat.ts";
-import { defineGraph } from "../shared/graph.ts";
+import { defineGraph, type Graph } from "../shared/graph.ts";
 import {
   app,
   azure,
@@ -26,6 +26,10 @@ const RATES = [
   { date: "2026-01-05", base: "GBP", quote: "JPY", rate: 211.25 },
   { date: "2026-01-07", base: "GBP", quote: "JPY", rate: 210 },
 ];
+
+async function drawPanel(graph: Graph) {
+  return buildScene(await defineGraph(graph), { width: 800, height: 300 }).panels[0]!;
+}
 
 let site: ReturnType<typeof createServer> | undefined;
 afterEach(() => void site?.close());
@@ -177,14 +181,9 @@ test("asks and reads again in another conversation", { tags: ["CHART-5"] }, asyn
   expect(paths).toEqual(["/rates", "/rates"]);
 });
 
-test("marks the highest and the lowest value", { tags: ["CHART-6"] }, async () => {
-  const csv = "x,y\n1,5\n2,9\n3,1\n4,9\n";
-  const { series } = await defineGraph({ csv, extremes: true });
-  expect(series.map(({ name, points }) => [name, points.map(({ x }) => x)])).toEqual([
-    ["y", [1, 2, 3, 4]],
-    ["Highest", [2]],
-    ["Lowest", [3]],
-  ]);
+test("shows the highest and the lowest value", { tags: ["CHART-6"] }, async () => {
+  const drawn = await drawPanel({ csv: "x,y\n1,5\n2,9\n3,1\n4,9\n", extremes: true });
+  expect(drawn.labels.map(({ text, point }) => [text, point])).toEqual([["9", 1], ["1", 2]]);
 });
 
 test("refuses more lines than anyone can tell apart", { tags: ["CHART-6"] }, async () => {
@@ -221,13 +220,9 @@ test("places dates and numbers in order, and names one after the other", { tags:
   expect(names.series[1]!.points).toEqual([{ x: 0, y: 1 }, { x: 1, y: null }]);
 });
 
-test("marks the points when a line would leave some out", { tags: ["CHART-2"] }, async () => {
-  const marked = async (csv: string) => {
-    const definition = await defineGraph({ csv });
-    const { panels } = buildScene(definition, { width: 800, height: 300 });
-    return panels[0]!.series[0]!.markers.length;
-  };
-  expect(await marked("x,y\n1,5\n2,\n3,6\n4,7\n")).toBe(3);
+test("marks a value between two gaps, which no line reaches", { tags: ["CHART-2"] }, async () => {
+  const marked = async (csv: string) => (await drawPanel({ csv })).series[0]!.markers.length;
+  expect(await marked("x,y\n1,5\n2,\n3,6\n4,7\n")).toBe(1);
   expect(await marked("x,y\n1,5\n2,6\n3,\n4,7\n5,8\n")).toBe(0);
 });
 

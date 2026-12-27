@@ -20,6 +20,10 @@ type Props = {
   onMistake: (mistake: string | null) => void;
 };
 
+// The editor would load this by itself, but whoever is quicker would get no explanations.
+// @ts-expect-error: Monaco has no types for it.
+await import("monaco-editor/languages/features/json/jsonMode.js");
+
 const FILE = monaco.Uri.parse("file:///config.json");
 /** Where "$schema" in the file leads */
 const SCHEMA = "file:///config.schema.json";
