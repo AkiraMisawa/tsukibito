@@ -75,11 +75,12 @@ export function SettingsPage({ view, onChange }: Props) {
             {unmerged && (
               <p>
                 {repository.unmerged}{" "}
-                <a href={unmerged} target="_blank" rel="noreferrer">
-                  {repository.showUnmerged}
+                <a href={unmerged.url} target="_blank" rel="noreferrer">
+                  {unmerged.opened ? repository.showPullRequest : repository.showUnmerged}
                 </a>
               </p>
             )}
+            {unmerged?.reason && <p className="dim">{repository.notOpened(unmerged.reason)}</p>}
             {replaced && <p className="dim">{repository.replaced(replaced)}</p>}
           </>
         )}

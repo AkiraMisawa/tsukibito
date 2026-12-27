@@ -25,9 +25,9 @@ test("the page gets the settings from the repository and leads to what isn't mer
   await expect.poll(() => effort.inputValue()).toBe("high");
   await repository().getByText(/The ones of this computer are now in .*replaced/).waitFor();
   // The settings have got the address of the repository.
-  const link = repository().getByRole("link", { name: "Look at them and merge" });
-  const comparison = `${forge.address.replace(/\.git$/, "")}/compare/main...tsukibito?expand=1`;
-  expect(await link.getAttribute("href")).toBe(comparison);
+  const link = repository().getByRole("link", { name: "Merge them in the pull request" });
+  await link.waitFor();
+  expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   expect(await forge.read("main", "config.json")).not.toContain(forge.address);
   expect(await forge.read("tsukibito", "config.json")).toContain(forge.address);
 
@@ -39,7 +39,7 @@ test("the page gets the settings from the repository and leads to what isn't mer
 });
 
 test("the page of an expert keeps it on this computer", { tags: ["OWN-6"] }, async () => {
-  const forge = await startFakeForge();
+  const forge = await startFakeForge({ refuses: "Not for you" });
   addExpert("stock", "Stock keeper");
   await open();
   await person("Stock keeper").click();
@@ -58,4 +58,6 @@ test("the page of an expert keeps it on this computer", { tags: ["OWN-6"] }, asy
   await repository().getByRole("button", { name: "Update now" }).click();
   await expect.poll(() => forge.read("tsukibito", "experts/stock/EXPERT.md")).toBeNull();
   await repository().getByText("Everything is saved as of").waitFor();
+  await repository().getByText(/couldn't open a pull request for them: .*Not for you/).waitFor();
+  await repository().getByRole("link", { name: "Look at them and merge" }).waitFor();
 });
