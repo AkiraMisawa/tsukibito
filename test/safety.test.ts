@@ -261,6 +261,30 @@ test("permission covers one site and one conversation", { tags: ["SAFE-3"] }, as
   expect(await talk(await createChat(), "session", "Go second")).toHaveLength(1);
 });
 
+test("permission for a conversation lasts until it is deleted", { tags: ["SAFE-3"] }, async () => {
+  const open = (by: string, url: string) => ({ by, name: "web_fetch", args: { url } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      open("Go first", "https://a.invalid/1"),
+      open("Go second", "https://a.invalid/2"),
+      open("Go third", "https://b.invalid/"),
+    ],
+  });
+  const id = await createChat();
+  expect(await talk(id, "session", "Go first")).toHaveLength(1);
+  await host.stop();
+  await start();
+  expect(await talk(id, "session", "Go second")).toHaveLength(0);
+  expect(await talk(id, "once", "Go third")).toHaveLength(1);
+
+  // The words of the saved file have to mean the same in every later version.
+  const saved = () => JSON.parse(readFileSync(join(home, "permissions.json"), "utf8"));
+  expect(saved()).toEqual({ conversations: { [id]: ["page:a.invalid"] } });
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
+  expect(saved()).toEqual({ conversations: {} });
+});
+
 test("images in a reply cannot be loaded from the internet", { tags: ["SAFE-9"] }, async () => {
   const response = await app.request(`${ORIGIN}/api/models`);
   const policy = response.headers.get("content-security-policy")!;
