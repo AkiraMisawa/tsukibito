@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import { jsonSchema } from "../server/configFile.ts";
 import { en } from "../shared/locales/en.ts";
@@ -116,6 +116,16 @@ test("the settings name the shared experts and say how up to date they are", { t
   await repository.getByRole("alert").getByText("Git could not do this").waitFor();
   await repository.getByText(/up to date as of/).waitFor();
   await roster.getByRole("link", { name: "Stock keeper" }).waitFor();
+});
+
+test("the settings show the repository that the build names", { tags: ["SHARE-11"] }, async () => {
+  const remote = join(home, "remote");
+  vi.stubEnv("TSUKIBITO_EXPERTS", remote);
+  await openSettings();
+  const repository = setting("Repository with shared experts");
+  await repository.getByRole("alert").getByText("Git could not do this").waitFor();
+  expect(await repository.getByRole("textbox").inputValue()).toBe("");
+  expect(await repository.getByRole("textbox").getAttribute("placeholder")).toBe(remote);
 });
 
 test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-21"] }, async () => {

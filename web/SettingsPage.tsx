@@ -24,7 +24,7 @@ type Props = { view: SettingsView; onChange: (view: SettingsView) => void };
 /** All settings, made from their definition. Every change is saved at once. */
 export function SettingsPage({ view, onChange }: Props) {
   const texts = useTexts();
-  const { schema, values, azureKey } = view;
+  const { schema, values, azureKey, defaultSharedRepository } = view;
   const [models, setModels] = useState<Models | null>(null);
   const [query, setQuery] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -46,6 +46,7 @@ export function SettingsPage({ view, onChange }: Props) {
   });
   const groups = [...new Set(found.map(({ group }) => group))];
 
+  const shared = values.sharing?.repository ?? defaultSharedRepository;
   const notes: Partial<Record<SettingKey, ReactNode>> = {
     "azure.apiKeyEnv": (values.azure || !azureKey.present) && (
       <p className={azureKey.present ? "dim" : "alert"}>
@@ -54,9 +55,9 @@ export function SettingsPage({ view, onChange }: Props) {
           : texts.settings.azureKeyMissing(azureKey.variable)}
       </p>
     ),
-    "sharing.repository": values.sharing?.repository && (
+    "sharing.repository": shared && (
       <RepositoryState
-        key={values.sharing.repository}
+        key={shared}
         load={fetchSharing}
         update={updateSharedExperts}
         describe={({ experts }, time) => repository.sharedAsOf(repository.experts(experts), time)}

@@ -3,7 +3,9 @@ import { addDays, mondayOf } from "../shared/days.ts";
 import { makePlan } from "../shared/plan.ts";
 import type { Project } from "../shared/projects.ts";
 import { readMessage } from "../shared/readMessage.ts";
-import type { Task, TaskDraft } from "../shared/tasks.ts";
+import type { Task, TaskDraft, TaskHelper } from "../shared/tasks.ts";
+import { findHelper } from "./api.ts";
+import { usePeople } from "./people.ts";
 import { MarkedText, TaskFields } from "./TaskFields.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
 import type { Board } from "./useBoard.ts";
@@ -16,7 +18,7 @@ type Props = {
   board: Board;
   projects: Project[];
   /** Return whether it worked. */
-  onAdd: (draft: TaskDraft) => Promise<boolean>;
+  onAdd: (draft: TaskDraft, helper: TaskHelper | null) => Promise<boolean>;
   onChangeDue: (
     task: Task,
     change: Pick<TaskDraft, "due" | "dueTime" | "source">,
@@ -32,6 +34,11 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   const [changes, setChanges] = useState<Partial<TaskDraft>>({});
   /** The id of the task whose due date the message changes */
   const [changed, setChanged] = useState("");
+  /** Who could do it */
+  const [helper, setHelper] = useState<TaskHelper | null>(null);
+  /** Whether the user wants that. undefined as long as they haven't said so */
+  const [wanted, setWanted] = useState<boolean>();
+  const people = usePeople();
   const input = useRef<HTMLTextAreaElement>(null);
   const heading = useId();
 
@@ -77,6 +84,18 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
     return shortage && shortage.minutes > (plan.shortage?.minutes ?? 0) ? shortage : null;
   }, [JSON.stringify(draft), target, board]);
 
+  const isNew = draft !== null && draft.title !== "" && !target;
+  const { title, source, project, start } = draft ?? {};
+  useEffect(() => {
+    if (!isNew) return setHelper(null);
+    let isCurrent = true;
+    const show = (found: TaskHelper | null) => {
+      if (isCurrent) setHelper(found);
+    };
+    findHelper(draft).then(show, () => show(null));
+    return () => void (isCurrent = false);
+  }, [isNew, title, source, project, start]);
+
   // A field that loses the focus and the next one can report changes at the same moment.
   const change = (part: Partial<TaskDraft>) => setChanges((all) => ({ ...all, ...part }));
 
@@ -84,17 +103,35 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
     setText("");
     setChanges({});
     setChanged("");
+    setWanted(undefined);
   }
 
+  /** The expert who begins with the task, by the choice of the user or by itself */
+  async function chooseHelper(draft: TaskDraft): Promise<TaskHelper | null> {
+    if (wanted === false) return null;
+    if (wanted) return helper && { ...helper, starts: false };
+    // The user can be faster than the answer to the last change.
+    const found = await findHelper(draft).catch(() => null);
+    return found?.starts ? found : null;
+  }
+
+  /** The user can go on with the next message at once, and a second Enter doesn't add this one again. */
   async function submit() {
-    if (!draft) return;
-    if (target) {
-      if (!draft.due) return;
-      const source = [target.source, draft.source].filter(Boolean).join("\n\n");
-      const { due, dueTime } = draft;
-      const change = { due, dueTime, source: source.slice(-MAX_SOURCE_LENGTH) };
-      if (await onChangeDue(target, change)) clear();
-    } else if (draft.title && (await onAdd(draft))) clear();
+    if (!draft || !(target ? draft.due : draft.title)) return;
+    clear();
+    if (await save(draft)) return;
+    setText((next) => (next.trim() ? `${text}\n\n${next}` : text));
+    setChanges((next) => ({ ...changes, ...next }));
+    setChanged((next) => next || changed);
+    setWanted((next) => next ?? wanted);
+  }
+
+  /** Returns whether it worked. */
+  async function save(draft: TaskDraft): Promise<boolean> {
+    if (!target) return onAdd(draft, await chooseHelper(draft));
+    const source = [target.source, draft.source].filter(Boolean).join("\n\n");
+    const { due, dueTime } = draft;
+    return onChangeDue(target, { due, dueTime, source: source.slice(-MAX_SOURCE_LENGTH) });
   }
 
   function renderDueChoices() {
@@ -109,6 +146,19 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
             {texts.until(nameDay(day), null)}
           </button>
         ))}
+      </div>
+    );
+  }
+
+  function renderHelper({ expert, starts }: TaskHelper) {
+    const { name } = people(expert);
+    const begins = wanted ?? starts;
+    return (
+      <div className="helper-choice">
+        <p>{begins ? texts.helper.begins(name) : texts.helper.canDo(name)}</p>
+        <button type="button" onClick={() => setWanted(!begins)}>
+          {begins ? texts.helper.notNow : texts.helper.letDo(name)}
+        </button>
       </div>
     );
   }
@@ -173,6 +223,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
               {texts.wouldMiss(nameDuration(shortage.minutes), nameDue(shortage))}
             </p>
           )}
+          {helper && renderHelper(helper)}
           <div className="choices">
             <button type="submit" className="main" disabled={target ? !draft.due : !draft.title}>
               {target ? texts.applyChange : texts.add}

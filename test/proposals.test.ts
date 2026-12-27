@@ -16,6 +16,7 @@ import {
   restartWith,
   watchUntil,
 } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 const profile = (name: string) => `---\nname: ${name}\ndescription: Knows ${name}\n---\n\nBe exact.\n`;
 
@@ -42,7 +43,7 @@ const inCopy = (path: string) => `shared/${readdirSync(join(home, "shared"))[0]}
 async function use(repository: string, more: object = {}) {
   await changeSetting("sharing", { repository, ...more });
   const ready = { updatedAt: expect.any(String), updating: false, problem: null };
-  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(ready), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(ready), PATIENCE_MS);
 }
 
 test("the user proposes a whole expert to the others", { tags: ["SHARE-7"] }, async () => {
@@ -163,8 +164,14 @@ test("further files go into the pull request that is open", { tags: ["SHARE-8"] 
   const closed = await look("stock");
   expect(closed.proposal).toBeNull();
   expect(proposedIn(closed)).toEqual([]);
-  expect((await proposeNow("stock", plum)).proposal!.branch).not.toBe(branch);
+  const { branch: second } = (await proposeNow("stock", plum)).proposal!;
+  expect(second).not.toBe(branch);
   expect(forge.pullRequests).toHaveLength(2);
+
+  // Someone has deleted its branch, so the next file can't go there.
+  await git(["branch", "-D", second], { directory: join(home, "forge/acme/pricer.git") });
+  expect(proposedIn(await proposeNow("stock", pear))).toEqual([pear]);
+  expect(forge.pullRequests).toHaveLength(3);
 });
 
 test("the user sees what looks personal", { tags: ["SHARE-9"] }, async () => {
@@ -353,7 +360,7 @@ test("a merge counts only once its files are here", { tags: ["SHARE-2", "SHARE-1
 
   await post(`/api/chats/${id}/stop`, {});
   const done = { waiting: false, updating: false, problem: null };
-  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(done), 10_000);
+  await vi.waitFor(async () => expect(await get("/api/sharing")).toMatchObject(done), PATIENCE_MS);
   expect(read(inCopy("price.txt"))).toBe("one\n");
   expect(read(inCopy(pear))).toBe("By the box\n");
   await update();

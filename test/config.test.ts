@@ -27,6 +27,7 @@ describe("config", () => {
         days: [1, 2, 3, 4, 5],
         buffer: 90,
       },
+      taskTokensPerDay: 300_000,
       sharing: { autoUpdate: true },
       mcpServers: {},
       prices: {},

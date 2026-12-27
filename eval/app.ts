@@ -7,9 +7,11 @@ import { Agent } from "../server/agent.ts";
 import { withResults } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import { Tasks } from "../server/tasks.ts";
 import { addUsage, type Approval, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
+import type { TaskDraft } from "../shared/tasks.ts";
 
 // Runs the real app with a real model, using the models and the login of the person who runs it.
 // Everything else, such as experts and history, lives in a temporary folder. It is thrown away
@@ -18,6 +20,7 @@ import { explain } from "../shared/problems.ts";
 export let home: string;
 export let agent: Agent;
 let model: string;
+let tasks: Tasks;
 
 let total = emptyChat.usage;
 
@@ -32,9 +35,12 @@ beforeAll(async () => {
   const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
   const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts }));
   const change = () => Promise.reject(new Error("The settings stay as they are"));
+  tasks = new Tasks(home);
   agent = await Agent.start(config, home, {
     choices: { read: () => config.experts, change },
     parallelRequests: () => config.parallelRequests,
+    tasks,
+    taskTokensPerDay: () => config.taskTokensPerDay,
   });
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);
@@ -98,6 +104,24 @@ export async function talk(expert: string | undefined, ...messages: string[]): P
     while (answered.followUp) await send("");
   }
 
+  return outcomeOf(chat, approvals);
+}
+
+/** Has an expert do a task of the user. Also returns the message to whoever asked. */
+export async function doTask(
+  expert: string,
+  about: Pick<TaskDraft, "title" | "asker" | "source">,
+): Promise<Outcome & { message: string }> {
+  const nothing = { due: null, dueTime: null, start: null, day: null, project: null };
+  const id = tasks.add({ ...nothing, ...about, minutes: 60 });
+  await agent.doTask(id, expert, false);
+  const chat = (await agent.open(tasks.get(id).help!.request))!;
+  const approvals = allowWriting(chat);
+  while (agent.busy) await sleep(100);
+  return { ...outcomeOf(chat, approvals), message: tasks.get(id).help?.reply ?? "" };
+}
+
+function outcomeOf(chat: Chat, approvals: Approval[]): Outcome {
   const { error, usage, messages: written } = chat.state;
   total = addUsage(total, usage);
   if (error) throw new Error(error);

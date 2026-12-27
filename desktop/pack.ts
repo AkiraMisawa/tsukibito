@@ -7,8 +7,11 @@ import { packager, type OfficialArch, type OfficialPlatform } from "@electron/pa
 import { icns, ico } from "./picture.ts";
 
 const [platform = process.platform, arch = process.arch] = process.argv.slice(2);
-/** `BUILDS_URL` is where users get the builds. Without it, the app doesn't look for newer ones. */
-const { VERSION, BUILDS_URL } = process.env;
+/**
+ * `BUILDS_URL` is where users get the builds. Without it, the app doesn't look for newer ones.
+ * `EXPERTS_URL` is the repository with the experts that users have from the start.
+ */
+const { VERSION, BUILDS_URL, EXPERTS_URL } = process.env;
 
 const out = "out";
 const work = join(out, "work");
@@ -25,7 +28,8 @@ run(process.platform === "win32" ? ["cmd.exe", "/c", ...install] : install, sour
 rmSync(join(source, "node_modules", "@anthropic-ai"), { recursive: true });
 const about = JSON.parse(readFileSync("package.json", "utf8"));
 const version = VERSION?.replace(/^v/, "") ?? about.version;
-writeFileSync(join(source, "package.json"), JSON.stringify({ ...about, version, builds: BUILDS_URL }));
+const build = { ...about, version, builds: BUILDS_URL, experts: EXPERTS_URL };
+writeFileSync(join(source, "package.json"), JSON.stringify(build));
 
 const icon = join(work, "icon");
 writeFileSync(`${icon}.ico`, ico());
