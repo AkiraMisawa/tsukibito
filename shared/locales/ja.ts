@@ -141,6 +141,7 @@ export const ja: Texts = {
     stop_request: "専門家を止めています",
     save_expert: "専門家を作っています",
     save_trigger: "自動実行を準備しています",
+    ask_for_decision: "質問を用意しています",
     draw_graph: "グラフを描いています",
     find_knowledge: "専門家の知識を調べています",
     read_knowledge: "専門家の知識を調べています",
@@ -182,6 +183,33 @@ export const ja: Texts = {
     neverTool: (server) =>
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
     deny: "断る",
+  },
+
+  inquiry: {
+    label: "決めてほしいこと",
+    recommended: "推奨",
+    reason: "推奨の理由",
+    own: "ほかの答えをここに書く",
+    ownFor: (question) => `「${question}」へのほかの答え`,
+    answer: "この質問に答える",
+    decideAll: (count) => `${count}つとも、この内容で決める`,
+    takeRows: (count) => (count === 0 ? "どれも選ばない" : `${count}件を選ぶ`),
+    none: "どれも選ばない",
+    sendOwn: "この答えを送る",
+    askFirst: "決める前に聞く",
+    seeWork: "この専門家の作業を見る",
+    close: "答えずに閉じる",
+  },
+
+  replies: {
+    reply: "返信",
+    replyTo: (name) => `${name}に返信`,
+    quote: "引用して返信",
+    direct: (name) => `${name}に直接届きます。`,
+    toManager: "付き人が受け取り、必要なら専門家に頼みます。",
+    sendToManager: "付き人に送る",
+    sendDirectly: (name) => `${name}に直接送る`,
+    cancel: "やめる",
   },
 
   change: {
@@ -660,7 +688,12 @@ export const ja: Texts = {
     new: "新しい会話",
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
-    results: { done: "が終わりました。", waiting: "が返事を待っています。", failed: "は途中で止まりました。" },
+    results: {
+      done: "が終わりました。",
+      waiting: "が返事を待っています。",
+      failed: "は途中で止まりました。",
+      replied: "から返信です。",
+    },
     resumed: "途中で中断したので、続きから再開しました。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",

@@ -10,8 +10,13 @@ import { describeStanding } from "./PullRequestLine.tsx";
 const URGENCY = ["waiting", "working", "queued", "done"];
 
 /** tsukibito's own conversations have a state only while it asks something. */
-export function stateOf({ request, questions }: ChatSummary): ExpertRequest["state"] | undefined {
-  return request?.state ?? (questions && "waiting");
+export function stateOf({ request, questions, inquiry }: ChatSummary): ExpertRequest["state"] | undefined {
+  return request?.state ?? (questions || inquiry ? "waiting" : undefined);
+}
+
+/** The first thing that the user has to decide on a card */
+export function firstQuestion({ inquiry }: ChatSummary): string | undefined {
+  return inquiry?.questions[0]?.question;
 }
 
 /** What needs the user comes first, then what is in progress. Otherwise keeps the order. */
@@ -49,9 +54,11 @@ export function describeProgress(
 ): string {
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
+  if (request?.problem) return explain(texts, request.problem);
+  const question = firstQuestion(chat);
+  if (question) return texts.home.asks(name, question);
   if (!request) return "";
-  const { state, problem, approvals, pullRequests, steps, conclusion = "" } = request;
-  if (problem) return explain(texts, problem);
+  const { state, approvals, pullRequests, steps, conclusion = "" } = request;
   const review = describeReview(request, texts);
   if (state === "working") {
     if (!steps) return texts.home.working(name);
@@ -87,6 +94,8 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   const { list } = texts.project;
   if (problem) return explain(texts, problem);
   if (approvals[0]) return ask(approvals[0], texts);
+  const question = firstQuestion(chat);
+  if (question) return question;
   if (state === "working") {
     if (!steps) return gist || describeActivity(activity, texts);
     const { name, number, count } = currentStep(steps);

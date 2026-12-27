@@ -147,6 +147,7 @@ export const en = {
     stop_request: "Stopping an expert",
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",
+    ask_for_decision: "Preparing a question",
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
     read_knowledge: "Looking through the knowledge of the experts",
@@ -189,6 +190,34 @@ export const en = {
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     deny: "Deny",
+  },
+
+  /** Questions with choices */
+  inquiry: {
+    label: "Decision",
+    recommended: "Recommended",
+    reason: "Why",
+    own: "Write another answer here",
+    ownFor: (question: string) => `Another answer to "${question}"`,
+    answer: "Answer this question",
+    decideAll: (count: number) => `Decide all ${count} like this`,
+    takeRows: (count: number) => (count === 0 ? "Take none" : `Take ${count}`),
+    none: "None of them",
+    sendOwn: "Send this answer",
+    askFirst: "Ask before deciding",
+    seeWork: "See the work of this expert",
+    close: "Close without an answer",
+  },
+
+  replies: {
+    reply: "Reply",
+    replyTo: (name: string) => `Reply to ${name}`,
+    quote: "Quote and reply",
+    direct: (name: string) => `Goes straight to ${name}.`,
+    toManager: "Goes to tsukibito, who asks the experts if necessary.",
+    sendToManager: "Send it to tsukibito",
+    sendDirectly: (name: string) => `Send it to ${name}`,
+    cancel: "Cancel",
   },
 
   change: {
@@ -687,7 +716,12 @@ export const en = {
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
-    results: { done: "is finished.", waiting: "needs a reply.", failed: "could not be finished." },
+    results: {
+      done: "is finished.",
+      waiting: "needs a reply.",
+      failed: "could not be finished.",
+      replied: "has an answer for you.",
+    },
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",

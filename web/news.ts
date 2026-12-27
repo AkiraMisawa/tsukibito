@@ -3,7 +3,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import { ask } from "./ApprovalCard.tsx";
-import { describePullRequest, describeReview, needsUser } from "./requests.ts";
+import { describePullRequest, describeReview, firstQuestion, needsUser } from "./requests.ts";
 
 /** What there is to tell about a conversation. Whatever differs from before is new. */
 export type News = {
@@ -13,8 +13,8 @@ export type News = {
   end?: string;
 };
 
-export function newsOf({ request, questions, wentOn }: ChatSummary): News {
-  const question = (request ? request.approvals : questions)?.[0]?.id;
+export function newsOf({ request, questions, inquiry, wentOn }: ChatSummary): News {
+  const question = ((request ? request.approvals : questions)?.[0] ?? inquiry)?.id;
   if (!request) return { question, end: wentOn?.at };
   if (question || request.state === "working" || request.state === "queued") return { question };
   const needy = request.pullRequests.filter(({ needsWork }) => needsWork);
@@ -31,14 +31,17 @@ export function wantsNews(chat: ChatSummary, project: Project | undefined): bool
 }
 
 /** In one line. The conversation has news. */
-export function describeNews({ request, questions, wentOn }: ChatSummary, texts: Texts): string {
+export function describeNews(chat: ChatSummary, texts: Texts): string {
+  const { request, questions, wentOn } = chat;
+  const decision = firstQuestion(chat);
   if (!request) {
-    if (questions?.[0]) return `${texts.states.waiting} · ${ask(questions[0], texts)}`;
+    const question = questions?.[0] ? ask(questions[0], texts) : decision;
+    if (question) return `${texts.states.waiting} · ${question}`;
     return wentOn?.problem ? explain(texts, wentOn.problem) : texts.notifications.wentOn;
   }
   const { state, problem, pullRequests, conclusion } = request;
   const needy = pullRequests.find(({ needsWork }) => needsWork);
   const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
-  const detail = problem ? explain(texts, problem) : (news ?? conclusion);
+  const detail = problem ? explain(texts, problem) : (decision ?? news ?? conclusion);
   return [texts.states[state], detail].filter(Boolean).join(" · ");
 }

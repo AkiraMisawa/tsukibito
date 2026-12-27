@@ -8,6 +8,7 @@ import {
   type RequestResult,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { Inquiry, Quote } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
@@ -15,11 +16,14 @@ import type { Project, SavedFile } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   answerApproval,
+  answerInquiry,
+  closeInquiry,
   createChat,
   deleteChat,
   fetchNeeds,
   finishRequest,
   moveChat,
+  replyTo,
   sendMessage,
   retryChat,
   stopChat,
@@ -32,11 +36,12 @@ import { Composer } from "./Composer.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
+import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
-import { Line, Messages, speaks } from "./Messages.tsx";
+import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { REVIEWER, usePeople, workerOn } from "./people.ts";
+import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
   expertLink,
@@ -50,6 +55,8 @@ import {
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { PullRequestLine } from "./PullRequestLine.tsx";
+import { ReplyContext } from "./replies.ts";
+import { ReplyBar, toQuote, type Replying } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
@@ -107,6 +114,8 @@ export function Talk(props: TalkProps) {
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** How many messages were sent in this view */
   const [sent, setSent] = useState(0);
+  /** What the next message replies to */
+  const [replying, setReplying] = useState<Replying | null>(null);
 
   const report = (error: unknown) => onProblem(toProblem(error));
 
@@ -135,13 +144,40 @@ export function Talk(props: TalkProps) {
   const currentEffort = chat.model ? chat.effort : (usual.effort ?? settings?.defaultEffort);
   const effort = closestEffort(pickedEffort === undefined ? currentEffort : pickedEffort, efforts);
 
+  /** Does something that has a reply, or lets one go on. Returns whether it has worked. */
+  async function act(action: () => Promise<void>): Promise<boolean> {
+    onProblem(null);
+    try {
+      await action();
+      setSent((count) => count + 1);
+      await onChange();
+      return true;
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
+
+  /** Sends what the user has written: to an expert if it replies to one, or else to this conversation. */
+  async function submit(text: string, files: File[]): Promise<boolean> {
+    if (!replying) return send(text, files);
+    const { said, direct } = replying;
+    const quote = toQuote(replying);
+    const isSent =
+      said.request && direct
+        ? await act(() => replyTo(said.request!, chatId!, { text, quote }, files))
+        : await send(text, files, quote);
+    if (isSent) setReplying(null);
+    return isSent;
+  }
+
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */
-  async function send(text: string, files: File[]): Promise<boolean> {
+  async function send(text: string, files: File[], quote?: Quote): Promise<boolean> {
     if (!model) return false;
     onProblem(null);
     try {
       const id = chatId ?? (await createChat(model, expert?.id, project?.id));
-      await sendMessage(id, text, model, effort, files);
+      await sendMessage(id, text, model, effort, files, quote);
       if (chatId) {
         setSent((count) => count + 1);
         setPicked(null);
@@ -179,19 +215,25 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  function renderResult({ id, title, state, text, problem, files = [] }: RequestResult) {
+  function renderResult({ id, title, state, text, problem, files = [], replies = [] }: RequestResult) {
     const asked = chats.find((chat) => chat.id === id);
     return (
-      <Line person={people(workerOn(asked?.request))}>
-        <p>
-          {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
-          {texts.chats.results[state]} {problem && explain(texts, problem)}
-        </p>
-        <div className="message assistant">
-          <ReplyText text={text} writing={false} />
-        </div>
-        {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
-      </Line>
+      <>
+        {replies.map((reply, index) => (
+          <OwnMessage key={index} message={reply} />
+        ))}
+        <Line person={people(workerOn(asked?.request))} said={asked && text ? text : undefined} request={id}>
+          <p>
+            {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
+            {texts.chats.results[replies.length > 0 && !problem ? "replied" : state]}{" "}
+            {problem && explain(texts, problem)}
+          </p>
+          <div className="message assistant">
+            <ReplyText text={text} writing={false} />
+          </div>
+          {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
+        </Line>
+      </>
     );
   }
 
@@ -209,23 +251,77 @@ export function Talk(props: TalkProps) {
     );
   }
 
+  /** The requests that were made in this conversation and don't ask beside it */
+  const askedHere = chats
+    .filter(({ id, request }) => chatId && request?.askedBy?.chatId === chatId && id !== besideId)
+    .toSorted((a, b) => a.startedAt.localeCompare(b.startedAt));
   /** Questions of this conversation, and of the experts that were asked in it */
   const approvals = [
     ...chat.approvals.map((approval) => ({ approval, chatId, from: person })),
-    ...chats
-      .filter(({ id, request }) => {
-        return chatId && request?.askedBy?.chatId === chatId && id !== besideId;
-      })
-      .flatMap(({ id, request }) =>
-        request!.approvals.map((approval) => ({
-          approval,
-          chatId: id,
-          from: people(workerOn(request)),
-        })),
-      ),
+    ...askedHere.flatMap(({ id, request }) =>
+      request!.approvals.map((approval) => ({
+        approval,
+        chatId: id,
+        from: people(workerOn(request)),
+      })),
+    ),
+  ];
+  /** Those with choices. `request` is that of the expert who asks, if it isn't this conversation */
+  const inquiries: { inquiry: Inquiry; request: string | null; from: Person }[] = [
+    ...(summary?.inquiry ? [{ inquiry: summary.inquiry, request: null, from: person }] : []),
+    ...askedHere.flatMap(({ id, request, inquiry }) =>
+      inquiry ? { inquiry, request: id, from: people(workerOn(request)) } : [],
+    ),
+  ];
+  /** What experts are still to answer that the user has told them here */
+  const unanswered = chats.filter(({ request }) => chatId && request?.replies?.chatId === chatId);
+
+  function renderInquiry({ inquiry, request, from }: (typeof inquiries)[number]) {
+    const asker = request ?? chatId!;
+    return (
+      <Line person={from}>
+        <InquiryCard
+          inquiry={inquiry}
+          work={request ? chatLink(request) : undefined}
+          onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
+          onAsk={(text) => setReplying({ said: { text, name: from.name, request }, direct: true })}
+          onClose={() => void act(() => closeInquiry(asker, inquiry.id))}
+        />
+      </Line>
+    );
+  }
+
+  function renderUnanswered(asked: ChatSummary) {
+    const { request } = asked;
+    const worker = people(workerOn(request));
+    return (
+      <>
+        {request!.replies!.sent.map((reply, index) => (
+          <OwnMessage key={index} message={reply} />
+        ))}
+        <Line person={worker}>
+          <p>
+            <ChatChip chat={asked} /> {describeProgress(asked, worker.name, overview.projects, texts)}
+          </p>
+        </Line>
+      </>
+    );
+  }
+
+  const placed: Placed[] = [
+    ...inquiries.map((asked) => {
+      const { id, after, askedAt } = asked.inquiry;
+      return { id, after: after[chatId!], at: askedAt, content: renderInquiry(asked) };
+    }),
+    ...unanswered.map((asked) => ({
+      id: asked.id,
+      at: asked.request!.replies!.at,
+      content: renderUnanswered(asked),
+    })),
   ];
 
   function placeholder() {
+    if (replying) return texts.replies.replyTo(replying.direct ? replying.said.name : people().name);
     if (request?.review) return texts.review.ask;
     if (expertId) return texts.composer.askExpert(person.name);
     return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
@@ -283,7 +379,7 @@ export function Talk(props: TalkProps) {
   ];
 
   return (
-    <>
+    <ReplyContext value={(said) => setReplying({ said, direct: true })}>
       {!summary && heading && (
         <div className="topic">
           <div>{heading}</div>
@@ -322,7 +418,8 @@ export function Talk(props: TalkProps) {
           }
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
-          questions={approvals.length}
+          placed={placed}
+          questions={approvals.length + inquiries.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
@@ -382,6 +479,9 @@ export function Talk(props: TalkProps) {
             onFix={chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
           />
         ))}
+        {replying && (
+          <ReplyBar replying={replying} onChange={setReplying} onCancel={() => setReplying(null)} />
+        )}
         {project && project.state !== "active" ? (
           <ProjectPause project={project} onChange={onChange} onError={report} />
         ) : (
@@ -391,7 +491,8 @@ export function Talk(props: TalkProps) {
             initialText={draft}
             running={chat.running}
             disabled={!model || (expertId !== null && !!expert?.problem)}
-            onSend={send}
+            onSend={submit}
+            focusOn={replying}
             onStop={() => chatId && stopChat(chatId).catch(report)}
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
@@ -405,7 +506,7 @@ export function Talk(props: TalkProps) {
           </Composer>
         )}
       </footer>
-    </>
+    </ReplyContext>
   );
 }
 

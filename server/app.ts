@@ -63,14 +63,21 @@ const savingSchema = z.strictObject({
 });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "always", "deny"]) });
 const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
-const messageSchema = z
-  .strictObject({
-    text: z.string().trim(),
-    model: z.string().min(1),
-    effort: z.enum(efforts).nullable().default(null),
-    files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
-  })
-  .refine(({ text, files }) => text || files.length > 0);
+const saidSchema = z.strictObject({
+  text: z.string().trim(),
+  quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
+  files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
+});
+const messageSchema = saidSchema
+  .extend({ model: z.string().min(1), effort: z.enum(efforts).nullable().default(null) })
+  .refine(hasContent);
+/** What the user says to an expert in the conversation of tsukibito that `from` names */
+const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+const inquiryAnswerSchema = z.strictObject({
+  id: z.string().min(1),
+  answers: z.array(z.string().trim().min(1)).min(1),
+  from: z.string().min(1).optional(),
+});
 
 /** `updatedAt` is that of the file that the user has corrected. */
 const correctionSchema = z.strictObject({
@@ -488,6 +495,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.post("/api/chats/:id/replies", async (c) => {
+    const { files, ...message } = await readBody(c, replySchema);
+    const attachments = files.map(toAttachment);
+    await (await host.agent).reply(c.req.param("id"), { ...message, attachments });
+    return c.body(null, 202);
+  });
+
   app.delete("/api/chats/:id/queue/:messageId", async (c) => {
     const agent = await host.agent;
     if (!agent.takeBack(c.req.param("id"), c.req.param("messageId"))) {
@@ -590,6 +604,17 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 202);
   });
 
+  app.post("/api/chats/:id/inquiry", async (c) => {
+    const answer = await readBody(c, inquiryAnswerSchema);
+    await (await host.agent).decide(c.req.param("id"), answer);
+    return c.body(null, 202);
+  });
+
+  app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
+    (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
   app.post("/api/chats/:id/stop", async (c) => {
     await (await host.agent).stopReply(c.req.param("id"));
     return c.body(null, 202);
@@ -605,6 +630,10 @@ function readVersion(c: Context): number | undefined {
   const version = z.coerce.number().int().positive().optional().safeParse(c.req.query("version"));
   if (!version.success) throw new UserError("bad-request");
   return version.data;
+}
+
+function hasContent({ text, files }: { text: string; files: unknown[] }): boolean {
+  return text !== "" || files.length > 0;
 }
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {

@@ -1,4 +1,4 @@
-import type { RequestOrigin } from "../shared/chat.ts";
+import type { PendingReplies, RequestOrigin } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Steps } from "../shared/steps.ts";
 import { readIfExists, writeJson } from "./files.ts";
@@ -14,6 +14,8 @@ export type RequestRecord = {
   reportTo?: string;
   /** Whether that conversation knows that the expert ended without a result */
   told?: boolean;
+  /** What the user has said to the expert in a conversation of tsukibito, which shows it with the answer */
+  replies?: PendingReplies;
   /** Set if tsukibito goes on after the result. Results with the same value go to it together */
   followUp?: string;
   /** When it was made (ISO 8601), if that was before its conversation began */

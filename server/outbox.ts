@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { RequestResult } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import type { Quote } from "../shared/inquiries.ts";
 import type { Attachment } from "./attachments.ts";
 import { writeJson } from "./files.ts";
 
@@ -12,6 +13,10 @@ export type Outgoing = {
   /** ISO 8601. Earlier messages go first */
   at: string;
   text: string;
+  /** What it replies to */
+  quote?: Quote;
+  /** Whether that is a question on a card, which the text answers */
+  answers?: boolean;
   attachments?: Attachment[];
   /** What came out of requests to experts. The model gets it before `text` */
   results?: RequestResult[];

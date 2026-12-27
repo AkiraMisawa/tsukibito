@@ -181,6 +181,16 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 - **REQ-8** Work that takes several steps shows them: all of them above its conversation, with those that are done, and the current one wherever the app says that the work is in progress. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done, and when such a request goes on, they are gone.
 
+## Decisions of the user
+
+- **ASK-1** When tsukibito or an expert needs a decision, it can ask with choices on a card: up to four questions, each with what follows from a choice, what is recommended, and why. From a table, the user takes any number of rows.
+- **ASK-2** The last choice is an answer in the user's own words. What the user writes anywhere else never counts as the answer.
+- **ASK-3** Such a question holds nothing up. The conversation goes on below it. It stays in its place, also after a restart, until the user answers or closes it, a new one replaces it, or the request is over. An answer that comes later is refused.
+- **ASK-4** The question of an expert also shows in the conversation that asked for the work, with a link to the work of the expert. The answer goes to the expert without a call of tsukibito's model.
+- **ASK-5** The user can reply to what tsukibito or an expert has said, or to marked words in it. The reply carries the quote. It goes straight to who said it, or to tsukibito if the user prefers.
+- **ASK-6** What the user says to an expert in a conversation of tsukibito is shown there together with the answer. tsukibito hears of both with the next message.
+- **ASK-7** Before deciding, the user can ask back. The question stays open meanwhile.
+
 ## Projects
 
 - **PROJ-1** A project brings together experts, repositories, and folders for one goal. The user creates, changes, and deletes it. What is changed counts from the next message on.

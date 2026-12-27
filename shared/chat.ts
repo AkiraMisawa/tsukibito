@@ -1,6 +1,7 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
+import type { Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { Target } from "./permissions.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
@@ -19,6 +20,8 @@ export type Message = {
    */
   role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume";
   text: string;
+  /** What a message of the user replies to */
+  quote?: Quote;
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
@@ -45,6 +48,10 @@ export type RequestResult = {
   files?: SavedFile[];
   /** Why it has failed */
   problem?: Problem;
+  /** What the user has said to the expert before that, in the conversation of tsukibito */
+  replies?: Reply[];
+  /** Until tsukibito has it: where it stands among what is new, in ISO 8601 */
+  at?: string;
 };
 
 export type PublishedChange = {
@@ -286,6 +293,16 @@ export type ExpertRequest = {
   review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
+  /** What the user has said to the expert in a conversation of tsukibito, until it has answered */
+  replies?: PendingReplies;
+};
+
+export type PendingReplies = {
+  /** The conversation that shows them */
+  chatId: string;
+  sent: Reply[];
+  /** When the user has sent the first one, in ISO 8601 */
+  at: string;
 };
 
 /** One line in a list of conversations */
@@ -308,6 +325,8 @@ export type ChatSummary = {
   wentOn?: { at: string; problem?: Problem };
   /** When the reply goes on that a usage limit has broken off (ISO 8601) */
   resumesAt?: string;
+  /** What the user has to decide for it */
+  inquiry?: Inquiry;
 };
 
 /** Who a model comes from */
