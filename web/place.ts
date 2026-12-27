@@ -9,11 +9,13 @@ const PAGES = [
   "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
-const PROJECT_VIEWS = ["new", "requests", "files", "triggers", "settings"] as const;
+const PROJECT_VIEWS = ["new", "requests", "tasks", "files", "triggers", "settings"] as const;
+export const TASK_VIEWS = ["list", "calendar", "finished"] as const;
 
 export type ExpertTab = (typeof EXPERT_TABS)[number] | "talk";
 /** "talk" is the conversation that was open before, or else the last one. "new" begins another. */
 export type ProjectView = (typeof PROJECT_VIEWS)[number] | "talk";
+export type TasksView = (typeof TASK_VIEWS)[number];
 
 /** What the page shows. It is the part of the URL after # */
 export type Place =
@@ -25,6 +27,8 @@ export type Place =
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
   /** `file` is the open one of what the project keeps */
   | { kind: "project"; id: string; view: ProjectView; file?: string }
+  /** `task` is the id of the open one */
+  | { kind: "tasks"; view: TasksView; task?: string }
   /** The page, or the file with the place of a setting in it */
   | { kind: "settings"; json: boolean; setting?: string }
   | { kind: "chat"; id: string };
@@ -32,6 +36,7 @@ export type Place =
 const EXPERT = "expert";
 const PROJECT = "project";
 const NEW_PROJECT = "new-project";
+const TASKS = "tasks";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
 
@@ -41,6 +46,10 @@ export const settingsLink = `#${SETTINGS}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;
 export const newProjectLink = (from?: string) => `#${[NEW_PROJECT, ...(from ? [from] : [])].join("/")}`;
+export function tasksLink(view: TasksView = "list", task?: string): string {
+  const parts = task ? [view, task] : view === "list" ? [] : [view];
+  return `#${[TASKS, ...parts].join("/")}`;
+}
 export const chatLink = (id: string) => `#${id}`;
 
 /** Without a tab, a new request to the expert */
@@ -65,6 +74,9 @@ function readPlace(): Place {
   const [kind, ...parts] = hash.split("/");
   if (kind === SETTINGS) return { kind, json: parts[0] === JSON_VIEW, setting: parts[1] };
   if (kind === NEW_PROJECT) return { kind, from: parts[0] };
+  if (kind === TASKS) {
+    return { kind, view: TASK_VIEWS.find((each) => each === parts[0]) ?? "list", task: parts[1] };
+  }
   if (kind !== EXPERT && kind !== PROJECT) return { kind: "chat", id: hash };
   const [id = "", view, file] = parts.map(decodeURIComponent);
   if (kind === PROJECT) {

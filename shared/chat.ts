@@ -196,6 +196,8 @@ export type Expert = {
   recommended: ModelChoice;
   /** From the settings of this user */
   chosen: ModelChoice;
+  /** Whether the user keeps it out of their personal repository */
+  onlyHere: boolean;
   folders: ExpertFolder[];
   /** Why the expert can't be used */
   problem: Problem | null;

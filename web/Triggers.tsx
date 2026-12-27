@@ -11,9 +11,10 @@ import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
-import { describeLimits, describeStart, weekdayNames } from "./triggerTexts.ts";
+import { describeLimits, describeStart } from "./triggerTexts.ts";
 import { spent } from "./usageTable.ts";
 import type { Overview } from "./useOverview.ts";
+import { Weekdays } from "./Weekdays.tsx";
 
 const RequestGrid = lazy(() => import("./RequestGrid.tsx"));
 
@@ -340,7 +341,6 @@ const NEW: Omit<TriggerDraft, "expert"> = {
 function TriggerForm({ experts, project, models, trigger, onSave, onCancel }: FormProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
-  const language = useLanguage();
   const [draft, setDraft] = useState<TriggerDraft>(
     trigger ? draftOf(trigger) : { ...NEW, expert: experts[0]!.id, project: project?.id },
   );
@@ -420,19 +420,10 @@ function TriggerForm({ experts, project, models, trigger, onSave, onCancel }: Fo
           </label>
           <div className="days" role="group" aria-label={texts.days}>
             <span>{texts.days}</span>
-            {weekdayNames(language).map((name, day) => (
-              <label key={day}>
-                <input
-                  type="checkbox"
-                  checked={when.days.includes(day)}
-                  onChange={({ target }) => {
-                    const others = when.days.filter((other) => other !== day);
-                    change({ when: { ...when, days: target.checked ? [...others, day] : others } });
-                  }}
-                />
-                {name}
-              </label>
-            ))}
+            <Weekdays
+              chosen={when.days}
+              onChange={(days) => change({ when: { ...when, days } })}
+            />
           </div>
         </>
       )}

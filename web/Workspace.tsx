@@ -21,6 +21,7 @@ import {
   pageLink,
   settingsFileLink,
   settingsLink,
+  tasksLink,
   usePlace,
   type ExpertTab,
 } from "./place.ts";
@@ -32,8 +33,11 @@ import { SettingsPage } from "./SettingsPage.tsx";
 import { StageHeader } from "./StageHeader.tsx";
 import { Tabs, type Tab } from "./Tabs.tsx";
 import { Talk } from "./Talk.tsx";
+import { TaskBrief } from "./TaskBrief.tsx";
+import { TasksPage } from "./TasksPage.tsx";
 import { TriggersPage } from "./Triggers.tsx";
 import { UsagePage } from "./UsagePage.tsx";
+import { useBoard } from "./useBoard.ts";
 import { useNotifications } from "./useNotifications.ts";
 import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
@@ -45,7 +49,7 @@ type Props = {
   onSettingsChange: (settings: SettingsView) => void;
 };
 
-const MANAGER_PAGES = ["requests", "triggers", "usage"] as const;
+const MANAGER_PAGES = ["tasks", "requests", "triggers", "usage"] as const;
 const EXPERT_PAGES = ["requests", "triggers", "knowledge", "settings"] as const;
 
 export function Workspace({ settings, onSettingsChange }: Props) {
@@ -62,6 +66,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, current, experts, projects } = overview;
+  const { board, reloadCalendars } = useBoard(overview.tasks);
   const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
 
   const inSettings = place.kind === "settings";
@@ -96,7 +101,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         { label: texts.tabs.talk, link: chatId ? location.hash : homeLink, current: !page },
         ...MANAGER_PAGES.map((each) => ({
           label: texts.tabs[each === "requests" ? "allRequests" : each],
-          link: pageLink(each),
+          link: each === "tasks" ? tasksLink() : pageLink(each),
           current: each === page,
         })),
       ];
@@ -181,6 +186,20 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "requests") {
       return <RequestsPage chats={chats} projects={projects} onError={report} />;
     }
+    if (place.kind === "tasks") {
+      return (
+        board && (
+          <TasksPage
+            board={board}
+            view={place.view}
+            current={place.task}
+            projects={projects}
+            onChange={reload}
+            onCalendarsChange={reloadCalendars}
+          />
+        )
+      );
+    }
     if (place.kind === "new-project") {
       const from = chats.find(({ id }) => id === place.from);
       // The conversation gives the project its first name.
@@ -223,6 +242,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           <ExpertSettings
             expert={expert}
             models={models?.options ?? []}
+            isSaved={Boolean(settings?.values.personalRepository) && !expert.shared}
             key={expert.id}
             onChange={async (path, value) => {
               onSettingsChange(await changeSetting(["experts", expert.id, ...path], value));
@@ -245,6 +265,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         overview={overview}
         models={models}
         settings={settings?.values}
+        brief={!expertId && board && <TaskBrief board={board} />}
         problem={problem}
         onProblem={setProblem}
         onStart={(id) => setStarted({ id, expert: expertId })}
@@ -275,6 +296,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         open={open}
         limit={limit as number | undefined}
         usage={usage.filter((record) => record.project === project.id)}
+        board={board}
         overview={overview}
         models={models}
         settings={settings?.values}

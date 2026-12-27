@@ -1,5 +1,6 @@
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { localDay } from "../shared/days.ts";
 import type { PricedUsage, UsageRecord } from "../shared/usage.ts";
 import type { Config } from "./config.ts";
 import { readIfExists, writeJson } from "./files.ts";
@@ -76,11 +77,6 @@ export function withCost(record: UsageRecord, prices: Config["prices"]): PricedU
   const { input, cached, output } = record;
   const cost = (input - cached) * price.input + cached * price.cached + output * price.output;
   return { ...record, cost: cost / PRICE_UNIT };
-}
-
-export function localDay(date: Date): string {
-  const [month, day] = [date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, "0"));
-  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function keyOf({ day, chatId, model, provider, plan, automatic }: UsageRecord): string {

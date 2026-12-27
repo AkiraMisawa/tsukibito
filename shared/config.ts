@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
 
@@ -13,10 +14,13 @@ export type SettingGroup =
   | "azure"
   | "claude"
   | "experts"
+  | "tasks"
   | "tools"
   | "app";
 
 const shownIn = (group: SettingGroup) => ({ group });
+
+const time = (usual: string) => z.string().regex(TIME_PATTERN).default(usual);
 
 const mcpServerSchema = z.union([
   z.strictObject({
@@ -44,6 +48,8 @@ export const configSchema = z.strictObject({
     .meta(shownIn("general")),
   /** Added to the instructions of every conversation */
   instructions: z.string().default("").meta(shownIn("general")),
+  /** Holds these settings and the user's own experts: an address, or "owner/name" on github.com */
+  personalRepository: z.string().min(1).optional().meta(shownIn("general")),
   /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
   defaultModel: z.string().min(1).optional().meta(shownIn("models")),
   /** Counts unless an expert or a request says otherwise */
@@ -98,7 +104,7 @@ export const configSchema = z.strictObject({
   parallelRequests: z.int().min(1).max(20).default(3).meta(shownIn("experts")),
   sharing: z
     .strictObject({
-      /** Holds the experts that several people use: "owner/name" on GitHub, or the address of any repository */
+      /** Holds the experts that several people use: an address, or "owner/name" on github.com */
       repository: z.string().min(1).optional(),
       /** Whether changes of others come in without asking */
       autoUpdate: z.boolean().default(true),
@@ -112,12 +118,29 @@ export const configSchema = z.strictObject({
       z.strictObject({
         model: z.string().min(1).optional(),
         effort: z.enum(efforts).optional(),
+        /** Whether to keep it out of the personal repository */
+        onlyHere: z.boolean().optional(),
         /** Where the folders are that its EXPERT.md names. It can read no others */
         folders: z.record(z.string(), z.string().min(1)).optional(),
       }),
     )
     .default({})
     .meta(shownIn("experts")),
+  /** When the user works. The plan for the tasks fills this time */
+  workday: z
+    .strictObject({
+      start: time("09:00"),
+      end: time("18:00"),
+      breakStart: time("12:00"),
+      breakEnd: time("13:00"),
+      /** From 0 (Sunday) to 6 */
+      days: z.array(z.int().min(0).max(6)).default([1, 2, 3, 4, 5]),
+      /** Minutes of every day that stay free for sudden requests */
+      buffer: z.int().min(0).max(480).default(90),
+    })
+    .refine(({ start, end }) => start < end, "The working day ends before it starts")
+    .prefault({})
+    .meta(shownIn("tasks")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

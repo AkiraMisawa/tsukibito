@@ -17,6 +17,10 @@ export const ja: Texts = {
     "azure-incomplete": () => "Azure OpenAIを使うには、設定にエンドポイントとモデルの両方が必要です",
     "bad-request": () => "送られた内容の形式が正しくありません",
     busy: () => "作業中の会話があります。終わるのを待つか止めてから、もう一度試してください",
+    "calendar-address": () => "カレンダーのアドレスを、https://から全部入れてください。",
+    "calendar-invalid": () =>
+      "このアドレスには、iCal形式のカレンダーがありません。カレンダーをWebページとして見せるアドレスは使えません。",
+    "calendar-unreachable": (reason: string) => `カレンダーを読めません: ${reason}`,
     "chat-not-found": () => "会話が見つかりません",
     "claude-failed": (reason) => `Claudeを使えません: ${reason}`,
     "claude-key-missing": (variable) =>
@@ -50,6 +54,7 @@ export const ja: Texts = {
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>
       "このPCにはログイン情報を安全に置く場所がありません。ターミナルで `npm run login` を実行してください",
+    "task-not-found": () => "このタスクはもうありません。",
     "token-limit": (limit) =>
       `${Number(limit).toLocaleString("ja")}トークンの上限を超えたので止めました。メッセージを送ると続けられます`,
     "trigger-folder-missing": (folder) => `フォルダー ${folder} を読めません`,
@@ -65,6 +70,14 @@ export const ja: Texts = {
     "git-missing": () => "Gitが見つかりません。入れるか、設定でGitのパスを指定してください",
     "sharing-conflict": (files) =>
       `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
+    "not-sent": (reason) =>
+      `リポジトリが変更を受け付けませんでした。あとで自動でもう一度送ります\n${reason}`,
+    "repository-address-incomplete": (name) =>
+      `${name}だけでは場所が分かりません。https://github.com/my-name/${name} のように、URL全体を入れてください`,
+    "repository-public": () =>
+      "このリポジトリは誰でも読めるため、何も保存していません。先に非公開にしてください",
+    "settings-have-secret": (place) =>
+      `${place}にパスワードかキーが書かれているようなので、設定は保存していません。環境変数に入れて、\${env:NAME}と書いてください`,
     unexpected: (message) => message,
   },
 
@@ -230,12 +243,132 @@ export const ja: Texts = {
   tabs: {
     label: "表示",
     talk: "会話",
+    tasks: "タスク",
     allRequests: "すべての依頼",
     requests: "依頼",
     triggers: "自動実行",
     usage: "使用量",
     knowledge: "覚えていること",
     settings: "設定",
+  },
+
+  tasks: {
+    intake: "届いたメッセージを貼る、または「木曜までに田中さんへ資料を送る」と書く",
+    add: "足す",
+    discard: "やめる",
+    today: "今日",
+    tomorrow: "明日",
+    until: (day, time) => `${day}${time ? ` ${time}` : ""}まで`,
+    overdue: (day) => `${day}を過ぎた`,
+    noDue: "期限なし",
+    self: "自分",
+    duration: (hours, minutes) =>
+      [hours > 0 && `${hours}時間`, (minutes > 0 || hours === 0) && `${minutes}分`]
+        .filter(Boolean)
+        .join(""),
+
+    views: { label: "タスクの見せ方", list: "一覧", calendar: "カレンダー", finished: "完了" },
+    fields: {
+      title: "やること",
+      asker: "相手",
+      due: "いつまで",
+      dueTime: "時刻",
+      minutes: "あとかかる時間",
+      day: "やる日",
+      start: "この日から",
+      project: "プロジェクト",
+    },
+    noProject: "なし",
+    dayHint: "やる日が空なら、会議の空きから自動で決まります。",
+    source: "元のメッセージ",
+    pane: "タスクの内容",
+    delete: "削除",
+    close: "閉じる",
+
+    draft: "新しいタスク",
+    noDueFound: "いつまでかが、はっきり書かれていません。",
+    inTimeFor: (meeting) => `カレンダーの「${meeting}」に間に合うようにします。`,
+    changeOrNew: "これは",
+    isNew: "新しいタスク",
+    isChange: (title) => `「${title}」の期限の変更`,
+    applyChange: "期限を変える",
+    wouldMiss: (time, until) => `足すと、${until}に${time}足りなくなります。`,
+
+    missing: (time, until) => `${until}に${time}足りません。`,
+    shortage: (time, until) => `どの順でやっても、${until}に${time}足りません。`,
+    shortageByChoice: (time, until) => `選んだ「やる日」のままだと、${until}に${time}足りません。`,
+    letPlanChoose: "日を決め直して間に合わせる",
+    daysForgotten: "やる日を決め直しました。",
+    askForTime: (asker) => `${asker}さんに期限を相談する文をコピー`,
+    askForTimeText: (asker, title, day) =>
+      `${asker}さん\n\nご依頼の「${title}」ですが、期限に間に合わない見込みです。${day}まで延ばしていただくことはできますか。`,
+    useBuffer: "急な頼みのためにあけてある時間も使えば、間に合います。",
+
+    finish: (title) => `「${title}」を完了にする`,
+    reopen: (title) => `「${title}」を未完了に戻す`,
+    markDone: "完了にする",
+    openAgain: "未完了に戻す",
+    finished: (title) => `「${title}」を完了にしました。`,
+    tell: (asker) => `${asker}さんへの連絡の文をコピー`,
+    tellText: (asker, title) => `${asker}さん\n\nご依頼の「${title}」が終わりました。ご確認ください。`,
+    copied: "コピーしました。貼り付けて送れます。",
+    added: (title, until) => `「${title}」を計画に入れました（${until}）。`,
+    deleted: (title) => `「${title}」を削除しました。`,
+    moved: (title, day) => `「${title}」は${day}にします。`,
+    dueChanged: (title, until) => `「${title}」の期限を${until}に変えました。`,
+    undo: "元に戻す",
+
+    forToday: "今日やる",
+    nothingToday: "今日の分は終わりました。",
+    room: (used, room) => `使える${room}のうち${used}`,
+    goesOn: (day) => `${day}にかけて`,
+    chosenDay: "やる日を選んだ",
+    tooLate: (until) => `${until}に間に合わない`,
+    waiting: "まだ始められない",
+    waitsUntil: (day) => `${day}から`,
+    undated: "期限なし",
+    unplanned: "入る時間がない",
+    recent: (count) => `最近完了したもの（${count}件）`,
+    none: "タスクはまだありません。頼まれたことを貼り付けると、空いた時間に入ります。",
+    noneFinished: "完了したタスクはまだありません。",
+    finishedAt: "完了した日時",
+
+    week: (first, last) => `${first}から${last}`,
+    thisWeek: "今週",
+    earlier: "前の週",
+    later: "次の週",
+    now: "今",
+    break: "休憩",
+    busy: "予定あり",
+    dueOn: (day) => `${day}が期限`,
+    dueMark: (title) => `〆 ${title}`,
+    moreDue: (count) => `ほか${count}件`,
+    work: (time) => `計画 ${time}`,
+    dayOff: "休みにする",
+    noDayOff: "休みをやめる",
+    isOff: "休み",
+    legend: { work: "タスク", meeting: "会議", free: "空き時間あつかいの予定" },
+    calendarHint:
+      "タスクは、会議の空きに期限の近い順で入ります。別の日に動かすには、タスクをその日へドラッグするか、開いて「やる日」を選びます。",
+    hours: "働く時間と、急な頼みのためにあけておく時間は、設定で変えられます。",
+
+    calendars: "カレンダー",
+    noCalendars: "カレンダーがないと、計画は会議を避けられません。",
+    calendarName: "名前",
+    calendarNamePlaceholder: "仕事",
+    calendarAddress: "iCal形式のアドレス",
+    calendarHelp:
+      "PCのGoogleカレンダーで、設定、自分のカレンダー、「カレンダーの統合」、「iCal形式の非公開URL」の順に開いてコピーします。このアドレスを知っている人は予定を見られるので、このPCの中だけに保存します。",
+    addCalendar: "カレンダーを足す",
+    reading: "読んでいます…",
+    readFrom: (site, time) => `${site}、${time}に読み取り`,
+    neverRead: "まだ読めていません",
+    removeCalendar: (name) => `${name}を外す`,
+
+    brief: (count) =>
+      count === 0 ? "今日やるタスクはありません。" : `今日やるタスクは${count}件です。`,
+    seePlan: "計画を見る",
+    ofProject: "タスクはまだありません。タスクの「プロジェクト」でここを選ぶと、並びます。",
   },
 
   chats: {
@@ -310,6 +443,8 @@ export const ja: Texts = {
     foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
+    onlyHere: "このPCだけに置く",
+    onlyHereHint: "自分用のリポジトリから、この専門家のフォルダーを外します。それまでの履歴は残ります。",
     newExpertDraft: "新しい専門家を作りたい。任せたいのは、",
   },
 
@@ -334,8 +469,8 @@ export const ja: Texts = {
     greeting: (goal) => `「${goal}」のために、何から始めますか。頼みごとはいくつ続けて送っても大丈夫です。`,
     ask: (name) => `${name}について頼む`,
 
-    pane: "依頼と資料",
-    views: { requests: "依頼", files: "資料", triggers: "自動実行", settings: "設定" },
+    pane: "依頼とタスクと資料",
+    views: { requests: "依頼", tasks: "タスク", files: "資料", triggers: "自動実行", settings: "設定" },
     back: "戻る",
     backToTalk: "会話に戻る",
     close: "閉じる",
@@ -466,6 +601,7 @@ export const ja: Texts = {
       azure: "Azure OpenAI",
       claude: "Claude",
       experts: "専門家",
+      tasks: "タスク",
       tools: "外部ツール",
       app: "アプリ",
     },
@@ -513,7 +649,11 @@ export const ja: Texts = {
       },
       expertsDirectory: {
         title: "専門家のフォルダーを置く場所",
-        help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。",
+        help: "自分の専門家と、業務の知識がここにたまります。置いてよい場所を指してください。場所を変えると、自分用のリポジトリには保存されません。",
+      },
+      personalRepository: {
+        title: "自分用のリポジトリ",
+        help: "この設定と自分の専門家を履歴ごと保存し、ほかのPCでも同じにします。非公開のGitリポジトリのURLを、`https://github.com/my-name/tsukibito-settings` のように入れてください。作り方はREADME.mdにあります。",
       },
       parallelRequests: {
         title: "同時に進める依頼の数",
@@ -521,7 +661,7 @@ export const ja: Texts = {
       },
       "sharing.repository": {
         title: "共有の専門家のリポジトリ",
-        help: "ほかの人と一緒に使う専門家の置き場所です。GitHubなら `会社名/リポジトリ名`、ほかのGitならアドレスを書きます。作り方はREADME.mdにあります。",
+        help: "ほかの人と一緒に使う専門家の置き場所です。GitリポジトリのURLを、`https://github.com/my-company/experts` のように入れてください。作り方はREADME.mdにあります。",
       },
       "sharing.autoUpdate": {
         title: "共有の専門家を自動で最新にする",
@@ -531,13 +671,25 @@ export const ja: Texts = {
         title: "専門家ごとの自分の設定",
         help: "専門家ごとのモデル、エフォート、フォルダーの場所です。共有はされません。専門家のページでも変えられます。",
       },
+      "workday.start": {
+        title: "仕事を始める時刻",
+        help: "この時刻から仕事を終える時刻までの間に、タスクの計画を入れます。",
+      },
+      "workday.end": { title: "仕事を終える時刻", help: "時刻のない期限は、ここまでと考えます。" },
+      "workday.breakStart": { title: "休憩の始まり", help: "休憩にはタスクを入れません。" },
+      "workday.breakEnd": { title: "休憩の終わり", help: "始まりと同じ時刻にすると、休憩なしになります。" },
+      "workday.days": { title: "仕事をする曜日", help: "1日だけの休みは、カレンダーで決めます。" },
+      "workday.buffer": {
+        title: "急な頼みのためにあけておく時間",
+        help: "計画が毎日あけておく時間です。単位は分です。",
+      },
       mcpServers: {
         title: "MCPサーバー",
         help: '別のプログラムのツールを使えるようにします。VS Codeのmcp.jsonの "servers" と同じ形です。',
       },
       gitPath: {
         title: "Gitのパス",
-        help: "Gitが自動で見つからないときだけ指定します。共有の専門家を使うときと、コードを変更するときに必要です。",
+        help: "Gitが自動で見つからないときだけ指定します。リポジトリを使うのに必要です。",
       },
       port: {
         title: "ポート",
@@ -558,13 +710,18 @@ export const ja: Texts = {
     azureKeyMissing: (variable) =>
       `APIキーがありません。環境変数 ${variable} か .env に入れて、起動し直してください。`,
     claudeReady: "使えます",
-    sharing: {
+    repository: {
       never: "まだ取ってきていません",
       updating: "最新にしています…",
       waiting: "新しい変更があります。返事が終わってから取り込みます",
-      experts: (count) => (count === 0 ? "専門家はまだいません" : `専門家${count}人`),
-      updatedAt: (experts, time) => `${experts}。${time}の時点で最新です`,
       update: "今すぐ最新にする",
+      experts: (count) => (count === 0 ? "専門家はまだいません" : `専門家${count}人`),
+      sharedAsOf: (experts, time) => `${experts}。${time}の時点で最新です`,
+      savedAsOf: (time) => `${time}の時点で、すべて保存してあります`,
+      unmerged: "mainブランチにまだ入っていない変更があります。",
+      showUnmerged: "差分を見てマージする",
+      replaced: (directory) =>
+        `リポジトリの内容と違うファイルがありました。このPCにあったほうは、ここに移しました: ${directory}`,
     },
     reset: "元に戻す",
     editJson: "JSONで編集",

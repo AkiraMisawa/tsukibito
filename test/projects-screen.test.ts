@@ -22,7 +22,7 @@ import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./ha
 const STOCK = "Instructions for stock";
 
 /** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests and files" });
+const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
 const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 const ask = (title: string, expert = "stock"): Call => ({
   by: "ask_expert",

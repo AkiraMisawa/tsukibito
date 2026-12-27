@@ -241,7 +241,7 @@ test("every page fits a narrow screen", { tags: ["SCREEN-10"] }, async () => {
     });
   expect(await tooWide()).toBeLessThanOrEqual(0);
   const views = {
-    tsukibito: ["All requests", "Automatic work", "Usage"],
+    tsukibito: ["Tasks", "All requests", "Automatic work", "Usage"],
     Stock: ["Requests", "Automatic work", "What it knows", "Settings"],
   };
   for (const [name, tabs] of Object.entries(views)) {

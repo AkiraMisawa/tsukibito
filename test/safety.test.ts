@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { type Action, judge } from "../server/permissions.ts";
-import { localDay } from "../server/usageLog.ts";
+import { localDay } from "../shared/days.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { startFakeAzure } from "./fake-azure.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";

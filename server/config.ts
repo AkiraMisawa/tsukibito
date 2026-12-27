@@ -38,17 +38,38 @@ export function expertsDirectory(config: Config, home: string): string {
 
 /** The repository with the shared experts, and where its copy is on this computer */
 export function sharedExperts(
-  { sharing, copilot }: Config,
+  config: Config,
   home: string,
 ): { address: string; directory: string } | null {
-  if (!sharing.repository) return null;
-  const address = /^[\w.-]+\/[\w.-]+$/.test(sharing.repository)
-    ? new URL(`${sharing.repository}.git`, copilot.host).href
-    : expandHome(sharing.repository);
+  const { repository } = config.sharing;
+  if (!repository) return null;
+  const { address, folder } = findRepository(repository, config);
+  return { address, directory: join(home, "shared", folder) };
+}
+
+/** The repository with the settings and own experts of the user, and where Git keeps its files */
+export function personalRepository(
+  config: Config,
+  home: string,
+): { name: string; address: string; gitDirectory: string } | null {
+  const name = config.personalRepository;
+  if (!name) return null;
+  const { address, folder } = findRepository(name, config);
+  return { name, address, gitDirectory: join(home, "personal", `${folder}.git`) };
+}
+
+/** `folder` is a name for the files of the app about it. */
+function findRepository(
+  repository: string,
+  { copilot }: Config,
+): { address: string; folder: string } {
+  const address = /^[\w.-]+\/[\w.-]+$/.test(repository)
+    ? new URL(`${repository}.git`, copilot.host).href
+    : expandHome(repository);
   // The name is for people who look into the folder, the rest keeps two repositories apart.
   const [name] = /[\w.-]*$/.exec(address.replace(/(\.git)?[\\/]*$/, ""))!;
   const hash = createHash("sha256").update(address).digest("hex").slice(0, 8);
-  return { address, directory: join(home, "shared", `${name}-${hash}`) };
+  return { address, folder: `${name}-${hash}` };
 }
 
 /**

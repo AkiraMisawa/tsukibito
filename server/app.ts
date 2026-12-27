@@ -8,15 +8,20 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { projectStates, type ShownFile } from "../shared/projects.ts";
+import type { Personal, Sharing } from "../shared/sharing.ts";
+import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
+import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
+import { sharedFolders } from "./experts.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
+import { dayOffSchema, taskChangeSchema, taskSchema } from "./tasks.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
@@ -114,11 +119,23 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json(viewSettings(host));
   });
 
-  app.get("/api/sharing", (c) => c.json(host.sharing.view()));
+  const viewSharing = () =>
+    host.sharing.view(({ directory }) => ({ experts: sharedFolders(directory).length }));
+  const viewPersonal = () => host.personal.view(({ replaced, unmerged }) => ({ replaced, unmerged }));
+
+  app.get("/api/sharing", (c) => c.json<Sharing | null>(viewSharing()));
 
   app.post("/api/sharing/update", async (c) => {
     await host.sharing.update();
-    return c.json(host.sharing.view());
+    return c.json<Sharing | null>(viewSharing());
+  });
+
+  app.get("/api/personal", (c) => c.json<Personal | null>(viewPersonal()));
+
+  app.post("/api/personal/update", async (c) => {
+    await host.personal.update();
+    host.refresh();
+    return c.json<Personal | null>(viewPersonal());
   });
 
   app.get("/api/accounts", async (c) => c.json(await host.read((agent) => agent.accounts.view())));
@@ -199,6 +216,43 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.header("content-type", "application/octet-stream");
     c.header("content-disposition", "attachment");
     return c.body(await readFile(path));
+  });
+
+  app.get("/api/tasks", (c) =>
+    c.json({ ...host.tasks.list(), workday: host.config.workday } satisfies TaskView),
+  );
+
+  app.get("/api/tasks/finished", (c) => c.json(host.tasks.finished()));
+
+  app.post("/api/tasks", async (c) => {
+    return c.json({ id: host.tasks.add(await readBody(c, taskSchema)) }, 201);
+  });
+
+  app.post("/api/tasks/days-off", async (c) => {
+    host.tasks.setDayOff(await readBody(c, dayOffSchema));
+    return c.body(null, 204);
+  });
+
+  app.patch("/api/tasks/:id", async (c) => {
+    host.tasks.change(c.req.param("id"), await readBody(c, taskChangeSchema));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/tasks/:id", (c) => {
+    host.tasks.delete(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/calendars", async (c) => c.json(await host.calendars.view()));
+
+  app.post("/api/calendars", async (c) => {
+    await host.calendars.add(await readBody(c, calendarSchema));
+    return c.body(null, 201);
+  });
+
+  app.delete("/api/calendars/:id", (c) => {
+    host.calendars.remove(c.req.param("id"));
+    return c.body(null, 204);
   });
 
   app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));

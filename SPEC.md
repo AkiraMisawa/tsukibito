@@ -100,12 +100,23 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply.
 - **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
 
+## Personal repository
+
+- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings and own experts on each of their computers. The repository can be empty at first.
+- **OWN-2** On a computer that is new to the repository, what the repository has counts. What the computer had instead is put aside, and the settings say where. Experts that only the computer has are added.
+- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings and the own experts is saved: projects and conversations stay on the computer.
+- **OWN-4** The app saves to the branch `tsukibito` and never changes the main branch, except for an empty repository. The settings lead to the page that shows the difference, where the user can merge it. What is changed on the main branch comes in, too.
+- **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
+- **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
+- **OWN-7** Nothing is saved to a repository that everybody can read. Settings with a password or a key in them are not saved until it is moved into an environment variable. The settings page says so.
+- **OWN-8** When the repository can't be reached or takes no changes, everything stays on this computer, the settings say why, and the app tries again. It never waits for the server when it ends.
+
 ## Shared experts
 
 - **SHARE-1** Naming a Git repository in the settings is all it takes to use the experts in it. They are listed apart from the user's own. `owner/name` means a repository on GitHub.
 - **SHARE-2** What others have changed comes in by itself, at the start and every few minutes, or only on request if the user prefers that. It never comes in while a reply is in progress.
 - **SHARE-3** What experts have noted on this computer stays when changes come in, also if both sides added to an index. If others have changed the same lines of another file, nothing comes in, and the user sees which file it is.
-- **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why.
+- **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why. The app never waits for the server when it ends.
 - **SHARE-5** A new expert belongs to the user alone. An own expert counts more than a shared one with the same folder name.
 - **SHARE-6** The app finds Git by itself, or uses the one that the settings name.
 
@@ -151,6 +162,28 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
 - **PROJ-16** The page of a project shows what the project has used in this month.
 - **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. From the next message on, it works as one of the project.
+
+## Tasks
+
+What the user has to do. No model is involved in any of it.
+
+- **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees.
+- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names.
+- **TASK-3** If the message names a meeting that is in the calendar, the task is due when that meeting starts.
+- **TASK-4** A message from somebody with open tasks can move the due date of one of them instead of adding another.
+- **TASK-5** The plan puts the open tasks into the time between the meetings, those that are due first at first. What was not done moves on by itself.
+- **TASK-6** The settings say when the user works, and how much time of every day stays free for sudden requests. The user can take single days off.
+- **TASK-7** The user can choose the day for a task, by dragging it or in its fields, and the first day on which it can be done. The plan keeps to both.
+- **TASK-8** If a deadline can't be met in any order, the screen says how much time is missing and until when, already before a new task is added. It offers a message that asks for more time. If only the days that the user has chosen are the reason, it offers to choose them again.
+- **TASK-9** The list shows the open tasks by the day on which the plan begins them, and how full each day is.
+- **TASK-10** The calendar shows a week with the meetings, the tasks between them, and what is due on each day.
+- **TASK-11** Every field of a task can be changed. Adding, finishing, moving, and deleting can be undone. For a finished task there is a message to whoever asked for it.
+- **TASK-12** Finished tasks stay in a table that can be sorted, filtered, and copied to Excel.
+- **TASK-13** Meetings come from any number of calendars in the iCal format, such as the secret address of a Google calendar. This includes repeated, moved, and cancelled meetings, other time zones, and whole days. What the calendar shows as free, or the user has declined, takes no time.
+- **TASK-14** If a calendar can't be read, the screen says why, and the plan goes on with the meetings of the last time.
+- **TASK-15** The address of a calendar stays on this computer, outside the settings. Neither the screen nor an error shows it again.
+- **TASK-16** The start page of tsukibito says how many tasks are planned for today, and whether time is missing.
+- **TASK-17** A task can belong to a project, which lists its tasks beside the conversation.
 
 ## Knowledge
 

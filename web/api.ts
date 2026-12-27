@@ -1,3 +1,4 @@
+import type { CalendarView } from "../shared/calendar.ts";
 import type {
   ChatEvent,
   ChatSummary,
@@ -11,7 +12,8 @@ import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
-import type { Sharing } from "../shared/sharing.ts";
+import type { Personal, Sharing } from "../shared/sharing.ts";
+import type { Task, TaskDraft, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -64,6 +66,15 @@ export async function updateSharedExperts(): Promise<Sharing | null> {
   return (await send("POST", "/api/sharing/update")).json();
 }
 
+/** Returns null if the settings name no repository. */
+export async function fetchPersonal(): Promise<Personal | null> {
+  return (await request("/api/personal")).json();
+}
+
+export async function updatePersonal(): Promise<Personal | null> {
+  return (await send("POST", "/api/personal/update")).json();
+}
+
 export async function fetchSettingsFile(): Promise<string> {
   return (await request("/api/settings/file")).text();
 }
@@ -88,6 +99,46 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function signOut(id: string): Promise<void> {
   await request(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function fetchTasks(): Promise<TaskView> {
+  return (await request("/api/tasks")).json();
+}
+
+export async function fetchFinishedTasks(): Promise<Task[]> {
+  return (await request("/api/tasks/finished")).json();
+}
+
+/** Returns the id. */
+export async function addTask(draft: TaskDraft): Promise<string> {
+  const { id } = await (await send("POST", "/api/tasks", draft)).json();
+  return id;
+}
+
+export type TaskChange = Partial<TaskDraft> & { done?: boolean };
+
+export async function changeTask(id: string, change: TaskChange): Promise<void> {
+  await send("PATCH", `/api/tasks/${id}`, change);
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await request(`/api/tasks/${id}`, { method: "DELETE" });
+}
+
+export async function setDayOff(day: string, off: boolean): Promise<void> {
+  await send("POST", "/api/tasks/days-off", { day, off });
+}
+
+export async function fetchCalendars(): Promise<CalendarView> {
+  return (await request("/api/calendars")).json();
+}
+
+export async function addCalendar(name: string, address: string): Promise<void> {
+  await send("POST", "/api/calendars", { name, address });
+}
+
+export async function removeCalendar(id: string): Promise<void> {
+  await request(`/api/calendars/${id}`, { method: "DELETE" });
 }
 
 export async function fetchTriggers(): Promise<Triggers> {

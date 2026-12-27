@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
-import { localDay } from "../server/usageLog.ts";
+import { localDay } from "../shared/days.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Triggers } from "../shared/triggers.ts";
