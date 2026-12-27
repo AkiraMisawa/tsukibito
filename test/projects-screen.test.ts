@@ -180,6 +180,7 @@ test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText("Sixteen boxes").waitFor();
   await pane().getByPlaceholder("Ask tsukibito").waitFor();
+  await pane().locator(".topic").getByText("tsukibito", { exact: true }).waitFor();
   // Its page has the conversations with the user, and this isn't one.
   await person("tsukibito").click();
   await tab("All requests").waitFor();
