@@ -82,7 +82,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const projectId = place.kind === "project" ? place.id : (begun?.project ?? chat?.project);
   const project = projects.find(({ id }) => id === projectId);
   const open = useOpenChats(place, project, chats, started?.id);
-  useNotifications(overview === emptyOverview ? undefined : chats, [open.talk, open.request]);
+  useNotifications(overview === emptyOverview ? undefined : chats, projects, [open.talk, open.request]);
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
@@ -318,6 +318,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           part={place.kind === "project" ? place.file : undefined}
           experts={experts}
           models={models?.options ?? []}
+          chats={chats.filter((chat) => chat.project === project.id)}
           onChange={reload}
         />
       );

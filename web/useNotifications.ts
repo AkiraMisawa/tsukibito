@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
-import { explain } from "../shared/problems.ts";
+import type { ChatSummary } from "../shared/chat.ts";
+import type { Project } from "../shared/projects.ts";
 import { useTexts } from "./language.ts";
+import { describeNews, newsOf, wantsNews, type News } from "./news.ts";
 import { chatLink } from "./place.ts";
-import { describePullRequest, describeReview } from "./requests.ts";
 
 declare global {
   interface Window {
@@ -12,45 +12,43 @@ declare global {
   }
 }
 
-const IN_PROGRESS = "in progress";
-
 /**
- * Tells the user outside of the page when an expert has ended or has a question, unless the user is
- * looking at it. `openChats` are the conversations on the screen.
+ * Tells the user outside of the page when somebody has ended or has a question, unless the user is
+ * looking at it. `chats` isn't set until the first list has arrived. `openChats` are the
+ * conversations on the screen.
  */
 export function useNotifications(
   chats: ChatSummary[] | undefined,
+  projects: Project[],
   openChats: (string | null)[],
 ): void {
   const texts = useTexts();
-  /** Where each request stood, by conversation. null until the first list has arrived */
-  const known = useRef<Map<string, string> | null>(null);
+  /** By conversation. null until the first list has arrived */
+  const known = useRef<Map<string, News> | null>(null);
 
   useEffect(() => {
     if (!chats) return;
-    const requests = chats.filter(({ request }) => request);
     const before = known.current;
-    known.current = new Map(requests.map(({ id, request }) => [id, standOf(request!)]));
+    known.current = new Map(chats.map((chat) => [chat.id, newsOf(chat)]));
     if (!before || !("Notification" in window) || Notification.permission !== "granted") return;
 
-    for (const { id, title, request } of requests) {
-      const stand = standOf(request!);
+    for (const chat of chats) {
+      const { id, title, request } = chat;
+      const { question, end } = known.current.get(id)!;
+      const last = before.get(id);
+      const isNew = question ? question !== last?.question : !!end && end !== last?.end;
+      if (!isNew || !wantsNews(chat, projects.find(({ id }) => id === chat.project))) continue;
+      const isRead = request && !request.unread && !question;
       // What ended before the page knew it is news only if nobody has seen it.
-      if (stand === IN_PROGRESS || stand === before.get(id)) continue;
-      if (!before.has(id) && !request!.unread && !request!.approvals[0]) continue;
-      const { state, problem, conclusion, askedBy } = request!;
+      if (!last && isRead) continue;
       // tsukibito tells what came out of the requests that it made.
-      const place = askedBy?.chatId ?? id;
+      const place = request?.askedBy?.chatId ?? id;
       // The list may arrive only after the user has read the answer and moved on.
-      const needy = request!.pullRequests.find(({ needsWork }) => needsWork);
-      const seen = !request!.unread && !request!.approvals[0] && !needy;
+      const seen = isRead && !request.pullRequests.some(({ needsWork }) => needsWork);
       const open = openChats.includes(id) || openChats.includes(place);
       if (document.hasFocus() && (seen || open)) continue;
 
-      const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
-      const detail = problem ? explain(texts, problem) : (news ?? conclusion);
-      const body = [texts.states[state], detail].filter(Boolean).join(" · ");
-      const notification = new Notification(title, { body, tag: id });
+      const notification = new Notification(title, { body: describeNews(chat, texts), tag: id });
       notification.onclick = () => {
         window.focus();
         // The window of the desktop app may be hidden.
@@ -60,12 +58,4 @@ export function useNotifications(
       };
     }
   }, [chats]);
-}
-
-/** Changes when there is something new to tell. */
-function standOf({ state, approvals, pullRequests }: ExpertRequest): string {
-  if (approvals[0]) return approvals[0].id;
-  if (state === "working" || state === "queued") return IN_PROGRESS;
-  const needy = pullRequests.filter(({ needsWork }) => needsWork);
-  return needy.length > 0 ? JSON.stringify(needy) : "ended";
 }

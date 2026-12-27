@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft } from "../shared/projects.ts";
 import {
   card,
@@ -14,6 +15,7 @@ import {
   send,
   tab,
   talkTo,
+  watchNotifications,
 } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
@@ -438,6 +440,87 @@ test("a project has a model, and shows what it has used", { tags: ["PROJ-15", "P
   await used.click();
   await page.getByRole("button", { name: "Project", exact: true }).click();
   await page.getByRole("gridcell", { name: "Move the stock" }).waitFor();
+});
+
+test("the user hears of a project what they want to hear", { tags: ["AUTO-9", "PROJ-30"] }, async () => {
+  for (const id of ["pears", "plums", "apples"]) addExpert(id, id);
+  /** What tsukibito does when the user says to count them */
+  const count = (id: string) => ({
+    ...{ by: `Count the ${id}`, name: "ask_expert" },
+    args: { expert: id, title: `Many ${id}`, message: "Count", follow_up: true },
+  });
+  const finish = (id: string) => ({
+    ...{ by: `Instructions for ${id}`, name: "finish_request" },
+    args: { conclusion: "Counted" },
+  });
+  const look = { by: "Instructions for plums", name: "web_fetch", args: { url: "https://a.invalid/" } };
+  const when = { kind: "schedule", time: "12:00", days: [] };
+  const plan = {
+    ...{ by: "Every day", name: "save_trigger" },
+    args: { expert: "apples", title: "Daily count", message: "Count", when },
+  };
+  const calls = [count("pears"), finish("pears"), count("plums"), look, count("apples"), finish("apples"), plan];
+  await restartWith({ words: ["ok"], calls });
+  const quiet = await addProject({ name: "Quiet", notifyManager: false, notifyRequests: "needed" });
+  const loud = await addProject({ name: "Loud" });
+  const { told, clickLast } = await watchNotifications();
+  await open();
+  await goTo("Loud");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settingsPart("Notifications").click();
+  await page.getByRole("button", { name: "Turn on notifications" }).click();
+  await page.getByRole("button", { name: "Turn on notifications" }).waitFor({ state: "detached" });
+  await person("tsukibito").click();
+
+  const say = async (project: string, text: string) => {
+    const { id } = await (await post("/api/chats", { model: FIRST, project })).json();
+    await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+    return id as string;
+  };
+  const wentOn = async (id: string) =>
+    (await get<ChatSummary[]>("/api/chats")).find((chat) => chat.id === id)?.wentOn;
+  // It ends and tsukibito goes on, but only the question of the next one comes.
+  const pears = await say(quiet, "Count the pears");
+  await expect.poll(() => wentOn(pears)).toBeTruthy();
+  await say(quiet, "Count the plums");
+  await expect.poll(told).toEqual(["Many plums: Needs you"]);
+
+  const apples = await say(loud, "Count the apples");
+  await expect.poll(async () => (await told()).slice(1).sort()).toEqual([
+    "Count the apples: tsukibito has gone on with the answers",
+    "Many apples: Done · Counted",
+  ]);
+  await post(`/api/chats/${apples}/messages`, { text: "Every day", model: FIRST });
+  await expect.poll(async () => (await told()).slice(3)).toEqual([
+    "Count the apples: Needs you · May I let apples start this by itself?",
+  ]);
+  await clickLast();
+  await card().waitFor();
+
+  // The settings say what comes, before the user has to find out.
+  await goTo("Quiet");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settingsPart("Notifications").click();
+  const preview = (count: number) => page.getByText(`${count} of the latest 3 would notify you.`).waitFor();
+  const toggle = (name: string) => page.getByRole("switch", { name });
+  await preview(1);
+  await toggle("tsukibito").click();
+  await preview(2);
+  const which = page.getByRole("combobox", { name: "Requests and automatic work" });
+  await which.selectOption("All that end or ask");
+  await preview(3);
+  await which.selectOption("None");
+  await preview(1);
+  await toggle("Notifications of this project").click();
+  await preview(0);
+  expect(await which.isDisabled()).toBe(true);
+  expect(await toggle("tsukibito").isDisabled()).toBe(true);
+  await toggle("Notifications of this project").click();
+  await which.selectOption("All that end or ask");
+  await preview(3);
+  // What is as usual doesn't stand in the file.
+  const file = () => readFileSync(join(home, "projects", quiet, "PROJECT.md"), "utf8");
+  await expect.poll(file).not.toContain("notify");
 });
 
 test("a conversation becomes a project, and moves to another one", { tags: ["PROJ-17"] }, async () => {

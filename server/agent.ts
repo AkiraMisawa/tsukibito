@@ -130,6 +130,8 @@ export class Agent {
   readonly #daily: { tasks: DailyTokens; reviews: DailyTokens };
   readonly #chats = new Map<string, Chat>();
   readonly #news = new WeakMap<Chat, ProjectNews>();
+  /** Of conversations with tsukibito. Only for notifications, so a restart may lose it */
+  readonly #wentOn = new Map<string, ChatSummary["wentOn"]>();
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
@@ -248,7 +250,8 @@ export class Agent {
         const record = this.requests.get(chat.id);
         if (!record) {
           const { approvals = [] } = this.#chats.get(chat.id)?.state ?? {};
-          return approvals.length > 0 ? { ...chat, questions: approvals } : chat;
+          const questions = approvals.length > 0 ? approvals : undefined;
+          return { ...chat, questions, wentOn: this.#wentOn.get(chat.id) };
         }
         return { ...chat, title: record.title ?? chat.title, request: this.#progress(chat.id, record) };
       });
@@ -532,6 +535,7 @@ export class Agent {
   async delete(id: string): Promise<void> {
     await this.#closing.get(id);
     this.#dropResult(id);
+    this.#wentOn.delete(id);
     this.#dispatcher.forget(id);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
@@ -656,9 +660,13 @@ export class Agent {
   }
 
   /** Called when a conversation has no reply in progress any more. */
-  #ended({ id, chatId }: Outgoing, { problem, stopped }: Ending): void {
+  #ended({ id, chatId, direct }: Outgoing, { problem, stopped }: Ending): void {
     const record = this.requests.get(chatId);
-    if (!record) return stopped ? this.#dropFollowUp(id) : this.#followUp(chatId, id);
+    if (!record) {
+      if (stopped) return this.#dropFollowUp(id);
+      if (!direct) this.#wentOn.set(chatId, { at: new Date().toISOString(), problem });
+      return this.#followUp(chatId, id);
+    }
     // As long as more messages wait for the expert, it isn't at the end.
     if (this.#isOpen(chatId)) return;
     const { done, askedBy } = record;

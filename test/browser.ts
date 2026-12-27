@@ -73,6 +73,7 @@ export async function watchNotifications() {
       }
       static async requestPermission() {
         sessionStorage.setItem("permission", "granted");
+        return "granted";
       }
       text: string;
       constructor(title: string, { body }: { body: string }) {
