@@ -31,7 +31,7 @@ import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
-import { Outbox, type Outgoing } from "./outbox.ts";
+import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
@@ -133,16 +133,15 @@ export class Agent {
       isPaused: (chatId) => this.projects.isPaused(chatId),
     });
     this.triggers = new Triggers(home, {
-      start: (trigger, files) => this.#startTrigger(trigger, files),
-      isRunning: (chatId) =>
-        this.#dispatcher.messages(chatId).some(({ maxTokens }) => maxTokens !== undefined),
+      start: (...run) => this.#startTrigger(...run),
+      isRunning: (chatId) => this.#dispatcher.messages(chatId).some(isAutomatic),
       isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
     this.helpers = new TaskHelpers({ ...this, tasks, tokensPerDay: taskTokensPerDay });
     this.#dispatcher = new Dispatcher(new Outbox(join(home, "outbox")), {
       limit: parallelRequests,
       counts: (chatId) => this.requests.get(chatId) !== undefined,
-      paused: (chatId) => this.projects.isPaused(chatId),
+      paused: (message) => this.projects.isPaused(message.chatId) || this.#isStopped(message),
       open: (message) => this.#openFor(message),
       compose: (message) => this.#compose(message),
       onQueue: (chatId) => this.#showQueue(chatId),
@@ -367,26 +366,48 @@ export class Agent {
    */
   async move(id: string, project: string | null): Promise<void> {
     if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
-    const { expert } = this.requests.get(id) ?? {};
-    if (project !== null && expert !== undefined && !this.projects.includes(project, expert)) {
-      throw new UserError("expert-not-in-project", this.experts.get(expert).name);
-    }
     const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
     const moved = [id, ...asked];
+    for (const each of project === null ? [] : moved) {
+      const { expert } = this.requests.get(each) ?? {};
+      if (expert !== undefined && !this.projects.includes(project!, expert)) {
+        throw new UserError("expert-not-in-project", this.experts.get(expert).name);
+      }
+    }
     this.projects.assign(moved, project);
     this.usage.move(moved, project ?? undefined);
     await this.#breakOff(moved.filter((each) => this.projects.isPaused(each)));
     this.goOn();
   }
 
-  /** Interrupts replies in projects that are paused now. */
+  /** What is in progress breaks off when automatic work is stopped, and goes on afterwards. */
+  async pauseAutomaticWork(paused: boolean): Promise<void> {
+    await this.triggers.pause(paused);
+    if (!paused) return this.goOn();
+    const stopped = this.requests.all.flatMap(([id]) => {
+      const message = this.#dispatcher.current(id);
+      return message && this.#isStopped(message) ? id : [];
+    });
+    await this.#breakOff(stopped);
+  }
+
+  /** Whether a message waits until the user allows automatic work again */
+  #isStopped(message: Outgoing): boolean {
+    return this.triggers.paused && isAutomatic(message) && !message.byHand;
+  }
+
+  /** Interrupts replies that have to wait now. */
   async #breakOff(chatIds: string[]): Promise<void> {
-    for (const chatId of chatIds) {
-      if (!this.#dispatcher.isActive(chatId)) continue;
-      this.#dispatcher.suspend(chatId);
-      const chat = this.#chats.get(chatId) ?? (await this.#opening.get(chatId));
-      if (chat) await this.#close(chatId, chat);
-    }
+    const active = chatIds.filter((chatId) => this.#dispatcher.isActive(chatId));
+    await Promise.all(
+      active.map(async (chatId) => {
+        const chat = this.#chats.get(chatId);
+        // Closes it first, because the next message to it may go out at once and has to open it again.
+        const closed = chat && this.#close(chatId, chat);
+        this.#dispatcher.suspend(chatId);
+        await closed;
+      }),
+    );
   }
 
   /** Deletes a project with its conversations and its automatic work. What it only names stays. */
@@ -434,10 +455,11 @@ export class Agent {
   async #startTrigger(
     { id: trigger, expert, project, title, message, effort: wanted, maxTokens }: Parameters<TriggerStart>[0],
     files: string[],
+    byHand: boolean,
   ): Promise<string> {
     const prepared = await this.#prepare({ expert, project, effort: wanted });
     const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
-    return this.#launch({ ...prepared, text, maxTokens }, { expert, title, trigger });
+    return this.#launch({ ...prepared, text, maxTokens, byHand }, { expert, title, trigger });
   }
 
   /** Finds out how an expert works if tsukibito hasn't asked it. */
@@ -461,7 +483,7 @@ export class Agent {
 
   /** Begins a request. Returns its id. */
   #launch(
-    message: Prepared & Pick<Outgoing, "text" | "maxTokens">,
+    message: Prepared & Pick<Outgoing, "text" | "maxTokens" | "byHand">,
     about: Pick<RequestRecord, "expert" | "title" | "trigger">,
   ): string {
     const { chatId } = message;
@@ -505,10 +527,11 @@ export class Agent {
   }
 
   /** Called when a conversation has no reply in progress any more. */
-  #ended({ chatId }: Outgoing, { problem, stopped }: Ending): void {
+  #ended({ id, chatId }: Outgoing, { problem, stopped }: Ending): void {
     const record = this.requests.get(chatId);
+    if (!record) return stopped ? this.#dropFollowUp(id) : this.#followUp(chatId, id);
     // As long as more messages wait for the expert, it isn't at the end.
-    if (!record || this.#isOpen(chatId)) return;
+    if (this.#isOpen(chatId)) return;
     const { done, askedBy } = record;
     const seen = [chatId, askedBy?.chatId].some((id) => id && this.#chats.get(id)?.watched);
     this.requests.set(chatId, {
@@ -558,8 +581,20 @@ export class Agent {
     if (reportTo && followUp) this.#followUp(reportTo, followUp);
   }
 
-  /** Has tsukibito go on once every result that it needs for that is there. */
+  /** What tsukibito wanted to do next was part of the reply that the user has stopped. */
+  #dropFollowUp(message: string): void {
+    for (const [id, record] of this.requests.all) {
+      if (record.followUp === message) this.requests.set(id, { ...record, followUp: undefined });
+    }
+  }
+
+  /**
+   * Has tsukibito go on once every result that it needs for that is there. `followUp` is the message
+   * that it was answering when it asked for them.
+   */
   #followUp(chatId: string, followUp: string): void {
+    // Until its reply is complete, it can ask more experts.
+    if (this.#dispatcher.messages(chatId).some(({ id }) => id === followUp)) return;
     const asked = this.requests.all.filter(([, record]) => record.followUp === followUp);
     if (asked.some(([, { done, problem }]) => !done && !problem)) return;
     const results = this.#dispatcher.held(chatId)?.results ?? [];
@@ -612,7 +647,8 @@ export class Agent {
     const request = given && this.#withWorkspace(id, given);
     const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.create(id, role, model);
-    if (request) this.requests.set(id, request);
+    // What is known of it may have changed in the meantime.
+    if (request) this.requests.set(id, { ...request, ...this.requests.get(id) });
     return this.#openChat(session, opening);
   }
 
@@ -650,7 +686,7 @@ export class Agent {
     if (maxTokens === "shared") {
       const limit = this.helpers.usedUp();
       if (limit !== null) void this.#dispatcher.interrupt(id, { code: "task-limit", detail: String(limit) });
-    } else if (state.usage.input + state.usage.output > maxTokens) {
+    } else if (state.usage.input + state.usage.output >= maxTokens) {
       void this.#dispatcher.interrupt(id, { code: "token-limit", detail: String(maxTokens) });
     }
   }

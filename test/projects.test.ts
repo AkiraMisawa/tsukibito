@@ -485,6 +485,11 @@ test("a conversation moves into a project and out of it", { tags: ["PROJ-17", "P
   await say(other);
   const refused = await move(other, project);
   expect(await refused.json()).toEqual({ error: { code: "expert-not-in-project", detail: "Sales" } });
+  // Neither does a conversation move without the requests that were made in it.
+  const lacking = await addProject({ name: "Sell the stock", experts: ["sales"] });
+  expect(await (await move(talk, lacking)).json()).toEqual({
+    error: { code: "expert-not-in-project", detail: "Stock" },
+  });
   expect((await move(talk, "nowhere")).status).toBe(404);
   expect((await move("nobody", project)).status).toBe(404);
   expect(await places()).toEqual([null, null, null]);

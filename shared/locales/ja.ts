@@ -61,7 +61,7 @@ export const ja: Texts = {
       "自動実行を止めているか、今日のトークンを使い切ったので、専門家は自動では始めませんでした。タスクは計画に入っています",
     "task-not-found": () => "このタスクはもうありません。",
     "token-limit": (limit) =>
-      `${Number(limit).toLocaleString("ja")}トークンの上限を超えたので止めました。メッセージを送ると続けられます`,
+      `${Number(limit).toLocaleString("ja")}トークンの上限に達したので止めました。メッセージを送ると続けられます`,
     "trigger-folder-missing": (folder) => `フォルダー ${folder} を読めません`,
     "trigger-limit": (limit) => `今日はもう${limit}回動いたので、始めませんでした`,
     "trigger-not-found": () => "この自動実行はもうありません",
@@ -184,7 +184,7 @@ export const ja: Texts = {
     add: "自動実行を追加",
     pause: "すべて止める",
     resume: "再開する",
-    paused: "すべての自動実行を止めています。止めている間の分は、再開しても実行しません。",
+    paused: "すべての自動実行を止めています。途中だったものは、再開すると続きから進みます。止めている間の分は、再開しても実行しません。",
     notify: "通知を受け取る",
     notifyDenied: "ブラウザがこの画面の通知を止めています。ブラウザの設定で許可してください。",
     ask: "会話で頼んで増やす",
