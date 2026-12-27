@@ -10,6 +10,8 @@ export type Spent = {
   tokens: number;
   /** null if there is no usage with a known price */
   cost: number | null;
+  /** Whether that is all of the cost */
+  complete: boolean;
 };
 
 type Named = Pick<Expert | Project, "id" | "name">;
@@ -23,15 +25,19 @@ export function usageTable(records: PricedUsage[], by: Grouping, names: Names): 
   const { groups, columns } = names.texts.usagePage;
   const header = (text: string, number: NumberStyle | null = null) => ({ header: text, number });
   const priced = records.some(({ cost }) => cost !== null);
+  const showUnreported = unreportedIn(records) > 0;
   const rows = [...Map.groupBy(records, (record) => keyOf(record, by)).values()].map((group) => {
     // Where nothing was used the cost is known to be 0.
     const [total, automatic, own] = [group, ...splitByOrigin(group)].map((records) =>
-      records.length > 0 ? spent(records) : { tokens: 0, cost: 0 },
+      records.length > 0 ? spent(records) : { tokens: 0, cost: 0, complete: true },
     );
     const labels = labelsOf(group[0]!, by, names);
-    const numbers = priced
-      ? [total!.cost, own!.cost, automatic!.cost, total!.tokens]
-      : [total!.tokens, own!.tokens, automatic!.tokens];
+    const numbers = [
+      ...(priced
+        ? [total!.cost, own!.cost, automatic!.cost, total!.tokens]
+        : [total!.tokens, own!.tokens, automatic!.tokens]),
+      ...(showUnreported ? [unreportedIn(group)] : []),
+    ];
     return {
       texts: [...labels, ...numbers.map((number) => String(number ?? ""))],
       numbers: [...labels.map(() => null), ...numbers],
@@ -57,6 +63,7 @@ export function usageTable(records: PricedUsage[], by: Grouping, names: Names): 
             header(columns.yourTokens, TOKENS),
             header(columns.automaticTokens, TOKENS),
           ]),
+      ...(showUnreported ? [header(columns.unreported, TOKENS)] : []),
     ],
     rows: rows.map(({ texts, numbers }) => ({ texts, numbers })),
   };
@@ -67,12 +74,22 @@ export function spent(records: PricedUsage[]): Spent {
   return {
     tokens: sum(records.map(({ input, output }) => input + output)),
     cost: costs.length > 0 ? sum(costs) : null,
+    complete: records.every(hasFullCost),
   };
 }
 
+/** How many replies and summaries have no cost, because Copilot has not reported it */
+export function unreportedIn(records: PricedUsage[]): number {
+  return sum(records.map(({ unreported = 0 }) => unreported));
+}
+
+function hasFullCost({ cost, unreported }: PricedUsage): boolean {
+  return cost !== null && !unreported;
+}
+
 /** The cost, or the tokens if no price is known */
-export function formatSpent({ cost, tokens }: Spent, texts: Texts, language: string): string {
-  if (cost !== null) return formatDollars(cost);
+export function formatSpent({ cost, tokens, complete }: Spent, texts: Texts, language: string): string {
+  if (cost !== null) return complete ? formatDollars(cost) : texts.usagePage.atLeast(formatDollars(cost));
   return texts.usagePage.tokens(tokens.toLocaleString(language));
 }
 
@@ -93,7 +110,7 @@ export function usageBars(
   { texts, experts }: Names,
   most = 7,
 ): { inDollars: boolean; bars: Bar[] } {
-  const inDollars = records.every(({ cost, plan }) => cost !== null && !plan);
+  const inDollars = records.every((record) => hasFullCost(record) && !record.plan);
   const amount = (records: PricedUsage[]) => {
     const { cost, tokens } = spent(records);
     return inDollars ? (cost ?? 0) : tokens;

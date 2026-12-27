@@ -11,6 +11,7 @@ import {
   formatDollars,
   formatSpent,
   spent,
+  unreportedIn,
   usageBars,
   usageTable,
   type Bar,
@@ -56,7 +57,10 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
   const { inDollars, bars } = usageBars(records, names);
   const total = spent(records);
   const covered = coveredByPlan(records);
-  const unpriced = new Set(records.flatMap(({ cost, model }) => (cost === null ? model : [])));
+  const unreported = unreportedIn(records);
+  const unpriced = new Set(
+    records.flatMap(({ cost, model, unreported }) => (cost === null && !unreported ? model : [])),
+  );
 
   return (
     <main>
@@ -102,7 +106,7 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
                   most={Math.max(...bars.map(({ own, automatic }) => own + automatic))}
                   format={(value) =>
                     formatSpent(
-                      { cost: inDollars ? value : null, tokens: value },
+                      { cost: inDollars ? value : null, tokens: value, complete: true },
                       allTexts,
                       language,
                     )
@@ -135,6 +139,9 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
                 {texts.noPrice([...unpriced].join(", "))}{" "}
                 <a href={settingsFileLink("prices")}>{texts.addPrice}</a>
               </p>
+            )}
+            {unreported > 0 && (
+              <p className="notice">{texts.unreported(unreported.toLocaleString(language))}</p>
             )}
             <small>{texts.hint}</small>
           </>

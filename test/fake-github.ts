@@ -22,17 +22,42 @@ export function signInAs(...logins: string[]): void {
   write("copilot/config.json", JSON.stringify(content));
 }
 
+/** A reply of a model of Copilot, with 100 tokens in and 5 out. `credits` are what it reports. */
+function streamReply(credits: number | null): string {
+  const chunk = { id: "reply", object: "chat.completion.chunk", created: 0, model: "gpt-x" };
+  const usage = {
+    prompt_tokens: 100,
+    completion_tokens: 5,
+    total_tokens: 105,
+    prompt_tokens_details: { cached_tokens: 80 },
+  };
+  const billed = credits === null ? {} : { copilot_usage: { total_nano_aiu: credits * 1e9, token_details: [] } };
+  const parts = [
+    { ...chunk, choices: [{ index: 0, delta: { role: "assistant", content: "Certainly" }, finish_reason: null }] },
+    { ...chunk, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+    { ...chunk, choices: [], usage, ...billed },
+  ];
+  return [...parts.map((part) => JSON.stringify(part)), "[DONE]"].map((data) => `data: ${data}\n\n`).join("");
+}
+
 /**
  * Pretends to be GitHub until the test ends, for whoever is signed in with "token of <login>".
- * Returns the requests. Call this before the app starts.
+ * Every model of Copilot answers "Certainly". `creditsOf` returns the credits for the next reply, or
+ * null to leave them out. Returns the requests. Call this before the app starts.
  */
-export async function startFakeGitHub(): Promise<{ path: string; token: string }[]> {
+export async function startFakeGitHub(
+  creditsOf: () => number | null = () => null,
+): Promise<{ path: string; token: string }[]> {
   const requests: { path: string; token: string }[] = [];
   const server = createServer(async (req, res) => {
     const path = req.url!;
     const token = req.headers.authorization?.replace("Bearer ", "") ?? "";
     requests.push({ path, token });
     const body = Buffer.concat(await req.toArray()).toString();
+    if (path === "/chat/completions") {
+      res.writeHead(200, { "content-type": "text/event-stream" }).end(streamReply(creditsOf()));
+      return;
+    }
     const login = token.replace("token of ", "");
     const { id, method, params } = path.startsWith("/mcp") ? JSON.parse(body) : {};
     const answer = path.startsWith("/mcp")

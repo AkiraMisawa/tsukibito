@@ -4,13 +4,14 @@ import { formatDollars } from "./usageTable.ts";
 
 /** How much this conversation has exchanged with which models */
 export function UsageLine({ usage }: { usage: Usage }) {
-  const { input, cached, output, credits, dollars = 0, models } = usage;
+  const { input, cached, output, credits, unreported = 0, dollars = 0, models } = usage;
   const language = useLanguage();
   const texts = useTexts().usage;
   const format = (value: number) => value.toLocaleString(language, { maximumFractionDigits: 2 });
   const parts = [
     texts.tokens(format(input + output)),
-    ...(credits > 0 ? [texts.credits(format(credits))] : []),
+    ...(credits > 0 ? [(unreported ? texts.creditsAtLeast : texts.credits)(format(credits))] : []),
+    ...(credits === 0 && unreported ? [texts.creditsUnknown] : []),
     ...(dollars > 0 ? [texts.dollars(formatDollars(dollars, 3))] : []),
     ...models,
   ];

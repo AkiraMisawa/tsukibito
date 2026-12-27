@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ChatSummary } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
@@ -16,7 +17,7 @@ import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 
 const MAX_FOUND = 10;
-const MAX_TEXT_LENGTH = 6000;
+const PAGE_LENGTH = 6000;
 /** How long the data of a graph is good enough to draw it again */
 const REUSE_MS = 10 * 60_000;
 
@@ -105,7 +106,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
     ),
     ...(project ? [keepingTool(agent, project, null), readingTool(agent, project)] : []),
     graphTool(agent),
-    ...requestTools(agent),
+    ...requestTools(agent, project),
   ];
 }
 
@@ -144,7 +145,7 @@ export function expertTools(
     ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
     ...(project ? [keepingTool(agent, project, expert)] : []),
     graphTool(agent),
-    ...requestTools(agent, expert.id),
+    ...requestTools(agent, project, expert.id),
   ];
 }
 
@@ -191,13 +192,14 @@ function graphTool(agent: Agent): Tool {
  * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
  * user discussed with it without any expert.
  */
-function requestTools(agent: Agent, expert?: string): Tool[] {
+function requestTools(agent: Agent, project?: ProjectProfile, expert?: string): Tool[] {
+  const order = project ? "those of this project first" : "newest first";
   return [
     tool(
       "find_requests",
       expert
-        ? "Find past requests to you and their conclusions, newest first"
-        : "Find past conversations, newest first. Those with experts have a conclusion",
+        ? `Find past requests to you and their conclusions, ${order}`
+        : `Find past conversations, ${order}. Those with experts have a conclusion`,
       z.strictObject({
         words: z
           .string()
@@ -205,13 +207,17 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
       }),
       async ({ words }, { chatId }) => {
         const chats = await agent.chats(words);
+        const names = new Map(agent.projects.list().map(({ id, name }) => [id, name]));
+        const isNear = (chat: ChatSummary) => project !== undefined && chat.project === project.id;
         const found = chats
           .filter(({ id }) => id !== chatId)
           .filter(({ request }) => !expert || request?.expert === expert)
+          .sort((a, b) => Number(isNear(b)) - Number(isNear(a)))
           .slice(0, MAX_FOUND)
-          .map(({ id, title, updatedAt, excerpt, request }) => {
+          .map(({ id, title, project, updatedAt, excerpt, request }) => {
             const { expert, state, conclusion } = request ?? {};
-            return { id, expert, title, updatedAt, state, conclusion, excerpt };
+            const place = project && names.get(project);
+            return { id, expert, title, project: place, updatedAt, state, conclusion, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },
@@ -219,17 +225,22 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
     tool(
       "read_request",
       "Read a conversation from find_requests, for when its conclusion is not enough",
-      z.strictObject({ id: z.string() }),
-      async ({ id }) => {
+      z.strictObject({
+        id: z.string(),
+        page: z.int().min(1).max(999).optional().describe("1 is the end. The higher, the further back"),
+      }),
+      async ({ id, page = 1 }) => {
         if (expert && agent.requests.get(id)?.expert !== expert) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
           .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
           .join("\n\n");
-        // The conclusion is at the end, so cut from the front.
-        return text.length > MAX_TEXT_LENGTH
-          ? `(beginning left out)\n${text.slice(-MAX_TEXT_LENGTH)}`
-          : text;
+        const pages = Math.max(1, Math.ceil(text.length / PAGE_LENGTH));
+        if (page > pages) throw new Error(`There are only ${pages} pages`);
+        // The conclusion is at the end, so count from there.
+        const end = text.length - (page - 1) * PAGE_LENGTH;
+        const part = text.slice(Math.max(0, end - PAGE_LENGTH), end).toWellFormed();
+        return pages > 1 ? `(page ${page} of ${pages}, from the end)\n${part}` : part;
       },
     ),
   ];

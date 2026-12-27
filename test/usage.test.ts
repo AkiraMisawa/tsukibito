@@ -1,11 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { eventTranslator } from "../server/copilot/events.ts";
 import { withCost } from "../server/usageLog.ts";
 import { localDay } from "../shared/days.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
-import { coveredByPlan, usageTable } from "../web/usageTable.ts";
+import { coveredByPlan, formatSpent, spent, usageBars, usageTable } from "../web/usageTable.ts";
+import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import {
   app,
   createChat,
@@ -85,6 +87,68 @@ test("counts an AI credit of Copilot as one cent", { tags: ["USAGE-3"] }, () => 
   const chat = { chatId: "a", expert: null, automatic: false, day: today };
   const record = { ...chat, ...tokens, model: "x", provider: "copilot" as const, credits: 50 };
   expect(withCost(record, {}).cost).toBe(0.5);
+});
+
+test.skipIf(WITH_CLAUDE)("doesn't take a missing amount of Copilot for nothing", { tags: ["USAGE-4"] }, async () => {
+  const credits = [null, 0.5, 0];
+  await startFakeGitHub(() => credits.shift()!);
+  signInAs("one");
+  await restartWith({ words: ["Yes"] }, NOWHERE);
+  const id = await createChat({ model: "gpt-x" });
+  const usage = async () => (await watchUntil(id, () => true)).usage;
+  await ask(id, "gpt-x");
+  expect(await usage()).toMatchObject({ credits: 0, unreported: 1 });
+  expect((await report()).records).toMatchObject([{ provider: "copilot", unreported: 1, cost: null }]);
+
+  // A reply that costs nothing is something else.
+  await ask(id, "gpt-x");
+  await ask(id, "gpt-x");
+  expect(await usage()).toMatchObject({ credits: 0.5, unreported: 1 });
+  expect((await report()).records).toMatchObject([{ unreported: 1, cost: 0.005 }]);
+  await restartWith({ words: ["Yes"] }, NOWHERE);
+  expect(await usage()).toMatchObject({ credits: 0.5, unreported: 1 });
+
+  // Azure OpenAI has no credits, so none are missing.
+  const other = await createChat();
+  await ask(other);
+  await restartWith({ words: ["Yes"] }, NOWHERE);
+  expect((await watchUntil(other, () => true)).usage).not.toHaveProperty("unreported");
+  expect((await report()).records.at(-1)).not.toHaveProperty("unreported");
+});
+
+test("a summary by Copilot has an unknown cost", { tags: ["USAGE-4"] }, () => {
+  const summary = (selectedModel: string) => {
+    const translate = eventTranslator(() => null);
+    translate({ type: "session.start", data: { selectedModel } } as never);
+    const compactionTokensUsed = { model: "gpt-x", inputTokens: 100, outputTokens: 5 };
+    return translate({ type: "session.compaction_complete", data: { compactionTokensUsed } } as never);
+  };
+  expect(summary("auto")).toMatchObject([{ type: "used", usage: { credits: 0, unreported: 1 } }]);
+  expect(summary("azure/gpt-5")).toMatchObject([{ type: "used", usage: { credits: 0 } }]);
+  expect(summary("azure/gpt-5")).not.toMatchObject([{ usage: { unreported: 1 } }]);
+});
+
+test("every sum says that a cost is missing in it", { tags: ["USAGE-4", "USAGE-1"] }, () => {
+  const base = { day: today, model: "x", provider: "copilot", automatic: false, input: 10, cached: 0, output: 0 } as const;
+  const records = [
+    { ...base, chatId: "a", expert: null, credits: 50 },
+    { ...base, chatId: "b", expert: "dev", credits: 100, unreported: 2 },
+    { ...base, chatId: "c", expert: "stock", credits: 0, unreported: 1 },
+  ].map((record) => withCost(record, {}));
+  const names = { texts: en, chats: [], experts: [], projects: [] };
+  const { columns, rows } = usageTable(records, "expert", names);
+  expect(columns.at(-1)!.header).toBe("Replies of unknown cost");
+  expect(rows.map(({ numbers }) => numbers)).toEqual([
+    [null, 1, 1, 0, 10, 2],
+    [null, 0.5, 0.5, 0, 10, 0],
+    [null, null, null, 0, 10, 1],
+  ]);
+  const total = (some: PricedUsage[]) => formatSpent(spent(some), en, "en");
+  expect(records.map((record) => total([record]))).toEqual(["$0.50", "$1.00+", "10 tokens"]);
+  expect(total(records)).toBe("$1.50+");
+  // Bars in dollars would show too little.
+  expect(usageBars(records, names).inDollars).toBe(false);
+  expect(usageBars([records[0]!], names).inDollars).toBe(true);
 });
 
 test("counts Claude at the prices of the API, but as nothing if a plan covers it", { tags: ["CLAUDE-5"] }, () => {

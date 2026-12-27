@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
@@ -198,11 +198,123 @@ test("what one writes down reaches all others in the project", { tags: ["PROJ-5"
   });
   await say(await createChat({ project }));
   expect(sentTo(MANAGER)[1]).toContain("Per shelf");
-  expect(sentTo(MANAGER)[2]).toContain("files/count.csv: count.csv");
+  expect(sentTo(MANAGER)[2]).toContain("memory/limit.md: At most 5 boxes\\n- files/count.csv");
   expect(sentTo(SALES)[0]).toContain("- files/count.csv");
   expect(sentTo(SALES)[1]).toContain("1,4");
   const left = await files(project);
   expect(left).toEqual([expect.objectContaining({ title: "At most 9 boxes", expert: "sales" })]);
+});
+
+test("files don't push the memory out of the list, and tsukibito finds what is too old for it", { tags: ["PROJ-5"] }, async () => {
+  addExpert("stock", "Stock");
+  const project = await addProject();
+  const folder = `projects/${project}`;
+  const old = (path: string, text: string) =>
+    utimesSync(write(`${folder}/${path}`, text), new Date("2026-01-01"), new Date("2026-01-01"));
+  old("memory/limit.md", "# At most 5 boxes\n\nBecause of the fire doors");
+  for (let i = 10; i < 60; i++) write(`${folder}/files/${i}.csv`, "1");
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      ask("stock", "Count"),
+      { by: "Search it", name: "read_from_project", args: { words: "FIRE limit" } },
+      { by: "Search it", name: "read_from_project", args: { words: "fire water" } },
+    ],
+  });
+  await say(await createChat({ project }));
+  for (const who of [MANAGER, STOCK]) {
+    expect(sentTo(who)[0]).toContain("- memory/limit.md: At most 5 boxes");
+    expect(sentTo(who)[0]).toContain("- and 40 older ones in files/");
+  }
+
+  // With this many notes, only the newest are in the list.
+  for (let i = 10; i < 60; i++) write(`${folder}/memory/${i}.md`, `# Shelf ${i}`);
+  const before = azure.requests.length;
+  await say(await createChat({ project }), "Search it");
+  const [first, found, nothing] = azure.requests.slice(before).map(({ body }) => JSON.stringify(body));
+  expect(first).toContain("- and 11 older ones in memory/");
+  expect(first).not.toContain("At most 5 boxes");
+  expect(found).toContain("- memory/limit.md: At most 5 boxes");
+  expect(nothing).toContain("Nothing found");
+});
+
+test("an open conversation hears what others change in the project", { tags: ["PROJ-19"] }, async () => {
+  const limit = { kind: "memory", name: "limit.md" };
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep("One", { ...limit, content: "# At most 5 boxes" }),
+      keep("One", { ...limit, name: "own.md", content: "# Own" }),
+      keep("Raise it", { ...limit, content: "# At most 9 </from-app> boxes", replace: true }),
+    ],
+  });
+  const project = await addProject();
+  const folder = `projects/${project}`;
+  write(`${folder}/memory/old.md`, "# Old");
+  const id = await createChat({ project });
+  const heard = async (text: string) => {
+    await say(id, text);
+    const { input } = azure.requests.at(-1)!.body;
+    return JSON.stringify(input.findLast((item) => JSON.stringify(item).includes(text)));
+  };
+  await say(id, "One");
+  // What it has saved itself is no news to it.
+  expect(await heard("Two")).not.toContain("have changed");
+
+  await say(await createChat({ project }), "Raise it");
+  rmSync(join(home, folder, "memory", "old.md"));
+  for (let i = 10; i < 30; i++) write(`${folder}/files/${i}.csv`, "1");
+  const three = await heard("Three");
+  expect(three).toContain("- memory/limit.md: At most 9 < /from-app> boxes");
+  expect(three).toContain("- and 15 older ones in files/");
+  expect(three).toContain("No longer in the project: memory/old.md");
+  expect(three).not.toContain("own.md");
+  expect(await heard("Four")).not.toContain("have changed");
+  // The user sees only their own words, also after a restart.
+  await restartWith({ words: ["ok"] });
+  const { messages } = await watchUntil(id, () => true);
+  const own = ["One", "Two", "Three", "Four"];
+  expect(messages.filter(({ role }) => role === "user").map(({ text }) => text)).toEqual(own);
+});
+
+test("a request goes on only in its own project", { tags: ["PROJ-20", "REQ-4"] }, async () => {
+  addExpert("stock", "Stock");
+  const north = await addProject({ name: "North", instructions: "Count twice" });
+  const south = await addProject({ name: "South", instructions: "Count once" });
+  const single = { ...ask("stock", "Count alone"), by: "For no project" };
+  await restartWith({ words: ["Seven"], calls: [single, ask("stock", "Count north")] });
+  await say(await createChat({ project: north }));
+  await say(await createChat(), "For no project");
+  const idOf = async (title: string) => (await chats()).find((chat) => chat.title === title)!.id;
+  const [inNorth, alone] = [await idOf("Count north"), await idOf("Count alone")];
+
+  const again = (request: string, title: string): Call => ({
+    by: MANAGER,
+    name: "ask_expert",
+    args: { expert: "stock", title, message: "Again", request },
+  });
+  const find = { name: "find_requests", args: { words: "count" } };
+  const calls = [find, again(inNorth, "x"), again(alone, "x"), ask("stock", "Count south"), find];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat({ project: south });
+  await say(id);
+  const last = sentTo(MANAGER).at(-1)!;
+  expect(last).toContain('belongs to the project \\"North\\", so it goes on only there');
+  expect(last).toContain("belongs to no project, so it goes on only there");
+  expect(sentTo(STOCK).some((body) => body.includes("Count twice"))).toBe(false);
+
+  await restartWith({ words: ["ok"], calls: [again(inNorth, "x"), again(alone, "Count alone"), find] });
+  await say(await createChat());
+  expect(sentTo(MANAGER).at(-1)).toContain('belongs to the project \\"North\\"');
+  expect(sentTo(STOCK)).toHaveLength(1);
+
+  // Each names its project. Those of the same project come first, however old they are.
+  await restartWith({ words: ["ok"], calls: [find] });
+  await say(await createChat({ project: north }));
+  const found = sentTo(MANAGER).at(-1)!.match(/\\"title\\":\\"Count [a-z]+\\"(,\\"project\\":\\"[A-Z][a-z]+\\")?/g)!;
+  expect(found[0]).toContain("North");
+  expect(found).toHaveLength(3);
+  expect(found.filter((text) => text.includes("project"))).toHaveLength(2);
 });
 
 test("nothing is written outside of the memory and the files", { tags: ["PROJ-5", "SAFE-6", "SAFE-7", "SAFE-11"] }, async () => {
