@@ -5,7 +5,7 @@
   "description": "A personal agent app that works like your manager",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "login": "node server/login.ts",

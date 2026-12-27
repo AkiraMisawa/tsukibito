@@ -146,6 +146,7 @@ async function runGitBackend(root: string, req: IncomingMessage, url: URL, body:
       GIT_PROTOCOL: String(req.headers["git-protocol"] ?? ""),
     },
   });
+  process_.stdin.on("error", () => {});
   process_.stdin.end(body);
   const output = Buffer.concat(await process_.stdout.toArray());
   const end = output.indexOf("\r\n\r\n");

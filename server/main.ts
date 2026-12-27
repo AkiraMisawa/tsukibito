@@ -1,10 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { trustCertificatesOfComputer } from "./certificates.ts";
 import { homeDirectory } from "./config.ts";
 import { Host } from "./host.ts";
 
 try {
+  trustCertificatesOfComputer();
   const host = await Host.start(homeDirectory());
   const app = createApp(host, fileURLToPath(new URL("../dist", import.meta.url)));
   const { port } = host.config;
