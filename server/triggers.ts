@@ -107,6 +107,11 @@ export class Triggers {
     this.#state = saved ? JSON.parse(saved) : { paused: false, triggers: [] };
   }
 
+  /** Whether the user has stopped all automatic work */
+  get paused(): boolean {
+    return this.#state.paused;
+  }
+
   start(): void {
     this.#timer = setInterval(() => void this.check(), CHECK_INTERVAL_MS);
   }

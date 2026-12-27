@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Task } from "../shared/tasks.ts";
 import { tasksLink } from "./place.ts";
 import { useTaskTexts } from "./taskTexts.ts";
@@ -10,11 +11,13 @@ type Props = {
   late: boolean;
   /** Whether it is open beside the list */
   current?: boolean;
+  /** What else the user can do with it */
+  children?: ReactNode;
   onDone: (task: Task, done: boolean) => void;
 };
 
 /** A task in a list, with a box to finish it */
-export function TaskRow({ task, note, late, current, onDone }: Props) {
+export function TaskRow({ task, note, late, current, children, onDone }: Props) {
   const { texts, today, nameDue, nameDuration } = useTaskTexts();
   const { id, title, asker, minutes, day, due, doneAt } = task;
   const done = doneAt !== null;
@@ -46,6 +49,7 @@ export function TaskRow({ task, note, late, current, onDone }: Props) {
           {late && !isOver ? texts.tooLate(nameDue(task)) : nameDue(task)}
         </span>
       )}
+      {children}
     </li>
   );
 }

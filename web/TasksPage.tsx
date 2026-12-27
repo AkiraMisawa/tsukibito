@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import type { Expert } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
-import type { Task } from "../shared/tasks.ts";
-import { fetchFinishedTasks, toProblem } from "./api.ts";
+import type { Task, TaskHelper } from "../shared/tasks.ts";
+import { fetchFinishedTasks, fetchHelpers, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
 import { TASK_VIEWS, tasksLink, type TasksView } from "./place.ts";
 import { Tabs } from "./Tabs.tsx";
@@ -21,6 +22,7 @@ type Props = {
   view: TasksView;
   /** The id of the open task */
   current?: string;
+  experts: Expert[];
   projects: Project[];
   onChange: () => Promise<void>;
   onCalendarsChange: () => Promise<void>;
@@ -28,11 +30,12 @@ type Props = {
 
 /** What the user has to do: taking it in, the plan as a list or a calendar, and what is finished */
 export function TasksPage(props: Props) {
-  const { board, view, current, projects, onChange, onCalendarsChange } = props;
+  const { board, view, current, experts, projects, onChange, onCalendarsChange } = props;
   const allTexts = useTexts();
   const texts = allTexts.tasks;
   const [problem, setProblem] = useState<Problem | null>(null);
   const [finished, setFinished] = useState<Task[]>();
+  const [helpers, setHelpers] = useState<Record<string, TaskHelper>>({});
   const report = (error: unknown) => setProblem(toProblem(error));
   const { actions, news } = useTaskActions(async () => {
     setProblem(null);
@@ -43,6 +46,15 @@ export function TasksPage(props: Props) {
   useEffect(() => {
     if (view === "finished") fetchFinishedTasks().then(setFinished, report);
   }, [view, board.tasks]);
+
+  useEffect(() => {
+    let current = true;
+    // Without this, the tasks are still there.
+    fetchHelpers().then((found) => current && setHelpers(found), () => {});
+    return () => {
+      current = false;
+    };
+  }, [board.tasks, experts]);
 
   return (
     <div className="with-panel">
@@ -68,7 +80,15 @@ export function TasksPage(props: Props) {
             }))}
           />
           {view !== "finished" && <ShortageNotice board={board} actions={actions} />}
-          {view === "list" && <TaskList board={board} current={current} onDone={actions.setDone} />}
+          {view === "list" && (
+            <TaskList
+              board={board}
+              current={current}
+              helpers={helpers}
+              projects={projects}
+              actions={actions}
+            />
+          )}
           {view === "calendar" && (
             <TaskCalendar
               board={board}
@@ -85,7 +105,17 @@ export function TasksPage(props: Props) {
         </div>
       </main>
       {task && (
-        <TaskPane key={task.id} task={task} projects={projects} view={view} actions={actions} />
+        <TaskPane
+          key={task.id}
+          task={task}
+          request={board.requests.get(task)}
+          helper={helpers[task.id]}
+          experts={experts}
+          modes={board.modes}
+          projects={projects}
+          view={view}
+          actions={actions}
+        />
       )}
       {news}
     </div>

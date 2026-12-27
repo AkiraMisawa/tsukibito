@@ -1,22 +1,36 @@
 import { useState } from "react";
+import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
-import type { Task } from "../shared/tasks.ts";
+import type { Task, TaskHelper, TaskMode } from "../shared/tasks.ts";
 import { formatMoment } from "./dates.ts";
 import { useLanguage } from "./language.ts";
 import { tasksLink, type TasksView } from "./place.ts";
 import { TaskFields } from "./TaskFields.tsx";
+import { GiveTask, HelpedTask } from "./TaskHelper.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
 import type { TaskActions } from "./useTaskActions.tsx";
 
-type Props = { task: Task; projects: Project[]; view: TasksView; actions: TaskActions };
+type Props = {
+  task: Task;
+  /** The request to the expert who does it */
+  request?: ChatSummary;
+  /** Who could do it */
+  helper?: TaskHelper;
+  experts: Expert[];
+  modes: Record<string, TaskMode>;
+  projects: Project[];
+  view: TasksView;
+  actions: TaskActions;
+};
 
 /** One task, beside the list or the calendar. Every change is saved at once. */
-export function TaskPane({ task, projects, view, actions }: Props) {
+export function TaskPane(props: Props) {
+  const { task, request, projects, view, actions } = props;
   const { texts, nameDue } = useTaskTexts();
   const language = useLanguage();
   /** Counts how often to begin the fields again with what is saved */
   const [refused, setRefused] = useState(0);
-  const { title, asker, doneAt, source } = task;
+  const { title, asker, doneAt, source, help } = task;
 
   return (
     <aside
@@ -30,6 +44,7 @@ export function TaskPane({ task, projects, view, actions }: Props) {
         </a>
       </header>
       <div className="scroll">
+        {!doneAt && (request ? <HelpedTask {...props} request={request} /> : <GiveTask {...props} />)}
         {doneAt ? (
           <dl>
             <dt>{texts.fields.asker}</dt>
@@ -59,6 +74,12 @@ export function TaskPane({ task, projects, view, actions }: Props) {
           <section>
             <h2>{texts.source}</h2>
             <blockquote className="source">{source}</blockquote>
+          </section>
+        )}
+        {doneAt && help?.reply && (
+          <section>
+            <h2>{texts.helper.reply(asker)}</h2>
+            <blockquote className="source">{help.reply}</blockquote>
           </section>
         )}
         <div className="choices">
