@@ -13,6 +13,10 @@ There are 4 boxes left.
 | Shelf | Boxes |
 |---|---|
 | West | 4 |
+
+- Count them again:
+
+      count --boxes 4
 `;
 
 const talk = () => page.getByRole("main");
@@ -114,7 +118,7 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   ]);
   const compare = pane().getByRole("button", { name: "What changed" });
   await compare.click();
-  await expect.poll(changes).toEqual({ old: ["4", "4"], new: ["12", "12"] });
+  await expect.poll(changes).toEqual({ old: ["4", "4", "4"], new: ["12", "12", "12"] });
   await versions().selectOption("1");
   await pane().getByText("There are 4 boxes left.").waitFor();
   await pane().getByText("This is version 1. The newest one is version 2.").waitFor();
@@ -128,7 +132,7 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   expect((await labels())[0]).toMatch(/^Version 3 · Version 1 again, /);
   await pane().getByText("There are 4 boxes left.").waitFor();
   await compare.click();
-  await expect.poll(changes).toEqual({ old: ["12", "12"], new: ["4", "4"] });
+  await expect.poll(changes).toEqual({ old: ["12", "12", "12"], new: ["4", "4", "4"] });
 
   const look = async (name: string) => {
     await pane().getByRole("link", { name: "Back" }).click();

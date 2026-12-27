@@ -21,8 +21,8 @@ export function NoteText({ text, file, linkTo, marked = false }: Props) {
   const components = useMemo<Components>(
     () => ({
       ...replyComponents,
-      // A grid shows only the text of its cells.
-      ...(marked && { table: PlainTable }),
+      // A grid and code in colours would lose the marks.
+      ...(marked && { table: PlainTable, pre: "pre" }),
       a: ({ node: _, href = "", ...props }) => {
         const target = URL.parse(href, ROOT + file);
         return target?.href.startsWith(ROOT) ? (
