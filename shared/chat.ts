@@ -3,6 +3,7 @@ import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
 import type { PullRequest } from "./pullRequests.ts";
+import type { ReviewStanding } from "./reviews.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -218,12 +219,16 @@ export type ExpertRequest = {
   askedBy?: RequestOrigin;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
+  /** Set if the review agent began by itself */
+  automatic?: boolean;
   /** Why it ended early */
   problem?: Problem;
   /** Whether it ended without the user having seen it */
   unread?: boolean;
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
+  /** Set if it is a review of a pull request, which the review agent does */
+  review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
 };

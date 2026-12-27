@@ -11,6 +11,7 @@ What it can do:
 - See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
+- Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
@@ -283,6 +284,18 @@ Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/
 In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
 
 The copies are deleted when you delete the conversation.
+
+## Reviewing pull requests
+
+When someone asks you to review a pull request, put its address into **Reviews**, and add what matters to you if you like. The review agent reads the difference, what the author and others say, and as much of the code around it as it needs. It can run commands in a copy, as described above. The app reads the pull request with the sign-in that Git has, also from the GitHub of a company.
+
+The drafts of its comments then stand below the lines that they are about, with a summary at the top. Change or delete them, click the + beside a line to write your own, or ask the agent about its reasons in the conversation on the right.
+
+The page also lists what others have asked you to review, on every GitHub that your experts and earlier reviews work with. One click has the agent look at it. You can switch on that it begins by itself as soon as someone asks you personally. Requests to a team, and those from before, still wait for your click. This holds on one computer only, and may use 500,000 tokens per day, which you can change in the settings under **Experts**.
+
+Nothing goes to GitHub until you send it. Then everything goes as one review under your name: only comments, an approval or a request for changes. GitHub doesn't let you approve your own pull requests.
+
+A pull request has one conversation. After new commits, or when the author asks you again, the agent looks again there. Comments on lines that are gone then stand at the top.
 
 ## Model and effort
 

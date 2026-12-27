@@ -12,6 +12,7 @@ import type { ProjectProfile } from "./projects.ts";
 import { keepingTool, readingTool } from "./projectTools.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
+import { reviewTools } from "./reviewTools.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 
@@ -131,6 +132,11 @@ type RequestPlace = {
   /** The task of the user that the request is about */
   task?: Task;
 };
+
+/** Tools of the review agent. It gets none that could take what others have written elsewhere. */
+export function reviewerTools(agent: Agent): Tool[] {
+  return [...reviewTools(agent.reviews), ...knowledgeTools(agent)];
+}
 
 /** Tools of whoever works on a request */
 export function requestTools(

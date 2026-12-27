@@ -53,6 +53,18 @@ export const en = {
     "expert-not-in-project": (name: string) => `${name} doesn't work on this project. Add them in its settings.`,
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
     "message-sent": () => "This message is on its way already.",
+    "no-pull-request": () =>
+      "Give the address of a pull request, such as https://github.com/owner/name/pull/12",
+    "pull-request-unreadable": (reason: string) => `The pull request can't be read: ${reason}`,
+    "review-not-sent": (reason: string) => `Nothing was sent. The drafts are still here. ${reason}`,
+    "review-without-summary": () => "Write a summary first. GitHub needs one for this.",
+    "review-requests-unreadable": (reason: string) =>
+      `Can't find out which reviews others ask you for: ${reason}`,
+    "review-limit": (limit: string) =>
+      `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "comment-misplaced": (place: string) =>
+      `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
+    "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
@@ -118,6 +130,8 @@ export const en = {
     powershell: "Running a command",
     open_repository: "Getting the repository",
     propose_change: "Preparing the pull request",
+    read_pull_request: "Reading the pull request",
+    draft_review: "Drafting comments",
     skill: "Checking the procedure",
     ask_expert: "Asking an expert",
     stop_request: "Stopping an expert",
@@ -179,6 +193,64 @@ export const en = {
     fix: (expert: string) => `Have ${expert} look at it`,
     request: "The pull request needs more work. The file says what the checks and the reviewers have found.",
     problem: (reason: string) => `Could not look at it: ${reason}`,
+  },
+
+  review: {
+    agent: "Review agent",
+    detail: "Reads pull requests for you. Only you send comments to GitHub",
+    intro: "Give the review agent the address of a pull request. It reads the code and drafts comments on lines. You check them, and send them to GitHub.",
+    none: "No reviews yet",
+    waiting: "Waiting for your review",
+    begin: "Have it reviewed",
+    again: "Have it looked at again",
+    automatic: "Begin by itself when someone asks me personally for a review",
+    automaticHint: (tokens: number) =>
+      `Until ${tokens.toLocaleString("en")} tokens a day are used up, on this computer only. Nothing goes to GitHub by itself.`,
+    address: "Address of a pull request, and what to look at",
+    name: (repository: string, number: number) => `${repository} #${number}`,
+    by: (author: string) => `by ${author}`,
+    loading: "The review agent is getting the code.",
+    comments: (count: number) => (count === 1 ? "1 comment" : `${count} comments`),
+    commentOn: (line: number) => `Comment on line ${line}`,
+    lines: (first: number, last: number) => `Lines ${first} to ${last}`,
+    lost: "These comments have no line any more, because the pull request has changed",
+    draft: "Draft",
+    onGitHub: "On GitHub",
+    edit: "Edit",
+    remove: "Delete",
+    write: "Write a summary",
+    editSummary: "Edit the summary",
+    ask: "Ask the review agent",
+    save: "Save",
+    cancel: "Cancel",
+    summary: "Summary",
+    decision: "Decision",
+    decisions: {
+      comment: "Only comments",
+      approve: "Approve",
+      "request-changes": "Request changes",
+    },
+    send: (count: number) =>
+      count === 0
+        ? "Send to GitHub"
+        : count === 1
+          ? "Send 1 comment to GitHub"
+          : `Send ${count} comments to GitHub`,
+    hint: "Everybody who can see the pull request reads it, under your name.",
+    needsSummary: "GitHub needs a summary for this.",
+    own: "This pull request is yours, so GitHub takes only comments.",
+    sent: {
+      comment: "Your comments are on GitHub.",
+      approve: "You have approved it on GitHub.",
+      "request-changes": "You have requested changes on GitHub.",
+    },
+    see: "See the review",
+    ready: (drafts: number) =>
+      drafts === 0
+        ? "The review is ready for you."
+        : drafts === 1
+          ? "1 comment is ready for you to check."
+          : `${drafts} comments are ready for you to check.`,
   },
 
   triggers: {
@@ -276,6 +348,7 @@ export const en = {
     talk: "Conversation",
     tasks: "Tasks",
     allRequests: "All requests",
+    reviews: "Reviews",
     requests: "Requests",
     triggers: "Automatic work",
     usage: "Usage",
@@ -464,6 +537,7 @@ export const en = {
       expert: "Expert",
       project: "Project",
       title: "Request",
+      pullRequest: "Pull request",
       conclusion: "Finding",
       origin: "Asked by",
       updatedAt: "Updated",
@@ -789,6 +863,10 @@ export const en = {
       "workday.breakEnd": {
         title: "End of the break",
         help: "The same time as the start means that there is none.",
+      },
+      reviewTokensPerDay: {
+        title: "Tokens for reviews per day",
+        help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",

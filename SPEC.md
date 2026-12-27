@@ -140,6 +140,18 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
 - **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
 
+## Reviews
+
+- **REVIEW-1** The user can have the review agent look at a pull request of someone else on GitHub, by its address. It gets the difference, what the author and others say, and a copy of the code, in which it can run commands as in **DEV-3**. It has no MCP servers.
+- **REVIEW-2** The agent drafts a summary, and comments on lines of the difference. The user sees them there and can change and delete them, and write their own. They stay after a restart.
+- **REVIEW-3** Nothing goes to GitHub until the user sends it. Then all drafts go as one review in the user's name, with an approval or a request for changes if the user wants that. GitHub takes only comments on the user's own pull requests. If it refuses, the user learns why, and the drafts stay.
+- **REVIEW-4** The user can talk with the agent about the pull request, and have it change the drafts. What the user has written stays unless they ask for something else.
+- **REVIEW-5** The page with the reviews shows how each one stands.
+- **REVIEW-6** The page also lists the pull requests that wait for the user's review on GitHub, on every server that experts, projects or earlier reviews work with. One click has the agent look at one. Finding them uses no model. If a server doesn't answer, the page says why.
+- **REVIEW-7** A pull request has one conversation. When its address comes again, for example because the author has answered, the agent looks again there.
+- **REVIEW-8** Once the user switches it on, the agent begins by itself with what someone then asks the user personally to review. What a team is asked for, and what waits already, stays for the user to begin. The switch holds on one computer only.
+- **REVIEW-9** Reviews that began by themselves stop at a number of tokens per day, which the user can change. The next ones have their turn on the next day. While all automatic work is stopped, nothing begins, and what was asked in that time stays for the user to begin.
+
 ## Requests
 
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
