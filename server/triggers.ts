@@ -3,6 +3,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { access, glob, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { z } from "zod";
+import { localDay, TIME_PATTERN } from "../shared/days.ts";
 import { efforts } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
@@ -14,7 +15,6 @@ import type {
 } from "../shared/triggers.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { expandHome, readIfExists, writeJson } from "./files.ts";
-import { localDay } from "./usageLog.ts";
 
 const CHECK_INTERVAL_MS = 60_000;
 const MAX_FILES = 5000;
@@ -32,7 +32,7 @@ export const triggerSchema = z.strictObject({
   when: z.discriminatedUnion("kind", [
     z.strictObject({
       kind: z.literal("schedule"),
-      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).describe("Local time as HH:mm"),
+      time: z.string().regex(TIME_PATTERN).describe("Local time as HH:mm"),
       days: z
         .array(z.int().min(0).max(DAYS_PER_WEEK - 1))
         .default([])
