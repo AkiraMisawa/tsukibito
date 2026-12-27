@@ -7,6 +7,7 @@ import type { PricedUsage } from "../shared/usage.ts";
 import { changeSetting, fetchModels, fetchUsage, toProblem } from "./api.ts";
 import { thisMonth } from "./dates.ts";
 import { ExpertSettings } from "./ExpertSettings.tsx";
+import { shortcut, shortcutName } from "./keys.ts";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { meet, PeopleContext } from "./people.ts";
@@ -35,6 +36,7 @@ import { UsagePage } from "./UsagePage.tsx";
 import { useNotifications } from "./useNotifications.ts";
 import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
+import { useRoster } from "./useRoster.ts";
 
 type Props = {
   /** null if they can't be read */
@@ -51,8 +53,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const [models, setModels] = useState<Models | null>(null);
   /** What was used in this month */
   const [usage, setUsage] = useState<PricedUsage[]>([]);
-  /** Whether the roster is open on a narrow screen. On a wide one it always shows */
-  const [rosterOpen, setRosterOpen] = useState(false);
+  const roster = useRoster();
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The conversation that was started last. The overview lists it only a moment later */
   const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string }>();
@@ -269,18 +270,18 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const showsProblem =
     !talks && !["home", "new-expert", "new-trigger", "project"].includes(place.kind);
 
-  /** The roster lies over the page, so a click beside it only closes it. */
-  function closeRoster(event: MouseEvent) {
+  /** While the roster lies over the page, a click beside it only closes it. */
+  function uncover(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
-    setRosterOpen(false);
+    roster.uncover();
   }
 
   return (
     <PeopleContext value={people}>
       <div
-        className={rosterOpen ? "app roster-open" : "app"}
-        onKeyDown={({ key }) => key === "Escape" && setRosterOpen(false)}
+        className={roster.isOpen ? "app" : "app without-roster"}
+        onKeyDown={({ key }) => key === "Escape" && roster.uncover()}
       >
         <Roster
           overview={overview}
@@ -288,17 +289,23 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           current={project ? null : expertId}
           currentProject={project?.id}
           usage={usage}
-          onNavigate={() => setRosterOpen(false)}
+          onNavigate={roster.uncover}
         />
-        <div className="stage" onClickCapture={rosterOpen ? closeRoster : undefined}>
+        <div className="stage" onClickCapture={roster.covers ? uncover : undefined}>
           <header>
             <button
               type="button"
               className="plain roster-toggle"
-              aria-expanded={rosterOpen}
-              onClick={() => setRosterOpen(!rosterOpen)}
+              aria-label={texts.sidebar.toggle}
+              aria-expanded={roster.isOpen}
+              aria-keyshortcuts={shortcut("B")}
+              title={`${texts.sidebar.toggle} (${shortcutName("B")})`}
+              onClick={roster.toggle}
             >
-              {texts.sidebar.toggle}
+              <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                <rect x="2" y="3.5" width="16" height="13" rx="3" />
+                <path d="M7.5 3.5v13" />
+              </svg>
             </button>
             {renderHeader()}
           </header>
