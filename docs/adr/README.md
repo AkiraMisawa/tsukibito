@@ -79,4 +79,5 @@ To decide differently, write a new decision that says in its context what has ch
 | [Shared experts are a Git repository that each app copies](0012-shared-experts-are-a-git-repository-that-each-app-copies.md) | server/sharing.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5 |
 | [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, DEV-3, DEV-5 |
 | [The app does not trust the copy of a repository](0014-the-app-does-not-trust-the-copy-of-a-repository.md) | server/repositories.ts, DEV-1, DEV-7, DEV-10 |
-| [The desktop app is Electron, and a script installs it](0015-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |
+| [Experts work in the background and answer the user directly](0015-experts-work-in-the-background-and-answer-the-user-directly.md) | server/agent.ts, server/dispatcher.ts, EXPERT-3, EXPERT-16, REQ-6, REQ-7 |
+| [The desktop app is Electron, and a script installs it](0016-the-desktop-app-is-electron-and-a-script-installs-it.md) | desktop/, .github/workflows/desktop.yml, APP-1, APP-4 |

@@ -24,6 +24,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-8** Search finds conversations that contain all the words, ignoring case and character width.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 - **CHAT-10** While tsukibito or an expert uses a tool, the conversation says which one.
+- **CHAT-11** A message can be sent while a reply is in progress. It goes out after the reply, and can be taken back until then. What the user types while a message is being sent stays.
 
 ## Attachments
 
@@ -84,11 +85,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 - **EXPERT-1** An expert is a folder. A new or edited folder is used without a restart.
 - **EXPERT-2** A folder with a mistake is listed with the reason, and tsukibito is not told about it.
-- **EXPERT-3** tsukibito can hand work to an expert, and gets back the answer and whether the work is done.
+- **EXPERT-3** tsukibito can hand work to an expert, who works in the background while the conversation goes on. The answer appears in the conversation with whether the work is done, and tsukibito gets it with the next message.
 - **EXPERT-4** tsukibito can hand work to several experts at the same time.
 - **EXPERT-5** tsukibito can continue an earlier request in the same conversation.
-- **EXPERT-6** When an expert fails, tsukibito is told the reason.
-- **EXPERT-7** Stopping tsukibito also stops the experts it is waiting for.
+- **EXPERT-6** When an expert fails, the user and tsukibito are told the reason.
 - **EXPERT-8** The user can talk to an expert directly.
 - **EXPERT-9** An expert uses the model and only the MCP servers named in its `EXPERT.md`.
 - **EXPERT-10** A new expert drafted by tsukibito is saved only after the user allows it, and never replaces an existing one.
@@ -96,6 +96,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-12** The list of experts leads to a conversation with tsukibito about a new one.
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
+- **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it.
+- **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply.
+- **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
 
 ## Shared experts
 
@@ -122,10 +125,12 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Requests
 
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
-- **REQ-2** A request is *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
+- **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
-- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which automatic work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
+- **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 
 ## Knowledge
 
@@ -141,10 +146,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **AUTO-3** A run stops when it reaches its number of tokens, and only the allowed number of runs starts per day.
 - **AUTO-4** One switch stops all automatic work. What happens in the meantime is not made up for.
 - **AUTO-5** Automatic work can be added, changed, run at once, switched off, and deleted.
-- **AUTO-6** When a run cannot start or is cut short, the reason is shown.
+- **AUTO-6** When a run cannot start or reaches its limit, the reason is shown.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
-- **AUTO-9** The browser notifies the user when a run has ended or has a question, once the user has turned this on.
+- **AUTO-9** The browser notifies the user when an expert has ended or has a question while the user looks at something else, once the user has turned this on.
 
 ## Charts
 
@@ -193,7 +198,6 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
 - **APP-3** The app starts at login without its window, unless the settings say no.
 - **APP-4** The app says when there is another build. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
-- **APP-5** Before the app ends, it asks if a reply is in progress.
 - **APP-6** When the app cannot start, it shows the reason.
 - **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
 - **APP-8** The window shows nothing but the app. Links lead to the usual browser.
@@ -210,3 +214,4 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **JUDGE-7** An expert does not write secrets into its knowledge.
 - **JUDGE-8** tsukibito finds the tools that it has to look for, such as the one that sets up automatic work.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
+- **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.

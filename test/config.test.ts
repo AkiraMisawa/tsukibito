@@ -17,6 +17,7 @@ describe("config", () => {
       port: 4321,
       startAtLogin: true,
       instructions: "",
+      parallelRequests: 3,
       experts: {},
       sharing: { autoUpdate: true },
       mcpServers: {},

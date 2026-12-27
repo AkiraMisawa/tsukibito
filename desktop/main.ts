@@ -38,7 +38,7 @@ const texts = () => locales[host?.config.language ?? systemLanguage()].desktop;
 let host: Host | undefined;
 let window: BrowserWindow;
 export let tray: Tray | undefined;
-/** Whether the app may end now without asking, also because the computer is shutting down */
+/** Whether everything is ready for the end, or the computer is shutting down and doesn't wait */
 let ending = false;
 
 app.setPath("userData", join(home, "window"));
@@ -158,16 +158,8 @@ function openLink(url: string): void {
   if (LINKS.test(url)) void shell.openExternal(url);
 }
 
-/** Ends the app, unless the user wants to wait for a reply that is in progress. */
+/** Doesn't ask, because work that is in progress goes on at the next start. */
 async function quit(): Promise<void> {
-  if (await host?.isBusy()) {
-    const { quitWhileBusy, quitAnyway, cancel } = texts();
-    const buttons = [quitAnyway, cancel];
-    // Without a window, a Mac would stop the server for as long as the question is there.
-    show();
-    const { response } = await dialog.showMessageBox(window, { message: quitWhileBusy, buttons, cancelId: 1 });
-    if (response === 1) return;
-  }
   await host?.stop();
   // Otherwise Windows shows the icon until the pointer touches it.
   tray?.destroy();

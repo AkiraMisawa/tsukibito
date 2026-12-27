@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ChatSummary } from "../shared/chat.ts";
+import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
@@ -11,28 +11,36 @@ declare global {
   }
 }
 
-/** Tells the user outside of the page when automatic work has ended or has a question. */
-export function useNotifications(chats: ChatSummary[] | undefined): void {
+const IN_PROGRESS = "in progress";
+
+/**
+ * Tells the user outside of the page when an expert has ended or has a question, unless the user is
+ * looking at it. `openChat` is the conversation on the screen.
+ */
+export function useNotifications(chats: ChatSummary[] | undefined, openChat: string | null): void {
   const texts = useTexts();
-  /** What the user has been told, by conversation. null until the first list has arrived */
-  const told = useRef<Map<string, string> | null>(null);
+  /** Where each request stood, by conversation. null until the first list has arrived */
+  const known = useRef<Map<string, string> | null>(null);
 
   useEffect(() => {
     if (!chats) return;
-    const news = new Map(
-      chats.flatMap(({ id, request }) => {
-        if (!request?.trigger) return [];
-        if (request.approvals[0]) return [[id, request.approvals[0].id]];
-        return request.unread ? [[id, "ended"]] : [];
-      }),
-    );
-    const before = told.current;
-    told.current = news;
+    const requests = chats.filter(({ request }) => request);
+    const before = known.current;
+    known.current = new Map(requests.map(({ id, request }) => [id, standOf(request!)]));
     if (!before || !("Notification" in window) || Notification.permission !== "granted") return;
 
-    for (const { id, title, request } of chats) {
-      if (!news.has(id) || news.get(id) === before.get(id)) continue;
-      const { state, problem, conclusion } = request!;
+    for (const { id, title, request } of requests) {
+      const stand = standOf(request!);
+      // What ended before the page knew it is news only if nobody has seen it.
+      if (stand === IN_PROGRESS || stand === before.get(id)) continue;
+      if (!before.has(id) && !request!.unread && !request!.approvals[0]) continue;
+      const { state, problem, conclusion, askedBy } = request!;
+      // tsukibito tells what came out of the requests that it made.
+      const place = askedBy?.chatId ?? id;
+      // The list may arrive only after the user has read the answer and moved on.
+      const seen = !request!.unread && !request!.approvals[0];
+      if (document.hasFocus() && (seen || openChat === id || openChat === place)) continue;
+
       const detail = problem ? explain(texts, problem) : conclusion;
       const body = [texts.states[state], detail].filter(Boolean).join(" · ");
       const notification = new Notification(title, { body, tag: id });
@@ -40,9 +48,15 @@ export function useNotifications(chats: ChatSummary[] | undefined): void {
         window.focus();
         // The window of the desktop app may be hidden.
         window.desktop?.show();
-        location.hash = chatLink(id);
+        location.hash = chatLink(place);
         notification.close();
       };
     }
   }, [chats]);
+}
+
+/** Changes when there is something new to tell. */
+function standOf({ state, approvals }: ExpertRequest): string {
+  if (approvals[0]) return approvals[0].id;
+  return state === "working" || state === "queued" ? IN_PROGRESS : "ended";
 }

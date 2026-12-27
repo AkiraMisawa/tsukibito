@@ -79,32 +79,20 @@ test("runs only once", { tags: ["APP-7"] }, async () => {
   await expect.poll(() => isVisible(electron)).toBe(true);
 });
 
-test("asks before it cuts off a reply", { tags: ["APP-5"] }, async () => {
+test("ends without a question, and goes on with a reply at the next start", { tags: ["APP-2", "REQ-7"] }, async () => {
   await restartWith({ words: Array(200).fill("a"), delayMs: 100 });
   const { electron, window, ended } = await openDesktop();
-  /** Answers the question of the app, and returns the buttons once it has asked. */
-  const answer = (response: number) =>
-    electron.evaluate(({ app, dialog }, response) => {
-      const asked = new Promise<string[]>((resolve) => {
-        dialog.showMessageBox = (async (_: unknown, { buttons }: Electron.MessageBoxOptions) => {
-          resolve(buttons!);
-          return { response, checkboxChecked: false };
-        }) as unknown as typeof dialog.showMessageBox;
-      });
-      setTimeout(() => app.quit());
-      return asked;
-    }, response);
-
   const message = window.getByRole("textbox", { name: "Message" });
   await message.fill("A long story");
   await window.getByRole("button", { name: "Send", disabled: false }).waitFor();
   await message.press("Enter");
   await window.locator(".message.assistant").getByText("a").waitFor();
-  await closeWindow(electron);
-  expect(await answer(1)).toEqual(["Quit anyway", "Cancel"]);
-  expect(await isVisible(electron)).toBe(true);
-  await answer(0).catch(() => {});
+  await iconMenu(electron, "Quit");
   expect(await ended).toBe(0);
+
+  await restartWith({ words: ["The end"] });
+  await openDesktop();
+  await expect.poll(() => JSON.stringify(azure.requests)).toContain("A long story");
 });
 
 test("ends at once when the computer shuts down", { tags: ["APP-2"] }, async () => {
