@@ -805,6 +805,8 @@ export const ja: Texts = {
       savedAsOf: (time) => `${time}の時点で、すべて保存してあります`,
       unmerged: "mainブランチにまだ入っていない変更があります。",
       showUnmerged: "差分を見てマージする",
+      showPullRequest: "プルリクエストを開いてマージする",
+      notOpened: (reason) => `アプリからはプルリクエストを作れませんでした: ${reason}`,
       replaced: (directory) =>
         `リポジトリの内容と違うファイルがありました。このPCにあったほうは、ここに移しました: ${directory}`,
     },

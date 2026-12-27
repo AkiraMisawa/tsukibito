@@ -10,10 +10,12 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ConfigFile } from "../shared/config.ts";
+import type { Unmerged } from "../shared/sharing.ts";
 import { changeSetting, configPath, parseConfig, readConfigText, readValues } from "./configFile.ts";
 import { UserError } from "./errors.ts";
-import { readIfExists, writeText } from "./files.ts";
+import { readIfExists, writeJson, writeText } from "./files.ts";
 import { type Asking, GitCopy, OWN_BRANCH, type News } from "./gitCopy.ts";
+import { openPullRequest } from "./pullRequests.ts";
 import { comparePage, isPublic } from "./repositoryOnWeb.ts";
 import { findSecret } from "./secrets.ts";
 import type { Copy } from "./sync.ts";
@@ -22,6 +24,15 @@ const SETTINGS = "config.json";
 const EXPERTS = "experts";
 /** What the systems leave in folders */
 const LITTER = [".DS_Store", "Thumbs.db", "desktop.ini"];
+
+const NAMES_IN_TITLE = 3;
+const DESCRIPTION =
+  "tsukibito saves your settings and your own experts to this branch. What it saves until you merge gets into this pull request, too.";
+
+/** What the user calls the things that files belong to */
+const namesOf = (files: string[]) => [
+  ...new Set(files.map((file) => (file === SETTINGS ? "settings" : (file.split("/")[1] ?? file)))),
+];
 
 type Place = {
   /** The folder of the app, with the settings, the experts and much that must not leave it */
@@ -32,6 +43,14 @@ type Place = {
   /** Where Git keeps its own files. Not in `.git`, or agents would take the folder for a project */
   gitDirectory: string;
   program?: string;
+};
+
+/** What came of asking for a pull request */
+type Asked = {
+  /** What was saved at that time */
+  commit: string;
+  url: string | null;
+  reason: string | null;
 };
 
 /**
@@ -57,10 +76,14 @@ export class PersonalCopy implements Copy {
     return directory && existsSync(directory) ? directory : null;
   }
 
-  /** Where to look at what was saved and not merged yet, or null if there is nothing */
-  get unmerged(): string | null {
+  /** Where to merge what was saved, or null if there is nothing */
+  get unmerged(): Unmerged | null {
     const branch = this.#note("unmerged");
-    return branch && comparePage(this.#place.address, branch, OWN_BRANCH);
+    if (!branch) return null;
+    const { url = null, reason = null } = this.#asked ?? {};
+    if (url) return { url, opened: true, reason: null };
+    const page = comparePage(this.#place.address, branch, OWN_BRANCH);
+    return page === null ? null : { url: page, opened: false, reason };
   }
 
   async fetch(asking?: Asking): Promise<News> {
@@ -110,9 +133,34 @@ export class PersonalCopy implements Copy {
       if (!taken) throw new UserError("not-sent", answer);
     }
     writeFileSync(this.#noteFile("unmerged"), isEmpty || isMerged ? "" : news.branch);
+    if (news.commit && !isMerged) await this.#propose(news.commit, head, news.branch, asking);
     // Everything else is safe by now.
     this.#checkSecrets();
     return true;
+  }
+
+  /**
+   * Opens a pull request, or finds the one that is open. What is saved later gets into it by itself.
+   * If the user closes it, the next one comes with the next change.
+   */
+  async #propose(main: string, head: string, base: string, asking?: Asking): Promise<void> {
+    if (this.#asked?.url && this.#asked.commit === head) return;
+    const files = await this.#git.list(["diff", "--name-only", "--no-renames", main, head]);
+    const names = namesOf(files);
+    const more = names.length - NAMES_IN_TITLE;
+    const title = `Update ${names.slice(0, NAMES_IN_TITLE).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+    const { address, program } = this.#place;
+    const draft = { address, branch: OWN_BRANCH, base, title, description: DESCRIPTION };
+    const answer = await openPullRequest(draft, { ...asking, program }).then(
+      ({ html_url: url }) => ({ url, reason: null }),
+      // Not every server is a GitHub. The files are safe on the branch.
+      ({ message: reason }: Error) => ({ url: null, reason }),
+    );
+    writeJson(this.#noteFile("pull-request"), { commit: head, ...answer } satisfies Asked);
+  }
+
+  get #asked(): Asked | null {
+    return JSON.parse(this.#note("pull-request") ?? "null");
   }
 
   #checkSecrets(): void {
@@ -198,8 +246,7 @@ export class PersonalCopy implements Copy {
     }
     const changed = await this.#git.list(["diff", "--cached", "--name-only", "--no-renames"]);
     if (changed.length === 0) return;
-    const names = changed.map((file) => (file === SETTINGS ? "settings" : file.split("/")[1]));
-    const message = `Update ${[...new Set(names)].join(", ")}`;
+    const message = `Update ${namesOf(changed).join(", ")}`;
     await this.#git.runAsUser(["commit", "--quiet", "--no-verify", "-m", message]);
   }
 

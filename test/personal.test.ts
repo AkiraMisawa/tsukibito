@@ -26,6 +26,7 @@ import { Host } from "../server/host.ts";
 import { GitCopy } from "../server/gitCopy.ts";
 import { comparePage } from "../server/repositoryOnWeb.ts";
 import { findSecret } from "../server/secrets.ts";
+import { startFakeForge } from "./fake-forge.ts";
 import {
   changeSetting,
   createChat,
@@ -260,6 +261,54 @@ test("changes wait on a branch until the user merges them", { tags: ["OWN-4"] },
   await changeSetting("defaultEffort", "high");
   expect(await update()).toMatchObject(fine);
   expect(git(remote, "diff", "--name-only", "main", "tsukibito").trim()).toBe("config.json");
+});
+
+test("the app opens a pull request that the user only has to merge", { tags: ["OWN-4"] }, async () => {
+  const forge = await startFakeForge({ files: {} });
+  const unmerged = async () => (await update()).unmerged;
+  addExpert("stock");
+  await use(forge.address);
+  // An empty repository gets everything on its main branch.
+  expect(await unmerged()).toBeNull();
+  expect(forge.pullRequests).toEqual([]);
+
+  await changeSetting("defaultEffort", "high");
+  const { html_url: url } = await vi.waitFor(async () => {
+    expect(await unmerged()).not.toBeNull();
+    return forge.pullRequests[0]!;
+  }, PATIENCE_MS);
+  expect(await unmerged()).toEqual({ url, opened: true, reason: null });
+  expect(forge.pullRequests).toMatchObject([{ title: "Update settings", head: "tsukibito", base: "main" }]);
+
+  // What is saved until then gets into it, too.
+  for (const id of ["plan", "price", "report"]) addExpert(id);
+  expect(await unmerged()).toMatchObject({ url });
+  expect(await forge.read("tsukibito", "experts/plan/EXPERT.md")).toContain("plan");
+  await forge.merge();
+  expect(await unmerged()).toBeNull();
+  expect(forge.pullRequests).toHaveLength(1);
+
+  // The user doesn't want the next one. It stays closed until there is something else.
+  for (const id of ["one", "two", "three", "four"]) addExpert(id);
+  expect(await unmerged()).toMatchObject({ opened: true });
+  expect(forge.pullRequests[1]).toMatchObject({ title: "Update four, one, three and 1 more" });
+  forge.pullRequests[1]!.state = "closed";
+  await update();
+  expect(forge.pullRequests).toHaveLength(2);
+  addExpert("five");
+  await update();
+  expect(forge.pullRequests).toHaveLength(3);
+});
+
+test("the settings lead to the difference if the app can't open a pull request", { tags: ["OWN-4"] }, async () => {
+  const forge = await startFakeForge({ refuses: "Not for you", files: { "README.md": "Mine\n" } });
+  addExpert("stock");
+  await use(forge.address);
+  const url = `${forge.address.replace(/\.git$/, "")}/compare/main...tsukibito?expand=1`;
+  const { unmerged, problem } = await update();
+  expect(unmerged).toEqual({ url, opened: false, reason: expect.stringContaining("Not for you") });
+  expect(problem).toBeNull();
+  expect(await forge.read("tsukibito", "experts/stock/EXPERT.md")).toContain("stock");
 });
 
 test("the settings lead to the page with the difference", { tags: ["OWN-4"] }, () => {
