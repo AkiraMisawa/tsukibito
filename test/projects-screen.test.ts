@@ -609,6 +609,52 @@ test("the user hears of a project what they want to hear", { tags: ["AUTO-9", "P
   await expect.poll(file).not.toContain("notify");
 });
 
+test("the user sees what a project has used, and what for", { tags: ["USAGE-5"] }, async () => {
+  addExpert("stock", "Stock");
+  const calls = [
+    { ...ask("Count"), by: "Count the stock" },
+    keep(STOCK, { kind: "files", name: "count.csv", content: "Shelf,Boxes" }),
+    keep(STOCK, { kind: "memory", name: "limits.md", content: "# Limits" }),
+    { by: STOCK, name: "finish_request", args: { conclusion: "Counted" } },
+  ];
+  // A dollar per reply
+  const prices = { "gpt-5": { input: 10_000, cached: 10_000, output: 0 } };
+  await restartWith({ words: ["ok"], calls }, { prices });
+  const project = await addProject();
+  const once = { day: "2020-01-31", chatId: "gone", expert: null, model: "gpt-5", provider: "azure" };
+  const tokens = { automatic: false, input: 1000, cached: 0, output: 1000, credits: 0 };
+  write("usage/2020-01.json", JSON.stringify([{ ...once, ...tokens, project }]));
+  await open();
+  // This is not part of the project.
+  await send("How many are there?");
+  await reply().getByText("ok").waitFor();
+  await goTo("Move the stock");
+  await send("Count the stock");
+  await pane().getByRole("heading", { name: "Done 1" }).waitFor();
+  await settle();
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await page.getByText("Its conversations took $2.00 of $6.00 in this month.").waitFor();
+
+  await settingsPart("Usage").click();
+  await expect.poll(cells).toEqual([
+    ...["Count", "Stock", "$4.000", "420", "80%"],
+    ...["Count the stock", "tsukibito", "$2.000", "210", "80%"],
+  ]);
+  expect(await page.locator(".total").textContent()).toBe("$6.00");
+  const kinds = page.getByRole("list").filter({ hasText: "From the cache" });
+  expect(await kinds.getByRole("listitem").allTextContents()).toEqual([
+    "From the cache 480 (76%)",
+    "Not from the cache 120 (19%)",
+    "Written by the model 30 (5%)",
+  ]);
+  const made = () => page.getByRole("definition").allTextContents();
+  await expect.poll(made).toEqual(["1", "0", "1"]);
+
+  await page.getByRole("combobox", { name: "Month" }).selectOption("January 2020");
+  await expect.poll(cells).toEqual(["Deleted conversation", "tsukibito", "$10.000", "2,000", "0%"]);
+  expect(await made()).toEqual(["0", "0", "0"]);
+});
+
 test("a conversation becomes a project, and moves to another one", { tags: ["PROJ-17"] }, async () => {
   addExpert("stock", "Stock");
   addExpert("sales", "Sales");

@@ -39,6 +39,10 @@
   --alert: light-dark(#b8321a, #ff8a6e);
   --own: light-dark(#257de0, #338ced);
   --auto: light-dark(#00b894, #00a888);
+  /* Kinds of tokens */
+  --cached: #2f9fb3;
+  --fresh: #8a63d2;
+  --answers: #c9771f;
   --plus: light-dark(#e3f5e9, #1c3a29);
   --minus: light-dark(#fdebe8, #47251f);
   --manager: light-dark(#3b4754, #6f7d8c);
@@ -2951,10 +2955,18 @@ i.meeting {
   margin: 0 0 20px;
 }
 
+.settings .spending {
+  margin: 0;
+}
+
 .spending select {
   margin-left: -4px;
   color: var(--dim);
   font-size: var(--small);
+}
+
+.settings .spending select {
+  margin: 0 0 4px;
 }
 
 .total {
@@ -2962,6 +2974,49 @@ i.meeting {
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
+}
+
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+}
+
+.made dt {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.made dd {
+  margin: 0;
+  font-size: 1.714rem;
+  font-weight: 600;
+}
+
+.kinds {
+  display: flex;
+  gap: 2px;
+  height: 1.2rem;
+  margin-bottom: 6px;
+}
+
+/* A small part next to a large one is still there. */
+.kinds i {
+  min-width: 2px;
+  border-radius: 1px;
+}
+
+i.cached {
+  background: var(--cached);
+}
+
+i.fresh {
+  background: var(--fresh);
+}
+
+i.answers {
+  background: var(--answers);
 }
 
 .bars {
@@ -2977,6 +3032,12 @@ i.meeting {
   gap: 0 14px;
   margin-bottom: 4px;
   font-size: var(--small);
+}
+
+ul.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .legend h2 {
@@ -3273,7 +3334,7 @@ i.automatic {
   font-size: 1rem;
 }
 
-.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label) {
+.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label, .spending, .grid, .kinds) {
   display: grid;
   justify-items: start;
   gap: 4px;
