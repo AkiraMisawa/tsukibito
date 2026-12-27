@@ -11,12 +11,13 @@ What it can do:
 - See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
+- Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
-- Turn messages into tasks and plan them between the meetings of your calendar, without a model
+- Turn messages into tasks and plan them between the meetings of your calendar, without a model. Experts do the tasks in their field and write the reply for you to check and send
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
 - Show what was spent per expert, conversation, model and day, and how much of it was work that started by itself. Records begin with this version and stay when you delete a conversation
 - Switch the UI between English and Japanese
@@ -177,7 +178,7 @@ In the settings of a project you can pause it: what is in progress breaks off, n
 
 ## Tasks
 
-What others ask you for goes under **Tasks**. Nothing there uses a model, so it costs no tokens.
+What others ask you for goes under **Tasks**. Only what you give to an expert uses a model. The rest costs no tokens.
 
 Paste a message from a chat or a mail anywhere on the page, or write a line such as "Send Kim the report by Thursday". The app finds who asked and until when, marks where in the message it has read that, and adds the task once you agree. If the message doesn't say clearly when something is due, the app asks you instead of guessing.
 
@@ -186,6 +187,14 @@ The plan puts your tasks into the time between your meetings, those that are due
 To let the plan know your meetings, add your calendar below the week in **Calendar**, with its address in the iCal format. For a Google calendar, open it on a computer: **Settings**, then your calendar, then **Integrate calendar**, then **Secret address in iCal format**. Whoever knows this address can read the calendar, so the app keeps it in `~/.tsukibito/calendars` and never shows it again. Some companies switch this address off. The app reads a calendar again every five minutes.
 
 Your working hours, the break, and the time that stays free every day for sudden requests are in the settings.
+
+### Tasks that experts do
+
+If a task fits the field of an expert, the app offers that this expert does it, when you add the task and later in the list. It finds the expert by the words in its name, its description, the index of its knowledge and the requests it has done, which costs no tokens. To give a task to another expert, open the task.
+
+The expert gets the title and the message, and writes the reply to whoever asked. Then the task is under **To check**: read the reply, change what you like, and **Copy and finish** puts it into the clipboard and finishes the task. The app never sends anything. As soon as the expert is done, the plan holds only 15 minutes for checking.
+
+An expert asks before it begins. In the settings of the expert you can let it begin as soon as you add a task in its field, or give it none. This holds on one computer only. What experts begin by themselves may use 300,000 tokens per day, which you can change in the settings under **Tasks**. After that, and while all automatic work is stopped, they ask first again.
 
 ## Your own repository
 
@@ -227,6 +236,7 @@ start "https://github.com/new?owner=my-company&name=experts&visibility=private" 
 The repository can stay empty at first.
 
 - Every folder in the repository that has an `EXPERT.md` is an expert. The app ignores the others.
+- If you hand out the app, your build can name the repository, so that nobody has to enter it. See "[Handing out the desktop app](#handing-out-the-desktop-app)". Those who run the app from its source set the environment variable `TSUKIBITO_EXPERTS` instead. `"sharing": { "repository": "" }` in the settings file turns shared experts off.
 - The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
 - What a shared expert notes while it works for you stays on your computer, too.
@@ -274,6 +284,16 @@ Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/
 In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
 
 The copies are deleted when you delete the conversation.
+
+## Reviewing pull requests
+
+When someone asks you to review a pull request, put its address into **Reviews**, and add what matters to you if you like. The review agent reads the difference, what the author and others say, and as much of the code around it as it needs. It can run commands in a copy, as described above. The app reads the pull request with the sign-in that Git has, also from the GitHub of a company.
+
+The drafts of its comments then stand below the lines that they are about, with a summary at the top. Change or delete them, click the + beside a line to write your own, or ask the agent about its reasons in the conversation on the right.
+
+Nothing goes to GitHub until you send it. Then everything goes as one review under your name: only comments, an approval or a request for changes. GitHub doesn't let you approve your own pull requests.
+
+After new commits, ask the agent to look again. Comments on lines that are gone then stand at the top.
 
 ## Model and effort
 
@@ -390,4 +410,5 @@ To hand out the app from another server, such as Artifactory, add these to the r
 | --- | --- |
 | `BUILDS_URL` | Variable with the address of a folder on the server. Files are put there with `PUT` |
 | `BUILDS_TOKEN` | Secret that allows this |
+| `EXPERTS_URL` | Variable with the address of the repository with the shared experts. Users of these builds then have them without any setting. This one also works for releases |
 | `ELECTRON_MIRROR` | Variable with an address that offers the [releases of Electron](https://github.com/electron/electron/releases/), if GitHub can't be reached. It ends with `/` |

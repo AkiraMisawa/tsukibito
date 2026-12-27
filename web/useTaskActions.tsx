@@ -1,6 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { Task, TaskDraft } from "../shared/tasks.ts";
-import { addTask, changeTask, deleteTask, setDayOff, type TaskChange } from "./api.ts";
+import { useEffect, useState, type ReactNode, type SetStateAction } from "react";
+import type { Task, TaskDraft, TaskHelp, TaskHelper } from "../shared/tasks.ts";
+import {
+  addTask,
+  changeTask,
+  deleteTask,
+  giveTask,
+  setDayOff,
+  takeBackTask,
+  type TaskChange,
+} from "./api.ts";
+import { usePeople } from "./people.ts";
 import { useTaskTexts } from "./taskTexts.ts";
 
 const NEWS_MS = 12_000;
@@ -10,7 +19,13 @@ type News = { text: string; undo?: () => Promise<unknown>; copy?: { label: strin
 
 export type TaskActions = {
   /** Each returns whether it worked. */
-  add: (draft: TaskDraft) => Promise<boolean>;
+  add: (draft: TaskDraft, helper: TaskHelper | null) => Promise<boolean>;
+  /** Has an expert do it. */
+  give: (task: Task, expert: string) => Promise<boolean>;
+  /** `reply` is what the user has made of the message. It comes back with the rest. */
+  takeBack: (task: Task, reply?: string) => Promise<boolean>;
+  /** The user sends the message by themselves, and has nothing else left to do. */
+  copyAndFinish: (task: Task, reply: string) => Promise<boolean>;
   /** Without news, because the user sees the change where it was made */
   change: (task: Task, change: TaskChange) => Promise<boolean>;
   changeDue: (
@@ -26,12 +41,18 @@ export type TaskActions = {
   copy: (text: string) => Promise<boolean>;
 };
 
+/** Work that was stopped before doesn't come back. */
+function hasResult(help?: TaskHelp): help is TaskHelp {
+  return help?.minutes !== undefined;
+}
+
 /** What the user can do with tasks. Put `news` on the page. */
 export function useTaskActions(
   onChange: () => Promise<void>,
   onError: (error: unknown) => void,
 ): { actions: TaskActions; news: ReactNode } {
   const { texts, nameDay, nameDue } = useTaskTexts();
+  const people = usePeople();
   const [news, setNews] = useState<News | null>(null);
 
   useEffect(() => {
@@ -40,7 +61,10 @@ export function useTaskActions(
     return () => clearTimeout(timer);
   }, [news]);
 
-  async function run(work: () => Promise<unknown>, news: News | null = null): Promise<boolean> {
+  async function run(
+    work: () => Promise<unknown>,
+    news: SetStateAction<News | null> = null,
+  ): Promise<boolean> {
     try {
       await work();
       setNews(news);
@@ -56,14 +80,43 @@ export function useTaskActions(
     run(() => navigator.clipboard.writeText(text), { ...more, text: texts.copied });
 
   const actions: TaskActions = {
-    add(draft) {
-      let id: string;
-      return run(async () => (id = await addTask(draft)), {
-        text: texts.added(draft.title, nameDue(draft)),
-        undo: () => deleteTask(id),
+    async add(draft, helper) {
+      let id = "";
+      const undo = () => deleteTask(id);
+      const text = texts.added(draft.title, nameDue(draft));
+      const added = await run(async () => (id = await addTask(draft)), { text, undo });
+      if (added && helper) {
+        const begins = texts.helper.begun(people(helper.expert).name);
+        await run(() => giveTask(id, helper), { text: `${text} ${begins}`, undo });
+      }
+      // The task is in the plan, even if the expert can't begin.
+      return added;
+    },
+    give: (task, expert) =>
+      run(() => giveTask(task.id, { expert, starts: false }), {
+        text: texts.helper.begun(people(expert).name),
+        undo: () => takeBackTask(task.id),
+      }),
+    takeBack({ id, title, help, minutes }, reply) {
+      const undo =
+        hasResult(help) && (() => changeTask(id, { help: { ...help, reply }, minutes }));
+      return run(() => takeBackTask(id), {
+        text: texts.helper.takenBack(title),
+        ...(undo && { undo }),
       });
     },
-    change: (task, change) => run(() => changeTask(task.id, change)),
+    async copyAndFinish({ id, title }, reply) {
+      const finish = async () => {
+        await navigator.clipboard.writeText(reply);
+        await changeTask(id, { reply, done: true });
+      };
+      return run(finish, {
+        text: texts.helper.copiedAndFinished(title),
+        undo: () => changeTask(id, { done: false }),
+      });
+    },
+    // A field is also saved when the user clicks on something that has news.
+    change: (task, change) => run(() => changeTask(task.id, change), (news) => news),
     changeDue(task, change) {
       const { due, dueTime, source } = task;
       return run(() => changeTask(task.id, change), {
@@ -99,10 +152,10 @@ export function useTaskActions(
       );
     },
     remove(task) {
-      const { id, createdAt, doneAt, ...draft } = task;
+      const { id, createdAt, doneAt, help, ...draft } = task;
       return run(() => deleteTask(id), {
         text: texts.deleted(task.title),
-        undo: () => addTask(draft),
+        undo: () => addTask({ ...draft, help: hasResult(help) ? help : undefined }),
       });
     },
     setDayOff: (day, off) => run(() => setDayOff(day, off)),

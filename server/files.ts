@@ -29,7 +29,7 @@ export function writeText(path: string, text: string, secret = false): void {
 
 /**
  * Deletes a folder. Windows refuses that while a program is still ending in it, so this tries again.
- * `rmSync` of Node 24 has the same options, but gives up when Windows refuses.
+ * `rmSync` would hold up the app between its tries, and a Git that waits for its answer never ends.
  */
 export function removeFolder(path: string): Promise<void> {
   return rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

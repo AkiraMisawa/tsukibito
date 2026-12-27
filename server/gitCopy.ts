@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isMissingFile, UserError } from "./errors.ts";
 import { readIfExists } from "./files.ts";
@@ -37,6 +37,9 @@ type Place = {
 type Options = Asking & Pick<GitOptions, "input">;
 
 type PushResult = { taken: boolean; late: boolean; answer: string };
+
+/** For answers of Git that the app looks into */
+const inEnglish = (asking?: Asking): Asking => ({ ...asking, env: { ...asking?.env, LC_ALL: "C" } });
 
 /** A copy of a repository on this computer that the app looks after */
 export class GitCopy {
@@ -85,8 +88,10 @@ export class GitCopy {
     const commits = new Map(
       [...listed.matchAll(/^(\w+)\t(\S+)$/gm)].map(([, commit, ref]) => [ref!, commit!]),
     );
-    const found = refs.filter((ref) => commits.has(ref));
-    if (found.length > 0) await this.run(["fetch", "--quiet", "--", address, ...found], asking);
+    // Mostly there is nothing new. Asking the server for it all the same would take a while.
+    const isHere = await Promise.all([...commits.values()].map((commit) => this.includes(commit)));
+    const missing = [...commits.keys()].filter((_, index) => !isHere[index]);
+    if (missing.length > 0) await this.run(["fetch", "--quiet", "--", address, ...missing], asking);
     const [commit = null, own = null] = refs.map((ref) => commits.get(ref));
     const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(listed)?.[1] ?? "main";
     return { commit, branch, own };
@@ -94,11 +99,14 @@ export class GitCopy {
 
   /** Downloads a branch and returns its commit, or null if the repository doesn't have it any more. */
   async fetchBranch(branch: string, asking?: Asking): Promise<string | null> {
-    const place = ["--", this.address, `refs/heads/${branch}`];
-    const [commit] = (await this.run(["ls-remote", ...place], asking)).split("\t");
-    if (!commit) return null;
-    await this.run(["fetch", "--quiet", ...place], asking);
-    return commit;
+    const args = ["fetch", "--quiet", "--", this.address, `refs/heads/${branch}`];
+    try {
+      await this.run(args, inEnglish(asking));
+    } catch (error) {
+      if (/couldn't find remote ref/.test((error as Error).message)) return null;
+      throw error;
+    }
+    return readFileSync(join(this.gitDirectory, "FETCH_HEAD"), "utf8").split("\t")[0]!;
   }
 
   /**
@@ -129,7 +137,7 @@ export class GitCopy {
   async push(branch: string, asking?: Asking, commit = "HEAD"): Promise<PushResult> {
     const args = ["push", "--", this.#place.address, `${commit}:refs/heads/${branch}`];
     try {
-      const { stderr } = await this.read(args, { ...asking, env: { ...asking?.env, LC_ALL: "C" } });
+      const { stderr } = await this.read(args, inEnglish(asking));
       return { taken: true, late: false, answer: stderr };
     } catch (error) {
       const answer = (error as Error).message;

@@ -14,7 +14,7 @@ import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from
 import type { Remark, ReviewDecision, ReviewView } from "../shared/reviews.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
-import type { Task, TaskDraft, TaskView } from "../shared/tasks.ts";
+import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -147,7 +147,7 @@ export async function addTask(draft: TaskDraft): Promise<string> {
   return id;
 }
 
-export type TaskChange = Partial<TaskDraft> & { done?: boolean };
+export type TaskChange = Partial<TaskDraft> & { done?: boolean; reply?: string };
 
 export async function changeTask(id: string, change: TaskChange): Promise<void> {
   await send("PATCH", `/api/tasks/${id}`, change);
@@ -155,6 +155,28 @@ export async function changeTask(id: string, change: TaskChange): Promise<void> 
 
 export async function deleteTask(id: string): Promise<void> {
   await request(`/api/tasks/${id}`, { method: "DELETE" });
+}
+
+/** Who could do the open tasks that nobody works on, by the id of the task */
+export async function fetchHelpers(): Promise<Record<string, TaskHelper>> {
+  return (await request("/api/tasks/helpers")).json();
+}
+
+/** Finds an expert for a task that isn't added yet. */
+export async function findHelper(draft: TaskDraft): Promise<TaskHelper | null> {
+  return (await send("POST", "/api/tasks/helpers", draft)).json();
+}
+
+export async function giveTask(id: string, helper: TaskHelper): Promise<void> {
+  await send("POST", `/api/tasks/${id}/help`, helper);
+}
+
+export async function takeBackTask(id: string): Promise<void> {
+  await request(`/api/tasks/${id}/help`, { method: "DELETE" });
+}
+
+export async function setTaskMode(expert: string, mode: TaskMode): Promise<void> {
+  await send("PUT", `/api/tasks/modes/${encodeURIComponent(expert)}`, { mode });
 }
 
 export async function setDayOff(day: string, off: boolean): Promise<void> {
