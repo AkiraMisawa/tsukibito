@@ -24,7 +24,10 @@ import {
 
 const { host: github } = NOWHERE.copilot;
 
-/** Pretends to be the part of the SDK that needs GitHub's answers. `ended` is how a sign-in ends. */
+/**
+ * Pretends to be the part of the SDK that needs GitHub's answers. `ended` is how a sign-in ends. As
+ * the real one, it answers before a change is saved.
+ */
 function fakeClient(ended: Promise<object>) {
   const commands: object[] = [];
   const account = (login: string, more: object) => ({
@@ -33,16 +36,20 @@ function fakeClient(ended: Promise<object>) {
     host: github,
     ...more,
   });
+  let active = "first";
   const accounts = {
     enumerate: async () => ({
       kind: "accounts",
       items: [
-        account("one", { active: true, selectionId: "first", health: "ok" }),
-        account("two", { active: false, selectionId: "second", health: "ok" }),
+        account("one", { active: active === "first", selectionId: "first", health: "ok" }),
+        account("two", { active: active === "second", selectionId: "second", health: "ok" }),
         account("three", { active: false, health: "error", statusMessage: "expired" }),
       ],
     }),
-    set: async ({ command }: { command: object }) => void commands.push(command),
+    set: async ({ command }: { command: { selectionId: string } }) => {
+      commands.push(command);
+      setTimeout(() => (active = command.selectionId), 50);
+    },
     login: {
       begin: async () => ({ flowId: "flow", step: { kind: "open-url", url: `${github}/login` } }),
       advance: () => ended,
@@ -61,6 +68,8 @@ test("lists the accounts and switches to one that can be used", { tags: ["CONF-1
     { login: "three", active: false, canUse: false, problem: "expired" },
   ]);
   await accounts.use("two");
+  // Whoever stops the client now doesn't lose the choice.
+  expect((await accounts.view()).accounts[1]).toMatchObject({ login: "two", active: true });
   expect(commands).toEqual([{ kind: "switchActive", selectionId: "second" }]);
   await expect(accounts.use("three")).rejects.toMatchObject({
     problem: { code: "account-unavailable" },

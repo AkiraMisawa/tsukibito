@@ -7,7 +7,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
-import type { ShownFile } from "../shared/projects.ts";
+import { projectStates, type ShownFile } from "../shared/projects.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
@@ -37,7 +37,11 @@ const chatSchema = z.strictObject({
   /** Id of the project that the conversation is about */
   project: z.string().min(1).optional(),
 });
-const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
+const savedTriggerSchema = triggerSchema.extend({
+  enabled: z.boolean(),
+  /** Id of the project that it belongs to. tsukibito can't choose it */
+  project: z.string().min(1).optional(),
+});
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
@@ -161,6 +165,12 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.patch("/api/projects/:id", async (c) => {
     const change = await readBody(c, projectChangeSchema);
     (await host.agent).projects.change(c.req.param("id"), change);
+    return c.body(null, 204);
+  });
+
+  app.put("/api/projects/:id/state", async (c) => {
+    const { state } = await readBody(c, z.strictObject({ state: z.enum(projectStates) }));
+    await (await host.agent).setProjectState(c.req.param("id"), state);
     return c.body(null, 204);
   });
 

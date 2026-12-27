@@ -1,9 +1,14 @@
+import { setTimeout } from "node:timers/promises";
 import type { CopilotClient, CopilotSession } from "@github/copilot-sdk";
 import type { Account, Accounts } from "../../shared/settings.ts";
 import type { Problem } from "../../shared/problems.ts";
 import { toProblem, UserError } from "../errors.ts";
 
 const GITHUB = "https://github.com";
+
+/** How long saving a change may take, and how often to look */
+const SAVE_MS = 10_000;
+const CHECK_MS = 20;
 
 type SignIn = { flowId: string; url: string };
 
@@ -57,12 +62,14 @@ export class CopilotAccounts {
     if (!selectionId) throw new UserError("account-unavailable");
     const { set } = await this.#rpc();
     await set({ command: { kind: "switchActive", selectionId } });
+    await this.#saved(id, (account) => account?.active === true);
   }
 
   /** Takes effect when the client starts the next time. */
   async signOut(id: string): Promise<void> {
     const { set } = await this.#rpc();
     await set({ command: { kind: "logout", accountId: id } });
+    await this.#saved(id, (account) => !account);
   }
 
   async close(): Promise<void> {
@@ -82,6 +89,18 @@ export class CopilotAccounts {
       this.#problem = toProblem(error);
     } finally {
       this.#signIn = null;
+    }
+  }
+
+  /**
+   * Waits until a change is on the disk. The SDK can answer earlier, and a client that stops then
+   * loses the change.
+   */
+  async #saved(id: string, isDone: (account?: { active: boolean }) => boolean): Promise<void> {
+    const until = Date.now() + SAVE_MS;
+    while (!isDone((await this.#list()).find(({ accountId }) => accountId === id))) {
+      if (Date.now() > until) throw new Error("The change of the account was not saved");
+      await setTimeout(CHECK_MS);
     }
   }
 

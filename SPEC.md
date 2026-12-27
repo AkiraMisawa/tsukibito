@@ -145,6 +145,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-9** A project is a folder with a `PROJECT.md`. Edits by hand count without a restart. A mistake in it is shown with the reason, and everything else keeps working.
 - **PROJ-10** The list on the left shows how each project stands, and whether something in it needs the user or is new. The start page of tsukibito names the project of each request.
 - **PROJ-11** A project shows how many requests are in progress, of those that the settings allow at once.
+- **PROJ-12** Automatic work can belong to a project. What it starts is a request of that project, and it is deleted with the project.
+- **PROJ-13** A project can be paused. What is in progress breaks off, nothing begins, and messages wait. When the user resumes it, the work goes on from there, and a question that was open is asked again. Automatic work of the meantime is not made up for.
+- **PROJ-14** A project can be archived. It is then paused, leaves the list on the left and no longer counts among what needs the user. It keeps everything, and the user can bring it back.
 
 ## Tasks
 

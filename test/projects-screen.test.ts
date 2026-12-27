@@ -305,3 +305,71 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   await page.getByRole("textbox", { name: "Goal" }).waitFor();
   expect(await tooWide()).toBeLessThanOrEqual(0);
 });
+
+test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PROJ-14"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn(), learn()] });
+  await addProject({ goal: "Empty by March" });
+  await open();
+  await goTo("Move the stock");
+  await send("How many are there?");
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+  const settings = () => page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settings();
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect.poll(() => person("Move the stock").textContent()).toContain("Paused");
+  await page.getByRole("link", { name: "Back to the conversation" }).click();
+  await page.getByText("This project is paused.").waitFor();
+  expect(await message().count()).toBe(0);
+  await pane().getByRole("heading", { name: "In line 1" }).waitFor();
+  await page.getByText("Stock goes on when the project does.").waitFor();
+  await page.getByRole("button", { name: "Resume" }).click();
+  await message().waitFor();
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+
+  await settings();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await heading("Archive").waitFor();
+  await person("Move the stock").waitFor({ state: "detached" });
+  await person("tsukibito").click();
+  await page.getByText("Nothing needs your decision now.").waitFor();
+  await person("Archive (1)").click();
+  await page.getByRole("main").getByRole("link", { name: "Move the stock" }).click();
+  await page.getByText("This project is archived.").waitFor();
+  await page.goBack();
+  await page.getByRole("button", { name: "Restore Move the stock" }).click();
+  await message().waitFor();
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+  await person("Move the stock").waitFor();
+  expect(await person("Archive").count()).toBe(0);
+});
+
+test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  await restartWith({ words: ["Certainly"], calls: [] });
+  await addProject({ experts: ["stock"] });
+  await open();
+  await goTo("Move the stock");
+  await pane().getByRole("link", { name: "Automatic work" }).click();
+  await pane().getByText("Nothing is set up yet.").waitFor();
+  await pane().getByRole("button", { name: "Add automatic work" }).click();
+  await pane().getByRole("textbox", { name: "Title" }).fill("Morning count");
+  await pane().getByRole("textbox", { name: "What to do" }).fill("Count the apples");
+  // Only Stock works on the project, so there is nobody to choose.
+  expect(await pane().getByRole("combobox", { name: "Expert" }).count()).toBe(0);
+  await pane().getByRole("button", { name: "Save" }).click();
+  await pane().getByRole("button", { name: "Run now" }).click();
+  await pane().getByRole("link", { name: /Needs you/ }).waitFor();
+  await pane().getByRole("link", { name: "Requests" }).click();
+  await pane().getByRole("link", { name: "Morning count" }).waitFor();
+
+  // The page for all automatic work says where it belongs, and a change keeps it there.
+  await person("tsukibito").click();
+  await tab("Automatic work").click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Evening count");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("listitem").filter({ hasText: "Evening count" }).getByRole("link", { name: "Move the stock" }).click();
+  await pane().getByText("Evening count").waitFor();
+});

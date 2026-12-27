@@ -12,6 +12,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { ProjectState } from "../shared/projects.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
 import { describeAsked, withResults } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
@@ -115,10 +116,12 @@ export class Agent {
       start: (trigger, files) => this.#startTrigger(trigger, files),
       isRunning: (chatId) =>
         this.#dispatcher.messages(chatId).some(({ maxTokens }) => maxTokens !== undefined),
+      isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
     this.#dispatcher = new Dispatcher(new Outbox(join(home, "outbox")), {
       limit: parallelRequests,
       counts: (chatId) => this.requests.get(chatId) !== undefined,
+      paused: (chatId) => this.projects.isPaused(chatId),
       open: (message) => this.#openFor(message),
       compose: (message) => this.#compose(message),
       onQueue: (chatId) => this.#showQueue(chatId),
@@ -253,8 +256,7 @@ export class Agent {
     const asker = this.#chats.get(origin.chatId)!.state;
     const { usual } = this.experts.get(task.expert);
     const project = this.projects.of(origin.chatId);
-    const chosen = project === undefined ? [] : this.projects.get(project).experts;
-    if (chosen.length > 0 && !chosen.includes(task.expert)) {
+    if (project !== undefined && !this.projects.includes(project, task.expert)) {
       throw new Error(`"${task.expert}" is not in this project. The user can add it in its settings`);
     }
     const known = task.request === undefined ? undefined : this.requests.get(task.request);
@@ -298,8 +300,25 @@ export class Agent {
     if (!verdict.allowed) throw new Error(verdict.reason);
   }
 
-  /** Deletes a project with its conversations. What it only names stays. */
+  /** What is in progress in a project breaks off when it is paused, and goes on afterwards. */
+  async setProjectState(id: string, state: ProjectState): Promise<void> {
+    if (state === "active") {
+      if (this.projects.stateOf(id) !== "active") await this.triggers.skip(id);
+      this.projects.setState(id, state);
+      return this.goOn();
+    }
+    this.projects.setState(id, state);
+    for (const chatId of this.projects.chatsOf(id)) {
+      if (!this.#dispatcher.isActive(chatId)) continue;
+      this.#dispatcher.suspend(chatId);
+      const chat = this.#chats.get(chatId) ?? (await this.#opening.get(chatId));
+      if (chat) await this.#close(chatId, chat);
+    }
+  }
+
+  /** Deletes a project with its conversations and its automatic work. What it only names stays. */
   async deleteProject(id: string): Promise<void> {
+    this.triggers.deleteOf(id);
     // tsukibito may still ask someone until its conversation is gone.
     for (let chats = this.projects.chatsOf(id); chats[0]; chats = this.projects.chatsOf(id)) {
       await this.delete(chats[0]);
@@ -336,15 +355,19 @@ export class Agent {
 
   /** Asks an expert without the user. Each run is a request of its own. */
   async #startTrigger(
-    { id: trigger, expert, title, message, effort: wanted, maxTokens }: Parameters<TriggerStart>[0],
+    { id: trigger, expert, project, title, message, effort: wanted, maxTokens }: Parameters<TriggerStart>[0],
     files: string[],
   ): Promise<string> {
+    if (project !== undefined && !this.projects.includes(project, expert)) {
+      throw new UserError("expert-not-in-project", this.experts.get(expert).name);
+    }
     const { options, problems } = await this.models();
     const { usual } = this.experts.get(expert);
     const model = usual.model ?? options[0]?.id;
     if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
     const id = this.#engine.newId(model);
     const effort = await this.#effortFor({ expert, effort: wanted }, undefined, model);
+    if (project !== undefined) this.projects.addChat(id, project);
     this.requests.set(id, { expert, title, trigger, askedAt: new Date().toISOString(), done: false });
     const text = [message, files.join("\n")].filter(Boolean).join("\n\n");
     // If it can't begin, the request says why.

@@ -10,7 +10,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
-import type { Project, ProjectDraft, ProjectFile, ShownFile } from "../shared/projects.ts";
+import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Sharing } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskView } from "../shared/tasks.ts";
@@ -192,6 +192,10 @@ export async function createProject(draft: ProjectDraft): Promise<string> {
 
 export async function changeProject(id: string, change: Partial<ProjectDraft>): Promise<void> {
   await send("PATCH", projectPath(id), change);
+}
+
+export async function setProjectState(id: string, state: ProjectState): Promise<void> {
+  await send("PUT", `${projectPath(id)}/state`, { state });
 }
 
 export async function deleteProject(id: string): Promise<void> {

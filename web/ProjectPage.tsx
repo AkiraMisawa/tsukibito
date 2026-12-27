@@ -13,12 +13,14 @@ import { ProjectTasks } from "./ProjectTasks.tsx";
 import { byUrgency, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
+import { ProjectTriggers } from "./Triggers.tsx";
 import type { Board } from "./useBoard.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What has ended before is folded away */
 const MAX_DONE = 10;
-const PANE_TABS = ["requests", "tasks", "files"] as const;
+/** What can stand beside the conversation. The first one does if nothing else is chosen */
+const LISTS = ["requests", "tasks", "files", "triggers"] as const;
 
 type Props = {
   project: Project;
@@ -48,8 +50,8 @@ export function ProjectPage(props: Props) {
   const shownFile = files?.find((each) => each.file === file);
   const back = projectLink(project.id, file ? "files" : "requests");
   const title = request?.title ?? shownFile?.title ?? file;
+  const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const nothingOpen = !request && (view === "talk" || view === "new");
-  const shownTab = PANE_TABS.find((each) => each === view) ?? PANE_TABS[0];
   const look = [nothingOpen && "tucked", !request && file && "reading"].filter(Boolean).join(" ");
 
   function renderPane() {
@@ -84,9 +86,9 @@ export function ProjectPage(props: Props) {
             onDelete={reloadFiles}
             onError={report}
           />
-        ) : view === "files" ? (
+        ) : list === "files" ? (
           <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
-        ) : view === "tasks" ? (
+        ) : list === "tasks" ? (
           board && (
             <ProjectTasks
               project={project.id}
@@ -95,6 +97,14 @@ export function ProjectPage(props: Props) {
               onError={report}
             />
           )
+        ) : list === "triggers" ? (
+          <ProjectTriggers
+            project={project}
+            overview={rest.overview}
+            models={rest.models?.options ?? []}
+            onChange={rest.onChange}
+            onError={report}
+          />
         ) : (
           <RequestList chats={own} talkId={open.talk} />
         )}
@@ -122,10 +132,10 @@ export function ProjectPage(props: Props) {
           {title === undefined ? (
             <Tabs
               label={texts.pane}
-              tabs={PANE_TABS.map((each) => ({
+              tabs={LISTS.map((each) => ({
                 label: texts.views[each],
                 link: projectLink(project.id, each),
-                current: each === shownTab,
+                current: each === list,
               }))}
             />
           ) : (

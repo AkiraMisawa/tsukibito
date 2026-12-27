@@ -18,6 +18,7 @@ type Props = {
 /** Everything that can be said about a task. Each change counts at once. */
 export function TaskFields({ draft, projects, complete, onChange }: Props) {
   const { texts, nameDuration } = useTaskTexts();
+  const choices = projects.filter(({ id, state }) => state !== "archived" || id === draft.project);
   const names = texts.fields;
   const { title, asker, due, dueTime, minutes, day, start, project } = draft;
 
@@ -80,7 +81,7 @@ export function TaskFields({ draft, projects, complete, onChange }: Props) {
       )}
       {complete && field("day", date("day", day))}
       {complete && field("start", date("start", start))}
-      {projects.length > 0 &&
+      {choices.length > 0 &&
         field(
           "project",
           <select
@@ -89,7 +90,7 @@ export function TaskFields({ draft, projects, complete, onChange }: Props) {
             onChange={({ target }) => void onChange({ project: target.value || null })}
           >
             <option value="">{texts.noProject}</option>
-            {projects.map(({ id, name }) => (
+            {choices.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>

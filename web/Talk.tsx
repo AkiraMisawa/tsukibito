@@ -33,8 +33,9 @@ import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
 import { chatLink, expertLink, homeLink, pageLink, projectLink, settingsLink } from "./place.ts";
+import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { describeProgress, stateOf } from "./requests.ts";
+import { describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { describeStart } from "./triggerTexts.ts";
@@ -169,7 +170,7 @@ export function Talk(props: TalkProps) {
     return (
       <p>
         <ChatChip chat={{ ...asked, title: text }} />{" "}
-        {describeProgress(asked, people(asked.request.expert).name, texts)}
+        {describeProgress(asked, people(asked.request.expert).name, overview.projects, texts)}
       </p>
     );
   }
@@ -271,7 +272,7 @@ export function Talk(props: TalkProps) {
           renderRequest={renderRequest}
           renderResult={renderResult}
           queue={chat.queue}
-          queueNote={chat.running ? texts.chats.afterReply : texts.home.queued(person.name)}
+          queueNote={chat.running ? texts.chats.afterReply : describeWait(person.name, project, texts)}
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           questions={approvals.length}
@@ -294,7 +295,7 @@ export function Talk(props: TalkProps) {
       ) : (
         <StartPage
           person={person}
-          chats={project ? [] : chats}
+          chats={project ? [] : overview.current}
           projects={overview.projects}
           greeting={project ? texts.project.greeting(project.goal || project.name) : expert?.description}
         >
@@ -313,18 +314,22 @@ export function Talk(props: TalkProps) {
           </p>
         ))}
         {children}
-        <Composer
-          placeholder={placeholder()}
-          initialText={draft}
-          running={chat.running}
-          disabled={!model || (expertId !== null && !!expert?.problem)}
-          onSend={send}
-          onStop={() => chatId && stopChat(chatId).catch(report)}
-        >
-          <ModelPicker options={options} value={model} onChange={setPicked} />
-          <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
-          {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
-        </Composer>
+        {project && project.state !== "active" ? (
+          <ProjectPause project={project} onChange={onChange} onError={report} />
+        ) : (
+          <Composer
+            placeholder={placeholder()}
+            initialText={draft}
+            running={chat.running}
+            disabled={!model || (expertId !== null && !!expert?.problem)}
+            onSend={send}
+            onStop={() => chatId && stopChat(chatId).catch(report)}
+          >
+            <ModelPicker options={options} value={model} onChange={setPicked} />
+            <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
+          </Composer>
+        )}
       </footer>
     </>
   );

@@ -7,9 +7,10 @@ const PAGES = [
   "new-expert",
   "new-trigger",
   "new-project",
+  "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
-const PROJECT_VIEWS = ["new", "requests", "tasks", "files", "settings"] as const;
+const PROJECT_VIEWS = ["new", "requests", "tasks", "files", "triggers", "settings"] as const;
 export const TASK_VIEWS = ["list", "calendar", "finished"] as const;
 
 export type ExpertTab = (typeof EXPERT_TABS)[number] | "talk";
