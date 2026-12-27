@@ -28,7 +28,6 @@ import {
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
-import { note } from "../probe/watch.ts";
 import { JAPANESE_TEXT } from "./multilingual.ts";
 
 const MANAGER = "ask_expert";
@@ -566,15 +565,12 @@ test("a question comes again after a pause, however often there is one", { tags:
   const asked = () => expect.poll(async () => (await count()).request!.approvals.length).toBe(1);
   await asked();
   for (let round = 0; round < ROUNDS; round++) {
-    note(`round ${round} pause`);
     await setState(id, round % 2 ? "archived" : "paused");
-    note(`round ${round} go on`);
     expect((await count()).request).toMatchObject({ state: "queued", approvals: [] });
     await setState(id, "active");
     await asked();
   }
   const { id: chat, request } = await count();
-  note(`answer ${request!.approvals.length}`);
   await post(`/api/chats/${chat}/approvals/${request!.approvals[0]!.id}`, { decision: "once" });
   await settle();
   expect(readFileSync(path, "utf8")).toContain("In bags");

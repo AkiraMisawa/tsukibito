@@ -65,9 +65,6 @@ export async function openSession(
       stopped = true;
       return session.abort();
     },
-    close: async () => {
-      await session.disconnect();
-      if (process.env.VARIANT === "2") await new Promise((r) => setTimeout(r, 500));
-    },
+    close: () => session.disconnect(),
   };
 }

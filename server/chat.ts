@@ -184,7 +184,7 @@ export class Chat {
   async close(): Promise<void> {
     this.#closing = true;
     // The model stops first, or it would go on without the answers and ask for something else.
-    this.#stopping = process.env.VARIANT === "3" ? Promise.resolve() : this.#session.stop();
+    this.#stopping = this.#session.stop();
     // Not the same as a refusal: if the work goes on after a restart, the question comes again.
     for (const answer of this.#waiting.values()) answer.reject(new Error(CLOSED));
     this.#waiting.clear();

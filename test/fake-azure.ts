@@ -1,4 +1,3 @@
-import { note } from "../probe/watch.ts";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -38,9 +37,6 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
     requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
 
-    const number = requests.length;
-    note(`model ${number} asked ${JSON.stringify(body.input.at(-1)).slice(-300)}`);
-    res.on("close", () => note(`model ${number} closed, complete: ${res.writableFinished}`));
     if (options.refuse && JSON.stringify(body).includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
@@ -68,7 +64,6 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     send("response.created", { response: { ...response, status: "in_progress" } });
     const index = calls.findIndex(([call]) => !call!.by || JSON.stringify(body).includes(call!.by));
     const [next] = index === -1 ? [] : calls.splice(index, 1);
-    note(`model ${number} answers ${next ? next.map(({ name }) => name).join() : "text"}`);
     if (next) {
       const output = next.map(({ name, args }, output_index) => {
         const number = `${requests.length}_${output_index}`;
