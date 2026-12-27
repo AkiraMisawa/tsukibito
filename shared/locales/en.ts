@@ -799,6 +799,7 @@ export const en = {
     parts: "Parts of the settings",
     groups: {
       general: "General",
+      appearance: "Appearance",
       models: "Models",
       copilot: "GitHub Copilot",
       azure: "Azure OpenAI",
@@ -814,6 +815,18 @@ export const en = {
       instructions: {
         title: "Instructions for every conversation",
         help: "Tone, background or anything else to keep in mind.",
+      },
+      "appearance.fontSize": {
+        title: "Size of the text",
+        help: "In pixels. Tables, buttons and fields grow with it.",
+      },
+      "appearance.fontFamily": {
+        title: "Font",
+        help: "The name of a font on this computer. After a comma, you can name another one in case it isn't there.",
+      },
+      "appearance.codeFontFamily": {
+        title: "Font for code",
+        help: "Also for paths, changes to files and `config.json`.",
       },
       defaultModel: { title: "Model for new conversations", help: "Experts can have their own." },
       defaultEffort: {
@@ -914,6 +927,7 @@ export const en = {
     defaultModelAuto: "Choose automatically",
     /** For a setting whose default has no name */
     notSet: "Not set",
+    missingFonts: (names: string) => `Not on this computer: ${names}. The app shows the next font instead.`,
     azureModelsHint:
       "One per line. If the deployment has a different name, write it after an equals sign: gpt-5 = my-deployment",
     azureKeySet: (variable: string) => `The API key is read from ${variable}.`,

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import type { Project } from "../shared/projects.ts";
 import type { TaskDraft } from "../shared/tasks.ts";
-import { asText, TextControl } from "./SettingItem.tsx";
 import { durationsWith, useTaskTexts } from "./taskTexts.ts";
+import { asText, TextControl } from "./TextControl.tsx";
 
 /** While a year is being typed, a date field passes on years such as 0020. */
 const FIRST_DAY = "2000-01-01";

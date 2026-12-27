@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fontSizes } from "./appearance.ts";
 import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
@@ -9,6 +10,7 @@ import { languages, type Language } from "./locales/index.ts";
 /** The parts of the settings page. They and the settings in them appear in the order below. */
 export type SettingGroup =
   | "general"
+  | "appearance"
   | "models"
   | "copilot"
   | "azure"
@@ -50,6 +52,17 @@ export const configSchema = z.strictObject({
   instructions: z.string().default("").meta(shownIn("general")),
   /** Holds these settings and the user's own experts: an address, or "owner/name" on github.com */
   personalRepository: z.string().min(1).optional().meta(shownIn("general")),
+  appearance: z
+    .strictObject({
+      /** In pixels */
+      fontSize: z.int().min(fontSizes.least).max(fontSizes.most).default(fontSizes.usual),
+      /** Names of fonts on this computer. The first one that is there counts, then the app's own */
+      fontFamily: z.string().min(1).optional(),
+      /** The same for code, paths and the settings file */
+      codeFontFamily: z.string().min(1).optional(),
+    })
+    .prefault({})
+    .meta(shownIn("appearance")),
   /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
   defaultModel: z.string().min(1).optional().meta(shownIn("models")),
   /** Counts unless an expert or a request says otherwise */

@@ -229,12 +229,12 @@ function WidthButton({ wide, onChange }: WidthProps) {
   return (
     <button
       type="button"
-      className="round widen"
+      className="icon widen"
       aria-label={label}
       title={label}
       onClick={() => onChange(!wide)}
     >
-      <svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 18 18" width="16" height="16" fill="none" aria-hidden="true">
         <path d={wide ? "M7.5 2.5v5h-5M10.5 15.5v-5h5" : "M10.5 3H15v4.5M7.5 15H3v-4.5"} />
       </svg>
     </button>
