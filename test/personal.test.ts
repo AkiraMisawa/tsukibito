@@ -210,7 +210,7 @@ test("changes are saved by themselves, with their history and nothing else", { t
 
 test("nothing comes in while a reply is in progress", { tags: ["OWN-3"] }, async () => {
   addExpert("stock");
-  await restartWith({ words: Array(40).fill("a "), delayMs: 100 });
+  await restartWith({ words: Array(600).fill("a "), delayMs: 100 });
   await use();
   const id = await createChat({ expert: "stock" });
   await post(`/api/chats/${id}/messages`, { text: "A long story", model: FIRST });

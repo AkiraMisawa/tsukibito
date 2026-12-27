@@ -7,7 +7,9 @@ import { setTimeout } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
-import type { ChatState, ChatSummary } from "../shared/chat.ts";
+import type { Session } from "../server/engine.ts";
+import type { Verdict } from "../server/permissions.ts";
+import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
@@ -214,6 +216,37 @@ test("stops while it waits for an answer", { tags: ["CHAT-2"] }, async () => {
   await post(`/api/chats/${id}/stop`, {});
 
   expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
+});
+
+test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, async () => {
+  const stopped = Promise.withResolvers<void>();
+  const session: Session = {
+    id: "a",
+    state: emptyChat,
+    on: () => {},
+    switchTo: async () => {},
+    send: async () => {},
+    stop: () => stopped.promise,
+    close: async () => {},
+  };
+  const access = { directory: home, folders: [], workspace: null };
+  const chat = new Chat(session, { access, basis: null, onEvent: () => {} });
+  const read = () => chat.review({ kind: "read", path: "EXPERT.md" });
+  await chat.send("Count", FIRST);
+  expect(await read()).toEqual({ allowed: true });
+
+  const stopping = chat.stop();
+  const heard = vi.fn<(verdict: Verdict) => void>();
+  const asked = read().then(heard);
+  await setTimeout(20);
+  // An answer would have the agent go on.
+  expect(heard).not.toHaveBeenCalled();
+  stopped.resolve();
+  await Promise.all([stopping, asked]);
+  expect(heard).toHaveBeenCalledWith({ allowed: false, reason: "The work was stopped." });
+
+  await chat.send("Go on", FIRST);
+  expect(await read()).toEqual({ allowed: true });
 });
 
 test("uses the tools of an MCP server after asking", { tags: ["SAFE-2", "CONF-6"] }, async () => {

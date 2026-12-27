@@ -17,7 +17,7 @@ import {
 } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, get, home, post, restartWith, settle } from "./harness.ts";
+import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./harness.ts";
 
 const STOCK = "Instructions for stock";
 
@@ -342,6 +342,58 @@ test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PRO
   await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
   await person("Move the stock").waitFor();
   expect(await person("Archive").count()).toBe(0);
+});
+
+test("a project has a model, and shows what it has used", { tags: ["PROJ-15", "PROJ-16"] }, async () => {
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  const picker = page.getByRole("combobox", { name: "Model" });
+  await expect.poll(() => picker.inputValue()).toBe(FIRST);
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await heading("Model and effort").waitFor();
+  await picker.selectOption(SECOND);
+  await expect.poll(async () => (await readProject()).model).toBe(SECOND);
+  await page.getByRole("link", { name: "Back to the conversation" }).click();
+  await message().waitFor();
+  await expect.poll(() => picker.inputValue()).toBe(SECOND);
+
+  const used = page.locator(".load").getByRole("link", { name: "this month" });
+  expect(await used.count()).toBe(0);
+  await send("Hello");
+  await used.click();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByRole("gridcell", { name: "Move the stock" }).waitFor();
+});
+
+test("a conversation becomes a project, and moves to another one", { tags: ["PROJ-17"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  await addProject({ name: "Sell the pears" });
+  await open();
+  await talkTo("Stock");
+  await send("Move the stock");
+  await reply().getByText("Certainly").waitFor();
+  const move = page.getByRole("combobox", { name: "Move to a project" });
+  await move.selectOption("Create a project");
+  await page.getByText('The conversation "Move the stock" moves into it').waitFor();
+  expect(await page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("Move the stock");
+  await page.getByRole("checkbox", { name: /Sales/ }).check();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await heading("Move the stock").first().waitFor();
+  await pane().getByText("Certainly").waitFor();
+  const all = await get<Project[]>("/api/projects");
+  expect(all.map(({ name, experts }) => [name, experts])).toEqual([
+    ["Move the stock", ["sales", "stock"]],
+    ["Sell the pears", []],
+  ]);
+
+  await pane().getByRole("combobox", { name: "Move to a project" }).selectOption("Sell the pears");
+  await heading("Sell the pears").waitFor();
+  await pane().getByText("Certainly").waitFor();
+  await pane().getByRole("combobox", { name: "Move to a project" }).selectOption("Without a project");
+  await pane().waitFor({ state: "detached" });
+  await reply().getByText("Certainly").waitFor();
 });
 
 test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
