@@ -38,6 +38,7 @@ import { managerInstructions, requestInstructions, reviewInstructions } from "./
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
+import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
@@ -125,6 +126,7 @@ export class Agent {
   readonly helpers: TaskHelpers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
+  readonly #permissions: PermissionStore;
   readonly #home: string;
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
@@ -152,6 +154,7 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
+    this.#permissions = new PermissionStore(join(home, "permissions.json"));
     this.repositories = new Repositories(home, config.gitPath);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
@@ -551,6 +554,7 @@ export class Agent {
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     this.answers.delete(id);
+    this.#permissions.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
     }
@@ -812,6 +816,7 @@ export class Agent {
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
+      permissions: this.#permissions,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
