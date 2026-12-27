@@ -213,6 +213,46 @@ test("what one writes down reaches all others in the project", { tags: ["PROJ-5"
   expect(left).toEqual([expect.objectContaining({ title: "At most 9 boxes", expert: "sales" })]);
 });
 
+test("a part of a file is replaced without sending the rest", { tags: ["PROJ-34"] }, async () => {
+  const report = { kind: "files", name: "report.md" };
+  const correct = (part: string, content: string) => keep(MANAGER, { ...report, part, content });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, { ...report, content: "# Count\n\n4 boxes\n\nRed pears\nin 2 boxes\n" }),
+      correct("4 boxes", "5 boxes, $& and $1"),
+      correct("\n\nRed pears", ""),
+      correct("boxes", "bags"),
+      correct("6 boxes", "7 boxes"),
+      keep(MANAGER, { kind: "files", name: "gone.md", part: "4", content: "5" }),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project }));
+  const text = "# Count\n\n5 boxes, $& and $1\nin 2 boxes\n";
+  expect(await shown(project, "files/report.md")).toEqual({ text, cut: false });
+  expect(sentTo(MANAGER)[4]).toContain("more than once");
+  expect(sentTo(MANAGER)[5]).toContain("not in the file");
+  expect(sentTo(MANAGER)[6]).toContain("gone.md");
+  expect(await files(project)).toHaveLength(1);
+
+  // A file from Windows keeps the ends of its lines, and one in another encoding stays as it is.
+  const folder = join(home, "projects", project, "files");
+  writeFileSync(join(folder, "report.md"), "One\r\ntwo\r\n");
+  writeFileSync(join(folder, "old.csv"), Buffer.from([0x82, 0xa0, 0x2c, 0x34]));
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      correct("One\ntwo", "One\nand\ntwo"),
+      keep(MANAGER, { kind: "files", name: "old.csv", part: "4", content: "5" }),
+    ],
+  });
+  await say(await createChat({ project }));
+  expect((await shown(project, "files/report.md")).text).toBe("One\r\nand\r\ntwo\r\n");
+  expect(sentTo(MANAGER)[2]).toContain("another encoding");
+  expect((await shown(project, "files/old.csv")).text).toContain(",4");
+});
+
 test("files don't push the memory out of the list, and tsukibito finds what is too old for it", { tags: ["PROJ-5"] }, async () => {
   addExpert("stock", "Stock");
   const project = await addProject();

@@ -18,6 +18,11 @@ const keepSchema = z.strictObject({
     .optional()
     .describe("The whole file, in the user's language. Begin Markdown with a heading. Empty to delete the file"),
   replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
+  part: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("To correct a file: the exact text in it that content replaces, instead of the whole file"),
 });
 
 const copySchema = keepSchema.extend({
@@ -46,7 +51,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
   }
 
   async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<ToolOutput> {
-    const { kind, name, content, copy, replace = false } = input;
+    const { kind, name, content, copy, part, replace = false } = input;
     const keeping = { kind, name, replace, chatId, expert };
     if (copy) {
       const path = resolve(directory!, copy);
@@ -54,6 +59,10 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
       return save({ ...keeping, content: { path } });
     }
     if (content === undefined) throw new Error("Give the content");
+    if (part) {
+      const text = projects.replacePart(id, `${kind}/${name}`, part, content);
+      return save({ ...keeping, content: { text }, replace: true });
+    }
     if (content) return save({ ...keeping, content: { text: content } });
     projects.remove(id, `${kind}/${name}`);
     return "Deleted";

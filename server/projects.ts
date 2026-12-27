@@ -266,6 +266,21 @@ export class Projects {
     return decodeText(readFileSync(this.locate(id, file, version)));
   }
 
+  /** A file with another text in place of a part of it. Doesn't save it */
+  replacePart(id: string, file: string, part: string, content: string): string {
+    const bytes = readFileSync(this.locate(id, file));
+    const text = decodeText(bytes);
+    if (text === null) throw new Error("This file isn't text");
+    if (!Buffer.from(text).equals(bytes)) throw new Error("This file has another encoding. Save it as a whole");
+    // Models write lines without the ends that they have on Windows.
+    const write = (lines: string) =>
+      text.includes("\r\n") ? lines.replace(/\r?\n/g, "\r\n") : lines;
+    const [before, after, ...more] = text.split(write(part));
+    if (after === undefined) throw new Error("The part is not in the file. Read the file again");
+    if (more.length > 0) throw new Error("The part is there more than once. Take more of the text around it");
+    return before + write(content) + after;
+  }
+
   /** All versions of a file, newest first */
   versions(id: string, file: string): FileVersion[] {
     const { mtime } = statSync(this.locate(id, file));
