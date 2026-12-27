@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "vitest";
 import { configPath } from "../server/config.ts";
 import { jsonSchema } from "../server/configFile.ts";
@@ -166,6 +167,11 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
 test("the editor opens at a setting and explains it in the user's language", { tags: ["CONF-21"] }, async () => {
   const prices = { "gpt-5": { input: 1, cached: 0, output: 2 } };
   await restartWith({ words: ["Certainly"] }, { language: "ja", copilot: {}, prices });
+  // The explanations are there from the start, also when they load slowly.
+  await page.route(/jsonMode/, async (route) => {
+    await sleep(1500);
+    await route.continue();
+  });
   await open();
   const { items, editJson } = ja.settings;
   await page.getByRole("link", { name: ja.sidebar.settings }).click();
