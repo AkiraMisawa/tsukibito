@@ -1214,6 +1214,213 @@ input[type="search"]:focus-visible {
   --ex-font-family: inherit;
 }
 
+/* Reviews: what others ask for */
+
+.waiting-reviews h2 {
+  font-size: 15px;
+}
+
+.waiting-reviews ul {
+  margin: 8px 0 16px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.waiting-reviews ul:empty {
+  display: none;
+}
+
+.waiting-reviews li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 8px 8px 14px;
+}
+
+.waiting-reviews li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.waiting-reviews li button {
+  min-height: 34px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 17px;
+}
+
+.waiting-reviews .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waiting-reviews .choice small {
+  display: block;
+}
+
+/* Reviews: what a pull request changes, with comments below the lines */
+
+.review .scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 24px 24px;
+  overflow: auto;
+}
+
+.review .scroll > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.review h2 {
+  font-size: 16px;
+}
+
+.review .show-pane {
+  margin-left: auto;
+}
+
+.review summary {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  padding: 6px 0;
+  background: var(--ground);
+}
+
+.review .count:not(.plus, .minus) {
+  background: var(--wait-back);
+  color: var(--wait);
+}
+
+.patch {
+  padding: 8px 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.patch-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px 44px minmax(0, 1fr);
+  font: 500 13px/1.6 var(--mono);
+}
+
+.patch-line.plus {
+  background: var(--plus);
+}
+
+.patch-line.minus {
+  background: var(--minus);
+}
+
+.patch-line.place {
+  color: var(--dim);
+}
+
+.patch-line .number {
+  padding-right: 8px;
+  color: var(--dim);
+  text-align: right;
+  user-select: none;
+}
+
+.patch-line code {
+  grid-column: 3;
+  padding: 0 12px 0 8px;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* It covers the numbers, so that there is room to hit it. */
+button.add-comment {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  justify-content: start;
+  width: 88px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 0 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: transparent;
+  font: 700 15px/1 var(--mono);
+}
+
+button.add-comment:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--link) 16%, transparent);
+  color: var(--link);
+}
+
+.remark {
+  margin: 8px 12px 8px 88px;
+  padding: 6px 16px 10px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--wait);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.remark.sent {
+  border-left-color: var(--done);
+}
+
+section > .remark {
+  margin-left: 0;
+}
+
+.remark-head {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+}
+
+.remark-head > small {
+  flex: 1;
+}
+
+.review form textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.review .summary {
+  margin-top: 8px;
+}
+
+footer.sending {
+  width: auto;
+  margin: 0;
+  padding: 12px 24px;
+  border-top: 1px solid var(--rule);
+}
+
+.sending .choices {
+  align-items: center;
+}
+
+.sending small {
+  flex: 1 1 200px;
+}
+
 /* What an expert knows */
 
 .with-panel {

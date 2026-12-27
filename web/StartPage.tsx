@@ -3,7 +3,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import { Face } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { usePeople, type Person } from "./people.ts";
+import { usePeople, workerOn, type Person } from "./people.ts";
 import { expertLink, pageLink } from "./place.ts";
 import { byUrgency, describeProgress, isOpen, needsUser } from "./requests.ts";
 import { ChatChip } from "./State.tsx";
@@ -42,7 +42,7 @@ export function StartPage({ person, chats, projects, greeting, children }: Props
       {chats.map((chat) => (
         <li key={chat.id}>
           <ChatChip chat={chat} />{" "}
-          {describeProgress(chat, people(chat.request?.expert).name, projects, texts)}
+          {describeProgress(chat, people(workerOn(chat.request)).name, projects, texts)}
         </li>
       ))}
     </ul>

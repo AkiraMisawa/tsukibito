@@ -119,9 +119,9 @@ export async function talkTo(name: string): Promise<void> {
 
 /** Enter does nothing until the models have loaded, so wait for that before pressing it. */
 export const readyToSend = () =>
-  page.getByRole("button", { name: "Send", disabled: false }).waitFor();
+  page.getByRole("button", { name: "Send", exact: true, disabled: false }).waitFor();
 
 export async function send(text: string): Promise<void> {
   await message().fill(text);
-  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
 }

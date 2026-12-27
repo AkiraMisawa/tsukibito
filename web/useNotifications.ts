@@ -3,7 +3,7 @@ import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
-import { describePullRequest } from "./requests.ts";
+import { describePullRequest, describeReview } from "./requests.ts";
 
 declare global {
   interface Window {
@@ -47,7 +47,7 @@ export function useNotifications(
       const open = openChats.includes(id) || openChats.includes(place);
       if (document.hasFocus() && (seen || open)) continue;
 
-      const news = needy && describePullRequest(needy, texts);
+      const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
       const detail = problem ? explain(texts, problem) : (news ?? conclusion);
       const body = [texts.states[state], detail].filter(Boolean).join(" · ");
       const notification = new Notification(title, { body, tag: id });

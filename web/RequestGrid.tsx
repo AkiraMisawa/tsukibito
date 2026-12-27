@@ -5,9 +5,9 @@ import { explain } from "../shared/problems.ts";
 import { formatMoment, toMinute } from "./dates.ts";
 import { Grid, type Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { usePeople, type People } from "./people.ts";
+import { usePeople, workerOn, type People } from "./people.ts";
 import { chatLink } from "./place.ts";
-import { stateOf } from "./requests.ts";
+import { describeReview, stateOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 
 export type RequestColumn = keyof Texts["requests"]["columns"];
@@ -58,7 +58,7 @@ function describeColumns(
       },
       least: 112,
     },
-    expert: { value: ({ request }) => people(request?.expert).name, least: 132, from: 520 },
+    expert: { value: ({ request }) => people(workerOn(request)).name, least: 132, from: 520 },
     project: { value: ({ project }) => project && projects?.get(project), least: 132, from: 860 },
     title: {
       value: ({ title }) => title,
@@ -66,9 +66,18 @@ function describeColumns(
       least: 180,
       share: 1.15,
     },
+    pullRequest: {
+      value: ({ request }) => {
+        const { repository, number } = request?.review ?? {};
+        return repository && texts.review.name(repository, number!);
+      },
+      least: 132,
+      from: 520,
+    },
     conclusion: {
       value: ({ excerpt, request }) =>
-        excerpt ?? (request?.problem ? explain(texts, request.problem) : request?.conclusion),
+        excerpt ??
+        (request?.problem ? explain(texts, request.problem) : (describeReview(request, texts) ?? request?.conclusion)),
       least: 160,
       share: 1.1,
       from: 720,
@@ -76,7 +85,7 @@ function describeColumns(
     origin: {
       value: ({ request }) => {
         const { origins } = texts.requests;
-        if (request?.trigger) return origins.automatic;
+        if (request?.trigger || request?.automatic) return origins.automatic;
         return request?.askedBy ? people().name : origins.user;
       },
       least: 108,

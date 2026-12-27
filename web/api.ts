@@ -11,6 +11,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
+import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
@@ -99,6 +100,47 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function signOut(id: string): Promise<void> {
   await request(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Asks GitHub what waits for the user's review. */
+export async function fetchReviewRequests(): Promise<ReviewRequests> {
+  return (await request("/api/review-requests")).json();
+}
+
+/** Whether the review agent begins by itself with what others ask the user to review */
+export async function changeAutomaticReviews(automatic: boolean): Promise<void> {
+  await send("PATCH", "/api/review-requests", { automatic });
+}
+
+/** `text` names the pull request. Returns the id of the conversation with the review agent. */
+export async function createReview(text: string, model: string, effort: Effort | null, files: File[]): Promise<string> {
+  const message = { text, model, effort, files: await Promise.all(files.map(encode)) };
+  return (await (await send("POST", "/api/reviews", message)).json()).id;
+}
+
+export async function fetchReview(id: string): Promise<ReviewView> {
+  return (await request(`/api/reviews/${id}`)).json();
+}
+
+export async function changeReviewSummary(id: string, summary: string): Promise<void> {
+  await send("PATCH", `/api/reviews/${id}`, { summary });
+}
+
+export async function addReviewComment(id: string, remark: Omit<Remark, "start">): Promise<void> {
+  await send("POST", `/api/reviews/${id}/comments`, remark);
+}
+
+export async function changeReviewComment(id: string, comment: string, text: string): Promise<void> {
+  await send("PATCH", `/api/reviews/${id}/comments/${comment}`, { text });
+}
+
+export async function deleteReviewComment(id: string, comment: string): Promise<void> {
+  await request(`/api/reviews/${id}/comments/${comment}`, { method: "DELETE" });
+}
+
+/** Puts the drafts on GitHub. */
+export async function sendReview(id: string, decision: ReviewDecision): Promise<void> {
+  await send("POST", `/api/reviews/${id}/send`, { decision });
 }
 
 export async function fetchTasks(): Promise<TaskView> {

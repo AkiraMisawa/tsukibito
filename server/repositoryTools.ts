@@ -9,7 +9,7 @@ import type { Repository } from "./repositoryAddress.ts";
 import { tool } from "./tool.ts";
 
 /** Files with rules for whoever changes the code */
-const RULES = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"];
+export const RULES = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"];
 
 /** Tools to change the code of repositories. `workspace` names the folder with the copies. */
 export function repositoryTools(agent: Agent, repositories: Repository[], workspace: string): Tool[] {
