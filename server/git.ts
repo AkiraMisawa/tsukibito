@@ -7,16 +7,19 @@ export type GitOptions = {
   input?: string;
   /** The Git to run, if it isn't the one on the PATH */
   program?: string;
+  /** Ends the Git that is running */
+  signal?: AbortSignal;
 };
 
 export type GitOutput = { stdout: Buffer; stderr: string };
 
 /** Runs the Git of the user, with their sign-ins and settings. Throws what Git says went wrong. */
 export async function git(args: string[], options: GitOptions = {}): Promise<GitOutput> {
-  const { directory, env, input = "", program = "git" } = options;
+  const { directory, env, input = "", program = "git", signal } = options;
   const process = spawn(program, args, {
     cwd: directory,
     env: { ...gitEnv(), ...env },
+    signal,
     windowsHide: true,
   });
   // Git can end before it has read everything. What it says about that is more useful.

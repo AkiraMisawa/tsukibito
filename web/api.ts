@@ -11,7 +11,7 @@ import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
-import type { Sharing } from "../shared/sharing.ts";
+import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -62,6 +62,15 @@ export async function fetchSharing(): Promise<Sharing | null> {
 
 export async function updateSharedExperts(): Promise<Sharing | null> {
   return (await send("POST", "/api/sharing/update")).json();
+}
+
+/** Returns null if the settings name no repository. */
+export async function fetchPersonal(): Promise<Personal | null> {
+  return (await request("/api/personal")).json();
+}
+
+export async function updatePersonal(): Promise<Personal | null> {
+  return (await send("POST", "/api/personal/update")).json();
 }
 
 export async function fetchSettingsFile(): Promise<string> {
