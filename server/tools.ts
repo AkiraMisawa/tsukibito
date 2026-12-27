@@ -82,7 +82,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
         if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name }))) {
           return "The user declined. Ask what to change";
         }
-        await agent.triggers.save(trigger, true);
+        await agent.triggers.save({ ...trigger, project: project?.id }, true);
         return "Switched on. It works while the app is running";
       },
       true,

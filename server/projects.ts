@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
-import type { Project, ProjectDraft, ProjectFile } from "../shared/projects.ts";
+import type { Project, ProjectDraft, ProjectFile, ProjectState } from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
 import { decodeText, readIfExists, resolvePath, writeJson, writeText } from "./files.ts";
@@ -23,6 +23,8 @@ const PROFILE = "PROJECT.md";
 const KINDS = ["memory", "files"] as const;
 /** Who wrote what. It is not in the files, because they can have any format */
 const SOURCES = ".sources.json";
+/** Not in the profile, because it says nothing about the project itself */
+const STATE = ".state.json";
 
 const fields = {
   name: z.string().trim().min(1),
@@ -47,7 +49,7 @@ export const projectSchema = settingsSchema.extend({ instructions: instructions.
 export const projectChangeSchema = z.strictObject({ ...fields, instructions }).partial();
 
 /** A project as the server uses it. The paths of the folders are complete */
-export type ProjectProfile = Omit<Project, "repositories" | "problem"> & { repositories: Repository[] };
+export type ProjectProfile = Omit<Project, "repositories" | "state" | "problem"> & { repositories: Repository[] };
 
 type Source = { chatId: string; expert: string | null };
 
@@ -82,7 +84,7 @@ export class Projects {
   /** By name. Includes projects that can't be read, with the reason. */
   list(): Project[] {
     const projects = this.#ids().map((id): Project => {
-      const place = { id, directory: join(this.#directory, id) };
+      const place = { id, directory: join(this.#directory, id), state: this.stateOf(id) };
       try {
         return { ...place, ...this.#read(id), problem: null };
       } catch (error) {
@@ -106,6 +108,16 @@ export class Projects {
     };
   }
 
+  has(id: string): boolean {
+    return this.#ids().includes(id);
+  }
+
+  /** Whether an expert may be asked in a project */
+  includes(id: string, expert: string): boolean {
+    const { experts } = this.#read(id);
+    return experts.length === 0 || experts.includes(expert);
+  }
+
   /** Returns the id. */
   add(draft: ProjectDraft): string {
     const id = this.#newId(draft.name);
@@ -117,6 +129,20 @@ export class Projects {
     this.#write(id, { ...this.#read(id), ...change });
   }
 
+  stateOf(id: string): ProjectState {
+    return JSON.parse(readIfExists(join(this.#folder(id), STATE)) ?? "{}").state ?? "active";
+  }
+
+  setState(id: string, state: ProjectState): void {
+    writeJson(join(this.#folder(id), STATE), { state });
+  }
+
+  /** Whether a conversation belongs to a project in which nothing goes on */
+  isPaused(chatId: string): boolean {
+    const id = this.of(chatId);
+    return id !== undefined && this.stateOf(id) !== "active";
+  }
+
   /** Deletes the folder with everything in it. Delete its conversations first. */
   delete(id: string): void {
     rmSync(this.#folder(id), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -125,7 +151,7 @@ export class Projects {
   /** The project that a conversation belongs to. Projects whose folder is gone don't count. */
   of(chatId: string): string | undefined {
     const id = this.#chats.get(chatId);
-    return id !== undefined && this.#ids().includes(id) ? id : undefined;
+    return id !== undefined && this.has(id) ? id : undefined;
   }
 
   /** The same for all conversations at once */
@@ -224,7 +250,7 @@ export class Projects {
 
   /** Throws if there is no such project. The id can come from an address. */
   #folder(id: string): string {
-    if (!this.#ids().includes(id)) throw new UserError("project-not-found", undefined, 404);
+    if (!this.has(id)) throw new UserError("project-not-found", undefined, 404);
     return join(this.#directory, id);
   }
 
