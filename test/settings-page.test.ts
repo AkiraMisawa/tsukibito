@@ -62,7 +62,7 @@ test("every setting is explained, found, marked when changed, and reset", { tags
   await page.getByRole("searchbox").fill("no such thing");
   await page.getByText("No setting matches.").waitFor();
   await page.getByRole("searchbox").fill("");
-  await page.getByRole("navigation", { name: "Parts of the settings" }).getByText("App").click();
+  await page.getByRole("navigation", { name: "Parts of the settings" }).getByText("App", { exact: true }).click();
   await expect.poll(() => setting("Port").boundingBox()).toMatchObject({ y: expect.any(Number) });
 });
 
@@ -90,6 +90,69 @@ test("each kind of setting is saved as it is entered, or refused with the reason
   await setting("Endpoint").getByRole("alert").getByText("azure.baseUrl").waitFor();
   expect(await endpoint.inputValue()).toBe("not a URL");
   expect(saved()).toMatchObject({ azure: { baseUrl: "https://a.invalid" } });
+});
+
+test("the size of the text and the fonts change everything at once", { tags: ["SCREEN-15"] }, async () => {
+  await open();
+  await send("Anything new?");
+  await reply().waitFor();
+  const look = (selector: string) =>
+    page.locator(selector).first().evaluate((element) => {
+      const { fontSize, fontFamily } = getComputedStyle(element);
+      const { height } = element.getBoundingClientRect();
+      return { fontSize, font: fontFamily.split(",")[0], height: Math.round(height) };
+    });
+  const tableRow = async () => {
+    await page.getByRole("link", { name: "tsukibito", exact: true }).click();
+    await page.getByRole("link", { name: "All requests" }).click();
+    await page.getByRole("gridcell").first().waitFor();
+    return look("[role=gridcell]");
+  };
+  expect(await tableRow()).toEqual({ fontSize: "14px", font: '"IBM Plex Sans JP"', height: 28 });
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  const size = setting("Size of the text").getByRole("combobox");
+  await size.focus();
+  expect(await look(":focus")).toMatchObject({ fontSize: "14px", height: 28 });
+  const place = (await size.boundingBox())!.y;
+  await size.selectOption("20 px");
+  await expect.poll(() => look(":focus")).toMatchObject({ fontSize: "20px", height: 40 });
+  // What is above it grows, too.
+  expect(Math.abs((await size.boundingBox())!.y - place)).toBeLessThan(2);
+  await size.selectOption("15 px");
+  await expect.poll(() => look(":focus")).toMatchObject({ fontSize: "15px", height: 30 });
+
+  await setting("Font").getByRole("combobox").fill("serif");
+  await setting("Font").getByRole("combobox").press("Enter");
+  await expect.poll(() => look("body")).toMatchObject({ font: "serif" });
+  expect(await tableRow()).toEqual({ fontSize: "15px", font: "serif", height: 30 });
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await view("JSON").click();
+  const code = () => look(".view-line");
+  await expect.poll(code).toMatchObject({ fontSize: "15px", font: '"IBM Plex Mono"' });
+  const appearance = { fontSize: 18, codeFontFamily: "monospace" };
+  writeText(JSON.stringify({ ...JSON.parse(readText()), appearance }));
+  await comeBack();
+  await expect.poll(code).toMatchObject({ fontSize: "18px", font: "monospace" });
+  expect(await look("body")).toMatchObject({ fontSize: "18px", font: '"IBM Plex Sans JP"' });
+});
+
+test("a font that isn't on this computer is named and not suggested", { tags: ["SCREEN-16"] }, async () => {
+  await openSettings();
+  const font = setting("Font for code");
+  await font.getByRole("combobox").fill('"No Such Font", monospace');
+  await font.getByRole("combobox").press("Enter");
+  await font.getByText("Not on this computer: No Such Font.").waitFor();
+  const suggested = await font.locator("option").evaluateAll((all) => all.map((e) => e.getAttribute("value")));
+  // Each system brings one that the others don't have.
+  const { platform } = process;
+  expect(suggested.includes("Menlo")).toBe(platform === "darwin");
+  expect(suggested.includes("Consolas")).toBe(platform === "win32");
+
+  await font.getByRole("combobox").fill("monospace");
+  await font.getByRole("combobox").press("Enter");
+  await font.getByText("Not on this computer").waitFor({ state: "detached" });
 });
 
 test("the settings name the shared experts and say how up to date they are", { tags: ["SHARE-1", "SHARE-4"] }, async () => {

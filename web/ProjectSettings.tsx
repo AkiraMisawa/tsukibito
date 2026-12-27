@@ -15,7 +15,7 @@ import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { chatLink, homeLink, pageLink, projectLink } from "./place.ts";
-import { asText, TextControl, type Format } from "./SettingItem.tsx";
+import { asText, TextControl, type Format } from "./TextControl.tsx";
 
 const NOTHING: ProjectDraft = {
   name: "",

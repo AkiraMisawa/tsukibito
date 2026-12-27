@@ -101,7 +101,7 @@ export type FaceProps = {
 /** The face of an expert or of tsukibito. The name always stands beside it. */
 export function Face({ shape, state = "done" }: FaceProps) {
   return (
-    <svg className={`face ${state}`} viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+    <svg className={`face ${state}`} viewBox="0 0 44 44" aria-hidden="true">
       <Features shape={shape} />
     </svg>
   );
@@ -126,7 +126,7 @@ export function GroupFace({ shapes }: { shapes: Shape[] }) {
   if (shapes.length === 0) return <Face />;
   const places = PLACES[Math.min(shapes.length, PLACES.length) - 1]!;
   return (
-    <svg className="face" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+    <svg className="face" viewBox="0 0 44 44" aria-hidden="true">
       {places.map(([x, y, size], index) => (
         <g key={index} transform={`translate(${x} ${y}) scale(${size})`}>
           <Features shape={shapes[index]} />

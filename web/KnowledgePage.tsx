@@ -44,17 +44,17 @@ export function KnowledgePage({ expert: { id }, file, onError }: Props) {
         header: headers.title,
         value: ({ title }) => title,
         link: ({ file }) => expertLink(id, "knowledge", file),
-        least: 180,
+        least: 13,
         share: 1.2,
       },
-      { name: "kind", header: headers.kind, value: ({ kind }) => kinds[kind], least: 108, from: 480 },
-      { name: "file", header: headers.file, value: ({ file }) => file, least: 160, share: 1, from: 640 },
+      { name: "kind", header: headers.kind, value: ({ kind }) => kinds[kind], least: 7.5, from: 34 },
+      { name: "file", header: headers.file, value: ({ file }) => file, least: 11.5, share: 1, from: 45 },
       {
         name: "updatedAt",
         header: headers.updatedAt,
         value: ({ updatedAt }) => toMinute(updatedAt),
         format: (value) => formatMoment(String(value), language),
-        least: 124,
+        least: 9,
       },
     ];
   }, [texts, language, id]);
@@ -73,7 +73,7 @@ export function KnowledgePage({ expert: { id }, file, onError }: Props) {
         <aside className="panel" aria-label={file}>
           <header>
             <p className="path">{file}</p>
-            <a className="round" href={expertLink(id, "knowledge")} aria-label={texts.close}>
+            <a className="icon" href={expertLink(id, "knowledge")} aria-label={texts.close}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M3 3l10 10M13 3L3 13" />
               </svg>

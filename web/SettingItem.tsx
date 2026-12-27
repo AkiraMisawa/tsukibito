@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { ModelOption } from "../shared/chat.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import { efforts, type Effort } from "../shared/effort.ts";
@@ -6,10 +6,12 @@ import { locales, type Language } from "../shared/locales/index.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Setting, SettingsView } from "../shared/settings.ts";
 import { toProblem } from "./api.ts";
+import { FONT_SIZES, FontControl } from "./AppearanceControls.tsx";
 import { offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { settingsFileLink } from "./place.ts";
+import { asText, TextControl, type Format, type TextProps } from "./TextControl.tsx";
 import { Weekdays } from "./Weekdays.tsx";
 
 type Props = {
@@ -78,6 +80,18 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
       }
       case "instructions":
         return text(asText, { multiline: true });
+      case "appearance.fontSize":
+        return choice(FONT_SIZES, undefined, (size) => `${size} px`);
+      case "appearance.fontFamily":
+      case "appearance.codeFontFamily":
+        return (
+          <FontControl
+            label={title}
+            value={value as string | undefined}
+            isForCode={key === "appearance.codeFontFamily"}
+            onChange={change}
+          />
+        );
       case "azure.models":
         return (
           <>
@@ -135,7 +149,9 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
       <select
         aria-label={title}
         value={String(value ?? schema.default ?? "")}
-        onChange={(event) => void change(event.target.value || undefined)}
+        onChange={({ target }) =>
+          void change(schema.type === "integer" ? Number(target.value) : target.value || undefined)
+        }
       >
         {none && <option value="">{none}</option>}
         {options.map((option) => (
@@ -175,10 +191,6 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
 
 type AzureModel = NonNullable<NonNullable<ConfigFile["azure"]>["models"]>[number];
 
-/** How a value is written in a text field. An empty field stands for the default. */
-export type Format = { write: (value: unknown) => string; read: (text: string) => unknown };
-
-export const asText: Format = { write: (value) => String(value ?? ""), read: (text) => text.trim() };
 const asNumber: Format = { write: (value) => String(value ?? ""), read: Number };
 
 /** One model per line: "id" or "id = deployment". What else is set for a model stays. */
@@ -197,48 +209,3 @@ const asModels = (current: AzureModel[]): Format => ({
         return { id, ...(deployment && { deployment }), ...(levels && { efforts: levels }) };
       }),
 });
-
-type TextProps = {
-  label: string;
-  value: unknown;
-  format: Format;
-  multiline?: boolean;
-  type?: "text" | "number" | "time";
-  /** Whether a form refuses to go on without it */
-  required?: boolean;
-  placeholder?: string;
-  onChange: (value: unknown) => Promise<void>;
-};
-
-/** Saves when the user leaves the field, or with Enter if it has one line. */
-export function TextControl(props: TextProps) {
-  const { label, value, format, multiline, type = "text", required, placeholder, onChange } = props;
-  const written = format.write(value);
-  const [text, setText] = useState(written);
-
-  // It can change elsewhere, for example in the file.
-  useEffect(() => setText(written), [written]);
-
-  function save() {
-    if (text.trim() !== written) void onChange(text.trim() ? format.read(text) : undefined);
-  }
-
-  const field = {
-    "aria-label": label,
-    value: text,
-    required,
-    placeholder,
-    onBlur: save,
-  };
-  if (multiline) {
-    return <textarea rows={2} {...field} onChange={(event) => setText(event.target.value)} />;
-  }
-  return (
-    <input
-      type={type}
-      {...field}
-      onChange={(event) => setText(event.target.value)}
-      onKeyDown={({ key, nativeEvent }) => key === "Enter" && !nativeEvent.isComposing && save()}
-    />
-  );
-}

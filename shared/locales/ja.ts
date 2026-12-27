@@ -747,6 +747,7 @@ export const ja: Texts = {
     parts: "設定の分類",
     groups: {
       general: "全般",
+      appearance: "見た目",
       models: "モデル",
       copilot: "GitHub Copilot",
       azure: "Azure OpenAI",
@@ -759,6 +760,18 @@ export const ja: Texts = {
     items: {
       language: { title: "言語", help: "アプリの表示に使う言語です。`en` か `ja` です。" },
       instructions: { title: "毎回の会話に効かせる指示", help: "口調や前提などです。" },
+      "appearance.fontSize": {
+        title: "文字の大きさ",
+        help: "ピクセル単位です。表、ボタン、入力欄も一緒に大きくなります。",
+      },
+      "appearance.fontFamily": {
+        title: "フォント",
+        help: "このPCにあるフォントの名前です。ないときに使うフォントを、カンマで区切って続けて書けます。",
+      },
+      "appearance.codeFontFamily": {
+        title: "コードのフォント",
+        help: "パス、ファイルの変更箇所、`config.json` にも使います。",
+      },
       defaultModel: { title: "新しい会話で使うモデル", help: "専門家ごとにも変えられます。" },
       defaultEffort: {
         title: "エフォート",
@@ -863,6 +876,7 @@ export const ja: Texts = {
     languageAuto: "ブラウザに合わせる",
     defaultModelAuto: "おまかせ",
     notSet: "未設定",
+    missingFonts: (names) => `このPCにないフォントです: ${names}。代わりに次の候補で表示しています。`,
     azureModelsHint:
       "1行に1つ。デプロイ名が違うときは、等号の後ろに書きます: gpt-5 = my-deployment",
     azureKeySet: (variable) => `APIキーは ${variable} から読んでいます。`,

@@ -16,6 +16,7 @@ describe("config", () => {
     expect(config).toEqual({
       port: 4321,
       startAtLogin: true,
+      appearance: { fontSize: 14 },
       instructions: "",
       parallelRequests: 3,
       experts: {},

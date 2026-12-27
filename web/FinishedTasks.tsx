@@ -28,29 +28,29 @@ export default function FinishedTasks({ tasks, projects }: Props) {
         header: title,
         value: ({ title }) => title,
         link: ({ id }) => tasksLink("finished", id),
-        least: 200,
+        least: 14.5,
         share: 1,
       },
-      { name: "asker", header: asker, value: ({ asker }) => asker || texts.self, least: 132 },
+      { name: "asker", header: asker, value: ({ asker }) => asker || texts.self, least: 9.5 },
       ...(names.length > 0
         ? [
             {
               name: "project",
               header: project,
               value: ({ project }: Task) => project && nameOf.get(project),
-              least: 132,
-              from: 760,
+              least: 9.5,
+              from: 54,
             },
           ]
         : []),
-      { name: "due", header: due, value: ({ due }) => due, format: day, least: 132, from: 620 },
+      { name: "due", header: due, value: ({ due }) => due, format: day, least: 9.5, from: 44 },
       {
         name: "doneAt",
         header: texts.finishedAt,
         value: ({ doneAt }) => toMinute(doneAt!),
         format: (value) => formatMoment(String(value), language),
-        least: 132,
-        from: 420,
+        least: 9.5,
+        from: 30,
       },
     ];
   }, [texts, language, JSON.stringify(names)]);

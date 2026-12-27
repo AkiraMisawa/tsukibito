@@ -10,7 +10,8 @@ import type { Board } from "./useBoard.ts";
 import type { TaskActions } from "./useTaskActions.tsx";
 
 const HOUR = 60;
-const PX_PER_HOUR = 60;
+/** In relation to the text. The lines in the style sheet have the same distance */
+const HOUR_HEIGHT = 4;
 /** Slots that are shorter have room for one line only */
 const TWO_LINES = 50;
 const MAX_DUE = 3;
@@ -71,7 +72,7 @@ export function TaskCalendar({ board, current, actions, onCalendarsChange }: Pro
         <div className="week" style={{ "--days": days.length } as CSSProperties}>
           <div className="axis" aria-hidden="true">
             {hours.map((minutes) => (
-              <span key={minutes} style={{ top: toPx(minutes - morning) }}>
+              <span key={minutes} style={{ top: toHeight(minutes - morning) }}>
                 {toTime(minutes)}
               </span>
             ))}
@@ -154,8 +155,8 @@ function DayColumn({ day, span: { morning, evening }, board, current, actions }:
     },
   };
   const place = ({ from, to, lane = 0, lanes = 1 }: Slot) => ({
-    top: toPx(from - morning),
-    height: toPx(to - from) - 2,
+    top: toHeight(from - morning),
+    height: `calc(${toHeight(to - from)} - 2px)`,
     left: `calc(${(100 * lane) / lanes}% + 3px)`,
     width: `calc(${100 / lanes}% - 6px)`,
   });
@@ -200,7 +201,7 @@ function DayColumn({ day, span: { morning, evening }, board, current, actions }:
       </ul>
       <div
         className={isTarget ? "hours target" : "hours"}
-        style={{ height: toPx(evening - morning) }}
+        style={{ height: toHeight(evening - morning) }}
         {...drop}
       >
         {canWork && pause.to > pause.from && (
@@ -253,7 +254,7 @@ function DayColumn({ day, span: { morning, evening }, board, current, actions }:
           );
         })}
         {day === today && minutes >= morning && minutes < evening && (
-          <i className="now" title={texts.now} style={{ top: toPx(minutes - morning) }} />
+          <i className="now" title={texts.now} style={{ top: toHeight(minutes - morning) }} />
         )}
       </div>
     </section>
@@ -289,6 +290,6 @@ function inLanes(slots: Slot[]): Slot[] {
   return placed;
 }
 
-function toPx(minutes: number): number {
-  return (minutes * PX_PER_HOUR) / HOUR;
+function toHeight(minutes: number): string {
+  return `${(minutes * HOUR_HEIGHT) / HOUR}rem`;
 }
