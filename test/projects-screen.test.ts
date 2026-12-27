@@ -46,6 +46,9 @@ async function goTo(name: string): Promise<void> {
   await heading(name).waitFor();
 }
 
+const settingsPart = (name: string) =>
+  page.getByRole("navigation", { name: "Parts of the settings" }).getByRole("link", { name });
+
 const readProject = async () => (await get<Project[]>("/api/projects"))[0]!;
 
 test(
@@ -254,7 +257,6 @@ test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"
   await page.getByRole("checkbox", { name: /Sales/ }).check();
   await page.getByRole("checkbox", { name: /Stock/ }).uncheck();
   await page.getByRole("textbox", { name: "Rules" }).fill("Count twice");
-  await page.getByRole("textbox", { name: "Repositories" }).fill("https://a.invalid/one.git\n\n/two.git ");
   await page.getByRole("textbox", { name: "Name" }).fill("Move");
   await page.getByRole("textbox", { name: "Name" }).press("Enter");
   await heading("Move").waitFor();
@@ -263,7 +265,6 @@ test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"
     goal: "Empty by March",
     instructions: "Count twice",
     experts: ["sales"],
-    repositories: ["https://a.invalid/one.git", "/two.git"],
     folders: ["~/west"],
   });
   await page.getByRole("textbox", { name: "Name" }).fill("");
@@ -271,6 +272,8 @@ test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"
   await page.getByRole("alert").waitFor();
   expect((await readProject()).name).toBe("Move");
 
+  await settingsPart("Pause and delete").click();
+  await page.getByText(join("projects", id)).waitFor();
   await page.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Delete" }).click();
@@ -280,6 +283,42 @@ test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"
   expect(existsSync(join(home, "projects", id))).toBe(false);
   await page.goBack();
   await page.getByText("This project doesn't exist.").waitFor();
+});
+
+test("repositories and folders are added and removed one by one", { tags: ["PROJ-21", "SCREEN-11"] }, async () => {
+  const id = await addProject({ folders: ["~/west"] });
+  await open();
+  await goTo("Move the stock");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await settingsPart("Code and folders").click();
+  const field = page.getByRole("textbox", { name: "Address of a repository" });
+  for (const address of ["https://a.invalid/one.git", " /two.git "]) {
+    await field.fill(address);
+    await field.press("Enter");
+    await page.getByRole("button", { name: `Remove ${address.trim()}` }).waitFor();
+    expect(await field.inputValue()).toBe("");
+  }
+  await page.getByRole("button", { name: "Remove https://a.invalid/one.git" }).click();
+  await page.getByText("https://a.invalid/one.git", { exact: true }).waitFor({ state: "detached" });
+  await page.getByRole("textbox", { name: "The whole path" }).fill("~/east");
+  await page.getByRole("textbox", { name: "The whole path" }).press("Enter");
+  await page.getByRole("button", { name: "Stop reading ~/east" }).waitFor();
+  expect(await readProject()).toMatchObject({ repositories: ["/two.git"], folders: ["~/west", "~/east"] });
+
+  await field.fill("no address");
+  await field.press("Enter");
+  await page.getByRole("alert").waitFor();
+  await expect.poll(() => field.inputValue()).toBe("no address");
+
+  // The address of the page leads back to the same part.
+  await page.reload();
+  await page.getByText("/two.git", { exact: true }).waitFor();
+  write(`projects/${id}/PROJECT.md`, "---\ngoals: Empty\n---\n");
+  await page.getByRole("alert").getByText("goals").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settingsPart("Pause and delete").click();
+  await page.getByRole("button", { name: "Delete" }).waitFor();
+  await expect.poll(async () => (await settingsPart("Pause and delete").boundingBox())!.x).toBeLessThan(260);
 });
 
 test("a mistake in PROJECT.md is shown with the reason", { tags: ["PROJ-9"] }, async () => {
@@ -338,7 +377,10 @@ test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PRO
   await goTo("Move the stock");
   await send("How many are there?");
   await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
-  const settings = () => page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  const settings = async () => {
+    await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+    await settingsPart("Pause and delete").click();
+  };
   await settings();
   await page.getByRole("button", { name: "Pause" }).click();
   await expect.poll(() => person("Move the stock").textContent()).toContain("Paused");
@@ -376,8 +418,16 @@ test("a project has a model, and shows what it has used", { tags: ["PROJ-15", "P
   await expect.poll(() => picker.inputValue()).toBe(FIRST);
   await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
   await heading("Model and effort").waitFor();
-  await picker.selectOption(SECOND);
-  await expect.poll(async () => (await readProject()).model).toBe(SECOND);
+  const choose = (name: string, option: string) =>
+    page.getByRole("combobox", { name, exact: true }).selectOption(option);
+  await choose("Model of tsukibito", SECOND);
+  await choose("Model of requests", FIRST);
+  await choose("Effort of requests", "low");
+  await expect
+    .poll(readProject)
+    .toMatchObject({ managerModel: SECOND, managerEffort: null, model: FIRST, effort: "low" });
+  await choose("Effort of requests", "");
+  await expect.poll(readProject).toMatchObject({ model: FIRST, effort: null });
   await page.getByRole("link", { name: "Back to the conversation" }).click();
   await message().waitFor();
   await expect.poll(() => picker.inputValue()).toBe(SECOND);

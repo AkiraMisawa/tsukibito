@@ -31,6 +31,7 @@ import {
   writeJson,
   writeText,
 } from "./files.ts";
+import { idFrom } from "./ids.ts";
 import { titleOf } from "./notes.ts";
 import { isInside } from "./permissions.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
@@ -52,6 +53,8 @@ const fields = {
   folders: z.array(z.string().trim().min(1)),
   model: z.string().min(1).nullable(),
   effort: z.enum(efforts).nullable(),
+  managerModel: z.string().min(1).nullable(),
+  managerEffort: z.enum(efforts).nullable(),
 };
 
 const settingsSchema = z.strictObject({
@@ -62,7 +65,11 @@ const settingsSchema = z.strictObject({
   folders: fields.folders.default([]),
   model: fields.model.default(null),
   effort: fields.effort.default(null),
+  managerModel: fields.managerModel.default(null),
+  managerEffort: fields.managerEffort.default(null),
 });
+/** What a project has whose file can't be read */
+const NOTHING = { ...settingsSchema.parse({ name: "?" }), instructions: "" };
 
 const instructions = z.string().trim();
 
@@ -116,9 +123,7 @@ export class Projects {
       try {
         return { ...place, ...this.#read(id), problem: null };
       } catch (error) {
-        const texts = { name: id, goal: "", instructions: "" };
-        const nothing = { experts: [], repositories: [], folders: [], model: null, effort: null };
-        return { ...place, ...texts, ...nothing, problem: toProblem(error) };
+        return { ...place, ...NOTHING, name: id, problem: toProblem(error) };
       }
     });
     return projects.sort((a, b) => a.name.localeCompare(b.name));
@@ -149,7 +154,8 @@ export class Projects {
 
   /** Returns the id. */
   add(draft: ProjectDraft): string {
-    const id = this.#newId(draft.name);
+    // A project whose folder is gone can still have conversations.
+    const id = idFrom(draft.name, "project", [...this.#ids(), ...this.#chats.values()]);
     this.#write(id, draft);
     return id;
   }
@@ -338,18 +344,6 @@ export class Projects {
     mkdirSync(directory, { recursive: true });
     const known = Object.entries(settings).filter(([, value]) => value !== null);
     writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(known), instructions));
-  }
-
-  /** Names the folder for people who look into it. A name can be in any script. */
-  #newId(name: string): string {
-    const words = name.normalize("NFKC").toLowerCase().match(/[a-z0-9]+/g) ?? [];
-    const base = words.join("-").slice(0, 40).replace(/-$/, "") || "project";
-    // A project whose folder is gone can still have conversations.
-    const known = [...this.#ids(), ...this.#chats.values()];
-    const taken = new Set(known.map((id) => id.toLowerCase()));
-    let id = base;
-    for (let number = 2; taken.has(id); number++) id = `${base}-${number}`;
-    return id;
   }
 
   #sources(directory: string): Record<string, FileNote> {

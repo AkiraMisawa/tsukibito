@@ -64,6 +64,8 @@ export const en = {
       `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
+    "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
+    "standard-not-found": () => "This standard doesn't exist any more.",
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
@@ -132,6 +134,7 @@ export const en = {
     propose_change: "Preparing the pull request",
     read_pull_request: "Reading the pull request",
     draft_review: "Drafting comments",
+    keep_standard: "Keeping a standard",
     skill: "Checking the procedure",
     ask_expert: "Asking an expert",
     stop_request: "Stopping an expert",
@@ -160,6 +163,8 @@ export const en = {
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
     network: "May commands in this conversation connect to this site?",
+    standard: "May I have reviews check this from now on?",
+    linter: (rule: string) => `A linter can check this in the repository: ${rule}. It misses nothing and uses no tokens. If you decline, I'll suggest how to turn the rule on.`,
     change: "May I open a pull request with this change?",
     changeAgain: "May I add this change to the pull request?",
     changeRoute: ({ repository, branch, base }: Record<"repository" | "branch" | "base", string>) =>
@@ -224,6 +229,17 @@ export const en = {
     save: "Save",
     cancel: "Cancel",
     summary: "Summary",
+    structure: "Architecture",
+    standards: "Standards",
+    standardsHint: "It also answers, one by one, what you want to hold everywhere.",
+    changeStandards: "Change the standards",
+    verdicts: {
+      broken: (count: number) => `${count} broken`,
+      open: (count: number) => `${count} not answered yet`,
+      kept: (count: number) => `${count} kept`,
+      unrelated: (count: number) => `${count} not concerned`,
+    },
+    rules: "Rules of the repository that the agent got:",
     decision: "Decision",
     decisions: {
       comment: "Only comments",
@@ -251,6 +267,83 @@ export const en = {
         : drafts === 1
           ? "1 comment is ready for you to check."
           : `${drafts} comments are ready for you to check.`,
+  },
+
+  /** What must hold in code. Each review answers it */
+  standards: {
+    title: "Standards",
+    intro:
+      "What must hold in the code that you review, and in what your experts change. They have to answer every line with a reason before the app takes a review or a change. The answers can be wrong, but no line is skipped.",
+    everywhere: "Every repository",
+    nowhere: "No repository yet",
+    from: { own: "Yours", shared: "From the team", app: "Comes with the app" },
+    count: (items: number) => (items === 1 ? "1 line" : `${items} lines`),
+    add: "New standard",
+    edit: "Edit",
+    editing: (name: string) => `Edit "${name}"`,
+    choose: "Choose repositories",
+    remove: "Delete",
+    restore: "Back to the original",
+    confirmRemove: "Delete my version",
+    name: "Name",
+    items: "What must hold, one per line",
+    itemsHint: "Write what one can answer only by reading the code. What a linter can check is better left to it: it misses nothing and uses no tokens. Every line here uses some in every review and change.",
+    scope: "Used for",
+    all: "Every repository",
+    chosen: "Only these:",
+    others: "Other repositories, one address per line",
+    ownCopy: "This makes a version of your own. What the team changes later doesn't reach it.",
+    save: "Save",
+    cancel: "Cancel",
+    /** The model gets these in English. A translation has the same lines in the same order */
+    builtIn: {
+      architecture: {
+        name: "Architecture",
+        items: [
+          "Each part has one job, and the change is in the part whose job it is.",
+          "Dependencies point where the design wants them. There are no cycles, and nothing reaches past the interface of another part.",
+          "Only what others need is public. What was public before still works, or its users are told what to change.",
+          "Nothing is built that the code base has already.",
+          "The change keeps to the documented decisions, or changes them and says why.",
+          "A new dependency, service or format is worth its upkeep.",
+        ],
+      },
+      code: {
+        name: "Code",
+        items: [
+          "Names say what a thing is or does, in the words of the field, so nobody has to read the code behind them.",
+          "Each rule and each value is written down in one place, so a change of it can't be forgotten in another.",
+          "A function does what its name says and nothing else. One that answers a question changes nothing.",
+          "Every part, parameter and option is needed now. Nothing is prepared for later, and nothing only passes calls on.",
+          "Types rule out what makes no sense: no plain text for an amount or a state, no flags that contradict each other.",
+          "Restructuring keeps the behavior and is apart from new behavior. Tests held the behavior before it began.",
+        ],
+      },
+      app: {
+        name: "Apps",
+        items: [
+          "Errors reach whoever can act on them. None is swallowed or replaced by a made-up value.",
+          "Input from outside is checked where it comes in. Secrets stay out of the code and the logs.",
+          "New behavior has a test that fails without it.",
+          "The user sees something sensible while it loads, when there is nothing and when it fails.",
+          "Data that users have already can still be read.",
+          "Nothing is lost or done twice when things happen at the same time or are tried again.",
+        ],
+      },
+      "quant-library": {
+        name: "Quant libraries",
+        items: [
+          "Every change of a result is intended, and shown with numbers from before and after.",
+          "Tests compare with values that don't come from this code, such as a closed formula, a paper or another system, and their tolerance has a reason.",
+          "Units and conventions are explicit: day count, calendar, compounding, currency, sign.",
+          "Missing or invalid market data stops with an error. No default stands in for it.",
+          "Extreme cases are covered: expiry, zero and negative rates, volatility of zero, very large and very small inputs.",
+          "The same input gives the same result, whatever the order, the time and the number of threads. Random numbers have a fixed seed.",
+          "Numerical limits are considered: differences of close numbers, step sizes, convergence.",
+          "Where loops over paths, trades or scenarios change, their time and memory are measured.",
+        ],
+      },
+    },
   },
 
   triggers: {
@@ -702,9 +795,10 @@ export const en = {
     archive: "Archive",
     restore: "Restore",
     restoreOne: (name: string) => `Restore ${name}`,
-    rest: "Pause or archive",
-    restHint:
-      "Nothing goes on or starts by itself in a paused project. An archived one also leaves the list on the left. You can undo both at any time.",
+    pauseHint:
+      "Nothing goes on or starts by itself. When you resume it, requests in progress go on from there.",
+    archiveHint:
+      "The project is paused and leaves the list on the left. It keeps everything, and you can restore it at any time.",
     archiveTitle: "Archive",
     archiveDetail: "Projects that are out of the way. They keep everything.",
     archiveEmpty: "No project is archived.",
@@ -719,10 +813,29 @@ export const en = {
     expertsHint: "They bring what they know. If you choose none, tsukibito can ask all of them. What fits none of them, it does itself.",
     repositories: "Repositories",
     repositoriesHint:
-      "The address of a Git repository in each line. The code can be changed, by each request in a copy of its own. Your working folders stay as they are.",
+      "Requests can change their code, each in a copy of its own. Your working folders stay as they are.",
+    onePerLine: "Write one address per line.",
+    repositoryAddress: "Address of a repository",
+    removeRepository: (address: string) => `Remove ${address}`,
     model: "Model and effort",
-    modelHint:
-      "For new conversations, requests and automatic work of this project. An expert with a model or an effort of its own keeps it.",
+    managerModel: {
+      name: "tsukibito",
+      hint: "Splits up what you ask for and sums up the results. New conversations use it. In an open one, choose the model below the conversation.",
+      modelLabel: "Model of tsukibito",
+      effortLabel: "Effort of tsukibito",
+    },
+    requestModel: {
+      name: "Requests",
+      hint: "For experts and automatic work. An expert with a model or an effort of its own keeps it.",
+      modelLabel: "Model of requests",
+      effortLabel: "Effort of requests",
+    },
+    settingsParts: "Parts of the settings",
+    parts: {
+      general: "General",
+      places: "Code and folders",
+      state: "Pause and delete",
+    },
     create: "Create",
     from: (title: string) => `The conversation "${title}" moves into it, with its requests.`,
     newDetail: "Experts, repositories and files for one goal",
@@ -730,7 +843,9 @@ export const en = {
     removeHint:
       "Its conversations, memory and results are deleted. Your folders, repositories and pull requests stay.",
     confirmRemove: "Delete everything",
-    folder: (path: string) => `This project is in the folder ${path}. You can change its files by hand, too.`,
+    folder: "Folder",
+    folderHint:
+      "All files of this project are here. You can change them by hand, too, the settings in PROJECT.md.",
   },
 
   knowledge: {
@@ -867,7 +982,7 @@ export const en = {
       },
       personalRepository: {
         title: "Your own repository",
-        help: "Keeps these settings and your own experts, with their history, and brings them to your other computers. Enter the address of a private Git repository, such as `https://github.com/my-name/tsukibito-settings`. README.md says how to create one.",
+        help: "Keeps these settings, your own experts and your standards, with their history, and brings them to your other computers. Enter the address of a private Git repository, such as `https://github.com/my-name/tsukibito-settings`. README.md says how to create one.",
       },
       parallelRequests: {
         title: "Requests at the same time",

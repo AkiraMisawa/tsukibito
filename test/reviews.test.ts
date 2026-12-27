@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { ReviewView } from "../shared/reviews.ts";
-import { startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { ANSWERS, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import {
   app,
@@ -25,7 +25,7 @@ const CHANGES = { "price.txt": "one\n2\nthree\nfour\n", "AGENTS.md": null };
 const READ = { name: "read_pull_request", args: {} };
 
 type Draft = { summary?: string; comments?: object[]; remove?: string[] };
-const drafting = (args: Draft) => ({ name: "draft_review", args });
+const drafting = (args: Draft) => ({ name: "draft_review", args: { ...ANSWERS, ...args } });
 const FOUND = {
   summary: "One question.",
   comments: [
@@ -111,7 +111,7 @@ test("the review agent looks at a pull request of someone else", { tags: ["REVIE
 test("drafts stand on lines of the difference, and the user has the last word", { tags: ["REVIEW-2", "REVIEW-4"] }, async () => {
   const forge = await startFakeForge();
   const id = await review(forge);
-  const { files, comments, summary, ...about } = await look(id);
+  const { files, comments, summary, structure, checks, rules, ...about } = await look(id);
   expect(about).toEqual({
     ...{ url: forge.pullRequests[0]!.html_url, repository: "pricer", number: 1 },
     ...{ title: "Use digits", author: "ann", isOwn: false, sent: null },

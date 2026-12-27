@@ -21,6 +21,7 @@ import { sharedFolders } from "./experts.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
+import { standardSchema } from "./standards.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
 import {
   dayOffSchema,
@@ -443,6 +444,24 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.patch("/api/review-requests", async (c) => {
     const { automatic } = await readBody(c, z.strictObject({ automatic: z.boolean() }));
     (await host.agent).reviewRequests.setAutomatic(automatic);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/standards", async (c) => c.json((await host.agent).viewStandards()));
+
+  app.post("/api/standards", async (c) => {
+    const draft = await readBody(c, standardSchema);
+    return c.json({ id: (await host.agent).standards.add(draft) }, 201);
+  });
+
+  app.put("/api/standards/:id", async (c) => {
+    const draft = await readBody(c, standardSchema);
+    (await host.agent).standards.change(c.req.param("id"), draft);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/standards/:id", async (c) => {
+    (await host.agent).standards.remove(c.req.param("id"));
     return c.body(null, 204);
   });
 

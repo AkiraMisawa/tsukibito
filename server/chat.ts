@@ -12,6 +12,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
+import type { PermissionStore } from "./permissionStore.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
@@ -21,6 +22,7 @@ type Listener = (event: ChatEvent) => void;
 
 type Options = {
   access: Access;
+  permissions: PermissionStore;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -42,7 +44,8 @@ export class Chat {
   readonly #session: Session;
   readonly #listeners = new Set<Listener>();
   readonly #options: Options;
-  readonly #allowedScopes = new Set<string>();
+  /** Sites for commands that the user has allowed once, which is until the conversation closes */
+  readonly #allowedOnce = new Set<string>();
   readonly #waiting = new Map<string, PromiseWithResolvers<Decision>>();
   readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
@@ -151,17 +154,18 @@ export class Chat {
   /** Asks the user and returns whether they agree. Throws if the conversation closes before that. */
   async confirm(question: Question): Promise<boolean> {
     if (this.#closing) throw new Error(CLOSED);
+    const { permissions } = this.#options;
     const scope = scopeOf(question);
-    if (scope && this.#allowedScopes.has(scope)) return true;
+    if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     this.#publish({ type: "asked", approval: { id, ...question } });
     const decision = await answer.promise;
+    if (scope && decision === "session") permissions.add(this.id, scope);
     // A command can connect to a site many times.
-    const forAll = decision === "session" || (decision === "once" && question.kind === "network");
-    if (scope && forAll) this.#allowedScopes.add(scope);
+    if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
     return decision !== "deny";
   }
 
@@ -203,7 +207,10 @@ export class Chat {
   }
 }
 
-/** Questions with the same scope are not asked again after "allow in this conversation". */
+/**
+ * Questions with the same scope are not asked again after "allow in this conversation". Scopes are
+ * saved, so whoever changes one has to change the saved ones, too.
+ */
 function scopeOf(question: Question): string | null {
   switch (question.kind) {
     case "page":
@@ -218,6 +225,7 @@ function scopeOf(question: Question): string | null {
     case "trigger":
     case "repository":
     case "command":
+    case "standard":
     case "change":
       return null;
   }

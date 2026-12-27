@@ -93,7 +93,7 @@ export class Repositories {
     workspace: string,
     repository: Repository,
     { number, base, folder }: { number: number; base: string; folder: string },
-  ): Promise<{ directory: string; commits: Commits }> {
+  ): Promise<{ directory: string; commits: Commits; target: string }> {
     const store = this.store(repository);
     return this.#inOrder(store, async () => {
       const inStore = await this.#begin(store, repository.address);
@@ -102,19 +102,32 @@ export class Repositories {
       const wanted = [`+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/pull/${number}/head:${head}`];
       await inStore(["fetch", "--quiet", "origin", ...wanted]);
       const to = text(await inStore(["rev-parse", head]));
-      const from = text(await inStore(["merge-base", `refs/remotes/origin/${base}`, to]));
+      const target = text(await inStore(["rev-parse", `refs/remotes/origin/${base}`]));
+      const from = text(await inStore(["merge-base", target, to]));
       const directory = join(this.workspace(workspace), folder);
       // Commands may have changed its settings, so it isn't used again.
       await removeFolder(directory);
       await this.#copy(store, directory, repository.address, base);
       await this.#git(["checkout", "--quiet", "--detach", to], { directory });
-      return { directory, commits: { from, to } };
+      return { directory, commits: { from, to }, target };
     });
   }
 
   /** What changes between two commits that were downloaded before */
   difference(repository: Repository, { from, to }: Commits): Promise<FileChange[]> {
     return readDifference(this.#inside(this.store(repository)), from, to);
+  }
+
+  /** The paths of all files in a commit, with forward slashes */
+  async filesAt(repository: Repository, commit: string): Promise<string[]> {
+    const inStore = this.#inside(this.store(repository));
+    const listed = await inStore(["ls-tree", "-r", "-z", "--name-only", commit]);
+    return text(listed, "").split("\0").filter((path) => path);
+  }
+
+  async readAt(repository: Repository, commit: string, path: string): Promise<string> {
+    const inStore = this.#inside(this.store(repository));
+    return text(await inStore(["cat-file", "blob", `${commit}:${path}`]), "");
   }
 
   /** Compares a copy with what was published before, or with what it was made from. */

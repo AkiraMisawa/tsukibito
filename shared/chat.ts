@@ -4,7 +4,7 @@ import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
-import type { ReviewStanding } from "./reviews.ts";
+import type { Check, ReviewStanding } from "./reviews.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -95,6 +95,17 @@ export type Question =
   | { kind: "command"; command: string }
   /** To let the commands in the sandbox connect to it */
   | { kind: "network"; site: string }
+  /** To have reviews look at something from now on */
+  | {
+      kind: "standard";
+      /** Of the standard */
+      name: string;
+      /** The addresses that it is for. null stands for all */
+      repositories: string[] | null;
+      item: string;
+      /** The rule of a linter that could check it instead */
+      linter: string | null;
+    }
   /** To publish a change to a repository */
   | {
       kind: "change";
@@ -106,6 +117,10 @@ export type Question =
       base: string;
       /** Whether it adds to what was published before */
       again: boolean;
+      /** Markdown. What the change does to the architecture */
+      structure: string;
+      /** The answers to the standards for the repository */
+      checks: Check[];
       files: FileChange[];
     };
 

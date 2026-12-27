@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project, ProjectFile } from "../shared/projects.ts";
 import { changeProject, fetchProjectFiles } from "./api.ts";
+import { EntryList } from "./EntryList.tsx";
 import { FileCard } from "./FileCard.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
@@ -50,8 +51,16 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
   const results = files?.filter(({ kind }) => kind === "files");
   const memory = files?.filter(({ kind }) => kind === "memory");
 
-  const changeFolders = (folders: string[]) =>
-    changeProject(project.id, { folders }).then(onChange, onError);
+  async function changeFolders(folders: string[]): Promise<boolean> {
+    try {
+      await changeProject(project.id, { folders });
+      await onChange();
+      return true;
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  }
 
   return (
     <>
@@ -71,25 +80,12 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
         <section>
           <h2>{texts.given}</h2>
           <p className="dim small">{texts.givenHint}</p>
-          <ul>
-            {folders.map((path) => (
-              <li key={path} className="given">
-                <span className="path">{path}</span>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={texts.removeGiven(path)}
-                  title={texts.removeGiven(path)}
-                  onClick={() => void changeFolders(folders.filter((each) => each !== path))}
-                >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <path d="M3 3l10 10M13 3L3 13" />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <AddFolder onAdd={(path) => changeFolders([...new Set([...folders, path])])} />
+          <EntryList
+            entries={folders}
+            label={texts.givenPlaceholder}
+            removeLabel={texts.removeGiven}
+            onChange={changeFolders}
+          />
         </section>
       )}
       <section>
@@ -108,27 +104,5 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
         </ul>
       </section>
     </>
-  );
-}
-
-function AddFolder({ onAdd }: { onAdd: (path: string) => Promise<void> }) {
-  const texts = useTexts().project;
-  const [path, setPath] = useState("");
-
-  function add(event: SubmitEvent) {
-    event.preventDefault();
-    if (path.trim()) void onAdd(path.trim()).then(() => setPath(""));
-  }
-
-  return (
-    <form className="add-given" onSubmit={add}>
-      <input
-        value={path}
-        placeholder={texts.givenPlaceholder}
-        aria-label={texts.givenPlaceholder}
-        onChange={(event) => setPath(event.target.value)}
-      />
-      <button type="submit">{texts.addGiven}</button>
-    </form>
   );
 }

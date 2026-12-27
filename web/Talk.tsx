@@ -123,10 +123,13 @@ export function Talk(props: TalkProps) {
   const options = (models?.options ?? []).filter(
     ({ id }) => !chat.model || canSwitch(chat.model, id),
   );
-  const wanted = picked ?? chat.model ?? expert?.usual.model ?? project?.model;
+  const usual = {
+    model: expert ? (expert.usual.model ?? project?.model) : project?.managerModel,
+    effort: expert ? (expert.usual.effort ?? project?.effort) : project?.managerEffort,
+  };
+  const wanted = picked ?? chat.model ?? usual.model;
   const { id: model, efforts = [] } = options.find(({ id }) => id === wanted) ?? options[0] ?? {};
-  const usualEffort = expert?.usual.effort ?? project?.effort ?? settings?.defaultEffort;
-  const currentEffort = chat.model ? chat.effort : usualEffort;
+  const currentEffort = chat.model ? chat.effort : (usual.effort ?? settings?.defaultEffort);
   const effort = closestEffort(pickedEffort === undefined ? currentEffort : pickedEffort, efforts);
 
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */

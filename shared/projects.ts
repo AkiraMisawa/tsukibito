@@ -14,9 +14,12 @@ export type ProjectDraft = {
   repositories: string[];
   /** Folders and files on this computer that the experts may read in it */
   folders: string[];
-  /** For new work of experts that have none of their own. null stands for the usual one */
+  /** For requests and automatic work of experts that have none of their own. null stands for the usual one */
   model: string | null;
   effort: Effort | null;
+  /** For new conversations with tsukibito. null stands for the usual one */
+  managerModel: string | null;
+  managerEffort: Effort | null;
 };
 
 /**

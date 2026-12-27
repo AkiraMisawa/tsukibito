@@ -9,6 +9,7 @@ import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Verdict } from "../server/permissions.ts";
+import { PermissionStore } from "../server/permissionStore.ts";
 import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -230,7 +231,14 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
     close: async () => {},
   };
   const access = { directory: home, writable: [], folders: [], workspace: null };
-  const chat = new Chat(session, { access, basis: null, complete: (message) => message, onEvent: () => {} });
+  const permissions = new PermissionStore(join(home, "permissions.json"));
+  const chat = new Chat(session, {
+    access,
+    permissions,
+    basis: null,
+    complete: (message) => message,
+    onEvent: () => {},
+  });
   const read = () => chat.review({ kind: "read", path: "EXPERT.md" });
   await chat.send("Count", FIRST);
   expect(await read()).toEqual({ allowed: true });
@@ -247,6 +255,41 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
 
   await chat.send("Go on", FIRST);
   expect(await read()).toEqual({ allowed: true });
+});
+
+test("a site that a command may reach once is asked for again later", { tags: ["SAFE-3"] }, async () => {
+  const permissions = new PermissionStore(join(home, "permissions.json"));
+  const open = () => {
+    const session: Session = {
+      id: "a",
+      state: emptyChat,
+      on: () => {},
+      switchTo: async () => {},
+      send: async () => {},
+      stop: async () => {},
+      close: async () => {},
+    };
+    const access = { directory: home, writable: [], folders: [], workspace: home };
+    const asked: string[] = [];
+    const chat = new Chat(session, {
+      access,
+      permissions,
+      basis: null,
+      complete: (message) => message,
+      onEvent: (event, chat) => {
+        if (event.type !== "asked") return;
+        asked.push(event.approval.id);
+        queueMicrotask(() => chat.answer(event.approval.id, "once"));
+      },
+    });
+    const connect = () => chat.review({ kind: "network", site: "a.invalid" });
+    return { asked, connect };
+  };
+  for (const { asked, connect } of [open(), open()]) {
+    expect(await connect()).toEqual({ allowed: true });
+    expect(await connect()).toEqual({ allowed: true });
+    expect(asked).toHaveLength(1);
+  }
 });
 
 test("uses the tools of an MCP server after asking", { tags: ["SAFE-2", "CONF-6"] }, async () => {
