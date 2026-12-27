@@ -1,12 +1,12 @@
 import { localDay } from "../shared/days.ts";
 import { readingWords } from "../shared/locales/reading.ts";
 import type { TaskDraft, TaskHelper } from "../shared/tasks.ts";
+import { normalize } from "../shared/words.ts";
 import type { DailyTokens } from "./dailyTokens.ts";
 import type { Experts } from "./experts.ts";
 import type { Projects } from "./projects.ts";
 import type { Requests } from "./requests.ts";
 import type { Tasks } from "./tasks.ts";
-import { normalize } from "./words.ts";
 
 /** How much a word says about a field, depending on where it stands */
 const IN_NAME = 3;

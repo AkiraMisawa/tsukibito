@@ -172,7 +172,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Projects
 
 - **PROJ-1** A project brings together experts, repositories, and folders for one goal. The user creates, changes, and deletes it. What is changed counts from the next message on.
-- **PROJ-2** A project has its own conversation with tsukibito. What is asked there belongs to the project, is listed beside the conversation by state, and opens there.
+- **PROJ-2** A project has its own conversation with tsukibito. What is asked there belongs to the project, is listed beside the conversation, and opens there.
 - **PROJ-3** In a project, tsukibito can ask only the experts that are chosen for it, or all of them if none is.
 - **PROJ-4** The goal and the rules of a project reach tsukibito and every expert who works on it, and no other conversation.
 - **PROJ-5** tsukibito and the experts keep what matters to a project in its memory, and results in its files, without asking the user. Every later conversation of the project knows what there is and can read it. Files never push the memory out of the list, and tsukibito can search for what is too old for it. Nothing is written elsewhere, and no file of another request is replaced by accident.
@@ -192,6 +192,11 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
 - **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
 - **PROJ-21** The settings of a project have parts, each with an address of its own. The user adds and removes repositories and folders one by one in one of them, and what the server refuses stays in its field.
+- **PROJ-24** The list of requests begins with those that need the user. Next come results that the user hasn't opened and pull requests that are open, then what is in progress, and what has ended last.
+- **PROJ-25** Each request in the list says in one line how it stands: what it asks, what the expert has written last, or its conclusion. It also says how long ago that was, or since when the expert is at work. No model is asked for that line.
+- **PROJ-26** The user puts a request away, which folds it at the end of the list and takes it off what needs the user. It comes back when the user wants it, when it goes on, or when its pull request needs work.
+- **PROJ-27** The list can be searched, also for pull requests and files, and shows the requests of one expert only if the user wants. The latest results stand above it.
+- **PROJ-28** What a request has made is one click away in the list and above its input: its files, and its pull requests with their repository, title and state.
 
 ## Tasks
 

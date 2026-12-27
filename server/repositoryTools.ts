@@ -81,7 +81,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           const { address } = repository;
           const draft = { address, branch, base, title, description };
           const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
-          agent.pullRequests.add(chatId, { address, repository: name, number, url });
+          agent.pullRequests.add(chatId, { address, repository: name, number, title, url });
           return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
         } catch (error) {
           const url = addressIn(answer);

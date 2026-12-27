@@ -178,8 +178,8 @@ test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
   await open();
   await goTo("Move the stock");
   await send("How many are there?");
-  await pane().getByRole("heading", { name: "Done 1" }).waitFor();
-  await pane().getByText("tsukibito, ").waitFor();
+  await pane().getByRole("heading", { name: "To look at 1" }).waitFor();
+  await pane().getByText("tsukibito It is 16").waitFor();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText("Sixteen boxes").waitFor();
   await pane().getByPlaceholder("Ask tsukibito").waitFor();

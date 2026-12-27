@@ -1,0 +1,110 @@
+import { expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
+import { open, page, person, send } from "./browser.ts";
+import { addExpert } from "./folders.ts";
+import { FIRST, get, post, put, restartWith, settle, watchUntil } from "./harness.ts";
+
+/** What stands beside the conversation */
+const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+const group = (name: string) => pane().getByRole("heading", { name, exact: true });
+/** Titles of the requests in the list */
+const titles = () => pane().locator(".request b:first-of-type").allTextContents();
+const row = (title: string) => pane().locator(".request", { has: page.getByText(title, { exact: true }) });
+
+const ask = (title: string, expert: string) => ({
+  ...{ by: "ask_expert", name: "ask_expert" },
+  args: { expert, title, message: `Please: ${title}` },
+});
+
+/** A project in which Stock has counted something, and Sales asks something. */
+async function fill(delayMs = 0): Promise<void> {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const stock = "Instructions for stock";
+  const file = { kind: "files", name: "count.csv", content: "Shelf,Boxes\nWest,4\n" };
+  await restartWith({
+    words: ["Noted. ", "**Shall I sell the pears, too?** ", "There are few."],
+    calls: [
+      [ask("Count", "stock"), ask("Sell", "sales")],
+      { by: stock, name: "save_to_project", args: file },
+      { by: stock, name: "finish_request", args: { conclusion: "It is 16" } },
+    ],
+    delayMs,
+  });
+  await post("/api/projects", { name: "Move the stock" });
+  await open();
+  await person("Move the stock").click();
+  await page.getByText("What comes first for").waitFor();
+  await send("Count and sell");
+}
+
+const find = async (title: string) =>
+  (await get<ChatSummary[]>("/api/chats")).find((chat) => chat.request && chat.title === title)!;
+
+test(
+  "the list says what each request needs, and finds one",
+  { tags: ["PROJ-2", "PROJ-24", "PROJ-25", "PROJ-27", "PROJ-28"] },
+  async () => {
+    await fill();
+    await group("To look at 1").waitFor();
+    await group("Needs you 1").waitFor();
+    expect(await titles()).toEqual(["Sell", "Count"]);
+    await row("Sell").getByText("Sales Shall I sell the pears, too?").waitFor();
+    await row("Count").getByText("Stock It is 16").waitFor();
+    await row("Count").getByText("now", { exact: true }).waitFor();
+    await row("Count").getByRole("img", { name: "Not opened yet" }).waitFor();
+
+    const box = pane().getByRole("searchbox", { name: "Search the requests" });
+    await box.fill("PEARS sales");
+    await expect.poll(titles).toEqual(["Sell"]);
+    await box.fill("count.csv");
+    await expect.poll(titles).toEqual(["Count"]);
+    await box.fill("apples");
+    await pane().getByText("No request fits.").waitFor();
+    await box.fill("");
+    await pane().getByRole("combobox", { name: "Whose requests to show" }).selectOption("Stock");
+    await expect.poll(titles).toEqual(["Count"]);
+
+    // A look at one request doesn't change what the list shows, and the result is no longer new.
+    await row("Count").getByRole("link", { name: "Count Stock" }).click();
+    await pane().getByText("Please: Count").waitFor();
+    await pane().locator("footer").getByRole("link", { name: "count.csv" }).waitFor();
+    await pane().getByRole("link", { name: "Back" }).click();
+    await group("Done 1").waitFor();
+    expect(await titles()).toEqual(["Count"]);
+    await pane().getByRole("combobox", { name: "Whose requests to show" }).selectOption("All experts");
+    await pane().getByRole("region").or(pane().locator(".newest")).getByRole("link", { name: "count.csv" }).click();
+    await pane().getByRole("gridcell", { name: "West" }).waitFor();
+  },
+);
+
+test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
+  await fill();
+  await group("Needs you 1").waitFor();
+  await settle();
+  await row("Sell").hover();
+  await pane().getByRole("button", { name: 'Put "Sell" away' }).click();
+  await group("Put away 1").waitFor();
+  expect(await group("Needs you 1").count()).toBe(0);
+  await expect.poll(() => person("Move the stock").textContent()).not.toContain("Needs you");
+  expect(await titles()).toEqual(["Count"]);
+
+  // Of what has ended, the list shows only the latest at first.
+  await group("Put away 1").getByRole("button").click();
+  await expect.poll(titles).toEqual(["Count", "Sell"]);
+  await row("Sell").hover();
+  await pane().getByRole("button", { name: 'Get "Sell" back' }).click();
+  await group("Needs you 1").waitFor();
+
+  const { id } = await find("Sell");
+  await put(`/api/chats/${id}/tidied`, { tidied: true });
+  // Long enough for the page to ask again while it goes on
+  await restartWith({ words: ["Sold ", "them all"], delayMs: 2500 });
+  await post(`/api/chats/${id}/messages`, { text: "Sell them all", model: FIRST });
+  const refused = await put(`/api/chats/${id}/tidied`, { tidied: true });
+  expect((await refused.json()).error.code).toBe("busy");
+  await group("Working 1").waitFor();
+  await watchUntil(id, (s) => !s.running);
+  await row("Sell").getByText("Sold them all").waitFor();
+  expect((await put("/api/chats/none/tidied", { tidied: true })).status).toBe(404);
+});

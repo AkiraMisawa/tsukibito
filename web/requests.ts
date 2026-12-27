@@ -1,4 +1,4 @@
-import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { Activity, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
@@ -55,6 +55,40 @@ export function describeProgress(
   if (review) return review;
   const needy = pullRequests.find(({ needsWork }) => needsWork);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
+}
+
+/** The parts of the list of a project, in the order of what matters most to the user */
+export const GROUPS = ["waiting", "look", "working", "queued", "done", "tidied"] as const;
+export type Group = (typeof GROUPS)[number];
+
+/** A result that nobody has opened and a pull request that is open are for the user to look at. */
+export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest): Group {
+  if (state !== "done") return state;
+  if (tidied) return "tidied";
+  return unopened || pullRequests.some(({ state }) => state === "open") ? "look" : "done";
+}
+
+/** The same as `describeProgress`, but in words that go after a name, and with what the expert has written */
+export function describeStep(request: ExpertRequest, project: Project | undefined, texts: Texts): string {
+  const { state, problem, approvals, pullRequests, activity, stopped, conclusion, gist = "" } = request;
+  const { list } = texts.project;
+  if (problem) return explain(texts, problem);
+  if (approvals[0]) return ask(approvals[0], texts);
+  if (state === "working") return gist || describeActivity(activity, texts);
+  if (state === "queued") return project && project.state !== "active" ? list.paused : list.queued;
+  const review = describeReview(request, texts);
+  if (review) return review;
+  if (state === "done") return conclusion || gist;
+  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  if (needy) return describePullRequest(needy, texts);
+  return stopped ? list.stopped : gist || list.awaitsReply;
+}
+
+export function describeActivity(activity: Activity | null | undefined, texts: Texts): string {
+  if (!activity) return texts.working;
+  const { tool, server } = activity;
+  if (server) return texts.running(`${server} / ${tool}`);
+  return texts.activities[tool] ?? texts.running(tool);
 }
 
 /** What came out of a review so far. undefined if there is nothing yet, or if it isn't a review */

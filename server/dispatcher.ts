@@ -39,6 +39,8 @@ type Active = {
   /** Resolves when the message is part of the conversation, or will never be */
   arrival: PromiseWithResolvers<void>;
   chat?: Chat;
+  /** ISO 8601 */
+  since: string;
   sent: boolean;
   stopped: boolean;
   problem?: Problem;
@@ -73,6 +75,11 @@ export class Dispatcher {
   /** Whether a message is on its way to a conversation, or being answered there */
   isActive(chatId: string): boolean {
     return this.#active.has(chatId);
+  }
+
+  /** Since when a message is being answered in a conversation (ISO 8601) */
+  since(chatId: string): string | undefined {
+    return this.#active.get(chatId)?.since;
   }
 
   /** Everything to a conversation that has no complete reply, oldest first */
@@ -192,6 +199,7 @@ export class Dispatcher {
         message,
         delivery: Promise.resolve(),
         arrival: Promise.withResolvers(),
+        since: new Date().toISOString(),
         sent: false,
         stopped: false,
       };

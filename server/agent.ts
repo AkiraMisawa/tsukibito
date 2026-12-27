@@ -16,6 +16,7 @@ import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
+import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
 import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
@@ -32,6 +33,7 @@ import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
+import { gistOf } from "./gist.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { managerInstructions, requestInstructions, reviewInstructions } from "./instructions.ts";
@@ -44,7 +46,7 @@ import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
-import { Requests, type RequestRecord } from "./requests.ts";
+import { GOING_ON, Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { Standards } from "./standards.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
@@ -52,7 +54,6 @@ import type { Tasks } from "./tasks.ts";
 import { managerTools, requestTools, reviewerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
-import { normalize, wordsOf } from "./words.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
@@ -330,8 +331,20 @@ export class Agent {
     for (const [each, record] of this.requests.all) {
       // tsukibito tells the user about the requests that were made in its conversation.
       const seen = each === id || record.askedBy?.chatId === id;
-      if (seen && record.unread) this.requests.set(each, { ...record, unread: undefined });
+      const unopened = each === id ? undefined : record.unopened;
+      if (seen && (record.unread || unopened !== record.unopened)) {
+        this.requests.set(each, { ...record, unread: undefined, unopened });
+      }
     }
+  }
+
+  /** Puts a request away that the user is through with, or gets it back. */
+  tidyRequest(id: string, tidied: boolean): void {
+    const record = this.requests.get(id);
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
+    if (this.#isOpen(id)) throw new UserError("busy");
+    this.requests.set(id, { ...record, tidied: tidied || undefined, unread: undefined, unopened: undefined });
+    if (tidied) this.pullRequests.settle(id);
   }
 
   /** `reply` is for whoever has given the user the task that the request is about. */
@@ -659,7 +672,7 @@ export class Agent {
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     this.#dropResult(chatId);
     const record = this.requests.get(chatId);
-    if (record) this.requests.set(chatId, { ...record, done: false, problem: undefined, unread: undefined });
+    if (record) this.requests.set(chatId, { ...record, ...GOING_ON });
     return chat;
   }
 
@@ -670,12 +683,17 @@ export class Agent {
     // As long as more messages wait for the expert, it isn't at the end.
     if (this.#isOpen(chatId)) return;
     const { done, askedBy } = record;
-    const seen = [chatId, askedBy?.chatId].some((id) => id && this.#chats.get(id)?.watched);
+    const chat = this.#chats.get(chatId);
+    const opened = !!chat?.watched;
+    const seen = opened || (askedBy && this.#chats.get(askedBy.chatId)?.watched);
     this.requests.set(chatId, {
       ...record,
       // Whoever has finished doesn't need more tokens.
       problem: done && LIMITS.has(problem?.code) ? undefined : problem,
       unread: (!stopped && !seen) || undefined,
+      unopened: (!stopped && !opened) || undefined,
+      stopped: stopped || undefined,
+      gist: chat && gistOf(chat.state.messages),
     });
     if (stopped) this.#giveUp(chatId);
     else this.#report(chatId);
@@ -991,22 +1009,26 @@ export class Agent {
   }
 
   #progress(id: string, record: RequestRecord): ExpertRequest {
-    const { expert, askedBy, trigger, automatic, conclusion, problem, unread } = record;
-    const { approvals = [] } = this.#chats.get(id)?.state ?? {};
+    const { expert, askedBy, trigger, automatic, conclusion, problem, unread, unopened, tidied, stopped } = record;
+    const { approvals = [], activity, messages } = this.#chats.get(id)?.state ?? {};
+    const since = this.#dispatcher.since(id);
     return {
-      ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals, unread },
+      ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals },
+      ...{ unread, unopened, tidied, stopped, since },
+      ...(since && { activity: activity ?? undefined }),
+      gist: since ? gistOf(messages ?? []) : record.gist,
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       review: this.reviews.standing(id),
     };
   }
 
-  #stateOf(id: string, { done }: RequestRecord): ExpertRequest["state"] {
+  #stateOf(id: string, { done, tidied }: RequestRecord): ExpertRequest["state"] {
     if (this.#dispatcher.isActive(id)) {
       return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
     }
     if (this.#isOpen(id)) return "queued";
-    return done && !this.pullRequests.needWork(id) ? "done" : "waiting";
+    return (done || tidied) && !this.pullRequests.needWork(id) ? "done" : "waiting";
   }
 
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */

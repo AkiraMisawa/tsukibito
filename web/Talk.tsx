@@ -2,18 +2,16 @@ import { useEffect, useReducer, useState, type ReactNode } from "react";
 import {
   applyChatEvent,
   emptyChat,
-  type Activity,
   type ChatSummary,
   type Message,
   type Models,
   type RequestResult,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Texts } from "../shared/locales/index.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
-import type { Project } from "../shared/projects.ts";
+import type { Project, ProjectFile } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   answerApproval,
@@ -32,6 +30,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { Made } from "./Made.tsx";
 import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { REVIEWER, usePeople, workerOn } from "./people.ts";
@@ -48,7 +47,7 @@ import {
 import { ProjectPause } from "./ProjectPause.tsx";
 import { PullRequestLine } from "./PullRequestLine.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { describeProgress, describeWait, stateOf } from "./requests.ts";
+import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { describeStart } from "./triggerTexts.ts";
@@ -72,8 +71,8 @@ export type TalkProps = {
   besideId?: string | null;
   /** What stands above the conversation instead of its title */
   heading?: ReactNode;
-  /** What stands above the input */
-  children?: ReactNode;
+  /** Those of the project that it has made */
+  files?: ProjectFile[];
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -88,7 +87,7 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, brief, project, inPane = false, besideId, heading, children } = props;
+  const { chatId, expertId, draft, brief, project, inPane = false, besideId, heading, files = [] } = props;
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
@@ -302,7 +301,7 @@ export function Talk(props: TalkProps) {
           messages={chat.messages}
           person={person}
           running={working}
-          activity={working ? describeActivity(texts, chat.activity) : null}
+          activity={working ? describeActivity(chat.activity, texts) : null}
           opening={describeOpening()}
           renderRequest={renderRequest}
           renderResult={renderResult}
@@ -348,8 +347,8 @@ export function Talk(props: TalkProps) {
             {text} {link}
           </p>
         ))}
-        {children}
-        {request?.pullRequests.map((each) => (
+        {request && <Made project={project?.id} files={files} pullRequests={request.pullRequests} />}
+        {request?.pullRequests.filter(({ needsWork }) => needsWork).map((each) => (
           <PullRequestLine
             key={each.url}
             pullRequest={each}
@@ -486,11 +485,4 @@ function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "proje
       <option value={NEW}>{texts.sidebar.newProject}</option>
     </select>
   );
-}
-
-function describeActivity(texts: Texts, activity: Activity | null): string {
-  if (!activity) return texts.working;
-  const { tool, server } = activity;
-  if (server) return texts.running(`${server} / ${tool}`);
-  return texts.activities[tool] ?? texts.running(tool);
 }

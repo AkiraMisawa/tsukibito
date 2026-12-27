@@ -83,3 +83,9 @@ export const JAPANESE_REQUESTS = [
   { name: "an end of a period", text: "1/20までの価格をください", reading: { due: null } },
 ];
 export const JAPANESE_MEETING = "倉庫の打ち合わせ";
+
+/** An answer with a question between two sentences */
+export const JAPANESE_ANSWER = {
+  text: "数えました。\n\n16箱です。**梨も数えますか？** 棚は2つです。",
+  question: "梨も数えますか？",
+};

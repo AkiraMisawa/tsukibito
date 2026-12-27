@@ -1895,18 +1895,304 @@ footer.sending {
   box-shadow: none;
 }
 
-.results {
+/* The requests of a project */
+
+.find {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 8px;
 }
 
-.results .button {
-  min-height: 1.8rem;
-  padding: 0 10px;
-  font-size: var(--small);
+.find input {
+  flex: 1;
+}
+
+.find select {
+  max-width: 45%;
+}
+
+.find :is(input, select) {
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background-color: var(--ground);
+  font: inherit;
+}
+
+.group h2 button {
+  gap: 6px;
+  min-height: 1.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.group h2 svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+
+.group h2 [aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.group.waiting h2 button {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+.request {
+  position: relative;
+  margin: 0 -8px;
+  padding: 4px 8px;
+  border-radius: var(--corner);
+}
+
+.request:hover {
+  background: var(--bubble);
+}
+
+.request > a {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A click anywhere in the row opens it. */
+.request > a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.request.tidied > a {
+  opacity: 0.75;
+}
+
+.request :is(b, small) {
+  display: block;
+}
+
+.request > a b {
+  line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.request > a small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.request small i {
+  margin-right: 4px;
+  color: var(--ink);
+  font-style: normal;
+}
+
+.request .when {
+  float: right;
+  min-width: 2.5rem;
+  /* Shorter than the title, so that the line below it is as wide as the row. */
+  height: 1.25rem;
+  margin-left: 12px;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: 1.75;
+  text-align: right;
+}
+
+.request .dot {
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.request .tidy {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  right: 6px;
+  width: 2rem;
+  min-height: 0;
+  height: 1.6rem;
+  padding: 0;
+  opacity: 0;
+}
+
+.request .tidy svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.request:hover .tidy,
+.request .tidy:focus-visible {
+  opacity: 1;
+}
+
+.request:hover:has(.tidy) .when,
+.request:has(.tidy:focus-visible) .when {
+  visibility: hidden;
+}
+
+/* Where nothing can hover, both stay in view. */
+@media (hover: none) {
+  .request .tidy {
+    top: 1.8rem;
+    opacity: 1;
+  }
+
+  .request:hover:has(.tidy) .when {
+    visibility: visible;
+  }
+
+  .request:has(.tidy) > a small {
+    padding-right: 2.5rem;
+  }
+}
+
+/* What a request has made: in the list, and above its input */
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.request .made {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  margin: 4px 0 2px calc(2rem + 8px);
+}
+
+.part {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 1.7rem;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: inherit;
+  font-size: var(--small);
+  text-decoration: none;
+}
+
+.part:hover {
+  background: var(--bubble);
+}
+
+.part svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+}
+
+.part b {
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.part :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.made-list {
+  flex-basis: 100%;
+}
+
+.made-list .part {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.made-list .part:hover {
+  background: var(--bubble);
+}
+
+.made-list .part span {
+  grid-column: 2 / -1;
+}
+
+.made-list .part small {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.app .made-list[popover] {
+  position-area: block-start span-inline-end;
+  position-try-fallbacks: flip-inline;
+  width: min(26rem, calc(100vw - 32px));
+  max-height: 20rem;
+  margin: 0 0 6px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: inherit;
+}
+
+.newest h2 a {
+  margin-left: 8px;
+}
+
+.newest ul {
+  display: flex;
+  margin: 0 -16px;
+  padding: 2px 8px 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.newest li {
+  flex: 0 0 10rem;
+}
+
+.newest li + li {
+  border-left: 1px solid var(--rule);
+}
+
+.newest li a {
+  display: block;
+  height: 100%;
+  padding: 2px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.newest li a:hover {
+  background: var(--bubble);
+}
+
+.newest li :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .given {
