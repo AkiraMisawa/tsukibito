@@ -1,0 +1,248 @@
+import { useMemo, useState } from "react";
+import type { ChatSummary } from "../shared/chat.ts";
+import { explain, type Problem } from "../shared/problems.ts";
+import type { Project, ProjectFile } from "../shared/projects.ts";
+import { toProblem } from "./api.ts";
+import { formatMoment } from "./dates.ts";
+import { Face } from "./Face.tsx";
+import { useLanguage, useTexts } from "./language.ts";
+import { usePeople } from "./people.ts";
+import { chatLink, projectLink, type ProjectView } from "./place.ts";
+import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
+import { byUrgency, stateOf } from "./requests.ts";
+import { Tabs } from "./Tabs.tsx";
+import { Talk, type TalkProps } from "./Talk.tsx";
+import type { OpenChats } from "./useOpenChats.ts";
+
+/** What has ended before is folded away */
+const MAX_DONE = 10;
+
+type Props = {
+  project: Project;
+  view: ProjectView;
+  /** The open one of what the project keeps */
+  file?: string;
+  open: OpenChats;
+  /** How many requests can be in progress at once. Not set if the settings can't be read */
+  limit?: number;
+} & Pick<
+  TalkProps,
+  "overview" | "models" | "settings" | "problem" | "onProblem" | "onStart" | "onChange"
+>;
+
+/** The conversation about a project, and beside it one request, all requests, or the files */
+export function ProjectPage({ project, view, file, open, limit, problem, onProblem, ...rest }: Props) {
+  const texts = useTexts().project;
+  const people = usePeople();
+  const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
+  const { chats } = rest.overview;
+  const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
+  const [files, reloadFiles] = useProjectFiles(project.id);
+  const request = own.find(({ id }) => id === open.request);
+  const shownFile = files?.find((each) => each.file === file);
+  const back = projectLink(project.id, file ? "files" : "requests");
+  const title = request?.title ?? shownFile?.title ?? file;
+  const nothingOpen = !request && (view === "talk" || view === "new");
+  const look = [nothingOpen && "tucked", !request && file && "reading"].filter(Boolean).join(" ");
+
+  function renderPane() {
+    if (request) {
+      const results = files?.filter(({ kind, chatId }) => kind === "files" && chatId === request.id);
+      return (
+        <Talk
+          {...rest}
+          key={request.id}
+          chatId={request.id}
+          expertId={request.request!.expert}
+          project={project}
+          inPane
+          problem={paneProblem}
+          onProblem={setPaneProblem}
+        >
+          <Results project={project.id} files={results ?? []} />
+        </Talk>
+      );
+    }
+    const report = (error: unknown) => setPaneProblem(toProblem(error));
+    return (
+      <div className="scroll">
+        {paneProblem && <PaneProblem problem={paneProblem} />}
+        {file ? (
+          <FileView
+            key={file}
+            project={project.id}
+            file={file}
+            known={shownFile}
+            chats={own}
+            onDelete={reloadFiles}
+            onError={report}
+          />
+        ) : view === "files" ? (
+          <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
+        ) : (
+          <RequestList chats={own} talkId={open.talk} />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="with-panel">
+      <div className="half">
+        <Talk
+          {...rest}
+          key={open.talk ?? "new"}
+          chatId={open.talk}
+          expertId={null}
+          project={project}
+          besideId={open.request}
+          heading={limit !== undefined && <Load chats={chats} limit={limit} />}
+          problem={problem}
+          onProblem={onProblem}
+        />
+      </div>
+      <aside className={`half panel pane ${look}`} aria-label={texts.pane}>
+        <header>
+          {title === undefined ? (
+            <Tabs
+              label={texts.pane}
+              tabs={(["requests", "files"] as const).map((each) => ({
+                label: texts.views[each],
+                link: projectLink(project.id, each),
+                current: (view === "files") === (each === "files"),
+              }))}
+            />
+          ) : (
+            <>
+              <a className="plain" href={back}>
+                {texts.back}
+              </a>
+              {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
+              <h2 title={title}>{title}</h2>
+            </>
+          )}
+          <a
+            className="plain close-pane"
+            href={open.talk ? chatLink(open.talk) : projectLink(project.id, "new")}
+          >
+            {texts.close}
+          </a>
+        </header>
+        {renderPane()}
+      </aside>
+    </div>
+  );
+}
+
+function PaneProblem({ problem }: { problem: Problem }) {
+  return (
+    <p className="notice error" role="alert">
+      {explain(useTexts(), problem)}
+    </p>
+  );
+}
+
+/** How much is in progress on this computer. All projects share it */
+function Load({ chats, limit }: { chats: ChatSummary[]; limit: number }) {
+  const texts = useTexts().project.load;
+  const count = (state: string) => chats.filter(({ request }) => request?.state === state).length;
+  const working = count("working");
+  const queued = count("queued");
+  return (
+    <p className="load">
+      <span className="slots" aria-hidden="true">
+        {Array.from({ length: Math.max(limit, working) }, (_, index) => (
+          <i key={index} className={index < working ? "on" : undefined} />
+        ))}
+      </span>
+      {texts.working(working, limit)}
+      {queued > 0 && ` · ${texts.queued(queued)}`}
+    </p>
+  );
+}
+
+/** The files that a request has made */
+function Results({ project, files }: { project: string; files: ProjectFile[] }) {
+  if (files.length === 0) return null;
+  return (
+    <ul className="results" aria-label={useTexts().project.results}>
+      {files.map(({ file, title }) => (
+        <li key={file}>
+          <a className="button" href={projectLink(project, "files", file)}>
+            {title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type RequestListProps = {
+  /** All conversations of the project */
+  chats: ChatSummary[];
+  /** The one beside the list */
+  talkId: string | null;
+};
+
+function RequestList({ chats, talkId }: RequestListProps) {
+  const { project: texts, states } = useTexts();
+  const requests = byUrgency(chats.filter(({ request }) => request));
+  const others = chats.filter(({ id, request }) => !request && id !== talkId);
+  const groups = [...Map.groupBy(requests, ({ request }) => request!.state)];
+
+  return (
+    <>
+      {requests.length === 0 && <p className="dim small">{texts.noRequests}</p>}
+      {groups.map(([state, chats]) => (
+        <section key={state}>
+          <h2>
+            {states[state]} <span className="dim">{chats.length}</span>
+          </h2>
+          <Rows chats={state === "done" ? chats.slice(0, MAX_DONE) : chats} />
+          {state === "done" && chats.length > MAX_DONE && (
+            <details>
+              <summary>{texts.older(chats.length - MAX_DONE)}</summary>
+              <Rows chats={chats.slice(MAX_DONE)} />
+            </details>
+          )}
+        </section>
+      ))}
+      {others.length > 0 && (
+        <details>
+          <summary>{texts.talks(others.length)}</summary>
+          <Rows chats={others} />
+        </details>
+      )}
+    </>
+  );
+}
+
+function Rows({ chats }: { chats: ChatSummary[] }) {
+  const allTexts = useTexts();
+  const texts = allTexts.project;
+  const language = useLanguage();
+  const people = usePeople();
+  return (
+    <ul>
+      {chats.map((chat) => {
+        const { id, title, updatedAt, request } = chat;
+        const { name, shape } = people(request?.expert);
+        return (
+          <li key={id}>
+            <a className="item with-face" href={chatLink(id)}>
+              <Face shape={shape} state={stateOf(chat)} />
+              <span>
+                <b>{title}</b>
+                <small>{texts.writtenBy(name, formatMoment(updatedAt, language))}</small>
+                {request?.problem && (
+                  <small className="alert">{explain(allTexts, request.problem)}</small>
+                )}
+              </span>
+              {request?.unread && <i className="dot" role="img" aria-label={texts.news.fresh(1)} />}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

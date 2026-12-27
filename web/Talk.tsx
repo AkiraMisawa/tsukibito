@@ -13,6 +13,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
+import type { Project } from "../shared/projects.ts";
 import {
   answerApproval,
   createChat,
@@ -31,7 +32,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
-import { chatLink, expertLink, homeLink, pageLink, settingsLink } from "./place.ts";
+import { chatLink, expertLink, homeLink, pageLink, projectLink, settingsLink } from "./place.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeProgress, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
@@ -40,13 +41,23 @@ import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 
-type Props = {
+export type TalkProps = {
   /** The open conversation, or null for a new one */
   chatId: string | null;
   /** Who the conversation is with. tsukibito if null */
   expertId: string | null;
   /** The start of a message for the user to finish */
   draft?: string;
+  /** The project that it belongs to */
+  project?: Project;
+  /** Whether it is a request in the pane beside another conversation, which names it already */
+  inPane?: boolean;
+  /** The request that is in the pane beside this conversation, and asks its questions there */
+  besideId?: string | null;
+  /** What stands above the conversation instead of its title */
+  heading?: ReactNode;
+  /** What stands above the input */
+  children?: ReactNode;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -60,9 +71,9 @@ type Props = {
 };
 
 /** A conversation, or the page to start one from */
-export function Talk(props: Props) {
-  const { chatId, expertId, draft, overview, models, settings, problem } = props;
-  const { onProblem, onStart, onChange } = props;
+export function Talk(props: TalkProps) {
+  const { chatId, expertId, draft, project, inPane = false, besideId, heading, children } = props;
+  const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
   const language = useLanguage();
@@ -104,7 +115,7 @@ export function Talk(props: Props) {
     if (!model) return false;
     onProblem(null);
     try {
-      const id = chatId ?? (await createChat(model, expert?.id));
+      const id = chatId ?? (await createChat(model, expert?.id, project?.id));
       await sendMessage(id, text, model, effort, files);
       if (chatId) {
         setSent((count) => count + 1);
@@ -124,7 +135,8 @@ export function Talk(props: Props) {
   async function remove() {
     try {
       await deleteChat(chatId!);
-      location.hash = expertId ? expertLink(expertId, "requests") : pageLink("requests");
+      if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
+      else location.hash = expertId ? expertLink(expertId, "requests") : pageLink("requests");
       await onChange();
     } catch (error) {
       report(error);
@@ -164,7 +176,9 @@ export function Talk(props: Props) {
   const approvals = [
     ...chat.approvals.map((approval) => ({ approval, chatId, from: person })),
     ...chats
-      .filter(({ request }) => chatId && request?.askedBy?.chatId === chatId)
+      .filter(({ id, request }) => {
+        return chatId && request?.askedBy?.chatId === chatId && id !== besideId;
+      })
       .flatMap(({ id, request }) =>
         request!.approvals.map((approval) => ({
           approval,
@@ -174,12 +188,24 @@ export function Talk(props: Props) {
       ),
   ];
 
+  function placeholder() {
+    if (expertId) return texts.composer.askExpert(person.name);
+    return project ? texts.project.ask(project.name) : texts.composer.askManager;
+  }
+
   function describeOpening() {
     if (request?.askedBy) return "manager";
     if (!request?.trigger) return null;
     const trigger = triggers.triggers.find(({ id }) => id === request.trigger);
     const start = trigger && describeStart(trigger, texts, language);
     return { event: [texts.chats.startedByItself, start].filter(Boolean).join(": ") };
+  }
+
+  function newLink() {
+    // A request is made in the conversation of the project.
+    if (inPane) return undefined;
+    if (project) return projectLink(project.id, "new");
+    return expertId ? expertLink(expertId) : homeLink;
   }
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
@@ -211,16 +237,22 @@ export function Talk(props: Props) {
           },
         ]
       : []),
+    ...(project?.problem && !inPane
+      ? [{ text: texts.project.problem(explain(texts, project.problem)), error: true }]
+      : []),
     // Automatic work that has failed has the same reason in both.
     ...[...new Set([requestError, error])].flatMap((text) => (text ? { text, error: true } : [])),
   ];
 
   return (
     <>
+      {!summary && heading && <div className="topic">{heading}</div>}
       {summary && (
         <TopicLine
           chat={summary}
-          newLink={expertId ? expertLink(expertId) : homeLink}
+          name={inPane ? person.name : summary.title}
+          heading={heading}
+          newLink={newLink()}
           canFinish={request?.state === "waiting" && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
@@ -228,6 +260,7 @@ export function Talk(props: Props) {
       )}
       {chatId ? (
         <Messages
+          inPane={inPane}
           messages={chat.messages}
           person={person}
           running={working}
@@ -257,7 +290,12 @@ export function Talk(props: Props) {
           ))}
         </Messages>
       ) : (
-        <StartPage person={person} chats={chats} greeting={expert?.description}>
+        <StartPage
+          person={person}
+          chats={project ? [] : chats}
+          projects={overview.projects}
+          greeting={project ? texts.project.greeting(project.goal || project.name) : expert?.description}
+        >
           {experts.length === 0 && overview !== emptyOverview && (
             <p>
               {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
@@ -271,8 +309,9 @@ export function Talk(props: Props) {
             {text} {link}
           </p>
         ))}
+        {children}
         <Composer
-          placeholder={expertId ? texts.composer.askExpert(person.name) : texts.composer.askManager}
+          placeholder={placeholder()}
           initialText={draft}
           running={chat.running}
           disabled={!model || (expertId !== null && !!expert?.problem)}
@@ -290,14 +329,19 @@ export function Talk(props: Props) {
 
 type TopicProps = {
   chat: ChatSummary;
-  newLink: string;
+  /** Its title, or who works on it */
+  name: string;
+  /** Shown instead of the name */
+  heading?: ReactNode;
+  newLink?: string;
   canFinish: boolean;
   onFinish: () => void;
   onDelete: () => void;
 };
 
 /** What the open conversation is about, and what can be done with it */
-function TopicLine({ chat, newLink, canFinish, onFinish, onDelete }: TopicProps) {
+function TopicLine(props: TopicProps) {
+  const { chat, name, heading, newLink, canFinish, onFinish, onDelete } = props;
   const { title, request } = chat;
   const { chats: texts, requests } = useTexts();
   const people = usePeople();
@@ -309,7 +353,7 @@ function TopicLine({ chat, newLink, canFinish, onFinish, onDelete }: TopicProps)
   return (
     <div className="topic">
       {state && <StateChip state={state} />}
-      <p title={title}>{request ? `${title} · ${origin}` : title}</p>
+      {heading ?? <p title={title}>{request ? `${name} · ${origin}` : name}</p>}
       {deleting ? (
         <>
           <span>{texts.deleteWarning}</span>
@@ -322,9 +366,11 @@ function TopicLine({ chat, newLink, canFinish, onFinish, onDelete }: TopicProps)
         </>
       ) : (
         <>
-          <a className="plain" href={newLink}>
-            {request ? texts.newRequest : texts.new}
-          </a>
+          {newLink && (
+            <a className="plain" href={newLink}>
+              {request ? texts.newRequest : texts.new}
+            </a>
+          )}
           {canFinish && (
             <button type="button" className="plain" onClick={onFinish}>
               {texts.finish}

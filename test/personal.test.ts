@@ -191,6 +191,7 @@ test("changes are saved by themselves, with their history and nothing else", { t
   await use();
   await useLaptop();
   write(join(home, "experts/stock/knowledge/pear.md"), "By the box\n");
+  write(join(home, "projects/move/PROJECT.md"), "---\nname: Move the stock\n---\n");
   await changeSetting("defaultEffort", "high");
 
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 5 * 60_000 });

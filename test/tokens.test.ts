@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addExpert } from "./folders.ts";
+import { addExpert, write } from "./folders.ts";
 import { azure, createChat, FIRST, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
 
 type Body = { instructions: string; tools: object[]; input: { role?: string }[] };
@@ -13,11 +13,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
 // About 1,850, 2,360 and 3,900 tokens when this was written, plus a tenth for small edits. With
 // Claude, the last one is 7,500, and more where paths are long, because Claude Code explains its
-// sandbox. Raise a limit only if what was added is worth sending with every message.
+// sandbox. A project adds up to 800 tokens, half of them for its list. Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 8700],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 15_500 : 12_900],
+  ["tsukibito in a project", { project: "move" }, 12_500],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 19_000 : 16_000],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 37_000 : 21_000],
 ] as const)(
   "what %s is sent every time stays small",
@@ -26,6 +28,9 @@ test.for([
     addExpert("stock", "Stock");
     addExpert("sales", "Sales");
     addExpert("dev", "Developer", "repositories: [https://github.com/acme/pricer.git]\n");
+    write("projects/move/PROJECT.md", "---\nname: Move the stock\ngoal: Empty by March\n---\n");
+    // However much a project keeps, only the newest of it is listed.
+    for (let i = 10; i < 99; i++) write(`projects/move/memory/${i}.md`, `# Limit of shelf ${i}`);
     await talk(await createChat(options), "Hello");
     const { instructions, tools, input } = azure.requests[0]!.body as unknown as Body;
     // Claude Code explains its sandbox and the computer here.

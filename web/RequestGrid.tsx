@@ -17,20 +17,23 @@ type Props = {
   chats: ChatSummary[];
   /** Keep the same array between renders. */
   columns: RequestColumn[];
+  /** Names of projects by their id, for that column */
+  projects?: Map<string, string>;
   /** Tokens by the id of the conversation, for that column */
   tokens?: Map<string, number>;
   maxRows?: number;
 };
 
 /** Conversations as a table. A title opens one. */
-export default function RequestGrid({ label, chats, columns, tokens, maxRows }: Props) {
+export default function RequestGrid(props: Props) {
+  const { label, chats, columns, projects, tokens, maxRows } = props;
   const texts = useTexts();
   const language = useLanguage();
   const people = usePeople();
   const shown = useMemo(() => {
-    const all = describeColumns(texts, language, people, tokens);
+    const all = describeColumns(texts, language, people, projects, tokens);
     return columns.map((name) => ({ name, header: texts.requests.columns[name], ...all[name] }));
-  }, [texts, language, people, tokens, columns]);
+  }, [texts, language, people, projects, tokens, columns]);
   return <Grid label={label} rows={chats} columns={shown} maxRows={maxRows} />;
 }
 
@@ -40,6 +43,7 @@ function describeColumns(
   texts: Texts,
   language: string,
   people: People,
+  projects?: Map<string, string>,
   tokens?: Map<string, number>,
 ): Record<RequestColumn, Description> {
   return {
@@ -55,6 +59,7 @@ function describeColumns(
       least: 112,
     },
     expert: { value: ({ request }) => people(request?.expert).name, least: 132, from: 520 },
+    project: { value: ({ project }) => project && projects?.get(project), least: 132, from: 860 },
     title: {
       value: ({ title }) => title,
       link: ({ id }) => chatLink(id),

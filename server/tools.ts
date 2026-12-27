@@ -7,6 +7,9 @@ import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
+import type { ProjectProfile } from "./projects.ts";
+import { keepingTool, readingTool } from "./projectTools.ts";
+import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
@@ -37,8 +40,8 @@ const askSchema = z.strictObject({
     .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
 });
 
-/** Tools that only tsukibito has */
-export function managerTools(agent: Agent): Tool[] {
+/** Tools of tsukibito */
+export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
   return [
     tool(
       "ask_expert",
@@ -99,13 +102,22 @@ export function managerTools(agent: Agent): Tool[] {
       z.strictObject({ expert: z.string(), file: z.string() }),
       ({ expert, file }) => readKnowledge(agent.experts, expert, file),
     ),
+    ...(project ? [keepingTool(agent, project, null), readingTool(agent, project)] : []),
     graphTool(agent),
     ...requestTools(agent),
   ];
 }
 
-/** `workspace` names the folder with the copies of repositories, if the expert has any. */
-export function expertTools(agent: Agent, expert: ExpertProfile, workspace?: string): Tool[] {
+type ExpertPlace = {
+  expert: ExpertProfile;
+  /** Whose code it may change here */
+  repositories: Repository[];
+  /** Names the folder with their copies, if there are any */
+  workspace?: string;
+  project?: ProjectProfile;
+};
+
+export function expertTools(agent: Agent, { expert, repositories, workspace, project }: ExpertPlace): Tool[] {
   return [
     tool(
       "finish_request",
@@ -118,7 +130,8 @@ export function expertTools(agent: Agent, expert: ExpertProfile, workspace?: str
         return "Marked as done";
       },
     ),
-    ...(workspace ? repositoryTools(agent, expert.repositories, workspace) : []),
+    ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
+    ...(project ? [keepingTool(agent, project, expert)] : []),
     graphTool(agent),
     ...requestTools(agent, expert.id),
   ];

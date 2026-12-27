@@ -6,6 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
+- Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
 - See on the left who is working and who needs a decision from you. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
@@ -96,11 +97,44 @@ Three requests are in progress at once, and the others wait in line. **Settings 
 
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 
-An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exception is code.
+An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
 
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
 
 Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/experts`, choose another folder in the settings.
+
+## Projects
+
+An expert takes care of a kind of work for years. A project has one goal, needs several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later:
+
+| Setting | Meaning | When omitted |
+| --- | --- | --- |
+| Goal | What is true once it is done | tsukibito doesn't know what the work is for |
+| Rules | What everybody who works on it has to keep to | None |
+| Experts | Those that tsukibito may ask | All of them |
+| Repositories | Those whose code the experts may change in it. See "Changing code" | Only those of each expert |
+| Folders and files | What the experts may read in it, where it is on your computer | Only those of each expert |
+
+Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to tell the expert something.
+
+Under **Files** is what the project keeps:
+
+- **Results**: files that the experts have made for you or for each other. The page shows text, Markdown and CSV, and saves a copy of anything else.
+- **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ...").
+
+They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project.
+
+A project is a folder in `~/.tsukibito/projects`, which you can also edit by hand:
+
+```
+projects/
+  move-the-stock/
+    PROJECT.md              what you have said about it
+    memory/limits.md        notes, one file per thing
+    files/count.csv         results
+```
+
+All projects share the limit of requests in progress. The top of the page shows how many there are. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
 ## Your own repository
 
@@ -121,7 +155,7 @@ Then enter its address in **Settings > General** on each computer, such as `http
 
 - The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
 - The main branch only changes when you merge that branch. The settings page leads to the difference.
-- Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Conversations and sign-ins stay on the computer.
+- Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Projects, conversations and sign-ins stay on the computer.
 - If a computer already has other settings or experts, those in the repository count. The app moves the ones of the computer to `~/.tsukibito/replaced`.
 - To keep an expert on one computer only, say so in its tab **Settings**. An expert that is a Git repository itself is never saved.
 - The settings are the same everywhere, so write paths that start with `~` where you can.
@@ -272,7 +306,7 @@ Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that
 
 ### Where things are kept
 
-Settings, conversations, requests and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
+Settings, conversations, requests, projects and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
 
 ## Development
 

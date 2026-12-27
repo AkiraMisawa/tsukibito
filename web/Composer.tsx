@@ -27,6 +27,7 @@ export function Composer(props: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
   const canSend = !disabled && !sending && hasContent;
 
@@ -41,6 +42,9 @@ export function Composer(props: Props) {
     const onDragOver = (event: DragEvent) => event.preventDefault();
     const onDrop = (event: DragEvent) => {
       event.preventDefault();
+      // With two conversations on the page, only the one that the file is dropped on takes it.
+      const half = form.current!.closest(".half");
+      if (half && !half.contains(event.target as Node)) return;
       if (event.dataTransfer) attach(event.dataTransfer.files);
     };
     addEventListener("dragover", onDragOver);
@@ -80,6 +84,7 @@ export function Composer(props: Props) {
 
   return (
     <form
+      ref={form}
       className="composer"
       onSubmit={(event) => {
         event.preventDefault();

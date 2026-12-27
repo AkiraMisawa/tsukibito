@@ -1,0 +1,49 @@
+import type { Problem } from "./problems.ts";
+
+/** What the user says about a project. All of it is in its PROJECT.md */
+export type ProjectDraft = {
+  name: string;
+  /** What is true once the project is done */
+  goal: string;
+  /** What everybody who works on it has to keep to */
+  instructions: string;
+  /** Ids of the experts that tsukibito may ask in it. All of them if empty */
+  experts: string[];
+  /** Addresses of the repositories whose code the experts may change in it */
+  repositories: string[];
+  /** Folders and files on this computer that the experts may read in it */
+  folders: string[];
+};
+
+export type Project = ProjectDraft & {
+  /** The name of the folder */
+  id: string;
+  /** Where the folder is */
+  directory: string;
+  /** Why it can't be used */
+  problem: Problem | null;
+};
+
+/** Something that is kept in the folder of a project */
+export type ProjectFile = {
+  /** Relative to the folder of the project, with / on every system */
+  file: string;
+  /** What everybody who works on the project has to know, or a result */
+  kind: "memory" | "files";
+  /** The first heading of something in the memory, or else the name of the file */
+  title: string;
+  /** ISO 8601 */
+  updatedAt: string;
+  /** The conversation that wrote it. Not set if the user has put it there */
+  chatId?: string;
+  /** Who wrote it there: the id of the expert, or null for tsukibito */
+  expert?: string | null;
+};
+
+/** A file of a project as the screen shows it */
+export type ShownFile = {
+  /** null if it isn't text */
+  text: string | null;
+  /** Whether the end is left out */
+  cut: boolean;
+};
