@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -70,6 +72,17 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
+
+/** Below the ports that systems give out by themselves, so that nothing takes it before the app does */
+let lastPort = 20_000 + 100 * Number(process.env.VITEST_POOL_ID);
+
+/** Finds a port for an app that has to know its port in advance. */
+export async function freePort(): Promise<number> {
+  const probe = createServer().listen(++lastPort, "127.0.0.1");
+  const isFree = await once(probe, "listening").then(() => true, () => false);
+  probe.close();
+  return isFree ? lastPort : freePort();
+}
 
 export async function get<T>(path: string): Promise<T> {
   return (await app.request(ORIGIN + path)).json() as Promise<T>;

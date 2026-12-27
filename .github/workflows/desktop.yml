@@ -1,0 +1,69 @@
+# Packs the app for Windows and macOS, and tries on both to install, update and remove it.
+# A tag such as v0.2.0 publishes the packages as a release. If the variable BUILDS_URL of the repository
+# names a folder on a server, every change on main is put there instead, with the secret BUILDS_TOKEN.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths: [desktop/**, test/electron.ts, test/installed.ts, package-lock.json, .github/workflows/desktop.yml]
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON_MIRROR: ${{ vars.ELECTRON_MIRROR }}
+
+jobs:
+  pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run pack
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}', github.run_number) }}
+          BUILDS_URL: ${{ vars.BUILDS_URL || format('{0}/{1}/releases/latest/download', github.server_url, github.repository) }}
+      - run: node test/installed.ts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tsukibito-${{ runner.os }}
+          path: out/
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && (vars.BUILDS_URL || github.ref_type == 'tag')
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - if: ${{ !vars.BUILDS_URL }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Names the new version last, when everything else is there.
+      - if: ${{ vars.BUILDS_URL }}
+        working-directory: out
+        run: |
+          for file in *.zip install.* latest.json; do
+            curl --fail-with-body --header "Authorization: Bearer $BUILDS_TOKEN" --upload-file "$file" "$BUILDS_URL/$file"
+          done
+        env:
+          BUILDS_URL: ${{ vars.BUILDS_URL }}
+          BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}

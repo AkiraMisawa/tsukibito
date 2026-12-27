@@ -1,0 +1,59 @@
+// Packs the app with Electron, so that it runs without anything else: npm run pack -- <platform> <arch>
+// Fills out/ with everything that the scripts for installing it need.
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { packager, type OfficialArch, type OfficialPlatform } from "@electron/packager";
+import { icns, ico } from "./picture.ts";
+
+const [platform = process.platform, arch = process.arch] = process.argv.slice(2);
+/** `BUILDS_URL` is where users get the builds. Without it, the app doesn't look for newer ones. */
+const { VERSION, BUILDS_URL } = process.env;
+
+const out = "out";
+const work = join(out, "work");
+const source = join(work, "source");
+rmSync(out, { recursive: true, force: true });
+mkdirSync(source, { recursive: true });
+
+for (const name of ["desktop", "dist", "server", "shared", "package.json", "package-lock.json"]) {
+  cpSync(name, join(source, name), { recursive: true });
+}
+const install = ["npm", "ci", "--omit=dev", "--ignore-scripts", `--os=${platform}`, `--cpu=${arch}`];
+run(process.platform === "win32" ? ["cmd.exe", "/c", ...install] : install, source);
+// The terms of Claude Code don't say that others may hand it out.
+rmSync(join(source, "node_modules", "@anthropic-ai"), { recursive: true });
+const about = JSON.parse(readFileSync("package.json", "utf8"));
+const version = VERSION?.replace(/^v/, "") ?? about.version;
+writeFileSync(join(source, "package.json"), JSON.stringify({ ...about, version, builds: BUILDS_URL }));
+
+const icon = join(work, "icon");
+writeFileSync(`${icon}.ico`, ico());
+writeFileSync(`${icon}.icns`, icns());
+const [folder] = await packager({
+  dir: source,
+  out: work,
+  platform: platform as OfficialPlatform,
+  arch: arch as OfficialArch,
+  icon,
+  name: "tsukibito",
+  appBundleId: "tsukibito",
+  // The programs inside of the packages can't start from an archive.
+  asar: false,
+  prune: false,
+  // Macs with Apple chips start nothing without a signature. This one names nobody.
+  osxSign: { identity: "-", identityValidation: false },
+});
+
+// Windows and macOS have the same tar, which writes zip files too.
+const zip = platform === "darwin" ? ["tsukibito.app"] : ["."];
+const target = join(process.cwd(), out, `${basename(folder!)}.zip`);
+const tar = process.platform === "win32" ? join(process.env.SystemRoot!, "System32", "tar.exe") : "tar";
+run(process.platform === "linux" ? ["zip", "-qry", target, ...zip] : [tar, "-a", "-cf", target, ...zip], folder!);
+for (const name of ["install.ps1", "install.sh"]) cpSync(join("desktop", name), join(out, name));
+writeFileSync(join(out, "latest.json"), JSON.stringify({ version }));
+rmSync(work, { recursive: true });
+
+function run([program, ...args]: string[], cwd: string): void {
+  execFileSync(program!, args, { cwd, stdio: "inherit" });
+}

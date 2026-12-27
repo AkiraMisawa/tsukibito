@@ -1,6 +1,6 @@
 ---
 date: 2026-12-26
-governs: [SAFE-8, server/main.ts]
+governs: [SAFE-8, server/serve.ts]
 ---
 
 # The app runs on its user's computer

@@ -126,6 +126,8 @@ export const configSchema = z.strictObject({
   /** When omitted, the one on the PATH */
   gitPath: z.string().min(1).optional().meta(shownIn("app")),
   port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),
+  /** Only for the desktop app */
+  startAtLogin: z.boolean().default(true).meta(shownIn("app")),
 });
 
 export type Config = z.infer<typeof configSchema>;
