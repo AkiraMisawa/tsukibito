@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { configDefaults, defineConfig } from "vitest/config";
 import { CoverageReporter } from "./test/coverage.ts";
 import { DecisionReporter } from "./test/decisions.ts";
+import { PATIENCE_MS } from "./test/patience.ts";
 import { readSpecs, SpecReporter, specTags } from "./test/specs.ts";
 
 // What only a real model can show is checked by eval/.
@@ -61,6 +62,6 @@ export default defineConfig({
     // Windows takes a moment to start a program. The SDK is one, and Git starts many for one test.
     testTimeout: process.platform === "win32" ? 60_000 : 30_000,
     hookTimeout: 30_000,
-    expect: { poll: { timeout: 10_000 } },
+    expect: { poll: { timeout: PATIENCE_MS } },
   },
 });
