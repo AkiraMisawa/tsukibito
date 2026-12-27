@@ -584,6 +584,8 @@ export const ja: Texts = {
     cancel: "やめる",
 
     image: (description) => `画像: ${description}`,
+    copyCode: "コードをコピー",
+    copied: "コピーしました",
     finish: "完了にする",
     move: "移す…",
     moveTo: "プロジェクトに移す",
