@@ -85,7 +85,7 @@ test("a result opens from its card beside the conversation", { tags: ["PROJ-22"]
 
   // Where the pane covers the conversation anyway, there is nothing to widen.
   await page.setViewportSize({ width: 360, height: 640 });
-  await pane().getByRole("link", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Side pane" }).click();
   await talk().getByRole("link", { name: "Pears" }).click();
   await pane().getByText("There are 5 boxes left.").waitFor();
   expect(await pane().getByRole("button", { name: "Use the whole width" }).isVisible()).toBe(false);

@@ -301,6 +301,9 @@ test("a task is dragged to another day", { tags: ["TASK-7", "TASK-8", "TASK-10"]
   await patch(`/api/tasks/${(await tasks())[0]!.id}`, { start: THURSDAY });
   await slot(THURSDAY, "Count the pears 09:00").click();
   await expect.poll(() => pane().getByLabel("Not before").inputValue()).toBe(THURSDAY);
+  await page.keyboard.press("ControlOrMeta+.");
+  await expect.poll(() => pane().count()).toBe(0);
+  await page.keyboard.press("ControlOrMeta+.");
   await pane().getByRole("link", { name: "Close" }).click();
   await expect.poll(() => pane().count()).toBe(0);
   await slot(THURSDAY, "Count the pears 09:00").dragTo(column(TUESDAY).locator(".hours"));

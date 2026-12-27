@@ -406,6 +406,7 @@ export const ja: Texts = {
   sidebar: {
     label: "付き人と専門家",
     toggle: "一覧",
+    togglePane: "右側のペイン",
     projects: "プロジェクト",
     newProject: "プロジェクトを作る",
     experts: "専門家",
@@ -711,7 +712,6 @@ export const ja: Texts = {
     views: { requests: "依頼", tasks: "タスク", files: "資料", triggers: "自動実行", settings: "設定" },
     back: "戻る",
     backToTalk: "会話に戻る",
-    close: "閉じる",
     noRequests: "まだ依頼がありません。会話から頼むと、ここに並びます。",
     older: (count) => `それより前（${count}件）`,
     talks: (count) => `これまでの会話（${count}件）`,

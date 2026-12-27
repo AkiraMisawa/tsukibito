@@ -497,13 +497,22 @@ header > .tabs {
   min-height: var(--bar);
 }
 
-button.roster-toggle {
+:is(button.roster-toggle, button.pane-toggle) {
   justify-content: center;
-  width: var(--control);
+  min-width: var(--control);
   margin-right: -4px;
 }
 
-.roster-toggle svg {
+button.pane-toggle {
+  gap: 6px;
+  margin-left: auto;
+}
+
+.pane-toggle .badge {
+  margin-left: 0;
+}
+
+:is(.roster-toggle, .pane-toggle) svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -1418,10 +1427,6 @@ input[type="search"]:focus-visible {
   font-size: 1rem;
 }
 
-.review .show-pane {
-  margin-left: auto;
-}
-
 .review summary {
   position: sticky;
   top: -10px;
@@ -1691,7 +1696,9 @@ footer.sending {
 
 /* What an expert knows */
 
+/* Where a pane lies over the page, the header above it stays free. */
 .with-panel {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -1741,6 +1748,10 @@ footer.sending {
 
 .panel.pane {
   flex: 0 0 clamp(24rem, 38%, 34rem);
+}
+
+.pane[hidden] {
+  display: none;
 }
 
 /* A file can be as wide as a table */
@@ -1823,18 +1834,6 @@ footer.sending {
 
 .pane .scroll > .assistant {
   margin-top: 8px;
-}
-
-.close-pane {
-  margin-left: auto;
-}
-
-.pane > .close-pane {
-  margin-right: 16px;
-}
-
-:is(.close-pane, .button.show-pane) {
-  display: none;
 }
 
 .item {
@@ -2391,10 +2390,6 @@ mark {
 }
 
 /* The calendar needs the whole width, so the task lies over it. */
-.with-panel:has(> .over) {
-  position: relative;
-}
-
 .panel.pane.over {
   position: absolute;
   inset: 0 0 0 auto;
@@ -3396,14 +3391,6 @@ i.automatic {
   .panel.pane.whole {
     width: 100%;
   }
-
-  .pane.tucked {
-    display: none;
-  }
-
-  :is(.close-pane, .button.show-pane) {
-    display: inline-flex;
-  }
 }
 
 @media (max-width: 1000px) {
@@ -3446,6 +3433,7 @@ i.automatic {
   }
 
   .stage > header > .who {
+    flex-basis: 5rem;
     min-height: var(--bar);
     align-items: center;
   }
