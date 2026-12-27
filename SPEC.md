@@ -139,6 +139,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
 - **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
 
+## Reviews
+
+- **REVIEW-1** The user can have the review agent look at a pull request of someone else on GitHub, by its address. It gets the difference, what the author and others say, and a copy of the code, in which it can run commands as in **DEV-3**. It has no MCP servers.
+- **REVIEW-2** The agent drafts a summary, and comments on lines of the difference. The user sees them there and can change and delete them, and write their own. They stay after a restart.
+- **REVIEW-3** Nothing goes to GitHub until the user sends it. Then all drafts go as one review in the user's name, with an approval or a request for changes if the user wants that. GitHub takes only comments on the user's own pull requests. If it refuses, the user learns why, and the drafts stay.
+- **REVIEW-4** The user can talk with the agent about the pull request, and have it change the drafts. What the user has written stays unless they ask for something else.
+- **REVIEW-5** The page with the reviews shows how each one stands.
+
 ## Requests
 
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.

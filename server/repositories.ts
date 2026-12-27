@@ -10,6 +10,9 @@ import type { Repository } from "./repositoryAddress.ts";
 /** A copy of a repository for one request */
 export type Copy = { directory: string; base: string };
 
+/** The two commits between which a pull request changes something */
+export type Commits = { from: string; to: string };
+
 /** What a request wants to change */
 export type Change = {
   /** The branch it starts from */
@@ -63,11 +66,7 @@ export class Repositories {
   async open(workspace: string, repository: Repository): Promise<Copy> {
     const store = this.store(repository);
     return this.#inOrder(store, async () => {
-      const inStore = this.#inside(store);
-      if (!existsSync(store)) {
-        await this.#git(["init", "--quiet", "--bare", store]);
-        await inStore(["remote", "add", "origin", "--", repository.address]);
-      }
+      const inStore = await this.#begin(store, repository.address);
       const directory = join(this.workspace(workspace), repository.name);
       const known = await this.#refs(store, workspace);
       if (known.base) return { directory, base: known.base };
@@ -84,6 +83,38 @@ export class Repositories {
       await inStore(["update-ref", `${refs(workspace)}/start/${base}`, head]);
       return { directory, base };
     });
+  }
+
+  /**
+   * Makes a copy of the latest state of a pull request, to look into it. `base` is the branch that
+   * it is meant for. The names of the folder and of the request are up to the caller.
+   */
+  async openPullRequest(
+    workspace: string,
+    repository: Repository,
+    { number, base, folder }: { number: number; base: string; folder: string },
+  ): Promise<{ directory: string; commits: Commits }> {
+    const store = this.store(repository);
+    return this.#inOrder(store, async () => {
+      const inStore = await this.#begin(store, repository.address);
+      const head = `${refs(workspace)}/head`;
+      // The branch can be in another repository, but its commits are always here.
+      const wanted = [`+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/pull/${number}/head:${head}`];
+      await inStore(["fetch", "--quiet", "origin", ...wanted]);
+      const to = text(await inStore(["rev-parse", head]));
+      const from = text(await inStore(["merge-base", `refs/remotes/origin/${base}`, to]));
+      const directory = join(this.workspace(workspace), folder);
+      // Commands may have changed its settings, so it isn't used again.
+      await removeFolder(directory);
+      await this.#copy(store, directory, repository.address, base);
+      await this.#git(["checkout", "--quiet", "--detach", to], { directory });
+      return { directory, commits: { from, to } };
+    });
+  }
+
+  /** What changes between two commits that were downloaded before */
+  difference(repository: Repository, { from, to }: Commits): Promise<FileChange[]> {
+    return readDifference(this.#inside(this.store(repository)), from, to);
   }
 
   /** Compares a copy with what was published before, or with what it was made from. */
@@ -149,6 +180,16 @@ export class Repositories {
     const branch = find("published");
     const commit = branch ? `${refs(workspace)}/published/${branch}` : `${refs(workspace)}/start/${base}`;
     return { base, branch, commit };
+  }
+
+  /** Makes the store of an address if there is none yet, and returns a way to run Git in it. */
+  async #begin(store: string, address: string) {
+    const inStore = this.#inside(store);
+    if (!existsSync(store)) {
+      await this.#git(["init", "--quiet", "--bare", store]);
+      await inStore(["remote", "add", "origin", "--", address]);
+    }
+    return inStore;
   }
 
   #index(store: string, workspace: string): string {

@@ -14,11 +14,13 @@ import type {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { ProjectState } from "../shared/projects.ts";
+import type { ReviewDecision } from "../shared/reviews.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
 import { describeAsked, withResults } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
+import { CodeReviews } from "./codeReviews.ts";
 import type { Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
@@ -29,7 +31,7 @@ import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
-import { managerInstructions, requestInstructions } from "./instructions.ts";
+import { managerInstructions, requestInstructions, reviewInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
@@ -38,7 +40,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
-import { managerTools, requestTools } from "./tools.ts";
+import { managerTools, requestTools, reviewerTools } from "./tools.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
 import { normalize, wordsOf } from "./words.ts";
@@ -92,6 +94,7 @@ export class Agent {
   readonly usage: UsageLog;
   readonly triggers: Triggers;
   readonly pullRequests: PullRequestWatch;
+  readonly reviews: CodeReviews;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -117,6 +120,7 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.repositories = new Repositories(home, config.gitPath);
+    this.reviews = new CodeReviews(home, this.repositories);
     this.usage = new UsageLog(join(home, "usage"));
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
@@ -206,6 +210,24 @@ export class Agent {
     } finally {
       this.#creating--;
     }
+  }
+
+  /** Has the review agent look at the pull request that the message names. Returns the conversation. */
+  async startReview({ model, ...message }: UserMessage): Promise<string> {
+    const review = await this.reviews.find(message.text, this.#knownRepositories());
+    const { title, workspace } = review;
+    const id = this.#engine.newId(model);
+    this.reviews.add(id, review);
+    this.requests.set(id, { expert: null, title, workspace, askedAt: new Date().toISOString(), done: false });
+    // If it can't begin, the request says why.
+    void this.#dispatcher.add({ chatId: id, model, ...message }).catch(() => {});
+    return id;
+  }
+
+  /** Puts the drafts of a review on GitHub. The request is then done. */
+  async sendReview(id: string, decision: ReviewDecision): Promise<void> {
+    await this.reviews.send(id, decision);
+    this.finishRequest(id);
   }
 
   /** Opens a conversation. Returns undefined if it doesn't exist. */
@@ -378,6 +400,7 @@ export class Agent {
     if (workspace) await this.repositories.remove(workspace);
     this.requests.delete(id);
     this.pullRequests.forget(id);
+    this.reviews.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     for (const [each, record] of this.requests.all) {
@@ -613,6 +636,7 @@ export class Agent {
 
   /** Built each time a conversation opens, so that changes in the folder take effect. */
   #roleFor(chatId: string, request?: RequestRecord): Opening {
+    if (this.reviews.has(chatId)) return this.#reviewerRole(chatId);
     const { instructions: extraInstructions } = this.#config;
     const { expert, project } = this.#basisOf(chatId, request);
     const files = project ? this.projects.files(project.id) : [];
@@ -666,6 +690,35 @@ export class Agent {
     };
   }
 
+  /**
+   * The review agent reads what others have written, which could try to give it orders. So it gets
+   * no MCP servers, and nothing of the user but what the experts have noted down.
+   */
+  #reviewerRole(chatId: string): Opening {
+    const { repository, workspace } = this.reviews.placeOf(chatId);
+    const directory = this.repositories.workspace(workspace);
+    const readable = [this.repositories.store(repository)];
+    return {
+      role: {
+        directory,
+        workspace: { directory, readable, hidden: [homedir(), this.#home] },
+        instructions: reviewInstructions(),
+        extraInstructions: this.#config.instructions,
+        tools: reviewerTools(this),
+        mcpServers: {},
+      },
+      access: { directory, writable: [], folders: [], workspace: directory },
+      basis: { folders: [], project: undefined },
+    };
+  }
+
+  /** The code that experts and projects name */
+  #knownRepositories(): Repository[] {
+    return [this.experts, this.projects].flatMap((all) =>
+      all.list().flatMap(({ id, problem }) => (problem ? [] : all.get(id).repositories)),
+    );
+  }
+
   /** The title and conclusion of a request, which are not part of the messages */
   #label(id: string): string {
     const { title = "", conclusion = "" } = this.requests.get(id) ?? {};
@@ -690,6 +743,7 @@ export class Agent {
       ...{ expert, askedBy, trigger, conclusion, state: this.#stateOf(id, record), approvals, unread },
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
+      review: this.reviews.standing(id),
     };
   }
 

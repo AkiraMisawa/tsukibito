@@ -5,11 +5,12 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished, vi } from "vitest";
-import { git } from "../server/git.ts";
+import { git, type GitOutput } from "../server/git.ts";
 import { home } from "./harness.ts";
 
 type PullRequest = {
   number: number;
+  user: { login: string };
   title: string;
   body: string;
   head: string;
@@ -42,9 +43,15 @@ export type FakeForge = {
   address: string;
   pullRequests: PullRequest[];
   opinions: Opinions;
+  /** What the app has sent as reviews, in the words of GitHub */
+  sentReviews: object[];
+  /** Someone else opens a pull request that changes these files. null deletes one. */
+  propose(title: string, body: string, files: Record<string, string | null>): Promise<PullRequest>;
   /** What a file has on a branch, or null */
   read(branch: string, path: string): Promise<string | null>;
   branches(): Promise<string[]>;
+  /** Runs Git in the repository. */
+  git(...args: string[]): Promise<GitOutput>;
   /** What someone else changes on the main branch, or on the one of a pull request */
   commit(files: Files, branch?: string): Promise<void>;
   /** Someone merges the last pull request into one commit, with these files as they want them. */
@@ -74,6 +81,7 @@ export async function startFakeForge({
     ...{ check_runs: [], statuses: [], reviews: [], comments: [], talk: [] },
     ...{ logs: {}, hidesChecks: false },
   };
+  const sentReviews: object[] = [];
   let ignore: (() => void) | null = null;
 
   const server = createServer(async (req, res) => {
@@ -94,9 +102,11 @@ export async function startFakeForge({
       res.writeHead(status, headers);
       return res.end(content);
     }
+    const isSignedIn = req.headers.authorization === `Bearer ${TOKEN}`;
+    if (url.pathname === "/api/v3/user" && isSignedIn) return answer(200, { login: "me" });
     const [, path] = /^\/api\/v3\/repos\/acme\/pricer\/(.+)$/.exec(url.pathname) ?? [];
     if (!path) return answer(404, {});
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) return answer(401, { message: "Who?" });
+    if (!isSignedIn) return answer(401, { message: "Who?" });
     if (path !== "pulls") return answerAbout(path);
     if (req.method === "GET") {
       const [wanted, state] = ["head", "state"].map((name) => url.searchParams.get(name));
@@ -110,7 +120,8 @@ export async function startFakeForge({
     const number = pullRequests.length + 1;
     const html_url = `${origin}/acme/pricer/pull/${number}`;
     const draft = JSON.parse(body.toString());
-    pullRequests.push({ ...draft, number, html_url, state: "open", merged_at: null });
+    const user = { login: "me" };
+    pullRequests.push({ ...draft, number, user, html_url, state: "open", merged_at: null });
     answer(201, { number, html_url });
 
     async function answerAbout(path: string) {
@@ -122,13 +133,23 @@ export async function startFakeForge({
         return answer(200, path.endsWith("/status") ? { statuses } : { check_runs });
       }
       const [, number, part] = /^(?:pulls|issues)\/(\d+)(?:\/(\w+))?$/.exec(path)!;
+      if (part === "reviews" && req.method === "POST") {
+        const { event } = JSON.parse(body.toString());
+        const isOwn = pullRequests[Number(number) - 1]!.user.login === "me";
+        if (refuses || (isOwn && event !== "COMMENT")) {
+          const errors = [refuses ?? "Can not approve your own pull request"];
+          return answer(422, { message: "Unprocessable Entity", errors });
+        }
+        sentReviews.push(JSON.parse(body.toString()));
+        return answer(200, { html_url: `${origin}/acme/pricer/pull/${number}#review-${sentReviews.length}` });
+      }
       if (part) {
         return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
       }
-      const { head, state, merged_at } = pullRequests[Number(number) - 1]!;
+      const { head, base, ...known } = pullRequests[Number(number) - 1]!;
       const { stdout } = await git(["rev-parse", head], { directory: repository });
       const sha = stdout.toString().trim();
-      answer(200, { state, merged_at, head: { sha } });
+      answer(200, { ...known, head: { sha }, base: { ref: base } });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -182,13 +203,34 @@ export async function startFakeForge({
     await inFiles("push", "--quiet", repository, branch);
     if (branch !== "main") await inFiles("checkout", "--quiet", "main");
   };
+  const propose: FakeForge["propose"] = async (title, body, changes) => {
+    const number = pullRequests.length + 1;
+    // As from a fork, so that no branch has the commit.
+    const head = `refs/pull/${number}/head`;
+    await inFiles("checkout", "--quiet", "--detach", "main");
+    for (const [path, content] of Object.entries(changes)) {
+      if (content === null) rmSync(join(files, path));
+      else writeFileSync(join(files, path), content);
+    }
+    await inFiles("add", "-A");
+    await inFiles("commit", "--quiet", "-m", title);
+    await inFiles("push", "--quiet", repository, `HEAD:${head}`);
+    await inFiles("checkout", "--quiet", "main");
+    const about = { number, title, body, head, base: "main", user: { login: "ann" } };
+    const html_url = `${origin}/acme/pricer/pull/${number}`;
+    pullRequests.push({ ...about, html_url, state: "open", merged_at: null });
+    return pullRequests.at(-1)!;
+  };
   if (Object.keys(contents).length > 0) await commit(contents);
 
   return {
     address: `${origin}/acme/pricer.git`,
     pullRequests,
     opinions,
+    sentReviews,
     commit,
+    propose,
+    git: (...args) => git(args, { directory: repository }),
     fallSilent: () => new Promise((resolve) => (ignore = resolve)),
     merge: async (corrections = {}) => {
       const last = pullRequests.at(-1)!;

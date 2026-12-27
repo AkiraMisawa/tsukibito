@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { projectStates, type ShownFile } from "../shared/projects.ts";
+import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -55,6 +56,14 @@ const messageSchema = z
     files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
   })
   .refine(({ text, files }) => text || files.length > 0);
+
+/** A comment that the user writes on a line of a pull request */
+const remarkSchema = z.strictObject({
+  path: z.string().min(1),
+  side: z.enum(["old", "new"]),
+  line: z.int().positive(),
+  text: z.string().trim().min(1),
+});
 
 export function createApp(host: Host, webRoot: string): Hono {
   const app = new Hono();
@@ -359,6 +368,47 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/chats/:id/needs", async (c) => {
     const text = await (await host.agent).pullRequests.needs(c.req.param("id"));
     return c.text(text);
+  });
+
+  app.post("/api/reviews", async (c) => {
+    const { files, ...message } = await readBody(c, messageSchema);
+    const attachments = files.map(toAttachment);
+    const id = await (await host.agent).startReview({ ...message, attachments });
+    return c.json({ id }, 201);
+  });
+
+  app.get("/api/reviews/:id", async (c) => {
+    return c.json(await (await host.agent).reviews.view(c.req.param("id")));
+  });
+
+  app.patch("/api/reviews/:id", async (c) => {
+    const { summary } = await readBody(c, z.strictObject({ summary: z.string() }));
+    await (await host.agent).reviews.draft(c.req.param("id"), { summary });
+    return c.body(null, 204);
+  });
+
+  app.post("/api/reviews/:id/comments", async (c) => {
+    const remark = await readBody(c, remarkSchema);
+    await (await host.agent).reviews.draft(c.req.param("id"), { add: [{ ...remark, start: null }] });
+    return c.body(null, 201);
+  });
+
+  app.patch("/api/reviews/:id/comments/:commentId", async (c) => {
+    const { text } = await readBody(c, remarkSchema.pick({ text: true }));
+    (await host.agent).reviews.changeComment(c.req.param("id"), c.req.param("commentId"), text);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/reviews/:id/comments/:commentId", async (c) => {
+    const remove = [c.req.param("commentId")];
+    await (await host.agent).reviews.draft(c.req.param("id"), { remove });
+    return c.body(null, 204);
+  });
+
+  app.post("/api/reviews/:id/send", async (c) => {
+    const { decision } = await readBody(c, z.strictObject({ decision: z.enum(decisions) }));
+    await (await host.agent).sendReview(c.req.param("id"), decision);
+    return c.body(null, 204);
   });
 
   app.post("/api/chats/:id/finish", async (c) => {

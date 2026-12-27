@@ -51,6 +51,12 @@ export const ja: Texts = {
     "expert-not-in-project": (name) => `${name}は、このプロジェクトの担当に入っていません。プロジェクトの設定で加えてください。`,
     "note-not-found": (file) => `${file} はもうありません`,
     "message-sent": () => "このメッセージはもう送られています",
+    "no-pull-request": () =>
+      "プルリクエストのアドレスを書いてください。たとえば https://github.com/owner/name/pull/12",
+    "pull-request-unreadable": (reason) => `プルリクエストを読めません: ${reason}`,
+    "review-not-sent": (reason) => `何も送っていません。下書きは残っています。${reason}`,
+    "review-without-summary": () => "先にまとめを書いてください。この送り方では、GitHubがまとめを必要とします",
+    "comment-not-found": () => "このコメントは、もう下書きではありません",
     "no-model": () => "使えるモデルがありません",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>

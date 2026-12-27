@@ -53,6 +53,12 @@ export const en = {
     "expert-not-in-project": (name: string) => `${name} doesn't work on this project. Add them in its settings.`,
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
     "message-sent": () => "This message is on its way already.",
+    "no-pull-request": () =>
+      "Give the address of a pull request, such as https://github.com/owner/name/pull/12",
+    "pull-request-unreadable": (reason: string) => `The pull request can't be read: ${reason}`,
+    "review-not-sent": (reason: string) => `Nothing was sent. The drafts are still here. ${reason}`,
+    "review-without-summary": () => "Write a summary first. GitHub needs one for this.",
+    "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
