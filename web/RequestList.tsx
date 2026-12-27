@@ -186,7 +186,7 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
       <a href={chatLink(id)}>
         <Face shape={shape} state={state} />
         <span>
-          <span className="when" title={formatMoment(begun ?? updatedAt, language)}>
+          <span className="ago" title={formatMoment(begun ?? updatedAt, language)}>
             {unopened && <i className="dot" role="img" aria-label={list.unopened} />}
             {begun && !isNew ? list.begun(age) : age}
           </span>

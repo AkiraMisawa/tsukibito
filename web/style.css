@@ -1999,7 +1999,7 @@ footer.sending {
   font-style: normal;
 }
 
-.request .when {
+.request .ago {
   float: right;
   min-width: 2.5rem;
   /* Shorter than the title, so that the line below it is as wide as the row. */
@@ -2041,8 +2041,8 @@ footer.sending {
   opacity: 1;
 }
 
-.request:hover:has(.tidy) .when,
-.request:has(.tidy:focus-visible) .when {
+.request:hover:has(.tidy) .ago,
+.request:has(.tidy:focus-visible) .ago {
   visibility: hidden;
 }
 
@@ -2053,7 +2053,7 @@ footer.sending {
     opacity: 1;
   }
 
-  .request:hover:has(.tidy) .when {
+  .request:hover:has(.tidy) .ago {
     visibility: visible;
   }
 
