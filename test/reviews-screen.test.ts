@@ -111,7 +111,7 @@ test("the user checks the drafts beside the difference and sends them", { tags: 
   ]);
 });
 
-test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5"] }, async () => {
+test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5", "SCREEN-18"] }, async () => {
   const forge = await startFakeForge();
   await review(`${await propose(forge)} Look at the digits`);
   await tab("Reviews").click();
@@ -130,10 +130,10 @@ test("the user talks with the review agent beside the difference", { tags: ["REV
 
   // In a narrow window, the conversation comes over the difference.
   await page.setViewportSize({ width: 700, height: 700 });
-  expect(await message().isVisible()).toBe(false);
-  await main().getByRole("button", { name: "Conversation" }).click();
+  await message().waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Side pane" }).click();
   await message().waitFor();
-  await pane().getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("ControlOrMeta+.");
   await message().waitFor({ state: "hidden" });
 });
 

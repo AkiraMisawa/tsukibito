@@ -423,6 +423,7 @@ export const en = {
   sidebar: {
     label: "tsukibito and the experts",
     toggle: "Menu",
+    togglePane: "Side pane",
     projects: "Projects",
     newProject: "Create a project",
     experts: "Experts",
@@ -751,7 +752,6 @@ export const en = {
     },
     back: "Back",
     backToTalk: "Back to the conversation",
-    close: "Close",
     noRequests: "No requests yet. What you ask for in the conversation appears here.",
     older: (count: number) => `Older ones (${count})`,
     talks: (count: number) => `Earlier conversations (${count})`,

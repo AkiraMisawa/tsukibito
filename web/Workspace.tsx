@@ -25,6 +25,7 @@ import {
   tasksLink,
   usePlace,
   type ExpertTab,
+  type Place,
 } from "./place.ts";
 import { RequestsPage } from "./RequestsPage.tsx";
 import { needsUser, stateOf } from "./requests.ts";
@@ -45,6 +46,7 @@ import { useBoard } from "./useBoard.ts";
 import { useNotifications } from "./useNotifications.ts";
 import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
+import { usePane, type Pane } from "./usePane.ts";
 import { useRoster } from "./useRoster.ts";
 
 type Props = {
@@ -83,7 +85,15 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const projectId = place.kind === "project" ? place.id : (begun?.project ?? chat?.project);
   const project = projects.find(({ id }) => id === projectId);
   const open = useOpenChats(place, project, chats, started?.id);
-  useNotifications(overview === emptyOverview ? undefined : chats, [open.talk, open.request]);
+  const inProjectSettings = place.kind === "project" && place.view === "settings";
+  const isLoaded = overview !== emptyOverview;
+  const pane = usePane(
+    isLoaded ? namesInPane(place) || open.request !== null : undefined,
+    !!chat?.request?.review || (!!project && !inProjectSettings),
+  );
+  /** The request that is on the screen beside a conversation */
+  const besideId = pane?.isOpen ? open.request : null;
+  useNotifications(isLoaded ? chats : undefined, [open.talk, besideId]);
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
@@ -145,11 +155,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     if (project) {
       return (
-        <ProjectHeader
-          project={project}
-          chats={chats.filter((chat) => chat.project === project.id)}
-          inSettings={inProjectSettings}
-        />
+        <ProjectHeader project={project} inSettings={inProjectSettings} />
       );
     }
     if (place.kind === "new-project") {
@@ -212,6 +218,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         <ReviewPage
           key={chat.id}
           chat={chat}
+          talking={!!pane?.isOpen}
           overview={overview}
           models={models}
           settings={settings?.values}
@@ -227,6 +234,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             board={board}
             view={place.view}
             current={place.task}
+            paneOpen={!!pane?.isOpen}
             experts={experts}
             projects={projects}
             onChange={reload}
@@ -248,7 +256,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "project") {
       return (
         <main className="sheet">
-          {overview !== emptyOverview && <p>{texts.problems["project-not-found"]()}</p>}
+          {isLoaded && <p>{texts.problems["project-not-found"]()}</p>}
         </main>
       );
     }
@@ -270,7 +278,15 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       }
       if (tab === "triggers") return <TriggersPage {...automaticWork} expert={expert} />;
       if (tab === "knowledge" && !expert.problem) {
-        return <KnowledgePage key={expert.id} expert={expert} file={place.file} onError={report} />;
+        return (
+          <KnowledgePage
+            key={expert.id}
+            expert={expert}
+            file={place.file}
+            paneOpen={!!pane?.isOpen}
+            onError={report}
+          />
+        );
       }
       if (tab !== "talk") {
         return (
@@ -331,6 +347,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         view={place.kind === "project" ? place.view : "talk"}
         file={place.kind === "project" ? place.file : undefined}
         open={open}
+        paneOpen={!!pane?.isOpen}
         limit={settingOf("parallelRequests")}
         usage={usage.filter((record) => record.project === project.id)}
         board={board}
@@ -345,7 +362,6 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  const inProjectSettings = place.kind === "project" && place.view === "settings";
   const waiting = current.filter(needsUser).length;
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
@@ -390,6 +406,12 @@ export function Workspace({ settings, onSettingsChange }: Props) {
               </svg>
             </button>
             {renderHeader()}
+            {pane && (
+              <PaneButton
+                pane={pane}
+                waiting={current.filter((chat) => chat.project === projectId && needsUser(chat)).length}
+              />
+            )}
           </header>
           {renderPage()}
           {showsProblem && problem && (
@@ -402,5 +424,40 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         </div>
       </div>
     </PeopleContext>
+  );
+}
+
+/** Whether the address names what a pane beside the page shows. Only the chats tell which of them are requests */
+function namesInPane(place: Place): boolean {
+  if (place.kind === "project") return !["talk", "new", "settings"].includes(place.view);
+  if (place.kind === "expert") return place.tab === "knowledge" && !!place.file;
+  return place.kind === "tasks" && !!place.task;
+}
+
+type PaneButtonProps = {
+  pane: Pane;
+  /** How many requests in it need the user */
+  waiting: number;
+};
+
+function PaneButton({ pane: { isOpen, toggle }, waiting }: PaneButtonProps) {
+  const texts = useTexts().sidebar;
+  return (
+    <button
+      type="button"
+      className="plain pane-toggle"
+      aria-label={texts.togglePane}
+      aria-description={waiting > 0 ? texts.waiting(waiting) : undefined}
+      aria-expanded={isOpen}
+      aria-keyshortcuts={shortcut(".")}
+      title={`${texts.togglePane} (${shortcutName(".")})`}
+      onClick={toggle}
+    >
+      {!isOpen && waiting > 0 && <b className="badge">{waiting}</b>}
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <rect x="2" y="3.5" width="16" height="13" rx="3" />
+        <path d="M12.5 3.5v13" />
+      </svg>
+    </button>
   );
 }
