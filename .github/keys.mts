@@ -44,15 +44,22 @@ const accelerators = await electron.evaluate(({ Menu }) => {
 console.log("MENU", JSON.stringify(accelerators, null, 1));
 // Real keys of the system, not events made in the page
 const VK: Record<string, number> = { mod: 0x11, "1": 0x31, "2": 0x32, "3": 0x33, "5": 0x35, b: 0x42 };
+const SCAN: Record<string, number> = { mod: 0x1d, "1": 2, "2": 3, "3": 4, "5": 6, b: 0x30 };
+let scan = false;
 const CODE: Record<string, number> = { "1": 18, "2": 19, "3": 20, "5": 23, b: 11 };
 const osa = (script: string) => { const { stdout, stderr } = spawnSync("osascript", ["-e", `tell application "System Events"\n${script}\nend tell`], { encoding: "utf8", timeout: 15_000 }); if (stderr) console.log("osascript:", stderr.trim(), stdout.trim()); };
-const down = (key: string) => `[W.U]::keybd_event(${VK[key]},0,0,[UIntPtr]::Zero);`;
-const up = (key: string) => `[W.U]::keybd_event(${VK[key]},0,2,[UIntPtr]::Zero);`;
+const down = (key: string) => `[W.U]::keybd_event(${VK[key]},${scan ? SCAN[key] : 0},0,[UIntPtr]::Zero);`;
+const up = (key: string) => `[W.U]::keybd_event(${VK[key]},${scan ? SCAN[key] : 0},2,[UIntPtr]::Zero);`;
 const press = (key: string) => WINDOWS ? input(`${down("mod")} ${down(key)} Start-Sleep -Milliseconds 40; ${up(key)} ${up("mod")}`) : osa(`key code ${CODE[key]} using command down`);
 const state = () => page.evaluate(() => ({ hash: location.hash, focus: document.hasFocus(), active: document.activeElement?.tagName, scroll: devicePixelRatio, roster: (() => { const nav = document.querySelector("nav, aside"); const box = nav?.getBoundingClientRect(); return box ? [Math.round(box.left), Math.round(box.width), getComputedStyle(nav!).visibility] : null; })(), closed: JSON.stringify({ ...localStorage }) }));
 const windows = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => [w.isVisible(), w.isMinimized(), w.isFocused()]));
 const report = async (name: string) => { await sleep(900); console.log("KEY", name, JSON.stringify(await state()), JSON.stringify(await windows())); };
+await page.evaluate(() => addEventListener("keydown", (e) => ((globalThis as any).last = [e.key, e.code, e.ctrlKey]), true));
+const last = async () => console.log("KEY event", JSON.stringify(await page.evaluate(() => (globalThis as any).last)));
 await report("start");
+press("2"); await report("2 without a scan code"); await last();
+scan = true;
+press("1"); await report("1 with a scan code"); await last();
 for (const key of ["2", "3", "5", "1"]) { press(key); await report(key); }
 await page.locator("textarea").first().click();
 await page.keyboard.type("Half a message");
