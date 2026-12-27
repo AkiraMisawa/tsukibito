@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type SubmitEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectFile, ShownFile } from "../shared/projects.ts";
 import {
@@ -9,6 +9,7 @@ import {
   projectCopyLink,
 } from "./api.ts";
 import { formatMoment } from "./dates.ts";
+import { EntryList } from "./EntryList.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { usePeople } from "./people.ts";
@@ -50,8 +51,16 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
   const texts = useTexts().project;
   const { folders, problem } = project;
 
-  const changeFolders = (folders: string[]) =>
-    changeProject(project.id, { folders }).then(onChange, onError);
+  async function changeFolders(folders: string[]): Promise<boolean> {
+    try {
+      await changeProject(project.id, { folders });
+      await onChange();
+      return true;
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  }
 
   const list = (kind: ProjectFile["kind"], nothing: string) => {
     const own = files?.filter((file) => file.kind === kind);
@@ -81,25 +90,12 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
         <section>
           <h2>{texts.given}</h2>
           <p className="dim small">{texts.givenHint}</p>
-          <ul>
-            {folders.map((path) => (
-              <li key={path} className="given">
-                <span className="path">{path}</span>
-                <button
-                  type="button"
-                  className="icon"
-                  aria-label={texts.removeGiven(path)}
-                  title={texts.removeGiven(path)}
-                  onClick={() => void changeFolders(folders.filter((each) => each !== path))}
-                >
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-                    <path d="M3 3l10 10M13 3L3 13" />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <AddFolder onAdd={(path) => changeFolders([...new Set([...folders, path])])} />
+          <EntryList
+            entries={folders}
+            label={texts.givenPlaceholder}
+            removeLabel={texts.removeGiven}
+            onChange={changeFolders}
+          />
         </section>
       )}
       <section>
@@ -108,28 +104,6 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
         {list("memory", texts.noMemory)}
       </section>
     </>
-  );
-}
-
-function AddFolder({ onAdd }: { onAdd: (path: string) => Promise<void> }) {
-  const texts = useTexts().project;
-  const [path, setPath] = useState("");
-
-  function add(event: SubmitEvent) {
-    event.preventDefault();
-    if (path.trim()) void onAdd(path.trim()).then(() => setPath(""));
-  }
-
-  return (
-    <form className="add-given" onSubmit={add}>
-      <input
-        value={path}
-        placeholder={texts.givenPlaceholder}
-        aria-label={texts.givenPlaceholder}
-        onChange={(event) => setPath(event.target.value)}
-      />
-      <button type="submit">{texts.addGiven}</button>
-    </form>
   );
 }
 

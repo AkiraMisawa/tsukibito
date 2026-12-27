@@ -2761,7 +2761,9 @@ i.automatic {
   margin-top: 0;
 }
 
-.settings-page > nav button {
+.settings-page > nav :is(a, button) {
+  display: flex;
+  align-items: center;
   justify-content: start;
   padding: 0 8px;
   color: var(--ink);
@@ -2771,6 +2773,35 @@ i.automatic {
 
 .settings-page .notice {
   margin-top: 8px;
+}
+
+/* Where each part is a page of its own, the open one stands out. */
+.column.parts {
+  gap: 0 24px;
+}
+
+.parts > nav a {
+  min-height: var(--control);
+  border-radius: var(--corner);
+  text-decoration: none;
+}
+
+.parts > nav a:is(:hover, [aria-current]) {
+  background: var(--bubble);
+}
+
+.parts > nav a[aria-current] {
+  font-weight: 600;
+}
+
+.parts > .settings {
+  max-width: 52rem;
+}
+
+/* A line above each section divides them already. */
+.settings-page.parts h2 {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .settings-page [data-group] {
@@ -2919,7 +2950,7 @@ i.automatic {
   font-size: 1rem;
 }
 
-.settings :is(label, section > div):not(.choices, .choice, .days label, .check) {
+.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label) {
   display: grid;
   justify-items: start;
   gap: 4px;
@@ -2933,6 +2964,40 @@ i.automatic {
   background: var(--card);
   color: inherit;
   font: inherit;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
+
+.row > :first-child {
+  flex: 1 1 14rem;
+}
+
+/* The names of models have very different lengths. */
+.row:has(select) > :first-child {
+  flex-basis: 100%;
+}
+
+.row > :last-child {
+  flex: none;
+  max-width: 100%;
+}
+
+.row :is(b, small) {
+  display: block;
+}
+
+.pick,
+.pick label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .settings .choice {
@@ -3119,6 +3184,18 @@ i.automatic {
 
   .settings-page > nav {
     display: none;
+  }
+
+  .settings-page.parts > nav {
+    position: static;
+    display: flex;
+    margin: 0 -16px 12px;
+    padding: 0 16px;
+    overflow-x: auto;
+  }
+
+  .parts > nav a {
+    flex: none;
   }
 
   .settings-file {

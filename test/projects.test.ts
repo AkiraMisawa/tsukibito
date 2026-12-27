@@ -615,9 +615,28 @@ test("a project has a model and an effort of its own", { tags: ["PROJ-15", "PROJ
   // What isn't set isn't in the file.
   const profile = () => readFileSync(join(home, "projects", project, "PROJECT.md"), "utf8");
   expect(profile()).toContain("effort: low");
-  await patch(`/api/projects/${project}`, { effort: null });
+  await patch(`/api/projects/${project}`, { effort: null, managerEffort: "high" });
   expect(profile()).not.toContain("effort");
-  expect(await projects()).toMatchObject([{ model: FIRST, effort: null }]);
+  expect(profile()).toContain("managerEffort: high");
+  expect(await projects()).toMatchObject([{ model: FIRST, effort: null, managerEffort: "high" }]);
+});
+
+test("a request doesn't get the model that is only for tsukibito", { tags: ["PROJ-15"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("stock", "Count")] }, { defaultModel: FIRST });
+  const project = await addProject({ managerModel: SECOND });
+  const modelOfRequest = async (model: string) => {
+    await post(`/api/chats/${await createChat({ project })}/messages`, { text: "Go", model });
+    await settle();
+    // The newest one comes first.
+    const { id } = (await chats()).find(({ request }) => request)!;
+    return (await watchUntil(id, () => true)).model;
+  };
+  expect(await modelOfRequest(SECOND)).toBe(FIRST);
+  // What the user chooses for one conversation counts for its requests, too.
+  await patch(`/api/projects/${project}`, { managerModel: null });
+  await restartWith({ words: ["Certainly"], calls: [ask("stock", "Count")] }, { defaultModel: FIRST });
+  expect(await modelOfRequest(SECOND)).toBe(SECOND);
 });
 
 test("a conversation moves into a project and out of it", { tags: ["PROJ-17", "PROJ-13"] }, async () => {

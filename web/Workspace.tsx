@@ -11,10 +11,11 @@ import { ExpertSettings } from "./ExpertSettings.tsx";
 import { shortcut, shortcutName } from "./keys.ts";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
+import { NewProject } from "./NewProject.tsx";
 import { meet, PeopleContext, REVIEWER } from "./people.ts";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
-import { NewProject, ProjectSettings } from "./ProjectSettings.tsx";
+import { ProjectSettings } from "./ProjectSettings.tsx";
 import {
   expertLink,
   homeLink,
@@ -314,6 +315,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         <ProjectSettings
           key={project.id}
           project={project}
+          part={place.kind === "project" ? place.file : undefined}
           experts={experts}
           models={models?.options ?? []}
           onChange={reload}

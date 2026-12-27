@@ -652,9 +652,8 @@ export const ja: Texts = {
     archive: "アーカイブ",
     restore: "元に戻す",
     restoreOne: (name) => `${name}を元に戻す`,
-    rest: "一時停止とアーカイブ",
-    restHint:
-      "一時停止の間は、依頼も自動実行も動きません。アーカイブすると、左の一覧からも消えます。どちらもいつでも元に戻せます。",
+    pauseHint: "依頼も自動実行も動きません。再開すると、途中の依頼は続きから進みます。",
+    archiveHint: "一時停止して、左の一覧からも消します。中身は残り、いつでも元に戻せます。",
     archiveTitle: "アーカイブ",
     archiveDetail: "しまってあるプロジェクトです。中身はすべて残っています。",
     archiveEmpty: "アーカイブしたプロジェクトはありません。",
@@ -669,17 +668,34 @@ export const ja: Texts = {
     expertsHint: "専門家が持つ知識と手順は、そのまま使えます。選ばなければ、付き人がすべての専門家から選びます。どの専門家にも合わない依頼は、付き人が自分で進めます。",
     repositories: "リポジトリ",
     repositoriesHint:
-      "Gitリポジトリのアドレスを1行に1つ書きます。依頼ごとに、別のコピーでコードを変えます。いつもの作業フォルダーには触りません。",
-    model: "モデルと考える量",
-    modelHint:
-      "このプロジェクトの新しい会話と、依頼と、自動実行に使います。専門家に自分のモデルや考える量があれば、そちらを使います。",
+      "依頼ごとに、別のコピーでコードを変えます。いつもの作業フォルダーには触りません。",
+    onePerLine: "アドレスを1行に1つ書きます。",
+    repositoryAddress: "リポジトリのアドレス",
+    removeRepository: (address) => `${address} を外す`,
+    model: "モデルとエフォート",
+    managerModel: {
+      name: "付き人",
+      hint: "頼みごとを分けて、報告をまとめます。新しい会話から使います。今の会話のモデルは、入力欄の下で変えられます。",
+      modelLabel: "付き人のモデル",
+      effortLabel: "付き人のエフォート",
+    },
+    requestModel: {
+      name: "依頼",
+      hint: "専門家と自動実行が使います。専門家に自分のモデルやエフォートがあれば、そちらを使います。",
+      modelLabel: "依頼のモデル",
+      effortLabel: "依頼のエフォート",
+    },
+    settingsParts: "設定の分類",
+    parts: { general: "全般", places: "作業場所", state: "停止と削除" },
     create: "作る",
     from: (title) => `会話「${title}」と、その中の依頼がここに移ります。`,
     newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
     remove: "プロジェクトを削除",
     removeHint: "会話、覚えたこと、成果物が消えます。渡した資料、リポジトリ、プルリクエストは残ります。",
     confirmRemove: "すべて消す",
-    folder: (path) => `このプロジェクトは ${path} にあります。中のファイルは自分で書き換えることもできます。`,
+    folder: "フォルダー",
+    folderHint:
+      "このプロジェクトのファイルは、すべてここにあります。自分で書き換えることもできます。設定はPROJECT.mdにあります。",
   },
 
   knowledge: {

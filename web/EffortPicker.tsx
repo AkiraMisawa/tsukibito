@@ -8,6 +8,8 @@ type Props = {
   value: Effort | null;
   /** What it means to choose none */
   noneLabel?: string;
+  /** Whose effort it is, if there are several */
+  name?: string;
   onChange: (effort: Effort | null) => void;
 };
 
@@ -18,7 +20,7 @@ export function offeredEfforts(options: ModelOption[], model: string | null): Ef
 }
 
 /** Shows nothing if there is nothing to choose from. */
-export function EffortPicker({ offered, value, noneLabel, onChange }: Props) {
+export function EffortPicker({ offered, value, noneLabel, name, onChange }: Props) {
   const texts = useTexts().effort;
   // A saved level stays visible, also when no model offers it now.
   const levels = efforts.filter((effort) => effort === value || offered.includes(effort));
@@ -27,6 +29,7 @@ export function EffortPicker({ offered, value, noneLabel, onChange }: Props) {
     <label>
       {texts.label}
       <select
+        aria-label={name}
         value={value ?? ""}
         onChange={(event) => onChange((event.target.value || null) as Effort | null)}
       >

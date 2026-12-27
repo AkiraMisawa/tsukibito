@@ -42,6 +42,8 @@ const fields = {
   folders: z.array(z.string().trim().min(1)),
   model: z.string().min(1).nullable(),
   effort: z.enum(efforts).nullable(),
+  managerModel: z.string().min(1).nullable(),
+  managerEffort: z.enum(efforts).nullable(),
 };
 
 const settingsSchema = z.strictObject({
@@ -52,7 +54,11 @@ const settingsSchema = z.strictObject({
   folders: fields.folders.default([]),
   model: fields.model.default(null),
   effort: fields.effort.default(null),
+  managerModel: fields.managerModel.default(null),
+  managerEffort: fields.managerEffort.default(null),
 });
+/** What a project has whose file can't be read */
+const NOTHING = { ...settingsSchema.parse({ name: "?" }), instructions: "" };
 
 const instructions = z.string().trim();
 
@@ -100,9 +106,7 @@ export class Projects {
       try {
         return { ...place, ...this.#read(id), problem: null };
       } catch (error) {
-        const texts = { name: id, goal: "", instructions: "" };
-        const nothing = { experts: [], repositories: [], folders: [], model: null, effort: null };
-        return { ...place, ...texts, ...nothing, problem: toProblem(error) };
+        return { ...place, ...NOTHING, name: id, problem: toProblem(error) };
       }
     });
     return projects.sort((a, b) => a.name.localeCompare(b.name));

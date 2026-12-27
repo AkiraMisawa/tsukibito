@@ -690,9 +690,10 @@ export const en = {
     archive: "Archive",
     restore: "Restore",
     restoreOne: (name: string) => `Restore ${name}`,
-    rest: "Pause or archive",
-    restHint:
-      "Nothing goes on or starts by itself in a paused project. An archived one also leaves the list on the left. You can undo both at any time.",
+    pauseHint:
+      "Nothing goes on or starts by itself. When you resume it, requests in progress go on from there.",
+    archiveHint:
+      "The project is paused and leaves the list on the left. It keeps everything, and you can restore it at any time.",
     archiveTitle: "Archive",
     archiveDetail: "Projects that are out of the way. They keep everything.",
     archiveEmpty: "No project is archived.",
@@ -707,10 +708,29 @@ export const en = {
     expertsHint: "They bring what they know. If you choose none, tsukibito can ask all of them. What fits none of them, it does itself.",
     repositories: "Repositories",
     repositoriesHint:
-      "The address of a Git repository in each line. The code can be changed, by each request in a copy of its own. Your working folders stay as they are.",
+      "Requests can change their code, each in a copy of its own. Your working folders stay as they are.",
+    onePerLine: "Write one address per line.",
+    repositoryAddress: "Address of a repository",
+    removeRepository: (address: string) => `Remove ${address}`,
     model: "Model and effort",
-    modelHint:
-      "For new conversations, requests and automatic work of this project. An expert with a model or an effort of its own keeps it.",
+    managerModel: {
+      name: "tsukibito",
+      hint: "Splits up what you ask for and sums up the results. New conversations use it. In an open one, choose the model below the conversation.",
+      modelLabel: "Model of tsukibito",
+      effortLabel: "Effort of tsukibito",
+    },
+    requestModel: {
+      name: "Requests",
+      hint: "For experts and automatic work. An expert with a model or an effort of its own keeps it.",
+      modelLabel: "Model of requests",
+      effortLabel: "Effort of requests",
+    },
+    settingsParts: "Parts of the settings",
+    parts: {
+      general: "General",
+      places: "Code and folders",
+      state: "Pause and delete",
+    },
     create: "Create",
     from: (title: string) => `The conversation "${title}" moves into it, with its requests.`,
     newDetail: "Experts, repositories and files for one goal",
@@ -718,7 +738,9 @@ export const en = {
     removeHint:
       "Its conversations, memory and results are deleted. Your folders, repositories and pull requests stay.",
     confirmRemove: "Delete everything",
-    folder: (path: string) => `This project is in the folder ${path}. You can change its files by hand, too.`,
+    folder: "Folder",
+    folderHint:
+      "All files of this project are here. You can change them by hand, too, the settings in PROJECT.md.",
   },
 
   knowledge: {
