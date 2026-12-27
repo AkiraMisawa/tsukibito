@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
 import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
+import type { Project } from "../shared/projects.ts";
 import type { Trigger, TriggerDraft } from "../shared/triggers.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts";
@@ -8,7 +9,7 @@ import { formatMoment } from "./dates.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, pageLink } from "./place.ts";
+import { chatLink, pageLink, projectLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { describeLimits, describeStart, weekdayNames } from "./triggerTexts.ts";
 import { spent } from "./usageTable.ts";
@@ -36,8 +37,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
   const texts = useTexts().triggers;
   const { chats, experts, triggers: all } = overview;
   const { paused } = all;
-  /** The id of the one that is being changed, or "new" */
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
   const [permission, setPermission] = useState(() =>
     "Notification" in window ? Notification.permission : "granted",
   );
@@ -55,31 +55,6 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
     return new Map([...byChat].map(([id, records]) => [id, spent(records).tokens]));
   }, [usage]);
 
-  /** Returns whether it worked. */
-  async function change(action: Promise<void>): Promise<boolean> {
-    try {
-      await action;
-      await onChange();
-      return true;
-    } catch (error) {
-      onError(error);
-      return false;
-    }
-  }
-
-  const form = (trigger?: Trigger) => (
-    <TriggerForm
-      experts={choices}
-      models={models}
-      trigger={trigger}
-      onCancel={() => setEditing(null)}
-      onSave={async (draft) => {
-        const saved = await change(saveTrigger(draft, trigger?.enabled ?? true, trigger?.id));
-        if (saved) setEditing(null);
-      }}
-    />
-  );
-
   return (
     <main>
       <section className="column wide" aria-label={texts.title}>
@@ -93,7 +68,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
               <button
                 type="button"
                 className={paused ? "main" : undefined}
-                onClick={() => void change(pauseTriggers(!paused))}
+                onClick={() => void pauseTriggers(!paused).then(onChange).catch(onError)}
               >
                 {paused ? texts.resume : texts.pause}
               </button>
@@ -120,24 +95,12 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
           </div>
         </div>
         {paused && shown.length > 0 && <p className="notice">{texts.paused}</p>}
-        {editing === "new" && form()}
-        {shown.length === 0 && editing !== "new" && <p className="dim">{texts.none}</p>}
-        <ul className="triggers">
-          {shown.map((trigger) => (
-            <li key={trigger.id}>
-              {editing === trigger.id ? (
-                form(trigger)
-              ) : (
-                <TriggerRow
-                  trigger={trigger}
-                  lastChat={chats.find(({ id }) => id === trigger.lastRun?.chatId)}
-                  onChange={change}
-                  onEdit={() => setEditing(trigger.id)}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
+        <TriggerList
+          {...{ overview, models, editing, onChange, onError }}
+          triggers={shown}
+          experts={choices}
+          onEdit={setEditing}
+        />
         {runs.length > 0 && (
           <>
             <h2>{texts.recent}</h2>
@@ -157,15 +120,115 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
   );
 }
 
+type ProjectProps = Omit<Props, "expert" | "usage"> & { project: Project };
+
+/** The same for a project, beside its conversation. Its runs are among its requests */
+export function ProjectTriggers({ project, overview, ...rest }: ProjectProps) {
+  const texts = useTexts();
+  const [editing, setEditing] = useState<Editing>(null);
+  const { triggers } = overview.triggers;
+  const choices = overview.experts.filter(
+    ({ id, problem }) => !problem && (project.experts.length === 0 || project.experts.includes(id)),
+  );
+  return (
+    <section>
+      <p className="dim small">{texts.project.triggersHint}</p>
+      {overview.triggers.paused && <p className="notice">{texts.triggers.paused}</p>}
+      <TriggerList
+        {...{ project, overview, editing }}
+        {...rest}
+        triggers={triggers.filter((trigger) => trigger.project === project.id)}
+        experts={choices}
+        onEdit={setEditing}
+      />
+      {choices.length > 0 && !editing && (
+        <button type="button" onClick={() => setEditing("new")}>
+          {texts.triggers.add}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The id of the one that is being changed, or "new" */
+type Editing = string | null;
+
+type ListProps = Omit<Props, "expert" | "usage"> & {
+  triggers: Trigger[];
+  /** Those who can be chosen */
+  experts: Expert[];
+  /** The one that new ones belong to */
+  project?: Project;
+  editing: Editing;
+  onEdit: (editing: Editing) => void;
+};
+
+function TriggerList(props: ListProps) {
+  const { overview, triggers, experts, project, models, editing, onEdit, onChange, onError } = props;
+  const { none } = useTexts().triggers;
+
+  /** Returns whether it worked. */
+  async function change(action: Promise<void>): Promise<boolean> {
+    try {
+      await action;
+      await onChange();
+      return true;
+    } catch (error) {
+      onError(error);
+      return false;
+    }
+  }
+
+  const form = (trigger?: Trigger) => (
+    <TriggerForm
+      experts={experts}
+      project={project}
+      models={models}
+      trigger={trigger}
+      onCancel={() => onEdit(null)}
+      onSave={async (draft) => {
+        const saved = await change(saveTrigger(draft, trigger?.enabled ?? true, trigger?.id));
+        if (saved) onEdit(null);
+      }}
+    />
+  );
+
+  return (
+    <>
+      {editing === "new" && form()}
+      {triggers.length === 0 && editing !== "new" && <p className="dim">{none}</p>}
+      <ul className="triggers">
+        {triggers.map((trigger) => (
+          <li key={trigger.id}>
+            {editing === trigger.id ? (
+              form(trigger)
+            ) : (
+              <TriggerRow
+                trigger={trigger}
+                project={project ? undefined : overview.projects.find(({ id }) => id === trigger.project)}
+                lastChat={overview.chats.find(({ id }) => id === trigger.lastRun?.chatId)}
+                onChange={change}
+                onEdit={() => onEdit(trigger.id)}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 type RowProps = {
   trigger: Trigger;
+  /** The one that it belongs to, if that isn't clear already */
+  project?: Project;
   /** The conversation of the last run, if it still exists */
   lastChat?: ChatSummary;
   onChange: (action: Promise<void>) => Promise<boolean>;
   onEdit: () => void;
 };
 
-function TriggerRow({ trigger, lastChat, onChange, onEdit }: RowProps) {
+function TriggerRow({ trigger, project, lastChat, onChange, onEdit }: RowProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
   const language = useLanguage();
@@ -192,6 +255,11 @@ function TriggerRow({ trigger, lastChat, onChange, onEdit }: RowProps) {
       <div className="what">
         <b>{title}</b>
         <span className="dim small">{name}</span>
+        {project && (
+          <a className="small" href={projectLink(project.id, "triggers")}>
+            {project.name}
+          </a>
+        )}
       </div>
       <dl>
         <dt>{texts.trigger}</dt>
@@ -252,6 +320,8 @@ function TriggerRow({ trigger, lastChat, onChange, onEdit }: RowProps) {
 
 type FormProps = {
   experts: Expert[];
+  /** The one that a new one belongs to */
+  project?: Project;
   models: ModelOption[];
   /** The one to change. A new one if not given */
   trigger?: Trigger;
@@ -267,12 +337,12 @@ const NEW: Omit<TriggerDraft, "expert"> = {
   maxRunsPerDay: 3,
 };
 
-function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) {
+function TriggerForm({ experts, project, models, trigger, onSave, onCancel }: FormProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
   const language = useLanguage();
   const [draft, setDraft] = useState<TriggerDraft>(
-    trigger ? draftOf(trigger) : { ...NEW, expert: experts[0]!.id },
+    trigger ? draftOf(trigger) : { ...NEW, expert: experts[0]!.id, project: project?.id },
   );
   const { when } = draft;
   const change = (changed: Partial<TriggerDraft>) => setDraft({ ...draft, ...changed });
@@ -406,6 +476,6 @@ function TriggerForm({ experts, models, trigger, onSave, onCancel }: FormProps) 
 }
 
 function draftOf(trigger: Trigger): TriggerDraft {
-  const { expert, title, message, when, effort, maxTokens, maxRunsPerDay } = trigger;
-  return { expert, title, message, when, effort, maxTokens, maxRunsPerDay };
+  const { expert, project, title, message, when, effort, maxTokens, maxRunsPerDay } = trigger;
+  return { expert, project, title, message, when, effort, maxTokens, maxRunsPerDay };
 }

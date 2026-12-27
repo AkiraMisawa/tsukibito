@@ -472,7 +472,7 @@ test("a conversation says that it goes on after the app was closed", { tags: ["R
   await reply().waitFor();
   await restartWith({ words: ["Three"] });
   await page.reload();
-  await page.getByText("The app was closed in the middle of this.").waitFor();
+  await page.getByText("This was interrupted in the middle.").waitFor();
   await reply().getByText("Three").waitFor();
 });
 
