@@ -2,6 +2,7 @@
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
+import type { PullRequest } from "./pullRequests.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -221,6 +222,8 @@ export type ExpertRequest = {
   problem?: Problem;
   /** Whether it ended without the user having seen it */
   unread?: boolean;
+  /** Those that the expert has opened */
+  pullRequests: PullRequest[];
   /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
 };

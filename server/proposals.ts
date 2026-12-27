@@ -103,7 +103,7 @@ export class Proposals {
     const { address, program } = this.#git;
     const draft = { address, branch, base: this.#git.branch, title, description };
     try {
-      const url = await openPullRequest(draft, { ...asking, program });
+      const { html_url: url } = await openPullRequest(draft, { ...asking, program });
       save({ branch, url, opened: true, reason: null });
     } catch (error) {
       // Not every server is a GitHub. The user can open it at the address that the server says.

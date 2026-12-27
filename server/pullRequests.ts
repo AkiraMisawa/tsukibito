@@ -14,26 +14,68 @@ type Draft = {
 
 type Place = NonNullable<ReturnType<typeof webPlace>>;
 
+/** Asks GitHub about one repository. Paths begin after the name of the repository. */
+export type Forge = {
+  owner: string;
+  json(path: string, body?: object): Promise<unknown>;
+  text(path: string): Promise<string>;
+};
+
+export class ForgeError extends Error {
+  readonly status: number;
+
+  constructor(origin: string, status: number, reason: string) {
+    super(`${origin} answered ${status}: ${reason}`);
+    this.status = status;
+  }
+}
+
+/** How to run Git, which knows the sign-in */
+type SignIn = Pick<GitOptions, "program" | "env" | "signal">;
+
 const TIMEOUT_MS = 30_000;
 
-const pullRequestSchema = z.object({ html_url: z.url({ protocol: /^https?$/ }) });
+const pullRequestSchema = z.object({
+  number: z.int(),
+  html_url: z.url({ protocol: /^https?$/ }),
+});
 const stateSchema = pullRequestSchema.extend({
   state: z.enum(["open", "closed"]),
   merged_at: z.string().nullish(),
   merge_commit_sha: z.string().nullish(),
 });
 
-/** How to run Git, which knows the sign-in */
-type SignIn = Pick<GitOptions, "program" | "env" | "signal">;
+type OpenPullRequest = z.infer<typeof pullRequestSchema>;
+
+/** Signs in to the GitHub that has a repository, as Git does. */
+export async function forgeOf(address: string, options: SignIn = {}): Promise<Forge> {
+  const place = webPlace(address);
+  if (!place) throw new Error("The repository is not on a server");
+  const root = `${apiOf(place.origin)}/repos/${place.path}`;
+  const token = await tokenFor(place, options);
+  const text = async (path: string, body?: object): Promise<string> => {
+    const response = await fetch(`${root}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
+      body: body && JSON.stringify(body),
+      signal: within(TIMEOUT_MS, options.signal),
+    });
+    const answer = await response.text();
+    if (!response.ok) throw new ForgeError(place.origin, response.status, reasonIn(answer));
+    return answer;
+  };
+  const [owner] = place.path.split("/") as [string];
+  return { owner, text, json: async (path, body) => JSON.parse(await text(path, body)) };
+}
 
 /** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
-export async function openPullRequest(draft: Draft, options: SignIn = {}): Promise<string> {
+export async function openPullRequest(draft: Draft, options?: SignIn): Promise<OpenPullRequest> {
   const { address, branch, base, title, description } = draft;
-  const ask = await signIn(address, options);
-  const [existing] = z.array(pullRequestSchema).parse(await ask({ head: branch, state: "open" }));
-  if (existing) return existing.html_url;
-  const created = await ask({}, { title, body: description, head: branch, base });
-  return pullRequestSchema.parse(created).html_url;
+  const forge = await forgeOf(address, options);
+  const [existing] = z.array(pullRequestSchema).parse(await findByBranch(forge, branch, "open"));
+  if (existing) return existing;
+  const created = await forge.json("/pulls", { title, body: description, head: branch, base });
+  return pullRequestSchema.parse(created);
 }
 
 /**
@@ -42,34 +84,17 @@ export async function openPullRequest(draft: Draft, options: SignIn = {}): Promi
  */
 export async function readPullRequest(
   { address, branch }: Pick<Draft, "address" | "branch">,
-  options: SignIn = {},
+  options?: SignIn,
 ): Promise<{ url: string; state: "open" | "merged" | "closed"; merged: string | null } | null> {
-  const ask = await signIn(address, options);
-  const [last] = z.array(stateSchema).parse(await ask({ head: branch, state: "all" }));
+  const forge = await forgeOf(address, options);
+  const [last] = z.array(stateSchema).parse(await findByBranch(forge, branch, "all"));
   if (!last) return null;
   const { html_url: url, state, merged_at, merge_commit_sha: commit = null } = last;
   return merged_at ? { url, state: "merged", merged: commit } : { url, state, merged: null };
 }
 
-/** Returns a function that lists the pull requests of a repository, or creates one with a body. */
-async function signIn(address: string, options: SignIn) {
-  const place = webPlace(address);
-  if (!place) throw new Error("The repository is not on a server");
-  const [owner] = place.path.split("/");
-  const url = `${apiOf(place.origin)}/repos/${place.path}/pulls`;
-  const token = await tokenFor(place, options);
-  return async (find: { head?: string; state?: string }, body?: object): Promise<unknown> => {
-    const query = find.head ? `?${new URLSearchParams({ ...find, head: `${owner}:${find.head}` })}` : "";
-    const response = await fetch(`${url}${query}`, {
-      method: body ? "POST" : "GET",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
-      body: body && JSON.stringify(body),
-      signal: within(TIMEOUT_MS, options.signal),
-    });
-    const text = await response.text();
-    if (!response.ok) throw new Error(`${place.origin} answered ${response.status}: ${reasonIn(text)}`);
-    return JSON.parse(text);
-  };
+function findByBranch(forge: Forge, branch: string, state: "open" | "all"): Promise<unknown> {
+  return forge.json(`/pulls?${new URLSearchParams({ head: `${forge.owner}:${branch}`, state })}`);
 }
 
 /** GitHub and others name an address to go on when a new branch is pushed. */

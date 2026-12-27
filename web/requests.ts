@@ -2,7 +2,9 @@ import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
+import type { PullRequest } from "../shared/pullRequests.ts";
 import { ask } from "./ApprovalCard.tsx";
+import { describeStanding } from "./PullRequestLine.tsx";
 
 const URGENCY = ["waiting", "working", "queued", "done"];
 
@@ -41,12 +43,19 @@ export function describeProgress(
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
   if (!request) return "";
-  const { state, problem, approvals, conclusion = "" } = request;
+  const { state, problem, approvals, pullRequests, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
   if (state === "working") return texts.home.working(name);
   if (state === "queued") {
     return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
   }
   if (state === "done") return conclusion;
-  return approvals[0] ? texts.home.asks(name, ask(approvals[0], texts)) : texts.home.awaitsReply(name);
+  if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
+  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
+}
+
+/** A pull request and how it stands, in one line */
+export function describePullRequest(pullRequest: PullRequest, texts: Texts): string {
+  return `${texts.pullRequest.name(pullRequest.number)}: ${describeStanding(pullRequest, texts)}`;
 }

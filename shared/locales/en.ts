@@ -165,6 +165,22 @@ export const en = {
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
   },
 
+  pullRequest: {
+    name: (number: number) => `Pull request ${number}`,
+    open: "is open",
+    merged: "is merged",
+    closed: "is closed",
+    running: "Checks are running",
+    passed: "Checks have passed",
+    failed: (names: string[]) =>
+      `${names.length === 1 ? "1 check has" : `${names.length} checks have`} failed: ${names.join(", ")}`,
+    comments: (count: number) => (count === 1 ? "1 new comment" : `${count} new comments`),
+    approved: "Approved",
+    fix: (expert: string) => `Have ${expert} look at it`,
+    request: "The pull request needs more work. The file says what the checks and the reviewers have found.",
+    problem: (reason: string) => `Could not look at it: ${reason}`,
+  },
+
   triggers: {
     title: "Automatic work",
     intro: "Experts can start by themselves at set times or when files are complete. This works while tsukibito is running and the computer is awake. Waiting uses no tokens.",

@@ -34,6 +34,7 @@ import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
+import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
@@ -97,6 +98,7 @@ export class Agent {
   readonly repositories: Repositories;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
+  readonly pullRequests: PullRequestWatch;
   readonly helpers: TaskHelpers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
@@ -126,6 +128,10 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.repositories = new Repositories(home, config.gitPath);
     this.usage = new UsageLog(join(home, "usage"));
+    this.pullRequests = new PullRequestWatch(home, {
+      program: config.gitPath,
+      isPaused: (chatId) => this.projects.isPaused(chatId),
+    });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
       isRunning: (chatId) => this.#dispatcher.messages(chatId).some(isAutomatic),
@@ -160,6 +166,7 @@ export class Agent {
     const agent = new Agent(config, home, options);
     await agent.#engine.start();
     agent.triggers.start();
+    agent.pullRequests.start();
     agent.goOn();
     return agent;
   }
@@ -242,6 +249,7 @@ export class Agent {
     this.#tasks.prepare(id, reply);
     // An expert does this during its last reply, the user at any time after it.
     if (this.#isOpen(id)) return;
+    this.pullRequests.settle(id);
     this.#dropResult(id);
     this.#report(id);
   }
@@ -252,6 +260,7 @@ export class Agent {
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     // Only conversations of Copilot can lack a model.
     if (!canSwitch(chat.state.model ?? "", model)) throw new UserError("engine-fixed");
+    this.pullRequests.settle(chatId);
     await this.#dispatcher.add({ chatId, model, ...message, direct: true });
   }
 
@@ -425,6 +434,7 @@ export class Agent {
     const task = this.#tasks.ofRequest(id);
     if (task && !task.doneAt) this.#tasks.takeBack(task.id);
     this.requests.delete(id);
+    this.pullRequests.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     for (const [each, record] of this.requests.all) {
@@ -436,6 +446,7 @@ export class Agent {
     this.#dispatcher.stop();
     clearInterval(this.#sweeper);
     this.triggers.stop();
+    this.pullRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
     await this.#engine.stop();
   }
@@ -769,6 +780,7 @@ export class Agent {
     return {
       ...{ expert, askedBy, trigger, conclusion, state: this.#stateOf(id, record), approvals, unread },
       problem: this.#isOpen(id) ? undefined : problem,
+      pullRequests: this.pullRequests.of(id),
     };
   }
 
@@ -777,7 +789,7 @@ export class Agent {
       return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
     }
     if (this.#isOpen(id)) return "queued";
-    return done ? "done" : "waiting";
+    return done && !this.pullRequests.needWork(id) ? "done" : "waiting";
   }
 
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */

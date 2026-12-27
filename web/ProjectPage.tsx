@@ -11,7 +11,7 @@ import { usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
-import { byUrgency, stateOf } from "./requests.ts";
+import { byUrgency, describePullRequest, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
@@ -279,6 +279,11 @@ function Rows({ chats }: { chats: ChatSummary[] }) {
                 {request?.problem && (
                   <small className="alert">{explain(allTexts, request.problem)}</small>
                 )}
+                {request?.pullRequests.map((each) => (
+                  <small key={each.url} className={each.needsWork ? "alert" : undefined}>
+                    {describePullRequest(each, allTexts)}
+                  </small>
+                ))}
               </span>
               {request?.unread && <i className="dot" role="img" aria-label={texts.news.fresh(1)} />}
             </a>

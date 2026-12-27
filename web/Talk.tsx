@@ -19,6 +19,7 @@ import {
   answerApproval,
   createChat,
   deleteChat,
+  fetchNeeds,
   finishRequest,
   moveChat,
   sendMessage,
@@ -45,6 +46,7 @@ import {
   tasksLink,
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
+import { PullRequestLine } from "./PullRequestLine.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
@@ -143,6 +145,16 @@ export function Talk(props: TalkProps) {
     } catch (error) {
       report(error);
       return false;
+    }
+  }
+
+  /** Gives the expert what checks and reviewers have found. */
+  async function fixPullRequest(): Promise<void> {
+    try {
+      const needs = await fetchNeeds(chatId!);
+      await send(texts.pullRequest.request, [new File([needs], "pull-request.md")]);
+    } catch (error) {
+      report(error);
     }
   }
 
@@ -328,6 +340,14 @@ export function Talk(props: TalkProps) {
           </p>
         ))}
         {children}
+        {request?.pullRequests.map((each) => (
+          <PullRequestLine
+            key={each.url}
+            pullRequest={each}
+            name={person.name}
+            onFix={chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
+          />
+        ))}
         {project && project.state !== "active" ? (
           <ProjectPause project={project} onChange={onChange} onError={report} />
         ) : (
