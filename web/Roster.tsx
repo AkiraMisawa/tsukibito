@@ -19,6 +19,7 @@ import {
 import { byUrgency, isOpen, needsUser, stateOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
+import { numberKey, useNumberKeys } from "./useNumberKeys.ts";
 import type { Overview } from "./useOverview.ts";
 
 type State = ExpertRequest["state"];
@@ -45,6 +46,13 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   const { kind } = place;
   const waiting = chats.filter(needsUser).length;
   const own = experts.filter(({ shared }) => !shared);
+  const shared = experts.filter(({ shared }) => shared);
+  const links = [
+    homeLink,
+    ...projects.map(({ id }) => projectLink(id)),
+    ...[...own, ...shared].map(({ id }) => linkToExpert(chats, id)),
+  ];
+  const showsNumbers = useNumberKeys(links, onNavigate);
   const roster = useRef<HTMLElement>(null);
   const isCreating = kind === "new-expert" || kind === "new-project";
   const atManager = current === null && !currentProject && !isCreating && kind !== "settings";
@@ -52,6 +60,13 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   useEffect(() => {
     roster.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   }, [current, currentProject, experts.length, projects.length]);
+
+  const linkTo = (href: string) => {
+    const number = links.indexOf(href) + 1;
+    if (number > 9) return { href };
+    const shown = showsNumbers ? number : undefined;
+    return { href, "aria-keyshortcuts": numberKey(number), "data-number": shown };
+  };
 
   const projectEntry = (project: Project) => {
     const { id, name, experts, problem } = project;
@@ -62,7 +77,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <li key={id}>
         <a
           className="person"
-          href={projectLink(id)}
+          {...linkTo(projectLink(id))}
           aria-label={name}
           aria-describedby={`news-of-project-${id}`}
           aria-current={currentProject === id ? "page" : undefined}
@@ -88,7 +103,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <li key={id}>
         <a
           className="person"
-          href={linkToExpert(chats, id)}
+          {...linkTo(linkToExpert(chats, id))}
           aria-label={name}
           aria-describedby={`news-of-${id}`}
           aria-current={current === id ? "page" : undefined}
@@ -114,7 +129,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       </p>
       <a
         className="person"
-        href={homeLink}
+        {...linkTo(homeLink)}
         aria-label={people().name}
         aria-describedby="news-of-manager"
         aria-current={atManager ? "page" : undefined}
@@ -136,12 +151,12 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <ul>
         {own.map(entry)}
         <Creation page="new-expert" label={texts.newExpert} current={kind} />
-        {own.length < experts.length && (
+        {shared.length > 0 && (
           <li>
             <h2>{texts.sharedExperts}</h2>
           </li>
         )}
-        {experts.filter(({ shared }) => shared).map(entry)}
+        {shared.map(entry)}
       </ul>
       <div className="foot">
         <a href={pageLink("usage")}>

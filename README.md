@@ -8,7 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
-- See on the left who is working and who needs a decision from you. All requests are in one table to sort, filter and search
+- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
