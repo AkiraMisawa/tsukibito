@@ -303,7 +303,9 @@ test("repositories and folders are added and removed one by one", { tags: ["PROJ
   await page.getByRole("textbox", { name: "The whole path" }).fill("~/east");
   await page.getByRole("textbox", { name: "The whole path" }).press("Enter");
   await page.getByRole("button", { name: "Stop reading ~/east" }).waitFor();
-  expect(await readProject()).toMatchObject({ repositories: ["/two.git"], folders: ["~/west", "~/east"] });
+  // The page shows a change while it is still being saved.
+  const saved = { repositories: ["/two.git"], folders: ["~/west", "~/east"] };
+  await expect.poll(readProject).toMatchObject(saved);
 
   await field.fill("no address");
   await field.press("Enter");
