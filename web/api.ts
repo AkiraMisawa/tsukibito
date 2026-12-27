@@ -9,6 +9,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { Project, ProjectDraft, ProjectFile, ShownFile } from "../shared/projects.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Sharing } from "../shared/sharing.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
@@ -137,6 +138,43 @@ export async function fetchNote(expert: string, file: string): Promise<string> {
   return (await request(`/api/experts/${encodeURIComponent(expert)}/note?${query}`)).text();
 }
 
+export async function fetchProjects(): Promise<Project[]> {
+  return (await request("/api/projects")).json();
+}
+
+/** Returns the id. */
+export async function createProject(draft: ProjectDraft): Promise<string> {
+  const { id } = await (await send("POST", "/api/projects", draft)).json();
+  return id;
+}
+
+export async function changeProject(id: string, change: Partial<ProjectDraft>): Promise<void> {
+  await send("PATCH", projectPath(id), change);
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  await request(projectPath(id), { method: "DELETE" });
+}
+
+export async function fetchProjectFiles(id: string): Promise<ProjectFile[]> {
+  return (await request(`${projectPath(id)}/files`)).json();
+}
+
+export async function fetchProjectFile(id: string, file: string): Promise<ShownFile> {
+  return (await request(filePath(id, "file", file))).json();
+}
+
+export async function deleteProjectFile(id: string, file: string): Promise<void> {
+  await request(filePath(id, "file", file), { method: "DELETE" });
+}
+
+/** Where the browser gets a file to save it */
+export const projectCopyLink = (id: string, file: string) => filePath(id, "copy", file);
+
+const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
+const filePath = (id: string, way: "file" | "copy", file: string) =>
+  `${projectPath(id)}/${way}?${new URLSearchParams({ file })}`;
+
 /** With a query, only the conversations that contain its words. */
 export async function fetchChats(query = ""): Promise<ChatSummary[]> {
   return (await request(`/api/chats?${new URLSearchParams({ q: query })}`)).json();
@@ -146,9 +184,13 @@ export async function deleteChat(chatId: string): Promise<void> {
   await request(`/api/chats/${chatId}`, { method: "DELETE" });
 }
 
-/** Creates a conversation, with an expert if one is given, and returns its id. */
-export async function createChat(model: string, expert?: string): Promise<string> {
-  const { id } = await (await send("POST", "/api/chats", { model, expert })).json();
+/** Creates a conversation, with an expert or in a project if one is given, and returns its id. */
+export async function createChat(
+  model: string,
+  expert?: string,
+  project?: string,
+): Promise<string> {
+  const { id } = await (await send("POST", "/api/chats", { model, expert, project })).json();
   return id;
 }
 

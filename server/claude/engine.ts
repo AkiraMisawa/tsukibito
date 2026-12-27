@@ -178,12 +178,17 @@ export class ClaudeEngine implements Engine {
       includePartialMessages: true,
       // Otherwise a message could contain commands for Claude Code.
       verbatimPrompts: true,
-      systemPrompt: [
-        instructions + (directory === null ? "" : describeSkills(directory)),
-        extraInstructions,
-      ]
-        .filter(Boolean)
-        .join("\n\n"),
+      systemPrompt: {
+        type: "custom",
+        prompt: [
+          instructions + (directory === null ? "" : describeSkills(directory)),
+          extraInstructions,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+        // Otherwise a saved conversation would go on with the instructions it began with.
+        snapshot: false,
+      },
       tools: [
         ...(directory === null ? managerTools : EXPERT_TOOLS),
         ...(workspace ? COMMAND_TOOLS : []),

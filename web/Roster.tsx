@@ -1,28 +1,43 @@
 import { useEffect, useRef } from "react";
-import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
+import type { Project } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
-import { Face } from "./Face.tsx";
+import { Face, GroupFace } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, expertLink, homeLink, pageLink, settingsLink, type Place } from "./place.ts";
-import { byUrgency, isOpen, needsUser } from "./requests.ts";
+import {
+  chatLink,
+  expertLink,
+  homeLink,
+  pageLink,
+  projectLink,
+  settingsLink,
+  type Place,
+} from "./place.ts";
+import { byUrgency, isOpen, needsUser, stateOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Overview } from "./useOverview.ts";
+
+type State = ExpertRequest["state"];
 
 type Props = {
   overview: Overview;
   place: Place;
   /** The expert whose page or conversation is open, or null for tsukibito */
   current: string | null;
+  /** The project whose page is open. Then nobody else is marked */
+  currentProject?: string;
   /** What was used in this month */
   usage: PricedUsage[];
   onNavigate: () => void;
 };
 
-/** tsukibito and the experts, with how they are getting on */
-export function Roster({ overview: { chats, experts }, place, current, usage, onNavigate }: Props) {
+/** tsukibito, the projects and the experts, with how they are getting on */
+export function Roster({ overview, place, current, currentProject, usage, onNavigate }: Props) {
+  const { chats, experts, projects } = overview;
   const allTexts = useTexts();
   const texts = allTexts.sidebar;
   const language = useLanguage();
@@ -30,12 +45,40 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
   const { kind } = place;
   const waiting = chats.filter(needsUser).length;
   const own = experts.filter(({ shared }) => !shared);
-  const list = useRef<HTMLUListElement>(null);
-  const atManager = current === null && kind !== "settings" && kind !== "new-expert";
+  const roster = useRef<HTMLElement>(null);
+  const isCreating = kind === "new-expert" || kind === "new-project";
+  const atManager = current === null && !currentProject && !isCreating && kind !== "settings";
 
   useEffect(() => {
-    list.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-  }, [current, experts.length]);
+    roster.current!.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [current, currentProject, experts.length, projects.length]);
+
+  const projectEntry = (project: Project) => {
+    const { id, name, experts, problem } = project;
+    const own = chats.filter((chat) => chat.project === id);
+    const states = own.map(stateOf);
+    const state = (["waiting", "working"] as const).find((each) => states.includes(each));
+    return (
+      <li key={id}>
+        <a
+          className="person"
+          href={projectLink(id)}
+          aria-label={name}
+          aria-describedby={`news-of-project-${id}`}
+          aria-current={currentProject === id ? "page" : undefined}
+        >
+          <GroupFace shapes={experts.map((expert) => people(expert).shape!)} />
+          <span id={`news-of-project-${id}`}>
+            <b>{name}</b>
+            <span className={problem ? "news alert" : "news"}>
+              {problem ? explain(allTexts, problem) : describeProject(own, allTexts)}
+            </span>
+          </span>
+          {state && <StateChip state={state} />}
+        </a>
+      </li>
+    );
+  };
 
   const entry = ({ id, description, problem }: Expert) => {
     const { name, shape } = people(id);
@@ -64,7 +107,7 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
   };
 
   return (
-    <nav className="roster" aria-label={texts.label} onClick={onNavigate}>
+    <nav className="roster" ref={roster} aria-label={texts.label} onClick={onNavigate}>
       <p className="brand">
         <Mark />
         tsukibito
@@ -84,22 +127,15 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
           </span>
         </span>
       </a>
+      <h2>{texts.projects}</h2>
+      <ul>
+        {projects.map(projectEntry)}
+        <Creation page="new-project" label={texts.newProject} current={kind} />
+      </ul>
       <h2>{texts.experts}</h2>
-      <ul ref={list}>
+      <ul>
         {own.map(entry)}
-        <li>
-          <a
-            className="person"
-            href={pageLink("new-expert")}
-            aria-current={kind === "new-expert" ? "page" : undefined}
-          >
-            <svg className="add" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
-              <circle cx="22" cy="22" r="20" />
-              <path d="M22 15v14M15 22h14" />
-            </svg>
-            <span className="dim">{texts.newExpert}</span>
-          </a>
-        </li>
+        <Creation page="new-expert" label={texts.newExpert} current={kind} />
         {own.length < experts.length && (
           <li>
             <h2>{texts.sharedExperts}</h2>
@@ -120,9 +156,50 @@ export function Roster({ overview: { chats, experts }, place, current, usage, on
   );
 }
 
-/** Goes to what is open. Without that it starts a new request, so that none continues an old one by accident. */
+type CreationProps = {
+  page: "new-project" | "new-expert";
+  label: string;
+  /** The page that is open */
+  current: Place["kind"];
+};
+
+function Creation({ page, label, current }: CreationProps) {
+  return (
+    <li>
+      <a
+        className="person"
+        href={pageLink(page)}
+        aria-current={current === page ? "page" : undefined}
+      >
+        <svg className="add" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+          <circle cx="22" cy="22" r="20" />
+          <path d="M22 15v14M15 22h14" />
+        </svg>
+        <span className="dim">{label}</span>
+      </a>
+    </li>
+  );
+}
+
+/** How a project stands, from its conversations */
+function describeProject(chats: ChatSummary[], { project: { news } }: Texts): string {
+  const requests = chats.flatMap(({ request }) => request ?? []);
+  const count = (state: State) => requests.filter((request) => request.state === state).length;
+  const fresh = requests.filter(({ unread }) => unread).length;
+  if (fresh > 0) return news.fresh(fresh);
+  if (requests.length === 0) return news.none;
+  return news.busy(count("working"), count("queued")) || news.idle;
+}
+
+/**
+ * Goes to what is open. Without that it starts a new request, so that none continues an old one by
+ * accident. The requests of projects open there, so they don't count.
+ */
 export function linkToExpert(chats: ChatSummary[], expert: string): string {
-  const latest = findLatest(chats, expert);
+  const latest = findLatest(
+    chats.filter(({ project }) => !project),
+    expert,
+  );
   return latest && isOpen(latest) ? chatLink(latest.id) : expertLink(expert);
 }
 

@@ -8,9 +8,12 @@ const IN_PROGRESS = "in progress";
 
 /**
  * Tells the user outside of the page when an expert has ended or has a question, unless the user is
- * looking at it. `openChat` is the conversation on the screen.
+ * looking at it. `openChats` are the conversations on the screen.
  */
-export function useNotifications(chats: ChatSummary[] | undefined, openChat: string | null): void {
+export function useNotifications(
+  chats: ChatSummary[] | undefined,
+  openChats: (string | null)[],
+): void {
   const texts = useTexts();
   /** Where each request stood, by conversation. null until the first list has arrived */
   const known = useRef<Map<string, string> | null>(null);
@@ -32,7 +35,8 @@ export function useNotifications(chats: ChatSummary[] | undefined, openChat: str
       const place = askedBy?.chatId ?? id;
       // The list may arrive only after the user has read the answer and moved on.
       const seen = !request!.unread && !request!.approvals[0];
-      if (document.hasFocus() && (seen || openChat === id || openChat === place)) continue;
+      const open = openChats.includes(id) || openChats.includes(place);
+      if (document.hasFocus() && (seen || open)) continue;
 
       const detail = problem ? explain(texts, problem) : conclusion;
       const body = [texts.states[state], detail].filter(Boolean).join(" · ");
