@@ -22,6 +22,7 @@ import {
   restartWith,
   watchUntil,
 } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 const readText = () => readFileSync(configPath(home), "utf8");
 const writeText = (text: string) => writeFileSync(configPath(home), text);
@@ -119,7 +120,7 @@ test("changes made during a reply are used once it is done", { tags: ["CONF-8"] 
   const { messages } = await watchUntil(id, (s) => !s.running);
   expect(messages.at(-1)).toMatchObject({ text: "a".repeat(40) });
 
-  await vi.waitFor(async () => expect((await view()).waiting).toBe(false), 10_000);
+  await vi.waitFor(async () => expect((await view()).waiting).toBe(false), PATIENCE_MS);
   await post(`/api/chats/${id}/messages`, { text: "Another one", model: FIRST });
   await watchUntil(id, (s) => !s.running && s.messages.length === 4);
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Be brief.");
@@ -130,7 +131,7 @@ test("uses what another editor saves, and the last settings while there is a mis
   const settings = (rest: string) => `{\n  "azure": {\n    "baseUrl": "${azure.url}",\n    ${rest}\n  }\n}`;
 
   writeText(settings('"models": [{ "id": "gpt-5-mini" }]'));
-  await vi.waitFor(async () => expect(await models()).toEqual(["azure/gpt-5-mini"]), 10_000);
+  await vi.waitFor(async () => expect(await models()).toEqual(["azure/gpt-5-mini"]), PATIENCE_MS);
 
   writeText(settings('"modles": [{ "id": "o3" }]'));
   expect(await view()).toMatchObject({
@@ -145,7 +146,7 @@ test("uses what another editor saves, and the last settings while there is a mis
 
   writeText(settings('"models": [{ "id": "o3" }]'));
   expect(await view()).toMatchObject({ values: { azure: { models: [{ id: "o3" }] } }, problem: null });
-  await vi.waitFor(async () => expect(await models()).toEqual(["azure/o3"]), 10_000);
+  await vi.waitFor(async () => expect(await models()).toEqual(["azure/o3"]), PATIENCE_MS);
 });
 
 test("doesn't overwrite what another program has saved", { tags: ["CONF-22"] }, async () => {

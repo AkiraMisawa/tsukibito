@@ -1,5 +1,5 @@
 // The app in a window of its own, with the server in the same process
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
@@ -54,6 +54,8 @@ async function start(): Promise<void> {
   if (MAC) useShellPath();
   const variables = join(home, ".env");
   if (existsSync(variables)) process.loadEnvFile(variables);
+  const { experts } = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
+  if (experts) process.env.TSUKIBITO_EXPERTS ??= experts;
 
   const { host: started, address } = await serveApp(home);
   host = started;
