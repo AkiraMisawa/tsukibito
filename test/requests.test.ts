@@ -13,6 +13,7 @@ import {
   ORIGIN,
   post,
   restartWith,
+  settle,
   SECOND,
   SECOND_NAME,
   watchUntil,
@@ -34,7 +35,9 @@ const bodies = (who: string) =>
 
 async function talk(id: string, text: string): Promise<ChatState> {
   await post(`/api/chats/${id}/messages`, { text, model: FIRST });
-  return watchUntil(id, (s) => !s.running && s.messages.at(-1)?.role !== "user");
+  await watchUntil(id, (s) => !s.running && s.messages.at(-1)?.role !== "user");
+  await settle();
+  return watchUntil(id, () => true);
 }
 
 async function requests(query = ""): Promise<ChatSummary[]> {
@@ -56,8 +59,10 @@ test("work goes to several experts at the same time", { tags: ["EXPERT-4"] }, as
 
   const states = async () => (await requests()).map(({ request }) => request!.state);
   await expect.poll(states).toEqual(["working", "working"]);
-  const { messages } = await watchUntil(id, (s) => !s.running);
+  await settle();
+  const { messages, queue } = await watchUntil(id, () => true);
   expect(messages.map(({ role }) => role)).toEqual(["user", "request", "request", "assistant"]);
+  expect(queue.flatMap(({ results }) => results!.map(({ title }) => title)).sort()).toEqual(["Count", "Total"]);
 });
 
 test(
@@ -86,11 +91,16 @@ test(
   },
 );
 
-test("tsukibito is told why an expert failed", { tags: ["EXPERT-6"] }, async () => {
+test("the user and tsukibito are told why an expert failed", { tags: ["EXPERT-6"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["ok"], calls: [ask("stock", "Count")], refuse: STOCK });
   const id = await createChat();
-  await talk(id, "Count");
+  const { queue } = await talk(id, "Count");
+  const problem = { code: "unexpected", detail: expect.stringContaining("out of order") };
+  expect(queue).toMatchObject([{ role: "report", results: [{ title: "Count", state: "failed", problem }] }]);
+
+  const { messages } = await talk(id, "What happened?");
+  expect(messages.at(-2)).toMatchObject({ text: "What happened?", results: [{ state: "failed", problem }] });
   expect(bodies(MANAGER).at(-1)).toContain("out of order");
 });
 
@@ -177,7 +187,8 @@ test("an expert follows a skill in its folder", { tags: ["KNOW-2"] }, async () =
 test("tsukibito receives only the answer of an expert", { tags: ["TOKEN-2"] }, async () => {
   const folder = addExpert("stock", "Stock");
   const view = { by: STOCK, name: "view", args: { path: join(folder, "knowledge", "facts.md") } };
-  await restartWith({ words: ["The ", "answer"], calls: [ask("stock", "Count"), view] });
+  const finish = { by: STOCK, name: "finish_request", args: { conclusion: "Done" } };
+  await restartWith({ words: ["The ", "answer"], calls: [ask("stock", "Count", { follow_up: true }), view, finish] });
   await talk(await createChat(), "Count");
   expect(bodies(STOCK).at(-1)).toContain("Body of the facts");
   const manager = bodies(MANAGER).join();

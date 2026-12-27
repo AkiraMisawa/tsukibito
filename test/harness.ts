@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Hono } from "hono";
 import { afterEach, beforeEach, inject, vi } from "vitest";
 import { createApp } from "../server/app.ts";
@@ -94,6 +95,11 @@ export function put(path: string, body: unknown) {
 export function changeSetting(key: string | string[], value?: unknown) {
   const path = typeof key === "string" ? key.split(".") : key;
   return send("PATCH", "/api/settings", { path, value });
+}
+
+/** Waits until neither tsukibito nor an expert is at work. */
+export async function settle(): Promise<void> {
+  while ((await host.agent).busy) await sleep(20);
 }
 
 export async function createChat(options: object = {}): Promise<string> {

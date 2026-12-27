@@ -9,11 +9,19 @@ export type RequestRecord = {
   title?: string;
   /** Set when tsukibito made the request */
   askedBy?: RequestOrigin;
+  /** The conversation of tsukibito that gets the result */
+  reportTo?: string;
+  /** Whether that conversation knows that the expert ended without a result */
+  told?: boolean;
+  /** Set if tsukibito goes on after the result. Results with the same value go to it together */
+  followUp?: string;
+  /** When it was made (ISO 8601), if that was before its conversation began */
+  askedAt?: string;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
   /** Names the folder with its copies of repositories, if the expert has any */
   workspace?: string;
-  /** Why it ended early. While it runs, this is what to say if the app stops before the end */
+  /** Why it ended early */
   problem?: Problem;
   /** Whether it ended without the user having seen it */
   unread?: boolean;
@@ -30,6 +38,10 @@ export class Requests {
   constructor(path: string) {
     this.#path = path;
     this.#records = new Map(Object.entries(JSON.parse(readIfExists(path) ?? "{}")));
+  }
+
+  get all(): [id: string, record: RequestRecord][] {
+    return [...this.#records];
   }
 
   get(id: string): RequestRecord | undefined {

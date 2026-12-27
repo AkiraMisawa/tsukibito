@@ -146,6 +146,7 @@ export class Host {
         read: () => this.#config.experts,
         change: (path, value) => this.changeSetting(["experts", ...path], value),
       },
+      parallelRequests: () => this.#config.parallelRequests,
     });
   }
 
@@ -192,6 +193,8 @@ export class Host {
     // If the last one could not start, new settings are the way out.
     const agent = await this.#agent.catch(() => null);
     if (this.waiting && !this.#stopped && !agent?.busy) await this.#replace(agent);
+    // The new settings may let more requests begin.
+    else agent?.goOn();
   }
 
   async #replace(previous: Agent | null): Promise<void> {
@@ -224,7 +227,7 @@ function check(text: string): Config {
 
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
-  const used = ({ $schema, language, port, prices, experts, sharing, ...rest }: Config) => ({
+  const used = ({ $schema, language, port, prices, experts, parallelRequests, sharing, ...rest }: Config) => ({
     ...rest,
     repository: sharing.repository,
   });

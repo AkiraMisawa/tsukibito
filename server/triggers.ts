@@ -69,11 +69,17 @@ type State = { paused: boolean; triggers: Stored[] };
 /** Size and time of files by path */
 type Stamps = Record<string, string>;
 
-/** Starts a run. `files` are the new files, if it waits for files. */
+/** Starts a run and returns its conversation. `files` are the new files, if it waits for files. */
 export type TriggerStart = (
   trigger: TriggerDraft & { id: string },
   files: string[],
-) => Promise<{ chatId: string; finished: Promise<void> }>;
+) => Promise<string>;
+
+type Runner = {
+  start: TriggerStart;
+  /** Whether a run is in progress or waits in line */
+  isRunning: (chatId: string) => boolean;
+};
 
 /**
  * Starts experts at fixed times and when files are complete. Triggers are kept here and not in the
@@ -82,8 +88,8 @@ export type TriggerStart = (
  */
 export class Triggers {
   readonly #directory: string;
-  readonly #start: TriggerStart;
-  readonly #running = new Set<string>();
+  readonly #runner: Runner;
+  readonly #starting = new Set<string>();
   /** What the last check found, to notice files that are still being written */
   readonly #found = new Map<string, Stamps>();
   readonly #problems = new Map<string, Problem>();
@@ -91,10 +97,10 @@ export class Triggers {
   #timer: NodeJS.Timeout | undefined;
   #checking = false;
 
-  constructor(home: string, start: TriggerStart) {
+  constructor(home: string, runner: Runner) {
     this.#directory = join(home, "triggers");
     mkdirSync(this.#directory, { recursive: true });
-    this.#start = start;
+    this.#runner = runner;
     const saved = readIfExists(this.#listPath);
     this.#state = saved ? JSON.parse(saved) : { paused: false, triggers: [] };
   }
@@ -115,7 +121,7 @@ export class Triggers {
         const waits = trigger.enabled && !paused && trigger.when.kind === "schedule";
         return {
           ...trigger,
-          running: this.#running.has(trigger.id),
+          running: this.#isRunning(trigger),
           nextRun: waits ? nextTime(trigger.when as Schedule, now).toISOString() : null,
           problem: this.#problems.get(trigger.id) ?? null,
         };
@@ -159,7 +165,7 @@ export class Triggers {
   /** Runs a trigger at once, also if it is switched off. Limits apply. */
   async runNow(id: string): Promise<void> {
     const trigger = this.#get(id);
-    if (this.#running.has(id)) throw new UserError("busy", undefined, 409);
+    if (this.#isRunning(trigger)) throw new UserError("busy", undefined, 409);
     const files = trigger.when.kind === "files" ? await newestFile(trigger.when) : [];
     await this.#run(trigger, files, new Date());
   }
@@ -170,7 +176,7 @@ export class Triggers {
     this.#checking = true;
     try {
       for (const trigger of this.#state.triggers) {
-        if (!trigger.enabled || this.#running.has(trigger.id)) continue;
+        if (!trigger.enabled || this.#isRunning(trigger)) continue;
         try {
           const files = await this.#due(trigger, now);
           this.#problems.delete(trigger.id);
@@ -216,18 +222,18 @@ export class Triggers {
     }
 
     trigger.runs = { day: today, count: count + 1 };
-    this.#running.add(id);
+    this.#starting.add(id);
     try {
-      const { chatId, finished } = await this.#start(trigger, files);
-      trigger.lastRun = { at, chatId };
-      void finished
-        .catch((error) => console.error("A run that started by itself failed", error))
-        .finally(() => this.#running.delete(id));
+      trigger.lastRun = { at, chatId: await this.#runner.start(trigger, files) };
     } catch (error) {
       trigger.lastRun = { at, problem: toProblem(error) };
-      this.#running.delete(id);
     }
+    this.#starting.delete(id);
     this.#save();
+  }
+
+  #isRunning({ id, lastRun }: Pick<Stored, "id" | "lastRun">): boolean {
+    return this.#starting.has(id) || (!!lastRun?.chatId && this.#runner.isRunning(lastRun.chatId));
   }
 
   /** Times that have passed and files that are there already don't count. */

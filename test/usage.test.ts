@@ -15,6 +15,7 @@ import {
   post,
   restartWith,
   SECOND,
+  settle,
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
@@ -27,6 +28,7 @@ async function ask(id: string, model = FIRST) {
   const { messages } = await watchUntil(id, () => true);
   await post(`/api/chats/${id}/messages`, { text: "Please", model });
   await watchUntil(id, (s) => !s.running && s.messages.length >= messages.length + 2);
+  await settle();
 }
 
 function addExpert() {
