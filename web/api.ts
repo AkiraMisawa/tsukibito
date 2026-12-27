@@ -12,6 +12,7 @@ import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
+import type { StandardDraft, Standards } from "../shared/standards.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
@@ -262,6 +263,25 @@ export async function createProject(draft: ProjectDraft): Promise<string> {
   const { id } = await (await send("POST", "/api/projects", draft)).json();
   return id;
 }
+
+export async function fetchStandards(): Promise<Standards> {
+  return (await request("/api/standards")).json();
+}
+
+export async function addStandard(draft: StandardDraft): Promise<void> {
+  await send("POST", "/api/standards", draft);
+}
+
+export async function changeStandard(id: string, draft: StandardDraft): Promise<void> {
+  await send("PUT", standardPath(id), draft);
+}
+
+/** Deletes an own one. What it stood in for counts again. */
+export async function deleteStandard(id: string): Promise<void> {
+  await request(standardPath(id), { method: "DELETE" });
+}
+
+const standardPath = (id: string) => `/api/standards/${encodeURIComponent(id)}`;
 
 export async function changeProject(id: string, change: Partial<ProjectDraft>): Promise<void> {
   await send("PATCH", projectPath(id), change);

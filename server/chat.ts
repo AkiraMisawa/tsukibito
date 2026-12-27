@@ -218,6 +218,7 @@ function scopeOf(question: Question): string | null {
     case "trigger":
     case "repository":
     case "command":
+    case "standard":
     case "change":
       return null;
   }

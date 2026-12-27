@@ -18,20 +18,25 @@ import { type Asking, GitCopy, OWN_BRANCH, type News } from "./gitCopy.ts";
 import { openPullRequest } from "./pullRequests.ts";
 import { comparePage, isPublic } from "./repositoryOnWeb.ts";
 import { findSecret } from "./secrets.ts";
+import { STANDARDS } from "./standards.ts";
 import type { Copy } from "./sync.ts";
 
 const SETTINGS = "config.json";
 const EXPERTS = "experts";
+/** The folders that are saved */
+const FOLDERS = [EXPERTS, STANDARDS];
 /** What the systems leave in folders */
 const LITTER = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 const NAMES_IN_TITLE = 3;
 const DESCRIPTION =
-  "tsukibito saves your settings and your own experts to this branch. What it saves until you merge gets into this pull request, too.";
+  "tsukibito saves your settings, your own experts and your standards to this branch. What it saves until you merge gets into this pull request, too.";
 
 /** What the user calls the things that files belong to */
 const namesOf = (files: string[]) => [
-  ...new Set(files.map((file) => (file === SETTINGS ? "settings" : (file.split("/")[1] ?? file)))),
+  ...new Set(
+    files.map((file) => (file === SETTINGS ? "settings" : (file.split("/")[1]?.replace(/\.md$/, "") ?? file))),
+  ),
 ];
 
 type Place = {
@@ -54,7 +59,7 @@ type Asked = {
 };
 
 /**
- * The settings and own experts of the user, which have a repository of their own. All computers of
+ * The settings, own experts and standards of the user, which have a repository of their own. All computers of
  * the user save to one branch and take in what the others saved there. The user merges it.
  */
 export class PersonalCopy implements Copy {
@@ -185,8 +190,9 @@ export class PersonalCopy implements Copy {
     const write = (name: string, lines: string[]) =>
       writeFileSync(join(gitDirectory, "info", name), `${lines.join("\n")}\n`);
     const stay = this.#stayHere().map((id) => `/${EXPERTS}/${id.replace(/[\\*?[\]!# ]/g, "\\$&")}/`);
-    write("exclude", ["/*", `!/${SETTINGS}`, `!/${EXPERTS}/`, ...stay, ...LITTER]);
-    write("sparse-checkout", [`/${SETTINGS}`, `/${EXPERTS}/`]);
+    const saved = [`/${SETTINGS}`, ...FOLDERS.map((folder) => `/${folder}/`)];
+    write("exclude", ["/*", ...saved.map((path) => `!${path}`), ...stay, ...LITTER]);
+    write("sparse-checkout", saved);
     await this.#git.run(["config", "core.sparseCheckout", "true"]);
   }
 
@@ -206,7 +212,8 @@ export class PersonalCopy implements Copy {
   async #adopt(news: string): Promise<void> {
     const { home } = this.#place;
     await this.#git.run(["read-tree", news]);
-    const saved = await this.#git.list(["ls-tree", "--name-only", news, SETTINGS, `${EXPERTS}/`]);
+    const folders = FOLDERS.map((folder) => `${folder}/`);
+    const saved = await this.#git.list(["ls-tree", "--name-only", news, SETTINGS, ...folders]);
     const aside = join(home, "replaced", new Date().toISOString().replaceAll(":", "-"));
     for (const path of saved) {
       const here = join(home, path);
@@ -239,7 +246,7 @@ export class PersonalCopy implements Copy {
       const path = `${EXPERTS}/${id}`;
       await this.#git.run(["rm", "-r", "--quiet", "--cached", "--ignore-unmatch", "--", path]);
     }
-    for (const path of [...(findSecret(settings) ? [] : [SETTINGS]), EXPERTS]) {
+    for (const path of [...(findSecret(settings) ? [] : [SETTINGS]), ...FOLDERS]) {
       // Git complains about a path that it doesn't know and that isn't there either.
       const files = ["ls-files", "--cached", "--others", "--exclude-standard", "--", path];
       if ((await this.#git.list(files)).length > 0) await this.#git.run(["add", "--all", "--", path]);

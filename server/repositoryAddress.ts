@@ -12,14 +12,14 @@ export type Repository = {
 /** Where to find a repository on the web */
 type WebPlace = { origin: string; path: string };
 
-const address = z
+export const addressSchema = z
   .string()
   .min(1)
   // EXPERT.md is meant to be shared.
   .refine((text) => !/^https?:\/\/[^/]*@/i.test(text), "Leave out the user name and the password")
   .refine((text) => /^\w[\w.-]*$/.test(nameOf(text)), "This is not the address of a Git repository");
 
-export const addressesSchema = z.array(address).refine((addresses) => {
+export const addressesSchema = z.array(addressSchema).refine((addresses) => {
   const names = addresses.map((text) => nameOf(text).toLowerCase());
   return new Set(names).size === names.length;
 }, "Two repositories have the same name");
@@ -40,6 +40,15 @@ export function webPlace(address: string): WebPlace | null {
   return protocol === "http:" || protocol === "https:"
     ? { origin: `${protocol}//${host}`, path }
     : { origin: `https://${hostname}`, path };
+}
+
+/** Whether two addresses, such as for HTTPS and for SSH, lead to the same repository on a server */
+export function isSameOnWeb(one: string, other: string): boolean {
+  const [place, otherPlace] = [one, other].map((address) => {
+    const { origin, path } = webPlace(address) ?? {};
+    return origin && `${origin}/${path}`.toLowerCase();
+  });
+  return place !== undefined && place === otherPlace;
 }
 
 /** Such as git@github.com:owner/name.git, but not C:\name */

@@ -5,7 +5,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished, vi } from "vitest";
+import { codeOf } from "../server/answers.ts";
 import { git, type GitOutput } from "../server/git.ts";
+import { en } from "../shared/locales/en.ts";
 import { home } from "./harness.ts";
 
 type PullRequest = {
@@ -60,6 +62,24 @@ export type FakeForge = {
   merge(files?: Files): Promise<void>;
   /** Answers nothing anymore. Resolves when someone asks. */
   fallSilent(): Promise<void>;
+};
+
+/** What the app brings for every repository */
+export const EVERYWHERE = (["architecture", "code"] as const).flatMap((id) => {
+  return en.standards.builtIn[id].items.map((item) => ({ id, item }));
+});
+
+/** What an agent has to say about the architecture and the code before a review or a change of it counts */
+export const ANSWERS = {
+  structure: "The price stays in its **own file**.",
+  standards: EVERYWHERE.map(({ id, item }, index) => ({
+    line: codeOf({ id, item }),
+    ...(index === 0
+      ? { verdict: "broken", reason: "The price is not the job of this file." }
+      : index % 6 < 5
+        ? { verdict: "kept", reason: "Looked at price.txt." }
+        : { verdict: "unrelated", reason: "It adds none." }),
+  })),
 };
 
 const TOKEN = "test-token";

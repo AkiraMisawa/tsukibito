@@ -201,7 +201,7 @@ An expert asks before it begins. In the settings of the expert you can let it be
 
 ## Your own repository
 
-The app can keep your settings and your own experts in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
+The app can keep your settings, your own experts and your standards in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
 gh repo create tsukibito-settings --private
@@ -271,7 +271,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 
 1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
 2. It changes files in the copy and runs commands, such as the tests, without asking you
-3. When it is done, you see the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
+3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
 5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there
 
@@ -297,6 +297,32 @@ The drafts of its comments then stand below the lines that they are about, with 
 The page also lists what others have asked you to review, on every GitHub that your experts and earlier reviews work with. One click has the agent look at it. You can switch on that it begins by itself as soon as someone asks you personally. Requests to a team, and those from before, still wait for your click. This holds on one computer only, and may use 500,000 tokens per day, which you can change in the settings under **Experts**.
 
 Nothing goes to GitHub until you send it. Then everything goes as one review under your name: only comments, an approval or a request for changes. GitHub doesn't let you approve your own pull requests.
+
+### What reviews look at
+
+A review answers two sets of rules. When an expert changes code, it keeps to the same ones, and answers your standards before you see the change.
+
+- **Those of the repository.** The agent gets each `REVIEW.md` in or above the folder of a changed file, as the review features of [Claude](https://code.claude.com/docs/en/code-review-customize) and [Copilot](https://docs.github.com/en/copilot/reference/custom-instructions-support) do. It also learns which `AGENTS.md`, `CLAUDE.md`, instructions for Copilot, skills, guidelines and design documents there are. All of this comes from the branch that the pull request is for, not from the pull request.
+- **Yours.** Standards say what must hold wherever you work, such as "Missing market data stops with an error". The ones for the architecture and for the code itself are for every repository. For the ones for apps and for quant libraries, choose the repositories. **Change the standards** on the page with the reviews lets you edit them and write more. You can also tell the agent in the conversation what to look at from now on.
+
+What a linter, a type checker or a formatter can check is left to it, because it misses nothing and uses no tokens. The rules differ by language and repository, so the agent learns which of these tools the repository has and how the checks of the pull request ended, and suggests one if there is none. Experts run them before they show you a change. When you ask the agent to look at something that a linter could check, it names the rule, so you can have an expert turn that on instead.
+
+The architecture comes first. The app takes drafts or a change only once the agent has said what the change does to the structure of the code, and has answered every line of your standards with a reason. After new commits it has to do so again. This makes sure that no line is skipped, not that each answer is right. You see the answers above the summary of a review and above the files of a change. None of them goes to GitHub.
+
+Your standards are Markdown files in `~/.tsukibito/standards/`. To share some with your team, put them into the folder `standards/` of the repository with the shared experts:
+
+```markdown
+---
+name: Quant libraries
+repositories:
+  - https://github.com/my-company/pricer.git
+---
+
+- Missing or invalid market data stops with an error. No default stands in for it.
+- Every change of a result is intended, and shown with numbers from before and after.
+```
+
+Without `repositories`, a standard is for every repository. If yours has the same file name as one of the team or the app (`architecture`, `code`, `app`, `quant-library`), yours counts.
 
 A pull request has one conversation. After new commits, or when the author asks you again, the agent looks again there. Comments on lines that are gone then stand at the top.
 

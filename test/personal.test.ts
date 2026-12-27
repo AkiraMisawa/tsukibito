@@ -124,18 +124,21 @@ test("naming a repository brings settings and experts to every computer", { tags
   await changeSetting("defaultEffort", "high");
   addExpert("stock");
   write(join(home, "experts/stock/knowledge/pear.md"), "By the box\n");
+  write(join(home, "standards/numbers.md"), "---\nname: Numbers\n---\n\n- They are exact.\n");
   expect(await get("/api/personal")).toBeNull();
   await use();
   expect(filesIn("main")).toEqual([
     "config.json",
     "experts/stock/EXPERT.md",
     "experts/stock/knowledge/pear.md",
+    "standards/numbers.md",
   ]);
 
   await useLaptop();
   expect(read(configPath(laptop))).toBe(read(configPath(home)));
   expect(onLaptop!.config.defaultEffort).toBe("high");
   expect(read(join(laptop, "experts/stock/knowledge/pear.md"))).toBe("By the box\n");
+  expect(read(join(laptop, "standards/numbers.md"))).toContain("They are exact.");
   expect(existsSync(join(laptop, "replaced"))).toBe(false);
   // The folder doesn't look like a project to the tools of the agents.
   expect(existsSync(join(laptop, ".git"))).toBe(false);

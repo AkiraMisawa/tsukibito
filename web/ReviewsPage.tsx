@@ -8,7 +8,7 @@ import { Composer } from "./Composer.tsx";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { chatLink } from "./place.ts";
+import { chatLink, pageLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { byUrgency } from "./requests.ts";
 import { WaitingReviews } from "./WaitingReviews.tsx";
@@ -58,7 +58,9 @@ export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }:
   return (
     <>
       <main className="sheet">
-        <p>{texts.intro}</p>
+        <p>
+          {texts.intro} {texts.standardsHint} <a href={pageLink("standards")}>{texts.changeStandards}</a>
+        </p>
         <WaitingReviews
           version={reviews.map(({ id, request }) => `${id} ${request!.review!.sent}`).join()}
           tokensPerDay={tokensPerDay}
