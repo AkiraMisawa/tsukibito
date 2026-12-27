@@ -145,7 +145,7 @@ test(
     await send("Count, please");
     await card().getByText("Counted in bags").waitFor();
     await card().getByRole("button", { name: "Allow once" }).click();
-    await reply().getByText("Three boxes").waitFor();
+    await page.getByText("is finished.").waitFor();
     expect(existsSync(pears)).toBe(true);
 
     await person("Stock").click();

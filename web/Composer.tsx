@@ -63,8 +63,9 @@ export function Composer(props: Props) {
     if (!canSend) return;
     setSending(true);
     if (await onSend(text, files)) {
-      setText("");
-      setFiles([]);
+      // Keeps what the user has typed or attached since then.
+      setText((current) => (current.startsWith(text) ? current.slice(text.length) : current));
+      setFiles((current) => current.filter((file) => !files.includes(file)));
     }
     setSending(false);
   }

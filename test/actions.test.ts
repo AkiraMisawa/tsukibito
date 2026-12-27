@@ -440,6 +440,31 @@ test(
   },
 );
 
+test("what is typed while a message is being sent stays", { tags: ["CHAT-11"] }, async () => {
+  await open();
+  await send("One");
+  await reply().waitFor();
+
+  const arrived: (() => void)[] = [];
+  await page.route("**/messages", async (route) => {
+    await new Promise<void>((resolve) => arrived.push(resolve));
+    await route.continue();
+  });
+  const sent = page.locator(".message.user");
+  await send("Two");
+  await message().fill("Three");
+  await expect.poll(() => arrived.length).toBe(1);
+  arrived[0]!();
+  await button("Send").click();
+  await message().press("End");
+  await message().pressSequentially(" and four");
+  await expect.poll(() => arrived.length).toBe(2);
+  arrived[1]!();
+  await sent.getByText("Three", { exact: true }).waitFor();
+  await expect.poll(() => message().inputValue()).toBe(" and four");
+  expect(await sent.allTextContents()).toEqual(["One", "Two", "Three"]);
+});
+
 test("a conversation says that it goes on after the app was closed", { tags: ["REQ-7"] }, async () => {
   await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 1000 });
   await open();
