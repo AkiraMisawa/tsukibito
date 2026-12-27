@@ -33,7 +33,6 @@ const TOOLS: [common: string, own: string, translate?: (args: Input) => Input][]
   ["glob", "Glob"],
   ["web_fetch", "WebFetch", ({ url }) => ({ url, prompt: "Sum it up" })],
   ["tool_search_tool", "ToolSearch", ({ query }) => ({ query })],
-  ["shop-stock", "mcp__shop__stock"],
 ];
 
 /**
@@ -131,7 +130,8 @@ function withReading(calls: Call[]): Call[][] {
 }
 
 function ownName(name: string): string {
-  return TOOLS.find(([common]) => common === name)?.[1] ?? `mcp__tsukibito__${name}`;
+  const own = TOOLS.find(([common]) => common === name)?.[1];
+  return own ?? (name.startsWith("shop-") ? name.replace("shop-", "mcp__shop__") : `mcp__tsukibito__${name}`);
 }
 
 function ownInput(name: string, args: Input): Input {

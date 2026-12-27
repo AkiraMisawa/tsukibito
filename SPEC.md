@@ -71,7 +71,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Safety
 
 - **SAFE-1** A web page is opened only after the user allows it.
-- **SAFE-2** An MCP tool runs only after the user allows it.
+- **SAFE-2** An MCP tool runs only after the user allows it, also if its server says that it only reads.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.

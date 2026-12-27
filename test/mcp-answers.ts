@@ -6,11 +6,14 @@ const tool = {
   inputSchema: { type: "object", properties: { item: { type: "string" } }, required: ["item"] },
 };
 
-/** Tools that are never used, as many as the variable OTHERS says */
+/** With the variable READ_ONLY, the first tool says that it changes nothing. */
+const annotations = process.env.READ_ONLY ? { annotations: { readOnlyHint: true } } : {};
+
+/** More tools, as many as the variable OTHERS says. None of them says whether it changes something. */
 const others = Array.from({ length: Number(process.env.OTHERS ?? 0) }, (_, index) => ({
   ...tool,
   name: `other${index}`,
-  description: "Not used",
+  description: "Something else",
 }));
 
 type Request = { method: string; params: { protocolVersion: string; arguments: { item: string } } };
@@ -25,7 +28,7 @@ export function answerMcp({ method, params }: Request, name = tool.name): object
         serverInfo: { name: "fake", version: "1" },
       };
     case "tools/list":
-      return { tools: [{ ...tool, name }, ...others] };
+      return { tools: [{ ...tool, name, ...annotations }, ...others] };
     case "tools/call": {
       const { SHOP, REPEAT = 1, CALL_LOG } = process.env;
       if (CALL_LOG) appendFileSync(CALL_LOG, `${params.arguments.item}\n`);

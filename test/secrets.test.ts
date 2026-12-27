@@ -26,7 +26,8 @@ const mcpServers = (shop: string) => ({
   shop: {
     command: process.execPath,
     args: [join(import.meta.dirname, "fake-mcp.mjs")],
-    env: { SHOP: shop },
+    // The SDK of Copilot would leave out our checks for tools that only read.
+    env: { SHOP: shop, READ_ONLY: "1" },
   },
 });
 
