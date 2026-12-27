@@ -1,0 +1,25 @@
+name: keys
+on:
+  push:
+    branches: [claude/project-thread-n8pwkq]
+permissions:
+  contents: read
+jobs:
+  keys:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    env:
+      AZURE_OPENAI_API_KEY: invented
+      DEBUG: pw:browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run pack
+        env: { VERSION: 0.1.0 }
+      - run: node .github/keys.mts
