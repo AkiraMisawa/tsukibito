@@ -13,12 +13,13 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { ProjectState } from "../shared/projects.ts";
+import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAsked, withResults } from "./appMessages.ts";
+import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
+import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import type { Config } from "./config.ts";
@@ -36,6 +37,7 @@ import { managerInstructions, requestInstructions, reviewInstructions } from "./
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
+import { ProjectNews } from "./projectNews.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
@@ -54,6 +56,10 @@ const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
+/** Characters of answers that go to tsukibito with a message. The user has seen all of them */
+const ANSWERS_LENGTH = 4000;
+/** The same where tsukibito goes on because of the answers */
+const NEEDED_ANSWERS_LENGTH = 12_000;
 /** What stops an expert who has used enough tokens */
 const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit"]);
 
@@ -95,8 +101,8 @@ type Launch = Prepared & Pick<Outgoing, "text" | "attachments" | "maxTokens" | "
 /** Where a new conversation belongs: to an expert, to a project, or to neither */
 type Belonging = { expert?: string; project?: string };
 
-/** What a conversation is opened with */
-type Opening = { role: Role; access: Access; basis: unknown };
+/** What a conversation is opened with. `files` are those of its project */
+type Opening = { role: Role; access: Access; basis: unknown; files: ProjectFile[] };
 
 /** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
@@ -105,6 +111,8 @@ export class Agent {
   readonly projects: Projects;
   readonly requests: Requests;
   readonly graphs: GraphStore;
+  /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
+  readonly answers: ChatStore<string>;
   readonly repositories: Repositories;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
@@ -121,6 +129,7 @@ export class Agent {
   readonly #tasks: Tasks;
   readonly #daily: { tasks: DailyTokens; reviews: DailyTokens };
   readonly #chats = new Map<string, Chat>();
+  readonly #news = new WeakMap<Chat, ProjectNews>();
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
@@ -139,6 +148,7 @@ export class Agent {
     this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.answers = new ChatStore(join(home, "answers"));
     this.repositories = new Repositories(home, config.gitPath);
     this.reviews = new CodeReviews(home, this.repositories);
     this.usage = new UsageLog(join(home, "usage"));
@@ -365,6 +375,7 @@ export class Agent {
     if (task.request !== undefined && known?.expert !== expert) {
       throw new Error(`There is no request ${task.request} ${expert ? `to "${expert}"` : "without an expert"}`);
     }
+    if (known) this.#checkProject(task.request!, project);
     const usual = this.#usualFor(expert, project);
     const model = known ? undefined : (usual.model ?? asker.model!);
     const id = task.request ?? this.#engine.newId(model!);
@@ -383,6 +394,20 @@ export class Agent {
     // What goes wrong from here on is part of the result.
     void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
+  }
+
+  /**
+   * An expert keeps to the rules of the project that a request belongs to, and its answer would go to
+   * another one. Throws what to do instead.
+   */
+  #checkProject(request: string, project: string | undefined): void {
+    const other = this.projects.of(request);
+    if (other === project) return;
+    const name = this.projects.list().find(({ id }) => id === other)?.name;
+    const place = name === undefined ? "no project" : `the project "${name}"`;
+    throw new Error(
+      `Request ${request} belongs to ${place}, so it goes on only there. Make a new request without its id. Put what matters from the earlier one into the message, and when it was made`,
+    );
   }
 
   /** Has an expert do a task of the user. `automatic` means that the user wasn't asked. */
@@ -418,6 +443,12 @@ export class Agent {
   /** Asks the user in a conversation and returns whether they agree. */
   async confirm(chatId: string, question: Question): Promise<boolean> {
     return this.#chats.get(chatId)!.confirm(question);
+  }
+
+  /** Called when a conversation has changed a file of its project. */
+  noteOwnChange(chatId: string, file: string): void {
+    const chat = this.#chats.get(chatId);
+    if (chat) this.#news.get(chat)?.knows(file, this.#filesFor(chatId));
   }
 
   /** Whether a conversation may read a file. Throws the reason if not. */
@@ -515,6 +546,7 @@ export class Agent {
     this.reviews.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
+    this.answers.delete(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
     }
@@ -689,12 +721,34 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ chatId, text, results }: Outgoing): string {
-    if (!results) return text;
+  #compose({ id, chatId, text, results = [] }: Outgoing): string {
+    const whole = results.map(({ text }) => text);
+    const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
+    const short = results.map((result, index) => {
+      if (parts[index] === whole[index]) return result;
+      const kept = this.answers.save(chatId, whole[index]!, `${id}-${index}`);
+      return { ...result, text: parts[index]!, kept };
+    });
     const open = this.requests.all.flatMap(([id, { title = "", reportTo }]) =>
       reportTo === chatId && this.#isOpen(id) ? { id, title } : [],
     );
-    return withResults(text, results, open);
+    const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
+    return withReport(text, { results: short, open, changes });
+  }
+
+  /** Shows the user all of the answers of which tsukibito has got a part. */
+  #complete(chatId: string, message: Message): Message {
+    const results = message.results?.map(({ kept, ...result }) => {
+      const text = kept === undefined ? null : this.answers.read(chatId, kept);
+      return text === null ? result : { ...result, text };
+    });
+    return results ? { ...message, results } : message;
+  }
+
+  /** What is kept in the project of a conversation */
+  #filesFor(chatId: string): ProjectFile[] {
+    const project = this.projects.of(chatId);
+    return project === undefined ? [] : this.projects.files(project);
   }
 
   /** Whether the expert works on a request, or will */
@@ -740,16 +794,20 @@ export class Agent {
     return this.#openChat(session, opening);
   }
 
-  #openChat(session: Session, opening: Omit<Opening, "role">): Chat {
+  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role">): Chat {
     const { id } = session;
+    const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
+      complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
+        if (event.type === "message" && isIncoming(event.message)) news.told();
         this.#dispatcher.notice(chat, event);
       },
     });
     this.#chats.set(id, chat);
+    this.#news.set(chat, news);
     this.#showQueue(id);
     return chat;
   }
@@ -802,7 +860,7 @@ export class Agent {
     if (this.reviews.has(chatId)) return this.#reviewerRole(chatId);
     const { instructions: extraInstructions } = this.#config;
     const { expert, project } = this.#basisOf(chatId, request);
-    const files = project ? this.projects.files(project.id) : [];
+    const files = this.#filesFor(chatId);
     if (!request) {
       const experts = this.experts
         .list()
@@ -818,6 +876,7 @@ export class Agent {
         },
         access: { directory: null, writable: [], folders: [], workspace: null },
         basis: { project },
+        files,
       };
     }
 
@@ -850,6 +909,7 @@ export class Agent {
       },
       access: { directory, writable: expert ? KNOWLEDGE_FOLDERS : [], folders, workspace },
       basis: { folders, project },
+      files,
     };
   }
 
@@ -872,6 +932,7 @@ export class Agent {
       },
       access: { directory, writable: [], folders: [], workspace: directory },
       basis: { folders: [], project: undefined },
+      files: this.#filesFor(chatId),
     };
   }
 

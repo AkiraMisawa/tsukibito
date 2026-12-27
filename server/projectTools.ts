@@ -2,10 +2,13 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall } from "./engine.ts";
+import { fileLines } from "./projectNews.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { tool } from "./tool.ts";
+import { normalize, wordsOf } from "./words.ts";
 
 const MAX_READ_LENGTH = 20_000;
+const MAX_LISTED = { memory: 60, files: 30 };
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
@@ -35,7 +38,7 @@ type Keeper = {
 export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, directory }: Keeper): Tool {
   const { projects } = agent;
 
-  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<string> {
+  async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<string> {
     const { kind, name, content, copy, replace = false } = input;
     const keeping = { kind, name, replace, chatId, expert };
     if (copy) {
@@ -43,10 +46,16 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
       await agent.checkReading(chatId, path);
       return `Saved as ${projects.keep(id, { ...keeping, content: { path } })}`;
     }
-    if (content === undefined) return "Failed: Give the content";
+    if (content === undefined) throw new Error("Give the content");
     if (content) return `Saved as ${projects.keep(id, { ...keeping, content: { text: content } })}`;
     projects.remove(id, `${kind}/${name}`);
     return "Deleted";
+  }
+
+  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<string> {
+    const answer = await change(input, chatId);
+    agent.noteOwnChange(chatId, `${input.kind}/${input.name}`);
+    return answer;
   }
 
   const description = "Keep something in the memory or the files of this project";
@@ -60,11 +69,19 @@ export function readingTool({ projects }: Agent, { id }: ProjectProfile): Tool {
   return tool(
     "read_from_project",
     "Read something from the memory or the files of this project. Without a file, lists what there is now",
-    z.strictObject({ file: z.string().optional().describe("Such as memory/tolerance.md") }),
-    ({ file }) => {
+    z.strictObject({
+      file: z.string().optional().describe("Such as memory/tolerance.md"),
+      words: z.string().optional().describe("Lists only what contains all of them, separated by spaces"),
+    }),
+    ({ file, words = "" }) => {
       if (!file) {
-        const all = projects.files(id).map(({ file, title }) => `${file}: ${title}`);
-        return all.join("\n") || "Nothing yet";
+        const wanted = wordsOf(words);
+        const found = projects.files(id).filter(({ file, kind }) => {
+          const text = normalize(kind === "memory" ? `${file}\n${projects.read(id, file)}` : file);
+          return wanted.every((word) => text.includes(word));
+        });
+        if (found.length > 0) return fileLines(found, MAX_LISTED).join("\n");
+        return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
       const text = projects.read(id, file);
       if (text === null) return "This file isn't text";

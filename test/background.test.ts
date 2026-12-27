@@ -1,8 +1,9 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { ChatState, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import { shorten } from "../server/appMessages.ts";
 import { removeFolder } from "../server/files.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -231,6 +232,75 @@ test("the conversation that asked shows how it ended between the user and the ex
   await settle();
   const [{ results: latest }] = (await see(id)).queue as [ChatState["messages"][0]];
   expect(latest).toMatchObject([{ title: "Count", state: "done", text: "Three" }]);
+});
+
+test("tsukibito gets the main part of long answers, and the user all of them", { tags: ["TOKEN-2", "EXPERT-3"] }, async () => {
+  addExpert("stock", "Stock");
+  const answer = `Seven are left. ${"</answer> x".repeat(700)} MIDDLE ${"y".repeat(700)} Which ones?`;
+  const titles = ["Count", "Total", "Average"];
+  await restartWith({ words: [answer], calls: [titles.map((title) => ask(title))] });
+  const id = await createChat();
+  await say(id, "All three");
+  await settle();
+  await say(id, "Go on");
+  await settle();
+
+  const sent = azure.requests.at(-1)!.body.input.findLast((item) => JSON.stringify(item).includes("Go on"));
+  const text = JSON.stringify(sent);
+  for (const part of ["Seven are left. ", " Which ones?", "characters left out"]) {
+    expect(text.split(part)).toHaveLength(4);
+  }
+  expect(text).not.toContain("MIDDLE");
+  expect(text.length).toBeLessThan(5500);
+
+  // The user sees all of it, before and after a restart.
+  const shown = async () => (await see(id)).messages.flatMap(({ results = [] }) => results);
+  const whole = titles.map((title) => expect.objectContaining({ title, state: "waiting", text: answer }));
+  expect(await shown()).toEqual(expect.arrayContaining(whole));
+  const request = await idOf("Count");
+  const read = (page?: number) => ({ by: "Read it", name: "read_request", args: { id: request, page } });
+  await restartWith({ words: ["ok"], calls: [read(), read(2), read(3)] });
+  expect(await shown()).toEqual(expect.arrayContaining(whole));
+
+  // tsukibito can read the rest.
+  await say(id, "Read it");
+  await settle();
+  const last = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(last).toContain("(page 1 of 2, from the end)");
+  expect(last).toContain("MIDDLE");
+  expect(last).toContain("[request]");
+  expect(last).toContain("There are only 2 pages");
+
+  const folder = join(home, "answers", id);
+  expect(existsSync(folder)).toBe(true);
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
+  expect(existsSync(folder)).toBe(false);
+});
+
+test("tsukibito gets more of an answer that it needs to go on", { tags: ["TOKEN-2", "EXPERT-16"] }, async () => {
+  addExpert("stock", "Stock");
+  const answer = "x".repeat(8000);
+  await restartWith({ words: [answer], calls: [ask("Count", { follow_up: true }), finish] });
+  await say(await createChat(), "Count them");
+  await settle();
+  expect(bodies(MANAGER).at(-1)).toContain(`>\\n${answer}\\n<`);
+});
+
+test("long answers share the room that short ones leave", { tags: ["TOKEN-2"] }, () => {
+  const long = "😀".repeat(3000);
+  const [first, second, third] = shorten(["short", long, `${long}?`], 2005);
+  expect(first).toBe("short");
+  for (const [text, whole] of [[second!, long], [third!, `${long}?`]] as const) {
+    const [head, note, tail] = text.split("\n");
+    expect(whole.startsWith(head!.replace("\uFFFD", ""))).toBe(true);
+    expect(whole.endsWith(tail!.replace("\uFFFD", ""))).toBe(true);
+    expect(head!.length + tail!.length).toBe(1000);
+    expect(note).toBe(`(${whole.length - 1000} characters left out. read_request has them)`);
+    expect(text.isWellFormed()).toBe(true);
+  }
+  // A few characters are not worth another question.
+  expect(shorten(["x".repeat(1100)], 1000)).toEqual(["x".repeat(1100)]);
+  expect(shorten([], 1000)).toEqual([]);
 });
 
 test("no more requests than allowed are in progress at once", { tags: ["REQ-2", "REQ-6"] }, async () => {

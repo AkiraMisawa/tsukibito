@@ -157,7 +157,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
 - **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
-- **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself.
+- **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself. Each names its project, and those of the same project come first.
 - **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
@@ -168,7 +168,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-2** A project has its own conversation with tsukibito. What is asked there belongs to the project, is listed beside the conversation by state, and opens there.
 - **PROJ-3** In a project, tsukibito can ask only the experts that are chosen for it, or all of them if none is.
 - **PROJ-4** The goal and the rules of a project reach tsukibito and every expert who works on it, and no other conversation.
-- **PROJ-5** tsukibito and the experts keep what matters to a project in its memory, and results in its files, without asking the user. Every later conversation of the project knows what there is and can read it. Nothing is written elsewhere, and no file of another request is replaced by accident.
+- **PROJ-5** tsukibito and the experts keep what matters to a project in its memory, and results in its files, without asking the user. Every later conversation of the project knows what there is and can read it. Files never push the memory out of the list, and tsukibito can search for what is too old for it. Nothing is written elsewhere, and no file of another request is replaced by accident.
 - **PROJ-6** The user reads the memory and the files beside the conversation, sees who wrote them, saves copies, and deletes them.
 - **PROJ-7** An expert who works on a project can read its folders in place and change the code of its repositories.
 - **PROJ-8** Deleting a project deletes its conversations, its memory, and its files. The folders and repositories that it names stay.
@@ -182,6 +182,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-16** The page of a project shows what the project has used in this month.
 - **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. If the project lacks an expert of one of them, everything stays where it is. From the next message on, it works as one of the project.
 - **PROJ-18** A request in a project that fits none of its experts goes to tsukibito itself, in the background and beside the conversation like any other. It can read the folders and change the code of the repositories of the project, so a project needs no experts.
+- **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
+- **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
 
 ## Tasks
 
@@ -214,7 +216,7 @@ What the user has to do. No model is involved in any of it.
 
 ## Knowledge
 
-- **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.
+- **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added. If the index is long, the expert gets the beginning and hears that there is more.
 - **KNOW-2** An expert can use the skills in its folder.
 - **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
 - **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
@@ -244,7 +246,7 @@ What the user has to do. No model is involved in any of it.
 ## Tokens
 
 - **TOKEN-1** Knowledge files and skill bodies are sent only when an expert opens them.
-- **TOKEN-2** What an expert reads never enters the conversation of tsukibito. Only the answer does.
+- **TOKEN-2** What an expert reads never enters the conversation of tsukibito. Only the answer does. Of long answers, tsukibito gets the beginning and the end and can read the rest. The user always sees all of it.
 - **TOKEN-3** Rarely used tools and those of MCP servers are described to the model only when it looks for them.
 - **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
@@ -257,6 +259,7 @@ What the user has to do. No model is involved in any of it.
 - **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, project, conversation, model, or day, with automatic work apart.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
+- **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
 
 ## Screen
 

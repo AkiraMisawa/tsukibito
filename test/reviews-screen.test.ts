@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { message, open, page, reply, tab } from "./browser.ts";
+import { message, open, page, reply, send, tab } from "./browser.ts";
 import { startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { host, restartWith } from "./harness.ts";
@@ -36,8 +36,7 @@ async function openReviews(): Promise<void> {
 async function review(address: string): Promise<void> {
   await restartWith({ words: ["Two ", "questions"], calls: [READ, DRAFTS] });
   await openReviews();
-  await message().fill(address);
-  await message().press("Enter");
+  await send(address);
   await comment(2).waitFor();
   await pane().getByText("Two questions").waitFor();
 }
@@ -122,8 +121,7 @@ test("the user talks with the review agent beside the difference", { tags: ["REV
 
   const less = { name: "draft_review", args: { comments: [{ file: "price.txt", line: 1, text: "Fine" }] } };
   await restartWith({ words: ["Added one"], calls: [less] });
-  await message().fill("Anything good?");
-  await message().press("Enter");
+  await send("Anything good?");
   await comment(1).getByText("Fine").waitFor();
   await reply().getByText("Added one").waitFor();
   await button("Send 3 comments to GitHub").waitFor();
@@ -141,8 +139,7 @@ test("the page says what stands in the way of a review", { tags: ["REVIEW-1", "R
   const forge = await startFakeForge({ refuses: "The pull request is locked" });
   const address = await propose(forge);
   await openReviews();
-  await message().fill("Please review my code");
-  await message().press("Enter");
+  await send("Please review my code");
   await page.getByRole("alert").getByText("Give the address of a pull request").waitFor();
   expect(await message().inputValue()).toBe("Please review my code");
 
@@ -157,8 +154,7 @@ test("the page says what stands in the way of a review", { tags: ["REVIEW-1", "R
   await forge.propose("Use digits", "Shorter", { "AGENTS.md": null });
   await forge.git("update-ref", "refs/pull/1/head", "refs/pull/2/head");
   await restartWith({ words: ["Better"], calls: [READ] });
-  await message().fill("Look again");
-  await message().press("Enter");
+  await send("Look again");
   await main().getByText("These comments have no line any more").waitFor();
   await comment(4).getByText("Draft · price.txt:4 · Lines 3 to 4").waitFor();
 });

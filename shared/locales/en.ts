@@ -735,6 +735,8 @@ export const en = {
     detail: (sent: string, cached: string, received: string) =>
       `${sent} sent (${cached} at the cached rate), ${received} received`,
     credits: (credits: string) => `${credits} AI credits`,
+    creditsAtLeast: (credits: string) => `${credits}+ AI credits`,
+    creditsUnknown: "AI credits unknown",
     dollars: (dollars: string) => `${dollars} at API prices`,
   },
 
@@ -756,11 +758,15 @@ export const en = {
       tokens: "Tokens",
       yourTokens: "Tokens (you)",
       automaticTokens: "Tokens (automatic)",
+      unreported: "Replies of unknown cost",
     },
+    atLeast: (cost: string) => `${cost}+`,
     deletedChat: "Deleted conversation",
     noPrice: (models: string) =>
       `The cost doesn't include ${models}, because the price is not known.`,
     addPrice: "Add it to the settings",
+    unreported: (count: string) =>
+      `Replies and summaries whose cost GitHub Copilot has not reported: ${count}. The real cost can be higher.`,
     coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
     hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
   },
