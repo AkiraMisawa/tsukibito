@@ -14,6 +14,7 @@ import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import type { Project } from "../shared/projects.ts";
+import type { Task } from "../shared/tasks.ts";
 import {
   answerApproval,
   createChat,
@@ -41,6 +42,7 @@ import {
   pageLink,
   projectLink,
   settingsLink,
+  tasksLink,
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyText } from "./ReplyText.tsx";
@@ -265,6 +267,7 @@ export function Talk(props: TalkProps) {
           name={inPane ? person.name : summary.title}
           heading={heading}
           newLink={newLink()}
+          task={overview.tasks?.tasks.find(({ help }) => help?.request === summary.id)}
           projects={overview.projects}
           onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
           canFinish={request?.state === "waiting" && !chat.running}
@@ -354,6 +357,8 @@ type TopicProps = {
   /** Shown instead of the name */
   heading?: ReactNode;
   newLink?: string;
+  /** The task of the user that it is about */
+  task?: Task;
   /** Where it can go */
   projects: Project[];
   canFinish: boolean;
@@ -364,9 +369,10 @@ type TopicProps = {
 
 /** What the open conversation is about, and what can be done with it */
 function TopicLine(props: TopicProps) {
-  const { chat, name, heading, newLink, projects, canFinish, onFinish, onMove, onDelete } = props;
+  const { chat, name, heading, newLink, task, projects } = props;
+  const { canFinish, onFinish, onMove, onDelete } = props;
   const { title, request } = chat;
-  const { chats: texts, requests } = useTexts();
+  const { chats: texts, requests, tasks } = useTexts();
   const people = usePeople();
   const [deleting, setDeleting] = useState(false);
   const { origins } = requests;
@@ -389,6 +395,11 @@ function TopicLine(props: TopicProps) {
         </>
       ) : (
         <>
+          {task && (
+            <a className="plain" href={tasksLink("list", task.id)}>
+              {tasks.helper.see}
+            </a>
+          )}
           {newLink && (
             <a className="plain" href={newLink}>
               {request ? texts.newRequest : texts.new}

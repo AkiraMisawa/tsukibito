@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CalendarView } from "../shared/calendar.ts";
+import type { ChatSummary } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import { lateTasks, makePlan, type Plan, type Situation } from "../shared/plan.ts";
-import type { Task, TaskView } from "../shared/tasks.ts";
+import type { Task, TaskMode, TaskView } from "../shared/tasks.ts";
 import { fetchCalendars } from "./api.ts";
 
 /** The server reads a calendar again only if that was some minutes ago. */
@@ -17,10 +18,13 @@ export type Board = Pick<CalendarView, "calendars"> & {
   plan: Plan;
   /** The tasks that the plan ends too late */
   late: Set<Task>;
+  /** The requests to the experts who do tasks */
+  requests: Map<Task, ChatSummary>;
+  modes: Record<string, TaskMode>;
 };
 
 /** Makes the plan again when a task or a meeting changes, and as time goes on. */
-export function useBoard(view: TaskView | null) {
+export function useBoard(view: TaskView | null, chats: ChatSummary[]) {
   const [{ calendars, meetings }, setCalendar] = useState<CalendarView>({
     calendars: [],
     meetings: [],
@@ -42,13 +46,20 @@ export function useBoard(view: TaskView | null) {
 
   const board = useMemo((): Board | null => {
     if (!view) return null;
-    const { tasks, workday, daysOff } = view;
+    const { tasks, workday, daysOff, modes } = view;
     const situation = { workday, meetings, daysOff, now };
     const open = tasks.filter(({ doneAt }) => !doneAt);
     const plan = makePlan(open, situation);
     const late = lateTasks(plan, open, now);
-    return { calendars, tasks, open, situation, today: localDay(now), plan, late };
-  }, [view, calendars, meetings, now]);
+    const requests = new Map(
+      tasks.flatMap((task) => {
+        const chat = task.help && chats.find(({ id }) => id === task.help!.request);
+        return chat?.request ? [[task, chat] as const] : [];
+      }),
+    );
+    const today = localDay(now);
+    return { calendars, tasks, open, situation, today, plan, late, requests, modes };
+  }, [view, chats, calendars, meetings, now]);
 
   return { board, reloadCalendars };
 }

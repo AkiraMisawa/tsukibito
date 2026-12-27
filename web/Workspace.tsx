@@ -4,7 +4,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import type { PricedUsage } from "../shared/usage.ts";
-import { changeSetting, fetchModels, fetchUsage, toProblem } from "./api.ts";
+import { changeSetting, fetchModels, fetchUsage, setTaskMode, toProblem } from "./api.ts";
 import { ArchivePage } from "./ArchivePage.tsx";
 import { thisMonth } from "./dates.ts";
 import { ExpertSettings } from "./ExpertSettings.tsx";
@@ -66,7 +66,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, current, experts, projects } = overview;
-  const { board, reloadCalendars } = useBoard(overview.tasks);
+  const { board, reloadCalendars } = useBoard(overview.tasks, chats);
   const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
 
   const inSettings = place.kind === "settings";
@@ -193,6 +193,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             board={board}
             view={place.view}
             current={place.task}
+            experts={experts}
             projects={projects}
             onChange={reload}
             onCalendarsChange={reloadCalendars}
@@ -242,12 +243,14 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           <ExpertSettings
             expert={expert}
             models={models?.options ?? []}
+            taskMode={overview.tasks?.modes[expert.id] ?? "ask"}
             isSaved={Boolean(settings?.values.personalRepository) && !expert.shared}
             key={expert.id}
             onChange={async (path, value) => {
               onSettingsChange(await changeSetting(["experts", expert.id, ...path], value));
               await reload();
             }}
+            onTaskModeChange={(mode) => setTaskMode(expert.id, mode).then(reload)}
           />
         );
       }

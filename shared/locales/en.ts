@@ -57,6 +57,10 @@ export const en = {
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
+    "task-limit": (limit: string) =>
+      `Stopped, because the tasks that experts begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "task-not-begun": () =>
+      "The expert hasn't begun by itself, because automatic work is stopped or has used today's tokens. The task is in the plan.",
     "task-not-found": () => "This task doesn't exist any more.",
     "token-limit": (limit: string) =>
       `Stopped, because it used more than ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
@@ -297,6 +301,32 @@ export const en = {
     delete: "Delete",
     close: "Close",
 
+    helper: {
+      title: "Give it to an expert",
+      fits: (name: string) => `This fits the field of ${name}.`,
+      hint: (asker: string) =>
+        asker
+          ? `You get the result to check, with a message to ${asker}. Nothing is sent.`
+          : "You get the result to check.",
+      expert: "Expert",
+      choose: "Choose an expert",
+      give: "Let the expert do it",
+      canDo: (name: string) => `${name} can do this.`,
+      letDo: (name: string) => `Let ${name} do it`,
+      begins: (name: string) => `${name} begins as soon as you add it.`,
+      notNow: "I'll do it myself",
+      begun: (name: string) => `${name} begins with it.`,
+      open: "See the conversation",
+      see: "See the task",
+      takeBack: "I'll do it myself",
+      takenBack: (title: string) => `"${title}" is yours again.`,
+      reply: (asker: string) => (asker ? `Message to ${asker}` : "Message"),
+      copyAndFinish: "Copy and finish",
+      copiedAndFinished: (title: string) => `Copied, you can paste it now. "${title}" is done.`,
+      toCheck: "To check",
+      atWork: "Experts are at work",
+    },
+
     draft: "New task",
     noDueFound: "The message doesn't say clearly when this is due.",
     inTimeFor: (meeting: string) => `In time for "${meeting}" in your calendar.`,
@@ -454,6 +484,14 @@ export const en = {
     description: "What it takes care of",
     descriptionHint: (path: string) =>
       `Its name, its description and the names of its folders are in ${path}. They are the same for everybody who uses this expert.`,
+    tasks: "Your tasks in this field",
+    taskModes: {
+      ask: "Asks before it begins",
+      auto: "Begins as soon as you add one",
+      never: "Gets none",
+    },
+    tasksHint:
+      "Holds on this computer only. What experts begin by themselves has a limit of tokens per day, which is in the settings under Tasks.",
     ownChoice: "This is your own choice. If you share the expert, it stays with you.",
     recommended: (choice: string) => `As recommended for this expert (${choice})`,
     folders: "Folders it needs",
@@ -735,6 +773,10 @@ export const en = {
       "workday.breakEnd": {
         title: "End of the break",
         help: "The same time as the start means that there is none.",
+      },
+      taskTokensPerDay: {
+        title: "Tokens for tasks per day",
+        help: "What experts may use per day for tasks that they begin by themselves. After that, they ask first. Which experts may do that is in their own settings.",
       },
       "workday.days": { title: "Working days", help: "Single days off are set in the calendar." },
       "workday.buffer": {
