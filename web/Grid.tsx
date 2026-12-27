@@ -1,5 +1,10 @@
 import "@ex-grid/core/styles.css";
-import type { GridColumn, GridColumnMenuSlotContext, GridTemplateCell } from "@ex-grid/core";
+import {
+  japaneseGridWords,
+  type GridColumn,
+  type GridColumnMenuSlotContext,
+  type GridTemplateCell,
+} from "@ex-grid/core";
 import { ExGrid, templateColumn, useMenuItems } from "@ex-grid/react";
 import {
   useEffect,
@@ -10,7 +15,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useLanguage, useTexts } from "./language.ts";
+import type { Language } from "../shared/locales/index.ts";
+import { useLanguage } from "./language.ts";
 
 const ROW_HEIGHT_PX = 40;
 const HEADER_HEIGHT_PX = 36;
@@ -19,6 +25,10 @@ const BORDERS_PX = 2;
 export const GRID_FONT = {
   family: '"M PLUS 2 Variable", "Yu Gothic UI", "Hiragino Sans", sans-serif',
   sizePx: 14,
+};
+/** ex-grid brings its own translations. Languages without one get English */
+const WORDS: Partial<Record<Language, (id: string) => string | undefined>> = {
+  ja: japaneseGridWords,
 };
 
 export type Column<Row> = {
@@ -52,7 +62,6 @@ type Props<Row> = {
 /** An ex-grid that is as wide as its parent */
 export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
   const language = useLanguage();
-  const words = useTexts().grid;
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -104,7 +113,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
           highlightHoverRow
           font={GRID_FONT}
           ariaLabel={label}
-          commandLabel={(id) => words[id]}
+          commandLabel={WORDS[language]}
           locale={language}
           chrome={CHROME}
         />
