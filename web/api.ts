@@ -11,7 +11,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
-import type { Remark, ReviewDecision, ReviewView } from "../shared/reviews.ts";
+import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
@@ -100,6 +100,16 @@ export async function activateAccount(id: string): Promise<void> {
 
 export async function signOut(id: string): Promise<void> {
   await request(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Asks GitHub what waits for the user's review. */
+export async function fetchReviewRequests(): Promise<ReviewRequests> {
+  return (await request("/api/review-requests")).json();
+}
+
+/** Whether the review agent begins by itself with what others ask the user to review */
+export async function changeAutomaticReviews(automatic: boolean): Promise<void> {
+  await send("PATCH", "/api/review-requests", { automatic });
 }
 
 /** `text` names the pull request. Returns the id of the conversation with the review agent. */

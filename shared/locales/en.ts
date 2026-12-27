@@ -58,6 +58,10 @@ export const en = {
     "pull-request-unreadable": (reason: string) => `The pull request can't be read: ${reason}`,
     "review-not-sent": (reason: string) => `Nothing was sent. The drafts are still here. ${reason}`,
     "review-without-summary": () => "Write a summary first. GitHub needs one for this.",
+    "review-requests-unreadable": (reason: string) =>
+      `Can't find out which reviews others ask you for: ${reason}`,
+    "review-limit": (limit: string) =>
+      `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "comment-not-found": () => "This comment is not a draft any more.",
@@ -196,6 +200,12 @@ export const en = {
     detail: "Reads pull requests for you. Only you send comments to GitHub",
     intro: "Give the review agent the address of a pull request. It reads the code and drafts comments on lines. You check them, and send them to GitHub.",
     none: "No reviews yet",
+    waiting: "Waiting for your review",
+    begin: "Have it reviewed",
+    again: "Have it looked at again",
+    automatic: "Begin by itself when someone asks me personally for a review",
+    automaticHint: (tokens: number) =>
+      `Until ${tokens.toLocaleString("en")} tokens a day are used up, on this computer only. Nothing goes to GitHub by itself.`,
     address: "Address of a pull request, and what to look at",
     name: (repository: string, number: number) => `${repository} #${number}`,
     by: (author: string) => `by ${author}`,
@@ -853,6 +863,10 @@ export const en = {
       "workday.breakEnd": {
         title: "End of the break",
         help: "The same time as the start means that there is none.",
+      },
+      reviewTokensPerDay: {
+        title: "Tokens for reviews per day",
+        help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",

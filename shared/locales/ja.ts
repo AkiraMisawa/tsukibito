@@ -56,6 +56,9 @@ export const ja: Texts = {
     "pull-request-unreadable": (reason) => `プルリクエストを読めません: ${reason}`,
     "review-not-sent": (reason) => `何も送っていません。下書きは残っています。${reason}`,
     "review-without-summary": () => "先にまとめを書いてください。この送り方では、GitHubがまとめを必要とします",
+    "review-requests-unreadable": (reason) => `頼まれているレビューを確認できません: ${reason}`,
+    "review-limit": (limit) =>
+      `自動で始めるレビューに使える今日の${Number(limit).toLocaleString("ja")}トークンを使い切ったので、止めました。メッセージを送ると続けられます`,
     "comment-misplaced": (place) =>
       `プルリクエストが変わり、${place} へのコメントを付ける行がなくなりました。削除するか、まとめに書いてください`,
     "comment-not-found": () => "このコメントは、もう下書きではありません",
@@ -191,6 +194,12 @@ export const ja: Texts = {
     detail: "プルリクエストを代わりに読みます。GitHubにコメントを送るのは、あなただけです",
     intro: "レビューエージェントに、プルリクエストのアドレスを渡してください。コードを読み、行ごとにコメントを下書きします。確かめてから、GitHubに送れます",
     none: "レビューはまだありません",
+    waiting: "あなたのレビューを待っているもの",
+    begin: "レビューさせる",
+    again: "もう一度見させる",
+    automatic: "自分あてにレビューを頼まれたら、自動で始める",
+    automaticHint: (tokens) =>
+      `1日${tokens.toLocaleString("ja")}トークンまで、このコンピューターだけで動きます。GitHubに自動で送ることはありません`,
     address: "プルリクエストのアドレスと、見てほしいこと",
     name: (repository, number) => `${repository} #${number}`,
     by: (author) => `${author} さんから`,
@@ -814,6 +823,10 @@ export const ja: Texts = {
       "workday.end": { title: "仕事を終える時刻", help: "時刻のない期限は、ここまでと考えます。" },
       "workday.breakStart": { title: "休憩の始まり", help: "休憩にはタスクを入れません。" },
       "workday.breakEnd": { title: "休憩の終わり", help: "始まりと同じ時刻にすると、休憩なしになります。" },
+      reviewTokensPerDay: {
+        title: "レビューの自動実行に使えるトークン（1日）",
+        help: "レビューエージェントが自動で始めるレビューに、1日に使えるトークンの数です。使い切ると、続きは次の日に始めます。自動で始めるかどうかは、レビューの画面で決めます。",
+      },
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
         help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",

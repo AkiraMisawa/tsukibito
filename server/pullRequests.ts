@@ -20,6 +20,8 @@ export type Forge = {
   /** The name of the user there */
   account(): Promise<string>;
   json(path: string, body?: object): Promise<unknown>;
+  /** Finds pull requests in all repositories on the same server, latest first. */
+  search(query: string): Promise<unknown>;
   text(path: string): Promise<string>;
 };
 
@@ -71,6 +73,10 @@ export async function forgeOf(address: string, options: SignIn = {}): Promise<Fo
   return {
     owner,
     account: async () => z.object({ login: z.string() }).parse(JSON.parse(await ask("/user"))).login,
+    search: async (q) => {
+      const query = new URLSearchParams({ q, sort: "updated", per_page: "50" });
+      return JSON.parse(await ask(`/search/issues?${query}`));
+    },
     json: async (path, body) => JSON.parse(await inRepository(path, body)),
     text: inRepository,
   };

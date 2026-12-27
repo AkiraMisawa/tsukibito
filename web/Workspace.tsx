@@ -66,6 +66,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string }>();
 
   const report = (error: unknown) => setProblem(toProblem(error));
+  /** A number from the settings, or what counts without it */
+  const settingOf = (key: "parallelRequests" | "reviewTokensPerDay") =>
+    settings?.values[key] ?? (settings?.schema.properties?.[key]?.default as number | undefined);
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, current, experts, projects } = overview;
   const { board, reloadCalendars } = useBoard(overview.tasks, chats);
@@ -192,7 +195,13 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     if (place.kind === "reviews") {
       return (
-        <ReviewsPage chats={chats} models={models} settings={settings?.values} onChange={reload} />
+        <ReviewsPage
+          chats={chats}
+          models={models}
+          settings={settings?.values}
+          tokensPerDay={settingOf("reviewTokensPerDay")}
+          onChange={reload}
+        />
       );
     }
     if (chat?.request?.review) {
@@ -311,7 +320,6 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         />
       );
     }
-    const limit = settings?.values.parallelRequests ?? settings?.schema.properties?.parallelRequests?.default;
     return (
       <ProjectPage
         key={project.id}
@@ -319,7 +327,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         view={place.kind === "project" ? place.view : "talk"}
         file={place.kind === "project" ? place.file : undefined}
         open={open}
-        limit={limit as number | undefined}
+        limit={settingOf("parallelRequests")}
         usage={usage.filter((record) => record.project === project.id)}
         board={board}
         overview={overview}

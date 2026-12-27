@@ -424,6 +424,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ id }, 201);
   });
 
+  app.get("/api/review-requests", async (c) => {
+    return c.json(await (await host.agent).reviewRequests.view());
+  });
+
+  app.patch("/api/review-requests", async (c) => {
+    const { automatic } = await readBody(c, z.strictObject({ automatic: z.boolean() }));
+    (await host.agent).reviewRequests.setAutomatic(automatic);
+    return c.body(null, 204);
+  });
+
   app.get("/api/reviews/:id", async (c) => {
     return c.json(await (await host.agent).reviews.view(c.req.param("id")));
   });

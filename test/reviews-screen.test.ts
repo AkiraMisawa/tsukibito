@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { message, open, page, reply, tab } from "./browser.ts";
 import { startFakeForge, type FakeForge } from "./fake-forge.ts";
-import { restartWith } from "./harness.ts";
+import { addExpert } from "./folders.ts";
+import { host, restartWith } from "./harness.ts";
 
 // The page of the review agent.
 
@@ -172,4 +173,38 @@ test("on their own pull request, the user can only comment", { tags: ["REVIEW-3"
   await button("Send 2 comments to GitHub").click();
   await page.getByText("Your comments are on GitHub.").waitFor();
   expect(forge.sentReviews).toMatchObject([{ event: "COMMENT" }]);
+});
+
+test("the user has the agent begin with what waits, and lets it begin by itself", { tags: ["REVIEW-6", "REVIEW-7", "REVIEW-8"] }, async () => {
+  const forge = await startFakeForge();
+  await propose(forge);
+  await forge.propose("Add a price", "", { "price.txt": "four\n" });
+  forge.waiting.personally.push(1);
+  addExpert("dev", "Developer", `repositories: [${forge.address}, https://a.invalid/acme/other.git]\n`);
+  await restartWith({ words: ["Two ", "questions"], calls: [READ, DRAFTS] });
+  await openReviews();
+  const waiting = page.getByRole("region", { name: "Waiting for your review" });
+  await waiting.getByText("pricer #1 by ann").waitFor();
+  await waiting.getByText("Can't find out which reviews others ask you for: https://a.invalid").waitFor();
+  await button("Have it reviewed").click();
+  await button("Send 2 comments to GitHub").click();
+  await page.getByText("Your comments are on GitHub.").waitFor();
+
+  // The author asks again.
+  forge.waiting.personally.push(1);
+  await tab("Reviews").click();
+  await button("Have it looked at again").click();
+  await expect.poll(() => reply().count()).toBe(2);
+
+  await tab("Reviews").click();
+  const automatic = page.getByRole("switch", { name: "Begin by itself" });
+  await waiting.getByText("500,000 tokens a day").waitFor();
+  await automatic.click();
+  await expect.poll(() => automatic.getAttribute("aria-checked")).toBe("true");
+  const { reviewRequests } = await host.agent;
+  await reviewRequests.check();
+  forge.waiting.personally.push(2);
+  await reviewRequests.check();
+  await main().getByRole("link", { name: "Add a price" }).click();
+  await pane().getByText("Review agent · Automatic").waitFor();
 });

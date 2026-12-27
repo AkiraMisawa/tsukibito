@@ -1214,6 +1214,53 @@ input[type="search"]:focus-visible {
   --ex-font-family: inherit;
 }
 
+/* Reviews: what others ask for */
+
+.waiting-reviews h2 {
+  font-size: 15px;
+}
+
+.waiting-reviews ul {
+  margin: 8px 0 16px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.waiting-reviews ul:empty {
+  display: none;
+}
+
+.waiting-reviews li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 8px 8px 14px;
+}
+
+.waiting-reviews li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.waiting-reviews li button {
+  min-height: 34px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 17px;
+}
+
+.waiting-reviews .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.waiting-reviews .choice small {
+  display: block;
+}
+
 /* Reviews: what a pull request changes, with comments below the lines */
 
 .review .scroll {

@@ -21,6 +21,9 @@ import type { Commits, Repositories } from "./repositories.ts";
 import { toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { lookAt, type PullRequestView } from "./reviews.ts";
 
+/** A review that is about to begin */
+export type FoundPullRequest = Stored;
+
 type Stored = Review & {
   /** Of the repository */
   address: string;
@@ -85,6 +88,17 @@ export class CodeReviews {
 
   has(chatId: string): boolean {
     return this.#all.has(chatId);
+  }
+
+  /** The addresses of all repositories with a review */
+  get repositories(): string[] {
+    return [...this.#all.values()].map(({ address }) => address);
+  }
+
+  /** The conversation about a pull request, if there is one */
+  chatOf(url: string): string | undefined {
+    const wanted = url.toLowerCase();
+    return [...this.#all].findLast(([, review]) => review.url.toLowerCase() === wanted)?.[0];
   }
 
   /** What code the review agent looks at, and where */

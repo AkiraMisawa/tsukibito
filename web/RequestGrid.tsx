@@ -85,7 +85,7 @@ function describeColumns(
     origin: {
       value: ({ request }) => {
         const { origins } = texts.requests;
-        if (request?.trigger) return origins.automatic;
+        if (request?.trigger || request?.automatic) return origins.automatic;
         return request?.askedBy ? people().name : origins.user;
       },
       least: 108,

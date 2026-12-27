@@ -399,7 +399,7 @@ function TopicLine(props: TopicProps) {
   const [deleting, setDeleting] = useState(false);
   const { origins } = requests;
   const state = stateOf(chat);
-  const origin = request?.askedBy ? people().name : origins[request?.trigger ? "automatic" : "user"];
+  const origin = request?.askedBy ? people().name : origins[request?.trigger || request?.automatic ? "automatic" : "user"];
 
   return (
     <div className="topic">

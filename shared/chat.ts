@@ -219,6 +219,8 @@ export type ExpertRequest = {
   askedBy?: RequestOrigin;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
+  /** Set if the review agent began by itself */
+  automatic?: boolean;
   /** Why it ended early */
   problem?: Problem;
   /** Whether it ended without the user having seen it */

@@ -20,10 +20,11 @@ import { describeAsked, withResults } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
-import { CodeReviews } from "./codeReviews.ts";
+import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import type { Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
+import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
 import { Engines } from "./engines.ts";
@@ -40,6 +41,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { Requests, type RequestRecord } from "./requests.ts";
+import { ReviewRequests } from "./reviewRequests.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, requestTools, reviewerTools } from "./tools.ts";
@@ -53,7 +55,7 @@ const SWEEP_INTERVAL_MS = 60_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 /** What stops an expert who has used enough tokens */
-const LIMITS = new Set<string | undefined>(["token-limit", "task-limit"]);
+const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit"]);
 
 type ExpertTask = {
   /** Without one, tsukibito does it itself in the background. Only in a project */
@@ -80,12 +82,15 @@ type AgentOptions = {
   /** How many requests may be in progress at once */
   parallelRequests: () => number;
   tasks: Tasks;
-  /** How much the tasks that experts begin by themselves may use per day */
-  taskTokensPerDay: () => number;
+  /** How much the work that begins by itself may use per day */
+  tokensPerDay: { tasks: () => number; reviews: () => number };
 };
 
 /** A conversation that is about to begin */
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
+
+/** The first message of a request */
+type Launch = Prepared & Pick<Outgoing, "text" | "attachments" | "maxTokens">;
 
 /** Where a new conversation belongs: to an expert, to a project, or to neither */
 type Belonging = { expert?: string; project?: string };
@@ -105,6 +110,7 @@ export class Agent {
   readonly triggers: Triggers;
   readonly pullRequests: PullRequestWatch;
   readonly reviews: CodeReviews;
+  readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
@@ -113,6 +119,7 @@ export class Agent {
   readonly #mcpServers: Config["mcpServers"];
   readonly #dispatcher: Dispatcher;
   readonly #tasks: Tasks;
+  readonly #daily: { tasks: DailyTokens; reviews: DailyTokens };
   readonly #chats = new Map<string, Chat>();
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
@@ -122,7 +129,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, tasks, taskTokensPerDay }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, tasks, tokensPerDay }: AgentOptions,
   ) {
     this.#home = home;
     this.#config = config;
@@ -145,7 +152,30 @@ export class Agent {
         this.#dispatcher.messages(chatId).some(({ maxTokens }) => maxTokens !== undefined),
       isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
-    this.helpers = new TaskHelpers({ ...this, tasks, tokensPerDay: taskTokensPerDay });
+    const { requests, triggers, usage, reviews } = this;
+    this.#daily = {
+      tasks: new DailyTokens({
+        ...{ requests, triggers, usage, limit: tokensPerDay.tasks },
+        includes: (chatId) => !requests.get(chatId)?.trigger && !reviews.has(chatId),
+      }),
+      reviews: new DailyTokens({
+        ...{ requests, triggers, usage, limit: tokensPerDay.reviews },
+        includes: (chatId) => reviews.has(chatId),
+      }),
+    };
+    this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
+    this.reviewRequests = new ReviewRequests(home, {
+      repositories: () => [...this.#knownRepositories().map(({ address }) => address), ...reviews.repositories],
+      stateOf: (url) => {
+        const chatId = reviews.chatOf(url);
+        if (chatId === undefined) return "none";
+        return requests.get(chatId)?.done && reviews.standing(chatId)?.sent ? "sent" : "open";
+      },
+      isPaused: () => triggers.paused,
+      mayStart: () => this.#daily.reviews.mayStart(),
+      start: (url) => this.#reviewUnasked(url),
+      program: config.gitPath,
+    });
     this.#dispatcher = new Dispatcher(new Outbox(join(home, "outbox")), {
       limit: parallelRequests,
       counts: (chatId) => this.requests.get(chatId) !== undefined,
@@ -175,6 +205,7 @@ export class Agent {
     await agent.#engine.start();
     agent.triggers.start();
     agent.pullRequests.start();
+    agent.reviewRequests.start();
     agent.goOn();
     return agent;
   }
@@ -226,16 +257,36 @@ export class Agent {
     }
   }
 
-  /** Has the review agent look at the pull request that the message names. Returns the conversation. */
+  /**
+   * Has the review agent look at the pull request that the message names, in the conversation about
+   * it if there is one. Returns the conversation.
+   */
   async startReview({ model, ...message }: UserMessage): Promise<string> {
-    const review = await this.reviews.find(message.text, this.#knownRepositories());
-    const { title, workspace } = review;
-    const id = this.#engine.newId(model);
-    this.reviews.add(id, review);
-    this.requests.set(id, { expert: null, title, workspace, askedAt: new Date().toISOString(), done: false });
-    // If it can't begin, the request says why.
-    void this.#dispatcher.add({ chatId: id, model, ...message }).catch(() => {});
-    return id;
+    const found = await this.reviews.find(message.text, this.#knownRepositories());
+    const known = this.reviews.chatOf(found.url);
+    const chat = known && (await this.open(known));
+    if (!chat || !canSwitch(chat.state.model ?? "", model)) {
+      return this.#beginReview(found, { chatId: this.#engine.newId(model), model, ...message });
+    }
+    await this.send(known, { model, ...message });
+    return known;
+  }
+
+  /** Someone has asked the user for a review, and the user lets the agent begin by itself. */
+  async #reviewUnasked(url: string): Promise<void> {
+    const message = { text: url, maxTokens: "shared" as const };
+    const chatId = this.reviews.chatOf(url);
+    if (chatId) return void this.#dispatcher.add({ chatId, ...message }).catch(() => {});
+    const { model, effort } = await this.#choose(null);
+    const found = await this.reviews.find(url, this.#knownRepositories());
+    this.#beginReview(found, { chatId: this.#engine.newId(model), model, effort, ...message });
+  }
+
+  #beginReview(found: FoundPullRequest, message: Launch): string {
+    const { title, workspace } = found;
+    this.reviews.add(message.chatId, found);
+    const automatic = message.maxTokens !== undefined || undefined;
+    return this.#launch(message, { expert: null, title, workspace, automatic });
   }
 
   /** Puts the drafts of a review on GitHub. The request is then done. */
@@ -337,7 +388,7 @@ export class Agent {
 
   /** Has an expert do a task of the user. `automatic` means that the user wasn't asked. */
   async doTask(id: string, expert: string, automatic: boolean): Promise<void> {
-    if (automatic && !this.helpers.mayStart()) throw new UserError("task-not-begun", undefined, 409);
+    if (automatic && !this.#daily.tasks.mayStart()) throw new UserError("task-not-begun", undefined, 409);
     const { title, source, project } = this.#tasks.get(id);
     const prepared = await this.#prepare({ expert, project: project ?? undefined });
     await this.leaveTask(id);
@@ -453,6 +504,7 @@ export class Agent {
     clearInterval(this.#sweeper);
     this.triggers.stop();
     this.pullRequests.stop();
+    this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
     await this.#engine.stop();
   }
@@ -476,20 +528,29 @@ export class Agent {
     if (project !== undefined && !this.projects.includes(project, expert)) {
       throw new UserError("expert-not-in-project", this.experts.get(expert).name);
     }
-    const { options, problems } = await this.models();
-    const usual = this.#usualFor(expert, project);
-    const model = usual.model ?? options[0]?.id;
-    if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
-    const effort = await this.#closestEffort(wanted ?? usual.effort, model);
+    const { model, effort } = await this.#choose(expert, project, wanted);
     const chatId = this.#engine.newId(model);
     if (project !== undefined) this.projects.addChat(chatId, project);
     return { chatId, model, effort };
   }
 
+  /** The model and the effort for work that the user hasn't chosen them for */
+  async #choose(
+    expert: string | null,
+    project?: string,
+    wanted?: Effort,
+  ): Promise<{ model: string; effort: Effort | null }> {
+    const { options, problems } = await this.models();
+    const usual = this.#usualFor(expert, project);
+    const model = usual.model ?? options[0]?.id;
+    if (!model) throw new UserError(problems[0]?.code ?? "no-model", problems[0]?.detail);
+    return { model, effort: await this.#closestEffort(wanted ?? usual.effort, model) };
+  }
+
   /** Begins a request. Returns its id. */
   #launch(
-    message: Prepared & Pick<Outgoing, "text" | "maxTokens">,
-    about: Pick<RequestRecord, "expert" | "title" | "trigger">,
+    message: Launch,
+    about: Pick<RequestRecord, "expert" | "title" | "trigger" | "automatic" | "workspace">,
   ): string {
     const { chatId } = message;
     this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
@@ -675,8 +736,10 @@ export class Agent {
     const { maxTokens } = this.#dispatcher.current(id) ?? {};
     if (maxTokens === undefined) return;
     if (maxTokens === "shared") {
-      const limit = this.helpers.usedUp();
-      if (limit !== null) void this.#dispatcher.interrupt(id, { code: "task-limit", detail: String(limit) });
+      const kind = this.reviews.has(id) ? "reviews" : "tasks";
+      const limit = this.#daily[kind].usedUp();
+      const code = kind === "reviews" ? "review-limit" : "task-limit";
+      if (limit !== null) void this.#dispatcher.interrupt(id, { code, detail: String(limit) });
     } else if (state.usage.input + state.usage.output > maxTokens) {
       void this.#dispatcher.interrupt(id, { code: "token-limit", detail: String(maxTokens) });
     }
@@ -801,10 +864,10 @@ export class Agent {
   }
 
   #progress(id: string, record: RequestRecord): ExpertRequest {
-    const { expert, askedBy, trigger, conclusion, problem, unread } = record;
+    const { expert, askedBy, trigger, automatic, conclusion, problem, unread } = record;
     const { approvals = [] } = this.#chats.get(id)?.state ?? {};
     return {
-      ...{ expert, askedBy, trigger, conclusion, state: this.#stateOf(id, record), approvals, unread },
+      ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals, unread },
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       review: this.reviews.standing(id),

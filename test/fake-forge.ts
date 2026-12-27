@@ -45,6 +45,8 @@ export type FakeForge = {
   opinions: Opinions;
   /** What the app has sent as reviews, in the words of GitHub */
   sentReviews: object[];
+  /** The numbers of the pull requests that wait for the user's review. Sending one takes it out */
+  waiting: { personally: number[]; asTeam: number[] };
   /** Someone else opens a pull request that changes these files. null deletes one. */
   propose(title: string, body: string, files: Record<string, string | null>): Promise<PullRequest>;
   /** What a file has on a branch, or null */
@@ -82,6 +84,7 @@ export async function startFakeForge({
     ...{ logs: {}, hidesChecks: false },
   };
   const sentReviews: object[] = [];
+  const waiting: FakeForge["waiting"] = { personally: [], asTeam: [] };
   let ignore: (() => void) | null = null;
 
   const server = createServer(async (req, res) => {
@@ -104,6 +107,13 @@ export async function startFakeForge({
     }
     const isSignedIn = req.headers.authorization === `Bearer ${TOKEN}`;
     if (url.pathname === "/api/v3/user" && isSignedIn) return answer(200, { login: "me" });
+    if (url.pathname === "/api/v3/search/issues" && isSignedIn) {
+      const query = url.searchParams.get("q")!.split(" ");
+      const numbers = query.includes("user-review-requested:@me")
+        ? waiting.personally
+        : [...waiting.personally, ...waiting.asTeam];
+      return answer(200, { items: numbers.map((number) => pullRequests[number - 1]) });
+    }
     const [, path] = /^\/api\/v3\/repos\/acme\/pricer\/(.+)$/.exec(url.pathname) ?? [];
     if (!path) return answer(404, {});
     if (!isSignedIn) return answer(401, { message: "Who?" });
@@ -141,6 +151,9 @@ export async function startFakeForge({
           return answer(422, { message: "Unprocessable Entity", errors });
         }
         sentReviews.push(JSON.parse(body.toString()));
+        for (const numbers of [waiting.personally, waiting.asTeam]) {
+          if (numbers.includes(Number(number))) numbers.splice(numbers.indexOf(Number(number)), 1);
+        }
         return answer(200, { html_url: `${origin}/acme/pricer/pull/${number}#review-${sentReviews.length}` });
       }
       if (part) {
@@ -228,6 +241,7 @@ export async function startFakeForge({
     pullRequests,
     opinions,
     sentReviews,
+    waiting,
     commit,
     propose,
     git: (...args) => git(args, { directory: repository }),

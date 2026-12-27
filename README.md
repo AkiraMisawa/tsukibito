@@ -291,9 +291,11 @@ When someone asks you to review a pull request, put its address into **Reviews**
 
 The drafts of its comments then stand below the lines that they are about, with a summary at the top. Change or delete them, click the + beside a line to write your own, or ask the agent about its reasons in the conversation on the right.
 
+The page also lists what others have asked you to review, on every GitHub that your experts and earlier reviews work with. One click has the agent look at it. You can switch on that it begins by itself as soon as someone asks you personally. Requests to a team, and those from before, still wait for your click. This holds on one computer only, and may use 500,000 tokens per day, which you can change in the settings under **Experts**.
+
 Nothing goes to GitHub until you send it. Then everything goes as one review under your name: only comments, an approval or a request for changes. GitHub doesn't let you approve your own pull requests.
 
-After new commits, ask the agent to look again. Comments on lines that are gone then stand at the top.
+A pull request has one conversation. After new commits, or when the author asks you again, the agent looks again there. Comments on lines that are gone then stand at the top.
 
 ## Model and effort
 

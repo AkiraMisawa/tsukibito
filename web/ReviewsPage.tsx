@@ -11,6 +11,7 @@ import { ModelPicker } from "./ModelPicker.tsx";
 import { chatLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { byUrgency } from "./requests.ts";
+import { WaitingReviews } from "./WaitingReviews.tsx";
 
 const RequestGrid = lazy(() => import("./RequestGrid.tsx"));
 
@@ -20,12 +21,14 @@ type Props = {
   chats: ChatSummary[];
   models: Models | null;
   settings?: ConfigFile;
+  /** What the agent may use per day for reviews that it begins by itself */
+  tokensPerDay?: number;
   /** Loads the overview again. */
   onChange: () => Promise<void>;
 };
 
 /** All reviews of pull requests, and a place to ask for one */
-export function ReviewsPage({ chats, models, settings, onChange }: Props) {
+export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.review;
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -56,6 +59,11 @@ export function ReviewsPage({ chats, models, settings, onChange }: Props) {
     <>
       <main className="sheet">
         <p>{texts.intro}</p>
+        <WaitingReviews
+          version={reviews.map(({ id, request }) => `${id} ${request!.review!.sent}`).join()}
+          tokensPerDay={tokensPerDay}
+          onBegin={model ? (url) => begin(url, []) : undefined}
+        />
         {reviews.length === 0 ? (
           <p className="dim">{texts.none}</p>
         ) : (

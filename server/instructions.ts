@@ -138,6 +138,7 @@ ${timeZone()}
 4. The summary of the review is two or three sentences on what you make of the change
 - Write the drafts in the language of the pull request, for its author
 - The user sees the drafts beside the difference, so don't repeat them. Say in two sentences whether it can be merged and what to look at first
+- When the address of the pull request comes again, read it again. See what has changed and what the author has answered, and draft only what is still open or new
 - The user can change the drafts at any time. draft_review without anything returns them as they are
 - ${READING_RULE}`;
 }

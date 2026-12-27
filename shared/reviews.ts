@@ -1,5 +1,6 @@
 import type { FileChange } from "./chat.ts";
 import { readPatch } from "./patch.ts";
+import type { Problem } from "./problems.ts";
 
 /** What is to be said about lines of a pull request */
 export type Remark = {
@@ -57,6 +58,21 @@ export type ReviewStanding = {
   sent: ReviewDecision | null;
   /** Changes with everything that the page of the review shows */
   version: number;
+};
+
+/** A pull request that someone asks the user to review */
+export type ReviewRequest = Pick<Review, "url" | "repository" | "number" | "title" | "author"> & {
+  /** Whether the user has sent a review of it before */
+  again: boolean;
+};
+
+export type ReviewRequests = {
+  /** Whether the review agent begins with new ones by itself */
+  automatic: boolean;
+  /** Those that the agent hasn't looked at, or not since the user has sent a review */
+  waiting: ReviewRequest[];
+  /** Why some may be missing, or haven't begun */
+  problems: Problem[];
 };
 
 /** Finds the address of a pull request in a text. */
