@@ -112,6 +112,42 @@ test("the user stops an expert, or has tsukibito do it", { tags: ["EXPERT-15", "
   expect((await see(id)).queue).toEqual([]);
 });
 
+test("a request that is stopped at once stays, and can go on", { tags: ["EXPERT-15", "REQ-2"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ ...SLOW, calls: [ask("Count")] });
+  await say(await createChat(), "Count");
+  const agent = await host.agent;
+  // Stops it before its conversation has begun.
+  await expect.poll(() => agent.requests.all.length, { interval: 1 }).toBe(1);
+  const [[id]] = agent.requests.all as [[string, unknown]];
+  await agent.stopRequest(id);
+  await settle();
+  expect(await states()).toEqual({ Count: "waiting" });
+
+  await restartWith({ words: ["Three"] });
+  expect(await states()).toEqual({ Count: "waiting" });
+  await say(id, "Go on");
+  await settle();
+  const { messages } = await see(id);
+  expect(messages[0]!.text).toBe("Please: Count");
+  expect(messages.at(-1)!.text).toBe("Three");
+});
+
+test("a message that is stopped at once stays in the conversation", { tags: ["CHAT-2"] }, async () => {
+  await restartWith(SLOW);
+  const id = await createChat();
+  const agent = await host.agent;
+  const saying = say(id, "One");
+  await expect.poll(() => agent.busy, { interval: 1 }).toBe(true);
+  await post(`/api/chats/${id}/stop`, {});
+  await saying;
+  await settle();
+  const { messages, running } = await see(id);
+  expect(running).toBe(false);
+  expect(messages[0]!.text).toBe("One");
+  expect(messages.map(({ text }) => text)).not.toContain("abcde");
+});
+
 test("tsukibito goes on once, when all answers that it needs are there", { tags: ["EXPERT-16"] }, async () => {
   addExpert("stock", "Stock");
   const both = [ask("Count", { follow_up: true }), ask("Total", { follow_up: true })];
