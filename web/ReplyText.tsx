@@ -1,5 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useMemo, type ComponentProps } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useTexts } from "./language.ts";
 import { markdownPlugins } from "./markdown.ts";
 import { readTable } from "./table.ts";
@@ -12,6 +13,7 @@ const WritingContext = createContext(false);
 export const replyComponents: Components = {
   a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
   img: ImageLink,
+  pre: CodeBlock,
   table: TableView,
 };
 

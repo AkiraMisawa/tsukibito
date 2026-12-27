@@ -292,6 +292,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else.
 - **SCREEN-15** The settings choose the size of the text, the font, and the font for code. Tables, buttons and fields grow with the text. A change shows at once, and the setting stays in its place.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
+- **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
 
 ## Desktop app
 
