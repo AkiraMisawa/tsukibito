@@ -13,6 +13,8 @@ const FOLLOW_DISTANCE_PX = 80;
 const QUESTION_MARGIN_PX = 16;
 
 type Props = {
+  /** Whether it stands beside another conversation, which is what the page is about */
+  inPane: boolean;
   messages: Message[];
   /** Who replies */
   person: Person;
@@ -39,11 +41,11 @@ type Props = {
 };
 
 export function Messages(props: Props) {
-  const { messages, person, running, activity, opening, questions, children } = props;
+  const { inPane, messages, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, queue, queueNote, onTakeBack, sent } = props;
   const people = usePeople();
   const texts = useTexts().chats;
-  const scroller = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
@@ -155,8 +157,9 @@ export function Messages(props: Props) {
   };
 
   const unsent = queue.filter(({ results }) => !results);
+  const Frame = inPane ? "div" : "main";
   return (
-    <main ref={scroller} onScroll={noticeScroll}>
+    <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
       <div className="column" aria-live="polite" ref={content}>
         {messages.map(renderMessage)}
         {activity && (
@@ -179,7 +182,7 @@ export function Messages(props: Props) {
           </div>
         ))}
       </div>
-    </main>
+    </Frame>
   );
 }
 

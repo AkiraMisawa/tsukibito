@@ -1,6 +1,12 @@
 import type { Expert } from "../shared/chat.ts";
+import type { ProjectFile } from "../shared/projects.ts";
 import type { ExpertProfile } from "./experts.ts";
+import type { ProjectProfile } from "./projects.ts";
 import type { Repository } from "./repositoryAddress.ts";
+
+/** How many files of a project are named in its instructions. They are sent with every message */
+const MAX_LISTED = 40;
+const MAX_TITLE_LENGTH = 100;
 
 const MANNERS = `- Reply in the language the user writes in. Lead with the conclusion and keep it short
 - Say so when you don't know, and mark guesses as guesses
@@ -20,8 +26,13 @@ Your folder is the current directory. knowledge/ holds confirmed facts and skill
 5. Do independent reads in one go. In large files, find the place with grep and read only that range
 6. Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
 
-/** Instructions for tsukibito itself, which manages the experts */
-export function managerInstructions(experts: Expert[], servers: string[]): string {
+/** Instructions for tsukibito itself, which manages the experts. `files` are those of the project. */
+export function managerInstructions(
+  experts: Expert[],
+  servers: string[],
+  project?: ProjectProfile,
+  files: ProjectFile[] = [],
+): string {
   const available = experts.filter(({ problem }) => !problem);
   const list = available.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`);
   return `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
@@ -38,11 +49,21 @@ When an expert should start by itself, at set times or once files such as the re
 Create experts with save_expert.
 - When the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
 - If there are documents to read, ask the new expert with ask_expert to read them and write down the knowledge
-- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert`;
+- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert${project ? `\n\n${managerInProject(project, files)}` : ""}`;
 }
 
-/** `automatic` is for requests that started by themselves. */
-export function expertInstructions(expert: ExpertProfile, automatic: boolean): string {
+type ExpertPlace = {
+  expert: ExpertProfile;
+  /** Whose code it may change here */
+  repositories: Repository[];
+  project?: ProjectProfile;
+  /** Those of the project */
+  files: ProjectFile[];
+  /** Whether the request started by itself */
+  automatic: boolean;
+};
+
+export function expertInstructions({ expert, repositories, project, files, automatic }: ExpertPlace): string {
   const folders = expert.folders.map(
     ({ name, path }) => `- ${name}: ${path ?? "not allowed yet. If you need it, ask the user to set it in your settings"}`,
   );
@@ -54,11 +75,51 @@ ${automatic ? "- This request started by itself, at a set time or because of the
 ${KNOWLEDGE_RULES}
 
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
-${expert.repositories.length > 0 ? codeRules(expert.repositories) : ""}
+${repositories.length > 0 ? codeRules(repositories) : ""}
 ${expert.instructions}
-
+${project ? `\n${expertInProject(project, files)}\n` : ""}
 # Index of knowledge (knowledge/index.md)
 ${expert.index || "Nothing yet."}`;
+}
+
+const KEEP = `Keep what others need with save_to_project, without being asked or asking: in the memory what the user decides, limits and confirmed facts, one thing per file, and in the files what you make. Correct what is out of date`;
+
+function managerInProject(project: ProjectProfile, files: ProjectFile[]): string {
+  const { folders, repositories } = project;
+  const only = [...folders, ...repositories.map(({ name }) => name)];
+  return `${describeProject(project)}
+- The experts get all of this, so don't repeat it when you ask them
+- ${KEEP}
+- Read what helps from the list below with read_from_project
+${only.length > 0 ? `- Only the experts can open these folders and repositories: ${only.join(", ")}\n` : ""}
+${listFiles(files)}`;
+}
+
+function expertInProject(project: ProjectProfile, files: ProjectFile[]): string {
+  const { directory, folders } = project;
+  return `${describeProject(project)}
+- ${KEEP}. What helps beyond this project goes to your knowledge/ as usual
+- Before you start, read what helps from the list below. The files are in ${directory}
+${folders.length > 0 ? `- You can also read: ${folders.join(", ")}\n` : ""}
+${listFiles(files)}`;
+}
+
+function describeProject({ name, goal, instructions }: ProjectProfile): string {
+  return `# Project: ${name}
+This conversation is part of a project, which has a memory and files that everybody who works on it shares.
+${goal ? `The goal: ${goal}\n` : ""}${instructions ? `Everybody has to keep to this:\n${instructions}\n` : ""}`;
+}
+
+function listFiles(files: ProjectFile[]): string {
+  if (files.length === 0) return "There is nothing in it yet.";
+  const lines = files
+    .slice(0, MAX_LISTED)
+    .map(({ file, kind, title }) =>
+      kind === "memory" ? `- ${file}: ${title.slice(0, MAX_TITLE_LENGTH)}` : `- ${file}`,
+    );
+  const more = files.length - lines.length;
+  if (more > 0) lines.push(`- and ${more} older ones`);
+  return `What there is, newest first:\n${lines.join("\n")}`;
 }
 
 function codeRules(repositories: Repository[]): string {

@@ -1,0 +1,301 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import type { Project, ProjectDraft } from "../shared/projects.ts";
+import {
+  card,
+  cells,
+  message,
+  open,
+  page,
+  person,
+  readyToSend,
+  reply,
+  send,
+  tab,
+  talkTo,
+} from "./browser.ts";
+import type { Call } from "./fake-azure.ts";
+import { addExpert, write } from "./folders.ts";
+import { azure, get, home, post, restartWith, settle } from "./harness.ts";
+
+const STOCK = "Instructions for stock";
+
+/** What stands beside the conversation */
+const pane = () => page.getByRole("complementary", { name: "Requests and files" });
+const heading = (name: string) => page.getByRole("heading", { name, exact: true });
+const ask = (title: string, expert = "stock"): Call => ({
+  by: "ask_expert",
+  name: "ask_expert",
+  args: { expert, title, message: `Please: ${title}` },
+});
+const keep = (by: string, args: object): Call => ({ by, name: "save_to_project", args });
+const learn = (): Call => {
+  const path = join(home, "experts", "stock", "knowledge", "pears.md");
+  return { by: STOCK, name: "create", args: { path, file_text: "Counted in bags" } };
+};
+
+async function addProject(draft: Partial<ProjectDraft> = {}): Promise<string> {
+  const response = await post("/api/projects", { name: "Move the stock", ...draft });
+  return (await response.json()).id;
+}
+
+const readProject = async () => (await get<Project[]>("/api/projects"))[0]!;
+
+test(
+  "a request is made, answered, and read on the page of its project",
+  { tags: ["PROJ-1", "PROJ-2", "PROJ-6", "PROJ-10", "PROJ-11"] },
+  async () => {
+    addExpert("stock", "Stock");
+    addExpert("sales", "Sales");
+    const table = { kind: "files", name: "count.csv", content: "Shelf,Boxes\nWest,4\nEast,12\n" };
+    const finish = { by: STOCK, name: "finish_request", args: { conclusion: "It is 16" } };
+    const calls = [ask("Count"), learn(), keep(STOCK, table), finish];
+    await restartWith({ words: ["Sixteen ", "boxes"], calls });
+    await open();
+    await person("Create a project").click();
+    // Without a name there is nothing to create.
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("Move the stock");
+    await page.getByRole("textbox", { name: "Goal" }).fill("Empty by March");
+    await page.getByRole("checkbox", { name: /Stock/ }).check();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await heading("Move the stock").waitFor();
+    expect(await readProject()).toMatchObject({ goal: "Empty by March", experts: ["stock"] });
+
+    await pane().getByText("No requests yet").waitFor();
+    await page.getByText('What comes first for "Empty by March"?').waitFor();
+    await send("How many are there?");
+    await page.getByRole("main").getByRole("region", { name: "Question" }).waitFor();
+    await page.getByText("0 of up to 3 requests in progress").waitFor();
+    await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+    expect(await person("Move the stock").textContent()).toContain("Needs you");
+
+    // An open request asks its question there, and not a second time in the conversation.
+    await pane().getByRole("link", { name: "Count" }).click();
+    await pane().getByRole("region", { name: "Question" }).waitFor();
+    await expect.poll(() => card().count()).toBe(1);
+
+    // The start page says which project it is.
+    await person("tsukibito").click();
+    await page.getByRole("main").getByRole("heading", { name: "Move the stock" }).waitFor();
+    await tab("All requests").click();
+    await expect.poll(cells).toContain("Move the stock");
+    await page.getByRole("main").getByRole("link", { name: "Count" }).click();
+
+    await pane().getByRole("button", { name: "Allow once" }).click();
+    await pane().getByText("Sixteen boxes").waitFor();
+    await pane().getByRole("link", { name: "count.csv" }).click();
+    const shown = () => pane().getByRole("gridcell").allTextContents();
+    await expect.poll(shown).toEqual(["West", "4", "East", "12"]);
+    await pane().getByText("Stock, ").waitFor();
+    const saved = page.waitForEvent("download");
+    await pane().getByRole("link", { name: "Save a copy" }).click();
+    const copy = await saved;
+    expect(copy.suggestedFilename()).toBe("count.csv");
+    expect(readFileSync(await copy.path(), "utf8")).toBe(table.content);
+    await pane().getByRole("link", { name: "See where it comes from" }).click();
+    await pane().getByText("Please: Count").waitFor();
+    await pane().getByRole("link", { name: "Back" }).click();
+    await pane().getByRole("heading", { name: "Done 1" }).waitFor();
+  },
+);
+
+test(
+  "a project can have several conversations",
+  { tags: ["PROJ-2", "PROJ-10", "SCREEN-4"] },
+  async () => {
+    addExpert("stock", "Stock");
+    addExpert("sales", "Sales");
+    const calls = [ask("Count"), ask("Sell", "sales")];
+    await restartWith({ words: ["Certainly"], calls, delayMs: 100 });
+    await addProject();
+    await open();
+    await person("Move the stock").click();
+    await send("First things first");
+    await pane().getByRole("heading", { name: "Needs you 2" }).waitFor();
+    await page.getByRole("link", { name: "New conversation" }).click();
+    await page.getByText("What comes first for").waitFor();
+    // Looking at the files doesn't leave the new conversation.
+    await message().fill("Second");
+    await pane().getByRole("link", { name: "Files" }).click();
+    await pane().getByText("No files yet.").waitFor();
+    expect(await message().inputValue()).toBe("Second");
+    await readyToSend();
+    await message().press("Enter");
+    await reply().getByText("Certainly").waitFor();
+    await pane().getByText("Earlier conversations (1)").click();
+    await pane().getByRole("link", { name: "First things first" }).click();
+    await page.getByRole("main").getByText("First things first").waitFor();
+
+    // It comes back when the user has been elsewhere, and the experts have none of it.
+    await talkTo("Stock");
+    await tab("Settings").click();
+    await person("Move the stock").click();
+    await page.getByRole("main").getByText("First things first").waitFor();
+
+    // A file goes to the conversation that it is dropped on.
+    await pane().getByRole("link", { name: "Sell" }).click();
+    await pane().getByRole("textbox", { name: "Message" }).waitFor();
+    const drop = (target: string) =>
+      page.locator(target).evaluate((element) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(["x"], "list.txt"));
+        element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+      });
+    await drop(".pane");
+    await pane().getByText("list.txt").waitFor();
+    expect(await page.locator(".composer .file").count()).toBe(1);
+
+    await pane().getByRole("button", { name: "Delete" }).click();
+    await pane().getByRole("button", { name: "Delete" }).click();
+    await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByText("What comes first for").waitFor();
+    await expect.poll(async () => (await get<unknown[]>("/api/chats")).length).toBe(2);
+  },
+);
+
+test(
+  "the user looks after the files and the memory of a project",
+  { tags: ["PROJ-6", "PROJ-7"] },
+  async () => {
+    const id = await addProject();
+    const folder = `projects/${id}`;
+    write(`${folder}/memory/limit.md`, "# At most 5 boxes\n\nSee [why](shelves.md)");
+    write(`${folder}/memory/shelves.md`, "# Shelves\n\nThey are old. [Read on](https://a.invalid/)");
+    write(`${folder}/files/note.txt`, "Only text");
+    write(`${folder}/files/odd.csv`, 'a,b\n"1');
+    write(`${folder}/files/long.csv`, `Shelf,Boxes\n${"West,4\n".repeat(40_000)}`);
+    writeFileSync(join(home, folder, "files", "picture.png"), Buffer.from([0x89, 0, 0xff]));
+    await open();
+    await person("Move the stock").click();
+    await pane().getByRole("link", { name: "Files" }).click();
+    await pane().getByRole("link", { name: "At most 5 boxes" }).click();
+    await pane().getByRole("link", { name: "why" }).click();
+    await pane().getByText("They are old.").waitFor();
+    expect(await pane().getByRole("link", { name: "Read on" }).getAttribute("target")).toBe("_blank");
+
+    const look = async (name: string) => {
+      await pane().getByRole("link", { name: "Back" }).click();
+      await pane().getByRole("link", { name }).click();
+    };
+    await look("odd.csv");
+    await pane().getByText('a,b "1').waitFor();
+    await look("picture.png");
+    await pane().getByText("can't be shown here").waitFor();
+    await look("long.csv");
+    await pane().getByText("only the beginning").waitFor();
+    await pane().getByRole("gridcell", { name: "West" }).first().waitFor();
+    await look("note.txt");
+    await pane().getByText("Only text").waitFor();
+    // The page shows what is in the file now.
+    write(`${folder}/files/note.txt`, "Changed since then");
+    await pane().getByText("Changed since then").waitFor();
+    await pane().getByRole("button", { name: "Delete" }).click();
+    await pane().getByRole("button", { name: "Cancel" }).click();
+    await pane().getByRole("button", { name: "Delete" }).click();
+    await pane().getByRole("button", { name: "Delete" }).click();
+    await pane().getByRole("link", { name: "picture.png" }).waitFor();
+    expect(existsSync(join(home, folder, "files", "note.txt"))).toBe(false);
+
+    const path = pane().getByRole("textbox", { name: "The whole path" });
+    for (const each of ["~/west", "~/east"]) {
+      await path.fill(each);
+      await path.press("Enter");
+      await pane().getByText(each, { exact: true }).waitFor();
+    }
+    await pane().getByRole("button", { name: "Stop reading ~/west" }).click();
+    await pane().getByText("~/west", { exact: true }).waitFor({ state: "detached" });
+    expect((await readProject()).folders).toEqual(["~/east"]);
+  },
+);
+
+test("a project is changed and deleted on its page", { tags: ["PROJ-1", "PROJ-8"] }, async () => {
+  for (const [id, name] of [["stock", "Stock"], ["sales", "Sales"]] as const) addExpert(id, name);
+  const id = await addProject({ folders: ["~/west"] });
+  await open();
+  await person("Move the stock").click();
+  await page.getByRole("banner").or(page.locator(".stage > header")).getByRole("link", { name: "Settings" }).click();
+  // Each of them is saved while the one before may be on its way.
+  await page.getByRole("textbox", { name: "Goal" }).fill("Empty by March");
+  await page.getByRole("checkbox", { name: /Stock/ }).check();
+  await page.getByRole("checkbox", { name: /Sales/ }).check();
+  await page.getByRole("checkbox", { name: /Stock/ }).uncheck();
+  await page.getByRole("textbox", { name: "Rules" }).fill("Count twice");
+  await page.getByRole("textbox", { name: "Repositories" }).fill("https://a.invalid/one.git\n\n/two.git ");
+  await page.getByRole("textbox", { name: "Name" }).fill("Move");
+  await page.getByRole("textbox", { name: "Name" }).press("Enter");
+  await heading("Move").waitFor();
+  await expect.poll(readProject).toMatchObject({
+    name: "Move",
+    goal: "Empty by March",
+    instructions: "Count twice",
+    experts: ["sales"],
+    repositories: ["https://a.invalid/one.git", "/two.git"],
+    folders: ["~/west"],
+  });
+  await page.getByRole("textbox", { name: "Name" }).fill("");
+  await page.getByRole("textbox", { name: "Goal" }).click();
+  await page.getByRole("alert").waitFor();
+  expect((await readProject()).name).toBe("Move");
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete everything" }).click();
+  await person("Move").waitFor({ state: "detached" });
+  await page.getByText("Nothing needs your decision now.").waitFor();
+  expect(existsSync(join(home, "projects", id))).toBe(false);
+  await page.goBack();
+  await page.getByText("This project doesn't exist.").waitFor();
+});
+
+test("a mistake in PROJECT.md is shown with the reason", { tags: ["PROJ-9"] }, async () => {
+  const id = await addProject();
+  mkdirSync(join(home, "projects", "other"));
+  await open();
+  await person("Move the stock").click();
+  await send("Hello");
+  await reply().getByText("Certainly").waitFor();
+  await settle();
+  write(`projects/${id}/PROJECT.md`, "---\ngoals: Empty\n---\n");
+  await expect.poll(() => person(id).textContent()).toContain("goals");
+  // The conversation goes on.
+  await page.getByRole("alert").getByText("This project can't be used.").waitFor();
+  await send("Still there?");
+  await expect.poll(() => azure.requests.length).toBe(2);
+  await person("other").click();
+  await expect.poll(() => person("other").textContent()).toContain("PROJECT.md is missing");
+});
+
+test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
+  await addProject({ goal: "Empty by March" });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await open();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await person("Move the stock").click();
+  await send("How many are there?");
+  await card().waitFor();
+  const tooWide = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll(".half, main, .messages, html")];
+      return Math.max(...all.map((e) => e.scrollWidth - e.clientWidth));
+    });
+  expect(await tooWide()).toBeLessThanOrEqual(0);
+  expect(await pane().isVisible()).toBe(false);
+  await page.getByRole("link", { name: "Requests 1" }).click();
+  await pane().getByRole("link", { name: "Count" }).click();
+  await pane().getByRole("button", { name: "Allow once" }).click();
+  await pane().getByText("Certainly").waitFor();
+  expect(await tooWide()).toBeLessThanOrEqual(0);
+  await pane().getByRole("link", { name: "Close" }).click();
+  await expect.poll(() => pane().isVisible()).toBe(false);
+  await page.getByRole("main").getByText("How many are there?").waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Goal" }).waitFor();
+  expect(await tooWide()).toBeLessThanOrEqual(0);
+});

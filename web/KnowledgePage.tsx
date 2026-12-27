@@ -1,14 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import Markdown, { type Components } from "react-markdown";
 import type { Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { fetchNote, fetchNotes } from "./api.ts";
 import { formatMoment, toMinute } from "./dates.ts";
 import type { Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { markdownPlugins } from "./markdown.ts";
+import { NoteText } from "./NoteText.tsx";
 import { expertLink } from "./place.ts";
-import { replyComponents } from "./ReplyText.tsx";
 
 const Grid = lazy(async () => ({ default: (await import("./Grid.tsx")).Grid<Note> }));
 
@@ -83,32 +81,15 @@ export function KnowledgePage({ expert: { id }, file, onError }: Props) {
           </header>
           <div className="scroll assistant">
             {text !== null && (
-              <Markdown remarkPlugins={markdownPlugins} components={linksInside(id, file)}>
-                {text}
-              </Markdown>
+              <NoteText
+                text={text}
+                file={file}
+                linkTo={(other) => expertLink(id, "knowledge", other)}
+              />
             )}
           </div>
         </aside>
       )}
     </div>
   );
-}
-
-/** Links between the notes stay in the panel. */
-function linksInside(expert: string, file: string): Components {
-  return {
-    ...replyComponents,
-    a: ({ node: _, href = "", ...props }) => {
-      const root = "https://note/";
-      const target = URL.parse(href, root + file);
-      return target?.href.startsWith(root) ? (
-        <a
-          {...props}
-          href={expertLink(expert, "knowledge", decodeURIComponent(target.pathname.slice(1)))}
-        />
-      ) : (
-        <a {...props} href={href} target="_blank" rel="noreferrer" />
-      );
-    },
-  };
 }

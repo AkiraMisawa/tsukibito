@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -6,6 +7,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
+import type { ShownFile } from "../shared/projects.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
@@ -13,12 +15,15 @@ import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
+import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
+/** Of a file in a project. Nobody reads more on the screen */
+const MAX_SHOWN_CHARACTERS = 200_000;
 const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -26,6 +31,8 @@ const chatSchema = z.strictObject({
   model: z.string().min(1),
   /** Id of the expert to talk to directly */
   expert: z.string().min(1).optional(),
+  /** Id of the project that the conversation is about */
+  project: z.string().min(1).optional(),
 });
 const savedTriggerSchema = triggerSchema.extend({ enabled: z.boolean() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
@@ -141,6 +148,49 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
   });
 
+  app.get("/api/projects", async (c) => c.json((await host.agent).projects.list()));
+
+  app.post("/api/projects", async (c) => {
+    const draft = await readBody(c, projectSchema);
+    return c.json({ id: (await host.agent).projects.add(draft) }, 201);
+  });
+
+  app.patch("/api/projects/:id", async (c) => {
+    const change = await readBody(c, projectChangeSchema);
+    (await host.agent).projects.change(c.req.param("id"), change);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/projects/:id", async (c) => {
+    await (await host.agent).deleteProject(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/projects/:id/files", async (c) =>
+    c.json((await host.agent).projects.files(c.req.param("id"))),
+  );
+
+  app.get("/api/projects/:id/file", async (c) => {
+    const { projects } = await host.agent;
+    const all = projects.read(c.req.param("id"), c.req.query("file") ?? "");
+    const text = all && all.slice(0, MAX_SHOWN_CHARACTERS);
+    return c.json({ text, cut: text !== all } satisfies ShownFile);
+  });
+
+  app.delete("/api/projects/:id/file", async (c) => {
+    (await host.agent).projects.remove(c.req.param("id"), c.req.query("file") ?? "");
+    return c.body(null, 204);
+  });
+
+  app.get("/api/projects/:id/copy", async (c) => {
+    const { projects } = await host.agent;
+    const path = projects.locate(c.req.param("id"), c.req.query("file") ?? "");
+    // An expert can write any format, and a web page must not run as a part of the app.
+    c.header("content-type", "application/octet-stream");
+    c.header("content-disposition", "attachment");
+    return c.body(await readFile(path));
+  });
+
   app.get("/api/triggers", async (c) => c.json((await host.agent).triggers.list()));
 
   app.post("/api/triggers", async (c) => {
@@ -184,9 +234,8 @@ export function createApp(host: Host, webRoot: string): Hono {
   );
 
   app.post("/api/chats", async (c) => {
-    const { model, expert } = await readBody(c, chatSchema);
-    const agent = await host.agent;
-    const chat = await agent.create(model, expert ? { expert, done: false } : undefined);
+    const { model, ...belonging } = await readBody(c, chatSchema);
+    const chat = await (await host.agent).create(model, belonging);
     return c.json({ id: chat.id }, 201);
   });
 
