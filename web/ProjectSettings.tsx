@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import type { Expert } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import type { Project, ProjectDraft } from "../shared/projects.ts";
-import { changeProject, createProject, deleteProject, toProblem } from "./api.ts";
+import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
+import { changeProject, createProject, deleteProject, setProjectState, toProblem } from "./api.ts";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { homeLink, projectLink } from "./place.ts";
+import { homeLink, pageLink, projectLink } from "./place.ts";
 import { asText, TextControl, type Format } from "./SettingItem.tsx";
 
 const NOTHING: ProjectDraft = {
@@ -98,6 +98,12 @@ export function ProjectSettings({ project, experts, onChange }: SettingsProps) {
     });
   }
 
+  const setState = (state: ProjectState) =>
+    run(async () => {
+      await setProjectState(project.id, state);
+      if (state === "archived") location.hash = pageLink("archive");
+    });
+
   const remove = () =>
     run(async () => {
       await deleteProject(project.id);
@@ -113,6 +119,26 @@ export function ProjectSettings({ project, experts, onChange }: SettingsProps) {
         ) : (
           <Fields draft={{ ...project, ...unsaved }} experts={experts} onChange={change} />
         )}
+        <section>
+          <h2>{texts.rest}</h2>
+          <p className="small dim">{texts.restHint}</p>
+          <div className="choices">
+            {project.state === "active" ? (
+              <button type="button" onClick={() => void setState("paused")}>
+                {texts.pause}
+              </button>
+            ) : (
+              <button type="button" className="main" onClick={() => void setState("active")}>
+                {project.state === "archived" ? texts.restore : texts.resume}
+              </button>
+            )}
+            {project.state !== "archived" && (
+              <button type="button" onClick={() => void setState("archived")}>
+                {texts.archive}
+              </button>
+            )}
+          </div>
+        </section>
         <section>
           <h2>{texts.remove}</h2>
           <p className="small dim">{texts.removeHint}</p>

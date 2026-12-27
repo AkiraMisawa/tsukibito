@@ -79,6 +79,8 @@ type Runner = {
   start: TriggerStart;
   /** Whether a run is in progress or waits in line */
   isRunning: (chatId: string) => boolean;
+  /** Whether nothing starts in a project for now */
+  isPaused: (project: string) => boolean;
 };
 
 /**
@@ -118,7 +120,7 @@ export class Triggers {
     return {
       paused,
       triggers: triggers.map(({ handledUntil: _, runs: __, ...trigger }) => {
-        const waits = trigger.enabled && !paused && trigger.when.kind === "schedule";
+        const waits = this.#waits(trigger) && !paused && trigger.when.kind === "schedule";
         return {
           ...trigger,
           running: this.#isRunning(trigger),
@@ -155,6 +157,16 @@ export class Triggers {
     rmSync(this.#knownPath(id), { force: true });
   }
 
+  /** What has happened while a project was paused is not made up for. */
+  async skip(project: string): Promise<void> {
+    await Promise.all(this.#of(project).map((trigger) => this.#beginNow(trigger)));
+    this.#save();
+  }
+
+  deleteOf(project: string): void {
+    for (const { id } of this.#of(project)) this.delete(id);
+  }
+
   /** What happens while all triggers are paused is not made up for later. */
   async pause(paused: boolean): Promise<void> {
     if (!paused) await Promise.all(this.#state.triggers.map((trigger) => this.#beginNow(trigger)));
@@ -176,7 +188,7 @@ export class Triggers {
     this.#checking = true;
     try {
       for (const trigger of this.#state.triggers) {
-        if (!trigger.enabled || this.#isRunning(trigger)) continue;
+        if (!this.#waits(trigger) || this.#isRunning(trigger)) continue;
         try {
           const files = await this.#due(trigger, now);
           this.#problems.delete(trigger.id);
@@ -230,6 +242,15 @@ export class Triggers {
     }
     this.#starting.delete(id);
     this.#save();
+  }
+
+  #of(project: string): Stored[] {
+    return this.#state.triggers.filter((trigger) => trigger.project === project);
+  }
+
+  /** Whether it starts when its time or its files come */
+  #waits({ enabled, project }: Pick<Stored, "enabled" | "project">): boolean {
+    return enabled && (project === undefined || !this.#runner.isPaused(project));
   }
 
   #isRunning({ id, lastRun }: Pick<Stored, "id" | "lastRun">): boolean {

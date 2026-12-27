@@ -163,7 +163,11 @@ projects/
     files/count.csv         results
 ```
 
-All projects share the limit of requests in progress. The top of the page shows how many there are. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
+Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.
+
+All projects share the limit of requests in progress. The top of the page shows how many there are.
+
+In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
 ## Your own repository
 

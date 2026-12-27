@@ -42,7 +42,7 @@ export function StartPage({ person, chats, projects, greeting, children }: Props
       {chats.map((chat) => (
         <li key={chat.id}>
           <ChatChip chat={chat} />{" "}
-          {describeProgress(chat, people(chat.request?.expert).name, texts)}
+          {describeProgress(chat, people(chat.request?.expert).name, projects, texts)}
         </li>
       ))}
     </ul>

@@ -15,11 +15,18 @@ export type ProjectDraft = {
   folders: string[];
 };
 
+/**
+ * In a paused project nothing goes on or begins. An archived one is paused, too, and out of the way.
+ */
+export const projectStates = ["active", "paused", "archived"] as const;
+export type ProjectState = (typeof projectStates)[number];
+
 export type Project = ProjectDraft & {
   /** The name of the folder */
   id: string;
   /** Where the folder is */
   directory: string;
+  state: ProjectState;
   /** Why it can't be used */
   problem: Problem | null;
 };

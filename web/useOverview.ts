@@ -10,6 +10,8 @@ const HIDDEN_INTERVAL_MS = 15_000;
 
 export type Overview = {
   chats: ChatSummary[];
+  /** Without the conversations of archived projects, which are out of the way */
+  current: ChatSummary[];
   experts: Expert[];
   projects: Project[];
   triggers: Triggers;
@@ -17,6 +19,7 @@ export type Overview = {
 
 export const emptyOverview: Overview = {
   chats: [],
+  current: [],
   experts: [],
   projects: [],
   triggers: { paused: false, triggers: [] },
@@ -36,7 +39,9 @@ export function useOverview(onError: (error: unknown) => void) {
       fetchProjects(),
       fetchTriggers(),
     ]);
-    const found = { chats, experts, projects, triggers };
+    const archived = projects.filter(({ state }) => state === "archived").map(({ id }) => id);
+    const current = chats.filter(({ project }) => !project || !archived.includes(project));
+    const found = { chats, current, experts, projects, triggers };
     // Don't render again if nothing has changed.
     const text = JSON.stringify(found);
     if (text === loaded.current) return;

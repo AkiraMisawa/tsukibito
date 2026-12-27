@@ -5,6 +5,7 @@ import type { Project } from "../shared/projects.ts";
 import type { SettingsView } from "../shared/settings.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { changeSetting, fetchModels, fetchUsage, toProblem } from "./api.ts";
+import { ArchivePage } from "./ArchivePage.tsx";
 import { thisMonth } from "./dates.ts";
 import { ExpertSettings } from "./ExpertSettings.tsx";
 import { shortcut, shortcutName } from "./keys.ts";
@@ -60,7 +61,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   const report = (error: unknown) => setProblem(toProblem(error));
   const { overview = emptyOverview, reload } = useOverview(report);
-  const { chats, experts, projects } = overview;
+  const { chats, current, experts, projects } = overview;
   const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
 
   const inSettings = place.kind === "settings";
@@ -145,6 +146,14 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         </div>
       );
     }
+    if (place.kind === "archive") {
+      return (
+        <div className="who">
+          <h1>{texts.project.archiveTitle}</h1>
+          <p className="dim">{texts.project.archiveDetail}</p>
+        </div>
+      );
+    }
     return (
       <StageHeader
         person={people(expertId)}
@@ -173,6 +182,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       return <RequestsPage chats={chats} projects={projects} onError={report} />;
     }
     if (place.kind === "new-project") return <NewProject experts={experts} onChange={reload} />;
+    if (place.kind === "archive") {
+      return <ArchivePage projects={projects} onChange={reload} onError={report} />;
+    }
     if (project) return renderProject(project);
     // It is still loading, or the project is gone.
     if (place.kind === "project") {
@@ -265,7 +277,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   }
 
   const inProjectSettings = place.kind === "project" && place.view === "settings";
-  const waiting = chats.filter(needsUser).length;
+  const waiting = current.filter(needsUser).length;
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =

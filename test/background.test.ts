@@ -83,13 +83,15 @@ test("the conversation goes on while an expert works", { tags: ["EXPERT-3", "EXP
   await post(`/api/chats/${id}/stop`, {});
   await watchUntil(id, (s) => !s.running);
   expect(await states()).toEqual({ Count: "working" });
+  // On a fast computer it stops before the model gets to know that the expert has been asked.
+  const { length: before } = bodies(MANAGER);
 
   await say(id, "And something else");
   await watchUntil(id, (s) => s.queue.some(({ results }) => results?.[0]!.text === "abcde"));
   await settle();
   // Without a reason to go on, tsukibito gives no further reply.
   expect(rolesOf(await see(id)).at(-1)).toBe("assistant");
-  expect(bodies(MANAGER)).toHaveLength(3);
+  expect(bodies(MANAGER)).toHaveLength(before + 1);
 });
 
 test("the user stops an expert, or has tsukibito do it", { tags: ["EXPERT-15", "REQ-2"] }, async () => {
