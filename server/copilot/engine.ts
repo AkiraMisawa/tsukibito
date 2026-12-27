@@ -16,6 +16,7 @@ import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
+import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
@@ -102,6 +103,7 @@ export class CopilotEngine implements Engine {
       baseDirectory: copilotDirectory(home),
       workingDirectory: workspace,
       env: copilotEnv(config, home),
+      requestHandler: new Door(hooks.hide),
     });
     this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
   }

@@ -83,3 +83,6 @@ export const JAPANESE_REQUESTS = [
   { name: "an end of a period", text: "1/20までの価格をください", reading: { due: null } },
 ];
 export const JAPANESE_MEETING = "倉庫の打ち合わせ";
+
+/** What people write: "The password is S3cr3t99." */
+export const PASSWORD_IN_JAPANESE = "パスワードは S3cr3t99 です。";

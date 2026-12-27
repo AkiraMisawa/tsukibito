@@ -13,7 +13,7 @@ const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
 /** The tests of what works the same with every engine. They run once with each. */
 const SHARED_TESTS =
-  "test/{background,chat,development,effort,experts,graphs,projects,requests,review-requests,reviews,safety,standards,task-help,tokens,triggers,usage}.test.ts";
+  "test/{background,chat,development,effort,experts,graphs,projects,requests,review-requests,reviews,safety,secrets,standards,task-help,tokens,triggers,usage}.test.ts";
 const CLAUDE_TESTS = "test/claude.test.ts";
 
 export default defineConfig({

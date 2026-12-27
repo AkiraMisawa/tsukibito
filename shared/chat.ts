@@ -171,6 +171,8 @@ export type ChatState = {
   brokenServers: Record<string, Problem>;
   /** Why the last message failed */
   error: string | null;
+  /** How many secrets the app has kept from the model or from others */
+  kept: number;
 };
 
 export type ChatEvent =
@@ -187,6 +189,7 @@ export type ChatEvent =
   /** `plan` means that a Claude plan covers it, so that nothing is charged for it */
   | { type: "used"; usage: Usage; plan?: boolean }
   | { type: "failed"; error: string }
+  | { type: "kept"; count: number }
   | { type: "finished" };
 
 /** null for what the settings or the conversation that asks say */
@@ -300,6 +303,7 @@ export const emptyChat: ChatState = {
   activity: null,
   brokenServers: {},
   error: null,
+  kept: 0,
 };
 
 export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
@@ -333,6 +337,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, usage: addUsage(state.usage, event.usage) };
     case "failed":
       return { ...state, error: event.error };
+    case "kept":
+      return { ...state, kept: event.count };
     case "finished":
       return { ...state, running: false, activity: null };
   }

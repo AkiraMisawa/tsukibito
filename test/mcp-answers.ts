@@ -29,6 +29,9 @@ export function answerMcp({ method, params }: Request, name = tool.name): object
     case "tools/call": {
       const { SHOP, REPEAT = 1, CALL_LOG } = process.env;
       if (CALL_LOG) appendFileSync(CALL_LOG, `${params.arguments.item}\n`);
+      if (params.arguments.item === "broken") {
+        return { content: [{ type: "text", text: `broken: ${SHOP}` }], isError: true };
+      }
       const text = `3 ${params.arguments.item} (${SHOP})`.repeat(Number(REPEAT));
       return { content: [{ type: "text", text }] };
     }

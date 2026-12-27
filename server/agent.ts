@@ -15,6 +15,7 @@ import type {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
+import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
 import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
@@ -47,6 +48,7 @@ import { isSameOnWeb, toRepository, webPlace, type Repository } from "./reposito
 import { Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { Standards } from "./standards.ts";
+import { SecretGuard } from "./secretGuard.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, requestTools, reviewerTools } from "./tools.ts";
@@ -124,6 +126,7 @@ export class Agent {
   readonly standards: Standards;
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
+  readonly secrets: SecretGuard;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #permissions: PermissionStore;
@@ -155,6 +158,7 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.#permissions = new PermissionStore(join(home, "permissions.json"));
+    this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
@@ -207,6 +211,7 @@ export class Agent {
           allowed: false,
           reason: "The user is not available.",
         },
+      hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
@@ -239,6 +244,13 @@ export class Agent {
   async models(): Promise<Models> {
     const { options, problems } = await this.#engine.models();
     return { options: putFirst(options, this.#config.defaultModel), problems };
+  }
+
+  /** What was kept from the models and from others, newest first */
+  async keptSecrets(): Promise<ShownSecret[]> {
+    const chats = await this.chats();
+    const titles = new Map(chats.map(({ id, title }) => [id, this.secrets.withoutSecrets(title)]));
+    return this.secrets.list().map((kept) => ({ ...kept, title: titles.get(kept.chatId ?? "") ?? null }));
   }
 
   /** Newest first. With a query, only conversations that contain its words. */
@@ -555,6 +567,7 @@ export class Agent {
     this.graphs.delete(id);
     this.answers.delete(id);
     this.#permissions.forget(id);
+    this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
     }
@@ -817,6 +830,7 @@ export class Agent {
     const chat = new Chat(session, {
       ...opening,
       permissions: this.#permissions,
+      secrets: this.secrets,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);

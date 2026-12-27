@@ -56,6 +56,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
 - **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
+- **CONF-24** Requests to models and everything else that the app loads go through the proxy that `HTTPS_PROXY` names, except to this computer and to what `NO_PROXY` names.
 
 ## Claude
 
@@ -80,6 +81,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
 - **SAFE-11** An address that names nothing the app knows is refused, and never leads to another file.
+- **SAFE-12** Files that usually hold nothing but secrets, such as `.env` and private keys, are not opened for a model, in no folder and not through links.
+- **SAFE-13** Before anything goes to a model, the app hides what looks like a password, key or token in it, and the values of environment variables that hold secrets. That covers the messages and files of the user, and results and mistakes of tools and commands. A file is not saved with the mark in place of the secret.
+- **SAFE-14** What looks like a secret doesn't leave in the address of a page, in the input of an MCP tool, in a pull request or with a shared expert, and isn't written into knowledge or automatic work. The model is told why, and the user isn't asked.
+- **SAFE-15** The settings list what was kept back and where, without the secret itself, and a conversation says how many there are. Only there can the user say that something is no secret, and take that back.
 
 ## Experts
 

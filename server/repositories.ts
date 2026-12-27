@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FileChange } from "../shared/chat.ts";
-import { readDifference, shorten } from "./difference.ts";
+import { readDifference } from "./difference.ts";
 import { removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 import type { Repository } from "./repositoryAddress.ts";
@@ -148,7 +148,7 @@ export class Repositories {
     await inCopy(["update-index", "--add", "--remove", "--replace", "-z", "--stdin"], input);
     const tree = text(await inCopy(["write-tree"]));
     const files = await readDifference(this.#inside(store), commit!, tree);
-    return { base, branch, files: files.map(shorten), tree };
+    return { base, branch, files, tree };
   }
 
   /** Commits a change and pushes it. Returns what the server says, such as an address to go on. */

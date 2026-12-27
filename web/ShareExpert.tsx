@@ -3,6 +3,7 @@ import type { Unshared } from "../shared/sharing.ts";
 import { fetchUnshared, proposeFiles } from "./api.ts";
 import { ChangedFile, FEW_FILES } from "./ChangeView.tsx";
 import { useTexts } from "./language.ts";
+import { secretsLink } from "./place.ts";
 
 type Props = {
   id: string;
@@ -36,7 +37,8 @@ export function ShareExpert({ id, shared, onError }: Props) {
     onError(null);
     const now = await fetchUnshared(id);
     setState(now);
-    setChosen(now?.files.filter(({ isProposed }) => !isProposed).map(({ path }) => path) ?? null);
+    const free = now?.files.filter(({ isProposed, hasSecret }) => !isProposed && !hasSecret);
+    setChosen(free?.map(({ path }) => path) ?? null);
   }
 
   async function propose() {
@@ -94,7 +96,7 @@ export function ShareExpert({ id, shared, onError }: Props) {
                   type="checkbox"
                   aria-label={file.path}
                   checked={chosen.includes(file.path)}
-                  disabled={file.isNeeded}
+                  disabled={file.isNeeded || file.hasSecret}
                   onChange={({ target }) =>
                     setChosen(
                       target.checked
@@ -110,6 +112,11 @@ export function ShareExpert({ id, shared, onError }: Props) {
                   {file.personal.length > 0 && (
                     <p className="alert">{texts.personal(file.personal.join(", "))}</p>
                   )}
+                  {file.hasSecret && (
+                    <p className="alert">
+                      {texts.hasSecret} <a href={secretsLink}>{texts.showSecrets}</a>
+                    </p>
+                  )}
                 </div>
               </div>
             ))}
@@ -118,7 +125,7 @@ export function ShareExpert({ id, shared, onError }: Props) {
             <button
               type="button"
               className="main"
-              disabled={busy || chosen.length === 0}
+              disabled={busy || chosen.length === 0 || files.some((file) => file.isNeeded && file.hasSecret)}
               onClick={() => attempt(propose)}
             >
               {proposal?.opened ? texts.add(chosen.length) : texts.propose(chosen.length)}

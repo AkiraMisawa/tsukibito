@@ -12,6 +12,7 @@ import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
+import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
@@ -75,6 +76,15 @@ export async function fetchPersonal(): Promise<Personal | null> {
 
 export async function updatePersonal(): Promise<Personal | null> {
   return (await send("POST", "/api/personal/update")).json();
+}
+
+/** What was kept from the models and from others, newest first */
+export async function fetchSecrets(): Promise<ShownSecret[]> {
+  return (await request("/api/secrets")).json();
+}
+
+export async function setHarmless(id: string, harmless: boolean): Promise<void> {
+  await send("POST", `/api/secrets/${encodeURIComponent(id)}`, { harmless });
 }
 
 export async function fetchSettingsFile(): Promise<string> {
