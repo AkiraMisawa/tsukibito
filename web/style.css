@@ -1071,6 +1071,11 @@ input[type="search"]:focus-visible {
   line-height: normal;
 }
 
+/* Its menus have the colour of the headers, which would look switched off. */
+.ex-grid .ex-popover {
+  color: var(--ink);
+}
+
 .title-link {
   max-width: 100%;
   overflow: hidden;
