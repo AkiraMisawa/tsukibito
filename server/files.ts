@@ -16,10 +16,13 @@ export function writeJson(path: string, value: unknown): void {
   writeText(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/** Writes to another name first, so that a crash can't leave half a file behind. */
-export function writeText(path: string, text: string): void {
+/**
+ * Writes to another name first, so that a crash can't leave half a file behind. Others who use the
+ * computer can't read a `secret` one.
+ */
+export function writeText(path: string, text: string, secret = false): void {
   const temporary = `${path}.tmp`;
-  writeFileSync(temporary, text);
+  writeFileSync(temporary, text, secret ? { mode: 0o600 } : {});
   renameSync(temporary, path);
 }
 

@@ -18,6 +18,10 @@ export const en = {
     "azure-incomplete": () => "Azure OpenAI needs an endpoint and at least one model in the settings.",
     "bad-request": () => "The request was not in the expected form.",
     busy: () => "A conversation is still running. Wait for it to finish or stop it, then try again.",
+    "calendar-address": () => "Enter the whole address of the calendar. It begins with https://.",
+    "calendar-invalid": () =>
+      "There is no calendar in the iCal format at this address. An address that shows the calendar as a web page doesn't work.",
+    "calendar-unreachable": (reason: string) => `The calendar can't be read: ${reason}`,
     "chat-not-found": () => "This conversation doesn't exist.",
     "claude-failed": (reason: string) => `Claude can't be used: ${reason}`,
     "claude-key-missing": (variable: string) =>
@@ -53,6 +57,7 @@ export const en = {
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
+    "task-not-found": () => "This task doesn't exist any more.",
     "token-limit": (limit: string) =>
       `Stopped, because it used more than ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
@@ -249,12 +254,139 @@ export const en = {
   tabs: {
     label: "Views",
     talk: "Conversation",
+    tasks: "Tasks",
     allRequests: "All requests",
     requests: "Requests",
     triggers: "Automatic work",
     usage: "Usage",
     knowledge: "What it knows",
     settings: "Settings",
+  },
+
+  tasks: {
+    intake: 'Paste a message, or write "Send Kim the report by Thursday"',
+    add: "Add",
+    discard: "Discard",
+    today: "today",
+    tomorrow: "tomorrow",
+    /** The day of the week is part of `day` */
+    until: (day: string, time: string | null) => (time ? `by ${day}, ${time}` : `by ${day}`),
+    overdue: (day: string) => `was due ${day}`,
+    noDue: "No due date",
+    self: "Yourself",
+    duration: (hours: number, minutes: number) =>
+      [hours > 0 && `${hours} h`, (minutes > 0 || hours === 0) && `${minutes} min`]
+        .filter(Boolean)
+        .join(" "),
+
+    views: { label: "Ways to see the tasks", list: "List", calendar: "Calendar", finished: "Finished" },
+    fields: {
+      title: "What to do",
+      asker: "Who asked",
+      due: "Due",
+      dueTime: "Time",
+      minutes: "Time it still takes",
+      day: "Day to do it",
+      start: "Not before",
+      project: "Project",
+    },
+    noProject: "None",
+    dayHint: "Without a day, the plan finds one between your meetings.",
+    source: "Message",
+    pane: "Task",
+    delete: "Delete",
+    close: "Close",
+
+    draft: "New task",
+    noDueFound: "The message doesn't say clearly when this is due.",
+    inTimeFor: (meeting: string) => `In time for "${meeting}" in your calendar.`,
+    changeOrNew: "This is",
+    isNew: "a new task",
+    isChange: (title: string) => `a new due date for "${title}"`,
+    applyChange: "Change the due date",
+    wouldMiss: (time: string, until: string) => `With this, ${time} would be missing ${until}.`,
+
+    missing: (time: string, until: string) => `${time} is missing ${until}.`,
+    shortage: (time: string, until: string) => `In any order, ${time} is missing ${until}.`,
+    shortageByChoice: (time: string, until: string) =>
+      `With the days that you have chosen, ${time} is missing ${until}.`,
+    letPlanChoose: "Let the plan choose the days",
+    daysForgotten: "The plan chooses the days again.",
+    askForTime: (asker: string) => `Copy a message to ask ${asker} for more time`,
+    askForTimeText: (asker: string, title: string, day: string) =>
+      `Hi ${asker},\n\nI won't be able to finish "${title}" in time. Would ${day} be all right?`,
+    useBuffer: "It would fit into the time that is kept free for sudden requests.",
+
+    finish: (title: string) => `Finish "${title}"`,
+    reopen: (title: string) => `Open "${title}" again`,
+    markDone: "Mark as done",
+    openAgain: "Open again",
+    finished: (title: string) => `"${title}" is done.`,
+    tell: (asker: string) => `Copy a message to ${asker}`,
+    tellText: (asker: string, title: string) => `Hi ${asker},\n\n"${title}" is done. Please have a look.`,
+    copied: "Copied. You can paste it now.",
+    /** `until` says so if there is no due date */
+    added: (title: string, until: string) => `"${title}" is in the plan: ${until}.`,
+    deleted: (title: string) => `"${title}" is deleted.`,
+    moved: (title: string, day: string) => `"${title}" is planned for ${day}.`,
+    dueChanged: (title: string, until: string) => `"${title}" has to be done ${until} now.`,
+    undo: "Undo",
+
+    forToday: "Today",
+    nothingToday: "Nothing is left for today.",
+    room: (used: string, room: string) => `${used} of ${room}`,
+    goesOn: (day: string) => `goes on until ${day}`,
+    chosenDay: "day chosen by you",
+    tooLate: (until: string) => `can't be done ${until}`,
+    waiting: "Not yet",
+    waitsUntil: (day: string) => `from ${day}`,
+    undated: "Without a due date",
+    unplanned: "No time found",
+    recent: (count: number) => `Finished lately (${count})`,
+    none: "There are no tasks yet. Paste what somebody has asked you for, and it gets a place in your day.",
+    noneFinished: "Nothing has been finished yet.",
+    finishedAt: "Finished",
+
+    week: (first: string, last: string) => `${first} to ${last}`,
+    thisWeek: "This week",
+    earlier: "Week before",
+    later: "Week after",
+    now: "Now",
+    break: "Break",
+    busy: "Busy",
+    dueOn: (day: string) => `Due on ${day}`,
+    dueMark: (title: string) => `Due: ${title}`,
+    moreDue: (count: number) => `${count} more`,
+    work: (time: string) => `Tasks: ${time}`,
+    dayOff: "Take off",
+    noDayOff: "Work after all",
+    isOff: "Day off",
+    legend: { work: "Tasks", meeting: "Meetings", free: "Marked as free" },
+    calendarHint:
+      "Your tasks fill the time between the meetings, the ones that are due first at first. Drag one to another day, or open it and choose the day.",
+    hours: "Working hours and the time for sudden requests are in the settings.",
+
+    calendars: "Calendars",
+    noCalendars: "Without a calendar, the plan doesn't know your meetings.",
+    calendarName: "Name",
+    calendarNamePlaceholder: "Work",
+    calendarAddress: "Address in the iCal format",
+    calendarHelp:
+      "In Google Calendar on a computer: Settings, then your calendar, then Integrate calendar, then Secret address in iCal format. Whoever has this address can read the calendar, so it stays on this computer.",
+    addCalendar: "Add a calendar",
+    reading: "Reading…",
+    readFrom: (site: string, time: string) => `${site}, read ${time}`,
+    neverRead: "not read yet",
+    removeCalendar: (name: string) => `Remove ${name}`,
+
+    brief: (count: number) =>
+      count === 0
+        ? "No task is planned for today."
+        : count === 1
+          ? "1 task is planned for today."
+          : `${count} tasks are planned for today.`,
+    seePlan: "See the plan",
+    ofProject: "No tasks yet. A task belongs here once you choose this project for it.",
   },
 
   chats: {
@@ -383,8 +515,14 @@ export const en = {
     greeting: (goal: string) => `What comes first for "${goal}"? You can ask for several things, one after the other.`,
     ask: (name: string) => `Ask about ${name}`,
 
-    pane: "Requests and files",
-    views: { requests: "Requests", files: "Files", triggers: "Automatic work", settings: "Settings" },
+    pane: "Requests, tasks and files",
+    views: {
+      requests: "Requests",
+      tasks: "Tasks",
+      files: "Files",
+      triggers: "Automatic work",
+      settings: "Settings",
+    },
     back: "Back",
     backToTalk: "Back to the conversation",
     close: "Close",
@@ -513,6 +651,7 @@ export const en = {
       azure: "Azure OpenAI",
       claude: "Claude",
       experts: "Experts",
+      tasks: "Tasks",
       tools: "Tools",
       app: "App",
     },
@@ -579,6 +718,21 @@ export const en = {
       experts: {
         title: "Your choices for experts",
         help: "The model, the effort and the places of the folders for each expert. They are not shared. The page of an expert changes them, too.",
+      },
+      "workday.start": {
+        title: "Start of the working day",
+        help: "The plan puts your tasks between this time and the end of the day.",
+      },
+      "workday.end": { title: "End of the working day", help: "A task without a time is due then." },
+      "workday.breakStart": { title: "Start of the break", help: "No task is planned in the break." },
+      "workday.breakEnd": {
+        title: "End of the break",
+        help: "The same time as the start means that there is none.",
+      },
+      "workday.days": { title: "Working days", help: "Single days off are set in the calendar." },
+      "workday.buffer": {
+        title: "Free time for sudden requests",
+        help: "Minutes of every day that the plan leaves free.",
       },
       mcpServers: {
         title: "MCP servers",
