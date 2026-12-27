@@ -66,7 +66,7 @@ test("a file with a secret can't be chosen for others", { tags: ["SAFE-14"] }, a
   expect([await facts.isChecked(), await facts.isDisabled()]).toEqual([false, true]);
   await sharing.getByRole("button", { name: "Open a pull request with 3 files" }).waitFor();
 
-  await sharing.getByRole("link", { name: "Open the settings" }).click();
+  await sharing.getByRole("link", { name: "Not a secret?" }).click();
   await entries().getByText("Password not sent").waitFor();
   await entries().getByRole("button", { name: "Not a secret" }).click();
   await entries().getByText("No secret, so it passes now").waitFor();

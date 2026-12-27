@@ -3410,6 +3410,18 @@ i.automatic {
     display: block;
   }
 
+  .secrets dl > div {
+    grid-template-columns: 1fr;
+  }
+
+  .secrets li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .secrets li time {
+    grid-column: 1 / -1;
+  }
+
   .topic > div {
     flex-wrap: wrap;
   }

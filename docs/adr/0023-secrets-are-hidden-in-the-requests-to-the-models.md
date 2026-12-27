@@ -19,14 +19,14 @@ A password in a log, in the answer of a tool or in a message goes to a model lik
 ## Cost
 
 - The app stands between Claude Code and its API, and the handler of Copilot is experimental. An update of either SDK can break it.
-- A password that looks like an ordinary word gets through. Files that are there for secrets are therefore not opened at all.
+- A password that looks like an ordinary word gets through. So files that are there for secrets are not opened at all.
 - The SDKs keep the original in their own files on this computer.
 
 ## Rejected
 
 - **The hooks of the SDKs for the results of tools.** In both SDKs they miss results that report a mistake (tried in 2026-12), and messages of the user.
 - **An instruction to the model.** It has the secret by then.
-- **A question to the user.** It would come for every log, and one wrong click is enough.
+- **A question to the user.** One wrong click is enough.
 
 ## Reopen when
 

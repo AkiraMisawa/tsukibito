@@ -711,8 +711,8 @@ export const en = {
     needed: "The others can't use the expert without this file.",
     isProposed: "The pull request already has this.",
     personal: (found: string) => `This looks personal: ${found}`,
-    hasSecret: "There seems to be a password or a key in it, so it can't be shared. If it is none, say so in the settings.",
-    showSecrets: "Open the settings",
+    hasSecret: "There seems to be a password or a key in it, so it can't be shared.",
+    noSecret: "Not a secret?",
     propose: (count: number) =>
       count === 1 ? "Open a pull request with 1 file" : `Open a pull request with ${count} files`,
     add: (count: number) =>

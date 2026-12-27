@@ -114,7 +114,7 @@ export function ShareExpert({ id, shared, onError }: Props) {
                   )}
                   {file.hasSecret && (
                     <p className="alert">
-                      {texts.hasSecret} <a href={secretsLink}>{texts.showSecrets}</a>
+                      {texts.hasSecret} <a href={secretsLink}>{texts.noSecret}</a>
                     </p>
                   )}
                 </div>
