@@ -12,6 +12,7 @@ import {
   chatLink,
   expertLink,
   homeLink,
+  newProjectLink,
   pageLink,
   projectLink,
   settingsLink,
@@ -150,7 +151,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <h2>{texts.projects}</h2>
       <ul>
         {projects.map(projectEntry)}
-        <Creation page="new-project" label={texts.newProject} current={kind} />
+        <Creation link={newProjectLink()} label={texts.newProject} current={kind === "new-project"} />
         {archived > 0 && (
           <li>
             <a
@@ -166,7 +167,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <h2>{texts.experts}</h2>
       <ul>
         {own.map(entry)}
-        <Creation page="new-expert" label={texts.newExpert} current={kind} />
+        <Creation link={pageLink("new-expert")} label={texts.newExpert} current={kind === "new-expert"} />
         {shared.length > 0 && (
           <li>
             <h2>{texts.sharedExperts}</h2>
@@ -188,20 +189,16 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
 }
 
 type CreationProps = {
-  page: "new-project" | "new-expert";
+  link: string;
   label: string;
-  /** The page that is open */
-  current: Place["kind"];
+  /** Whether its page is open */
+  current: boolean;
 };
 
-function Creation({ page, label, current }: CreationProps) {
+function Creation({ link, label, current }: CreationProps) {
   return (
     <li>
-      <a
-        className="person"
-        href={pageLink(page)}
-        aria-current={current === page ? "page" : undefined}
-      >
+      <a className="person" href={link} aria-current={current ? "page" : undefined}>
         <svg className="add" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
           <circle cx="22" cy="22" r="20" />
           <path d="M22 15v14M15 22h14" />

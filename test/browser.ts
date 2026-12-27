@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest";
 import { app } from "./harness.ts";
 
 // Drives the real screen in Google Chrome. CHROME_PATH points to another Chromium if there is none.
@@ -15,6 +15,8 @@ import { app } from "./harness.ts";
 export let page: Page;
 let browser: Browser;
 let server: Server | undefined;
+/** What went wrong in the page without anybody handling it */
+let errors: string[];
 
 beforeAll(async () => {
   browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
@@ -24,6 +26,8 @@ afterAll(() => browser?.close());
 beforeEach(async () => {
   page = await browser.newPage();
   page.setDefaultTimeout(10_000);
+  errors = [];
+  page.on("pageerror", ({ stack, message }) => errors.push(stack ?? message));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   page.on("dialog", (dialog) => dialog.accept());
 });
@@ -32,6 +36,7 @@ afterEach(async () => {
   writeFileSync(join(inject("webCoverage"), `${randomUUID()}.json`), JSON.stringify(covered));
   await page.close();
   server?.close();
+  expect(errors).toEqual([]);
 });
 
 /** Opens the screen on the server that the harness has started. */

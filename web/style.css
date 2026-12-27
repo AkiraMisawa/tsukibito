@@ -1388,6 +1388,14 @@ input[type="search"]:focus-visible {
   text-align: center;
 }
 
+.topic .load {
+  white-space: normal;
+}
+
+.load a {
+  white-space: nowrap;
+}
+
 .slots {
   display: inline-flex;
   gap: 4px;
@@ -1445,6 +1453,10 @@ input[type="search"]:focus-visible {
   color: inherit;
   font: inherit;
   font-size: 14px;
+}
+
+.settings form > p {
+  margin-bottom: 18px;
 }
 
 .members {
@@ -2763,6 +2775,16 @@ i.automatic {
 
   .settings-page {
     display: block;
+  }
+
+  .topic {
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+
+  .topic > p {
+    flex-basis: 100%;
+    margin-top: 10px;
   }
 
   .settings-page > nav {

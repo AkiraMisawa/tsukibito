@@ -7,8 +7,11 @@ import {
   type ReactNode,
 } from "react";
 import { useTexts } from "./language.ts";
+import { useDraft } from "./useDraft.ts";
 
 type Props = {
+  /** What the message is for. Each keeps its own until it is sent */
+  place: string;
   /** Says who will get the message */
   placeholder: string;
   initialText?: string;
@@ -21,10 +24,10 @@ type Props = {
 };
 
 export function Composer(props: Props) {
-  const { placeholder, initialText = "", running, disabled, onSend, onStop, children } = props;
+  const { place, placeholder, initialText = "", running, disabled, onSend, onStop, children } = props;
   const texts = useTexts().composer;
-  const [text, setText] = useState(initialText);
-  const [files, setFiles] = useState<File[]>([]);
+  const { draft, change, drop } = useDraft(place, initialText);
+  const { text, files } = draft;
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -34,7 +37,7 @@ export function Composer(props: Props) {
   function attach(list: FileList) {
     // A FileList changes with the next choice, so copy it first.
     const added = [...list];
-    setFiles((current) => [...current, ...added]);
+    change(({ files }) => ({ files: [...files, ...added] }));
   }
 
   // Files can be dropped anywhere. By default the browser would leave the page to open them.
@@ -66,11 +69,7 @@ export function Composer(props: Props) {
   async function submit() {
     if (!canSend) return;
     setSending(true);
-    if (await onSend(text, files)) {
-      // Keeps what the user has typed or attached since then.
-      setText((current) => (current.startsWith(text) ? current.slice(text.length) : current));
-      setFiles((current) => current.filter((file) => !files.includes(file)));
-    }
+    if (await onSend(text, files)) drop(draft);
     setSending(false);
   }
 
@@ -100,7 +99,7 @@ export function Composer(props: Props) {
                 <button
                   type="button"
                   aria-label={texts.detach(file.name)}
-                  onClick={() => setFiles(files.filter((other) => other !== file))}
+                  onClick={() => change(({ files }) => ({ files: files.filter((other) => other !== file) }))}
                 >
                   ×
                 </button>
@@ -134,7 +133,7 @@ export function Composer(props: Props) {
           value={text}
           placeholder={placeholder}
           aria-label={texts.label}
-          onChange={(event) => setText(event.target.value)}
+          onChange={({ target }) => change(() => ({ text: target.value }))}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />

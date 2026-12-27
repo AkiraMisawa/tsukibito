@@ -15,7 +15,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 ## Conversation
 
 - **CHAT-1** A reply appears as it is being written.
-- **CHAT-2** A reply can be stopped midway, even while the app is waiting for an answer from the user.
+- **CHAT-2** A reply can be stopped midway, even while the app is waiting for an answer from the user. From then on, it opens no more files or pages and runs no more commands.
 - **CHAT-3** The model can be changed in the middle of a conversation.
 - **CHAT-4** A conversation continues where it left off after a restart, or after being closed for lack of use.
 - **CHAT-5** When the model fails, the reason is shown and the conversation can go on.
@@ -159,6 +159,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-12** Automatic work can belong to a project. What it starts is a request of that project, and it is deleted with the project.
 - **PROJ-13** A project can be paused. What is in progress breaks off, nothing begins, and messages wait. When the user resumes it, the work goes on from there, and a question that was open is asked again. Automatic work of the meantime is not made up for.
 - **PROJ-14** A project can be archived. It is then paused, leaves the list on the left and no longer counts among what needs the user. It keeps everything, and the user can bring it back.
+- **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
+- **PROJ-16** The page of a project shows what the project has used in this month.
+- **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. From the next message on, it works as one of the project.
 
 ## Tasks
 
@@ -224,7 +227,7 @@ What the user has to do. No model is involved in any of it.
 
 ## Usage
 
-- **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, conversation, model, or day, with automatic work apart.
+- **USAGE-1** The usage page adds up the tokens and the cost of a month by expert, project, conversation, model, or day, with automatic work apart.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 
@@ -243,6 +246,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 - **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
 - **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
+- **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else.
 
 ## Desktop app
 

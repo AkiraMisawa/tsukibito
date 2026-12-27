@@ -391,6 +391,8 @@ export const en = {
 
     image: (description: string) => `Image: ${description}`,
     finish: "Mark as done",
+    move: "Move…",
+    moveTo: "Move to a project",
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
@@ -479,6 +481,7 @@ export const en = {
     load: {
       working: (count: number, limit: number) => `${count} of up to ${limit} requests in progress`,
       queued: (count: number) => `${count} in line`,
+      spent: (amount: string) => `${amount} this month`,
     },
     greeting: (goal: string) => `What comes first for "${goal}"? You can ask for several things, one after the other.`,
     ask: (name: string) => `Ask about ${name}`,
@@ -545,7 +548,11 @@ export const en = {
     repositories: "Repositories",
     repositoriesHint:
       "The address of a Git repository in each line. The experts can change the code, each request in a copy of its own. Your working folders stay as they are.",
+    model: "Model and effort",
+    modelHint:
+      "For new conversations, requests and automatic work of this project. An expert with a model or an effort of its own keeps it.",
     create: "Create",
+    from: (title: string) => `The conversation "${title}" moves into it, with its requests.`,
     newDetail: "Experts, repositories and files for one goal",
     remove: "Delete the project",
     removeHint:
@@ -574,7 +581,7 @@ export const en = {
   usagePage: {
     month: "Month",
     groupBy: "Show by",
-    groups: { expert: "Expert", chat: "Conversation", model: "Model", day: "Day" },
+    groups: { expert: "Expert", project: "Project", chat: "Conversation", model: "Model", day: "Day" },
     none: "Nothing was used in this month.",
     tokens: (count: string) => `${count} tokens`,
     costByExpert: "Cost by expert",
