@@ -136,7 +136,7 @@ type RequestPlace = {
 
 /** Tools of the review agent. It gets none that could take what others have written elsewhere. */
 export function reviewerTools(agent: Agent): Tool[] {
-  return [...reviewTools(agent.reviews), ...knowledgeTools(agent)];
+  return [...reviewTools(agent), ...knowledgeTools(agent)];
 }
 
 /** Tools of whoever works on a request */

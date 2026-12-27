@@ -102,9 +102,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Personal repository
 
-- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings and own experts on each of their computers. The repository can be empty at first.
+- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings, own experts and standards on each of their computers. The repository can be empty at first.
 - **OWN-2** On a computer that is new to the repository, what the repository has counts. What the computer had instead is put aside, and the settings say where. Experts that only the computer has are added.
-- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings and the own experts is saved: projects and conversations stay on the computer.
+- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings, the own experts and the standards is saved: projects and conversations stay on the computer.
 - **OWN-4** The app saves to the branch `tsukibito` and never changes the main branch, except for an empty repository. It opens a pull request with what the main branch doesn't have, so that the user only has to merge it. What is saved until then goes into the same one. The settings lead to it, or to the page that shows the difference if the app can't open one. What is changed on the main branch comes in, too.
 - **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
 - **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
@@ -139,6 +139,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-10** Whatever a command leaves in a copy, the app never starts it.
 - **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
 - **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
+- **DEV-13** With the copy, an expert gets the standards for this repository (**REVIEW-11**) and learns which rules, design documents and linters it has. The user is shown a change only once the expert has said what it does to the architecture, and has answered every line of the standards with a reason. The answers stand above the files, what is broken first. They don't go into the pull request.
 
 ## Reviews
 
@@ -151,6 +152,12 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REVIEW-7** A pull request has one conversation. When its address comes again, for example because the author has answered, the agent looks again there.
 - **REVIEW-8** Once the user switches it on, the agent begins by itself with what someone then asks the user personally to review. What a team is asked for, and what waits already, stays for the user to begin. The switch holds on one computer only.
 - **REVIEW-9** Reviews that began by themselves stop at a number of tokens per day, which the user can change. The next ones have their turn on the next day. While all automatic work is stopped, nothing begins, and what was asked in that time stays for the user to begin.
+- **REVIEW-10** The agent gets what the repository says about reviews and its code: each `REVIEW.md` in or above the folder of a changed file, and the names of other rules for these files, skills, guidelines and design documents. They come from the branch that the pull request is for, so its author can't change them. The page names the rules.
+- **REVIEW-11** Standards say what must hold in the code that is reviewed and in what experts change (**DEV-13**), line by line, for every repository or for chosen ones. The app comes with one for the architecture and one for the code itself, which are for every repository, and with one for apps and one for quant libraries, for which the user chooses the repositories. The user can change them and write their own. A team shares theirs in the repository with the shared experts. An own one counts instead of a shared one or one of the app with the same id.
+- **REVIEW-12** The app takes drafts from the agent only once it has said what the pull request does to the architecture, and has answered every line of the standards for this repository with a reason. After new commits it has to answer again. The page shows all of it above the summary, what is broken first. It doesn't go to GitHub.
+- **REVIEW-13** If a standard can't be read, reviews can't begin and changes can't be published, and the user learns which one and why.
+- **REVIEW-14** When the user says in the conversation what reviews should look at, the agent can add it to a standard, or to one for this repository only. The user sees it first and decides. It can't change what the team shares.
+- **REVIEW-15** What a linter, a type checker or a formatter can check is left to it. The agent learns which of them the repository has for the changed files, and which checks of the pull request have passed, failed or not ended yet. If there are no linters, it is told so, and suggests one to the user. When the agent wants to add a line to a standard, it has to say whether a linter could check it, and the user sees which rule that is before they decide.
 
 ## Requests
 

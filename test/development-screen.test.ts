@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
-import { copies, startFakeForge } from "./fake-forge.ts";
+import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { home, restartWith, SHELL_TOOL } from "./harness.ts";
 
@@ -50,6 +50,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
           title: "Round prices",
           description: "Prices were **not** rounded.",
           branch: "round-prices",
+          ...ANSWERS,
         },
       },
     ],
@@ -57,8 +58,11 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await ask("Go on");
   await card().getByText("May I open a pull request").waitFor();
   expect(await card().getByRole("heading").allTextContents()).toContain("Round prices");
-  expect(await card().locator("strong").allTextContents()).toEqual(["not"]);
-  const files = card().locator("details");
+  expect(await card().locator("strong").allTextContents()).toEqual(["not", "own file"]);
+  // What the expert says about the standards comes before the files, and stays on this computer.
+  await card().getByText("1 broken").waitFor();
+  await card().getByText("The price is not the job of this file.").waitFor();
+  const files = card().locator(".changed-files details");
   expect(await files.locator("summary").allTextContents()).toEqual([
     ...["a.txt+1-0", "b.txt+1-0", "c.txt+1-0", "price.txt+1-1"],
   ]);

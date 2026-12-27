@@ -865,6 +865,10 @@ li:nth-child(3n) .eyes {
   margin-top: 8px;
 }
 
+.approval .notice {
+  margin: 10px 0 0;
+}
+
 .approval .choices {
   margin-top: 16px;
 }
@@ -1402,8 +1406,167 @@ section > .remark {
   resize: vertical;
 }
 
-.review .summary {
-  margin-top: 8px;
+.review .summary,
+.findings {
+  margin-top: 12px;
+}
+
+:is(.review, .findings) h3 {
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.findings {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.findings h3 + * + h3 {
+  margin-top: 10px;
+}
+
+.findings h3 a {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.findings summary {
+  position: static;
+  padding: 2px 0;
+  background: none;
+  font-size: 14px;
+}
+
+.findings .broken {
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.findings ul {
+  margin: 0;
+  padding: 0 0 6px 18px;
+  font-size: 14px;
+}
+
+.findings li {
+  padding: 4px 0;
+}
+
+.findings li small {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+.findings li p {
+  color: var(--dim);
+}
+
+/* Standards: what must hold in the code */
+
+.standards {
+  gap: 16px;
+}
+
+.standards > section {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.standards > button {
+  align-self: start;
+}
+
+.standards header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.standards h2 {
+  font-size: 15px;
+}
+
+.standards header small {
+  margin-right: auto;
+}
+
+.standards header button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  font-size: 13px;
+}
+
+.standards summary {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.standards ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.standards li {
+  padding: 3px 0;
+}
+
+.standards form {
+  display: grid;
+  gap: 16px;
+}
+
+.standards form > label {
+  display: grid;
+  gap: 6px;
+}
+
+.standards :is(input:not([type]), textarea) {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+
+.standards fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.standards legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.standards fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.standards .chosen {
+  display: grid;
+  gap: 6px;
+  padding-left: 24px;
 }
 
 footer.sending {

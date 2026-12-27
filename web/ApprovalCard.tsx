@@ -51,6 +51,8 @@ export function ask(question: Question, { approval: texts }: Texts): string {
       return texts.command;
     case "network":
       return texts.network;
+    case "standard":
+      return texts.standard;
     case "change":
       return question.again ? texts.changeAgain : texts.change;
   }
@@ -83,6 +85,8 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
       return { subject: texts.commandRights };
     case "network":
       return { subject: question.site };
+    case "standard":
+      return { subject: question.name };
     case "change":
       return { subject: texts.changeRoute(question) };
   }
@@ -106,6 +110,14 @@ function Content({ question }: { question: Question }) {
       // A new file has no marks.
       if (question.content.startsWith("@@")) return <Difference text={question.content} />;
       return <pre className="content">{question.content}</pre>;
+    case "standard":
+      return (
+        <>
+          <p className="order">{question.item}</p>
+          <p className="small dim">{question.repositories?.join(", ") ?? texts.standards.everywhere}</p>
+          {question.linter && <p className="notice">{texts.approval.linter(question.linter)}</p>}
+        </>
+      );
     case "change":
       return <ProposedChange proposal={question} />;
     case "trigger":

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { FileChange } from "../shared/chat.ts";
 import {
   findPullRequest,
   hasPlace,
   linesOf,
+  type Check,
   type Remark,
   type Review,
   type ReviewComment,
@@ -13,13 +15,16 @@ import {
   type ReviewStanding,
   type ReviewView,
 } from "../shared/reviews.ts";
+import { toChecks, withAnswers } from "./answers.ts";
 import { shorten } from "./difference.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import { forgeOf, type Forge } from "./pullRequests.ts";
 import type { Commits, Repositories } from "./repositories.ts";
-import { toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
+import { isSameOnWeb, toRepository, type Repository } from "./repositoryAddress.ts";
+import { readRules, type RepositoryRules } from "./repositoryRules.ts";
 import { lookAt, type PullRequestView } from "./reviews.ts";
+import type { Standards } from "./standards.ts";
 
 /** A review that is about to begin */
 export type FoundPullRequest = Stored;
@@ -53,6 +58,10 @@ export type OpenedPullRequest = Pick<PullRequestView, "comments" | "checks"> & {
   directory: string;
   commits: Commits;
   files: FileChange[];
+  /** The rules of the repository as they are in `target`, which its author can't change */
+  rules: RepositoryRules;
+  target: { branch: string; commit: string };
+  standards: Check[];
 };
 
 const pullRequestSchema = z.object({
@@ -75,14 +84,16 @@ const EVENTS: Record<ReviewDecision, string> = {
 export class CodeReviews {
   readonly #path: string;
   readonly #repositories: Repositories;
+  readonly #standards: Standards;
   readonly #all: Map<string, Stored>;
   /** What each pull request changes, as it was read last */
   readonly #files = new Map<string, FileChange[]>();
   readonly #sending = new Set<string>();
 
-  constructor(home: string, repositories: Repositories) {
+  constructor(home: string, repositories: Repositories, standards: Standards) {
     this.#path = join(home, "reviews.json");
     this.#repositories = repositories;
+    this.#standards = standards;
     this.#all = new Map(Object.entries(JSON.parse(readIfExists(this.#path) ?? "{}")));
   }
 
@@ -115,9 +126,8 @@ export class CodeReviews {
     const found = findPullRequest(text);
     if (!found) throw new UserError("no-pull-request");
     const { url, number } = found;
-    const place = (address: string) => JSON.stringify(webPlace(address)).toLowerCase();
     const { name, address } =
-      known.find((one) => place(one.address) === place(found.address)) ?? toRepository(found.address, "");
+      known.find((one) => isSameOnWeb(one.address, found.address)) ?? toRepository(found.address, "");
     try {
       const forge = await this.#forge(url);
       const { title, user } = pullRequestSchema.parse(await forge.json(`/pulls/${number}`));
@@ -126,7 +136,8 @@ export class CodeReviews {
       const isOwn = (await forge.account().catch(() => null)) === author;
       return {
         ...{ url, repository: name, number, title, author, isOwn, address },
-        ...{ summary: "", comments: [], sent: null, commits: null, version: 0 },
+        ...{ summary: "", comments: [], structure: "", checks: [], rules: [] },
+        ...{ sent: null, commits: null, version: 0 },
         workspace: randomUUID().slice(0, 8),
       };
     } catch (error) {
@@ -141,25 +152,42 @@ export class CodeReviews {
   /** Downloads the latest state of the pull request, and what others have said about it. */
   async open(chatId: string): Promise<OpenedPullRequest> {
     const { url, number, repository: name, address, workspace } = this.#get(chatId);
+    const standards = this.#standards.forRepository(address);
     const forge = await this.#forge(url);
-    const [pullRequest, { comments, checks }] = await Promise.all([
+    const [pullRequest, { comments, checks: pipelines }] = await Promise.all([
       forge.json(`/pulls/${number}`).then((answer) => pullRequestSchema.parse(answer)),
       lookAt(forge, number, null),
     ]);
     const repository = { name, address };
-    const { directory, commits } = await this.#repositories.openPullRequest(workspace, repository, {
+    const branch = pullRequest.base.ref;
+    const opened = await this.#repositories.openPullRequest(workspace, repository, {
       number,
-      base: pullRequest.base.ref,
+      base: branch,
       // Not the name of the repository alone: a folder "skills" would give the agent new ones.
       folder: `${name}-${number}`,
     });
+    const { directory, commits, target: commit } = opened;
     const files = await this.#repositories.difference(repository, commits);
+    const changed = files.map(({ path }) => path);
+    const rules = await readRules(this.#repositories, repository, { commit, changed });
     this.#files.set(chatId, files);
-    this.#save(chatId, { ...this.#get(chatId), commits });
+    const before = this.#get(chatId);
+    // What the agent has said holds for the code that it has seen.
+    const isSame = isDeepStrictEqual(before.commits, commits);
+    const checks = toChecks(standards).map((check) => {
+      const known = before.checks.find(({ id, item }) => id === check.id && item === check.item);
+      return isSame && known ? known : check;
+    });
+    this.#save(chatId, {
+      ...{ ...before, commits, checks },
+      structure: isSame ? before.structure : "",
+      rules: [...rules.reviews.map(({ path }) => path), ...rules.rules],
+    });
     const { title, body, user } = pullRequest;
     return {
       ...{ title, author: user?.login ?? "?", description: body?.trim() ?? "" },
-      ...{ directory, commits, files, comments, checks },
+      ...{ directory, commits, files, comments, checks: pipelines },
+      ...{ rules, target: { branch, commit }, standards: checks },
     };
   }
 
@@ -182,6 +210,21 @@ export class CodeReviews {
   drafts(chatId: string): Pick<Review, "summary" | "comments"> {
     const { summary, comments } = this.#get(chatId);
     return { summary, comments: comments.filter(({ sent }) => !sent) };
+  }
+
+  /** Keeps what the agent says about the architecture and the standards. Returns all of it. */
+  answer(
+    chatId: string,
+    { structure, answers }: { structure?: string; answers?: Parameters<typeof withAnswers>[1] },
+  ): Pick<Review, "structure" | "checks"> {
+    const review = this.#get(chatId);
+    if (!review.commits) throw new Error("Call read_pull_request first");
+    const said = {
+      structure: structure ?? review.structure,
+      checks: withAnswers(review.checks, answers),
+    };
+    this.#save(chatId, { ...review, ...said });
+    return said;
   }
 
   /** Changes the drafts. If anything in it is wrong, nothing changes. */

@@ -33,6 +33,7 @@ import { linkToExpert, Roster } from "./Roster.tsx";
 import { SettingsFile } from "./SettingsFile.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { StageHeader } from "./StageHeader.tsx";
+import { StandardsPage } from "./StandardsPage.tsx";
 import { Tabs, type Tab } from "./Tabs.tsx";
 import { Talk } from "./Talk.tsx";
 import { TaskBrief } from "./TaskBrief.tsx";
@@ -85,7 +86,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
-  const isReview = place.kind === "reviews" || !!chat?.request?.review;
+  const isReview = place.kind === "reviews" || place.kind === "standards" || !!chat?.request?.review;
   const tab: ExpertTab = place.kind === "expert" ? place.tab : "talk";
 
   // The settings can change which models there are.
@@ -204,6 +205,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         />
       );
     }
+    if (place.kind === "standards") return <StandardsPage />;
     if (chat?.request?.review) {
       return (
         <ReviewPage
@@ -346,7 +348,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =
-    !talks && !["home", "new-expert", "new-trigger", "project", "reviews"].includes(place.kind);
+    !talks && !["home", "new-expert", "new-trigger", "project", "reviews", "standards"].includes(place.kind);
 
   /** While the roster lies over the page, a click beside it only closes it. */
   function uncover(event: MouseEvent) {

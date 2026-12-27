@@ -11,6 +11,7 @@ import {
   sendReview,
   toProblem,
 } from "./api.ts";
+import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { CommentCard, Editor, ReviewFile, type CommentActions } from "./ReviewDifference.tsx";
@@ -75,6 +76,7 @@ export function ReviewPage({ chat, ...rest }: Props) {
               {allTexts.tabs.talk}
             </button>
           </header>
+          {review?.files && <Findings {...review} />}
           {review?.files && (
             <Summary review={review} onSave={(summary) => act(changeReviewSummary(id, summary))} />
           )}
@@ -159,6 +161,7 @@ function Summary({ review: { summary }, onSave }: SummaryProps) {
 
   return (
     <section className="summary" aria-label={texts.summary}>
+      <h3>{texts.summary}</h3>
       {editing ? (
         <Editor
           label={texts.summary}
