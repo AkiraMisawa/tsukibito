@@ -26,7 +26,7 @@ export type Place =
   | { kind: "new-project"; from?: string }
   /** `file` is the open one of what the expert knows */
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
-  /** `file` is the open one of what the project keeps */
+  /** `file` is the open one of what the project keeps, or the open part of its settings */
   | { kind: "project"; id: string; view: ProjectView; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }

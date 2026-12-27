@@ -377,7 +377,7 @@ export class Agent {
     }
     if (known) this.#checkProject(task.request!, project);
     const usual = this.#usualFor(expert, project);
-    const model = known ? undefined : (usual.model ?? asker.model!);
+    const model = known ? undefined : (usual.model ?? (await this.#inherited(asker.model!, project)));
     const id = task.request ?? this.#engine.newId(model!);
     const effort = known
       ? await this.#changedEffort(id, task.effort)
@@ -613,7 +613,7 @@ export class Agent {
     return chatId;
   }
 
-  /** What an expert works with, or else what the project says */
+  /** What an expert works with, or else what the project says about its requests */
   #usualFor(expert: string | null, project: string | undefined): ModelChoice {
     const usual = expert === null ? undefined : this.experts.get(expert).usual;
     const general = project === undefined ? undefined : this.projects.get(project);
@@ -621,6 +621,15 @@ export class Agent {
       model: usual?.model ?? general?.model ?? null,
       effort: usual?.effort ?? general?.effort ?? this.#config.defaultEffort ?? null,
     };
+  }
+
+  /**
+   * The model of a request for which nobody has said one. It is the one of the conversation, unless
+   * that has it from its project, where it is only for tsukibito.
+   */
+  async #inherited(model: string, project: string | undefined): Promise<string> {
+    if (project === undefined || this.projects.get(project).managerModel !== model) return model;
+    return (await this.models()).options[0]?.id ?? model;
   }
 
   /** For a request that goes on. Without a new effort, everything stays as it is. */

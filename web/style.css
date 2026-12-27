@@ -2730,7 +2730,9 @@ i.automatic {
   margin-top: 58px;
 }
 
-.settings-page > nav button {
+.settings-page > nav :is(a, button) {
+  display: flex;
+  align-items: center;
   justify-content: start;
   min-height: 38px;
   padding: 0 12px;
@@ -2742,6 +2744,32 @@ i.automatic {
 
 .settings-page .notice {
   margin-top: 16px;
+}
+
+/* Where each part is a page of its own, the open one stands out. */
+.column.parts {
+  gap: 0 40px;
+}
+
+.settings-page.parts > nav {
+  top: 20px;
+  margin-top: 0;
+}
+
+.parts > nav a {
+  text-decoration: none;
+}
+
+.parts > nav a:is(:hover, [aria-current]) {
+  background: var(--bubble);
+}
+
+.parts > nav a[aria-current] {
+  font-weight: 700;
+}
+
+.parts > .settings {
+  max-width: 760px;
 }
 
 .settings-page [data-group] {
@@ -2885,7 +2913,7 @@ i.automatic {
   font-size: 15px;
 }
 
-.settings :is(label, section > div):not(.choices, .choice, .days label, .check) {
+.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label) {
   display: grid;
   justify-items: start;
   gap: 6px;
@@ -2899,6 +2927,45 @@ i.automatic {
   background: var(--card);
   color: inherit;
   font: inherit;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.row > :first-child {
+  flex: 1 1 200px;
+}
+
+/* The names of models have very different lengths. */
+.row:has(select) > :first-child {
+  flex-basis: 100%;
+}
+
+.row > :last-child {
+  flex: none;
+  max-width: 100%;
+}
+
+.row :is(b, small) {
+  display: block;
+}
+
+.row b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pick,
+.pick label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .settings .choice {
@@ -3111,6 +3178,18 @@ i.automatic {
 
   .settings-page > nav {
     display: none;
+  }
+
+  .settings-page.parts > nav {
+    position: static;
+    display: flex;
+    margin: 0 -16px 16px;
+    padding: 0 16px;
+    overflow-x: auto;
+  }
+
+  .parts > nav a {
+    flex: none;
   }
 
   .settings-file {

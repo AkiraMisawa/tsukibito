@@ -145,7 +145,8 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Experts | Those that tsukibito may ask | All of them |
 | Repositories | Those whose code may be changed in it. See "Changing code" | Only those of each expert |
 | Folders and files | What may be read in it, where it is on your computer | Only those of each expert |
-| Model and effort | For its new conversations, requests and automatic work. An expert with its own keeps it | As in the settings |
+| Model and effort of tsukibito | For its new conversations with you | As in the settings |
+| Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to add something.
 
