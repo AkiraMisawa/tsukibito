@@ -23,6 +23,8 @@ export const ja: Texts = {
       `環境変数 ${variable} にAnthropicのAPIキーを入れて、起動し直してください`,
     "claude-needs-sign-in": () =>
       "Claudeへのログインが必要です。ターミナルで `npm run login:claude` を実行してから、この画面を読み込み直してください",
+    "claude-not-included": () =>
+      "このアプリにはClaudeが入っていません。使うには、tsukibitoのソースを取ってきて`npm run desktop`で起動してください",
     "claude-off": () => "設定でClaudeを使わないことになっています",
     "config-changed": () =>
       "ファイルがほかの場所で変わりました。読み直してから、もう一度変えてください",
@@ -63,6 +65,19 @@ export const ja: Texts = {
     "sharing-conflict": (files) =>
       `ほかの人と同じ行を変えていたので、共有の専門家はこのPCでは前のままにしています: ${files}`,
     unexpected: (message) => message,
+  },
+
+  desktop: {
+    open: "tsukibitoを開く",
+    quit: "終了",
+    update: (version: string) => `${version}に更新`,
+    updating: "更新をダウンロード中…",
+    updateReady: (version: string) => `tsukibito ${version}があります`,
+    updateHint: "ここを押すと入れます。アプリはいったん閉じて、自動で開き直します",
+    updateFailed: "更新できませんでした",
+    cut: "切り取り",
+    copy: "コピー",
+    paste: "貼り付け",
   },
 
   activities: {
@@ -500,6 +515,10 @@ export const ja: Texts = {
       port: {
         title: "ポート",
         help: "アプリのアドレスに入る番号です。起動し直すと変わります。",
+      },
+      startAtLogin: {
+        title: "ログイン時に起動",
+        help: "デスクトップアプリを、ログインした時に窓を開かずに起動します。変更は次の起動から有効です。",
       },
     },
 
