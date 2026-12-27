@@ -344,6 +344,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/chats/:id/needs", async (c) => {
+    const text = await (await host.agent).pullRequests.needs(c.req.param("id"));
+    return c.text(text);
+  });
+
   app.post("/api/chats/:id/finish", async (c) => {
     (await host.agent).finishRequest(c.req.param("id"));
     return c.body(null, 204);

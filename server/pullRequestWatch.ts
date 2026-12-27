@@ -1,0 +1,193 @@
+import { join } from "node:path";
+import type { PullRequest } from "../shared/pullRequests.ts";
+import { toProblem } from "./errors.ts";
+import { readIfExists, writeJson } from "./files.ts";
+import { forgeOf, type Forge } from "./pullRequests.ts";
+import { describeNeeds, lookAt, type PullRequestView } from "./reviews.ts";
+
+const CHECK_INTERVAL_MS = 60_000;
+/** How often to look at a pull request on which nothing is running */
+const QUIET_INTERVAL_MS = 5 * CHECK_INTERVAL_MS;
+/** Checks can begin a while after a push. */
+const BEGIN_MS = 10 * CHECK_INTERVAL_MS;
+
+type Opened = Pick<PullRequest, "url" | "repository" | "number"> & {
+  /** Of the repository */
+  address: string;
+};
+
+type Stored = Opened &
+  Pick<PullRequest, "state" | "checks" | "failed" | "comments" | "approved" | "problem"> & {
+    /** When the expert has last published something (in ms) */
+    pushedAt: number;
+    /** The latest commit, once it is known */
+    sha: string | null;
+    /** The time of the latest comment (ISO 8601) */
+    newest: string | null;
+    /** The commit and the time up to which the user has decided what happens */
+    settled: { sha: string | null; until: string | null };
+  };
+
+type Options = {
+  /** The Git to run, if it isn't the one on the PATH */
+  program?: string;
+  isPaused: (chatId: string) => boolean;
+};
+
+/**
+ * Looks after the pull requests that experts have opened, until they are merged or closed. This
+ * involves no model: the user decides whether the expert goes on.
+ */
+export class PullRequestWatch {
+  readonly #path: string;
+  readonly #options: Options;
+  /** By conversation */
+  readonly #all: Map<string, Stored[]>;
+  /** When to look again, by address */
+  readonly #next = new Map<string, number>();
+  #timer: NodeJS.Timeout | undefined;
+  #checks: Promise<void> = Promise.resolve();
+  #stopped = false;
+
+  constructor(home: string, options: Options) {
+    this.#path = join(home, "pull-requests.json");
+    this.#options = options;
+    this.#all = new Map(Object.entries(JSON.parse(readIfExists(this.#path) ?? "{}")));
+  }
+
+  start(): void {
+    this.#timer = setInterval(() => void this.check(), CHECK_INTERVAL_MS);
+    void this.check();
+  }
+
+  /** What is on its way is dropped, because another agent may keep the list by then. */
+  stop(): void {
+    this.#stopped = true;
+    clearInterval(this.#timer);
+  }
+
+  /** Called whenever an expert has published something. */
+  add(chatId: string, opened: Opened): void {
+    const others = (this.#all.get(chatId) ?? []).filter(({ url }) => url !== opened.url);
+    const known = this.#find(chatId, opened.url);
+    const settled = known?.settled ?? { sha: null, until: null };
+    const { comments = 0, newest = null, approved = false } = known ?? {};
+    const added: Stored = {
+      ...{ ...opened, pushedAt: Date.now(), comments, newest, approved, settled },
+      ...{ state: "open", checks: null, failed: [], sha: null, problem: null },
+    };
+    this.#save(chatId, [...others, added]);
+    this.#next.set(opened.url, 0);
+  }
+
+  of(chatId: string): PullRequest[] {
+    return (this.#all.get(chatId) ?? []).map((stored) => {
+      const { url, repository, number, state, checks, failed, comments, approved, problem } = stored;
+      const needsWork = needsDecision(stored);
+      return { url, repository, number, state, checks, failed, comments, approved, needsWork, problem };
+    });
+  }
+
+  needWork(chatId: string): boolean {
+    return (this.#all.get(chatId) ?? []).some(needsDecision);
+  }
+
+  /** The user has decided what happens with everything that is known so far. */
+  settle(chatId: string): void {
+    const all = this.#all.get(chatId);
+    if (!all?.some(needsDecision)) return;
+    this.#save(
+      chatId,
+      all.map((each) => {
+        const settled = { sha: each.sha, until: each.newest ?? each.settled.until };
+        return { ...each, comments: 0, settled };
+      }),
+    );
+  }
+
+  forget(chatId: string): void {
+    if (this.#all.has(chatId)) this.#save(chatId, []);
+  }
+
+  /** What the pull requests of a request need, as they are now. For the expert to read */
+  async needs(chatId: string): Promise<string> {
+    const open = (this.#all.get(chatId) ?? []).filter(({ state }) => state === "open");
+    const texts = await Promise.all(
+      open.map(async ({ address, number, url, settled }) => {
+        const forge = await forgeOf(address, { program: this.#options.program });
+        const view = await lookAt(forge, number, settled.until);
+        this.#update(chatId, url, view);
+        return describeNeeds(forge, `Pull request ${number}: ${url}`, view);
+      }),
+    );
+    return texts.join("\n\n");
+  }
+
+  /** Looks at what is due, one after the other. */
+  check(now = Date.now()): Promise<void> {
+    this.#checks = this.#checks.then(() => this.#check(now));
+    return this.#checks;
+  }
+
+  async #check(now: number): Promise<void> {
+    const { program, isPaused } = this.#options;
+    const forges = new Map<string, Promise<Forge>>();
+    for (const [chatId, all] of [...this.#all]) {
+      for (const { url, address, number, state, settled } of all) {
+        const isDue = state === "open" && now >= (this.#next.get(url) ?? 0);
+        if (!isDue || this.#stopped || isPaused(chatId)) continue;
+        const forge = forges.get(address) ?? forgeOf(address, { program, quiet: true });
+        forges.set(address, forge);
+        try {
+          this.#update(chatId, url, await lookAt(await forge, number, settled.until));
+        } catch (error) {
+          this.#change(chatId, url, { problem: toProblem(error) });
+        }
+        this.#plan(chatId, url, now);
+      }
+    }
+  }
+
+  #plan(chatId: string, url: string, now: number): void {
+    const { checks, pushedAt = 0 } = this.#find(chatId, url) ?? {};
+    const soon = checks === "running" || (checks === null && now - pushedAt < BEGIN_MS);
+    this.#next.set(url, now + (soon ? 0 : QUIET_INTERVAL_MS));
+  }
+
+  #update(chatId: string, url: string, view: PullRequestView): void {
+    const known = this.#find(chatId, url);
+    if (!known) return;
+    const { state, sha, approved, comments } = view;
+    const { until } = known.settled;
+    const fresh = comments.filter(({ at }) => until === null || Date.parse(at) > Date.parse(until));
+    const failed = view.checks?.filter((check) => check.state === "failed").map(({ name }) => name) ?? [];
+    const isRunning = view.checks?.some((check) => check.state === "running");
+    this.#change(chatId, url, {
+      ...{ state, sha, approved, failed, problem: null },
+      // All of them together are one piece of work.
+      checks: !view.checks?.length ? null : isRunning ? "running" : failed.length > 0 ? "failed" : "passed",
+      comments: fresh.length,
+      newest: fresh.at(-1)?.at ?? known.newest,
+    });
+  }
+
+  #find(chatId: string, url: string): Stored | undefined {
+    return this.#all.get(chatId)?.find((each) => each.url === url);
+  }
+
+  #change(chatId: string, url: string, change: Partial<Stored>): void {
+    const all = this.#all.get(chatId) ?? [];
+    this.#save(chatId, all.map((each) => (each.url === url ? { ...each, ...change } : each)));
+  }
+
+  #save(chatId: string, all: Stored[]): void {
+    if (this.#stopped) return;
+    if (all.length > 0) this.#all.set(chatId, all);
+    else this.#all.delete(chatId);
+    writeJson(this.#path, Object.fromEntries(this.#all));
+  }
+}
+
+function needsDecision({ state, checks, sha, comments, settled }: Stored): boolean {
+  return state === "open" && ((checks === "failed" && settled.sha !== sha) || comments > 0);
+}

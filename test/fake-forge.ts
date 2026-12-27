@@ -8,12 +8,36 @@ import { onTestFinished, vi } from "vitest";
 import { git } from "../server/git.ts";
 import { home } from "./harness.ts";
 
-type PullRequest = { title: string; body: string; head: string; base: string; html_url: string };
+type PullRequest = {
+  number: number;
+  title: string;
+  body: string;
+  head: string;
+  base: string;
+  html_url: string;
+};
+
+/** What others say about every pull request, in the words of GitHub */
+type Opinions = {
+  merged_at: string | null;
+  check_runs: object[];
+  statuses: object[];
+  reviews: object[];
+  /** On lines of the code */
+  comments: object[];
+  /** Below the pull request */
+  talk: object[];
+  /** By the id of the check */
+  logs: Record<number, string>;
+  /** Whether the sign-in may not see the checks */
+  hidesChecks: boolean;
+};
 
 export type FakeForge = {
   /** Of the repository acme/pricer */
   address: string;
   pullRequests: PullRequest[];
+  opinions: Opinions;
   /** What a file has on a branch, or null */
   read(branch: string, path: string): Promise<string | null>;
   branches(): Promise<string[]>;
@@ -35,6 +59,10 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
   const root = join(home, "forge");
   const repository = join(root, "acme", "pricer.git");
   const pullRequests: PullRequest[] = [];
+  const opinions: Opinions = {
+    ...{ merged_at: null, check_runs: [], statuses: [], reviews: [], comments: [], talk: [] },
+    ...{ logs: {}, hidesChecks: false },
+  };
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://forge.invalid");
@@ -53,16 +81,37 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
       res.writeHead(status, headers);
       return res.end(content);
     }
-    if (url.pathname !== "/api/v3/repos/acme/pricer/pulls") return answer(404, {});
+    const [, path] = /^\/api\/v3\/repos\/acme\/pricer\/(.+)$/.exec(url.pathname) ?? [];
+    if (!path) return answer(404, {});
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return answer(401, { message: "Who?" });
+    if (path !== "pulls") return answerAbout(path);
     if (req.method === "GET") {
       const wanted = url.searchParams.get("head");
       return answer(200, pullRequests.filter(({ head }) => `acme:${head}` === wanted));
     }
     if (refuses) return answer(422, { message: "Failed", errors: [{ message: refuses }] });
-    const html_url = `${origin}/acme/pricer/pull/${pullRequests.length + 1}`;
-    pullRequests.push({ ...JSON.parse(body.toString()), html_url });
-    answer(201, { html_url });
+    const number = pullRequests.length + 1;
+    const html_url = `${origin}/acme/pricer/pull/${number}`;
+    pullRequests.push({ ...JSON.parse(body.toString()), number, html_url });
+    answer(201, { number, html_url });
+
+    async function answerAbout(path: string) {
+      const { merged_at, reviews, comments, talk, check_runs, statuses, logs, hidesChecks } = opinions;
+      const [, job] = /^actions\/jobs\/(\d+)\/logs$/.exec(path) ?? [];
+      if (job) return res.end(logs[Number(job)]);
+      if (path.startsWith("commits/")) {
+        if (hidesChecks) return answer(403, { message: "Not for you" });
+        return answer(200, path.endsWith("/status") ? { statuses } : { check_runs });
+      }
+      const [, number, part] = /^(?:pulls|issues)\/(\d+)(?:\/(\w+))?$/.exec(path)!;
+      if (part) {
+        return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
+      }
+      const { head } = pullRequests[Number(number) - 1]!;
+      const { stdout } = await git(["rev-parse", head], { directory: repository });
+      const sha = stdout.toString().trim();
+      answer(200, { state: merged_at ? "closed" : "open", merged_at, head: { sha } });
+    }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   onTestFinished(() => {
@@ -109,6 +158,7 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
   return {
     address: `${origin}/acme/pricer.git`,
     pullRequests,
+    opinions,
     commit,
     read: (branch, path) =>
       git(["show", `${branch}:${path}`], { directory: repository }).then(

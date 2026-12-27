@@ -132,6 +132,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-8** Further changes in the same request go into the same pull request.
 - **DEV-9** The copies are deleted with the conversation.
 - **DEV-10** Whatever a command leaves in a copy, the app never starts it.
+- **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
+- **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
 
 ## Requests
 

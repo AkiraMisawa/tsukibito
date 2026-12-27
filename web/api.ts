@@ -254,6 +254,11 @@ export async function createChat(
   return id;
 }
 
+/** What the pull requests of a request need, for the expert to read */
+export async function fetchNeeds(chatId: string): Promise<string> {
+  return (await request(`/api/chats/${chatId}/needs`)).text();
+}
+
 export async function finishRequest(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/finish`);
 }

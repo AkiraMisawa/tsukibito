@@ -151,6 +151,21 @@ export const ja: Texts = {
     onlyBranch: "ブランチを送りました。プルリクエストは、リポジトリのある場所で作ってください。",
   },
 
+  pullRequest: {
+    name: (number) => `プルリクエスト${number}`,
+    open: "公開中",
+    merged: "マージ済み",
+    closed: "マージせずに終了",
+    running: "チェックを実行中",
+    passed: "チェックはすべて成功",
+    failed: (names) => `${names.length}件のチェックが失敗（${names.join("、")}）`,
+    comments: (count) => `新しいコメント${count}件`,
+    approved: "承認済み",
+    fix: (expert) => `${expert}に対応してもらう`,
+    request: "プルリクエストに対応が必要です。チェックの結果とコメントは、添付したファイルにあります。",
+    problem: (reason) => `状況を確認できませんでした: ${reason}`,
+  },
+
   triggers: {
     title: "自動実行",
     intro:

@@ -70,7 +70,8 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         try {
           const { address } = repository;
           const draft = { address, branch, base, title, description };
-          const url = await openPullRequest(draft, copies.program);
+          const { number, html_url: url } = await openPullRequest(draft, copies.program);
+          agent.pullRequests.add(chatId, { address, repository: name, number, url });
           return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
         } catch (error) {
           // GitHub and others name an address when a new branch is pushed.
