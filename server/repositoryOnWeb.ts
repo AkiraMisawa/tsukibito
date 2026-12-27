@@ -8,9 +8,8 @@ export async function isPublic(address: string, signal?: AbortSignal): Promise<b
   if (!place) return false;
   // What Git asks first. Without a sign-in, a server only answers it for a public repository.
   const url = `${place.origin}/${place.path}.git/info/refs?service=git-upload-pack`;
-  const signals = [AbortSignal.timeout(TIMEOUT_MS), ...(signal ? [signal] : [])];
   try {
-    return (await fetch(url, { method: "GET", signal: AbortSignal.any(signals) })).ok;
+    return (await fetch(url, { method: "GET", signal: within(TIMEOUT_MS, signal) })).ok;
   } catch {
     // Git may still reach the server in another way, or it says what is wrong.
     return false;
@@ -21,4 +20,10 @@ export async function isPublic(address: string, signal?: AbortSignal): Promise<b
 export function comparePage(address: string, from: string, to: string): string | null {
   const place = webPlace(address);
   return place && `${place.origin}/${place.path}/compare/${encodeURI(from)}...${to}?expand=1`;
+}
+
+/** Ends a request after a time, or together with `signal`. */
+export function within(milliseconds: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(milliseconds);
+  return signal ? AbortSignal.any([timeout, signal]) : timeout;
 }

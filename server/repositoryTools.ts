@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 import type { Tool } from "./engine.ts";
-import { openPullRequest } from "./pullRequests.ts";
+import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { tool } from "./tool.ts";
 
@@ -70,12 +70,11 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         try {
           const { address } = repository;
           const draft = { address, branch, base, title, description };
-          const { number, html_url: url } = await openPullRequest(draft, copies.program);
+          const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
           agent.pullRequests.add(chatId, { address, repository: name, number, url });
           return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
         } catch (error) {
-          // GitHub and others name an address when a new branch is pushed.
-          const url = /^remote:\s*(https?:\/\/\S+)/m.exec(answer)?.[1] ?? null;
+          const url = addressIn(answer);
           const next = url ? `The user can open it at ${url}` : "The user has to open it";
           const text = `Published the branch ${branch}, but without a pull request: ${(error as Error).message}. ${next}`;
           return report(text, title, { ...published, url, opened: false });

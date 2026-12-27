@@ -40,11 +40,11 @@ export function expertsDirectory(config: Config, home: string): string {
 export function sharedExperts(
   config: Config,
   home: string,
-): { address: string; directory: string } | null {
+): { address: string; directory: string; ownExperts: string } | null {
   const { repository } = config.sharing;
   if (!repository) return null;
   const { address, folder } = findRepository(repository, config);
-  return { address, directory: join(home, "shared", folder) };
+  return { address, directory: join(home, "shared", folder), ownExperts: expertsDirectory(config, home) };
 }
 
 /** The repository with the settings and own experts of the user, and where Git keeps its files */

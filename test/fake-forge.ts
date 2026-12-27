@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { onTestFinished, vi } from "vitest";
 import { git } from "../server/git.ts";
 import { home } from "./harness.ts";
@@ -15,11 +15,15 @@ type PullRequest = {
   head: string;
   base: string;
   html_url: string;
+  state: "open" | "closed";
+  merged_at: string | null;
+  merge_commit_sha?: string;
 };
+
+type Files = Record<string, string>;
 
 /** What others say about every pull request, in the words of GitHub */
 type Opinions = {
-  merged_at: string | null;
   check_runs: object[];
   statuses: object[];
   reviews: object[];
@@ -41,8 +45,12 @@ export type FakeForge = {
   /** What a file has on a branch, or null */
   read(branch: string, path: string): Promise<string | null>;
   branches(): Promise<string[]>;
-  /** What someone else changes on the main branch */
-  commit(files: Record<string, string>): Promise<void>;
+  /** What someone else changes on the main branch, or on the one of a pull request */
+  commit(files: Files, branch?: string): Promise<void>;
+  /** Someone merges the last pull request into one commit, with these files as they want them. */
+  merge(files?: Files): Promise<void>;
+  /** Answers nothing anymore. Resolves when someone asks. */
+  fallSilent(): Promise<void>;
 };
 
 const TOKEN = "test-token";
@@ -55,16 +63,21 @@ const FILES = {
  * Pretends to be a GitHub of a company for the running test, with one repository that takes the
  * sign-in of Git. `refuses` makes it answer so when someone opens a pull request.
  */
-export async function startFakeForge({ refuses }: { refuses?: string } = {}): Promise<FakeForge> {
+export async function startFakeForge({
+  refuses,
+  files: contents = FILES,
+}: { refuses?: string; files?: Files } = {}): Promise<FakeForge> {
   const root = join(home, "forge");
   const repository = join(root, "acme", "pricer.git");
   const pullRequests: PullRequest[] = [];
   const opinions: Opinions = {
-    ...{ merged_at: null, check_runs: [], statuses: [], reviews: [], comments: [], talk: [] },
+    ...{ check_runs: [], statuses: [], reviews: [], comments: [], talk: [] },
     ...{ logs: {}, hidesChecks: false },
   };
+  let ignore: (() => void) | null = null;
 
   const server = createServer(async (req, res) => {
+    if (ignore) return ignore();
     const url = new URL(req.url!, "http://forge.invalid");
     const answer = (status: number, content: object) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -86,17 +99,22 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
     if (req.headers.authorization !== `Bearer ${TOKEN}`) return answer(401, { message: "Who?" });
     if (path !== "pulls") return answerAbout(path);
     if (req.method === "GET") {
-      const wanted = url.searchParams.get("head");
-      return answer(200, pullRequests.filter(({ head }) => `acme:${head}` === wanted));
+      const [wanted, state] = ["head", "state"].map((name) => url.searchParams.get(name));
+      const found = pullRequests.filter(
+        (one) => `acme:${one.head}` === wanted && (state === "all" || one.state === state),
+      );
+      // The last one comes first.
+      return answer(200, found.reverse());
     }
     if (refuses) return answer(422, { message: "Failed", errors: [{ message: refuses }] });
     const number = pullRequests.length + 1;
     const html_url = `${origin}/acme/pricer/pull/${number}`;
-    pullRequests.push({ ...JSON.parse(body.toString()), number, html_url });
+    const draft = JSON.parse(body.toString());
+    pullRequests.push({ ...draft, number, html_url, state: "open", merged_at: null });
     answer(201, { number, html_url });
 
     async function answerAbout(path: string) {
-      const { merged_at, reviews, comments, talk, check_runs, statuses, logs, hidesChecks } = opinions;
+      const { reviews, comments, talk, check_runs, statuses, logs, hidesChecks } = opinions;
       const [, job] = /^actions\/jobs\/(\d+)\/logs$/.exec(path) ?? [];
       if (job) return res.end(logs[Number(job)]);
       if (path.startsWith("commits/")) {
@@ -107,10 +125,10 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
       if (part) {
         return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
       }
-      const { head } = pullRequests[Number(number) - 1]!;
+      const { head, state, merged_at } = pullRequests[Number(number) - 1]!;
       const { stdout } = await git(["rev-parse", head], { directory: repository });
       const sha = stdout.toString().trim();
-      answer(200, { state: merged_at ? "closed" : "open", merged_at, head: { sha } });
+      answer(200, { state, merged_at, head: { sha } });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -147,19 +165,41 @@ export async function startFakeForge({ refuses }: { refuses?: string } = {}): Pr
   );
   const files = join(home, "forge-files");
   await git(["init", "--quiet", "--initial-branch=main", files]);
-  const commit = async (contents: Record<string, string>) => {
-    for (const [path, content] of Object.entries(contents)) writeFileSync(join(files, path), content);
-    await git(["add", "-A"], { directory: files });
-    await git(["commit", "--quiet", "-m", "Change"], { directory: files });
-    await git(["push", "--quiet", repository, "main"], { directory: files });
+  const inFiles = (...args: string[]) => git(args, { directory: files });
+  const commit = async (contents: Files, branch = "main") => {
+    // Others may have pushed to it.
+    const isThere = await inFiles("ls-remote", "--exit-code", repository, branch).catch(() => null);
+    if (isThere) {
+      await inFiles("fetch", "--quiet", repository, branch);
+      await inFiles("checkout", "--quiet", "-B", branch, "FETCH_HEAD");
+    }
+    for (const [path, content] of Object.entries(contents)) {
+      mkdirSync(dirname(join(files, path)), { recursive: true });
+      writeFileSync(join(files, path), content);
+    }
+    await inFiles("add", "-A");
+    await inFiles("commit", "--quiet", "-m", "Change");
+    await inFiles("push", "--quiet", repository, branch);
+    if (branch !== "main") await inFiles("checkout", "--quiet", "main");
   };
-  await commit(FILES);
+  if (Object.keys(contents).length > 0) await commit(contents);
 
   return {
     address: `${origin}/acme/pricer.git`,
     pullRequests,
     opinions,
     commit,
+    fallSilent: () => new Promise((resolve) => (ignore = resolve)),
+    merge: async (corrections = {}) => {
+      const last = pullRequests.at(-1)!;
+      await inFiles("fetch", "--quiet", repository, "main");
+      await inFiles("checkout", "--quiet", "-B", "main", "FETCH_HEAD");
+      await inFiles("fetch", "--quiet", repository, last.head);
+      await inFiles("merge", "--quiet", "--squash", "FETCH_HEAD");
+      await commit(corrections);
+      const merge_commit_sha = (await inFiles("rev-parse", "HEAD")).stdout.toString().trim();
+      Object.assign(last, { state: "closed", merged_at: new Date().toISOString(), merge_commit_sha });
+    },
     read: (branch, path) =>
       git(["show", `${branch}:${path}`], { directory: repository }).then(
         ({ stdout }) => stdout.toString(),
