@@ -287,8 +287,9 @@ function check(text: string): Config {
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
-    const { $schema, language, port, prices, experts, parallelRequests, ...others } = config;
-    const { personalRepository, sharing, workday, taskTokensPerDay, reviewTokensPerDay, ...rest } = others;
+    const { $schema, language, appearance, port, prices, experts, ...others } = config;
+    const { parallelRequests, personalRepository, sharing, ...more } = others;
+    const { workday, taskTokensPerDay, reviewTokensPerDay, ...rest } = more;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

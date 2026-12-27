@@ -6,8 +6,8 @@ import { toProblem } from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { asText, TextControl } from "./SettingItem.tsx";
 import { ShareExpert } from "./ShareExpert.tsx";
+import { asText, TextControl } from "./TextControl.tsx";
 
 type Props = {
   expert: Expert;

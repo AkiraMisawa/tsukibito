@@ -171,7 +171,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
         void submit();
       }}
     >
-      <div className="pill">
+      <div className="entry">
         <textarea
           ref={input}
           rows={1}

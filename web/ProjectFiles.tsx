@@ -87,7 +87,7 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
                 <span className="path">{path}</span>
                 <button
                   type="button"
-                  className="round"
+                  className="icon"
                   aria-label={texts.removeGiven(path)}
                   title={texts.removeGiven(path)}
                   onClick={() => void changeFolders(folders.filter((each) => each !== path))}

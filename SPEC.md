@@ -40,7 +40,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-5** Settings, history, and login all move together with `TSUKIBITO_HOME`.
 - **CONF-6** An MCP server that cannot be reached is shown with the reason, and the others keep working.
 - **CONF-7** A change on the settings page applies at once and keeps the rest of the file, with its comments. A mistake changes nothing, and what a page is loading at that moment still arrives.
-- **CONF-8** Settings that are changed while a reply is in progress are saved, and used as soon as no reply is in progress. The settings say so until then. The language changes at once.
+- **CONF-8** Settings that are changed while a reply is in progress are saved, and used as soon as no reply is in progress. The settings say so until then. The language and the look change at once.
 - **CONF-9** Without the API key, the app still starts and names the variable to set.
 - **CONF-10** The user can sign in to GitHub from the settings page, and sees why it failed.
 - **CONF-11** How much a model thinks can be set for everything, for an expert, for automatic work, and for a message. The most exact one counts, and tsukibito can choose another for one request to an expert.
@@ -284,6 +284,8 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
 - **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
 - **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else.
+- **SCREEN-15** The settings choose the size of the text, the font, and the font for code. Tables, buttons and fields grow with the text. A change shows at once, and the setting stays in its place.
+- **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
 
 ## Desktop app
 
