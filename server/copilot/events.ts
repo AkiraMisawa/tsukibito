@@ -8,6 +8,7 @@ import {
   type Usage,
 } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
+import { providerOf } from "../../shared/models.ts";
 import { toMessage } from "../appMessages.ts";
 import type { GraphData } from "../graphStore.ts";
 import { serverProblem } from "../mcp.ts";
@@ -25,6 +26,8 @@ export type EventTranslator = (event: SessionEvent) => ChatEvent[];
  */
 export function eventTranslator(readGraph: (id: string) => GraphData | null): EventTranslator {
   const tools = new ToolEvents(readGraph);
+  /** Whether Copilot bills the replies, and not Azure OpenAI */
+  let hasCredits = true;
 
   return (event) => {
     if (event.type === "tool.execution_start") {
@@ -42,12 +45,13 @@ export function eventTranslator(readGraph: (id: string) => GraphData | null): Ev
       const log = result?.detailedContent;
       return tools.finished(toolCallId, log === result?.content ? undefined : log);
     }
-    const chatEvent = toChatEvent(event);
+    const chatEvent = toChatEvent(event, hasCredits);
+    if (chatEvent?.type === "model") hasCredits = providerOf(chatEvent.model) === "copilot";
     return chatEvent ? [chatEvent] : [];
   };
 }
 
-function toChatEvent(event: SessionEvent): ChatEvent | null {
+function toChatEvent(event: SessionEvent, hasCredits: boolean): ChatEvent | null {
   switch (event.type) {
     case "session.start":
       return event.data.selectedModel
@@ -76,6 +80,7 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
         cached: cacheReadTokens,
         output: outputTokens,
         credits: (copilotUsage?.totalNanoAiu ?? 0) / NANO,
+        ...(hasCredits && copilotUsage?.totalNanoAiu === undefined && { unreported: 1 }),
         models: [event.data.model],
       };
       return { type: "used", usage };
@@ -90,6 +95,7 @@ function toChatEvent(event: SessionEvent): ChatEvent | null {
         output: outputTokens ?? 0,
         // The SDK doesn't tell what the summary cost.
         credits: 0,
+        ...(hasCredits && { unreported: 1 }),
         models: [model],
       };
       return { type: "used", usage };
@@ -134,7 +140,11 @@ type Metrics = Awaited<ReturnType<CopilotSession["rpc"]["usage"]["getMetrics"]>>
  * Totals since the conversation began, without summaries. Single usage events are not saved, but
  * these are.
  */
-export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
+export function totalUsage({ modelMetrics, totalNanoAiu = 0, providerModelMetrics = [] }: Metrics): Usage {
+  const incomplete = providerModelMetrics.filter(({ modelDisplayName = "", metrics }) => {
+    const { aiCreditsStatus = "complete" } = metrics;
+    return providerOf(modelDisplayName) === "copilot" && aiCreditsStatus !== "complete";
+  });
   return Object.values(modelMetrics)
     .flatMap((metric) => metric?.usage ?? [])
     .map((usage) => ({
@@ -147,6 +157,7 @@ export function totalUsage({ modelMetrics, totalNanoAiu = 0 }: Metrics): Usage {
     .reduce(addUsage, {
       ...emptyChat.usage,
       credits: totalNanoAiu / NANO,
+      ...(incomplete.length > 0 && { unreported: incomplete.length }),
       models: Object.keys(modelMetrics),
     });
 }

@@ -32,6 +32,7 @@ export class UsageLog {
       same.cached += added.cached;
       same.output += added.output;
       same.credits += added.credits;
+      if (added.unreported) same.unreported = (same.unreported ?? 0) + added.unreported;
       if (added.dollars) same.dollars = (same.dollars ?? 0) + added.dollars;
     } else {
       records.push(added);
@@ -68,7 +69,10 @@ export class UsageLog {
 }
 
 export function withCost(record: UsageRecord, prices: Config["prices"]): PricedUsage {
-  if (record.provider === "copilot") return { ...record, cost: record.credits * CREDIT_PRICE };
+  if (record.provider === "copilot") {
+    const isUnknown = record.credits === 0 && record.unreported;
+    return { ...record, cost: isUnknown ? null : record.credits * CREDIT_PRICE };
+  }
   if (record.provider === "claude") {
     return { ...record, cost: record.plan ? 0 : (record.dollars ?? 0) };
   }
