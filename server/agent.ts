@@ -13,9 +13,9 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { ProjectState } from "../shared/projects.ts";
+import type { ProjectFile, ProjectState } from "../shared/projects.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAsked, withResults } from "./appMessages.ts";
+import { describeAsked, isIncoming, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
@@ -33,6 +33,7 @@ import { expertInstructions, managerInstructions } from "./instructions.ts";
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
+import { ProjectNews } from "./projectNews.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
@@ -85,8 +86,8 @@ type Prepared = { chatId: string; model: string; effort: Effort | null | undefin
 /** Where a new conversation belongs: to an expert, to a project, or to neither */
 type Belonging = { expert?: string; project?: string };
 
-/** What a conversation is opened with */
-type Opening = { role: Role; access: Access; basis: unknown };
+/** What a conversation is opened with. `files` are those of its project */
+type Opening = { role: Role; access: Access; basis: unknown; files: ProjectFile[] };
 
 /** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
@@ -108,6 +109,7 @@ export class Agent {
   readonly #dispatcher: Dispatcher;
   readonly #tasks: Tasks;
   readonly #chats = new Map<string, Chat>();
+  readonly #news = new WeakMap<Chat, ProjectNews>();
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
@@ -341,6 +343,12 @@ export class Agent {
   /** Asks the user in a conversation and returns whether they agree. */
   async confirm(chatId: string, question: Question): Promise<boolean> {
     return this.#chats.get(chatId)!.confirm(question);
+  }
+
+  /** Called when a conversation has changed a file of its project. */
+  noteOwnChange(chatId: string, file: string): void {
+    const chat = this.#chats.get(chatId);
+    if (chat) this.#news.get(chat)?.knows(file, this.#filesFor(chatId));
   }
 
   /** Whether a conversation may read a file. Throws the reason if not. */
@@ -601,12 +609,18 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ chatId, text, results }: Outgoing): string {
-    if (!results) return text;
+  #compose({ chatId, text, results = [] }: Outgoing): string {
     const open = this.requests.all.flatMap(([id, { title = "", reportTo }]) =>
       reportTo === chatId && this.#isOpen(id) ? { id, title } : [],
     );
-    return withResults(text, results, open);
+    const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
+    return withReport(text, { results, open, changes });
+  }
+
+  /** What is kept in the project of a conversation */
+  #filesFor(chatId: string): ProjectFile[] {
+    const project = this.projects.of(chatId);
+    return project === undefined ? [] : this.projects.files(project);
   }
 
   /** Whether the expert works on a request, or will */
@@ -652,16 +666,19 @@ export class Agent {
     return this.#openChat(session, opening);
   }
 
-  #openChat(session: Session, opening: Omit<Opening, "role">): Chat {
+  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role">): Chat {
     const { id } = session;
+    const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, chat);
+        if (event.type === "message" && isIncoming(event.message)) news.told();
         this.#dispatcher.notice(chat, event);
       },
     });
     this.#chats.set(id, chat);
+    this.#news.set(chat, news);
     this.#showQueue(id);
     return chat;
   }
@@ -711,7 +728,7 @@ export class Agent {
   #roleFor(chatId: string, request?: RequestRecord): Opening {
     const { instructions: extraInstructions } = this.#config;
     const { expert, project } = this.#basisOf(chatId, request);
-    const files = project ? this.projects.files(project.id) : [];
+    const files = this.#filesFor(chatId);
     if (!expert) {
       const experts = this.experts
         .list()
@@ -727,6 +744,7 @@ export class Agent {
         },
         access: { directory: null, folders: [], workspace: null },
         basis: { project },
+        files,
       };
     }
 
@@ -754,6 +772,7 @@ export class Agent {
       },
       access: { directory, folders, workspace },
       basis: { folders, project },
+      files,
     };
   }
 
