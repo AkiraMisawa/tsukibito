@@ -91,6 +91,9 @@ export class CopilotEngine implements Engine {
           action.kind === "command" && !action.sandboxed
             ? await this.#reviewOnce(request.toolCallId!, () => hooks.review(sessionId, action))
             : await hooks.review(sessionId, action);
+        if (["1", "3"].includes(process.env.VARIANT ?? "") && !verdict.allowed && verdict.reason.startsWith("The app was closed")) {
+          return { kind: "no-result" };
+        }
         return verdict.allowed
           ? { kind: "approve-once" }
           : { kind: "reject", feedback: verdict.reason };

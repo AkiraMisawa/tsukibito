@@ -39,7 +39,7 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
 
     const number = requests.length;
-    note(`model ${number} asked ${JSON.stringify(body.input.at(-1)).slice(0, 160)}`);
+    note(`model ${number} asked ${JSON.stringify(body.input.at(-1)).slice(-300)}`);
     res.on("close", () => note(`model ${number} closed, complete: ${res.writableFinished}`));
     if (options.refuse && JSON.stringify(body).includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });

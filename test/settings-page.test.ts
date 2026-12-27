@@ -1,4 +1,3 @@
-import { note } from "../probe/watch.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +10,7 @@ import { ja } from "../shared/locales/ja.ts";
 import { listSettings } from "../shared/settings.ts";
 import { open, page, reply, send } from "./browser.ts";
 import { azure, home, restartWith } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 // The settings on the screen: the page and the editor for the file.
 
@@ -241,44 +241,26 @@ test("the file is edited with completion and checks", { tags: ["CONF-20", "CONF-
 test("the editor opens at a setting and explains it in the user's language", { tags: ["CONF-21"] }, async () => {
   const prices = { "gpt-5": { input: 1, cached: 0, output: 2 } };
   await restartWith({ words: ["Certainly"] }, { language: "ja", copilot: {}, prices });
-  // The explanations are there from the start, also when they load slowly.
+  let loaded = false;
   await page.route(/jsonMode/, async (route) => {
     await sleep(1500);
+    loaded = true;
     await route.continue();
   });
   await open();
   const { items, editJson } = ja.settings;
   await page.getByRole("link", { name: ja.sidebar.settings }).click();
   await setting(items.prices.title).getByRole("link", { name: editJson }).click();
-  const word = page.locator(".view-line", { hasText: '"prices"' }).getByText('"prices"');
-  const place = async () => note(JSON.stringify(await word.boundingBox()));
-  await page.evaluate(() => {
-    const log = ((window as any).log = [] as string[]);
-    const add = (text: string) => log.push(`${Math.round(performance.now())} ${text}`);
-    for (const type of ["mousemove", "mouseover", "wheel", "scroll", "mouseleave"])
-      document.addEventListener(type, (e) => add(`${type} ${(e.target as Element).className ?? ""} ${(e as MouseEvent).clientX},${(e as MouseEvent).clientY}`), true);
-    document.fonts.addEventListener("loadingdone", (e) => add(`fonts ${(e as FontFaceSetLoadEvent).fontfaces.map((f) => f.family)}`));
-    new MutationObserver((all) => {
-      for (const { target, type } of all) {
-        const name = String((target as Element).className ?? "");
-        if (/hover|view-lines/.test(name)) add(`${type} ${name} ${(target as Element).getAttribute?.("style") ?? ""}`);
-      }
-    }).observe(document.body, { subtree: true, childList: true, attributes: true });
-  });
-  await place();
-  await word.hover();
-  await place();
-  try {
-    await page.getByRole("tooltip").getByText(items.prices.title).waitFor();
-  } catch (error) {
-    await place();
-    note((await page.evaluate(() => (window as any).log as string[])).join("\n"));
-    note(await page.evaluate(() => [...document.querySelectorAll(".monaco-hover, [role=tooltip]")].map((e) => e.outerHTML.slice(0, 600)).join("\n")));
-    await word.hover({ position: { x: 3, y: 3 } });
-    await sleep(3000);
-    note(`after another move: ${await page.getByRole("tooltip").getByText(items.prices.title).count()}`);
-    throw error;
-  }
+  const name = page.locator(".view-line", { hasText: '"prices"' }).getByText('"prices"');
+  await name.waitFor();
+  // The explanations are there from the start, also when they load slowly.
+  expect(loaded).toBe(true);
+  // The text gets its colors a moment later. That ends the explanation until the mouse moves again.
+  let x = 5;
+  await vi.waitFor(async () => {
+    await name.hover({ position: { x: x++, y: 9 } });
+    await page.getByRole("tooltip").getByText(items.prices.title).waitFor({ timeout: 1500 });
+  }, PATIENCE_MS);
   // The editor itself speaks the language too.
   await page.keyboard.press("F1");
   await expect.poll(() => page.locator(".quick-input-widget").innerText()).toMatch(/\p{Script=Han}/u);

@@ -16,7 +16,11 @@ export function watchRuntime(client: any): void {
     const call = ++calls;
     const { requestId, result, prompt, sessionId } = params ?? {};
     note(`> ${call} ${method} ${sessionId?.slice(0, 4)} ${requestId ?? ""} ${JSON.stringify(result) ?? ""} ${JSON.stringify(prompt)?.slice(0, 80) ?? ""}`);
-    const reply = send(method, params, ...rest);
+    const late = Number(process.env.LATE ?? 0);
+    const isLate = late > 0 && /handlePending/.test(method);
+    const reply = isLate
+      ? new Promise((r) => setTimeout(r, late)).then(() => (note(`  ${call} goes out now`), send(method, params, ...rest)))
+      : send(method, params, ...rest);
     reply.then(
       () => note(`< ${call} ${method}`),
       (error: Error) => note(`< ${call} ${method} FAILED ${error.message}`),
@@ -32,8 +36,8 @@ export function watchRuntime(client: any): void {
   prototype._dispatchEvent = function (event: any) {
     if (!ids.has(this)) ids.set(this, ++sessions);
     if (!BORING.test(event.type)) {
-      const { requestId, toolCallId, permissionRequest, reason, aborted } = event.data ?? {};
-      const more = { requestId, toolCallId: toolCallId ?? permissionRequest?.toolCallId, reason, aborted };
+      const { requestId, toolCallId, permissionRequest, reason, aborted, result, error } = event.data ?? {};
+      const more = { requestId, toolCallId: toolCallId ?? permissionRequest?.toolCallId, reason, aborted, result, error };
       note(`. ${this.sessionId.slice(0, 4)}#${ids.get(this)} ${event.type} ${JSON.stringify(more)}`);
     }
     return dispatch.call(this, event);
