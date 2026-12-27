@@ -13,7 +13,7 @@ import type { ConfigFile } from "../shared/config.ts";
 import { changeSetting, configPath, parseConfig, readConfigText, readValues } from "./configFile.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeText } from "./files.ts";
-import { GitCopy, OWN_BRANCH, type GitEnv, type News } from "./gitCopy.ts";
+import { type Asking, GitCopy, OWN_BRANCH, type News } from "./gitCopy.ts";
 import { comparePage, isPublic } from "./repositoryOnWeb.ts";
 import { findSecret } from "./secrets.ts";
 import type { Copy } from "./sync.ts";
@@ -63,9 +63,9 @@ export class PersonalCopy implements Copy {
     return branch && comparePage(this.#place.address, branch, OWN_BRANCH);
   }
 
-  async fetch(env?: GitEnv): Promise<News> {
-    if (await isPublic(this.#place.address)) throw new UserError("repository-public");
-    return this.#git.fetch(env);
+  async fetch(asking?: Asking): Promise<News> {
+    if (await isPublic(this.#place.address, asking?.signal)) throw new UserError("repository-public");
+    return this.#git.fetch(asking);
   }
 
   async changesFiles({ commit, own }: News): Promise<boolean> {
@@ -96,7 +96,7 @@ export class PersonalCopy implements Copy {
     this.#git.markUpdated();
   }
 
-  async send(news: News, env?: GitEnv): Promise<boolean> {
+  async send(news: News, asking?: Asking): Promise<boolean> {
     const head = await this.#git.find("HEAD");
     if (!head) return true;
     // The first branch of a repository is the one that counts, so it can't be the app's own.
@@ -104,7 +104,7 @@ export class PersonalCopy implements Copy {
     const isMerged = await this.#isSame(head, news.commit);
     const known = news.own ?? (isMerged ? head : null);
     if (head !== known) {
-      const { taken, late, answer } = await this.#git.push(isEmpty ? news.branch : OWN_BRANCH, env);
+      const { taken, late, answer } = await this.#git.push(isEmpty ? news.branch : OWN_BRANCH, asking);
       if (late) return false;
       if (!taken) throw new UserError("not-sent", answer);
     }

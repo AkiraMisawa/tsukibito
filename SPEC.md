@@ -109,14 +109,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
 - **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
 - **OWN-7** Nothing is saved to a repository that everybody can read. Settings with a password or a key in them are not saved until it is moved into an environment variable. The settings page says so.
-- **OWN-8** When the repository can't be reached or takes no changes, everything stays on this computer, the settings say why, and the app tries again.
+- **OWN-8** When the repository can't be reached or takes no changes, everything stays on this computer, the settings say why, and the app tries again. It never waits for the server when it ends.
 
 ## Shared experts
 
 - **SHARE-1** Naming a Git repository in the settings is all it takes to use the experts in it. They are listed apart from the user's own. `owner/name` means a repository on GitHub.
 - **SHARE-2** What others have changed comes in by itself, at the start and every few minutes, or only on request if the user prefers that. It never comes in while a reply is in progress.
 - **SHARE-3** What experts have noted on this computer stays when changes come in, also if both sides added to an index. If others have changed the same lines of another file, nothing comes in, and the user sees which file it is.
-- **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why.
+- **SHARE-4** When the repository can't be read, the experts stay as they were, and the settings say why. The app never waits for the server when it ends.
 - **SHARE-5** A new expert belongs to the user alone. An own expert counts more than a shared one with the same folder name.
 - **SHARE-6** The app finds Git by itself, or uses the one that the settings name.
 - **SHARE-7** The page of an expert shows what the others don't have yet: a whole expert of the user's own, or what a shared one has noted on this computer. The user looks at the files and chooses some of them. The app then opens a pull request to the shared repository, or pushes a branch if the server takes no pull requests from the app. Nothing gets into that repository in another way, and the app never merges.
@@ -220,6 +220,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
+- **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
+- **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
 
 ## Desktop app
 

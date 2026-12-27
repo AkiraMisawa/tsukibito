@@ -7,7 +7,7 @@ import { readDifference, shorten } from "./difference.ts";
 import { UserError } from "./errors.ts";
 import { PROFILE, type Place } from "./experts.ts";
 import { readIfExists, writeJson } from "./files.ts";
-import type { GitCopy, GitEnv } from "./gitCopy.ts";
+import type { Asking, GitCopy } from "./gitCopy.ts";
 import { addedText, findPersonal } from "./personalText.ts";
 import { addressIn, openPullRequest, readPullRequest } from "./pullRequests.ts";
 
@@ -65,7 +65,7 @@ export class Proposals {
   }
 
   /** Publishes files that the user has chosen. `name` is the one of the expert. */
-  async propose(place: Place, name: string, choice: Choice, env?: GitEnv): Promise<void> {
+  async propose(place: Place, name: string, choice: Choice, asking?: Asking): Promise<void> {
     const id = basename(place.directory);
     const { base, tree } = await this.#read(place);
     const changed = await this.#git.list(["diff-tree", "-r", "--name-only", base, tree]);
@@ -73,8 +73,8 @@ export class Proposals {
     const version = await this.#version(base, tree, id);
     if (version !== choice.version || paths.length === 0) throw new UserError("expert-changed", id, 409);
 
-    const { branch: main, commit: latest } = await this.#git.fetch(env);
-    const before = await this.#open(id, env);
+    const { branch: main, commit: latest } = await this.#git.fetch(asking);
+    const before = await this.#open(id, asking);
     const isKnown = await this.#isIn(base, id);
     if (!isKnown && !before && !paths.includes(`${id}/${PROFILE}`)) {
       throw new UserError("expert-changed", id, 409);
@@ -86,10 +86,10 @@ export class Proposals {
       .map((path) => `- \`${path}\`${files[path] ? "" : " (removed)"}`)
       .join("\n");
     const start =
-      before?.head ?? (await this.#git.find(SHARED)) ?? (await this.#begin(main, latest, env));
+      before?.head ?? (await this.#git.find(SHARED)) ?? (await this.#begin(main, latest, asking));
     const commit = await this.#commit([start], files, `${title}\n\n${description}`);
     const branch = before?.proposal.branch ?? `tsukibito/${wordsOf(id)}-${randomUUID().slice(0, 8)}`;
-    const { taken, answer } = await this.#git.push(branch, env, commit);
+    const { taken, answer } = await this.#git.push(branch, asking, commit);
     if (!taken) throw new UserError("not-proposed", answer);
 
     // Keeps the commit when Git tidies up.
@@ -100,7 +100,7 @@ export class Proposals {
     const { address, program } = this.#git;
     const draft = { address, branch, base: main, title, description };
     try {
-      const url = await openPullRequest(draft, { program, env });
+      const url = await openPullRequest(draft, { ...asking, program });
       save({ branch, url, opened: true, reason: null });
     } catch (error) {
       // Not every server is a GitHub. The user can open it at the address that the server says.
@@ -110,13 +110,13 @@ export class Proposals {
   }
 
   /** Finds out what became of the pull requests. */
-  async refresh(env?: GitEnv): Promise<void> {
+  async refresh(asking?: Asking): Promise<void> {
     const { address, program } = this.#git;
     for (const [id, known] of Object.entries(this.#known)) {
       if (known.merged) continue;
       const { branch } = known.proposal;
       // Without an answer, everything stays as it is.
-      const found = await readPullRequest({ address, branch }, { program, env }).catch(() => null);
+      const found = await readPullRequest({ address, branch }, { ...asking, program }).catch(() => null);
       if (!found) continue;
       const { url, state, merged } = found;
       // The others don't want it like that. The user can propose the files again.
@@ -171,21 +171,21 @@ export class Proposals {
   }
 
   /** The pull request that can take more files, with what reviewers may have added to it */
-  async #open(id: string, env?: GitEnv): Promise<(Known & { head: string }) | null> {
-    await this.refresh(env);
+  async #open(id: string, asking?: Asking): Promise<(Known & { head: string }) | null> {
+    await this.refresh(asking);
     const known = this.#known[id];
     if (known?.merged) throw new UserError("proposal-merged", undefined, 409);
     if (!known?.proposal.opened) return null;
-    const head = await this.#git.fetchBranch(known.proposal.branch, env);
+    const head = await this.#git.fetchBranch(known.proposal.branch, asking);
     return head ? { ...known, head } : null;
   }
 
   /** A pull request needs something to compare with, so an empty repository gets an empty commit. */
-  async #begin(main: string, latest: string | null, env?: GitEnv): Promise<string> {
+  async #begin(main: string, latest: string | null, asking?: Asking): Promise<string> {
     // Someone has just put something there. It has to come in first.
     if (latest) throw new UserError("not-proposed", "Others were faster");
     const commit = await this.#commitTree(await this.#emptyTree(), [], "Begin");
-    const { taken, answer } = await this.#git.push(main, env, commit);
+    const { taken, answer } = await this.#git.push(main, asking, commit);
     if (!taken) throw new UserError("not-proposed", answer);
     await this.#git.run(["update-ref", SHARED, commit]);
     await this.#git.run(["merge", "--quiet", "--ff-only", commit]);
@@ -235,7 +235,7 @@ export class Proposals {
   }
 
   /** Gives `work` an index of its own, so that the one of the copy stays as it is. */
-  async #withIndex<T>(work: (env: GitEnv) => Promise<T>): Promise<T> {
+  async #withIndex<T>(work: (env: Asking["env"]) => Promise<T>): Promise<T> {
     const file = join(this.#git.gitDirectory, `tsukibito-index-${randomUUID()}`);
     try {
       return await work({ GIT_INDEX_FILE: file });

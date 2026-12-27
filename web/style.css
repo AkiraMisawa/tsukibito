@@ -215,6 +215,10 @@ button.round.main {
   overflow-y: auto;
 }
 
+.without-roster .roster {
+  display: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -232,6 +236,7 @@ button.round.main {
 }
 
 .person {
+  position: relative;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
@@ -242,6 +247,23 @@ button.round.main {
   border-radius: 12px;
   color: inherit;
   text-decoration: none;
+}
+
+/* The number that opens it, while the key for it is held */
+.person[data-number]::before {
+  content: attr(data-number) / "";
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 1px;
+  min-width: 20px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
 }
 
 .person:hover,
@@ -395,7 +417,15 @@ h1 {
 }
 
 button.roster-toggle {
-  display: none;
+  justify-content: center;
+  min-width: 44px;
+  margin: 0 -12px;
+}
+
+.roster-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 :is(main, .messages) {
@@ -2098,17 +2128,8 @@ i.automatic {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 5;
-    display: none;
     width: min(312px, 100%);
     box-shadow: 12px 0 32px rgb(0 0 0 / 0.16);
-  }
-
-  .roster-open .roster {
-    display: flex;
-  }
-
-  button.roster-toggle {
-    display: inline-flex;
   }
 
   .stage > header {

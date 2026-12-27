@@ -161,9 +161,9 @@ export class Host {
     const { name } = experts.get(id);
     // The others may have merged the last files. They should be here before more are compared.
     if (this.#config.sharing.autoUpdate) await this.sharing.update();
-    await this.sharing.use(async (copy) => {
+    await this.sharing.use(async (copy, signal) => {
       if (!copy?.updatedAt) throw new UserError("sharing-off");
-      await copy.proposals.propose(experts.place(id), name, choice);
+      await copy.proposals.propose(experts.place(id), name, choice, { signal });
     });
   }
 

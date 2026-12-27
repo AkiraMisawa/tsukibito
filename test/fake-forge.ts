@@ -32,6 +32,8 @@ export type FakeForge = {
   commit(files: Files, branch?: string): Promise<void>;
   /** Someone merges the last pull request into one commit, with these files as they want them. */
   merge(files?: Files): Promise<void>;
+  /** Answers nothing anymore. Resolves when someone asks. */
+  fallSilent(): Promise<void>;
 };
 
 const TOKEN = "test-token";
@@ -51,8 +53,10 @@ export async function startFakeForge({
   const root = join(home, "forge");
   const repository = join(root, "acme", "pricer.git");
   const pullRequests: PullRequest[] = [];
+  let ignore: (() => void) | null = null;
 
   const server = createServer(async (req, res) => {
+    if (ignore) return ignore();
     const url = new URL(req.url!, "http://forge.invalid");
     const answer = (status: number, content: object) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -142,6 +146,7 @@ export async function startFakeForge({
     address: `${origin}/acme/pricer.git`,
     pullRequests,
     commit,
+    fallSilent: () => new Promise((resolve) => (ignore = resolve)),
     merge: async (corrections = {}) => {
       const last = pullRequests.at(-1)!;
       await inFiles("fetch", "--quiet", repository, "main");

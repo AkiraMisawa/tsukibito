@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { git } from "./git.ts";
+import { git, type GitOptions } from "./git.ts";
 import { webPlace } from "./repositoryAddress.ts";
+import { within } from "./repositoryOnWeb.ts";
 
 type Draft = {
   address: string;
@@ -23,14 +24,10 @@ const stateSchema = pullRequestSchema.extend({
 });
 
 /** How to run Git, which knows the sign-in */
-type GitOptions = {
-  /** The Git to run, if it isn't the one on the PATH */
-  program?: string;
-  env?: Record<string, string>;
-};
+type SignIn = Pick<GitOptions, "program" | "env" | "signal">;
 
 /** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
-export async function openPullRequest(draft: Draft, options: GitOptions = {}): Promise<string> {
+export async function openPullRequest(draft: Draft, options: SignIn = {}): Promise<string> {
   const { address, branch, base, title, description } = draft;
   const ask = await signIn(address, options);
   const [existing] = z.array(pullRequestSchema).parse(await ask({ head: branch, state: "open" }));
@@ -45,7 +42,7 @@ export async function openPullRequest(draft: Draft, options: GitOptions = {}): P
  */
 export async function readPullRequest(
   { address, branch }: Pick<Draft, "address" | "branch">,
-  options: GitOptions = {},
+  options: SignIn = {},
 ): Promise<{ url: string; state: "open" | "merged" | "closed"; merged: string | null } | null> {
   const ask = await signIn(address, options);
   const [last] = z.array(stateSchema).parse(await ask({ head: branch, state: "all" }));
@@ -55,7 +52,7 @@ export async function readPullRequest(
 }
 
 /** Returns a function that lists the pull requests of a repository, or creates one with a body. */
-async function signIn(address: string, options: GitOptions) {
+async function signIn(address: string, options: SignIn) {
   const place = webPlace(address);
   if (!place) throw new Error("The repository is not on a server");
   const [owner] = place.path.split("/");
@@ -67,7 +64,7 @@ async function signIn(address: string, options: GitOptions) {
       method: body ? "POST" : "GET",
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
       body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: within(TIMEOUT_MS, options.signal),
     });
     const text = await response.text();
     if (!response.ok) throw new Error(`${place.origin} answered ${response.status}: ${reasonIn(text)}`);
@@ -87,7 +84,7 @@ function apiOf(origin: string): string {
 }
 
 /** The sign-in that Git uses for this place */
-async function tokenFor({ origin, path }: Place, options: GitOptions): Promise<string> {
+async function tokenFor({ origin, path }: Place, options: SignIn): Promise<string> {
   const { protocol, host } = new URL(origin);
   const input = `protocol=${protocol.slice(0, -1)}\nhost=${host}\npath=${path}.git\n\n`;
   const { stdout } = await git(["credential", "fill"], { ...options, input });

@@ -26,7 +26,7 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, freePort, home, restartWith } from "./harness.ts";
+import { azure, changeSetting, freePort, home, post, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -672,3 +672,93 @@ test(
     expect(await page.getByLabel("Model").inputValue()).toBe("claude/opus");
   },
 );
+
+test("a number opens an entry of the list", { tags: ["SCREEN-12"] }, async () => {
+  for (const [id, name] of [["stock", "Stock"], ["sales", "Sales"]] as const) addExpert(id, name);
+  await post("/api/projects", { name: "Move the stock" });
+  await open();
+  await person("Sales").waitFor();
+  const numbers = page.locator("[data-number]");
+  const named = () =>
+    numbers.evaluateAll((all) => all.map((e) => `${e.getAttribute("data-number")} ${e.ariaLabel}`));
+
+  // It works while typing, and types nothing.
+  await message().press("ControlOrMeta+2");
+  await page.getByRole("heading", { name: "Move the stock", exact: true }).waitFor();
+  expect(await message().inputValue()).toBe("");
+
+  await page.keyboard.down("ControlOrMeta");
+  await expect.poll(named).toEqual(["1 tsukibito", "2 Move the stock", "3 Sales", "4 Stock"]);
+  await page.keyboard.press("4");
+  await page.locator(".stage").getByRole("heading", { name: "Stock" }).waitFor();
+  // They stay for the next one. A number without an entry does nothing.
+  expect(await numbers.count()).toBe(4);
+  await page.keyboard.press("9");
+  await page.keyboard.press("1");
+  await page.getByText("Nothing needs your decision now.").waitFor();
+  await page.keyboard.up("ControlOrMeta");
+  await expect.poll(() => numbers.count()).toBe(0);
+
+  // Keys such as those for copying show nothing, and neither does leaving the window.
+  await page.keyboard.down("ControlOrMeta");
+  await expect.poll(() => numbers.count()).toBe(4);
+  await page.keyboard.press("c");
+  expect(await numbers.count()).toBe(0);
+  await page.keyboard.up("ControlOrMeta");
+  await page.keyboard.down("ControlOrMeta");
+  await expect.poll(() => numbers.count()).toBe(4);
+  await page.evaluate(() => dispatchEvent(new Event("blur")));
+  await expect.poll(() => numbers.count()).toBe(0);
+  await page.keyboard.up("ControlOrMeta");
+
+  // Without the key, or with another one, a number is just a number.
+  await message().fill("");
+  await message().press("2");
+  await page.keyboard.press("ControlOrMeta+Shift+3");
+  expect(await message().inputValue()).toBe("2");
+});
+
+test("a key closes the list and opens it again", { tags: ["SCREEN-13"] }, async () => {
+  await open();
+  const list = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  const button = page.getByRole("button", { name: "Menu", exact: true });
+  const isOpen = () => button.getAttribute("aria-expanded");
+  await list.waitFor();
+
+  // It works while typing, and types nothing.
+  await message().press("ControlOrMeta+b");
+  await list.waitFor({ state: "hidden" });
+  expect(await isOpen()).toBe("false");
+  expect(await message().inputValue()).toBe("");
+  // The numbers work without the list.
+  await page.keyboard.press("ControlOrMeta+1");
+  await page.reload();
+  await button.waitFor();
+  expect(await list.isVisible()).toBe(false);
+  await button.click();
+  await list.waitFor();
+  await page.reload();
+  await list.waitFor();
+
+  // Holding the key counts once, and other keys don't count.
+  await page.keyboard.down("ControlOrMeta");
+  await page.keyboard.down("b");
+  await page.keyboard.down("b");
+  await list.waitFor({ state: "hidden" });
+  await page.keyboard.up("b");
+  await page.keyboard.up("ControlOrMeta");
+  await page.keyboard.press("ControlOrMeta+Shift+B");
+  expect(await isOpen()).toBe("false");
+
+  // On a narrow screen the list is on its own.
+  await page.keyboard.press("ControlOrMeta+b");
+  await list.waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await list.waitFor({ state: "hidden" });
+  await page.keyboard.press("ControlOrMeta+b");
+  await list.waitFor();
+  await person("tsukibito").click();
+  await list.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await list.waitFor();
+});

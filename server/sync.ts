@@ -1,7 +1,8 @@
 import type { Problem } from "../shared/problems.ts";
 import type { SyncState } from "../shared/sharing.ts";
 import { toProblem, UserError } from "./errors.ts";
-import type { GitEnv, News } from "./gitCopy.ts";
+import type { GitOptions } from "./git.ts";
+import type { Asking, News } from "./gitCopy.ts";
 
 const UPDATE_INTERVAL_MS = 5 * 60_000;
 /** Keeps Git Credential Manager from opening a window to sign in while nobody is waiting for it. */
@@ -14,13 +15,13 @@ export type Copy = {
   /** When it last had everything from the repository, or null if it never did */
   readonly updatedAt: string | null;
   /** Downloads what the repository has. The files stay as they are. */
-  fetch(env?: GitEnv): Promise<News>;
+  fetch(asking?: Asking): Promise<News>;
   /** Whether `takeIn` would change files that a reply in progress may be using */
   changesFiles(news: News): Promise<boolean>;
   /** Makes the files up to date. */
   takeIn(news: News): Promise<void>;
   /** Sends what the repository doesn't have. Returns false if it has something new again. */
-  send(news: News, env?: GitEnv): Promise<boolean>;
+  send(news: News, asking?: Asking): Promise<boolean>;
 };
 
 type Options<C extends Copy> = {
@@ -42,6 +43,7 @@ export class Sync<C extends Copy> {
   /** What was fetched and has to be taken in */
   #news: News | null = null;
   #problem: Problem | null = null;
+  readonly #ending = new AbortController();
 
   constructor(options: Options<C>) {
     this.#options = options;
@@ -85,16 +87,17 @@ export class Sync<C extends Copy> {
   }
 
   /** Runs `work` while nothing comes in or goes out. */
-  async use<T>(work: (copy: C | null) => Promise<T>): Promise<T> {
+  async use<T>(work: (copy: C | null, signal: AbortSignal) => Promise<T>): Promise<T> {
     while (this.#updating) await this.#updating;
-    const result = work(this.#find());
+    const result = work(this.#find(), this.#ending.signal);
     const done = () => void (this.#updating = null);
     this.#updating = result.then(done, done);
     return result;
   }
 
-  /** Waits for what is in progress. */
+  /** Waits until the files are complete, but not for the server. The next start goes on with that. */
   async stop(): Promise<void> {
+    this.#ending.abort();
     await this.#updating;
   }
 
@@ -120,19 +123,19 @@ export class Sync<C extends Copy> {
     return found?.copy ?? null;
   }
 
-  async #update(copy: C, env?: GitEnv, attempts = ATTEMPTS): Promise<void> {
+  async #update(copy: C, env?: GitOptions["env"], attempts = ATTEMPTS): Promise<void> {
     this.#triedAt = Date.now();
-    this.#news = await copy.fetch(env);
+    this.#news = await copy.fetch({ env, signal: this.#ending.signal });
     await this.#finish(copy, env, attempts);
   }
 
   /** Takes in what was fetched, and sends the rest. */
-  async #finish(copy: C, env?: GitEnv, attempts = ATTEMPTS): Promise<void> {
+  async #finish(copy: C, env?: GitOptions["env"], attempts = ATTEMPTS): Promise<void> {
     const news = this.#news!;
     const needsRest = await copy.changesFiles(news);
     if (!(await this.#options.run(() => copy.takeIn(news), needsRest))) return;
     this.#news = null;
-    if (await copy.send(news, env)) this.#problem = null;
+    if (await copy.send(news, { env, signal: this.#ending.signal })) this.#problem = null;
     else if (attempts > 1) await this.#update(copy, env, attempts - 1);
     else throw new UserError("not-sent", "Others were faster");
   }

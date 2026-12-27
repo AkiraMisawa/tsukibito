@@ -79,6 +79,18 @@ test("the user proposes a whole expert to the others", { tags: ["SHARE-7"] }, as
   expect(await experts()).toEqual([["stock", false]]);
 });
 
+test("the app ends while the server doesn't say what became of a pull request", { tags: ["SHARE-4"] }, async () => {
+  const forge = await startFakeForge();
+  addExpert("stock", "Stock");
+  await use(forge.address);
+  await proposeNow("stock", "stock/EXPERT.md");
+  const asked = forge.fallSilent();
+  const updating = update();
+  await asked;
+  await restartWith({ words: ["Yes"] });
+  expect((await updating).problem).toMatchObject({ code: "git-failed" });
+});
+
 test("nothing is shared that the user hasn't seen and chosen", { tags: ["SHARE-7"] }, async () => {
   const forge = await startFakeForge();
   addExpert("stock", "Stock");

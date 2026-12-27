@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { UserError } from "./errors.ts";
-import { GitCopy, type GitEnv, type News } from "./gitCopy.ts";
+import { type Asking, GitCopy, type News } from "./gitCopy.ts";
 import { Proposals } from "./proposals.ts";
 import type { Copy } from "./sync.ts";
 
@@ -36,10 +36,10 @@ export class SharedCopy implements Copy {
     return this.#git.updatedAt;
   }
 
-  async fetch(env?: GitEnv): Promise<News> {
+  async fetch(asking?: Asking): Promise<News> {
     // First, so that what was merged in between is only noticed together with its files.
-    await this.proposals.refresh(env);
-    return this.#git.fetch(env);
+    await this.proposals.refresh(asking);
+    return this.#git.fetch(asking);
   }
 
   async changesFiles({ commit: news }: News): Promise<boolean> {
