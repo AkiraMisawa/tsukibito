@@ -49,6 +49,8 @@ export type TalkProps = {
   expertId: string | null;
   /** The start of a message for the user to finish */
   draft?: string;
+  /** What else to say before a new conversation */
+  brief?: ReactNode;
   /** The project that it belongs to */
   project?: Project;
   /** Whether it is a request in the pane beside another conversation, which names it already */
@@ -73,7 +75,7 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, project, inPane = false, besideId, heading, children } = props;
+  const { chatId, expertId, draft, brief, project, inPane = false, besideId, heading, children } = props;
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
@@ -302,6 +304,7 @@ export function Talk(props: TalkProps) {
               {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
             </p>
           )}
+          {brief}
         </StartPage>
       )}
       <footer>
