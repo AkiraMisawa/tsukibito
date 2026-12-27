@@ -1,9 +1,8 @@
 import type { FileChange } from "./chat.ts";
-import type { PatchLine } from "./patch.ts";
+import { readPatch } from "./patch.ts";
 
-/** A comment on lines of a pull request */
-export type ReviewComment = {
-  id: string;
+/** What is to be said about lines of a pull request */
+export type Remark = {
   path: string;
   /** "old" for lines that the pull request removes */
   side: "old" | "new";
@@ -13,6 +12,10 @@ export type ReviewComment = {
   start: number | null;
   /** Markdown */
   text: string;
+};
+
+export type ReviewComment = Remark & {
+  id: string;
   /** Whether it is on GitHub. Until then it can be changed */
   sent: boolean;
 };
@@ -52,6 +55,8 @@ export type ReviewStanding = {
   drafts: number;
   /** What went to GitHub last */
   sent: ReviewDecision | null;
+  /** Changes with everything that the page of the review shows */
+  version: number;
 };
 
 /** Finds the address of a pull request in a text. */
@@ -60,7 +65,17 @@ export function findPullRequest(text: string): { url: string; address: string; n
   return url === undefined ? null : { url, address: `${address}.git`, number: Number(number) };
 }
 
-/** Whether a comment belongs below a line */
-export function isAt({ side, line }: ReviewComment, patchLine: PatchLine): boolean {
-  return patchLine[side] === line;
+/** The numbers of the lines that a difference shows */
+export function linesOf({ content }: FileChange, side: Remark["side"]): Set<number> {
+  return new Set(readPatch(content ?? "").flatMap((line) => line[side] ?? []));
+}
+
+/** GitHub refuses a whole review if one of its comments is on a line that the difference doesn't show. */
+export function hasPlace(files: FileChange[], { path, side, line, start }: Remark): boolean {
+  const file = files.find((each) => each.path === path);
+  if (!file) return false;
+  const lines = linesOf(file, side);
+  let next = start ?? line;
+  while (next < line && lines.has(next)) next++;
+  return next === line && lines.has(line);
 }

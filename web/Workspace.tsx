@@ -11,7 +11,7 @@ import { ExpertSettings } from "./ExpertSettings.tsx";
 import { shortcut, shortcutName } from "./keys.ts";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
-import { meet, PeopleContext } from "./people.ts";
+import { meet, PeopleContext, REVIEWER } from "./people.ts";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { NewProject, ProjectSettings } from "./ProjectSettings.tsx";
@@ -27,6 +27,8 @@ import {
 } from "./place.ts";
 import { RequestsPage } from "./RequestsPage.tsx";
 import { needsUser, stateOf } from "./requests.ts";
+import { ReviewPage } from "./ReviewPage.tsx";
+import { ReviewsPage } from "./ReviewsPage.tsx";
 import { linkToExpert, Roster } from "./Roster.tsx";
 import { SettingsFile } from "./SettingsFile.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -49,7 +51,7 @@ type Props = {
   onSettingsChange: (settings: SettingsView) => void;
 };
 
-const MANAGER_PAGES = ["tasks", "requests", "triggers", "usage"] as const;
+const MANAGER_PAGES = ["tasks", "requests", "reviews", "triggers", "usage"] as const;
 const EXPERT_PAGES = ["requests", "triggers", "knowledge", "settings"] as const;
 
 export function Workspace({ settings, onSettingsChange }: Props) {
@@ -67,7 +69,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, current, experts, projects } = overview;
   const { board, reloadCalendars } = useBoard(overview.tasks);
-  const people = useMemo(() => meet(experts, texts.manager), [experts, texts]);
+  const people = useMemo(() => meet(experts, texts.manager, texts.review.agent), [experts, texts]);
 
   const inSettings = place.kind === "settings";
   const chatId = place.kind === "chat" ? place.id : null;
@@ -80,6 +82,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
+  const isReview = place.kind === "reviews" || !!chat?.request?.review;
   const tab: ExpertTab = place.kind === "expert" ? place.tab : "talk";
 
   // The settings can change which models there are.
@@ -96,9 +99,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   function tabs(): Tab[] {
     if (!expertId) {
-      const page = MANAGER_PAGES.find((page) => page === place.kind);
+      const page = isReview ? "reviews" : MANAGER_PAGES.find((page) => page === place.kind);
+      const talk = chatId && !isReview ? location.hash : homeLink;
       return [
-        { label: texts.tabs.talk, link: chatId ? location.hash : homeLink, current: !page },
+        { label: texts.tabs.talk, link: talk, current: !page },
         ...MANAGER_PAGES.map((each) => ({
           label: texts.tabs[each === "requests" ? "allRequests" : each],
           link: each === "tasks" ? tasksLink() : pageLink(each),
@@ -161,8 +165,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     return (
       <StageHeader
-        person={people(expertId)}
-        detail={expertId ? (expert?.description ?? "") : news}
+        person={people(isReview ? REVIEWER : expertId)}
+        detail={isReview ? texts.review.detail : expertId ? (expert?.description ?? "") : news}
         problem={expert?.problem}
         state={chat && stateOf(chat)}
         tabs={tabs()}
@@ -185,6 +189,24 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     }
     if (place.kind === "requests") {
       return <RequestsPage chats={chats} projects={projects} onError={report} />;
+    }
+    if (place.kind === "reviews") {
+      return (
+        <ReviewsPage chats={chats} models={models} settings={settings?.values} onChange={reload} />
+      );
+    }
+    if (chat?.request?.review) {
+      return (
+        <ReviewPage
+          key={chat.id}
+          chat={chat}
+          overview={overview}
+          models={models}
+          settings={settings?.values}
+          onStart={() => {}}
+          onChange={reload}
+        />
+      );
     }
     if (place.kind === "tasks") {
       return (
@@ -313,7 +335,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =
-    !talks && !["home", "new-expert", "new-trigger", "project"].includes(place.kind);
+    !talks && !["home", "new-expert", "new-trigger", "project", "reviews"].includes(place.kind);
 
   /** While the roster lies over the page, a click beside it only closes it. */
   function uncover(event: MouseEvent) {

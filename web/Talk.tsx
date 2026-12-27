@@ -33,7 +33,7 @@ import { EffortPicker } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { usePeople } from "./people.ts";
+import { REVIEWER, usePeople, workerOn } from "./people.ts";
 import {
   chatLink,
   expertLink,
@@ -112,7 +112,7 @@ export function Talk(props: TalkProps) {
 
   const summary = chats.find(({ id }) => id === chatId);
   const request = summary?.request;
-  const person = people(expertId);
+  const person = people(request?.review ? REVIEWER : expertId);
   const expert = experts.find(({ id }) => id === expertId);
 
   const options = (models?.options ?? []).filter(
@@ -160,7 +160,8 @@ export function Talk(props: TalkProps) {
     try {
       await deleteChat(chatId!);
       if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
-      else location.hash = expertId ? expertLink(expertId, "requests") : pageLink("requests");
+      else if (expertId) location.hash = expertLink(expertId, "requests");
+      else location.hash = pageLink(request?.review ? "reviews" : "requests");
       await onChange();
     } catch (error) {
       report(error);
@@ -170,7 +171,7 @@ export function Talk(props: TalkProps) {
   function renderResult({ id, title, state, text, problem }: RequestResult) {
     const asked = chats.find((chat) => chat.id === id);
     return (
-      <Line person={people(asked?.request?.expert)}>
+      <Line person={people(workerOn(asked?.request))}>
         <p>
           {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
           {texts.chats.results[state]} {problem && explain(texts, problem)}
@@ -191,7 +192,7 @@ export function Talk(props: TalkProps) {
     return (
       <p>
         <ChatChip chat={{ ...asked, title: text }} />{" "}
-        {describeProgress(asked, people(asked.request.expert).name, overview.projects, texts)}
+        {describeProgress(asked, people(workerOn(asked.request)).name, overview.projects, texts)}
       </p>
     );
   }
@@ -207,12 +208,13 @@ export function Talk(props: TalkProps) {
         request!.approvals.map((approval) => ({
           approval,
           chatId: id,
-          from: people(request!.expert),
+          from: people(workerOn(request)),
         })),
       ),
   ];
 
   function placeholder() {
+    if (request?.review) return texts.review.ask;
     if (expertId) return texts.composer.askExpert(person.name);
     return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
   }
@@ -416,7 +418,7 @@ function TopicLine(props: TopicProps) {
             </a>
           )}
           {/* What was asked in a conversation goes with it. */}
-          {!request?.askedBy && <MovePicker chat={chat} projects={projects} onMove={onMove} />}
+          {!request?.askedBy && !request?.review && <MovePicker chat={chat} projects={projects} onMove={onMove} />}
           {canFinish && (
             <button type="button" className="plain" onClick={onFinish}>
               {texts.finish}

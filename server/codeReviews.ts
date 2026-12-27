@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import type { FileChange } from "../shared/chat.ts";
-import { readPatch } from "../shared/patch.ts";
 import {
   findPullRequest,
+  hasPlace,
+  linesOf,
+  type Remark,
   type Review,
   type ReviewComment,
   type ReviewDecision,
@@ -26,10 +28,9 @@ type Stored = Review & {
   workspace: string;
   /** What the drafts are about. null until the code was downloaded */
   commits: Commits | null;
+  /** How often it was saved */
+  version: number;
 };
-
-/** What a draft is about, and what it says */
-export type Remark = Pick<ReviewComment, "path" | "side" | "line" | "start" | "text">;
 
 export type Drafts = {
   /** Replaces the one before */
@@ -111,7 +112,7 @@ export class CodeReviews {
       const isOwn = (await forge.account().catch(() => null)) === author;
       return {
         ...{ url, repository: name, number, title, author, isOwn, address },
-        ...{ summary: "", comments: [], sent: null, commits: null },
+        ...{ summary: "", comments: [], sent: null, commits: null, version: 0 },
         workspace: randomUUID().slice(0, 8),
       };
     } catch (error) {
@@ -150,7 +151,7 @@ export class CodeReviews {
 
   /** For the page */
   async view(chatId: string): Promise<ReviewView> {
-    const { address: _, workspace: __, commits, ...review } = this.#get(chatId);
+    const { address: _, workspace: __, version: ___, commits, ...review } = this.#get(chatId);
     const files = commits && (await this.#readFiles(chatId)).map(shorten);
     return { ...review, files };
   }
@@ -158,9 +159,9 @@ export class CodeReviews {
   standing(chatId: string): ReviewStanding | undefined {
     const review = this.#all.get(chatId);
     if (!review) return undefined;
-    const { repository, number, comments, sent } = review;
+    const { repository, number, comments, sent, version } = review;
     const drafts = comments.filter((comment) => !comment.sent).length;
-    return { repository, number, drafts, sent: sent?.decision ?? null };
+    return { repository, number, drafts, sent: sent?.decision ?? null, version };
   }
 
   /** The drafts as they are now, which the user may have changed */
@@ -197,11 +198,15 @@ export class CodeReviews {
 
   /** Puts all drafts on GitHub, as one review of the user. */
   async send(chatId: string, decision: ReviewDecision): Promise<void> {
+    const files = await this.#readFiles(chatId);
     const { url, number, commits, summary, comments } = this.#get(chatId);
     const drafts = comments.filter(({ sent }) => !sent);
     if (!commits || this.#sending.has(chatId)) throw new UserError("bad-request", undefined, 409);
     // GitHub takes nothing else without a text.
     if (decision !== "approve" && !summary.trim()) throw new UserError("review-without-summary");
+    // The author may have changed the lines since.
+    const lost = drafts.find((draft) => !hasPlace(files, draft));
+    if (lost) throw new UserError("comment-misplaced", `${lost.path}:${lost.line}`, 409);
     this.#sending.add(chatId);
     try {
       const forge = await this.#forge(url);
@@ -253,7 +258,7 @@ export class CodeReviews {
   }
 
   #save(chatId: string, review: Stored): void {
-    this.#all.set(chatId, review);
+    this.#all.set(chatId, { ...review, version: review.version + 1 });
     writeJson(this.#path, Object.fromEntries(this.#all));
   }
 }
@@ -264,16 +269,15 @@ function findDraft({ comments }: Review, id: string): ReviewComment {
   return draft;
 }
 
-/** GitHub refuses a whole review if one of its comments stands on a line that isn't shown there. */
-function checkPlace(files: FileChange[], { path, side, line, start }: Remark): void {
+/** Says where a comment can stand if it can't stand there. */
+function checkPlace(files: FileChange[], remark: Remark): void {
+  if (hasPlace(files, remark)) return;
+  const { path, side, line, start } = remark;
   const file = files.find((each) => each.path === path);
   if (!file) throw new Error(`${path} is not among the changed files`);
-  const lines = new Set(readPatch(file.content!).flatMap((each) => each[side] ?? []));
-  let next = start ?? line;
-  while (next < line && lines.has(next)) next++;
-  if (next === line && lines.has(line)) return;
+  const lines = [...linesOf(file, side)];
   const place = start === null ? `Line ${line}` : `Lines ${start} to ${line}`;
-  const where = lines.size > 0 ? `It has ${ranges([...lines])}` : "It has none";
+  const where = lines.length > 0 ? `It has ${ranges(lines)}` : "It has none";
   throw new Error(`${place} of ${path} (${side}) can't get a comment, only lines in the difference. ${where}`);
 }
 

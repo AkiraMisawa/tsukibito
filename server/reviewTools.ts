@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { FileChange } from "../shared/chat.ts";
 import { readPatch } from "../shared/patch.ts";
+import { hasPlace } from "../shared/reviews.ts";
 import type { CodeReviews, OpenedPullRequest } from "./codeReviews.ts";
 import type { Tool } from "./engine.ts";
 import { RULES } from "./repositoryTools.ts";
@@ -29,7 +30,13 @@ export function reviewTools(reviews: CodeReviews): Tool[] {
       "read_pull_request",
       "Download the latest state of the pull request. Returns what the author and others say, the difference with line numbers, and the folder with the code",
       z.strictObject({}),
-      async (_, { chatId }) => describe(await reviews.open(chatId)),
+      async (_, { chatId }) => {
+        const opened = await reviews.open(chatId);
+        const { comments } = reviews.drafts(chatId);
+        const lost = comments.filter((draft) => !hasPlace(opened.files, draft)).map(({ id }) => id);
+        const warning = `The difference has no place any more for these drafts: ${lost.join(", ")}\n`;
+        return (lost.length > 0 ? warning : "") + describe(opened);
+      },
     ),
     tool(
       "draft_review",

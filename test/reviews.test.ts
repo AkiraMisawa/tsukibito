@@ -217,6 +217,33 @@ test("the drafts go to GitHub together, once the user sends them", { tags: ["REV
   expect(forge.sentReviews.at(-1)).toMatchObject({ event: "APPROVE", body: "", comments: [] });
 });
 
+test("a comment whose line is gone doesn't go to GitHub", { tags: ["REVIEW-2", "REVIEW-3"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await review(forge);
+  const own = { path: "AGENTS.md", side: "old", line: 1, text: "Keep this file" };
+  await post(`/api/reviews/${id}/comments`, own);
+  // The author takes back the prices. What the app has downloaded stays until the agent looks again.
+  await forge.propose("Use digits", BODY, { "AGENTS.md": "Keep it brief\n" });
+  await forge.git("update-ref", "refs/pull/1/head", "refs/pull/2/head");
+  expect((await look(id)).files).toHaveLength(2);
+  await restartWith({ words: ["Done"], calls: [READ] });
+  await say(id, "Look again");
+  const { files, comments } = await look(id);
+  expect(files!.map(({ path }) => path)).toEqual(["AGENTS.md"]);
+  const lost = comments.slice(0, 3).map((comment) => comment.id);
+  const [, seen] = azure.requests.map((request) => JSON.stringify(request));
+  expect(seen).toContain(`no place any more for these drafts: ${lost.join(", ")}\\n`);
+
+  const send = () => post(`/api/reviews/${id}/send`, { decision: "comment" });
+  expect(await problemOf(await send())).toEqual({ code: "comment-misplaced", detail: "price.txt:2" });
+  expect(forge.sentReviews).toEqual([]);
+  for (const each of lost) {
+    await app.request(`${ORIGIN}/api/reviews/${id}/comments/${each}`, { method: "DELETE", headers: { origin: ORIGIN } });
+  }
+  expect((await send()).status).toBe(204);
+  expect(forge.sentReviews).toMatchObject([{ event: "COMMENT", comments: [{ path: "AGENTS.md", side: "LEFT" }] }]);
+});
+
 test("the user learns why GitHub refuses", { tags: ["REVIEW-1", "REVIEW-3"] }, async () => {
   const forge = await startFakeForge();
   const reading = async (text: string) => problemOf(await post("/api/reviews", { text, model: FIRST }));
