@@ -99,7 +99,7 @@ test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () =>
 
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   const { directory: workspace_, readable } = workspace();
-  const access = { directory: readable[0]!, folders: [], workspace: workspace_ };
+  const access = { directory: readable[0]!, writable: [], folders: [], workspace: workspace_ };
   const reach = (host: string) => judge(fromClaude("SandboxNetworkAccess", { host }), access);
   expect(reach("example.com")).toEqual({
     kind: "ask",

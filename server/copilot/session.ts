@@ -1,4 +1,4 @@
-import type { CopilotSession } from "@github/copilot-sdk";
+import type { CopilotSession, SessionEvent } from "@github/copilot-sdk";
 import { addUsage, applyChatEvent } from "../../shared/chat.ts";
 import type { Session } from "../engine.ts";
 import type { GraphData } from "../graphStore.ts";
@@ -28,11 +28,25 @@ export async function openSession(
   // The saved events have only the usage of summaries, which the totals lack.
   const usage = addUsage(totalUsage(metrics), state.usage);
   let { model } = state;
+  let stopped = false;
+
+  /**
+   * The SDK confirms a stop before it reports the end of the reply. If the conversation is closed and
+   * opened again in between, that end arrives here and would count for the reply that goes on now.
+   */
+  const isEndOfEarlierReply = (event: SessionEvent) => {
+    // An MCP server can stop a reply too.
+    if (event.type === "abort" && event.data.reason !== "user_initiated") stopped = true;
+    return event.type === "session.idle" && event.data.aborted && !stopped;
+  };
 
   return {
     id: session.sessionId,
     state: { ...state, usage },
-    on: (listener) => void session.on((event) => translate(event).forEach(listener)),
+    on: (listener) =>
+      void session.on((event) => {
+        if (!isEndOfEarlierReply(event)) translate(event).forEach(listener);
+      }),
     switchTo: async (modelId, reasoningEffort) => {
       await checkModel(modelId);
       // Without an effort the SDK would keep the last one, also for models that refuse it.
@@ -47,7 +61,10 @@ export async function openSession(
       });
       await session.send({ prompt, attachments: blobs });
     },
-    stop: () => session.abort(),
+    stop: () => {
+      stopped = true;
+      return session.abort();
+    },
     close: () => session.disconnect(),
   };
 }

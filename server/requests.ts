@@ -3,8 +3,8 @@ import type { Problem } from "../shared/problems.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
 export type RequestRecord = {
-  /** Expert id */
-  expert: string;
+  /** Expert id. null if tsukibito does it itself, which it only does in a project */
+  expert: string | null;
   /** Given by tsukibito. Requests the user started directly have none */
   title?: string;
   /** Set when tsukibito made the request */

@@ -216,7 +216,7 @@ export function Talk(props: TalkProps) {
 
   function placeholder() {
     if (expertId) return texts.composer.askExpert(person.name);
-    return project ? texts.project.ask(project.name) : texts.composer.askManager;
+    return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
   }
 
   function describeOpening() {
@@ -402,7 +402,8 @@ function TopicLine(props: TopicProps) {
   return (
     <div className="topic">
       {state && <StateChip state={state} />}
-      {heading ?? <p title={title}>{request ? `${name} · ${origin}` : name}</p>}
+      {/* tsukibito can work for itself. */}
+      {heading ?? <p title={title}>{request && name !== origin ? `${name} · ${origin}` : name}</p>}
       {deleting ? (
         <>
           <span>{texts.deleteWarning}</span>

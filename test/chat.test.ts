@@ -229,7 +229,7 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
     stop: () => stopped.promise,
     close: async () => {},
   };
-  const access = { directory: home, folders: [], workspace: null };
+  const access = { directory: home, writable: [], folders: [], workspace: null };
   const chat = new Chat(session, { access, basis: null, complete: (message) => message, onEvent: () => {} });
   const read = () => chat.review({ kind: "read", path: "EXPERT.md" });
   await chat.send("Count", FIRST);

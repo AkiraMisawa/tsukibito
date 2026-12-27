@@ -163,6 +163,30 @@ test(
   },
 );
 
+test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
+  const itself = "You do one request that fits none of them";
+  const count: Call = {
+    ...{ by: "ask_expert", name: "ask_expert" },
+    args: { title: "Count", message: "Please count" },
+  };
+  const finish: Call = { by: itself, name: "finish_request", args: { conclusion: "It is 16" } };
+  await restartWith({ words: ["Sixteen ", "boxes"], calls: [count, finish] });
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await send("How many are there?");
+  await pane().getByRole("heading", { name: "Done 1" }).waitFor();
+  await pane().getByText("tsukibito, ").waitFor();
+  await pane().getByRole("link", { name: "Count" }).click();
+  await pane().getByText("Sixteen boxes").waitFor();
+  await pane().getByPlaceholder("Ask tsukibito").waitFor();
+  await pane().locator(".topic").getByText("tsukibito", { exact: true }).waitFor();
+  // Its page has the conversations with the user, and this isn't one.
+  await person("tsukibito").click();
+  await tab("All requests").waitFor();
+  expect(await page.getByRole("main").getByRole("link", { name: "Count" }).count()).toBe(0);
+});
+
 test(
   "the user looks after the files and the memory of a project",
   { tags: ["PROJ-6", "PROJ-7"] },
