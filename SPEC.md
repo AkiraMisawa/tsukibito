@@ -169,6 +169,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
 - **PROJ-16** The page of a project shows what the project has used in this month.
 - **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. If the project lacks an expert of one of them, everything stays where it is. From the next message on, it works as one of the project.
+- **PROJ-18** A request in a project that fits none of its experts goes to tsukibito itself, in the background and beside the conversation like any other. It can read the folders and change the code of the repositories of the project, so a project needs no experts.
 - **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
 - **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
 

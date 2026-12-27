@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall } from "./engine.ts";
-import type { ExpertProfile } from "./experts.ts";
 import { fileLines } from "./projectNews.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { tool } from "./tool.ts";
@@ -25,18 +24,25 @@ const copySchema = keepSchema.extend({
   copy: z.string().optional().describe("Path of a file to copy, instead of content"),
 });
 
+type Keeper = {
+  /** Expert id, or null for tsukibito */
+  expert: string | null;
+  /** The current folder of whoever works with files. Others have none to copy */
+  directory?: string;
+};
+
 /**
  * Lets everybody who works on a project keep something in it. The user isn't asked: it reaches only
  * later work on the same project, which needs permission for everything else, and the user sees it.
  */
-export function keepingTool(agent: Agent, { id }: ProjectProfile, expert: ExpertProfile | null): Tool {
+export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, directory }: Keeper): Tool {
   const { projects } = agent;
 
   async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<string> {
     const { kind, name, content, copy, replace = false } = input;
-    const keeping = { kind, name, replace, chatId, expert: expert?.id ?? null };
+    const keeping = { kind, name, replace, chatId, expert };
     if (copy) {
-      const path = resolve(expert!.directory, copy);
+      const path = resolve(directory!, copy);
       await agent.checkReading(chatId, path);
       return `Saved as ${projects.keep(id, { ...keeping, content: { path } })}`;
     }
@@ -53,8 +59,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, expert: Expert
   }
 
   const description = "Keep something in the memory or the files of this project";
-  // tsukibito itself has no files to copy.
-  return expert
+  return directory
     ? tool("save_to_project", description, copySchema, keep)
     : tool("save_to_project", description, keepSchema, keep);
 }

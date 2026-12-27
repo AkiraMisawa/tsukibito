@@ -411,6 +411,66 @@ test("an expert changes the repositories of the project", { tags: ["PROJ-7", "DE
   expect(sentTo(STOCK).at(-1)).toContain("Branch: main");
 });
 
+test(
+  "tsukibito does a request itself where no expert fits",
+  { tags: ["PROJ-18", "PROJ-7", "PROJ-15", "EXPERT-3"] },
+  async () => {
+    const itself = "You do one request that fits none of them";
+    const folder = join(tmpdir(), `results-${Date.now()}`);
+    mkdirSync(folder);
+    onTestFinished(() => rmSync(folder, { recursive: true }));
+    writeFileSync(join(folder, "west.txt"), "1,240 boxes");
+    const forge = await startFakeForge();
+    const count = { name: "ask_expert", args: { title: "Count", message: "Please count" } };
+    const by = (name: string, args: object): Call => ({ by: itself, name, args });
+    await restartWith({
+      words: ["ok"],
+      calls: [
+        { by: MANAGER, ...count },
+        by("view", { path: join(folder, "west.txt") }),
+        by("create", { path: join(home, "projects", "move-the-stock", "a.md"), file_text: "Mine" }),
+        by("save_to_project", { kind: "files", name: "west.txt", copy: join(folder, "west.txt") }),
+        by("open_repository", { repository: "pricer" }),
+        by("finish_request", { conclusion: "1,240" }),
+      ],
+    });
+    const project = await addProject({ folders: [folder], repositories: [forge.address], model: SECOND });
+    const talk = await createChat({ project });
+    await post(`/api/chats/${talk}/messages`, { text: "Go", model: FIRST });
+    const asked = async () => (await chats()).find(({ request }) => request);
+    await expect.poll(async () => (await asked())?.request?.state).toBe("waiting");
+
+    // It works beside the conversation, with what the project has.
+    const request = await asked();
+    expect(request).toMatchObject({ title: "Count", project, request: { expert: null } });
+    const read = sentTo(itself);
+    expect(read.at(-1)).toContain("1,240 boxes");
+    expect(read.at(-1)).toContain("can be written");
+    const { approvals, model } = await watchUntil(request!.id, () => true);
+    expect(model).toBe(SECOND);
+    expect(approvals).toMatchObject([{ kind: "repository", address: forge.address }]);
+    await post(`/api/chats/${request!.id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+    await settle();
+    expect(sentTo(itself).at(-1)).toContain("Branch: main");
+    expect((await chats()).find(({ id }) => id === request!.id)!.request).toMatchObject({
+      ...{ expert: null, state: "done", conclusion: "1,240" },
+    });
+    expect(await files(project)).toMatchObject([{ file: "files/west.txt", chatId: request!.id, expert: null }]);
+    const { queue } = await watchUntil(talk, () => true);
+    expect(queue.at(-1)!.results).toMatchObject([{ id: request!.id, state: "done", text: "ok" }]);
+
+    // Outside of the project it can't open the files any more.
+    writeFileSync(join(folder, "west.txt"), "1,500 boxes");
+    await put(`/api/chats/${talk}/project`, { project: null });
+    await restartWith({ words: ["ok"], calls: [by("view", { path: join(folder, "west.txt") }), { by: MANAGER, ...count }] });
+    await say(request!.id, "Look again");
+    expect(sentTo(itself).at(-1)).not.toContain("1,500 boxes");
+    const before = (await chats()).length;
+    await say(await createChat());
+    expect(await chats()).toHaveLength(before + 1);
+  },
+);
+
 test("a project is deleted with everything in it", { tags: ["PROJ-8"] }, async () => {
   addExpert("stock", "Stock");
   const folder = write("own/west.txt", "1,240 boxes");

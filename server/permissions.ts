@@ -20,11 +20,10 @@ export type Verdict = { allowed: true } | { allowed: false; reason: string };
 
 /** What a conversation may touch on disk */
 export type Access = {
-  /**
-   * The folder of the expert, or null outside of conversations with experts.
-   * It can be read, and its knowledge and skills can be written if the user agrees.
-   */
+  /** The current folder, which can be read. null for a conversation without files */
   directory: string | null;
+  /** The folders in it that can be written if the user agrees */
+  writable: string[];
   /** Other folders that can be read */
   folders: string[];
   /** The folder with the copies of repositories, where everything can be changed. null without any */
@@ -36,10 +35,8 @@ type Judgement =
   | { kind: "deny"; reason: string }
   | { kind: "ask"; question: Question };
 
-const WRITABLE = ["knowledge", "skills"];
-
 /** Decides whether the agent may do something, may not, or has to ask the user. */
-export function judge(action: Action, { directory, folders, workspace }: Access): Judgement {
+export function judge(action: Action, { directory, writable, folders, workspace }: Access): Judgement {
   switch (action.kind) {
     case "page": {
       const site = URL.parse(action.url)?.hostname;
@@ -65,10 +62,14 @@ export function judge(action: Action, { directory, folders, workspace }: Access)
       if (workspace && paths.every((path) => isInCopy(path, workspace))) return { kind: "allow" };
       const files = new Set<string>();
       for (const path of paths) {
-        const file = writablePlace(path, directory);
+        const file = writablePlace(path, directory, writable);
         if (file === null) {
-          const writable = WRITABLE.map((name) => join(directory, name)).join(" and ");
-          return { kind: "deny", reason: `Only files in ${writable} can be written.` };
+          const places = [
+            ...writable.map((name) => join(directory, name)),
+            ...(workspace ? ["copies from open_repository"] : []),
+          ];
+          const reason = `Only files in ${places.join(" and ")} can be written.`;
+          return { kind: "deny", reason: places.length > 0 ? reason : "No files can be written." };
         }
         files.add(file);
       }
@@ -101,8 +102,8 @@ function isThisComputer(site: string): boolean {
 }
 
 /** Names a file as "knowledge/a.md" for the user, or gives null where an expert can't write. */
-function writablePlace(path: string, directory: string): string | null {
-  for (const name of WRITABLE) {
+function writablePlace(path: string, directory: string, writable: string[]): string | null {
+  for (const name of writable) {
     const route = routeInside(path, join(directory, name));
     if (route !== null) return join(name, route);
   }
