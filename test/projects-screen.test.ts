@@ -396,8 +396,7 @@ test("the projects and the experts are folded, each with its heading", { tags: [
   await heading("Stock").waitFor();
 
   await page.reload();
-  await part("Projects").waitFor();
-  expect(await entries()).toEqual(["Stock", null]);
+  await expect.poll(entries).toEqual(["Stock", null]);
   await part("Experts").click();
   await expect.poll(entries).toEqual([]);
   expect(await part("Experts").textContent()).toBe("ExpertsNeeds you");
