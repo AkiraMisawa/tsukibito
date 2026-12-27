@@ -97,7 +97,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-13** `EXPERT.md` names the folders that an expert needs. Where they are is a setting of each user, and never gets into a file of the expert by itself.
 - **EXPERT-14** The user sees which folders an expert can't read yet, and says where they are on its page. If the place is known from `EXPERT.md` or another expert, one click allows it. Open conversations can then read them, too.
 - **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it. The request stays, with what was asked, and can go on later.
-- **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply.
+- **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply. If the user stops that reply, tsukibito doesn't go on.
 - **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
 
 ## Personal repository
@@ -168,7 +168,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-14** A project can be archived. It is then paused, leaves the list on the left and no longer counts among what needs the user. It keeps everything, and the user can bring it back.
 - **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
 - **PROJ-16** The page of a project shows what the project has used in this month.
-- **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. From the next message on, it works as one of the project.
+- **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. If the project lacks an expert of one of them, everything stays where it is. From the next message on, it works as one of the project.
 - **PROJ-18** A request in a project that fits none of its experts goes to tsukibito itself, in the background and beside the conversation like any other. It can read the folders and change the code of the repositories of the project, so a project needs no experts.
 
 ## Tasks
@@ -212,7 +212,7 @@ What the user has to do. No model is involved in any of it.
 - **AUTO-1** An expert starts by itself at a set time, every day or on chosen days. Times that were missed are made up for by a single run.
 - **AUTO-2** An expert starts when new files are complete, and is told which they are. Files that came while the app was closed count. Files that were there from the beginning do not.
 - **AUTO-3** A run stops when it reaches its number of tokens, and only the allowed number of runs starts per day.
-- **AUTO-4** One switch stops all automatic work. What happens in the meantime is not made up for.
+- **AUTO-4** One switch stops all automatic work, except for what the user runs at once. What is in progress breaks off, and what is in line stays there. Both go on when the user switches it on again. What happens in the meantime is not made up for.
 - **AUTO-5** Automatic work can be added, changed, run at once, switched off, and deleted.
 - **AUTO-6** When a run cannot start or reaches its limit, the reason is shown.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.

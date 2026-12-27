@@ -63,7 +63,7 @@ export const en = {
       "The expert hasn't begun by itself, because automatic work is stopped or has used today's tokens. The task is in the plan.",
     "task-not-found": () => "This task doesn't exist any more.",
     "token-limit": (limit: string) =>
-      `Stopped, because it used more than ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+      `Stopped at the limit of ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
     "trigger-limit": (limit: string) => `Not started, because it has already run ${limit} times today.`,
     "trigger-not-found": () => "This automatic work doesn't exist any more.",
@@ -188,7 +188,7 @@ export const en = {
     add: "Add automatic work",
     pause: "Stop all",
     resume: "Resume",
-    paused: "All automatic work is stopped. What is missed now is not made up for later.",
+    paused: "All automatic work is stopped. What was in progress goes on when you resume. What is missed now is not made up for later.",
     notify: "Turn on notifications",
     notifyDenied: "The browser blocks notifications from this page. Allow them in its settings.",
     ask: "Ask for a new one",

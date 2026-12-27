@@ -82,7 +82,7 @@ export class TaskHelpers {
   /** The number of tokens per day, if it is used up */
   usedUp(now = new Date()): number | null {
     const limit = this.#from.tokensPerDay();
-    return this.#spent(now) > limit ? limit : null;
+    return this.#spent(now) >= limit ? limit : null;
   }
 
   /** What tasks have used today that experts have begun by themselves */

@@ -22,6 +22,8 @@ export type Outgoing = {
   effort?: Effort | null;
   /** Set if the work started by itself. "shared" if tasks share what they may use per day */
   maxTokens?: number | "shared";
+  /** Whether the user started such work, which then goes on while automatic work is stopped */
+  byHand?: boolean;
   /** Whether the user waits for it. It then doesn't wait for other requests */
   direct?: boolean;
   /** How often it was sent. More than once if the app was closed during the reply */
@@ -29,6 +31,11 @@ export type Outgoing = {
   /** Whether the conversation has it */
   arrived?: boolean;
 };
+
+/** Whether the work started by itself, so that it has a limit */
+export function isAutomatic({ maxTokens }: Outgoing): boolean {
+  return maxTokens !== undefined;
+}
 
 const EXTENSION = ".json";
 
