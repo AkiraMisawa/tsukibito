@@ -19,8 +19,17 @@ export type Sharing = SyncState & { experts: number };
 export type Personal = SyncState & {
   /** The folder with what was on this computer before the repository was used */
   replaced: string | null;
-  /** The page with what was saved and isn't on the main branch yet */
-  unmerged: string | null;
+  /** What was saved and isn't on the main branch yet, or null if there is nothing */
+  unmerged: Unmerged | null;
+};
+
+export type Unmerged = {
+  /** The pull request, or the page that shows the difference */
+  url: string;
+  /** Whether there is a pull request */
+  opened: boolean;
+  /** Why the app couldn't open one, in the words of the server */
+  reason: string | null;
 };
 
 /** What an expert has on this computer and the shared repository doesn't */

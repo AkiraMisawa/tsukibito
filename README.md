@@ -213,7 +213,7 @@ start "https://github.com/new?name=tsukibito-settings&visibility=private"     # 
 Then enter its address in **Settings > General** on each computer, such as `https://github.com/my-name/tsukibito-settings`. That is all:
 
 - The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
-- The main branch only changes when you merge that branch. The settings page leads to the difference.
+- The main branch only changes when you merge that branch. The app opens a pull request for it, which also gets what is saved until you merge, and the settings page leads there. If you close it, the next one comes with the next change.
 - Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Projects, tasks, calendars, conversations and sign-ins stay on the computer.
 - If a computer already has other settings or experts, those in the repository count. The app moves the ones of the computer to `~/.tsukibito/replaced`.
 - To keep an expert on one computer only, say so in its tab **Settings**. An expert that is a Git repository itself is never saved.

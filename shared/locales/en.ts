@@ -840,6 +840,8 @@ export const en = {
       savedAsOf: (time: string) => `Everything is saved as of ${time}.`,
       unmerged: "There are changes that are not on the main branch yet.",
       showUnmerged: "Look at them and merge",
+      showPullRequest: "Merge them in the pull request",
+      notOpened: (reason: string) => `The app couldn't open a pull request for them: ${reason}`,
       replaced: (directory: string) =>
         `The repository had other versions of some files. The ones of this computer are now in ${directory}`,
     },
