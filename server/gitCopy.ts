@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isMissingFile, UserError } from "./errors.ts";
-import { git, type GitOutput } from "./git.ts";
+import { git, type GitOptions, type GitOutput } from "./git.ts";
 
 /** Two people who each add a file to the same knowledge both add a line to its index. Keep both. */
 const ATTRIBUTES = "**/knowledge/index.md merge=union\n";
@@ -9,8 +9,8 @@ const ATTRIBUTES = "**/knowledge/index.md merge=union\n";
 /** Where the app saves what a person hasn't looked at yet */
 export const OWN_BRANCH = "tsukibito";
 
-/** Added to the environment of Git */
-export type GitEnv = Record<string, string>;
+/** How Git asks the server. It may take very long to answer, so `signal` can end that. */
+export type Asking = Pick<GitOptions, "env" | "signal">;
 
 /** What a repository has now */
 export type News = {
@@ -33,7 +33,7 @@ type Place = {
   program?: string;
 };
 
-type Options = { env?: GitEnv; input?: string };
+type Options = Asking & Pick<GitOptions, "input">;
 
 /** A copy of a repository on this computer that the app looks after */
 export class GitCopy {
@@ -56,7 +56,7 @@ export class GitCopy {
   }
 
   /** Downloads what the repository has. The files stay as they are. */
-  async fetch(env?: GitEnv): Promise<News> {
+  async fetch(asking?: Asking): Promise<News> {
     const { address, directory } = this.#place;
     if (/^\w+:\/\/[^/@]*:[^/]*@/.test(address)) throw new UserError("address-has-password");
     if (!/[/\\:]/.test(address)) throw new UserError("repository-address-incomplete", address);
@@ -67,12 +67,12 @@ export class GitCopy {
     }
     writeFileSync(join(this.gitDirectory, "info", "attributes"), ATTRIBUTES);
     const refs = ["HEAD", `refs/heads/${OWN_BRANCH}`];
-    const listed = await this.run(["ls-remote", "--symref", "--", address, ...refs], { env });
+    const listed = await this.run(["ls-remote", "--symref", "--", address, ...refs], asking);
     const commits = new Map(
       [...listed.matchAll(/^(\w+)\t(\S+)$/gm)].map(([, commit, ref]) => [ref!, commit!]),
     );
     const found = refs.filter((ref) => commits.has(ref));
-    if (found.length > 0) await this.run(["fetch", "--quiet", "--", address, ...found], { env });
+    if (found.length > 0) await this.run(["fetch", "--quiet", "--", address, ...found], asking);
     const [commit = null, own = null] = refs.map((ref) => commits.get(ref));
     const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(listed)?.[1] ?? "main";
     return { commit, branch, own };
@@ -103,10 +103,10 @@ export class GitCopy {
   }
 
   /** `late` means that someone else has changed the branch in the meantime. */
-  async push(branch: string, env?: GitEnv): Promise<{ taken: boolean; late: boolean; answer: string }> {
+  async push(branch: string, asking?: Asking): Promise<{ taken: boolean; late: boolean; answer: string }> {
     const args = ["push", "--", this.#place.address, `HEAD:refs/heads/${branch}`];
     try {
-      const { stderr } = await this.#git(args, { env: { ...env, LC_ALL: "C" } });
+      const { stderr } = await this.#git(args, { ...asking, env: { ...asking?.env, LC_ALL: "C" } });
       return { taken: true, late: false, answer: stderr };
     } catch (error) {
       const answer = (error as Error).message;

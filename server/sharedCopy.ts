@@ -1,5 +1,5 @@
 import { UserError } from "./errors.ts";
-import { GitCopy, type GitEnv, type News } from "./gitCopy.ts";
+import { type Asking, GitCopy, type News } from "./gitCopy.ts";
 import type { Copy } from "./sync.ts";
 
 /**
@@ -19,8 +19,8 @@ export class SharedCopy implements Copy {
     return this.#git.updatedAt;
   }
 
-  fetch(env?: GitEnv): Promise<News> {
-    return this.#git.fetch(env);
+  fetch(asking?: Asking): Promise<News> {
+    return this.#git.fetch(asking);
   }
 
   async changesFiles({ commit: news }: News): Promise<boolean> {
