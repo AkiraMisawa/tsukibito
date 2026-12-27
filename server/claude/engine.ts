@@ -220,11 +220,11 @@ export class ClaudeEngine implements Engine {
           },
         ],
       },
-      canUseTool: async (tool, given, { mcpServer }) => {
+      canUseTool: async (tool, given, { mcpServer, signal }) => {
         const input = withFullPaths(tool, given, cwd);
         const action = toAction(tool, input, mcpServer?.name, sandboxed);
         const isResult = action.kind === "read" && this.#isResult(id, action.path);
-        const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action);
+        const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action, signal);
         return verdict.allowed
           ? { behavior: "allow", updatedInput: input }
           : { behavior: "deny", message: verdict.reason };

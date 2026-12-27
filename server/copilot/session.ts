@@ -9,11 +9,13 @@ type Options = {
   readGraph: (id: string) => GraphData | null;
   /** Throws the reason if the model can't be used */
   checkModel: (model: string | null) => Promise<void>;
+  /** Called when the SDK has given up what it has asked about a call of a tool */
+  onGivenUp: (callId: string) => void;
 };
 
 export async function openSession(
   session: CopilotSession,
-  { readGraph, checkModel }: Options,
+  { readGraph, checkModel, onGivenUp }: Options,
 ): Promise<Session> {
   const translate = eventTranslator(readGraph);
   const [events, { servers }, metrics] = await Promise.all([
@@ -29,6 +31,11 @@ export async function openSession(
   const usage = addUsage(totalUsage(metrics), state.usage);
   let { model } = state;
   let stopped = false;
+
+  // After a stop, this comes before the SDK confirms the stop.
+  session.on("permission.completed", ({ data: { toolCallId, result } }) => {
+    if (toolCallId && result.kind === "cancelled") onGivenUp(toolCallId);
+  });
 
   /**
    * The SDK confirms a stop before it reports the end of the reply. If the conversation is closed and

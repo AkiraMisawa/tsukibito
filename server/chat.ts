@@ -131,29 +131,33 @@ export class Chat {
     this.#publish({ type: "queue", messages });
   }
 
-  /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
-  async review(action: Action): Promise<Verdict> {
-    const verdict = await this.#check(action);
+  /**
+   * Called before the agent uses a tool. Waits for the user's answer if one is needed, or until the
+   * agent waits no longer.
+   */
+  async review(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
+    const verdict = await this.#check(action, givenUp);
     if (!this.#stopping) return verdict;
     // Until the agent has stopped, it would go on with whatever it hears, also with a refusal.
     await this.#stopping.catch(() => {});
     return verdict.allowed ? { allowed: false, reason: STOPPED } : verdict;
   }
 
-  async #check(action: Action): Promise<Verdict> {
+  async #check(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
     const judgement = judge(action, this.#options.access);
     if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
     try {
-      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question));
+      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question, givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
   }
 
-  /** Asks the user and returns whether they agree. Throws if the conversation closes before that. */
-  async confirm(question: Question): Promise<boolean> {
+  /** Asks the user and returns whether they agree. Throws if that ends before they have answered. */
+  async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
     if (this.#closing) throw new Error(CLOSED);
+    givenUp?.throwIfAborted();
     const { permissions } = this.#options;
     const scope = scopeOf(question);
     if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
@@ -162,6 +166,7 @@ export class Chat {
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     this.#publish({ type: "asked", approval: { id, ...question } });
+    givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     if (scope && decision === "session") permissions.add(this.id, scope);
     // A command can connect to a site many times.
@@ -177,6 +182,15 @@ export class Chat {
     this.#publish({ type: "answered", id });
     answer.resolve(decision);
     return true;
+  }
+
+  /** Takes back a question whose answer would have no effect any more. */
+  #withdraw(id: string, reason: Error): void {
+    const answer = this.#waiting.get(id);
+    if (!answer) return;
+    this.#waiting.delete(id);
+    this.#publish({ type: "answered", id });
+    answer.reject(reason);
   }
 
   async stop(): Promise<void> {

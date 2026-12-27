@@ -38,9 +38,10 @@ export interface Engine {
 export type EngineHooks = {
   /**
    * Called before the model uses any tool that is not ours. Can wait for the user. An engine that
-   * writes long results of tools to files lets the model read those without calling it.
+   * writes long results of tools to files lets the model read those without calling it. `givenUp`
+   * says that the agent waits for the verdict no longer.
    */
-  review(chatId: string, action: Action): Promise<Verdict>;
+  review(chatId: string, action: Action, givenUp: AbortSignal): Promise<Verdict>;
   /** Returns the data that draw_graph saved. */
   readGraph(chatId: string, graphId: string): GraphData | null;
 };
