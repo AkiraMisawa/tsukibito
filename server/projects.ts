@@ -60,6 +60,7 @@ const fields = {
   notify: z.boolean(),
   notifyManager: z.boolean(),
   notifyRequests: z.enum(notifyRequests),
+  resumeAfterLimit: z.boolean(),
 };
 
 const settingsSchema = z.strictObject({
@@ -75,6 +76,7 @@ const settingsSchema = z.strictObject({
   notify: fields.notify.default(true),
   notifyManager: fields.notifyManager.default(true),
   notifyRequests: fields.notifyRequests.default("all"),
+  resumeAfterLimit: fields.resumeAfterLimit.default(true),
 });
 /** What a project has of which nothing is known. Its file only has what is different */
 const NOTHING = { ...settingsSchema.parse({ name: "?" }), instructions: "" };

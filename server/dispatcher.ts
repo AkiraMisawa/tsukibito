@@ -1,4 +1,4 @@
-import type { ChatEvent } from "../shared/chat.ts";
+import type { ChatEvent, UsageLimit } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import { isIncoming, resume } from "./appMessages.ts";
 import type { Chat } from "./chat.ts";
@@ -7,6 +7,9 @@ import { isAutomatic, type Outbox, type Outgoing } from "./outbox.ts";
 
 /** Gives up after this, in case the message itself brings the app down. */
 const MAX_ATTEMPTS = 5;
+const MINUTE_MS = 60_000;
+/** How long it waits at most before it tries again, where nobody says when a usage limit is over */
+const LONGEST_WAIT_MS = 60 * MINUTE_MS;
 
 export type Ending = {
   /** Why there is no complete reply */
@@ -22,6 +25,8 @@ type Hooks = {
   counts: (chatId: string) => boolean;
   /** Whether a message has to wait, however much room there is */
   paused: (message: Outgoing) => boolean;
+  /** Whether a message goes on by itself once a usage limit is over */
+  resumes: (message: Outgoing) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
   /** Writes the text of a message at the last moment. */
   compose: (message: Outgoing) => string;
@@ -42,6 +47,10 @@ type Active = {
   sent: boolean;
   stopped: boolean;
   problem?: Problem;
+  /** Set if a usage limit has broken off the reply */
+  limit?: UsageLimit;
+  /** Whether the model has answered anything this time */
+  answered?: boolean;
 };
 
 /**
@@ -54,6 +63,8 @@ export class Dispatcher {
   /** By the id of the conversation */
   readonly #active = new Map<string, Active>();
   #stopped = false;
+  /** Runs until the next message may go on that a usage limit holds back */
+  #timer?: NodeJS.Timeout;
 
   constructor(outbox: Outbox, hooks: Hooks) {
     this.#outbox = outbox;
@@ -63,6 +74,7 @@ export class Dispatcher {
   /** What is in progress stays in the outbox. */
   stop(): void {
     this.#stopped = true;
+    clearTimeout(this.#timer);
     for (const { arrival } of this.#active.values()) arrival.resolve();
   }
 
@@ -92,6 +104,8 @@ export class Dispatcher {
 
   /** Resolves when the message has arrived, or waits for its turn. */
   async add(draft: Parameters<Outbox["add"]>[0]): Promise<void> {
+    // The user may have chosen another model, because the limit isn't one of that.
+    if (draft.direct) this.#lift(draft.chatId, { model: draft.model, effort: draft.effort });
     const message = this.#outbox.add(draft);
     this.next();
     const active = this.#active.get(message.chatId);
@@ -130,6 +144,24 @@ export class Dispatcher {
     for (const message of waiting) this.#outbox.delete(message.id);
     if (waiting.length > 0) this.#hooks.onQueue(chatId);
     return waiting.length > 0;
+  }
+
+  /** When a conversation goes on that a usage limit holds back */
+  resumesAt(chatId: string): string | undefined {
+    return this.waiting(chatId).find(({ resumesAt }) => resumesAt)?.resumesAt;
+  }
+
+  /** Doesn't wait any longer for the end of a usage limit. */
+  retry(chatId: string): void {
+    this.#lift(chatId);
+    this.next();
+    this.#hooks.onQueue(chatId);
+  }
+
+  #lift(chatId: string, change: Pick<Outgoing, "model" | "effort"> = {}): void {
+    for (const message of this.waiting(chatId)) {
+      if (message.resumesAt) this.#outbox.save({ ...message, ...change, resumesAt: undefined });
+    }
   }
 
   /** Ends the reply in progress. What was asked stays in the conversation, so that it can go on. */
@@ -172,6 +204,8 @@ export class Dispatcher {
       active.arrival.resolve();
       this.#hooks.onQueue(chat.id);
     }
+    if (event.type === "used") active.answered = true;
+    if (event.type === "failed") active.limit = event.limit;
     if (event.type === "finished" && active.sent) this.#end(active);
     // Who waits for the user makes room for another.
     if (event.type === "asked") this.next();
@@ -182,10 +216,11 @@ export class Dispatcher {
     if (this.#stopped) return;
     const passed = new Set<string>();
     for (const message of this.#outbox.all) {
-      const { chatId, direct, attempts, held } = message;
+      const { chatId, direct, attempts, held, resumesAt } = message;
       if (held || passed.has(chatId) || this.#active.has(chatId)) continue;
       if (this.#hooks.paused(message)) continue;
       passed.add(chatId);
+      if (resumesAt && Date.parse(resumesAt) > Date.now()) continue;
       const urgent = direct && attempts === 0;
       if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
       const active: Active = {
@@ -200,6 +235,17 @@ export class Dispatcher {
       // The user hears of it from `onEnd`, or from `add`.
       active.delivery.catch(() => {});
     }
+    this.#setTimer();
+  }
+
+  #setTimer(): void {
+    clearTimeout(this.#timer);
+    const waits = this.#outbox.all
+      .map(({ resumesAt }) => (resumesAt ? Date.parse(resumesAt) - Date.now() : 0))
+      .filter((wait) => wait > 0);
+    if (waits.length === 0) return;
+    // A timer stands still while the computer sleeps, so look at the clock now and then.
+    this.#timer = setTimeout(() => this.next(), Math.min(...waits, MINUTE_MS)).unref();
   }
 
   get #working(): number {
@@ -209,17 +255,17 @@ export class Dispatcher {
   }
 
   async #deliver(active: Active): Promise<void> {
-    const { chatId, attempts, model, effort, attachments, arrived } = active.message;
+    const { chatId, attempts, model, effort, attachments, arrived, refusals = 0 } = active.message;
     try {
       if (attempts >= MAX_ATTEMPTS) throw new UserError("interrupted");
       const chat = await this.#hooks.open(active.message);
       active.chat = chat;
       if (this.#stopped || active !== this.#active.get(chatId)) return;
-      active.message = { ...active.message, attempts: attempts + 1 };
+      active.message = { ...active.message, attempts: attempts + 1, resumesAt: undefined };
       if (!arrived) this.#addHeld(active.message);
       this.#outbox.save(active.message);
       const composed = this.#hooks.compose(active.message);
-      const text = arrived ? resume(composed) : composed;
+      const text = arrived ? resume(composed, refusals > 1) : composed;
       await chat.send(text, model ?? chat.state.model!, {
         effort: effort === undefined ? chat.state.effort : effort,
         attachments: arrived ? [] : attachments,
@@ -250,11 +296,26 @@ export class Dispatcher {
     // The app may be closing, or the conversation may be gone.
     if (this.#stopped || this.#active.get(message.chatId) !== active) return;
     this.#active.delete(message.chatId);
+    if (active.limit && !stopped && !active.problem && this.#hooks.resumes(message)) {
+      return this.#postpone(active, active.limit);
+    }
     this.#outbox.delete(message.id);
     active.arrival.resolve();
     const error = sent ? chat!.state.error : null;
     const problem = active.problem ?? (error ? { code: "unexpected" as const, detail: error } : undefined);
     this.#hooks.onEnd(message, { problem, stopped });
+    this.#hooks.onQueue(message.chatId);
+    this.next();
+  }
+
+  /** The reply goes on once the usage limit is over. */
+  #postpone({ message, answered, arrival }: Active, { until = "" }: UsageLimit): void {
+    const refusals = answered ? 1 : (message.refusals ?? 0) + 1;
+    const wait = Math.min(LONGEST_WAIT_MS, MINUTE_MS * 2 ** (refusals - 1));
+    const time = Date.parse(until) > Date.now() ? Date.parse(until) : Date.now() + wait;
+    // A refusal says nothing against the message.
+    this.#outbox.save({ ...message, attempts: 1, refusals, resumesAt: new Date(time).toISOString() });
+    arrival.resolve();
     this.#hooks.onQueue(message.chatId);
     this.next();
   }

@@ -659,6 +659,10 @@ export const ja: Texts = {
     working: (expert) => `${expert}が作業中です。`,
     queued: (expert) => `ほかの依頼が終わりしだい、${expert}が始めます。`,
     paused: (expert) => `プロジェクトを再開すると、${expert}が続きを始めます。`,
+    limited: (expert) => `${expert}は、使用量の上限が戻るのを待っています。戻ったら続けます。`,
+    resumesAt: (time) => `使用量の上限に達しました。${time}にもう一度試します。`,
+    retry: "今すぐ試す",
+    giveUp: "やめる",
     noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
     earlier: "これまでの会話",
     earlierRequests: "最近の依頼",
@@ -816,6 +820,10 @@ export const ja: Texts = {
       hint: "頼みごとを分けて、報告をまとめます。新しい会話から使います。今の会話のモデルは、入力欄の下で変えられます。",
       modelLabel: "付き人のモデル",
       effortLabel: "付き人のエフォート",
+    },
+    resumeAfterLimit: {
+      name: "上限が戻ったら自動で続ける",
+      hint: "使用量の上限で途切れた返事の続きを、自動で進めます。Claudeのプランは、戻る時刻が分かります。ほかは1分後にもう一度試し、だんだん間を空けます。",
     },
     requestModel: {
       name: "依頼",

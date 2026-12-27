@@ -687,6 +687,10 @@ export const en = {
     working: (expert: string) => `${expert} is working on it.`,
     queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     paused: (expert: string) => `${expert} goes on when the project does.`,
+    limited: (expert: string) => `${expert} waits for the end of a usage limit, and then goes on.`,
+    resumesAt: (time: string) => `A usage limit is reached. The next try is at ${time}.`,
+    retry: "Try now",
+    giveUp: "Give up",
     noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
     earlier: "Earlier conversations",
     earlierRequests: "Recent requests",
@@ -861,6 +865,10 @@ export const en = {
       hint: "Splits up what you ask for and sums up the results. New conversations use it. In an open one, choose the model below the conversation.",
       modelLabel: "Model of tsukibito",
       effortLabel: "Effort of tsukibito",
+    },
+    resumeAfterLimit: {
+      name: "Go on when a usage limit is over",
+      hint: "A reply that a limit breaks off then goes on by itself. Your Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often.",
     },
     requestModel: {
       name: "Requests",

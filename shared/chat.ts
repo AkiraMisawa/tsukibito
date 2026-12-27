@@ -13,7 +13,7 @@ export type Message = {
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, and "file" that someone saved a result in the
    * project. `text` is then the title. The app itself sends "report", which has only `results`, and
-   * "resume", after it was closed during a reply.
+   * "resume", which has the agent go on with a reply that was cut off.
    */
   role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume";
   text: string;
@@ -178,6 +178,8 @@ export type ChatState = {
   error: string | null;
   /** How many secrets the app has kept from the model or from others */
   kept: number;
+  /** When the reply goes on that a usage limit has broken off (ISO 8601) */
+  resumesAt: string | null;
 };
 
 export type ChatEvent =
@@ -186,16 +188,22 @@ export type ChatEvent =
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
-  | { type: "queue"; messages: Message[] }
+  | { type: "queue"; messages: Message[]; resumesAt: string | null }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
   | { type: "activity"; activity: Activity | null }
   | { type: "server"; name: string; problem: Problem | null }
   /** `plan` means that a Claude plan covers it, so that nothing is charged for it */
   | { type: "used"; usage: Usage; plan?: boolean }
-  | { type: "failed"; error: string }
+  | { type: "failed"; error: string; limit?: UsageLimit }
   | { type: "kept"; count: number }
   | { type: "finished" };
+
+/** Why a provider refuses a request that it would answer later */
+export type UsageLimit = {
+  /** When it is over (ISO 8601), if the provider says so */
+  until?: string;
+};
 
 /** null for what the settings or the conversation that asks say */
 export type ModelChoice = { model: string | null; effort: Effort | null };
@@ -278,6 +286,8 @@ export type ChatSummary = {
   questions?: Approval[];
   /** When tsukibito last ended a reply that no message of the user had begun (ISO 8601) */
   wentOn?: { at: string; problem?: Problem };
+  /** When the reply goes on that a usage limit has broken off (ISO 8601) */
+  resumesAt?: string;
 };
 
 /** Who a model comes from */
@@ -311,6 +321,7 @@ export const emptyChat: ChatState = {
   brokenServers: {},
   error: null,
   kept: 0,
+  resumesAt: null,
 };
 
 export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
@@ -328,7 +339,7 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     case "message":
       return withMessage(state, event.message);
     case "queue":
-      return { ...state, queue: event.messages };
+      return { ...state, queue: event.messages, resumesAt: event.resumesAt };
     case "asked":
       return { ...state, approvals: [...state.approvals, event.approval] };
     case "answered":
