@@ -1,9 +1,12 @@
 import type { ExpertRequest } from "../shared/chat.ts";
 
-/** A shape in a box of 44 by 44, its colour, and the place of the eyes */
-type Shape = { path: string; colour: string; left: number; right: number; eyes: number };
+/** The face of an expert, or of the review agent */
+export type Shape = number | "reviewer";
 
-const MANAGER: Shape = {
+/** A shape in a box of 44 by 44, its colour, and the place of the eyes */
+type Drawing = { path: string; colour: string; left: number; right: number; eyes: number };
+
+const MANAGER: Drawing = {
   path: "M11 4h12a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM31 21h4a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V23a2 2 0 0 1 2-2z",
   colour: "var(--manager)",
   left: 13.5,
@@ -11,8 +14,17 @@ const MANAGER: Shape = {
   eyes: 15,
 };
 
+/** A magnifying glass */
+const REVIEWER: Drawing = {
+  path: "M19 4a15 15 0 0 1 12.3 23.6l7.3 7.3a2.6 2.6 0 0 1-3.7 3.7l-7.3-7.3A15 15 0 1 1 19 4z",
+  colour: "var(--manager)",
+  left: 14,
+  right: 24,
+  eyes: 18,
+};
+
 /** As many as `FACES` in shared/faces.ts. Their order decides who gets which, so keep it. */
-const EXPERTS: Shape[] = [
+const EXPERTS: Drawing[] = [
   // Hexagon
   {
     path: "M20 6.1a4 4 0 0 1 4 0l11 6.4a4 4 0 0 1 2 3.5v12a4 4 0 0 1-2 3.5l-11 6.4a4 4 0 0 1-4 0L9 31.5A4 4 0 0 1 7 28V16a4 4 0 0 1 2-3.5z",
@@ -80,8 +92,8 @@ const EXPERTS: Shape[] = [
 ];
 
 export type FaceProps = {
-  /** The face of the expert. tsukibito if not given */
-  shape?: number;
+  /** tsukibito if not given */
+  shape?: Shape;
   /** What the eyes do */
   state?: ExpertRequest["state"];
 };
@@ -110,7 +122,7 @@ const PLACES = [
 ];
 
 /** A project looks like the experts who work on it, or like tsukibito if none is chosen for it. */
-export function GroupFace({ shapes }: { shapes: number[] }) {
+export function GroupFace({ shapes }: { shapes: Shape[] }) {
   if (shapes.length === 0) return <Face />;
   const places = PLACES[Math.min(shapes.length, PLACES.length) - 1]!;
   return (
@@ -125,14 +137,19 @@ export function GroupFace({ shapes }: { shapes: number[] }) {
 }
 
 function Features({ shape }: Pick<FaceProps, "shape">) {
-  const { path, colour, left, right, eyes } = shape === undefined ? MANAGER : EXPERTS[shape]!;
+  const { path, colour, left, right, eyes } = drawingOf(shape);
   return (
     <>
       <path d={path} fill={colour} />
-      <g className="eyes" fill={shape === undefined ? "#fff" : "#17191c"}>
+      <g className="eyes" fill={typeof shape === "number" ? "#17191c" : "#fff"}>
         <ellipse cx={left} cy={eyes} rx="2" ry="3" />
         <ellipse cx={right} cy={eyes} rx="2" ry="3" />
       </g>
     </>
   );
+}
+
+function drawingOf(shape?: Shape): Drawing {
+  if (shape === undefined) return MANAGER;
+  return shape === "reviewer" ? REVIEWER : EXPERTS[shape]!;
 }

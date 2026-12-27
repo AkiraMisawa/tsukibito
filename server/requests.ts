@@ -19,6 +19,8 @@ export type RequestRecord = {
   askedAt?: string;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
+  /** Set if the review agent began by itself */
+  automatic?: boolean;
   /** Names the folder with its copies of repositories, if the expert has any */
   workspace?: string;
   /** Why it ended early */

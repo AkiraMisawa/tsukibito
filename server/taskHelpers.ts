@@ -1,12 +1,11 @@
 import { localDay } from "../shared/days.ts";
 import { readingWords } from "../shared/locales/reading.ts";
 import type { TaskDraft, TaskHelper } from "../shared/tasks.ts";
+import type { DailyTokens } from "./dailyTokens.ts";
 import type { Experts } from "./experts.ts";
 import type { Projects } from "./projects.ts";
 import type { Requests } from "./requests.ts";
 import type { Tasks } from "./tasks.ts";
-import type { Triggers } from "./triggers.ts";
-import type { UsageLog } from "./usageLog.ts";
 import { normalize } from "./words.ts";
 
 /** How much a word says about a field, depending on where it stands */
@@ -31,10 +30,8 @@ type Sources = {
   projects: Projects;
   requests: Requests;
   tasks: Tasks;
-  triggers: Triggers;
-  usage: UsageLog;
-  /** How much the tasks that experts begin by themselves may use per day */
-  tokensPerDay: () => number;
+  /** What the tasks may use that experts begin by themselves */
+  daily: DailyTokens;
 };
 
 /** What an expert who may take tasks knows, as words with their weight */
@@ -70,30 +67,8 @@ export class TaskHelpers {
     if (!best || best.score < ENOUGH || best.score === next?.score) return null;
     const { expert } = best;
     const canBegin = !task.start || task.start <= localDay(now);
-    const starts = canBegin && this.#from.tasks.modeOf(expert) === "auto" && this.mayStart(now);
+    const starts = canBegin && this.#from.tasks.modeOf(expert) === "auto" && this.#from.daily.mayStart(now);
     return { expert, starts };
-  }
-
-  /** Whether experts may begin with tasks without being asked */
-  mayStart(now = new Date()): boolean {
-    return !this.#from.triggers.paused && this.#spent(now) < this.#from.tokensPerDay();
-  }
-
-  /** The number of tokens per day, if it is used up */
-  usedUp(now = new Date()): number | null {
-    const limit = this.#from.tokensPerDay();
-    return this.#spent(now) >= limit ? limit : null;
-  }
-
-  /** What tasks have used today that experts have begun by themselves */
-  #spent(now: Date): number {
-    const { usage, requests } = this.#from;
-    const today = localDay(now);
-    // Without its conversation, nobody knows what a run was for. Then it counts, to be safe.
-    return usage
-      .read(today.slice(0, "yyyy-mm".length))
-      .filter(({ day, automatic, chatId }) => day === today && automatic && !requests.get(chatId)?.trigger)
-      .reduce((sum, { input, output }) => sum + input + output, 0);
   }
 
   /** Whether an expert can work for a project now */

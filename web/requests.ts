@@ -45,14 +45,23 @@ export function describeProgress(
   if (!request) return "";
   const { state, problem, approvals, pullRequests, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
+  const review = describeReview(request, texts);
   if (state === "working") return texts.home.working(name);
   if (state === "queued") {
     return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
   }
-  if (state === "done") return conclusion;
+  if (state === "done") return review ?? conclusion;
   if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
+  if (review) return review;
   const needy = pullRequests.find(({ needsWork }) => needsWork);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
+}
+
+/** What came out of a review so far. undefined if there is nothing yet, or if it isn't a review */
+export function describeReview(request: ExpertRequest | undefined, { review: texts }: Texts): string | undefined {
+  if (!request?.review || request.state === "working" || request.state === "queued") return undefined;
+  const { drafts, sent } = request.review;
+  return sent && drafts === 0 ? texts.sent[sent] : texts.ready(drafts);
 }
 
 /** A pull request and how it stands, in one line */

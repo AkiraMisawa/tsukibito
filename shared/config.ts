@@ -129,6 +129,8 @@ export const configSchema = z.strictObject({
     )
     .default({})
     .meta(shownIn("experts")),
+  /** What the review agent may use per day for reviews that it begins by itself */
+  reviewTokensPerDay: z.int().min(0).default(500_000).meta(shownIn("experts")),
   /** When the user works. The plan for the tasks fills this time */
   workday: z
     .strictObject({

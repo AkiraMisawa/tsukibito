@@ -20,7 +20,7 @@ export type Outgoing = {
   /** Those of the conversation when omitted */
   model?: string;
   effort?: Effort | null;
-  /** Set if the work started by itself. "shared" if tasks share what they may use per day */
+  /** Set if the work started by itself. "shared" if all work of its kind shares what it may use per day */
   maxTokens?: number | "shared";
   /** Whether the user started such work, which then goes on while automatic work is stopped */
   byHand?: boolean;
