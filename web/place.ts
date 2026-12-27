@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 const PAGES = [
   "requests",
+  "reviews",
   "triggers",
   "usage",
   "new-expert",

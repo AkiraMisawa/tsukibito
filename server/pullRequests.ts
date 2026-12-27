@@ -17,7 +17,11 @@ type Place = NonNullable<ReturnType<typeof webPlace>>;
 /** Asks GitHub about one repository. Paths begin after the name of the repository. */
 export type Forge = {
   owner: string;
+  /** The name of the user there */
+  account(): Promise<string>;
   json(path: string, body?: object): Promise<unknown>;
+  /** Finds pull requests in all repositories on the same server, latest first. */
+  search(query: string): Promise<unknown>;
   text(path: string): Promise<string>;
 };
 
@@ -51,10 +55,10 @@ type OpenPullRequest = z.infer<typeof pullRequestSchema>;
 export async function forgeOf(address: string, options: SignIn = {}): Promise<Forge> {
   const place = webPlace(address);
   if (!place) throw new Error("The repository is not on a server");
-  const root = `${apiOf(place.origin)}/repos/${place.path}`;
+  const api = apiOf(place.origin);
   const token = await tokenFor(place, options);
-  const text = async (path: string, body?: object): Promise<string> => {
-    const response = await fetch(`${root}${path}`, {
+  const ask = async (path: string, body?: object): Promise<string> => {
+    const response = await fetch(`${api}${path}`, {
       method: body ? "POST" : "GET",
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
       body: body && JSON.stringify(body),
@@ -65,7 +69,17 @@ export async function forgeOf(address: string, options: SignIn = {}): Promise<Fo
     return answer;
   };
   const [owner] = place.path.split("/") as [string];
-  return { owner, text, json: async (path, body) => JSON.parse(await text(path, body)) };
+  const inRepository = (path: string, body?: object) => ask(`/repos/${place.path}${path}`, body);
+  return {
+    owner,
+    account: async () => z.object({ login: z.string() }).parse(JSON.parse(await ask("/user"))).login,
+    search: async (q) => {
+      const query = new URLSearchParams({ q, sort: "updated", per_page: "50" });
+      return JSON.parse(await ask(`/search/issues?${query}`));
+    },
+    json: async (path, body) => JSON.parse(await inRepository(path, body)),
+    text: inRepository,
+  };
 }
 
 /** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
@@ -122,9 +136,10 @@ async function tokenFor({ origin, path }: Place, options: SignIn): Promise<strin
 function reasonIn(answer: string): string {
   try {
     const { message, errors = [] } = JSON.parse(answer);
-    return [message, ...errors.map((error: { message?: string }) => error.message)]
-      .filter(Boolean)
-      .join(". ");
+    const reasons = (errors as (string | { message?: string })[]).map((error) => {
+      return typeof error === "string" ? error : error.message;
+    });
+    return [message, ...reasons].filter(Boolean).join(". ");
   } catch {
     return "not an answer from GitHub";
   }
