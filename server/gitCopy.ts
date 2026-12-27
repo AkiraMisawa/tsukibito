@@ -1,0 +1,163 @@
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { isMissingFile, UserError } from "./errors.ts";
+import { git, type GitOptions, type GitOutput } from "./git.ts";
+
+/** Two people who each add a file to the same knowledge both add a line to its index. Keep both. */
+const ATTRIBUTES = "**/knowledge/index.md merge=union\n";
+
+/** Where the app saves what a person hasn't looked at yet */
+export const OWN_BRANCH = "tsukibito";
+
+/** How Git asks the server. It may take very long to answer, so `signal` can end that. */
+export type Asking = Pick<GitOptions, "env" | "signal">;
+
+/** What a repository has now */
+export type News = {
+  /** null while the repository is empty */
+  commit: string | null;
+  /** The branch that counts */
+  branch: string;
+  /** What the app's own branch has, or null if there is none */
+  own: string | null;
+};
+
+type Place = {
+  /** The repository, wherever it is */
+  address: string;
+  /** Where its files are on this computer */
+  directory: string;
+  /** Where Git keeps the rest, if not in there */
+  gitDirectory?: string;
+  /** The Git to run, if it isn't the one on the PATH */
+  program?: string;
+};
+
+type Options = Asking & Pick<GitOptions, "input">;
+
+/** A copy of a repository on this computer that the app looks after */
+export class GitCopy {
+  readonly gitDirectory: string;
+  readonly #place: Place;
+
+  constructor(place: Place) {
+    this.#place = place;
+    this.gitDirectory = place.gitDirectory ?? join(place.directory, ".git");
+  }
+
+  /** When it last had everything from the repository, or null if it never did */
+  get updatedAt(): string | null {
+    return statSync(this.#mark, { throwIfNoEntry: false })?.mtime.toISOString() ?? null;
+  }
+
+  /** Saves the time as the one of a file, so that it is still known after a restart. */
+  markUpdated(): void {
+    writeFileSync(this.#mark, "");
+  }
+
+  /** Downloads what the repository has. The files stay as they are. */
+  async fetch(asking?: Asking): Promise<News> {
+    const { address, directory } = this.#place;
+    if (/^\w+:\/\/[^/@]*:[^/]*@/.test(address)) throw new UserError("address-has-password");
+    if (!/[/\\:]/.test(address)) throw new UserError("repository-address-incomplete", address);
+    if (!existsSync(this.gitDirectory)) {
+      mkdirSync(directory, { recursive: true });
+      mkdirSync(dirname(this.gitDirectory), { recursive: true });
+      await this.run(["init", "--quiet"]);
+    }
+    writeFileSync(join(this.gitDirectory, "info", "attributes"), ATTRIBUTES);
+    const refs = ["HEAD", `refs/heads/${OWN_BRANCH}`];
+    const listed = await this.run(["ls-remote", "--symref", "--", address, ...refs], asking);
+    const commits = new Map(
+      [...listed.matchAll(/^(\w+)\t(\S+)$/gm)].map(([, commit, ref]) => [ref!, commit!]),
+    );
+    const found = refs.filter((ref) => commits.has(ref));
+    if (found.length > 0) await this.run(["fetch", "--quiet", "--", address, ...found], asking);
+    const [commit = null, own = null] = refs.map((ref) => commits.get(ref));
+    const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(listed)?.[1] ?? "main";
+    return { commit, branch, own };
+  }
+
+  /**
+   * Merges a commit into the files. Returns the files where both sides have changed the same lines.
+   * If there are any, the merge has to be ended or given up.
+   */
+  async merge(commit: string, options: string[] = []): Promise<string[]> {
+    try {
+      await this.runAsUser(["merge", "--quiet", "--no-verify", "--no-edit", ...options, commit]);
+      return [];
+    } catch (error) {
+      const files = await this.list(["diff", "--name-only", "--diff-filter=U"]);
+      if (files.length === 0) throw error;
+      return files;
+    }
+  }
+
+  /** Whether the app was stopped in the middle of a merge. The files may have marks of a conflict. */
+  get isMerging(): boolean {
+    return existsSync(join(this.gitDirectory, "MERGE_HEAD"));
+  }
+
+  async giveUpMerge(): Promise<void> {
+    if (this.isMerging) await this.run(["merge", "--abort"]);
+  }
+
+  /** `late` means that someone else has changed the branch in the meantime. */
+  async push(branch: string, asking?: Asking): Promise<{ taken: boolean; late: boolean; answer: string }> {
+    const args = ["push", "--", this.#place.address, `HEAD:refs/heads/${branch}`];
+    try {
+      const { stderr } = await this.#git(args, { ...asking, env: { ...asking?.env, LC_ALL: "C" } });
+      return { taken: true, late: false, answer: stderr };
+    } catch (error) {
+      const answer = (error as Error).message;
+      return { taken: false, late: /^ ! \[rejected\]/m.test(answer), answer };
+    }
+  }
+
+  /** The hash of a commit or a file, or null if it doesn't exist */
+  find(name: string): Promise<string | null> {
+    return this.run(["rev-parse", "--verify", "--quiet", name]).then(
+      (found) => found.trim(),
+      () => null,
+    );
+  }
+
+  /** Whether the copy already has a commit */
+  includes(commit: string): Promise<boolean> {
+    return this.run(["merge-base", "--is-ancestor", commit, "HEAD"]).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  /** Runs a command of Git that lists files. */
+  async list([command = "", ...args]: string[]): Promise<string[]> {
+    return (await this.run([command, "-z", ...args])).split("\0").filter(Boolean);
+  }
+
+  /** Commits need a name. Git asks for one if the user has never set it. */
+  async runAsUser(args: string[], options?: Options): Promise<string> {
+    const known = await this.run(["config", "user.email"]).catch(() => null);
+    const name = known ? [] : ["-c", "user.name=tsukibito", "-c", "user.email=tsukibito@localhost"];
+    return this.run(["-c", "commit.gpgSign=false", ...name, ...args], options);
+  }
+
+  async run(args: string[], options?: Options): Promise<string> {
+    try {
+      return (await this.#git(args, options)).stdout.toString();
+    } catch (error) {
+      if (isMissingFile(error)) throw new UserError("git-missing");
+      throw new UserError("git-failed", (error as Error).message);
+    }
+  }
+
+  get #mark(): string {
+    return join(this.gitDirectory, "tsukibito-updated");
+  }
+
+  #git(args: string[], options?: Options): Promise<GitOutput> {
+    const { directory, program } = this.#place;
+    const place = [`--git-dir=${this.gitDirectory}`, `--work-tree=${directory}`];
+    return git([...place, ...args], { ...options, directory, program });
+  }
+}

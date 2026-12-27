@@ -2432,7 +2432,7 @@ i.automatic {
   border-top: 1px solid var(--rule);
 }
 
-.sharing {
+.repository {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2551,7 +2551,7 @@ i.automatic {
   font-size: 15px;
 }
 
-.settings :is(label, section > div):not(.choices, .days label, .check) {
+.settings :is(label, section > div):not(.choices, .choice, .days label, .check) {
   display: grid;
   justify-items: start;
   gap: 6px;
@@ -2565,6 +2565,12 @@ i.automatic {
   background: var(--card);
   color: inherit;
   font: inherit;
+}
+
+.settings .choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 :is(.settings, .settings-page) select {

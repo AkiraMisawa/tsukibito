@@ -3,6 +3,7 @@ import type { Config, ConfigFile } from "../shared/config.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
 import type { Problem } from "../shared/problems.ts";
 import { Agent } from "./agent.ts";
+import { personalRepository, sharedExperts } from "./config.ts";
 import {
   changeSetting,
   configPath,
@@ -14,8 +15,10 @@ import {
 import { Calendars } from "./calendars.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
-import { SharedExperts } from "./sharing.ts";
 import { mcpServers } from "./mcp.ts";
+import { PersonalCopy } from "./personalCopy.ts";
+import { SharedCopy } from "./sharedCopy.ts";
+import { Sync } from "./sync.ts";
 import { Tasks } from "./tasks.ts";
 
 /** How often to look at the settings file, and whether a new agent can take over */
@@ -37,18 +40,37 @@ export class Host {
   #timer?: NodeJS.Timeout;
   #stopped = false;
 
-  readonly sharing: SharedExperts;
   readonly tasks: Tasks;
   readonly calendars: Calendars;
+  /** The experts of a team */
+  readonly sharing: Sync<SharedCopy>;
+  /** The settings and own experts of the user */
+  readonly personal: Sync<PersonalCopy>;
+  /** Whether Git is changing files, and the settings file can be incomplete for a moment */
+  #isTakingIn = false;
 
   private constructor(home: string) {
     this.home = home;
     this.tasks = new Tasks(home);
     this.calendars = new Calendars(home);
-    this.sharing = new SharedExperts({
-      home,
-      config: () => this.#config,
-      whenIdle: (work) => this.#whenIdle(work),
+    const run = (work: () => Promise<void>, needsRest: boolean) => this.#sync(work, needsRest);
+    this.sharing = new Sync({
+      find: () => {
+        const place = sharedExperts(this.#config, home);
+        const program = this.#config.gitPath;
+        return place && { id: place.directory, copy: new SharedCopy({ ...place, program }) };
+      },
+      isAutomatic: () => this.#config.sharing.autoUpdate,
+      run,
+    });
+    this.personal = new Sync({
+      find: () => {
+        const place = personalRepository(this.#config, home);
+        const program = this.#config.gitPath;
+        return place && { id: place.gitDirectory, copy: new PersonalCopy({ ...place, home, program }) };
+      },
+      isAutomatic: () => true,
+      run,
     });
     this.#text = readConfigText(home);
     this.#config = check(this.#text);
@@ -65,6 +87,7 @@ export class Host {
     host.#timer = setInterval(() => {
       host.refresh();
       host.sharing.check();
+      host.personal.check();
     }, CHECK_MS).unref();
     return host;
   }
@@ -104,6 +127,7 @@ export class Host {
 
   /** Uses what the settings file says now. With a mistake in it, the last settings stay in use. */
   refresh(): void {
+    if (this.#isTakingIn) return;
     try {
       this.#readFile();
     } catch (error) {
@@ -137,7 +161,7 @@ export class Host {
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
-    await this.sharing.stop();
+    await Promise.all([this.sharing.stop(), this.personal.stop()]);
     await this.#changes;
     await (await this.#agent.catch(() => null))?.stop();
   }
@@ -184,12 +208,13 @@ export class Host {
     this.#problem = null;
   }
 
-  /** Runs `work` unless a reply is in progress. Returns whether it did. */
-  #whenIdle(work: () => Promise<void>): Promise<boolean> {
+  /** Runs `work` on the files of a repository. Returns whether it did. */
+  #sync(work: () => Promise<void>, needsRest: boolean): Promise<boolean> {
     return this.#inTurn(async () => {
       const agent = await this.#agent.catch(() => null);
-      if (agent?.busy) return false;
-      await work();
+      if (needsRest && agent?.busy) return false;
+      this.#isTakingIn = true;
+      await work().finally(() => (this.#isTakingIn = false));
       return true;
     });
   }
@@ -234,8 +259,8 @@ function check(text: string): Config {
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
-    const { $schema, language, port, prices, experts, parallelRequests, workday, sharing, ...rest } =
-      config;
+    const { $schema, language, port, prices, experts, parallelRequests, ...others } = config;
+    const { personalRepository, sharing, workday, ...rest } = others;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

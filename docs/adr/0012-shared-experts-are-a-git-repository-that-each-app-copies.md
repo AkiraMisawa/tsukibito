@@ -1,6 +1,6 @@
 ---
 date: 2026-12-27
-governs: [server/sharing.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5]
+governs: [server/sharedCopy.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5]
 ---
 
 # Shared experts are a Git repository that each app copies

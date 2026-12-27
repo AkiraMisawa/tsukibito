@@ -88,7 +88,9 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
       case "expertsDirectory":
         return text(asText, { placeholder: view.defaultExpertsDirectory });
       case "sharing.repository":
-        return text(asText, { placeholder: "my-company/experts" });
+        return text(asText, { placeholder: "https://github.com/my-company/experts" });
+      case "personalRepository":
+        return text(asText, { placeholder: "https://github.com/my-name/tsukibito-settings" });
       case "workday.start":
       case "workday.end":
       case "workday.breakStart":

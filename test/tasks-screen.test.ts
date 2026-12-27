@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { addDays, localDay, mondayOf } from "../shared/days.ts";
 import type { Task, TaskDraft, TaskView } from "../shared/tasks.ts";
 import { cells, open, page, person, tab } from "./browser.ts";
-import { azure, get, patch, post } from "./harness.ts";
+import { azure, get, patch, post, put } from "./harness.ts";
 
 // The user's tasks on the screen. It is always Monday, 9:00, of the next week there, so that the
 // days of the week are the same in every run.
@@ -351,8 +351,15 @@ test("a project lists its tasks", { tags: ["TASK-17"] }, async () => {
   const response = await post("/api/projects", { name: "Move the stock" });
   const { id: project } = await response.json();
   await add("Order boxes", { due: FRIDAY, project });
+  // An archived project gets no more tasks.
+  const { id: old } = await (await post("/api/projects", { name: "Paint the hall" })).json();
+  await put(`/api/projects/${old}/state`, { state: "archived" });
   await openTasks();
   await intake().fill("Count the pears by Thursday");
+  expect(await field("Project").locator("option").allTextContents()).toEqual([
+    "None",
+    "Move the stock",
+  ]);
   await field("Project").selectOption({ label: "Move the stock" });
   await button("Add").click();
   await region("Today").getByText("Count the pears").waitFor();
