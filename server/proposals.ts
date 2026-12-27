@@ -47,9 +47,11 @@ export class Proposals {
   async compare(place: Place): Promise<Unshared> {
     const id = basename(place.directory);
     const { base, tree } = await this.#read(place);
-    const changes = await readDifference((args) => this.#git.read(args), base, tree);
-    const before = await this.#files(base, id);
-    const now = await this.#files(tree, id);
+    const [changes, before, now] = await Promise.all([
+      readDifference((args) => this.#git.read(args), base, tree),
+      this.#files(base, id),
+      this.#files(tree, id),
+    ]);
     const known = this.#known[id];
     const isKnown = `${id}/${PROFILE}` in before;
     return {
@@ -69,8 +71,7 @@ export class Proposals {
   async propose(place: Place, name: string, choice: Choice, asking?: Asking): Promise<void> {
     const id = basename(place.directory);
     const { shared, base, tree } = await this.#read(place);
-    const theirs = await this.#files(base, id);
-    const now = await this.#files(tree, id);
+    const [theirs, now] = await Promise.all([this.#files(base, id), this.#files(tree, id)]);
     const paths = [...new Set([...Object.keys(theirs), ...Object.keys(now)])]
       .filter((path) => theirs[path] !== now[path] && choice.paths.includes(path))
       .sort();

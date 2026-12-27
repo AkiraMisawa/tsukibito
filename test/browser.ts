@@ -8,6 +8,7 @@ import { serve } from "@hono/node-server";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest";
 import { app } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
 
 // Drives the real screen in Google Chrome. CHROME_PATH points to another Chromium if there is none.
 // Importing this file opens a new page for every test.
@@ -25,7 +26,7 @@ afterAll(() => browser?.close());
 
 beforeEach(async () => {
   page = await browser.newPage();
-  page.setDefaultTimeout(10_000);
+  page.setDefaultTimeout(PATIENCE_MS);
   errors = [];
   page.on("pageerror", ({ stack, message }) => errors.push(stack ?? message));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
