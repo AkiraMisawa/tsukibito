@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineGraph } from "../shared/graph.ts";
 import type { Agent } from "./agent.ts";
+import { isIncoming } from "./appMessages.ts";
 import type { Tool } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
@@ -30,6 +31,10 @@ const askSchema = z.strictObject({
     .enum(["low", "medium", "high"])
     .optional()
     .describe("Only if the task needs less or more thought than usual"),
+  follow_up: z
+    .boolean()
+    .optional()
+    .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
 });
 
 /** Tools that only tsukibito has */
@@ -37,9 +42,19 @@ export function managerTools(agent: Agent): Tool[] {
   return [
     tool(
       "ask_expert",
-      "Ask an expert to do some work and wait for the reply. Each request is a separate conversation",
+      "Ask an expert to do some work. Each request is a separate conversation that goes on in the background",
       askSchema,
-      (request, { signal, ...origin }) => agent.askExpert(request, origin, signal),
+      (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
+    ),
+    tool(
+      "stop_request",
+      "Stop an expert that works on a request, or take back a request that waits in line",
+      z.strictObject({ id: z.string() }),
+      async ({ id }) => {
+        await agent.stopRequest(id);
+        return "Stopped";
+      },
+      true,
     ),
     tool(
       "save_expert",
@@ -185,7 +200,7 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
         if (expert && agent.requests.get(id)?.expert !== expert) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
-          .map((message) => `[${message.role === "user" ? "request" : "reply"}]\n${message.text}`)
+          .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
           .join("\n\n");
         // The conclusion is at the end, so cut from the front.
         return text.length > MAX_TEXT_LENGTH

@@ -6,6 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
+- Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
 - See on the left who is working and who needs a decision from you. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
@@ -88,6 +89,10 @@ There are three ways to **create** an expert:
 - Write the folder yourself. It appears in the list without a restart
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
+
+The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
+
+Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When you close the app, the work stops, and it goes on by itself when you open the app again. Nothing goes on while the computer sleeps.
 
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
 

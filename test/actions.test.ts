@@ -379,14 +379,102 @@ test(
     const progress = page.getByRole("main").getByRole("listitem");
     await progress.getByText("Stock is working on it.").waitFor();
     await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
-    await expect.poll(() => progress.count()).toBe(0);
-    await talkTo("Stock");
+    // It ends while the user looks at something else, so the start page names it until it was seen.
     await progress.filter({ hasText: "It is three" }).getByRole("link").click();
     await reply().getByText("Three boxes").waitFor();
     // Four replies to 100 tokens each
     expect(await page.locator(".usage").textContent()).toBe("420 tokens · first");
+    await talkTo("tsukibito");
+    expect(await progress.count()).toBe(0);
   },
 );
+
+test(
+  "the user goes on with tsukibito while experts work, and reads their answers there",
+  { tags: ["CHAT-11", "EXPERT-3", "REQ-2", "REQ-6", "AUTO-9"] },
+  async () => {
+    addExpert("stock", "Stock");
+    const count = (title: string) => ({
+      by: "ask_expert",
+      name: "ask_expert",
+      args: { expert: "stock", title, message: `Count the ${title}` },
+    });
+    const calls = [
+      [count("Pears"), count("Apples")],
+      { name: "finish_request", args: { conclusion: "It is three" }, by },
+    ];
+    const words = ["Three ", "boxes ", "and ", "a ", "bag"];
+    await restartWith({ words, delayMs: 400, calls }, { parallelRequests: 1 });
+    const { told, clickLast } = await watchNotifications();
+    await open();
+    await page.evaluate(() => Notification.requestPermission());
+    await send("Count both");
+    await page.getByText("Stock is working on it.").waitFor();
+    await page.getByText("Stock begins as soon as another request has ended.").waitFor();
+
+    const unsent = page.locator(".unsent");
+    const bags = unsent.filter({ hasText: "And the bags" });
+    await send("Thanks");
+    await send("And the bags");
+    await bags.getByText("Goes out after this reply").waitFor();
+    await bags.getByRole("button", { name: "Take back" }).click();
+    await expect.poll(() => bags.count()).toBe(0);
+    await expect.poll(() => unsent.count()).toBe(0);
+    await page.locator(".message.user", { hasText: "Thanks" }).waitFor();
+    expect(await page.getByText("And the bags").count()).toBe(0);
+
+    // The user is looking at the answers here.
+    const answers = page.getByText(/is finished\.|needs a reply\./);
+    await expect.poll(() => answers.count()).toBe(2);
+    expect(await told()).toEqual([]);
+
+    await tab("Usage").click();
+    await restartWith({ words: ["Four"], delayMs: 3000, calls: [count("Plums")] });
+    await talkTo("tsukibito");
+    await send("Count the plums");
+    await page.getByRole("main").getByText("Plums").first().waitFor();
+    await tab("Usage").click();
+    await expect.poll(told).toEqual(["Plums: Needs you"]);
+    await clickLast();
+    await page.getByText("needs a reply.").waitFor();
+  },
+);
+
+test("what is typed while a message is being sent stays", { tags: ["CHAT-11"] }, async () => {
+  await open();
+  await send("One");
+  await reply().waitFor();
+
+  const arrived: (() => void)[] = [];
+  await page.route("**/messages", async (route) => {
+    await new Promise<void>((resolve) => arrived.push(resolve));
+    await route.continue();
+  });
+  const sent = page.locator(".message.user");
+  await send("Two");
+  await message().fill("Three");
+  await expect.poll(() => arrived.length).toBe(1);
+  arrived[0]!();
+  await button("Send").click();
+  await message().press("End");
+  await message().pressSequentially(" and four");
+  await expect.poll(() => arrived.length).toBe(2);
+  arrived[1]!();
+  await sent.getByText("Three", { exact: true }).waitFor();
+  await expect.poll(() => message().inputValue()).toBe(" and four");
+  expect(await sent.allTextContents()).toEqual(["One", "Two", "Three"]);
+});
+
+test("a conversation says that it goes on after the app was closed", { tags: ["REQ-7"] }, async () => {
+  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 1000 });
+  await open();
+  await send("Count");
+  await reply().waitFor();
+  await restartWith({ words: ["Three"] });
+  await page.reload();
+  await page.getByText("The app was closed in the middle of this.").waitFor();
+  await reply().getByText("Three").waitFor();
+});
 
 test("the list leads to a new expert", { tags: ["EXPERT-12"] }, async () => {
   await open();

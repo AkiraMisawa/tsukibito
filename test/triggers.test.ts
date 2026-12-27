@@ -51,7 +51,7 @@ async function ended(count: number): Promise<ChatSummary[]> {
   for (;;) {
     const found = await runs();
     const { triggers: all } = await triggers();
-    const over = found.every(({ request }) => request!.state !== "working");
+    const over = found.every(({ request }) => ["done", "waiting"].includes(request!.state));
     if (found.length === count && over && all.every(({ running }) => !running)) return found;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -260,7 +260,7 @@ test("says so when a path fits too many files", { tags: ["AUTO-6"] }, async () =
   expect((await triggers()).triggers).toMatchObject([{ problem }]);
 });
 
-test("says so when the app was closed during a run", { tags: ["AUTO-6"] }, async () => {
+test("goes on with a run after the app was closed", { tags: ["REQ-7"] }, async () => {
   await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 2000 });
   await post("/api/triggers", draft());
   await check(afternoon(1));
@@ -269,11 +269,11 @@ test("says so when the app was closed during a run", { tags: ["AUTO-6"] }, async
   expect(run!.request!.state).toBe("working");
   expect(run!.request!.problem).toBeUndefined();
 
-  await host.stop();
-  await start();
-  expect(await runs()).toMatchObject([
-    { id: run!.id, request: { state: "waiting", problem: { code: "interrupted" } } },
-  ]);
+  await restartWith({ words: ["Three"] });
+  await ended(1);
+  const { messages } = await watchUntil(run!.id, () => true);
+  expect(messages.at(-1)!.text).toBe("Three");
+  expect(await runs()).toMatchObject([{ id: run!.id }]);
 });
 
 test("is set up in a conversation only if the user agrees", { tags: ["AUTO-7"] }, async () => {

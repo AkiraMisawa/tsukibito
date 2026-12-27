@@ -6,6 +6,7 @@ import {
   type ChatSummary,
   type Message,
   type Models,
+  type RequestResult,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Texts } from "../shared/locales/index.ts";
@@ -19,6 +20,7 @@ import {
   finishRequest,
   sendMessage,
   stopChat,
+  takeBackMessage,
   toProblem,
   watchChat,
 } from "./api.ts";
@@ -26,10 +28,11 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { Line, Messages } from "./Messages.tsx";
+import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
 import { chatLink, expertLink, homeLink, pageLink, settingsLink } from "./place.ts";
+import { ReplyText } from "./ReplyText.tsx";
 import { describeProgress, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
@@ -69,6 +72,8 @@ export function Talk(props: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   /** The same for the effort. null stands for the default of the model */
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
+  /** How many messages were sent in this view */
+  const [sent, setSent] = useState(0);
 
   const report = (error: unknown) => onProblem(toProblem(error));
 
@@ -77,7 +82,8 @@ export function Talk(props: Props) {
     return watchChat(chatId, dispatch, () => onProblem({ code: "chat-not-found" }));
   }, [chatId]);
 
-  useEffect(() => void onChange().catch(() => {}), [chatId, chat.running]);
+  // Shows at once that an expert has been asked or has answered.
+  useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
 
   const summary = chats.find(({ id }) => id === chatId);
   const request = summary?.request;
@@ -101,6 +107,7 @@ export function Talk(props: Props) {
       const id = chatId ?? (await createChat(model, expert?.id));
       await sendMessage(id, text, model, effort, files);
       if (chatId) {
+        setSent((count) => count + 1);
         setPicked(null);
         setPickedEffort(undefined);
       } else {
@@ -124,7 +131,22 @@ export function Talk(props: Props) {
     }
   }
 
-  /** Shows a request made to an expert in this conversation, with its progress. */
+  function renderResult({ id, title, state, text, problem }: RequestResult) {
+    const asked = chats.find((chat) => chat.id === id);
+    return (
+      <Line person={people(asked?.request?.expert)}>
+        <p>
+          {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
+          {texts.chats.results[state]} {problem && explain(texts, problem)}
+        </p>
+        <div className="message assistant">
+          <ReplyText text={text} writing={false} />
+        </div>
+      </Line>
+    );
+  }
+
+  /** Shows a request made to an expert in this conversation with its progress. */
   function renderRequest({ id, text, requestId }: Message) {
     const asked = chats.find(
       (chat) => chat.id === requestId || chat.request?.askedBy?.callId === id,
@@ -199,7 +221,7 @@ export function Talk(props: Props) {
         <TopicLine
           chat={summary}
           newLink={expertId ? expertLink(expertId) : homeLink}
-          canFinish={!!request && request.state !== "done" && !chat.running}
+          canFinish={request?.state === "waiting" && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
         />
@@ -212,13 +234,18 @@ export function Talk(props: Props) {
           activity={working ? describeActivity(texts, chat.activity) : null}
           opening={describeOpening()}
           renderRequest={renderRequest}
+          renderResult={renderResult}
+          queue={chat.queue}
+          queueNote={chat.running ? texts.chats.afterReply : texts.home.queued(person.name)}
+          onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
+          sent={sent}
           questions={approvals.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
               key={approval.id}
               person={from}
-              goesOn={from.id === person.id && (chat.messages.at(-1)?.role ?? "user") !== "user"}
+              goesOn={from.id === person.id && speaks(chat.messages.at(-1))}
             >
               <ApprovalCard
                 approval={approval}

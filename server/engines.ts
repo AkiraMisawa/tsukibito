@@ -29,9 +29,12 @@ export class Engines implements Engine {
     };
   }
 
-  create(role: Role, model: string): Promise<Session> {
-    const engine = providerOf(model) === "claude" ? this.#claude : this.#copilot;
-    return engine.create(role, model);
+  newId(model: string): string {
+    return (providerOf(model) === "claude" ? this.#claude : this.#copilot).newId(model);
+  }
+
+  create(id: string, role: Role, model: string): Promise<Session> {
+    return this.#owner(id).create(id, role, model);
   }
 
   resume(id: string, role: Role): Promise<Session | undefined> {

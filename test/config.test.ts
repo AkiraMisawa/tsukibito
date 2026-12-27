@@ -16,6 +16,7 @@ describe("config", () => {
     expect(config).toEqual({
       port: 4321,
       instructions: "",
+      parallelRequests: 3,
       experts: {},
       sharing: { autoUpdate: true },
       mcpServers: {},
