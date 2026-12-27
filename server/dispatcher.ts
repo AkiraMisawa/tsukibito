@@ -32,8 +32,10 @@ type Hooks = {
 /** A message on its way to the model, or being answered */
 type Active = {
   message: Outgoing;
-  /** Resolves when the conversation has the message */
+  /** Resolves when the conversation has been given the message */
   delivery: Promise<void>;
+  /** Resolves when the message is part of the conversation, or will never be */
+  arrival: PromiseWithResolvers<void>;
   chat?: Chat;
   sent: boolean;
   stopped: boolean;
@@ -59,6 +61,7 @@ export class Dispatcher {
   /** What is in progress stays in the outbox. */
   stop(): void {
     this.#stopped = true;
+    for (const { arrival } of this.#active.values()) arrival.resolve();
   }
 
   get busy(): boolean {
@@ -127,17 +130,19 @@ export class Dispatcher {
     return waiting.length > 0;
   }
 
-  /** Ends the reply in progress. */
+  /** Ends the reply in progress. What was asked stays in the conversation, so that it can go on. */
   async interrupt(chatId: string, problem?: Problem): Promise<void> {
     const active = this.#active.get(chatId);
     if (!active) return;
     active.stopped = !problem;
     active.problem = problem;
-    await active.chat?.stop();
+    await active.arrival.promise;
+    if (active === this.#active.get(chatId)) await active.chat?.stop();
   }
 
   /** Forgets a conversation that is being deleted. */
   forget(chatId: string): void {
+    this.#active.get(chatId)?.arrival.resolve();
     this.#active.delete(chatId);
     for (const { id } of this.messages(chatId)) this.#outbox.delete(id);
     this.next();
@@ -147,9 +152,10 @@ export class Dispatcher {
   notice(chat: Chat, event: ChatEvent): void {
     const active = this.#active.get(chat.id);
     if (!active || this.#stopped) return;
-    if (event.type === "message" && isIncoming(event.message) && !active.message.arrived) {
+    if (event.type === "message" && isIncoming(event.message)) {
       active.message = { ...active.message, arrived: true };
       this.#outbox.save(active.message);
+      active.arrival.resolve();
       this.#hooks.onQueue(chat.id);
     }
     if (event.type === "finished" && active.sent) this.#end(active);
@@ -167,7 +173,13 @@ export class Dispatcher {
       passed.add(chatId);
       const urgent = direct && attempts === 0;
       if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
-      const active: Active = { message, delivery: Promise.resolve(), sent: false, stopped: false };
+      const active: Active = {
+        message,
+        delivery: Promise.resolve(),
+        arrival: Promise.withResolvers(),
+        sent: false,
+        stopped: false,
+      };
       this.#active.set(chatId, active);
       active.delivery = this.#deliver(active);
       // The user hears of it from `onEnd`, or from `add`.
@@ -188,7 +200,6 @@ export class Dispatcher {
       const chat = await this.#hooks.open(active.message);
       active.chat = chat;
       if (this.#stopped || active !== this.#active.get(chatId)) return;
-      if (active.stopped) return this.#end(active);
       active.message = { ...active.message, attempts: attempts + 1 };
       if (!arrived) this.#addHeld(active.message);
       this.#outbox.save(active.message);
@@ -224,6 +235,7 @@ export class Dispatcher {
     if (this.#stopped || this.#active.get(message.chatId) !== active) return;
     this.#active.delete(message.chatId);
     this.#outbox.delete(message.id);
+    active.arrival.resolve();
     const error = sent ? chat!.state.error : null;
     const problem = active.problem ?? (error ? { code: "unexpected" as const, detail: error } : undefined);
     this.#hooks.onEnd(message, { problem, stopped });
