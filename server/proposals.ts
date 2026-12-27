@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { FileChange } from "../shared/chat.ts";
@@ -48,11 +48,12 @@ export class Proposals {
     const id = basename(place.directory);
     const { base, tree } = await this.#read(place);
     const changes = await readDifference((args) => this.#git.read(args), base, tree);
+    const before = await this.#files(base, id);
     const now = await this.#files(tree, id);
     const known = this.#known[id];
-    const isKnown = await this.#isIn(base, id);
+    const isKnown = `${id}/${PROFILE}` in before;
     return {
-      version: await this.#version(base, tree, id),
+      version: versionOf(before, now),
       isKnown,
       files: changes.map((change) => ({
         ...shorten(change),
@@ -67,26 +68,27 @@ export class Proposals {
   /** Publishes files that the user has chosen. `name` is the one of the expert. */
   async propose(place: Place, name: string, choice: Choice, asking?: Asking): Promise<void> {
     const id = basename(place.directory);
-    const { base, tree } = await this.#read(place);
-    const changed = await this.#git.list(["diff-tree", "-r", "--name-only", base, tree]);
-    const paths = changed.filter((path) => choice.paths.includes(path));
-    const version = await this.#version(base, tree, id);
-    if (version !== choice.version || paths.length === 0) throw new UserError("expert-changed", id, 409);
+    const { shared, base, tree } = await this.#read(place);
+    const theirs = await this.#files(base, id);
+    const now = await this.#files(tree, id);
+    const paths = [...new Set([...Object.keys(theirs), ...Object.keys(now)])]
+      .filter((path) => theirs[path] !== now[path] && choice.paths.includes(path))
+      .sort();
+    if (versionOf(theirs, now) !== choice.version || paths.length === 0) {
+      throw new UserError("expert-changed", id, 409);
+    }
 
-    const { branch: main, commit: latest } = await this.#git.fetch(asking);
     const before = await this.#open(id, asking);
-    const isKnown = await this.#isIn(base, id);
+    const isKnown = `${id}/${PROFILE}` in theirs;
     if (!isKnown && !before && !paths.includes(`${id}/${PROFILE}`)) {
       throw new UserError("expert-changed", id, 409);
     }
-    const now = await this.#files(tree, id);
     const files = Object.fromEntries(paths.map((path) => [path, now[path] ?? null]));
     const title = `${isKnown ? "Update" : "Add"} ${name}`;
     const description = paths
       .map((path) => `- \`${path}\`${files[path] ? "" : " (removed)"}`)
       .join("\n");
-    const start =
-      before?.head ?? (await this.#git.find(SHARED)) ?? (await this.#begin(main, latest, asking));
+    const start = before?.head ?? shared ?? (await this.#begin(asking));
     const commit = await this.#commit([start], files, `${title}\n\n${description}`);
     const branch = before?.proposal.branch ?? `tsukibito/${wordsOf(id)}-${randomUUID().slice(0, 8)}`;
     const { taken, answer } = await this.#git.push(branch, asking, commit);
@@ -98,7 +100,7 @@ export class Proposals {
       this.#save(id, { proposal, commit, files: { ...before?.files, ...files }, merged: null });
     if (before) return save(before.proposal);
     const { address, program } = this.#git;
-    const draft = { address, branch, base: main, title, description };
+    const draft = { address, branch, base: this.#git.branch, title, description };
     try {
       const url = await openPullRequest(draft, { ...asking, program });
       save({ branch, url, opened: true, reason: null });
@@ -181,23 +183,26 @@ export class Proposals {
   }
 
   /** A pull request needs something to compare with, so an empty repository gets an empty commit. */
-  async #begin(main: string, latest: string | null, asking?: Asking): Promise<string> {
-    // Someone has just put something there. It has to come in first.
-    if (latest) throw new UserError("not-proposed", "Others were faster");
+  async #begin(asking?: Asking): Promise<string> {
     const commit = await this.#commitTree(await this.#emptyTree(), [], "Begin");
-    const { taken, answer } = await this.#git.push(main, asking, commit);
+    const { taken, answer } = await this.#git.push(this.#git.branch, asking, commit);
+    // Someone may have just put something there. It has to come in first.
     if (!taken) throw new UserError("not-proposed", answer);
     await this.#git.run(["update-ref", SHARED, commit]);
     await this.#git.run(["merge", "--quiet", "--ff-only", commit]);
     return commit;
   }
 
-  /** Reads the folder of an expert into Git, without touching the copy. `tree` is `base` with it. */
+  /**
+   * Reads the folder of an expert into Git, without touching the copy. `shared` is the commit that it
+   * is compared with, or null in an empty repository. `tree` is `base` with the folder.
+   */
   async #read(
-    { directory, shared }: Place,
-    from: string | null = SHARED,
-  ): Promise<{ base: string; tree: string }> {
-    const base = (from && (await this.#git.find(from))) ?? (await this.#emptyTree());
+    { directory, shared: isShared }: Place,
+    from = SHARED,
+  ): Promise<{ shared: string | null; base: string; tree: string }> {
+    const shared = await this.#git.find(from);
+    const base = shared ?? (await this.#emptyTree());
     const parent = dirname(directory);
     const git = this.#git.at(parent);
     const folder = `:(literal)${basename(directory)}/`;
@@ -208,13 +213,13 @@ export class Proposals {
         // Repositories inside of the folder end with a slash.
         .filter((path) => !path.endsWith("/"))
         // An own expert never had the other files of the shared one. They don't go away.
-        .filter((path) => shared || existsSync(join(parent, path)));
+        .filter((path) => isShared || existsSync(join(parent, path)));
       const input = [...new Set(files)].map((path) => `${path}\0`).join("");
       const add = ["update-index", "--add", "--remove", "--replace", "-z", "--stdin"];
       await git.run(add, { env, input });
       return git.run(["write-tree"], { env });
     });
-    return { base, tree: tree.trim() };
+    return { shared, base, tree: tree.trim() };
   }
 
   /** Makes a commit that changes only these files of its first parent. */
@@ -246,7 +251,6 @@ export class Proposals {
 
   /** The files of an expert in a commit or tree */
   async #files(commit: string, id: string): Promise<Files> {
-    if (!(await this.#git.find(commit))) return {};
     const lines = await this.#git.list(["ls-tree", "-r", commit, "--", `${id}/`]);
     return Object.fromEntries(
       lines.map((line) => {
@@ -255,11 +259,6 @@ export class Proposals {
         return [path, `${rights} ${hash}`];
       }),
     );
-  }
-
-  /** Stands for the files of an expert on both sides. What happens to other experts doesn't matter. */
-  async #version(base: string, tree: string, id: string): Promise<string> {
-    return `${await this.#git.find(`${base}:${id}`)} ${await this.#git.find(`${tree}:${id}`)}`;
   }
 
   async #isIn(commit: string, id: string): Promise<boolean> {
@@ -295,5 +294,9 @@ const refOf = (branch: string) => `refs/tsukibito/proposed/${branch}`;
 /** The folder of an expert can have any name, a branch can't. */
 const wordsOf = (id: string) =>
   id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "expert";
+
+/** Stands for the files of an expert on both sides. What happens to other experts doesn't matter. */
+const versionOf = (...sides: Files[]) =>
+  createHash("sha256").update(JSON.stringify(sides)).digest("hex");
 
 const textOf = ({ path, content }: FileChange) => `${path}\n${addedText(content ?? "")}`;
