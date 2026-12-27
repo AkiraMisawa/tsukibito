@@ -81,6 +81,20 @@ export class Sync<C extends Copy> {
     if (copy) await this.#start(() => this.#update(copy));
   }
 
+  /** null if the settings name no repository */
+  get copy(): C | null {
+    return this.#find();
+  }
+
+  /** Runs `work` while nothing comes in or goes out. */
+  async use<T>(work: (copy: C | null, signal: AbortSignal) => Promise<T>): Promise<T> {
+    while (this.#updating) await this.#updating;
+    const result = work(this.#find(), this.#ending.signal);
+    const done = () => void (this.#updating = null);
+    this.#updating = result.then(done, done);
+    return result;
+  }
+
   /** Waits until the files are complete, but not for the server. The next start goes on with that. */
   async stop(): Promise<void> {
     this.#ending.abort();
