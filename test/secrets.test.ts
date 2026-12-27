@@ -14,6 +14,7 @@ import {
   FIRST,
   get,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
@@ -89,6 +90,7 @@ test("no model gets a secret, wherever it comes from", { tags: ["SAFE-13", "SAFE
   expect(JSON.stringify(list)).not.toMatch(/correct-horse|abc123def|S3cr3t/);
 
   // It can be opened again, and says the same.
+  await host.stop();
   await start({ mcpServers: mcpServers("${env:SHOP_PASSWORD}") });
   expect((await watchUntil(id, () => true)).kept).toBe(3);
 });

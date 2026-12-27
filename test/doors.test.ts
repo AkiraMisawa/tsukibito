@@ -123,7 +123,6 @@ test("hides secrets from the models of Copilot that keep a connection open", { t
     workingDirectory: home,
     requestHandler: new CopilotDoor(hide),
   });
-  onTestFinished(() => client.stop().then(() => {}));
   const session = await client.createSession({
     sessionId: "chat-1",
     model: "gpt-x",
@@ -131,7 +130,8 @@ test("hides secrets from the models of Copilot that keep a connection open", { t
     provider: { type: "openai", baseUrl: url, apiKey: "k", wireApi: "responses", transport: "websockets" },
     onPermissionRequest: () => ({ kind: "reject" }),
   });
-  const reply = await session.sendAndWait("a secret");
+  // Windows can't remove the folder of the test while the client runs in it.
+  const reply = await session.sendAndWait("a secret").finally(() => client.stop());
   expect(reply?.data.content).toBe("Certainly");
   expect(got.join()).toContain("a hidden from chat-1");
   expect(got.join()).not.toContain("secret");
