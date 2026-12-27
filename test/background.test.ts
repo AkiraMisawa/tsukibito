@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
@@ -234,6 +234,20 @@ test("work goes on after the app was closed", { tags: ["REQ-7", "CHAT-4"] }, asy
   expect(roles).toContain("user,assistant");
 });
 
+/** Copies a folder while the SDK works in it. Its temporary files can vanish at any time. */
+function copyLive(from: string, to: string): void {
+  mkdirSync(to, { recursive: true });
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const [source, target] = [join(from, entry.name), join(to, entry.name)];
+    try {
+      if (entry.isDirectory()) copyLive(source, target);
+      else if (!entry.isSocket()) cpSync(source, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+}
+
 test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ ...SLOW, calls: [ask("Count")] });
@@ -244,7 +258,7 @@ test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
   // What is on the disk at this moment is all that a crash leaves.
   const copy = mkdtempSync(join(tmpdir(), "tsukibito-crash-"));
   onTestFinished(() => rmSync(copy, { recursive: true, force: true }));
-  cpSync(home, copy, { recursive: true });
+  copyLive(home, copy);
   await host.stop();
   rmSync(home, { recursive: true, maxRetries: 5, retryDelay: 200 });
   cpSync(copy, home, { recursive: true });
