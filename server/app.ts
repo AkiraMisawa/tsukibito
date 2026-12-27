@@ -340,7 +340,7 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/triggers/pause", async (c) => {
     const { paused } = await readBody(c, z.strictObject({ paused: z.boolean() }));
-    await (await host.agent).triggers.pause(paused);
+    await (await host.agent).pauseAutomaticWork(paused);
     return c.body(null, 204);
   });
 

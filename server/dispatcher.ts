@@ -3,7 +3,7 @@ import type { Problem } from "../shared/problems.ts";
 import { isIncoming, resume } from "./appMessages.ts";
 import type { Chat } from "./chat.ts";
 import { toProblem, UserError } from "./errors.ts";
-import type { Outbox, Outgoing } from "./outbox.ts";
+import { isAutomatic, type Outbox, type Outgoing } from "./outbox.ts";
 
 /** Gives up after this, in case the message itself brings the app down. */
 const MAX_ATTEMPTS = 5;
@@ -20,8 +20,8 @@ type Hooks = {
   limit: () => number;
   /** Whether a conversation counts towards the limit */
   counts: (chatId: string) => boolean;
-  /** Whether nothing goes to a conversation for now */
-  paused: (chatId: string) => boolean;
+  /** Whether a message has to wait, however much room there is */
+  paused: (message: Outgoing) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
   /** Writes the text of a message at the last moment. */
   compose: (message: Outgoing) => string;
@@ -142,7 +142,7 @@ export class Dispatcher {
     if (active === this.#active.get(chatId)) await active.chat?.stop();
   }
 
-  /** Breaks off the reply in progress. It goes on once the conversation isn't paused any more. */
+  /** Breaks off the reply in progress. It goes on once the message isn't paused any more. */
   suspend(chatId: string): void {
     const active = this.#active.get(chatId);
     if (!active) return;
@@ -184,7 +184,7 @@ export class Dispatcher {
     for (const message of this.#outbox.all) {
       const { chatId, direct, attempts, held } = message;
       if (held || passed.has(chatId) || this.#active.has(chatId)) continue;
-      if (this.#hooks.paused(chatId)) continue;
+      if (this.#hooks.paused(message)) continue;
       passed.add(chatId);
       const urgent = direct && attempts === 0;
       if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
@@ -209,7 +209,7 @@ export class Dispatcher {
   }
 
   async #deliver(active: Active): Promise<void> {
-    const { chatId, attempts, model, effort, attachments, maxTokens, arrived } = active.message;
+    const { chatId, attempts, model, effort, attachments, arrived } = active.message;
     try {
       if (attempts >= MAX_ATTEMPTS) throw new UserError("interrupted");
       const chat = await this.#hooks.open(active.message);
@@ -223,7 +223,7 @@ export class Dispatcher {
       await chat.send(text, model ?? chat.state.model!, {
         effort: effort === undefined ? chat.state.effort : effort,
         attachments: arrived ? [] : attachments,
-        automatic: maxTokens !== undefined,
+        automatic: isAutomatic(active.message),
       });
       active.sent = true;
       // The reply can be complete before we know that the message has arrived.
