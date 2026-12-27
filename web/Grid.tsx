@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
-import { useAppearance } from "./appearance.ts";
+import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
 
 /** Of the header too, in relation to the text */
@@ -59,7 +59,8 @@ type Props<Row> = {
 /** An ex-grid that is as wide as its parent */
 export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
   const language = useLanguage();
-  const { fontSize, font } = useAppearance();
+  const font = useGridFont();
+  const fontSize = font.sizePx;
   const frame = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -90,7 +91,6 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
       return toGridColumn(column, Math.floor(column.least * fontSize + extra));
     });
   }, [columns, shown.length, rest, fontSize]);
-  const gridFont = useMemo(() => ({ family: font, sizePx: fontSize }), [font, fontSize]);
 
   return (
     <div
@@ -112,7 +112,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
           viewportWidth="stretch"
           viewportHeight="stretch"
           highlightHoverRow
-          font={gridFont}
+          font={font}
           ariaLabel={label}
           commandLabel={WORDS[language]}
           locale={language}
