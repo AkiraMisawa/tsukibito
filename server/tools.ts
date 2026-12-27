@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ChatSummary } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
@@ -105,7 +106,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
     ),
     ...(project ? [keepingTool(agent, project, null), readingTool(agent, project)] : []),
     graphTool(agent),
-    ...requestTools(agent),
+    ...requestTools(agent, project),
   ];
 }
 
@@ -144,7 +145,7 @@ export function expertTools(
     ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
     ...(project ? [keepingTool(agent, project, expert)] : []),
     graphTool(agent),
-    ...requestTools(agent, expert.id),
+    ...requestTools(agent, project, expert.id),
   ];
 }
 
@@ -191,13 +192,14 @@ function graphTool(agent: Agent): Tool {
  * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
  * user discussed with it without any expert.
  */
-function requestTools(agent: Agent, expert?: string): Tool[] {
+function requestTools(agent: Agent, project?: ProjectProfile, expert?: string): Tool[] {
+  const order = project ? "those of this project first" : "newest first";
   return [
     tool(
       "find_requests",
       expert
-        ? "Find past requests to you and their conclusions, newest first"
-        : "Find past conversations, newest first. Those with experts have a conclusion",
+        ? `Find past requests to you and their conclusions, ${order}`
+        : `Find past conversations, ${order}. Those with experts have a conclusion`,
       z.strictObject({
         words: z
           .string()
@@ -205,13 +207,17 @@ function requestTools(agent: Agent, expert?: string): Tool[] {
       }),
       async ({ words }, { chatId }) => {
         const chats = await agent.chats(words);
+        const names = new Map(agent.projects.list().map(({ id, name }) => [id, name]));
+        const isNear = (chat: ChatSummary) => project !== undefined && chat.project === project.id;
         const found = chats
           .filter(({ id }) => id !== chatId)
           .filter(({ request }) => !expert || request?.expert === expert)
+          .sort((a, b) => Number(isNear(b)) - Number(isNear(a)))
           .slice(0, MAX_FOUND)
-          .map(({ id, title, updatedAt, excerpt, request }) => {
+          .map(({ id, title, project, updatedAt, excerpt, request }) => {
             const { expert, state, conclusion } = request ?? {};
-            return { id, expert, title, updatedAt, state, conclusion, excerpt };
+            const place = project && names.get(project);
+            return { id, expert, title, project: place, updatedAt, state, conclusion, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },

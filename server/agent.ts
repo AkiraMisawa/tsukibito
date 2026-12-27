@@ -297,6 +297,7 @@ export class Agent {
     if (task.request !== undefined && known?.expert !== task.expert) {
       throw new Error(`There is no request ${task.request} to "${task.expert}"`);
     }
+    if (known) this.#checkProject(task.request!, project);
     const usual = this.#usualFor(task.expert, project);
     const model = known ? undefined : (usual.model ?? asker.model!);
     const id = task.request ?? this.#engine.newId(model!);
@@ -316,6 +317,20 @@ export class Agent {
     // What goes wrong from here on is part of the result.
     void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
+  }
+
+  /**
+   * An expert keeps to the rules of the project that a request belongs to, and its answer would go to
+   * another one. Throws what to do instead.
+   */
+  #checkProject(request: string, project: string | undefined): void {
+    const other = this.projects.of(request);
+    if (other === project) return;
+    const name = this.projects.list().find(({ id }) => id === other)?.name;
+    const place = name === undefined ? "no project" : `the project "${name}"`;
+    throw new Error(
+      `Request ${request} belongs to ${place}, so it goes on only there. Make a new request without its id. Put what matters from the earlier one into the message, and when it was made`,
+    );
   }
 
   /** Has an expert do a task of the user. `automatic` means that the user wasn't asked. */

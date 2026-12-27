@@ -277,6 +277,46 @@ test("an open conversation hears what others change in the project", { tags: ["P
   expect(messages.filter(({ role }) => role === "user").map(({ text }) => text)).toEqual(own);
 });
 
+test("a request goes on only in its own project", { tags: ["PROJ-20", "REQ-4"] }, async () => {
+  addExpert("stock", "Stock");
+  const north = await addProject({ name: "North", instructions: "Count twice" });
+  const south = await addProject({ name: "South", instructions: "Count once" });
+  const single = { ...ask("stock", "Count alone"), by: "For no project" };
+  await restartWith({ words: ["Seven"], calls: [single, ask("stock", "Count north")] });
+  await say(await createChat({ project: north }));
+  await say(await createChat(), "For no project");
+  const idOf = async (title: string) => (await chats()).find((chat) => chat.title === title)!.id;
+  const [inNorth, alone] = [await idOf("Count north"), await idOf("Count alone")];
+
+  const again = (request: string, title: string): Call => ({
+    by: MANAGER,
+    name: "ask_expert",
+    args: { expert: "stock", title, message: "Again", request },
+  });
+  const find = { name: "find_requests", args: { words: "count" } };
+  const calls = [find, again(inNorth, "x"), again(alone, "x"), ask("stock", "Count south"), find];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat({ project: south });
+  await say(id);
+  const last = sentTo(MANAGER).at(-1)!;
+  expect(last).toContain('belongs to the project \\"North\\", so it goes on only there');
+  expect(last).toContain("belongs to no project, so it goes on only there");
+  expect(sentTo(STOCK).some((body) => body.includes("Count twice"))).toBe(false);
+
+  await restartWith({ words: ["ok"], calls: [again(inNorth, "x"), again(alone, "Count alone"), find] });
+  await say(await createChat());
+  expect(sentTo(MANAGER).at(-1)).toContain('belongs to the project \\"North\\"');
+  expect(sentTo(STOCK)).toHaveLength(1);
+
+  // Each names its project. Those of the same project come first, however old they are.
+  await restartWith({ words: ["ok"], calls: [find] });
+  await say(await createChat({ project: north }));
+  const found = sentTo(MANAGER).at(-1)!.match(/\\"title\\":\\"Count [a-z]+\\"(,\\"project\\":\\"[A-Z][a-z]+\\")?/g)!;
+  expect(found[0]).toContain("North");
+  expect(found).toHaveLength(3);
+  expect(found.filter((text) => text.includes("project"))).toHaveLength(2);
+});
+
 test("nothing is written outside of the memory and the files", { tags: ["PROJ-5", "SAFE-6", "SAFE-7", "SAFE-11"] }, async () => {
   addExpert("stock", "Stock");
   const secret = write("secret.txt", "plum-Orchid");
