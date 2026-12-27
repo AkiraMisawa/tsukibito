@@ -42,6 +42,7 @@ export const en = {
     "expert-profile-invalid": (reason: string) => `EXPERT.md is not valid. ${reason}`,
     "expert-profile-missing": () => "The folder has no EXPERT.md.",
     "expert-settings-missing": () => "EXPERT.md doesn't start with settings between --- lines.",
+    "expert-changed": () => "The files of this expert have changed in the meantime. Look at them again.",
     interrupted: () => "The app was closed before this was finished.",
     "mcp-server-unknown": (names: string) => `These MCP servers are not in config.json: ${names}`,
     "mcp-variable-missing": (variable: string) =>
@@ -74,6 +75,11 @@ export const en = {
       `You and others have changed the same lines, so the shared experts stay as they were on this computer: ${files}`,
     "not-sent": (reason: string) =>
       `The repository doesn't take the changes. The app tries again by itself.\n${reason}`,
+    "not-proposed": (reason: string) =>
+      `The shared repository doesn't take the files, so nothing was shared.\n${reason}`,
+    "proposal-merged": () =>
+      "The last pull request of this expert was merged. Update the shared experts in the settings first, so that its files are here.",
+    "sharing-off": () => "The shared experts are not on this computer yet. Update them in the settings.",
     "repository-address-incomplete": (name: string) =>
       `Enter the whole address of the repository instead of ${name}, such as https://github.com/my-name/${name}`,
     "repository-public": () =>
@@ -462,6 +468,32 @@ export const en = {
     onlyHere: "Keep it on this computer only",
     onlyHereHint: "Your own repository then no longer has its folder. Its history there stays.",
     newExpertDraft: "I want a new expert. It should take care of ",
+  },
+
+  sharing: {
+    title: "Sharing",
+    same: "The others have everything that is here.",
+    some: (count: number) =>
+      count === 1
+        ? "The others don't have one file as it is here."
+        : `The others don't have ${count} files as they are here.`,
+    onlyYou: "Only you have this expert.",
+    allProposed: "The pull request has everything that the others don't have yet.",
+    ownCounts: "On this computer, your own version counts until they have taken all of it.",
+    look: "Choose what to share…",
+    hint: "The app opens a pull request with these files. Everybody who can read the shared repository sees them right away, and their experts get them once it is merged. What you chose above stays with you.",
+    needed: "The others can't use the expert without this file.",
+    isProposed: "The pull request already has this.",
+    personal: (found: string) => `This looks personal: ${found}`,
+    propose: (count: number) =>
+      count === 1 ? "Open a pull request with 1 file" : `Open a pull request with ${count} files`,
+    add: (count: number) =>
+      count === 1 ? "Add 1 file to the pull request" : `Add ${count} files to the pull request`,
+    cancel: "Cancel",
+    see: "See the pull request",
+    open: "Open a pull request there",
+    onlyBranch: (branch: string, reason: string) =>
+      `The files are in the branch ${branch}, but the app couldn't open a pull request: ${reason}`,
   },
 
   project: {

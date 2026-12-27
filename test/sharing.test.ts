@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
@@ -17,6 +16,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Expert } from "../shared/chat.ts";
 import type { Sharing } from "../shared/sharing.ts";
 import { parseConfig, sharedExperts } from "../server/config.ts";
+import { removeFolder } from "../server/files.ts";
 import {
   azure,
   changeSetting,
@@ -97,9 +97,9 @@ beforeEach(() => {
   git(other, "remote", "add", "origin", remote);
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
-  rmSync(dirname(remote), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await removeFolder(dirname(remote));
 });
 
 test("naming a repository is all it takes to use its experts", { tags: ["SHARE-1"] }, async () => {

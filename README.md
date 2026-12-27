@@ -222,21 +222,19 @@ open "https://github.com/new?owner=my-company&name=experts&visibility=private"  
 start "https://github.com/new?owner=my-company&name=experts&visibility=private"     # Windows, without the GitHub CLI
 ```
 
-The repository can stay empty at first. When others should use one of your experts too, move its folder there. For an expert in the folder `my-expert`:
-
-```sh
-git clone https://github.com/my-company/experts.git
-mv ~/.tsukibito/experts/my-expert experts/
-cd experts
-git add my-expert
-git commit -m "Add an expert"
-git push
-```
+The repository can stay empty at first.
 
 - Every folder in the repository that has an `EXPERT.md` is an expert. The app ignores the others.
 - The app keeps a copy in `~/.tsukibito/shared` and takes in changes of others every few minutes. You can switch that off and update on request.
-- What an expert notes while it works for you stays in your copy. The app doesn't send it to the others yet, so commit and push it there yourself.
 - An expert that you create belongs to you alone. If it has the same folder name as a shared one, yours counts.
+- What a shared expert notes while it works for you stays on your computer, too.
+
+To share one of your experts, or what a shared one has noted, open its tab **Settings** and choose **Choose what to share…**. You see every file, with a hint where something looks personal. The app then opens a pull request with the files that you chose:
+
+- Further files go into the same pull request while it is open.
+- Everybody who can read the repository sees the files right away. Their experts get them once somebody has merged the pull request. The app never does.
+- Once it is merged, the version of the others comes in, with their corrections. Your own expert is then the shared one, and its old folder is in `~/.tsukibito/replaced`. Files that you didn't share stay on this computer only, and your own repository no longer has them.
+- If the server takes no pull requests from the app, the app pushes a branch and leads you to it.
 
 For both repositories:
 

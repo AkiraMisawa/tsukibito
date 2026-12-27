@@ -58,8 +58,8 @@ export default defineConfig({
       new CoverageReporter(),
       new DecisionReporter(),
     ],
-    // On Windows the first reply of the SDK can take more than 5 seconds.
-    testTimeout: 30_000,
+    // Windows takes a moment to start a program. The SDK is one, and Git starts many for one test.
+    testTimeout: process.platform === "win32" ? 60_000 : 30_000,
     hookTimeout: 30_000,
     expect: { poll: { timeout: 10_000 } },
   },
