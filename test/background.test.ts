@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { ChatState, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import { removeFolder } from "../server/files.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
@@ -298,7 +299,7 @@ test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
   onTestFinished(() => rmSync(copy, { recursive: true, force: true }));
   copyLive(home, copy);
   await host.stop();
-  rmSync(home, { recursive: true, maxRetries: 5, retryDelay: 200 });
+  await removeFolder(home);
   cpSync(copy, home, { recursive: true });
   azure.requests.length = 0;
   await start();

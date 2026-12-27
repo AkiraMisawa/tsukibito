@@ -17,9 +17,6 @@ import {
   watchUntil,
 } from "./harness.ts";
 
-// Git starts many processes for this, and each takes a moment on Windows.
-vi.setConfig({ testTimeout: 60_000 });
-
 const profile = (name: string) => `---\nname: ${name}\ndescription: Knows ${name}\n---\n\nBe exact.\n`;
 
 const look = (id: string) => get<Unshared>(`/api/experts/${id}/unshared`);

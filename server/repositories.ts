@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import type { FileChange } from "../shared/chat.ts";
 import { readDifference, shorten } from "./difference.ts";
+import { removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 import type { Repository } from "./repositoryAddress.ts";
 
@@ -124,8 +125,7 @@ export class Repositories {
 
   /** Deletes the copies of a request. */
   async remove(workspace: string): Promise<void> {
-    const options = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
-    rmSync(join(this.#workspaces, workspace), options);
+    await removeFolder(join(this.#workspaces, workspace));
     if (!existsSync(this.#stores)) return;
     for (const name of readdirSync(this.#stores)) {
       const store = join(this.#stores, name);

@@ -1,12 +1,9 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { Unshared } from "../shared/sharing.ts";
 import { open, page, person, tab } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { changeSetting, get, post } from "./harness.ts";
-
-// Git starts many processes for this, and each takes a moment on Windows.
-vi.setConfig({ testTimeout: 60_000 });
 
 const sharing = () => page.getByRole("region", { name: "Sharing", exact: true });
 const button = (name: string | RegExp) => sharing().getByRole("button", { name });
