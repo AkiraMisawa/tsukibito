@@ -1,3 +1,4 @@
+import { note } from "../probe/watch.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -249,8 +250,35 @@ test("the editor opens at a setting and explains it in the user's language", { t
   const { items, editJson } = ja.settings;
   await page.getByRole("link", { name: ja.sidebar.settings }).click();
   await setting(items.prices.title).getByRole("link", { name: editJson }).click();
-  await page.locator(".view-line", { hasText: '"prices"' }).getByText('"prices"').hover();
-  await page.getByRole("tooltip").getByText(items.prices.title).waitFor();
+  const word = page.locator(".view-line", { hasText: '"prices"' }).getByText('"prices"');
+  const place = async () => note(JSON.stringify(await word.boundingBox()));
+  await page.evaluate(() => {
+    const log = ((window as any).log = [] as string[]);
+    const add = (text: string) => log.push(`${Math.round(performance.now())} ${text}`);
+    for (const type of ["mousemove", "mouseover", "wheel", "scroll", "mouseleave"])
+      document.addEventListener(type, (e) => add(`${type} ${(e.target as Element).className ?? ""} ${(e as MouseEvent).clientX},${(e as MouseEvent).clientY}`), true);
+    document.fonts.addEventListener("loadingdone", (e) => add(`fonts ${(e as FontFaceSetLoadEvent).fontfaces.map((f) => f.family)}`));
+    new MutationObserver((all) => {
+      for (const { target, type } of all) {
+        const name = String((target as Element).className ?? "");
+        if (/hover|view-lines/.test(name)) add(`${type} ${name} ${(target as Element).getAttribute?.("style") ?? ""}`);
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  await place();
+  await word.hover();
+  await place();
+  try {
+    await page.getByRole("tooltip").getByText(items.prices.title).waitFor();
+  } catch (error) {
+    await place();
+    note((await page.evaluate(() => (window as any).log as string[])).join("\n"));
+    note(await page.evaluate(() => [...document.querySelectorAll(".monaco-hover, [role=tooltip]")].map((e) => e.outerHTML.slice(0, 600)).join("\n")));
+    await word.hover({ position: { x: 3, y: 3 } });
+    await sleep(3000);
+    note(`after another move: ${await page.getByRole("tooltip").getByText(items.prices.title).count()}`);
+    throw error;
+  }
   // The editor itself speaks the language too.
   await page.keyboard.press("F1");
   await expect.poll(() => page.locator(".quick-input-widget").innerText()).toMatch(/\p{Script=Han}/u);

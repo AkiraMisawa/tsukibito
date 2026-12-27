@@ -21,6 +21,7 @@ import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
+import { watchRuntime } from "../../probe/watch.ts";
 import { systemMessage } from "./systemMessage.ts";
 import { toSdkTool } from "./tools.ts";
 
@@ -108,6 +109,7 @@ export class CopilotEngine implements Engine {
 
   async start(): Promise<void> {
     await this.#client.start();
+    watchRuntime(this.#client);
   }
 
   async stop(): Promise<void> {
