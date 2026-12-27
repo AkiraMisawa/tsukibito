@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import type { Project, ProjectFile } from "../shared/projects.ts";
+import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
 import { formatMoment } from "./dates.ts";
 import { Face } from "./Face.tsx";
+import { SavedCard } from "./FileCard.tsx";
+import { FileView } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink, type ProjectView } from "./place.ts";
-import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
+import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { byUrgency, describePullRequest, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
@@ -47,6 +49,8 @@ export function ProjectPage(props: Props) {
   const texts = useTexts().project;
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
+  /** Whether an open file takes the whole width */
+  const [wide, setWide] = useState(false);
   const { chats } = rest.overview;
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
@@ -56,11 +60,21 @@ export function ProjectPage(props: Props) {
   const title = request?.title ?? shownFile?.title ?? file;
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const nothingOpen = !request && (view === "talk" || view === "new");
-  const look = [nothingOpen && "tucked", !request && file && "reading"].filter(Boolean).join(" ");
+  const reading = !request && file !== undefined;
+  const look = [nothingOpen && "tucked", reading && "reading", reading && wide && "whole"];
+
+  const renderFile = (saved: SavedFile) => (
+    <SavedCard
+      key={`${saved.file}:${saved.version}`}
+      project={project.id}
+      saved={saved}
+      files={files}
+      onMissing={reloadFiles}
+    />
+  );
 
   function renderPane() {
     if (request) {
-      const results = files?.filter(({ kind, chatId }) => kind === "files" && chatId === request.id);
       return (
         <Talk
           {...rest}
@@ -68,12 +82,11 @@ export function ProjectPage(props: Props) {
           chatId={request.id}
           expertId={request.request!.expert}
           project={project}
+          renderFile={renderFile}
           inPane
           problem={paneProblem}
           onProblem={setPaneProblem}
-        >
-          <Results project={project.id} files={results ?? []} />
-        </Talk>
+        />
       );
     }
     const report = (error: unknown) => setPaneProblem(toProblem(error));
@@ -87,7 +100,7 @@ export function ProjectPage(props: Props) {
             file={file}
             known={shownFile}
             chats={own}
-            onDelete={reloadFiles}
+            onChange={reloadFiles}
             onError={report}
           />
         ) : list === "files" ? (
@@ -125,13 +138,17 @@ export function ProjectPage(props: Props) {
           chatId={open.talk}
           expertId={null}
           project={project}
+          renderFile={renderFile}
           besideId={open.request}
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
         />
       </div>
-      <aside className={`half panel pane ${look}`} aria-label={texts.pane}>
+      <aside
+        className={["half panel pane", ...look].filter(Boolean).join(" ")}
+        aria-label={texts.pane}
+      >
         <header>
           {title === undefined ? (
             <Tabs
@@ -149,6 +166,7 @@ export function ProjectPage(props: Props) {
               </a>
               {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
               <h2 title={title}>{title}</h2>
+              {reading && <WidthButton wide={wide} onChange={setWide} />}
             </>
           )}
           <a
@@ -203,19 +221,23 @@ function Load({ chats, limit, usage }: LoadProps) {
   );
 }
 
-/** The files that a request has made */
-function Results({ project, files }: { project: string; files: ProjectFile[] }) {
-  if (files.length === 0) return null;
+type WidthProps = { wide: boolean; onChange: (wide: boolean) => void };
+
+function WidthButton({ wide, onChange }: WidthProps) {
+  const texts = useTexts().project;
+  const label = wide ? texts.showTalk : texts.widen;
   return (
-    <ul className="results" aria-label={useTexts().project.results}>
-      {files.map(({ file, title }) => (
-        <li key={file}>
-          <a className="button" href={projectLink(project, "files", file)}>
-            {title}
-          </a>
-        </li>
-      ))}
-    </ul>
+    <button
+      type="button"
+      className="round widen"
+      aria-label={label}
+      title={label}
+      onClick={() => onChange(!wide)}
+    >
+      <svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
+        <path d={wide ? "M7.5 2.5v5h-5M10.5 15.5v-5h5" : "M10.5 3H15v4.5M7.5 15H3v-4.5"} />
+      </svg>
+    </button>
   );
 }
 

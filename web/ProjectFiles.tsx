@@ -1,20 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type SubmitEvent } from "react";
-import type { ChatSummary } from "../shared/chat.ts";
-import type { Project, ProjectFile, ShownFile } from "../shared/projects.ts";
-import {
-  changeProject,
-  deleteProjectFile,
-  fetchProjectFile,
-  fetchProjectFiles,
-  projectCopyLink,
-} from "./api.ts";
-import { formatMoment } from "./dates.ts";
-import { useLanguage, useTexts } from "./language.ts";
-import { NoteText } from "./NoteText.tsx";
-import { usePeople } from "./people.ts";
-import { chatLink, projectLink } from "./place.ts";
-
-const CsvView = lazy(() => import("./CsvView.tsx"));
+import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
+import type { Project, ProjectFile } from "../shared/projects.ts";
+import { changeProject, fetchProjectFiles } from "./api.ts";
+import { FileCard } from "./FileCard.tsx";
+import { useOrigin } from "./fileTexts.ts";
+import { useTexts } from "./language.ts";
+import { projectLink } from "./place.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
 
@@ -22,8 +12,15 @@ const REFRESH_INTERVAL_MS = 2000;
 export function useProjectFiles(project: string) {
   const [files, setFiles] = useState<ProjectFile[]>();
 
+  const asked = useRef(0);
+  const answered = useRef(0);
+
   const reload = useCallback(async () => {
+    const number = ++asked.current;
     const found = await fetchProjectFiles(project);
+    // An older answer can come later.
+    if (number < answered.current) return;
+    answered.current = number;
     setFiles((now) => (JSON.stringify(now) === JSON.stringify(found) ? now : found));
   }, [project]);
 
@@ -48,34 +45,27 @@ type ListProps = {
 /** What the work has made, what the user has given to it, and what it remembers */
 export function FileList({ project, files, onChange, onError }: ListProps) {
   const texts = useTexts().project;
+  const origin = useOrigin();
   const { folders, problem } = project;
+  const results = files?.filter(({ kind }) => kind === "files");
+  const memory = files?.filter(({ kind }) => kind === "memory");
 
   const changeFolders = (folders: string[]) =>
     changeProject(project.id, { folders }).then(onChange, onError);
-
-  const list = (kind: ProjectFile["kind"], nothing: string) => {
-    const own = files?.filter((file) => file.kind === kind);
-    if (own?.length === 0) return <p className="small">{nothing}</p>;
-    return (
-      <ul>
-        {own?.map((file) => (
-          <li key={file.file}>
-            <a className="item" href={projectLink(project.id, "files", file.file)}>
-              <b>{file.title}</b>
-              <Origin file={file} />
-            </a>
-          </li>
-        ))}
-      </ul>
-    );
-  };
 
   return (
     <>
       <section>
         <h2>{texts.results}</h2>
         <p className="dim small">{texts.resultsHint}</p>
-        {list("files", texts.noResults)}
+        {results?.length === 0 && <p className="small">{texts.noResults}</p>}
+        <ul className="file-cards">
+          {results?.map((file) => (
+            <li key={file.file}>
+              <FileCard project={project.id} file={file} />
+            </li>
+          ))}
+        </ul>
       </section>
       {!problem && (
         <section>
@@ -105,7 +95,17 @@ export function FileList({ project, files, onChange, onError }: ListProps) {
       <section>
         <h2>{texts.memory}</h2>
         <p className="dim small">{texts.memoryHint}</p>
-        {list("memory", texts.noMemory)}
+        {memory?.length === 0 && <p className="small">{texts.noMemory}</p>}
+        <ul>
+          {memory?.map((file) => (
+            <li key={file.file}>
+              <a className="item" href={projectLink(project.id, "files", file.file)}>
+                <b>{file.title}</b>
+                <small>{origin(file)}</small>
+              </a>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   );
@@ -131,104 +131,4 @@ function AddFolder({ onAdd }: { onAdd: (path: string) => Promise<void> }) {
       <button type="submit">{texts.addGiven}</button>
     </form>
   );
-}
-
-/** Who wrote a file, and when */
-function Origin({ file: { expert, updatedAt } }: { file: ProjectFile }) {
-  const texts = useTexts().project;
-  const people = usePeople();
-  const time = formatMoment(updatedAt, useLanguage());
-  return <small>{expert === undefined ? time : texts.writtenBy(people(expert).name, time)}</small>;
-}
-
-type ViewProps = {
-  project: string;
-  file: string;
-  /** What the list says about it. Not set if the list has yet to load, or if the file is gone */
-  known: ProjectFile | undefined;
-  /** All conversations of the project */
-  chats: ChatSummary[];
-  onDelete: () => Promise<void>;
-  onError: (error: unknown) => void;
-};
-
-/** One file of a project, to read */
-export function FileView({ project, file, known, chats, onDelete, onError }: ViewProps) {
-  const { project: texts, chats: chatTexts } = useTexts();
-  const [shown, setShown] = useState<ShownFile | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const source = chats.find(({ id }) => id === known?.chatId);
-
-  // Reads it again when it has changed.
-  useEffect(() => {
-    let current = true;
-    fetchProjectFile(project, file).then((shown) => current && setShown(shown), onError);
-    return () => {
-      current = false;
-    };
-  }, [project, file, known?.updatedAt]);
-
-  async function remove() {
-    try {
-      await deleteProjectFile(project, file);
-      await onDelete();
-      location.hash = projectLink(project, "files");
-    } catch (error) {
-      onError(error);
-    }
-  }
-
-  return (
-    <>
-      {known && <Origin file={known} />}
-      <div className="choices">
-        <a className="plain" href={projectCopyLink(project, file)} download={file.split("/").at(-1)}>
-          {texts.save}
-        </a>
-        {source && (
-          <a className="plain" href={chatLink(source.id)}>
-            {texts.seeSource}
-          </a>
-        )}
-        {deleting ? (
-          <>
-            <span className="small dim">{chatTexts.deleteWarning}</span>
-            <button type="button" className="plain alert" onClick={() => void remove()}>
-              {chatTexts.confirmDelete}
-            </button>
-            <button type="button" className="plain" onClick={() => setDeleting(false)}>
-              {chatTexts.cancel}
-            </button>
-          </>
-        ) : (
-          <button type="button" className="plain" onClick={() => setDeleting(true)}>
-            {texts.delete}
-          </button>
-        )}
-      </div>
-      {shown?.cut && <p className="notice">{texts.cut}</p>}
-      {shown?.text === null && <p>{texts.notText}</p>}
-      <div className="assistant">
-        {shown?.text != null && <Content project={project} file={file} text={shown.text} cut={shown.cut} />}
-      </div>
-    </>
-  );
-}
-
-type ContentProps = { project: string; file: string; text: string; cut: boolean };
-
-function Content({ project, file, text, cut }: ContentProps) {
-  if (/\.md$/i.test(file)) {
-    return (
-      <NoteText text={text} file={file} linkTo={(other) => projectLink(project, "files", other)} />
-    );
-  }
-  if (/\.[ct]sv$/i.test(file)) {
-    return (
-      <Suspense>
-        <CsvView text={text} cut={cut} />
-      </Suspense>
-    );
-  }
-  return <pre>{text}</pre>;
 }

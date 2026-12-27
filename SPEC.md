@@ -184,6 +184,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-18** A request in a project that fits none of its experts goes to tsukibito itself, in the background and beside the conversation like any other. It can read the folders and change the code of the repositories of the project, so a project needs no experts.
 - **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
 - **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
+- **PROJ-22** A result that is saved in a project is a card under the reply that saved it, and under the answer of the request in the conversation of the project. A click opens it beside the conversation, where it can take the whole width.
+- **PROJ-23** What replaces something in the memory or the files is a new version, whoever wrote it. The user can look at every earlier one, sees who wrote it, when, and what it changed, and can bring one back as the newest. Deleting something deletes all its versions.
 
 ## Tasks
 
