@@ -273,6 +273,37 @@ button.icon.main {
   line-height: 1.5;
 }
 
+/* The whole line folds what is below it. */
+.roster h2:has(> button) {
+  padding: 8px 0 0;
+}
+
+.roster h2 > button {
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding: 0 8px;
+  border-radius: var(--corner);
+}
+
+.roster h2 > button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  text-decoration: none;
+}
+
+.roster h2 > button > svg {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.roster h2 > button[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+
+.roster h2 > button > .chip {
+  margin-left: auto;
+}
+
 .person {
   position: relative;
   display: grid;

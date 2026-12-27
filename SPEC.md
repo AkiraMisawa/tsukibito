@@ -289,6 +289,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
 - **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
+- **SCREEN-19** A click on the heading of the projects or of the experts in the list on the left folds them, and another one shows them again. They stay folded after a reload. The heading then says whether one of them needs the user or is in progress, and their numbers go to the entries that are still shown.
 
 ## Desktop app
 
