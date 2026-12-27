@@ -7,9 +7,10 @@ const PAGES = [
   "new-expert",
   "new-trigger",
   "new-project",
+  "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
-const PROJECT_VIEWS = ["new", "requests", "files", "settings"] as const;
+const PROJECT_VIEWS = ["new", "requests", "files", "triggers", "settings"] as const;
 
 export type ExpertTab = (typeof EXPERT_TABS)[number] | "talk";
 /** "talk" is the conversation that was open before, or else the last one. "new" begins another. */

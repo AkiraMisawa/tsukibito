@@ -12,10 +12,13 @@ import { FileList, FileView, useProjectFiles } from "./ProjectFiles.tsx";
 import { byUrgency, stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
+import { ProjectTriggers } from "./Triggers.tsx";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What has ended before is folded away */
 const MAX_DONE = 10;
+/** What can stand beside the conversation. The first one does if nothing else is chosen */
+const LISTS = ["requests", "files", "triggers"] as const;
 
 type Props = {
   project: Project;
@@ -42,6 +45,7 @@ export function ProjectPage({ project, view, file, open, limit, problem, onProbl
   const shownFile = files?.find((each) => each.file === file);
   const back = projectLink(project.id, file ? "files" : "requests");
   const title = request?.title ?? shownFile?.title ?? file;
+  const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const nothingOpen = !request && (view === "talk" || view === "new");
   const look = [nothingOpen && "tucked", !request && file && "reading"].filter(Boolean).join(" ");
 
@@ -77,8 +81,16 @@ export function ProjectPage({ project, view, file, open, limit, problem, onProbl
             onDelete={reloadFiles}
             onError={report}
           />
-        ) : view === "files" ? (
+        ) : list === "files" ? (
           <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
+        ) : list === "triggers" ? (
+          <ProjectTriggers
+            project={project}
+            overview={rest.overview}
+            models={rest.models?.options ?? []}
+            onChange={rest.onChange}
+            onError={report}
+          />
         ) : (
           <RequestList chats={own} talkId={open.talk} />
         )}
@@ -106,10 +118,10 @@ export function ProjectPage({ project, view, file, open, limit, problem, onProbl
           {title === undefined ? (
             <Tabs
               label={texts.pane}
-              tabs={(["requests", "files"] as const).map((each) => ({
+              tabs={LISTS.map((each) => ({
                 label: texts.views[each],
                 link: projectLink(project.id, each),
-                current: (view === "files") === (each === "files"),
+                current: each === list,
               }))}
             />
           ) : (

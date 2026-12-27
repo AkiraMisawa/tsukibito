@@ -5,6 +5,8 @@ import type { Problem } from "./problems.ts";
 export type TriggerDraft = {
   /** Expert id */
   expert: string;
+  /** Id of the project that the requests belong to, if any */
+  project?: string;
   /** Title of the requests */
   title: string;
   /** What to ask the expert */
