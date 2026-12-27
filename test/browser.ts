@@ -22,7 +22,8 @@ let errors: string[];
 beforeAll(async () => {
   browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
 });
-afterAll(() => browser?.close());
+// Playwright ends a Chrome that hangs, but only after 30 seconds.
+afterAll(() => browser?.close(), 60_000);
 
 beforeEach(async () => {
   page = await browser.newPage();
