@@ -1191,6 +1191,17 @@ li:nth-child(3n) .eyes {
   white-space: nowrap;
 }
 
+/* It leads out of the app. */
+a.option {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.option b {
+  color: var(--link);
+  text-decoration: underline;
+}
+
 .option.own {
   align-items: center;
   cursor: text;

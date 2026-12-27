@@ -13,12 +13,14 @@ import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
+import type { PullRequest } from "../shared/pullRequests.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   answerApproval,
   answerInquiry,
   closeInquiry,
   createChat,
+  decideMerge,
   deleteChat,
   fetchNeeds,
   finishRequest,
@@ -39,6 +41,7 @@ import { GoneFile } from "./FileCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
+import { MergeCard } from "./MergeCard.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
@@ -318,6 +321,53 @@ export function Talk(props: TalkProps) {
     );
   }
 
+  /** Pull requests that the user can have merged now, or has. In a paused project the app leaves them alone. */
+  const merges: { pullRequest: PullRequest; asked: ChatSummary }[] = [
+    ...(summary ? [summary] : []),
+    ...askedHere,
+  ].flatMap((asked) => {
+    const { state, approvals, pullRequests } = asked.request ?? {};
+    const isFree = ["waiting", "done"].includes(state ?? "") && !approvals?.length && !asked.inquiry;
+    if (!isFree || (project && project.state !== "active")) return [];
+    return pullRequests!
+      .filter(({ merge }) => merge.commit || (merge.done && asked.id !== chatId))
+      .map((pullRequest) => ({ pullRequest, asked }));
+  });
+
+  const offers = merges.filter(({ pullRequest: { merge } }) => merge.commit && !merge.waitsFor);
+
+  function renderMerge({ pullRequest, asked }: (typeof merges)[number]) {
+    const { url, repository, number, merge } = pullRequest;
+    const from = people(workerOn(asked.request));
+    if (merge.done) {
+      return <p className="event">{texts.merge.done(texts.review.name(repository, number))}</p>;
+    }
+    const elsewhere = asked.id !== chatId;
+    const tell = (question: string, text: string) => {
+      const quote = toQuote({ said: { text: question, name: from.name, request: asked.id }, direct: true });
+      return elsewhere ? act(() => replyTo(asked.id, chatId!, { text, quote }, [])) : send(text, [], quote);
+    };
+    return (
+      <Line person={from}>
+        <MergeCard
+          pullRequest={pullRequest}
+          work={elsewhere ? chatLink(asked.id) : undefined}
+          onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
+          onAnswer={(question, answer) => void tell(question, answer)}
+        />
+      </Line>
+    );
+  }
+
+  /** Below the last result of the request that it comes from */
+  function placeOf(asked: ChatSummary): Pick<Placed, "after" | "at"> {
+    const has = ({ results = [] }: Message) => results.some(({ id }) => id === asked.id);
+    const held = chat.queue.findLast(has)?.results?.findLast(({ id }) => id === asked.id);
+    const index = held ? -1 : chat.messages.findLastIndex(has);
+    if (index < 0) return { at: held?.at ?? asked.updatedAt };
+    return { after: chat.messages.slice(0, index).filter(({ role }) => role === "user").length, at: "" };
+  }
+
   const placed: Placed[] = [
     ...inquiries.map((asked) => {
       const { id, after, askedAt } = asked.inquiry;
@@ -327,6 +377,11 @@ export function Talk(props: TalkProps) {
       id: asked.id,
       at: asked.request!.replies!.at,
       content: renderUnanswered(asked),
+    })),
+    ...merges.map(({ pullRequest, asked }) => ({
+      id: pullRequest.url,
+      ...placeOf(asked),
+      content: renderMerge({ pullRequest, asked }),
     })),
   ];
 
@@ -429,7 +484,7 @@ export function Talk(props: TalkProps) {
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
-          questions={approvals.length + inquiries.length}
+          questions={approvals.length + inquiries.length + offers.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line

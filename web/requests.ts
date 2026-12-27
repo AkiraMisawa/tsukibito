@@ -72,7 +72,7 @@ export function describeProgress(
   if (state === "done") return review ?? conclusion;
   if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
   if (review) return review;
-  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  const needy = pullRequests.find(needsLook);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
 }
 
@@ -108,7 +108,7 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   const review = describeReview(request, texts);
   if (review) return review;
   if (state === "done") return conclusion || gist;
-  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  const needy = pullRequests.find(needsLook);
   if (needy) return describePullRequest(needy, texts);
   return stopped ? list.stopped : gist || list.awaitsReply;
 }
@@ -129,5 +129,12 @@ export function describeReview(request: ExpertRequest | undefined, { review: tex
 
 /** A pull request and how it stands, in one line */
 export function describePullRequest(pullRequest: PullRequest, texts: Texts): string {
-  return `${texts.pullRequest.name(pullRequest.number)}: ${describeStanding(pullRequest, texts)}`;
+  const { number, needsWork, merge } = pullRequest;
+  const news = !needsWork && merge.problem ? explain(texts, merge.problem) : describeStanding(pullRequest, texts);
+  return `${texts.pullRequest.name(number)}: ${news}`;
+}
+
+/** Whether the user has to know what has come of it */
+export function needsLook({ needsWork, merge }: PullRequest): boolean {
+  return needsWork || merge.problem !== null;
 }

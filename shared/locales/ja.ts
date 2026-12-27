@@ -10,6 +10,8 @@ export const ja: Texts = {
     "attachment-unreadable": (name) =>
       `${name} は読めない形式です。画像、PDF、文章のファイルを添付できます`,
     "attachments-too-large": () => "添付が多すぎます。合わせて30MBまでです",
+    "merge-changed": () => "マージを決めたあとに新しいコミットが入ったため、まだマージしていません",
+    "merge-conflict": () => "ほかの人がマージした変更と競合しているため、マージしていません",
     "approval-over": () => "この確認はもう終わっています",
     "account-unavailable": () => "このアカウントは今使えません。ログインし直してください",
     "api-key-missing": (variable) =>
@@ -240,6 +242,26 @@ export const ja: Texts = {
     fix: (expert) => `${expert}に対応してもらう`,
     request: "プルリクエストに対応が必要です。チェックの結果とコメントは、添付したファイルにあります。",
     problem: (reason) => `状況を確認できませんでした: ${reason}`,
+  },
+
+  merge: {
+    label: "マージ",
+    ask: (name) => `${name} をマージしますか？`,
+    now: "スカッシュでマージする",
+    later: "チェックが通ったらスカッシュでマージする",
+    passed: "チェックはすべて成功しています。コミットは1つにまとまります。",
+    unchecked: "コミットは1つにまとまります。チェックは見つかりませんでした。",
+    byItself: "戻ってくる必要はありません。それまでに何か変わったら、もう一度聞きます。",
+    look: "先にGitHubで見る",
+    lookEffect: "見ている間も、このカードは残ります。",
+    leave: "閉じて、自分でマージする",
+    undo: "マージをやめる",
+    planned: "マージ予定",
+    done: (name) => `${name} をマージしました。`,
+    waitsFor: {
+      checks: (name) => `チェックがすべて通ったら、${name} をマージします。`,
+      approval: (name) => `だれかの承認などでGitHubが許可したら、${name} をマージします。`,
+    },
   },
 
   review: {

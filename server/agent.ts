@@ -17,6 +17,7 @@ import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
 import type { ShownPassed } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
+import type { MergeDecision } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
@@ -361,7 +362,7 @@ export class Agent {
   async #reviewUnasked(url: string): Promise<void> {
     const message = { text: url, maxTokens: "shared" as const };
     const chatId = this.reviews.chatOf(url);
-    if (chatId) return void this.#dispatcher.add({ chatId, ...message }).catch(() => {});
+    if (chatId) return void this.#dispatch({ chatId, ...message }).catch(() => {});
     const { model, effort } = await this.#choose(null);
     const found = await this.reviews.find(url, this.#knownRepositories());
     this.#beginReview(found, { chatId: this.#engine.newId(model), model, effort, ...message });
@@ -453,7 +454,7 @@ export class Agent {
     // Only conversations of Copilot can lack a model.
     if (!canSwitch(chat.state.model ?? "", model)) throw new UserError("engine-fixed");
     this.pullRequests.settle(chatId);
-    await this.#dispatcher.add({ chatId, model, ...message, direct: true });
+    await this.#dispatch({ chatId, model, ...message, direct: true });
   }
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
@@ -468,7 +469,13 @@ export class Agent {
     const replies = { chatId: from, sent: [...sent, { text, quote }], at };
     this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
     this.pullRequests.settle(id);
-    await this.#dispatcher.add({ chatId: id, ...message, direct: true });
+    await this.#dispatch({ chatId: id, ...message, direct: true });
+  }
+
+  /** `sha` is the commit that the user was shown. No tool gets here: only the user has a pull request merged. */
+  decideMerge(id: string, url: string, sha: string, decision: MergeDecision): void {
+    if (this.#isOpen(id)) throw new UserError("busy");
+    this.pullRequests.decide(id, url, sha, decision);
   }
 
   /** Shows the user a card with questions, also in the conversation that a request was made in. */
@@ -492,7 +499,7 @@ export class Agent {
     const message = { ...describeAnswers(inquiry.questions, answers), answers: true };
     this.inquiries.close(chatId);
     if (from) await this.reply(chatId, { ...message, from });
-    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+    else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   /** Takes a question away that the user doesn't want to answer. */
@@ -565,7 +572,7 @@ export class Agent {
       ...{ reportTo: origin.chatId, followUp, told: undefined, done: false, problem: undefined },
     });
     // What goes wrong from here on is part of the result.
-    void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
+    void this.#dispatch({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
   }
 
@@ -807,7 +814,7 @@ export class Agent {
     const { chatId } = message;
     this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add(message).catch(() => {});
+    void this.#dispatch(message).catch(() => {});
     return chatId;
   }
 
@@ -1013,6 +1020,12 @@ export class Agent {
   #filesFor(chatId: string): ProjectFile[] {
     const project = this.projects.of(chatId);
     return project === undefined ? [] : this.projects.files(project);
+  }
+
+  /** Whoever goes on may change what the user has agreed to merge. */
+  #dispatch(message: Parameters<Dispatcher["add"]>[0]): Promise<void> {
+    this.pullRequests.hold(message.chatId);
+    return this.#dispatcher.add(message);
   }
 
   /** Whether the expert works on a request, or will */
@@ -1270,7 +1283,7 @@ export class Agent {
       return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
     }
     if (this.#isOpen(id)) return "queued";
-    return (done || tidied) && !this.pullRequests.needWork(id) ? "done" : "waiting";
+    return (done || tidied) && !this.pullRequests.needUser(id) ? "done" : "waiting";
   }
 
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */

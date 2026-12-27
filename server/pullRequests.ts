@@ -23,6 +23,8 @@ export type Forge = {
   /** Finds pull requests in all repositories on the same server, latest first. */
   search(query: string): Promise<unknown>;
   text(path: string): Promise<string>;
+  /** Makes one commit of a pull request, unless it has other commits by now. */
+  merge(number: number, sha: string): Promise<void>;
 };
 
 export class ForgeError extends Error {
@@ -57,9 +59,9 @@ export async function forgeOf(address: string, options: SignIn = {}): Promise<Fo
   if (!place) throw new Error("The repository is not on a server");
   const api = apiOf(place.origin);
   const token = await tokenFor(place, options);
-  const ask = async (path: string, body?: object): Promise<string> => {
+  const ask = async (path: string, body?: object, method = body ? "POST" : "GET"): Promise<string> => {
     const response = await fetch(`${api}${path}`, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}` },
       body: body && JSON.stringify(body),
       signal: within(TIMEOUT_MS, options.signal),
@@ -79,6 +81,9 @@ export async function forgeOf(address: string, options: SignIn = {}): Promise<Fo
     },
     json: async (path, body) => JSON.parse(await inRepository(path, body)),
     text: inRepository,
+    merge: async (number, sha) => {
+      await ask(`/repos/${place.path}/pulls/${number}/merge`, { sha, merge_method: "squash" }, "PUT");
+    },
   };
 }
 

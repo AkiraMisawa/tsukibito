@@ -23,6 +23,8 @@ type Comment = {
   /** The file and the line, if it is about one */
   place?: string;
   text: string;
+  /** Whether it came with an approval */
+  approves?: boolean;
 };
 
 /** A pull request as it is on GitHub now */
@@ -35,6 +37,8 @@ export type PullRequestView = {
   /** Oldest first */
   comments: Comment[];
   approved: boolean;
+  /** GitHub's word for what is in the way of merging it, such as "blocked" or "dirty" */
+  standing: string | null;
 };
 
 const user = z.object({ login: z.string(), type: z.string().optional() }).nullable();
@@ -44,6 +48,7 @@ const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
   merged_at: z.string().nullable(),
   head: z.object({ sha: z.string() }),
+  mergeable_state: z.string().nullish(),
 });
 
 const checkRunsSchema = z.object({
@@ -88,7 +93,9 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
   ]);
   const { sha } = pullRequest.head;
   const comments = [
-    ...reviews.map(({ user, body, submitted_at = "" }) => ({ user, body, at: submitted_at })),
+    ...reviews.map(({ user, body, state, submitted_at = "" }) => {
+      return { user, body, at: submitted_at, approves: state === "APPROVED" };
+    }),
     ...remarks.map(({ user, body, created_at, path, line }) => {
       return { user, body, at: created_at, place: line ? `${path}:${line}` : path };
     }),
@@ -108,6 +115,7 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
       .filter(({ at }) => since === null || Date.parse(at) > Date.parse(since))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
+    standing: pullRequest.mergeable_state ?? null,
   };
 }
 

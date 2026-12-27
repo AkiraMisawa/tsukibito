@@ -91,6 +91,12 @@ const correctionSchema = z.strictObject({
   updatedAt: z.string(),
 });
 
+const mergeSchema = z.strictObject({
+  url: z.string(),
+  sha: z.string(),
+  decision: z.enum(["merge", "undo", "leave"]),
+});
+
 /** A comment that the user writes on a line of a pull request */
 const remarkSchema = z.strictObject({
   path: z.string().min(1),
@@ -631,6 +637,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
     (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/merge", async (c) => {
+    const { url, sha, decision } = await readBody(c, mergeSchema);
+    (await host.agent).decideMerge(c.req.param("id"), url, sha, decision);
     return c.body(null, 204);
   });
 

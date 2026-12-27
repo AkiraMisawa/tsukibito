@@ -5,7 +5,7 @@ import { useTexts } from "./language.ts";
 
 const PickGrid = lazy(() => import("./PickGrid.tsx"));
 
-const LETTERS = "ABCDEFG";
+export const LETTERS = "ABCDEFG";
 
 type Props = {
   inquiry: Inquiry;
@@ -118,16 +118,16 @@ function recommended({ options }: InquiryQuestion): Choice {
 
 type OptionProps = {
   letter: string;
-  /** Names the options that belong together */
-  group: string;
-  picked: boolean;
+  /** Names the options that belong together, if one is chosen before the answer is sent */
+  group?: string;
+  picked?: boolean;
   onPick?: () => void;
   /** Set if picking it is the answer */
   onAnswer?: () => void;
   children: React.ReactNode;
 };
 
-function Option({ letter, group, picked, onPick, onAnswer, children }: OptionProps) {
+export function Option({ letter, group, picked, onPick, onAnswer, children }: OptionProps) {
   const content = (
     <>
       <span className="letter" aria-hidden="true">
@@ -161,7 +161,7 @@ type OwnAnswerProps = {
 };
 
 /** An answer in the user's own words. It belongs to this question, whatever else goes on around it. */
-function OwnAnswer({ letter, question, text, onChange, onAnswer }: OwnAnswerProps) {
+export function OwnAnswer({ letter, question, text, onChange, onAnswer }: OwnAnswerProps) {
   const texts = useTexts().inquiry;
   const isWritten = text.trim() !== "";
   return (

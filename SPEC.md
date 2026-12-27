@@ -148,13 +148,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-4** Commands in the sandbox see neither the conversations, settings and sign-ins of the app nor keys in environment variables. In the home folder of the user, they see only programs.
 - **DEV-5** A command runs outside of the sandbox only after the user allows it. On a computer without a sandbox, that is every command.
 - **DEV-6** Commands in the sandbox reach a web site only after the user allows it, and no server on this computer. With GitHub Copilot, they have to leave the sandbox to reach a site.
-- **DEV-7** A change leaves the computer only after the user has seen it file by file and allowed it. It becomes a pull request that the conversation leads to, or a branch if the server takes no pull requests from the app. The app never merges.
+- **DEV-7** A change leaves the computer only after the user has seen it file by file and allowed it. It becomes a pull request that the conversation leads to, or a branch if the server takes no pull requests from the app.
 - **DEV-8** Further changes in the same request go into the same pull request.
 - **DEV-9** The copies are deleted with the conversation.
 - **DEV-10** Whatever a command leaves in a copy, the app never starts it.
 - **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
 - **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
 - **DEV-13** With the copy, an expert gets the standards for this repository (**REVIEW-11**) and learns which rules, design documents and linters it has. The user is shown a change only once the expert has said what it does to the architecture, and has answered every line of the standards with a reason. The answers stand above the files, what is broken first. They don't go into the pull request.
+- **DEV-14** Only the user has a pull request merged, on a card in the conversation of the request and in the one that it was made in. The card belongs to the commit that the user sees. The app merges it into one commit as soon as the checks have passed and the server allows it. It doesn't merge if new commits, failed checks or comments arrive, or if the expert goes on, and asks again. If the server refuses, the request needs the user and says why. The card also leads to the pull request, takes an answer to the expert, and closes for those who merge without the app.
 
 ## Reviews
 

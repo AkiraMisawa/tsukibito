@@ -11,6 +11,8 @@ export const en = {
     "attachment-unreadable": (name: string) =>
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
+    "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
+    "merge-conflict": () => "It wasn't merged, because it conflicts with what others have merged.",
     "approval-over": () => "This question has already been closed.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -249,6 +251,28 @@ export const en = {
     fix: (expert: string) => `Have ${expert} look at it`,
     request: "The pull request needs more work. The file says what the checks and the reviewers have found.",
     problem: (reason: string) => `Could not look at it: ${reason}`,
+  },
+
+  merge: {
+    label: "Merge",
+    ask: (name: string) => `Merge ${name}?`,
+    now: "Merge by squash",
+    later: "Merge by squash once the checks have passed",
+    passed: "All checks have passed. Its commits become one.",
+    unchecked: "Its commits become one. The app sees no checks for it.",
+    byItself: "You don't have to come back. If something changes until then, I ask again.",
+    look: "Look at it on GitHub first",
+    lookEffect: "The question stays here meanwhile.",
+    leave: "Close, I merge it myself",
+    undo: "Don't merge it",
+    planned: "will be merged",
+    done: (name: string) => `The app has merged ${name}.`,
+    waitsFor: {
+      checks: (name: string) => `${name} will be merged as soon as its checks have passed.`,
+      approval: (name: string) => {
+        return `${name} will be merged as soon as GitHub allows it, for example once someone has approved it.`;
+      },
+    },
   },
 
   review: {

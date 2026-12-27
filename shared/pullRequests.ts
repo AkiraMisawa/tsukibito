@@ -21,4 +21,20 @@ export type PullRequest = {
   needsWork: boolean;
   /** Why the app could not look at it */
   problem: Problem | null;
+  merge: Merge;
 };
+
+/** Whether the app merges it. Only the user decides that, and only about the commit that they were shown */
+export type Merge = {
+  /** The latest commit, if the user can decide about it now or has agreed to it */
+  commit: string | null;
+  /** What it waits for once the user has agreed: its checks, or that GitHub allows it */
+  waitsFor: "checks" | "approval" | null;
+  /** Why it was not merged although the user had agreed */
+  problem: Problem | null;
+  /** Whether the app has merged it */
+  done: boolean;
+};
+
+/** To merge it once nothing is in the way, not to do so after all, or to leave it to the user */
+export type MergeDecision = "merge" | "undo" | "leave";

@@ -23,6 +23,7 @@ import type {
   ProjectState,
   ShownFile,
 } from "../shared/projects.ts";
+import type { MergeDecision } from "../shared/pullRequests.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
@@ -506,6 +507,11 @@ export async function answerInquiry(
   from?: string,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from });
+}
+
+/** `sha` is the commit that the user has seen. */
+export async function decideMerge(chatId: string, url: string, sha: string, decision: MergeDecision): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/merge`, { url, sha, decision });
 }
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {

@@ -38,6 +38,10 @@ type Opinions = {
   logs: Record<number, string>;
   /** Whether the sign-in may not see the checks */
   hidesChecks: boolean;
+  /** What is in the way of merging, such as "blocked". "clean" if nothing is */
+  mergeable_state: string;
+  /** Why nobody may merge */
+  forbids: string | null;
 };
 
 export type FakeForge = {
@@ -101,7 +105,7 @@ export async function startFakeForge({
   const pullRequests: PullRequest[] = [];
   const opinions: Opinions = {
     ...{ check_runs: [], statuses: [], reviews: [], comments: [], talk: [] },
-    ...{ logs: {}, hidesChecks: false },
+    ...{ logs: {}, hidesChecks: false, mergeable_state: "clean", forbids: null },
   };
   const sentReviews: object[] = [];
   const waiting: FakeForge["waiting"] = { personally: [], asTeam: [] };
@@ -156,6 +160,7 @@ export async function startFakeForge({
 
     async function answerAbout(path: string) {
       const { reviews, comments, talk, check_runs, statuses, logs, hidesChecks } = opinions;
+      const { mergeable_state, forbids } = opinions;
       const [, job] = /^actions\/jobs\/(\d+)\/logs$/.exec(path) ?? [];
       if (job) return res.end(logs[Number(job)]);
       if (path.startsWith("commits/")) {
@@ -176,13 +181,21 @@ export async function startFakeForge({
         }
         return answer(200, { html_url: `${origin}/acme/pricer/pull/${number}#review-${sentReviews.length}` });
       }
+      if (part === "merge") {
+        const { sha, merge_method } = JSON.parse(body.toString());
+        const pullRequest = pullRequests[Number(number) - 1]!;
+        if (forbids) return answer(405, { message: forbids });
+        if (sha !== (await latestOf(pullRequest))) return answer(409, { message: "Head branch was modified" });
+        if (req.method !== "PUT" || merge_method !== "squash") return answer(422, {});
+        await merge(pullRequest);
+        return answer(200, { merged: true });
+      }
       if (part) {
         return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
       }
-      const { head, base, ...known } = pullRequests[Number(number) - 1]!;
-      const { stdout } = await git(["rev-parse", head], { directory: repository });
-      const sha = stdout.toString().trim();
-      answer(200, { ...known, head: { sha }, base: { ref: base } });
+      const { base, ...known } = pullRequests[Number(number) - 1]!;
+      const head = { sha: await latestOf(known) };
+      answer(200, { ...known, head, base: { ref: base }, mergeable_state });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -254,6 +267,19 @@ export async function startFakeForge({
     pullRequests.push({ ...about, html_url, state: "open", merged_at: null });
     return pullRequests.at(-1)!;
   };
+  const latestOf = async ({ head }: Pick<PullRequest, "head">) => {
+    return (await git(["rev-parse", head], { directory: repository })).stdout.toString().trim();
+  };
+  const merge = async (pullRequest: PullRequest, corrections: Files = {}) => {
+    await inFiles("fetch", "--quiet", repository, "main");
+    await inFiles("checkout", "--quiet", "-B", "main", "FETCH_HEAD");
+    await inFiles("fetch", "--quiet", repository, pullRequest.head);
+    await inFiles("merge", "--quiet", "--squash", "FETCH_HEAD");
+    await commit(corrections);
+    const merge_commit_sha = (await inFiles("rev-parse", "HEAD")).stdout.toString().trim();
+    const merged_at = new Date().toISOString();
+    Object.assign(pullRequest, { state: "closed", merged_at, merge_commit_sha });
+  };
   if (Object.keys(contents).length > 0) await commit(contents);
 
   return {
@@ -266,16 +292,7 @@ export async function startFakeForge({
     propose,
     git: (...args) => git(args, { directory: repository }),
     fallSilent: () => new Promise((resolve) => (ignore = resolve)),
-    merge: async (corrections = {}) => {
-      const last = pullRequests.at(-1)!;
-      await inFiles("fetch", "--quiet", repository, "main");
-      await inFiles("checkout", "--quiet", "-B", "main", "FETCH_HEAD");
-      await inFiles("fetch", "--quiet", repository, last.head);
-      await inFiles("merge", "--quiet", "--squash", "FETCH_HEAD");
-      await commit(corrections);
-      const merge_commit_sha = (await inFiles("rev-parse", "HEAD")).stdout.toString().trim();
-      Object.assign(last, { state: "closed", merged_at: new Date().toISOString(), merge_commit_sha });
-    },
+    merge: (corrections) => merge(pullRequests.at(-1)!, corrections),
     read: (branch, path) =>
       git(["show", `${branch}:${path}`], { directory: repository }).then(
         ({ stdout }) => stdout.toString(),
