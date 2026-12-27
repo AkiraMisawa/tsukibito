@@ -1,13 +1,8 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import { isShortcut, MODIFIER } from "./keys.ts";
 
-const isMac = /^Mac/.test(navigator.platform);
-/** The key to hold. Browsers and other apps use the same one to switch with a number */
-const MODIFIER = isMac ? "Meta" : "Control";
 /** Long enough that copying with the keyboard shows nothing */
 const HOLD_MS = 400;
-
-/** For the attribute that tells screen readers about it */
-export const numberKey = (number: number) => `${MODIFIER}+${number}`;
 
 /**
  * Opens one of the first nine links with its number and ⌘, or Ctrl outside of macOS. Returns
@@ -17,11 +12,10 @@ export function useNumberKeys(links: string[], onNavigate: () => void): boolean 
   const [shown, setShown] = useState(false);
 
   const open = useEffectEvent((event: KeyboardEvent): boolean => {
-    const isHeld = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     // The place of the key, because some keyboards have the digits on the shifted level.
     const [, digit] = /^Digit([1-9])$/.exec(event.code) ?? [];
     const link = links[Number(digit) - 1];
-    if (!isHeld || event.altKey || event.shiftKey || !link) return false;
+    if (!isShortcut(event) || !link) return false;
     // Otherwise the browser would switch to another tab.
     event.preventDefault();
     event.stopPropagation();

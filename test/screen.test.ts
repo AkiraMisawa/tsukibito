@@ -725,3 +725,48 @@ test("a number opens an entry of the list", { tags: ["SCREEN-12"] }, async () =>
   await page.keyboard.press("ControlOrMeta+Shift+3");
   expect(await message().inputValue()).toBe("2");
 });
+
+test("a key closes the list and opens it again", { tags: ["SCREEN-13"] }, async () => {
+  await open();
+  const list = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  const button = page.getByRole("button", { name: "Menu", exact: true });
+  const isOpen = () => button.getAttribute("aria-expanded");
+  await list.waitFor();
+
+  // It works while typing, and types nothing.
+  await message().press("ControlOrMeta+b");
+  await list.waitFor({ state: "hidden" });
+  expect(await isOpen()).toBe("false");
+  expect(await message().inputValue()).toBe("");
+  // The numbers work without the list.
+  await page.keyboard.press("ControlOrMeta+1");
+  await page.reload();
+  await button.waitFor();
+  expect(await list.isVisible()).toBe(false);
+  await button.click();
+  await list.waitFor();
+  await page.reload();
+  await list.waitFor();
+
+  // Holding the key counts once, and other keys don't count.
+  await page.keyboard.down("ControlOrMeta");
+  await page.keyboard.down("b");
+  await page.keyboard.down("b");
+  await list.waitFor({ state: "hidden" });
+  await page.keyboard.up("b");
+  await page.keyboard.up("ControlOrMeta");
+  await page.keyboard.press("ControlOrMeta+Shift+B");
+  expect(await isOpen()).toBe("false");
+
+  // On a narrow screen the list is on its own.
+  await page.keyboard.press("ControlOrMeta+b");
+  await list.waitFor();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await list.waitFor({ state: "hidden" });
+  await page.keyboard.press("ControlOrMeta+b");
+  await list.waitFor();
+  await person("tsukibito").click();
+  await list.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await list.waitFor();
+});

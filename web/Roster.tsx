@@ -5,6 +5,7 @@ import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { Face, GroupFace } from "./Face.tsx";
+import { shortcut } from "./keys.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import {
@@ -19,7 +20,7 @@ import {
 import { byUrgency, isOpen, needsUser, stateOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
-import { numberKey, useNumberKeys } from "./useNumberKeys.ts";
+import { useNumberKeys } from "./useNumberKeys.ts";
 import type { Overview } from "./useOverview.ts";
 
 type State = ExpertRequest["state"];
@@ -65,7 +66,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
     const number = links.indexOf(href) + 1;
     if (number > 9) return { href };
     const shown = showsNumbers ? number : undefined;
-    return { href, "aria-keyshortcuts": numberKey(number), "data-number": shown };
+    return { href, "aria-keyshortcuts": shortcut(number), "data-number": shown };
   };
 
   const projectEntry = (project: Project) => {
