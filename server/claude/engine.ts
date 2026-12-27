@@ -13,7 +13,7 @@ import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, withFullPaths } from "./permissions.ts";
-import { BEFORE_COMMANDS, hasSandbox, sandboxOptions } from "./sandbox.ts";
+import { beforeCommands, hasSandbox, sandboxOptions } from "./sandbox.ts";
 import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
 import { ClaudeSession } from "./session.ts";
 import { describeSkills } from "./skills.ts";
@@ -45,6 +45,9 @@ const ENVIRONMENT = {
   CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000",
   // Knowledge belongs into the folders of the experts.
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  // Each command starts in the folder of the expert. Following a command to another folder would
+  // send the long explanation of the sandbox again.
+  CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
   CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
   CLAUDE_CODE_DISABLE_BUNDLED_SKILLS: "1",
   // Files named with @ in a message would reach the model without permission.
@@ -83,7 +86,7 @@ export class ClaudeEngine implements Engine {
     this.#workspace = join(home, "workspace");
     mkdirSync(this.#workspace, { recursive: true });
     this.#beforeCommands = join(this.#directory, "before-commands.sh");
-    writeFileSync(this.#beforeCommands, BEFORE_COMMANDS);
+    writeFileSync(this.#beforeCommands, beforeCommands());
     this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
   }
 
@@ -188,7 +191,12 @@ export class ClaudeEngine implements Engine {
       ...(workspace && { additionalDirectories: [workspace.directory] }),
       ...(sandboxed && {
         sandbox: sandboxOptions(workspace, cwd),
-        env: { ...this.#env, CLAUDE_ENV_FILE: this.#beforeCommands },
+        env: {
+          ...this.#env,
+          CLAUDE_ENV_FILE: this.#beforeCommands,
+          // Holds the output of commands. On macOS, many programs fail if the sandbox hides it.
+          CLAUDE_CODE_TMPDIR: join(workspace.directory, ".tmp"),
+        },
       }),
       permissionMode: "default",
       hooks: {
