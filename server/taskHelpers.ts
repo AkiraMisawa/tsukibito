@@ -106,7 +106,7 @@ export class TaskHelpers {
 
   #fields(): Field[] {
     const { experts, requests, tasks } = this.#from;
-    const done = Object.groupBy(
+    const done = Map.groupBy(
       requests.all.map(([, record]) => record).filter(({ done }) => done),
       ({ expert }) => expert,
     );
@@ -114,7 +114,7 @@ export class TaskHelpers {
       .list()
       .filter(({ id, problem }) => !problem && tasks.modeOf(id) !== "never")
       .map(({ id, name, description }) => {
-        const past = done[id]?.map(({ title = "" }) => title) ?? [];
+        const past = done.get(id)?.map(({ title = "" }) => title) ?? [];
         return {
           expert: id,
           words: new Map(

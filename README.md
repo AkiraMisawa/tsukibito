@@ -125,7 +125,7 @@ The experts work in the background. You can go on with tsukibito meanwhile, or l
 
 Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
 
-For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it.
+For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it, or in a project as a request.
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
 
@@ -135,18 +135,20 @@ Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/expe
 
 ## Projects
 
-An expert takes care of a kind of work for years. A project has one goal, needs several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later:
+An expert takes care of a kind of work for years. A project has one goal, can need several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later:
 
 | Setting | Meaning | When omitted |
 | --- | --- | --- |
 | Goal | What is true once it is done | tsukibito doesn't know what the work is for |
 | Rules | What everybody who works on it has to keep to | None |
 | Experts | Those that tsukibito may ask | All of them |
-| Repositories | Those whose code the experts may change in it. See "Changing code" | Only those of each expert |
-| Folders and files | What the experts may read in it, where it is on your computer | Only those of each expert |
+| Repositories | Those whose code may be changed in it. See "Changing code" | Only those of each expert |
+| Folders and files | What may be read in it, where it is on your computer | Only those of each expert |
 | Model and effort | For its new conversations, requests and automatic work. An expert with its own keeps it | As in the settings |
 
-Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to tell the expert something.
+Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to add something.
+
+A request goes to the expert that fits. If none does, tsukibito does it itself in the same way, with the folders and repositories of the project. So a project also works before you have any expert.
 
 Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its requests, or out again.
 

@@ -209,8 +209,8 @@ export type RequestOrigin = { chatId: string; callId: string };
 
 /** One piece of work for an expert. Each request is a conversation of its own */
 export type ExpertRequest = {
-  /** Expert id */
-  expert: string;
+  /** Expert id. null if tsukibito does it itself */
+  expert: string | null;
   /** "queued" until the expert can begin, "waiting" for the user */
   state: "queued" | "working" | "waiting" | "done";
   /** One line left by the expert */

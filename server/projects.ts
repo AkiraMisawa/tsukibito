@@ -125,10 +125,10 @@ export class Projects {
     return this.#ids().includes(id);
   }
 
-  /** Whether an expert may be asked in a project */
-  includes(id: string, expert: string): boolean {
+  /** Whether an expert may be asked in a project. tsukibito itself, as null, always may. */
+  includes(id: string, expert: string | null): boolean {
     const { experts } = this.#read(id);
-    return experts.length === 0 || experts.includes(expert);
+    return expert === null || experts.length === 0 || experts.includes(expert);
   }
 
   /** Returns the id. */
