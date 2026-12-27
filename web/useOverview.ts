@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
+import type { TaskView } from "../shared/tasks.ts";
 import type { Triggers } from "../shared/triggers.ts";
-import { fetchChats, fetchExperts, fetchProjects, fetchTriggers } from "./api.ts";
+import { fetchChats, fetchExperts, fetchProjects, fetchTasks, fetchTriggers } from "./api.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
 /** Slower, but enough for notifications */
@@ -13,6 +14,8 @@ export type Overview = {
   experts: Expert[];
   projects: Project[];
   triggers: Triggers;
+  /** null until they are loaded */
+  tasks: TaskView | null;
 };
 
 export const emptyOverview: Overview = {
@@ -20,9 +23,10 @@ export const emptyOverview: Overview = {
   experts: [],
   projects: [],
   triggers: { paused: false, triggers: [] },
+  tasks: null,
 };
 
-/** Conversations, experts, projects and automatic work. Reloads to show progress everywhere. */
+/** Conversations, experts, projects, automatic work and tasks. Reloads to show progress everywhere. */
 export function useOverview(onError: (error: unknown) => void) {
   const [overview, setOverview] = useState<Overview>();
   const loaded = useRef("");
@@ -30,13 +34,14 @@ export function useOverview(onError: (error: unknown) => void) {
 
   const reload = useCallback(async () => {
     loadedAt.current = Date.now();
-    const [chats, experts, projects, triggers] = await Promise.all([
+    const [chats, experts, projects, triggers, tasks] = await Promise.all([
       fetchChats(),
       fetchExperts(),
       fetchProjects(),
       fetchTriggers(),
+      fetchTasks(),
     ]);
-    const found = { chats, experts, projects, triggers };
+    const found = { chats, experts, projects, triggers, tasks };
     // Don't render again if nothing has changed.
     const text = JSON.stringify(found);
     if (text === loaded.current) return;

@@ -10,6 +10,7 @@ import { offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { settingsFileLink } from "./place.ts";
+import { Weekdays } from "./Weekdays.tsx";
 
 type Props = {
   setting: Setting;
@@ -88,6 +89,21 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return text(asText, { placeholder: view.defaultExpertsDirectory });
       case "sharing.repository":
         return text(asText, { placeholder: "my-company/experts" });
+      case "workday.start":
+      case "workday.end":
+      case "workday.breakStart":
+      case "workday.breakEnd":
+        // It has no placeholder, so it shows the default as its value.
+        return text(asText, { type: "time", value: value ?? schema.default });
+      case "workday.days":
+        return (
+          <div className="days" role="group" aria-label={title}>
+            <Weekdays
+              chosen={(value ?? schema.default) as number[]}
+              onChange={(days) => void change(days)}
+            />
+          </div>
+        );
     }
     if (schema.enum) return choice(schema.enum, undefined, (option) => option);
     if (schema.type === "boolean") {
@@ -183,7 +199,7 @@ type TextProps = {
   value: unknown;
   format: Format;
   multiline?: boolean;
-  type?: "text" | "number";
+  type?: "text" | "number" | "time";
   /** Whether a form refuses to go on without it */
   required?: boolean;
   placeholder?: string;

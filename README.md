@@ -16,6 +16,7 @@ What it can do:
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
+- Turn messages into tasks and plan them between the meetings of your calendar, without a model
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
 - Show what was spent per expert, conversation, model and day, and how much of it was work that started by itself. Records begin with this version and stay when you delete a conversation
 - Switch the UI between English and Japanese
@@ -165,6 +166,18 @@ projects/
 
 All projects share the limit of requests in progress. The top of the page shows how many there are. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
+## Tasks
+
+What others ask you for goes under **Tasks**. Nothing there uses a model, so it costs no tokens.
+
+Paste a message from a chat or a mail anywhere on the page, or write a line such as "Send Kim the report by Thursday". The app finds who asked and until when, marks where in the message it has read that, and adds the task once you agree. If the message doesn't say clearly when something is due, the app asks you instead of guessing.
+
+The plan puts your tasks into the time between your meetings, those that are due first at first. What you don't get done moves on by itself. If a deadline can't be met in any order, the app says how much time is missing, already before you add the task. To do something on a certain day, open the task and choose the day, or drag it there in the calendar.
+
+To let the plan know your meetings, add your calendar below the week in **Calendar**, with its address in the iCal format. For a Google calendar, open it on a computer: **Settings**, then your calendar, then **Integrate calendar**, then **Secret address in iCal format**. Whoever knows this address can read the calendar, so the app keeps it in `~/.tsukibito/calendars` and never shows it again. Some companies switch this address off. The app reads a calendar again every five minutes.
+
+Your working hours, the break, and the time that stays free every day for sudden requests are in the settings.
+
 ## Sharing experts
 
 Several people can use the same experts from a Git repository. If you already have one, enter its name in **Settings > Experts**, such as `my-company/experts`. That is all: the app fetches it and lists its experts below your own.
@@ -301,11 +314,11 @@ Write them in `mcpServers` in the file, in the same form as `servers` in the `mc
 
 The app trusts the certificates that are installed on the computer, so charts and pull requests also work with servers that have a certificate of the company.
 
-Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that charts can read their data. This needs Node.js 22.21 or later.
+Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that the app can read the data of charts and your calendars. This needs Node.js 22.21 or later.
 
 ### Where things are kept
 
-Settings, conversations, requests, projects and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
+Settings, conversations, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
 
 ## Development
 

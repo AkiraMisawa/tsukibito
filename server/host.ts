@@ -11,10 +11,12 @@ import {
   readConfigText,
   readValues,
 } from "./configFile.ts";
+import { Calendars } from "./calendars.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
 import { SharedExperts } from "./sharing.ts";
 import { mcpServers } from "./mcp.ts";
+import { Tasks } from "./tasks.ts";
 
 /** How often to look at the settings file, and whether a new agent can take over */
 const CHECK_MS = 1000;
@@ -36,9 +38,13 @@ export class Host {
   #stopped = false;
 
   readonly sharing: SharedExperts;
+  readonly tasks: Tasks;
+  readonly calendars: Calendars;
 
   private constructor(home: string) {
     this.home = home;
+    this.tasks = new Tasks(home);
+    this.calendars = new Calendars(home);
     this.sharing = new SharedExperts({
       home,
       config: () => this.#config,
@@ -227,9 +233,10 @@ function check(text: string): Config {
 
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
-  const used = ({ $schema, language, port, prices, experts, parallelRequests, sharing, ...rest }: Config) => ({
-    ...rest,
-    repository: sharing.repository,
-  });
+  const used = (config: Config) => {
+    const { $schema, language, port, prices, experts, parallelRequests, workday, sharing, ...rest } =
+      config;
+    return { ...rest, repository: sharing.repository };
+  };
   return !isDeepStrictEqual(used(current), used(next));
 }

@@ -146,6 +146,28 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-10** The list on the left shows how each project stands, and whether something in it needs the user or is new. The start page of tsukibito names the project of each request.
 - **PROJ-11** A project shows how many requests are in progress, of those that the settings allow at once.
 
+## Tasks
+
+What the user has to do. No model is involved in any of it.
+
+- **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees.
+- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names.
+- **TASK-3** If the message names a meeting that is in the calendar, the task is due when that meeting starts.
+- **TASK-4** A message from somebody with open tasks can move the due date of one of them instead of adding another.
+- **TASK-5** The plan puts the open tasks into the time between the meetings, those that are due first at first. What was not done moves on by itself.
+- **TASK-6** The settings say when the user works, and how much time of every day stays free for sudden requests. The user can take single days off.
+- **TASK-7** The user can choose the day for a task, by dragging it or in its fields, and the first day on which it can be done. The plan keeps to both.
+- **TASK-8** If a deadline can't be met in any order, the screen says how much time is missing and until when, already before a new task is added. It offers a message that asks for more time. If only the days that the user has chosen are the reason, it offers to choose them again.
+- **TASK-9** The list shows the open tasks by the day on which the plan begins them, and how full each day is.
+- **TASK-10** The calendar shows a week with the meetings, the tasks between them, and what is due on each day.
+- **TASK-11** Every field of a task can be changed. Adding, finishing, moving, and deleting can be undone. For a finished task there is a message to whoever asked for it.
+- **TASK-12** Finished tasks stay in a table that can be sorted, filtered, and copied to Excel.
+- **TASK-13** Meetings come from any number of calendars in the iCal format, such as the secret address of a Google calendar. This includes repeated, moved, and cancelled meetings, other time zones, and whole days. What the calendar shows as free, or the user has declined, takes no time.
+- **TASK-14** If a calendar can't be read, the screen says why, and the plan goes on with the meetings of the last time.
+- **TASK-15** The address of a calendar stays on this computer, outside the settings. Neither the screen nor an error shows it again.
+- **TASK-16** The start page of tsukibito says how many tasks are planned for today, and whether time is missing.
+- **TASK-17** A task can belong to a project, which lists its tasks beside the conversation.
+
 ## Knowledge
 
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added.

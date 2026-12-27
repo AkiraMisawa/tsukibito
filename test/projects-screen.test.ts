@@ -22,7 +22,7 @@ import { azure, get, home, post, restartWith, settle } from "./harness.ts";
 const STOCK = "Instructions for stock";
 
 /** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests and files" });
+const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
 const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 const ask = (title: string, expert = "stock"): Call => ({
   by: "ask_expert",
