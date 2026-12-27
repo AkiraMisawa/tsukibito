@@ -85,7 +85,8 @@ export function Messages(props: Props) {
   }, [questions]);
 
   // Keeps the end in view when a graph appears, the input grows or the window shrinks.
-  useEffect(() => {
+  // It ends with the elements. A later end would still report that they are gone.
+  useLayoutEffect(() => {
     const observer = new ResizeObserver(follow);
     observer.observe(scroller.current!);
     observer.observe(content.current!);

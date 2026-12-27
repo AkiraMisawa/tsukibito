@@ -1,13 +1,20 @@
 import { useRef, useState } from "react";
-import type { Expert, ModelOption } from "../shared/chat.ts";
+import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
-import { changeProject, createProject, deleteProject, setProjectState, toProblem } from "./api.ts";
+import {
+  changeProject,
+  createProject,
+  deleteProject,
+  moveChat,
+  setProjectState,
+  toProblem,
+} from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
-import { homeLink, pageLink, projectLink } from "./place.ts";
+import { chatLink, homeLink, pageLink, projectLink } from "./place.ts";
 import { asText, TextControl, type Format } from "./SettingItem.tsx";
 
 const NOTHING: ProjectDraft = {
@@ -21,20 +28,32 @@ const NOTHING: ProjectDraft = {
   effort: null,
 };
 
-type NewProps = { experts: Expert[]; onChange: () => Promise<void> };
+/** Longer than this, a title is a question rather than a name. */
+const MAX_NAME = 60;
+const nameFrom = (title = "") => (title.length <= MAX_NAME ? title : "");
+
+type Common = { experts: Expert[]; onChange: () => Promise<void> };
+type NewProps = Common & {
+  /** The conversation that moves into the project */
+  from?: ChatSummary;
+};
 
 /** The page to create a project */
-export function NewProject({ experts, onChange }: NewProps) {
+export function NewProject({ from, experts, onChange }: NewProps) {
   const texts = useTexts();
-  const [draft, setDraft] = useState(NOTHING);
+  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
   const [problem, setProblem] = useState<Problem | null>(null);
 
   async function create() {
     setProblem(null);
     try {
-      const id = await createProject(draft);
+      const expert = from?.request?.expert;
+      // Whoever works on the conversation works on the project, too.
+      const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
+      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      if (from) await moveChat(from.id, id);
       await onChange();
-      location.hash = projectLink(id);
+      location.hash = from ? chatLink(from.id) : projectLink(id);
     } catch (error) {
       setProblem(toProblem(error));
     }
@@ -49,6 +68,7 @@ export function NewProject({ experts, onChange }: NewProps) {
             void create();
           }}
         >
+          {from && <p>{texts.project.from(from.title)}</p>}
           <Fields
             draft={draft}
             experts={experts}
@@ -68,7 +88,7 @@ export function NewProject({ experts, onChange }: NewProps) {
   );
 }
 
-type SettingsProps = NewProps & { project: Project; models: ModelOption[] };
+type SettingsProps = Common & { project: Project; models: ModelOption[] };
 
 /** What the user has said about a project. Every change is saved at once. */
 export function ProjectSettings({ project, experts, models, onChange }: SettingsProps) {

@@ -251,6 +251,8 @@ export const en = {
 
     image: (description: string) => `Image: ${description}`,
     finish: "Mark as done",
+    move: "Move…",
+    moveTo: "Move to a project",
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
@@ -402,6 +404,7 @@ export const en = {
     modelHint:
       "For new conversations, requests and automatic work of this project. An expert with a model or an effort of its own keeps it.",
     create: "Create",
+    from: (title: string) => `The conversation "${title}" moves into it, with its requests.`,
     newDetail: "Experts, repositories and files for one goal",
     remove: "Delete the project",
     removeHint:

@@ -176,6 +176,16 @@ export class Projects {
     this.#saveChats();
   }
 
+  /** Moves conversations into a project, or out of theirs. */
+  assign(chatIds: string[], id: string | null): void {
+    if (id !== null) this.#folder(id);
+    for (const chatId of chatIds) {
+      if (id === null) this.#chats.delete(chatId);
+      else this.#chats.set(chatId, id);
+    }
+    this.#saveChats();
+  }
+
   forgetChat(chatId: string): void {
     if (this.#chats.delete(chatId)) this.#saveChats();
   }

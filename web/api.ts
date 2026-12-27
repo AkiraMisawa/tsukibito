@@ -156,6 +156,11 @@ export async function setProjectState(id: string, state: ProjectState): Promise<
   await send("PUT", `${projectPath(id)}/state`, { state });
 }
 
+/** Moves a conversation into a project, or out of its project with null. */
+export async function moveChat(id: string, project: string | null): Promise<void> {
+  await send("PUT", `/api/chats/${id}/project`, { project });
+}
+
 export async function deleteProject(id: string): Promise<void> {
   await request(projectPath(id), { method: "DELETE" });
 }

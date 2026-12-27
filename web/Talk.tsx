@@ -19,6 +19,7 @@ import {
   createChat,
   deleteChat,
   finishRequest,
+  moveChat,
   sendMessage,
   stopChat,
   takeBackMessage,
@@ -32,7 +33,15 @@ import { useLanguage, useTexts } from "./language.ts";
 import { Line, Messages, speaks } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { usePeople } from "./people.ts";
-import { chatLink, expertLink, homeLink, pageLink, projectLink, settingsLink } from "./place.ts";
+import {
+  chatLink,
+  expertLink,
+  homeLink,
+  newProjectLink,
+  pageLink,
+  projectLink,
+  settingsLink,
+} from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeProgress, describeWait, stateOf } from "./requests.ts";
@@ -254,6 +263,8 @@ export function Talk(props: TalkProps) {
           name={inPane ? person.name : summary.title}
           heading={heading}
           newLink={newLink()}
+          projects={overview.projects}
+          onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
           canFinish={request?.state === "waiting" && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
@@ -339,14 +350,17 @@ type TopicProps = {
   /** Shown instead of the name */
   heading?: ReactNode;
   newLink?: string;
+  /** Where it can go */
+  projects: Project[];
   canFinish: boolean;
   onFinish: () => void;
+  onMove: (project: string | null) => void;
   onDelete: () => void;
 };
 
 /** What the open conversation is about, and what can be done with it */
 function TopicLine(props: TopicProps) {
-  const { chat, name, heading, newLink, canFinish, onFinish, onDelete } = props;
+  const { chat, name, heading, newLink, projects, canFinish, onFinish, onMove, onDelete } = props;
   const { title, request } = chat;
   const { chats: texts, requests } = useTexts();
   const people = usePeople();
@@ -376,6 +390,8 @@ function TopicLine(props: TopicProps) {
               {request ? texts.newRequest : texts.new}
             </a>
           )}
+          {/* What was asked in a conversation goes with it. */}
+          {!request?.askedBy && <MovePicker chat={chat} projects={projects} onMove={onMove} />}
           {canFinish && (
             <button type="button" className="plain" onClick={onFinish}>
               {texts.finish}
@@ -387,6 +403,41 @@ function TopicLine(props: TopicProps) {
         </>
       )}
     </div>
+  );
+}
+
+const NEW = "new";
+const OUTSIDE = "outside";
+
+/** Works like a menu: choosing something moves the conversation there. */
+function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "projects" | "onMove">) {
+  const texts = useTexts();
+  const others = projects.filter(({ id, state, problem }) => {
+    return id !== chat.project && state === "active" && !problem;
+  });
+
+  function choose(value: string) {
+    if (value === NEW) location.hash = newProjectLink(chat.id);
+    else onMove(value === OUTSIDE ? null : value.slice(1));
+  }
+
+  return (
+    <select
+      aria-label={texts.chats.moveTo}
+      value=""
+      onChange={(event) => choose(event.target.value)}
+    >
+      <option value="" disabled hidden>
+        {texts.chats.move}
+      </option>
+      {others.map(({ id, name }) => (
+        <option key={id} value={`/${id}`}>
+          {name}
+        </option>
+      ))}
+      {chat.project && <option value={OUTSIDE}>{texts.project.outside}</option>}
+      <option value={NEW}>{texts.sidebar.newProject}</option>
+    </select>
   );
 }
 

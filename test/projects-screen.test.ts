@@ -366,6 +366,36 @@ test("a project has a model, and shows what it has used", { tags: ["PROJ-15", "P
   await page.getByRole("gridcell", { name: "Move the stock" }).waitFor();
 });
 
+test("a conversation becomes a project, and moves to another one", { tags: ["PROJ-17"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  await addProject({ name: "Sell the pears" });
+  await open();
+  await talkTo("Stock");
+  await send("Move the stock");
+  await reply().getByText("Certainly").waitFor();
+  const move = page.getByRole("combobox", { name: "Move to a project" });
+  await move.selectOption("Create a project");
+  await page.getByText('The conversation "Move the stock" moves into it').waitFor();
+  expect(await page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("Move the stock");
+  await page.getByRole("checkbox", { name: /Sales/ }).check();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await heading("Move the stock").first().waitFor();
+  await pane().getByText("Certainly").waitFor();
+  const all = await get<Project[]>("/api/projects");
+  expect(all.map(({ name, experts }) => [name, experts])).toEqual([
+    ["Move the stock", ["sales", "stock"]],
+    ["Sell the pears", []],
+  ]);
+
+  await pane().getByRole("combobox", { name: "Move to a project" }).selectOption("Sell the pears");
+  await heading("Sell the pears").waitFor();
+  await pane().getByText("Certainly").waitFor();
+  await pane().getByRole("combobox", { name: "Move to a project" }).selectOption("Without a project");
+  await pane().waitFor({ state: "detached" });
+  await reply().getByText("Certainly").waitFor();
+});
+
 test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
   addExpert("stock", "Stock");
   addExpert("sales", "Sales");

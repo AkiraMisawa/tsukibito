@@ -181,7 +181,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "requests") {
       return <RequestsPage chats={chats} projects={projects} onError={report} />;
     }
-    if (place.kind === "new-project") return <NewProject experts={experts} onChange={reload} />;
+    if (place.kind === "new-project") {
+      const from = chats.find(({ id }) => id === place.from);
+      // The conversation gives the project its first name.
+      return <NewProject key={from?.id} from={from} experts={experts} onChange={reload} />;
+    }
     if (place.kind === "archive") {
       return <ArchivePage projects={projects} onChange={reload} onError={report} />;
     }

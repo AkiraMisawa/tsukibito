@@ -38,6 +38,17 @@ export class UsageLog {
     writeJson(this.#path(month), records);
   }
 
+  /** Counts what was used in conversations for the project that they have moved to. */
+  move(chatIds: string[], project: string | undefined): void {
+    for (const month of this.months()) {
+      const records = this.read(month);
+      const moved = records.filter(({ chatId }) => chatIds.includes(chatId));
+      if (moved.length === 0) continue;
+      for (const record of moved) record.project = project;
+      writeJson(this.#path(month), records);
+    }
+  }
+
   /** Newest first */
   months(): string[] {
     return readdirSync(this.#directory)

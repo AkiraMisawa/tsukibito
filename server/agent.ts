@@ -311,7 +311,30 @@ export class Agent {
       return this.goOn();
     }
     this.projects.setState(id, state);
-    for (const chatId of this.projects.chatsOf(id)) {
+    await this.#breakOff(this.projects.chatsOf(id));
+  }
+
+  /**
+   * Moves a conversation into a project, or out of one with null, together with the requests that
+   * were made in it. It works as one of the project from the next message on.
+   */
+  async move(id: string, project: string | null): Promise<void> {
+    if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
+    const { expert } = this.requests.get(id) ?? {};
+    if (project !== null && expert !== undefined && !this.projects.includes(project, expert)) {
+      throw new UserError("expert-not-in-project", this.experts.get(expert).name);
+    }
+    const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
+    const moved = [id, ...asked];
+    this.projects.assign(moved, project);
+    this.usage.move(moved, project ?? undefined);
+    await this.#breakOff(moved.filter((each) => this.projects.isPaused(each)));
+    this.goOn();
+  }
+
+  /** Interrupts replies in projects that are paused now. */
+  async #breakOff(chatIds: string[]): Promise<void> {
+    for (const chatId of chatIds) {
       if (!this.#dispatcher.isActive(chatId)) continue;
       this.#dispatcher.suspend(chatId);
       const chat = this.#chats.get(chatId) ?? (await this.#opening.get(chatId));

@@ -246,6 +246,8 @@ export const ja: Texts = {
 
     image: (description) => `画像: ${description}`,
     finish: "完了にする",
+    move: "移す…",
+    moveTo: "プロジェクトに移す",
     new: "新しい会話",
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
@@ -392,6 +394,7 @@ export const ja: Texts = {
     modelHint:
       "このプロジェクトの新しい会話と、依頼と、自動実行に使います。専門家に自分のモデルや考える量があれば、そちらを使います。",
     create: "作る",
+    from: (title) => `会話「${title}」と、その中の依頼がここに移ります。`,
     newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
     remove: "プロジェクトを削除",
     removeHint: "会話、覚えたこと、成果物が消えます。渡した資料、リポジトリ、プルリクエストは残ります。",

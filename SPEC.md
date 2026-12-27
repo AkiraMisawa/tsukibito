@@ -150,6 +150,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-14** A project can be archived. It is then paused, leaves the list on the left and no longer counts among what needs the user. It keeps everything, and the user can bring it back.
 - **PROJ-15** A project can have a model and an effort. Its new conversations, requests and automatic work use them, except where an expert has its own.
 - **PROJ-16** The page of a project shows what the project has used in this month.
+- **PROJ-17** A conversation can be moved into a project, into a new one, or out of its project. The requests that were made in it and what they have used go with it. From the next message on, it works as one of the project.
 
 ## Knowledge
 

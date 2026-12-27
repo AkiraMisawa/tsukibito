@@ -147,6 +147,8 @@ An expert takes care of a kind of work for years. A project has one goal, needs 
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to tell the expert something.
 
+Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its requests, or out again.
+
 Under **Files** is what the project keeps:
 
 - **Results**: files that the experts have made for you or for each other. The page shows text, Markdown and CSV, and saves a copy of anything else.

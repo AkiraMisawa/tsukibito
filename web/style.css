@@ -1455,6 +1455,10 @@ input[type="search"]:focus-visible {
   font-size: 14px;
 }
 
+.settings form > p {
+  margin-bottom: 18px;
+}
+
 .members {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -2190,6 +2194,16 @@ i.automatic {
 
   .settings-page {
     display: block;
+  }
+
+  .topic {
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+
+  .topic > p {
+    flex-basis: 100%;
+    margin-top: 10px;
   }
 
   .settings-page > nav {

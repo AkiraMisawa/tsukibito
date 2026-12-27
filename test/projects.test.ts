@@ -404,6 +404,12 @@ test("a question comes again after a pause, however often there is one", { tags:
   expect((await count()).request!.problem).toBeUndefined();
 });
 
+/** The project of everything that was used in this month */
+async function usedBy(): Promise<(string | undefined)[]> {
+  const { records } = await get<UsageReport>(`/api/usage?month=${localDay(new Date()).slice(0, 7)}`);
+  return records.map(({ project }) => project);
+}
+
 test("a project has a model and an effort of its own", { tags: ["PROJ-15", "PROJ-16", "USAGE-1"] }, async () => {
   addExpert("stock", "Stock");
   addExpert("sales", "Sales", `model: ${SECOND}\n`);
@@ -432,8 +438,7 @@ test("a project has a model and an effort of its own", { tags: ["PROJ-15", "PROJ
     // The second model of Azure OpenAI knows no effort.
     ["Sell", SECOND, WITH_CLAUDE ? "low" : null],
   ]);
-  const { records } = await get<UsageReport>(`/api/usage?month=${localDay(new Date()).slice(0, 7)}`);
-  expect(records.map((record) => record.project)).toEqual(records.map(() => project));
+  expect(new Set(await usedBy())).toEqual(new Set([project]));
 
   // What isn't set isn't in the file.
   const profile = () => readFileSync(join(home, "projects", project, "PROJECT.md"), "utf8");
@@ -441,6 +446,48 @@ test("a project has a model and an effort of its own", { tags: ["PROJ-15", "PROJ
   await patch(`/api/projects/${project}`, { effort: null });
   expect(profile()).not.toContain("effort");
   expect(await projects()).toMatchObject([{ model: FIRST, effort: null }]);
+});
+
+test("a conversation moves into a project and out of it", { tags: ["PROJ-17", "PROJ-13"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  await restartWith({ words: ["a", "b", "c", "d"], calls: [ask("stock", "Count")], delayMs: 100 });
+  const project = await addProject({ instructions: "Count twice", experts: ["stock"] });
+  const talk = await createChat();
+  await say(talk);
+  const move = (chatId: string, project: string | null) => put(`/api/chats/${chatId}/project`, { project });
+  const places = async () => (await chats()).map((chat) => chat.project ?? null);
+
+  expect((await move(talk, project)).status).toBe(204);
+  // The request that was made in it goes with it, and so does what both have used.
+  expect(await places()).toEqual([project, project]);
+  expect(new Set(await usedBy())).toEqual(new Set([project]));
+  await say(talk, "And now?");
+  expect(sentTo(MANAGER).at(-1)).toContain("Count twice");
+  await move(talk, null);
+  expect(await places()).toEqual([null, null]);
+  expect(new Set(await usedBy())).toEqual(new Set([undefined]));
+  await say(talk, "And now?");
+  expect(sentTo(MANAGER).at(-1)).not.toContain("Count twice");
+
+  // In a paused project the reply breaks off, and it goes on outside of it.
+  await setState(project, "paused");
+  await post(`/api/chats/${talk}/messages`, { text: "Slowly", model: FIRST });
+  await watchUntil(talk, (s) => s.running);
+  await move(talk, project);
+  expect((await watchUntil(talk, () => true)).running).toBe(false);
+  await move(talk, null);
+  await settle();
+  const { messages } = await watchUntil(talk, (s) => !s.running);
+  expect(messages.at(-1)).toMatchObject({ role: "assistant", text: "abcd" });
+
+  const other = await createChat({ expert: "sales" });
+  await say(other);
+  const refused = await move(other, project);
+  expect(await refused.json()).toEqual({ error: { code: "expert-not-in-project", detail: "Sales" } });
+  expect((await move(talk, "nowhere")).status).toBe(404);
+  expect((await move("nobody", project)).status).toBe(404);
+  expect(await places()).toEqual([null, null, null]);
 });
 
 test("automatic work can belong to a project", { tags: ["PROJ-12", "PROJ-13", "AUTO-7"] }, async () => {
