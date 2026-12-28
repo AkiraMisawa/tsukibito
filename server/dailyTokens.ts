@@ -1,16 +1,15 @@
 import { localDay } from "../shared/days.ts";
-import type { Requests } from "./requests.ts";
+import type { UsageRecord } from "../shared/usage.ts";
 import type { Triggers } from "./triggers.ts";
 import type { UsageLog } from "./usageLog.ts";
 
 type Sources = {
-  requests: Requests;
   triggers: Triggers;
   usage: UsageLog;
   /** How many tokens it may use per day */
   limit: () => number;
-  /** Whether a conversation is about this kind of work */
-  includes: (chatId: string) => boolean;
+  /** Whether what began by itself was this kind of work */
+  includes: (record: UsageRecord) => boolean;
 };
 
 /** What one kind of work that begins by itself may use per day, all of it together */
@@ -33,12 +32,11 @@ export class DailyTokens {
   }
 
   #spent(now: Date): number {
-    const { usage, requests, includes } = this.#from;
+    const { usage, includes } = this.#from;
     const today = localDay(now);
-    // Without its conversation, nobody knows what a run was for. Then it counts, to be safe.
     return usage
       .read(today.slice(0, "yyyy-mm".length))
-      .filter(({ day, automatic, chatId }) => day === today && automatic && (!requests.get(chatId) || includes(chatId)))
+      .filter((record) => record.day === today && record.automatic && includes(record))
       .reduce((sum, { input, output }) => sum + input + output, 0);
   }
 }

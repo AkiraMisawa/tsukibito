@@ -2,10 +2,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { commandHooks } from "../server/claude/commands.ts";
 import { toAction as fromClaude } from "../server/claude/permissions.ts";
 import { sandboxOptions } from "../server/claude/sandbox.ts";
+import { commandHook } from "../server/copilot/commands.ts";
 import { toAction as fromCopilot } from "../server/copilot/permissions.ts";
 import { sandboxConfig } from "../server/copilot/sandbox.ts";
+import type { CommandRun } from "../server/engine.ts";
 import { applyRules, isInside } from "../server/permissions.ts";
 import { ownFolder } from "../server/programs.ts";
 import { programFolders } from "../server/sandbox.ts";
@@ -158,4 +161,58 @@ test("a command that asks to leave the sandbox is not in it", { tags: ["DEV-5"] 
     expect(toAction(leave, true)).toMatchObject({ sandboxed: false });
     expect(toAction({}, false)).toMatchObject({ sandboxed: false });
   }
+});
+
+// test/development.test.ts lets both SDKs call these. Here they get what the SDKs would give them.
+test("the app hears of commands that ended in the sandbox, and the model what the app says", { tags: ["DEV-20"] }, async () => {
+  const runs: CommandRun[] = [];
+  let answer: string | null = "Run it again";
+  const afterCommand = async (run: CommandRun) => {
+    runs.push(run);
+    return answer;
+  };
+
+  const claude = async (event: object) => {
+    const [{ hooks: [hook] = [] } = {}] = commandHooks(afterCommand)!.PostToolUse!;
+    const said = await hook!(event as never, undefined, { signal: new AbortController().signal });
+    return (said as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext;
+  };
+  const failed = { hook_event_name: "PostToolUseFailure", tool_input: { command: "a" }, error: "Exit code 127\nno a" };
+  expect(await claude(failed)).toBe(answer);
+  expect(await claude({ ...failed, error: "Stopped" })).toBeUndefined();
+  expect(await claude({ ...failed, tool_input: { command: "a", dangerouslyDisableSandbox: true } })).toBeUndefined();
+  const tool_response = { stdout: "b", stderr: "c" };
+  await claude({ hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response });
+  expect(runs.splice(0)).toEqual([
+    { command: "a", output: "no a", exitCode: 127 },
+    { command: "a | b", output: "b\nc", exitCode: 0 },
+  ]);
+
+  const hook = commandHook(afterCommand);
+  const copilot = async (toolArgs: object, text: string, exitCode?: number, isSandboxed = true) => {
+    const toolResult = {
+      textResultForLlm: text,
+      contents: exitCode === undefined ? [] : [{ type: "shell_exit", exitCode }],
+      structuredContent: { shellId: "0" },
+      toolTelemetry: { properties: { sandboxApplied: String(isSandboxed) } },
+    };
+    const said = await hook({ toolName: "bash", toolArgs, toolResult } as never, { sessionId: "a" });
+    return said && (said.modifiedResult as { textResultForLlm: string }).textResultForLlm;
+  };
+  expect(await copilot({ command: "a" }, "no a", 127)).toBe("no a\nRun it again");
+  expect(await copilot({ command: "a" }, "no a", 127, false)).toBeUndefined();
+  // This one goes on in the background until its output is read.
+  expect(await copilot({ command: "b" }, "")).toBeUndefined();
+  expect(await copilot({ shellId: "0" }, "no b", 1)).toBe("no b\nRun it again");
+  expect(runs).toEqual([
+    { command: "a", output: "no a", exitCode: 127 },
+    { command: "b", output: "no b", exitCode: 1 },
+  ]);
+
+  answer = null;
+  expect(await copilot({ command: "a" }, "fine", 0)).toBeUndefined();
+  const note = "<this failure may be caused by the active sandbox policy. Do not attempt workarounds>";
+  const instead = await copilot({ command: "a" }, `no a\n${note}`, 1);
+  expect(instead).toMatch(/^no a\n<The sandbox may have stopped this\. .*look for a way that stays inside it/);
+  expect(instead).not.toContain("workarounds");
 });

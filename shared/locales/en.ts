@@ -70,6 +70,8 @@ export const en = {
       `Can't find out which reviews others ask you for: ${reason}`,
     "review-limit": (limit: string) =>
       `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "comment-limit": (limit: string) =>
+      `Stopped, because what experts begin by themselves with comments has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
@@ -147,6 +149,8 @@ export const en = {
     powershell: "Running a command",
     open_repository: "Getting the repository",
     propose_change: "Preparing the pull request",
+    read_feedback: "Reading what others say about the pull request",
+    begin_on_comments: "Setting up automatic work",
     read_pull_request: "Reading the pull request",
     draft_review: "Drafting comments",
     keep_standard: "Keeping a standard",
@@ -175,6 +179,9 @@ export const en = {
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
+    comments: (expert: string) => `May I let ${expert} begin by itself with comments on its pull requests?`,
+    commentsLimits: (tokens: number) =>
+      `Only what you and others who work on the repository write counts. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
@@ -262,8 +269,15 @@ export const en = {
     comments: (count: number) => (count === 1 ? "1 new comment" : `${count} new comments`),
     approved: "Approved",
     fix: (expert: string) => `Have ${expert} look at it`,
-    request: "The pull request needs more work. The file says what the checks and the reviewers have found.",
     problem: (reason: string) => `Could not look at it: ${reason}`,
+    feedback: "Failed checks and new comments on the pull request",
+    began: "Began by itself with new comments on the pull request",
+    onComments: {
+      label: "Begin by itself with new comments",
+      begins: "Only from people who work on the repository. It still asks before it publishes.",
+      paused: "Begins once automatic work is no longer stopped.",
+      "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
+    },
   },
 
   review: {
@@ -1342,6 +1356,10 @@ export const en = {
       reviewTokensPerDay: {
         title: "Tokens for reviews per day",
         help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
+      },
+      commentTokensPerDay: {
+        title: "Tokens for comments per day",
+        help: "What experts may use per day for comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
       },
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
       "permissions.model": {
