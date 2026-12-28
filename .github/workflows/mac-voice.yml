@@ -1,0 +1,22 @@
+# Temporary: finds out what the microphone of the desktop app hears on a Mac. Removed before the pull request is ready.
+name: mac-voice
+on:
+  push:
+    branches: [claude/project-thread-0f3t77]
+    paths: [.github/trial/**, .github/workflows/mac-voice.yml]
+permissions:
+  contents: read
+jobs:
+  listen:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vite build
+      - run: node node_modules/electron/install.js || npx --yes install-electron
+      - run: node .github/trial/mac-voice.ts
+      - if: ${{ !cancelled() }}
+        run: npx vitest run --project copilot test/desktop.test.ts --coverage.enabled=false -t "starts the library"
