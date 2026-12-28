@@ -118,7 +118,7 @@ test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
 test("a command that asks to leave the sandbox is not in it", { tags: ["DEV-5"] }, () => {
   const command = "npm test";
   const claude = (input: object, hasSandbox: boolean) =>
-    fromClaude("Bash", { command, ...input }, undefined, hasSandbox);
+    fromClaude("Bash", { command, ...input }, hasSandbox);
   const copilot = (more: object, hasSandbox: boolean) =>
     fromCopilot({ kind: "shell", fullCommandText: command, ...more } as never, hasSandbox);
   for (const [toAction, leave] of [

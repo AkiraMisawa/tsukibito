@@ -9,6 +9,7 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import { targetOf } from "../shared/permissions.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
@@ -169,18 +170,35 @@ export class Chat {
     await secrets.checkQuestion(this.id, question);
     if (this.#closing) throw new Error(CLOSED);
     if (this.#stopping) throw new Error(STOPPED);
-    const scope = scopeOf(question);
-    if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
+    if (this.#isAllowed(question)) return true;
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     this.#publish({ type: "asked", approval: { id, ...question } });
     const decision = await answer.promise;
+    const scope = scopeOf(question);
+    const target = targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
+    if (target && decision === "always") {
+      permissions.allow(target);
+      permissions.use(target);
+    }
+    for (const { id, ...other } of this.#state.approvals) {
+      if (this.#isAllowed(other)) this.answer(id, "once");
+    }
     return decision !== "deny";
+  }
+
+  /** Whether the user has agreed to more than one such question. Counts as a use. */
+  #isAllowed(question: Question): boolean {
+    const { permissions } = this.#options;
+    const scope = scopeOf(question);
+    if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
+    const target = targetOf(question);
+    return target !== null && permissions.use(target);
   }
 
   /** Passes on the user's answer. Returns false if nothing is waiting for it. */

@@ -71,9 +71,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Safety
 
-- **SAFE-1** A web page is opened only after the user allows it.
-- **SAFE-2** An MCP tool runs only after the user allows it, also if its server says that it only reads.
-- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between.
+- **SAFE-1** A web page is opened only after the user allows it, or has allowed its site for good.
+- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read. Until then it asks about these, too.
+- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between. It answers questions that wait already, too.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
 - **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, those of its project, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
@@ -86,6 +86,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-13** Before anything goes to a model, the app hides what looks like a password, key or token in it, and the values of environment variables that hold secrets. That covers the messages and files of the user, and results and mistakes of tools and commands. A file is not saved with the mark in place of the secret.
 - **SAFE-14** What looks like a secret doesn't leave in the address of a page, in the input of an MCP tool, in a pull request or with a shared expert, and isn't written into knowledge or automatic work. The model is told why, and the user isn't asked.
 - **SAFE-15** The settings list what was kept back and where, without the secret itself, and a conversation says how many there are. Only there can the user say that something is no secret, and take that back.
+- **SAFE-16** The user can allow a site for good, or all tools of an MCP server that say they only read. That holds for tsukibito, every expert, project and automatic work, and stays when the app is closed or updated. Nothing else can be allowed for good, and the question says so for a tool that may change something.
+- **SAFE-17** The settings list what is allowed for good, since when, and how often and when it was last used, and mark what hasn't been used for 3 months. There the user takes it back, which holds from the next question on, and allows a site ahead, or all sites below one, such as `*.example.com`.
+- **SAFE-18** `EXPERT.md` can name the sites and MCP servers that an expert uses. That alone allows nothing. The page of the expert shows which of them the user hasn't allowed yet, and allows those that they choose at once.
 
 ## Experts
 

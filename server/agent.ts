@@ -126,10 +126,10 @@ export class Agent {
   readonly standards: Standards;
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
+  readonly permissions: PermissionStore;
   readonly secrets: SecretGuard;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
-  readonly #permissions: PermissionStore;
   readonly #home: string;
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
@@ -159,7 +159,7 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
-    this.#permissions = new PermissionStore(join(home, "permissions.json"));
+    this.permissions = new PermissionStore(join(home, "permissions.json"));
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
@@ -570,7 +570,7 @@ export class Agent {
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     this.answers.delete(id);
-    this.#permissions.forget(id);
+    this.permissions.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
@@ -842,7 +842,7 @@ export class Agent {
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
-      permissions: this.#permissions,
+      permissions: this.permissions,
       secrets: this.secrets,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {

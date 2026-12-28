@@ -295,6 +295,36 @@ test("a site that a command may reach once is asked for again later", { tags: ["
   }
 });
 
+test("one answer is enough for all questions that it covers", { tags: ["SAFE-3"] }, async () => {
+  const session: Session = {
+    id: "a",
+    state: emptyChat,
+    on: () => {},
+    switchTo: async () => {},
+    send: async () => {},
+    stop: async () => {},
+    close: async () => {},
+  };
+  const chat = new Chat(session, {
+    access: { directory: home, writable: [], folders: [], workspace: null },
+    permissions: new PermissionStore(join(home, "permissions.json")),
+    secrets: new SecretGuard(home, host.config, () => {}),
+    basis: null,
+    complete: (message) => message,
+    onEvent: () => {},
+  });
+  for (const [decision, site] of [["session", "a.invalid"], ["always", "b.invalid"]] as const) {
+    const asked = [1, 2].map((page) => chat.review({ kind: "page", url: `https://${site}/${page}` }));
+    const other = chat.review({ kind: "page", url: "https://c.invalid/" });
+    await expect.poll(() => chat.state.approvals).toHaveLength(3);
+    chat.answer(chat.state.approvals[0]!.id, decision);
+    expect(await Promise.all(asked)).toEqual([{ allowed: true }, { allowed: true }]);
+    expect(chat.state.approvals).toMatchObject([{ site: "c.invalid" }]);
+    chat.answer(chat.state.approvals[0]!.id, "deny");
+    expect(await other).toMatchObject({ allowed: false });
+  }
+});
+
 test("uses the tools of an MCP server after asking", { tags: ["SAFE-2", "CONF-6"] }, async () => {
   vi.stubEnv("SHOP_NAME", "Main Street");
   const mcpServers = {
