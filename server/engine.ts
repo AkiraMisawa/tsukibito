@@ -38,9 +38,10 @@ export interface Engine {
 export type EngineHooks = {
   /**
    * Called before the model uses any tool that is not ours. Can wait for the user. An engine that
-   * writes long results of tools to files lets the model read those without calling it.
+   * writes long results of tools to files lets the model read those without calling it. `givenUp`
+   * says that the agent waits for the verdict no longer.
    */
-  review(chatId: string, action: Action): Promise<Verdict>;
+  review(chatId: string, action: Action, givenUp: AbortSignal): Promise<Verdict>;
   /**
    * Called with the body of every request to a model, right before it leaves this computer. Returns
    * it without the secrets. `chatId` is null if the engine doesn't know the conversation.
