@@ -10,16 +10,19 @@ import {
   restoreProjectFile,
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
-import { copy, copyShown } from "./copying.ts";
+import { copy, copyShown, type ReadCells } from "./copying.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
+import type { Offer, Part } from "./parts.ts";
 import type { Passage } from "./passages.ts";
 import { RewrittenContext, withRewriting } from "./PassageView.tsx";
+import { usePeople, workerOn } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
 import { Rewriting } from "./Rewriting.tsx";
+import { useOffer } from "./useOffer.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
@@ -35,6 +38,10 @@ type Props = {
   known: ProjectFile | undefined;
   /** All conversations of the project */
   chats: ChatSummary[];
+  /** Gets what the user could add to the next message. */
+  offer: Offer;
+  /** Adds something to it. Not set while the user can't write one */
+  onAdd?: (part: Part) => void;
   /** Loads the list again. */
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -50,10 +57,12 @@ type Loaded = {
   before: ShownFile | null;
 };
 
-/** One file of a project, to read and to correct */
-export function FileView({ project, file, known, chats, onChange, onError }: Props) {
+/** One file of a project, to read, to correct and to add to a message */
+export function FileView(props: Props) {
+  const { project, file, known, chats, offer, onAdd, onChange, onError } = props;
   const { project: texts, memoryPart } = useTexts();
   const origin = useOrigin();
+  const people = usePeople();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** The number of an earlier version. null for the newest one, also when there is a newer one later */
   const [chosen, setChosen] = useState<number | null>(null);
@@ -126,6 +135,21 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     return more > 0 ? texts.origin.andMore(named, more) : named;
   }
 
+  /** Tells of a part in which file it is, and whose. null if nothing can be added to a message */
+  function describePlace({ versions, version, before }: Loaded): Pick<Part, "file" | "writer"> | null {
+    // What stands in an earlier version may be gone.
+    if (!onAdd || writing || before || version !== versions[0]!.version) return null;
+    const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
+    const { request } = writer ?? {};
+    return {
+      file: { path: file, title: known?.title ?? file },
+      writer: request ? { name: people(workerOn(request)).name, request: writer!.id } : null,
+    };
+  }
+
+  const place = loaded && describePlace(loaded);
+  const select = useOffer({ offer, place, text: loaded?.shown.text, view });
+
   if (!loaded) return null;
   const { versions, version, shown, before } = loaded;
   const newest = versions[0]!;
@@ -136,13 +160,21 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
   const content = (
-    <Content file={file} text={shown.text ?? ""} cut={shown.cut} linkTo={linkTo} rewritable={canRewrite} />
+    <Content
+      file={file}
+      text={shown.text ?? ""}
+      cut={shown.cut}
+      linkTo={linkTo}
+      rewritable={canRewrite}
+      onSelect={select}
+    />
   );
   const rewriting = {
     text: shown.text!,
     label: known?.title ?? file,
     onSave: rewrite,
     onCancel: () => setWriting(null),
+    onAdd: place ? (text: string) => onAdd!({ ...place, text }) : undefined,
   };
 
   return (
@@ -236,6 +268,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
                 updatedAt={about.updatedAt}
                 hasOrigins={Boolean(newest.origins)}
                 own={own}
+                onSelect={select}
                 onChange={onChange}
                 onError={onError}
               />
@@ -266,16 +299,17 @@ type ContentProps = {
   cut: boolean;
   linkTo: (file: string) => string;
   rewritable: boolean;
+  onSelect: (read: ReadCells) => void;
 };
 
-function Content({ file, text, cut, linkTo, rewritable }: ContentProps) {
+function Content({ file, text, cut, linkTo, rewritable, onSelect }: ContentProps) {
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }
   if (/\.[ct]sv$/i.test(file)) {
     return (
       <Suspense>
-        <CsvView text={text} cut={cut} />
+        <CsvView text={text} cut={cut} onSelect={onSelect} />
       </Suspense>
     );
   }

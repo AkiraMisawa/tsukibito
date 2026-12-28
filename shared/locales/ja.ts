@@ -240,6 +240,11 @@ export const ja: Texts = {
     cancel: "やめる",
   },
 
+  parts: {
+    add: "メッセージに添える",
+    remove: (name) => `${name} をメッセージから外す`,
+  },
+
   change: {
     tooLong: "差分が長いため、ここには表示できません。",
     see: "プルリクエストを見る",
