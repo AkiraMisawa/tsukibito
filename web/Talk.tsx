@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useReducer, useState, type ReactNode, type Ref } from "react";
 import {
   applyChatEvent,
   emptyChat,
@@ -8,7 +8,7 @@ import {
   type RequestResult,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Inquiry, Quote } from "../shared/inquiries.ts";
+import type { Inquiry, Reply } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
@@ -50,6 +50,8 @@ import { Made } from "./Made.tsx";
 import { MergeCard } from "./MergeCard.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { PartList } from "./PartList.tsx";
+import { toFilePart, type Offer, type Part } from "./parts.ts";
 import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
@@ -64,8 +66,8 @@ import {
   tasksLink,
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
-import { ReplyContext } from "./replies.ts";
-import { ReplyBar, toQuote, type Replying } from "./ReplyBar.tsx";
+import { ReplyContext, type Said } from "./replies.ts";
+import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
@@ -74,6 +76,7 @@ import { StepList } from "./StepList.tsx";
 import { StoppedCard } from "./StoppedCard.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
+import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 
 export type TalkProps = {
@@ -95,6 +98,10 @@ export type TalkProps = {
   besideId?: string | null;
   /** What stands above the conversation instead of its title */
   heading?: ReactNode;
+  /** What the user could add to a message from beside the conversation */
+  offer?: Offer;
+  /** Gets what adds something to the next message. */
+  addRef?: Ref<(part: Part) => void>;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -124,8 +131,23 @@ export function Talk(props: TalkProps) {
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** How many messages were sent in this view */
   const [sent, setSent] = useState(0);
-  /** What the next message replies to */
-  const [replying, setReplying] = useState<Replying | null>(null);
+  const place = chatId ?? JSON.stringify([expertId, project?.id, draft]);
+  const { about, change, add, takeOut, drop } = useAbout(place);
+  // The answer of an expert needs a conversation to come to.
+  const receiver = chatId ? receiverOf(about) : null;
+  /** How often the user has said what the message is about, and goes on in the text */
+  const [aims, aim] = useReducer((count: number) => count + 1, 0);
+
+  function reply(said: Said) {
+    change({ said, direct: true });
+    aim();
+  }
+
+  function addPart(part: Part) {
+    add(part);
+    aim();
+  }
+  useImperativeHandle(props.addRef, () => addPart, [place]);
 
   const report = (error: unknown) => onProblem(toProblem(error));
 
@@ -168,27 +190,29 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  /** Sends what the user has written: to an expert if it replies to one, or else to this conversation. */
+  /** Sends what the user has written: to an expert if it is about their work, or else to this conversation. */
   async function submit(text: string, files: File[]): Promise<boolean> {
-    if (!replying) return send(text, files);
-    const { said, direct } = replying;
-    const quote = toQuote(replying);
+    const { said, parts, direct } = about;
+    const message = {
+      text,
+      quote: said ? toQuote(said, direct) : undefined,
+      parts: parts.length > 0 ? parts.map(toFilePart) : undefined,
+    };
     const isSent =
-      said.request && direct
-        ? await act(() => replyTo(said.request!, chatId!, { text, quote }, files))
-        : await send(text, files, quote);
-    // The user may have begun the next reply meanwhile.
-    if (isSent) setReplying((current) => (current === replying ? null : current));
+      receiver && direct
+        ? await act(() => replyTo(receiver.request, chatId!, message, files))
+        : await send(message, files);
+    if (isSent) drop(about);
     return isSent;
   }
 
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */
-  async function send(text: string, files: File[], quote?: Quote): Promise<boolean> {
+  async function send(message: Reply, files: File[]): Promise<boolean> {
     if (!model) return false;
     onProblem(null);
     try {
       const id = chatId ?? (await createChat(model, expert?.id, project?.id));
-      await sendMessage(id, text, model, effort, files, quote);
+      await sendMessage(id, message, model, effort, files);
       if (chatId) {
         setSent((count) => count + 1);
         chooseUsual();
@@ -309,7 +333,7 @@ export function Talk(props: TalkProps) {
           inquiry={inquiry}
           work={request ? chatLink(request) : undefined}
           onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
-          onAsk={(text) => setReplying({ said: { text, name: from.name, request }, direct: true })}
+          onAsk={(text) => reply({ text, name: from.name, request })}
           onClose={() => void act(() => closeInquiry(asker, inquiry.id))}
         />
       </Line>
@@ -393,8 +417,8 @@ export function Talk(props: TalkProps) {
   /** Answers a card about pull requests in the user's own words. */
   function tell({ id, request }: ChatSummary, question: string, text: string): Promise<boolean> {
     const said = { text: question, name: people(workerOn(request)).name, request: id };
-    const quote = toQuote({ said, direct: true });
-    return id === chatId ? send(text, [], quote) : act(() => replyTo(id, chatId!, { text, quote }, []));
+    const answer = { text, quote: toQuote(said, true) };
+    return id === chatId ? send(answer, []) : act(() => replyTo(id, chatId!, answer, []));
   }
 
   /** Has the expert go on with what checks and people say about its pull requests. */
@@ -439,7 +463,8 @@ export function Talk(props: TalkProps) {
   ];
 
   function placeholder() {
-    if (replying) return texts.replies.replyTo(replying.direct ? replying.said.name : people().name);
+    if (about.said) return texts.replies.replyTo(about.direct ? about.said.name : people().name);
+    if (receiver && about.direct) return texts.composer.askExpert(receiver.name);
     if (request?.review) return texts.review.ask;
     if (expertId) return texts.composer.askExpert(person.name);
     return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
@@ -459,6 +484,17 @@ export function Talk(props: TalkProps) {
     if (project) return projectLink(project.id, "new");
     return expertId ? expertLink(expertId) : homeLink;
   }
+
+  const receiverLine = receiver && (
+    <Receiver
+      name={receiver.name}
+      direct={about.direct}
+      onChange={(direct) => {
+        change({ direct });
+        aim();
+      }}
+    />
+  );
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
   const working = chat.running && chat.approvals.length === 0;
@@ -497,7 +533,7 @@ export function Talk(props: TalkProps) {
   ];
 
   return (
-    <ReplyContext value={(said) => setReplying({ said, direct: true })}>
+    <ReplyContext value={reply}>
       {!summary && heading && (
         <div className="topic">
           <div>{heading}</div>
@@ -607,20 +643,27 @@ export function Talk(props: TalkProps) {
             onChange={(on) => void setOnComments(chatId!, on).then(onChange).catch(report)}
           />
         )}
-        {replying && (
-          <ReplyBar replying={replying} onChange={setReplying} onCancel={() => setReplying(null)} />
+        {about.said && (
+          <ReplyBar said={about.said} onCancel={() => change({ said: null, direct: true })}>
+            {receiverLine}
+          </ReplyBar>
         )}
         {project && project.state !== "active" ? (
           <ProjectPause project={project} onChange={onChange} onError={report} />
         ) : (
           <Composer
-            place={chatId ?? JSON.stringify([expertId, project?.id, draft])}
+            place={place}
             placeholder={placeholder()}
             initialText={draft}
             running={chat.running}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}
-            focusOn={replying}
+            focusOn={aims}
+            about={
+              <PartList parts={about.parts} offer={props.offer} onAdd={addPart} onRemove={takeOut}>
+                {!about.said && receiverLine}
+              </PartList>
+            }
             onStop={() => chatId && stopChat(chatId).catch(report)}
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />

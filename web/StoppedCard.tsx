@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StoppedStep } from "../shared/permissions.ts";
+import { describeStep, type StoppedStep } from "../shared/permissions.ts";
 import { useTexts } from "./language.ts";
 
 type Props = {
@@ -18,11 +18,11 @@ export function StoppedCard({ steps, onAllow, onClose }: Props) {
     <section className="approval stopped" aria-label={texts.label}>
       <h3>{texts.title}</h3>
       {steps.map(({ id, step, reason }) => {
-        const name = step.kind === "page" ? step.url : `${step.server} / ${step.tool}`;
+        const { subject, content } = describeStep(step);
         return (
           <div key={id}>
             {only ? (
-              <p className="subject">{name}</p>
+              <p className="subject">{subject}</p>
             ) : (
               <label className="check subject">
                 <input
@@ -32,10 +32,10 @@ export function StoppedCard({ steps, onAllow, onClose }: Props) {
                     setChosen(target.checked ? [...chosen, id] : chosen.filter((one) => one !== id))
                   }
                 />
-                {name}
+                {subject}
               </label>
             )}
-            {step.kind === "tool" && <pre className="content">{step.input}</pre>}
+            {content && <pre className="content">{content}</pre>}
             <p>{reason}</p>
           </div>
         );

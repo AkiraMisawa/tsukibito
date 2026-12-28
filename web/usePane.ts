@@ -5,7 +5,12 @@ import { useShortcut } from "./useShortcut.ts";
 /** Where the browser remembers whether the pane is open beside the page */
 const STORED = "pane";
 
-export type Pane = { isOpen: boolean; toggle: () => void };
+export type Pane = {
+  isOpen: boolean;
+  toggle: () => void;
+  /** Closes it if it covers the page. */
+  uncover: () => void;
+};
 
 /**
  * The pane on the right, or null if the page has none. ⌘., or Ctrl+. outside of macOS, closes it
@@ -44,7 +49,10 @@ export function usePane(isNamed: boolean | undefined, stays: boolean): Pane | nu
     return () => removeEventListener("click", listener);
   }, []);
 
-  const pane = stays || isNamed ? { isOpen, toggle: () => setOpen(!isOpen) } : null;
+  const pane =
+    stays || isNamed
+      ? { isOpen, toggle: () => setOpen(!isOpen), uncover: () => isOver && setOpen(false) }
+      : null;
   useShortcut(".", pane && pane.toggle);
   return pane;
 }

@@ -13,7 +13,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
+import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import type { ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
@@ -29,8 +29,8 @@ import {
   describeGoAhead,
   isIncoming,
   shorten,
+  withAbout,
   withFeedback,
-  withQuote,
   withReport,
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
@@ -105,6 +105,7 @@ type UserMessage = {
   text: string;
   /** What it replies to */
   quote?: Quote;
+  parts?: FilePart[];
   model: string;
   effort: Effort | null;
   attachments?: Attachment[];
@@ -126,7 +127,7 @@ type AgentOptions = {
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
 
 /** What the user says to an expert in a conversation of tsukibito, which is `from` */
-type ReplyFrom = Pick<Outgoing, "text" | "quote" | "answers" | "attachments"> & { from: string };
+type ReplyFrom = Pick<Outgoing, "text" | "quote" | "parts" | "answers" | "attachments"> & { from: string };
 
 /** What the user allows after the judge has stopped it */
 type GoAhead = {
@@ -495,7 +496,7 @@ export class Agent {
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
   async reply(id: string, { from, ...message }: ReplyFrom): Promise<void> {
-    this.#answerIn(from, id, { text: message.text, quote: message.quote });
+    this.#answerIn(from, id, { text: message.text, quote: message.quote, parts: message.parts });
     await this.#dispatch({ chatId: id, ...message, direct: true });
   }
 
@@ -1080,7 +1081,7 @@ export class Agent {
   }
 
   #compose(message: Outgoing): string {
-    const { id, chatId, text, quote, answers, feedback, results = [] } = message;
+    const { id, chatId, text, answers, feedback, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -1093,7 +1094,7 @@ export class Agent {
       return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
     });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    const composed = feedback ? withFeedback(text, isAutomatic(message)) : withQuote(text, quote, answers);
+    const composed = feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
     // Feedback has all of it already.
     const news = feedback ? [] : this.pullRequests.news(chatId);
     return withReport(composed, { results: short, open, changes, feedback: news });
@@ -1161,7 +1162,7 @@ export class Agent {
   #showQueue(chatId: string): void {
     const current = this.#dispatcher.current(chatId);
     const queue = this.#dispatcher.messages(chatId).flatMap((message): Message[] => {
-      const { id, text, quote, feedback, attachments = [], results, arrived, direct } = message;
+      const { id, text, quote, parts, feedback, attachments = [], results, arrived, direct } = message;
       if (arrived) return [];
       // What the user has just sent appears when the model has it.
       const isSending = direct && id === current?.id;
@@ -1169,7 +1170,7 @@ export class Agent {
       return [
         ...(results ? [{ id: `${id}-results`, role: "report" as const, text: "", results }] : []),
         ...(text && !isSending
-          ? [{ id, role: "user" as const, text, quote, files: attachments.map(({ name }) => name) }]
+          ? [{ id, role: "user" as const, text, quote, parts, files: attachments.map(({ name }) => name) }]
           : []),
       ];
     });
@@ -1351,7 +1352,7 @@ export class Agent {
         tools: reviewerTools(this),
         mcpServers: {},
       },
-      access: { directory, writable: [], folders: [], workspace: directory },
+      access: { directory, writable: [], folders: [], workspace: directory, foreign: true },
       basis: { folders: [], project: undefined },
       files: this.#filesFor(chatId),
     };
