@@ -37,6 +37,8 @@ export type PullRequestView = {
   /** Oldest first */
   comments: Comment[];
   approved: boolean;
+  /** Whether it conflicts with what others have merged. null while GitHub is still finding out */
+  conflicts: boolean | null;
 };
 
 /** GitHub's words for those who work on a repository, or in the organization that owns it */
@@ -51,6 +53,7 @@ const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
   merged_at: z.string().nullable(),
   head: z.object({ sha: z.string() }),
+  mergeable: z.boolean().nullish(),
 });
 
 const checkRunsSchema = z.object({
@@ -120,6 +123,7 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
       .filter(({ at }) => since === null || Date.parse(at) > Date.parse(since))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
+    conflicts: pullRequest.mergeable == null ? null : !pullRequest.mergeable,
   };
 }
 
@@ -191,7 +195,11 @@ function isApproved(reviews: z.infer<typeof reviewsSchema>): boolean {
   return last.includes("APPROVED") && !last.includes("CHANGES_REQUESTED");
 }
 
-/** What the checks and the comments of a pull request say, for the expert to read */
+const CONFLICTS = `## Conflicts
+
+It conflicts with what others have merged, and checks may not run until that is resolved. Get what they have changed with update_copy.`;
+
+/** What the checks and the comments of a pull request say and whether it has conflicts, for the expert to read */
 export async function describeNeeds(forge: Forge, title: string, view: PullRequestView): Promise<string> {
   const failed = (view.checks ?? []).filter(({ state }) => state === "failed").slice(0, MAX_FAILED);
   const checks = await Promise.all(
@@ -203,9 +211,10 @@ export async function describeNeeds(forge: Forge, title: string, view: PullReque
   const comments = view.comments.slice(-MAX_COMMENTS).map(({ author, place, text }) => {
     return `### ${author}${place ? `, ${place}` : ""}\n\n${shorten(text)}`;
   });
-  if (checks.length + comments.length === 0) return `# ${title}\n\nNothing new.`;
+  if (checks.length + comments.length === 0 && !view.conflicts) return `# ${title}\n\nNothing new.`;
   return [
     `# ${title}`,
+    ...(view.conflicts ? [CONFLICTS] : []),
     ...(checks.length > 0 ? ["## Failed checks", ...checks] : []),
     ...(comments.length > 0 ? ["## Comments", ...comments] : []),
   ].join("\n\n");

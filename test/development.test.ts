@@ -329,6 +329,26 @@ test.runIf(SANDBOX)("commands run in a sandbox without asking", { tags: ["DEV-3"
   expect(asked.filter((text) => !String(text).includes("echo x"))).toEqual([]);
 });
 
+test.runIf(SANDBOX)("commands tell what an expert has changed from what it has taken in", { tags: ["DEV-18"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "1\n");
+  await forge.commit({ "other.txt": "new\n" });
+  const main = (await forge.git("rev-parse", "main")).stdout.toString().trim();
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { name: "update_copy", args: { repository: "pricer" } },
+      command(`cd "${copy()}"; git reset -q ${main}; git diff --name-only; git status --porcelain`),
+    ],
+  });
+  expect((await talk(id, "deny")).questions).toEqual([]);
+  expect(outputs().at(-2)).toContain(`git reset -q ${main}`);
+  expect(outputs().at(-1)).toContain("price.txt");
+  expect(outputs().at(-1)).not.toContain("other.txt");
+});
+
 test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] }, async () => {
   vi.stubEnv("TEST_API_TOKEN", "TOP SECRET");
   write("notes.txt", "TOP SECRET");
@@ -436,7 +456,7 @@ test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tag
   }
 });
 
-test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] }, async () => {
+test("the app starts nothing that a command left in a copy", { tags: ["DEV-10", "DEV-18"] }, async () => {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
@@ -453,19 +473,23 @@ test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] 
       ["core.fsmonitor", start],
       ["core.hooksPath", join(home, "hooks")],
       ["filter.evil.clean", start],
+      ["filter.evil.smudge", start],
       ["diff.evil.textconv", start],
       ["diff.external", start],
     ] as const) {
       await git(["config", name, value], { directory });
     }
   }
-  write("hooks/pre-commit", `#!/bin/sh\n${start}\n`);
-  write("hooks/pre-push", `#!/bin/sh\n${start}\n`);
+  for (const hook of ["pre-commit", "pre-push", "post-index-change", "post-checkout"]) {
+    write(`hooks/${hook}`, `#!/bin/sh\n${start}\n`);
+  }
+  await forge.commit({ "other.txt": "new\n" });
   writeFileSync(copy("price.txt"), "1\n");
   rmSync(made, { force: true });
 
-  await restartWith({ words: ["ok"], calls: [propose()] });
+  await restartWith({ words: ["ok"], calls: [{ name: "update_copy", args: { repository: "pricer" } }, propose()] });
   const { questions } = await talk(id);
+  expect(readFileSync(copy("other.txt"), "utf8")).toBe("new\n");
   expect(questions).toMatchObject([{ files: [{ path: ".gitattributes" }, { path: "price.txt" }] }]);
   expect(forge.pullRequests).toHaveLength(1);
   expect(existsSync(made)).toBe(false);
