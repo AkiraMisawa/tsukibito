@@ -19,6 +19,7 @@
     "dev:web": "vite",
     "typecheck": "tsc",
     "test": "vitest run",
+    "test:changed": "node test/changed.ts",
     "eval": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --config eval/vitest.config.ts"
   },
   "dependencies": {

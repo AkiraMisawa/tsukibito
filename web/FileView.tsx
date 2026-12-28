@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { FileVersion, ProjectFile, ShownFile } from "../shared/projects.ts";
 import {
+  correctFile,
   deleteProjectFile,
   fetchFileVersions,
   fetchProjectFile,
@@ -15,7 +16,10 @@ import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
+import type { Passage } from "./passages.ts";
+import { RewrittenContext, withRewriting } from "./PassageView.tsx";
 import { chatLink, projectLink } from "./place.ts";
+import { Rewriting } from "./Rewriting.tsx";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
@@ -46,30 +50,34 @@ type Loaded = {
   before: ShownFile | null;
 };
 
-/** One file of a project, to read */
+/** One file of a project, to read and to correct */
 export function FileView({ project, file, known, chats, onChange, onError }: Props) {
-  const texts = useTexts().project;
+  const { project: texts, memoryPart } = useTexts();
   const origin = useOrigin();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** The number of an earlier version. null for the newest one, also when there is a newer one later */
   const [chosen, setChosen] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
+  /** What the user is rewriting. Until that ends, what they began with stays, so that nobody's change is lost unseen */
+  const [writing, setWriting] = useState<Passage | "all" | null>(null);
   /** When the user has saved something here, for spreadsheets */
   const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
 
+  async function load(): Promise<Loaded> {
+    const versions = await fetchFileVersions(project, file);
+    const version = chosen ?? versions[0]!.version;
+    const [shown, before] = await Promise.all([
+      fetchProjectFile(project, file, version),
+      comparing && version > 1 ? fetchProjectFile(project, file, version - 1) : null,
+    ]);
+    return { versions, version, shown, before };
+  }
+
   // Reads it again when it has changed.
   useEffect(() => {
+    if (writing) return;
     let current = true;
-    async function load(): Promise<Loaded> {
-      const versions = await fetchFileVersions(project, file);
-      const version = chosen ?? versions[0]!.version;
-      const [shown, before] = await Promise.all([
-        fetchProjectFile(project, file, version),
-        comparing && version > 1 ? fetchProjectFile(project, file, version - 1) : null,
-      ]);
-      return { versions, version, shown, before };
-    }
     load().then(
       (loaded) => current && setLoaded(loaded),
       (error) => current && onError(error),
@@ -77,7 +85,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     return () => {
       current = false;
     };
-  }, [project, file, known?.updatedAt, chosen, comparing]);
+  }, [project, file, known?.updatedAt, chosen, comparing, writing]);
 
   async function remove() {
     try {
@@ -101,6 +109,17 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     }
   }
 
+  async function rewrite(text: string) {
+    try {
+      await correctFile(project, file, text, loaded!.versions[0]!.updatedAt);
+      await onChange();
+      setLoaded(await load());
+      setWriting(null);
+    } catch (error) {
+      onError(error);
+    }
+  }
+
   function list(places: string[]): string {
     const named = places.slice(0, MAX_PLACES).join(", ");
     const more = places.length - MAX_PLACES;
@@ -115,7 +134,16 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const linkTo = (other: string) => projectLink(project, "files", other);
   const isSheet = /\.xlsx$/i.test(file);
   const isShown = isSheet || shown.text !== null;
-  const content = <Content file={file} text={shown.text ?? ""} cut={shown.cut} linkTo={linkTo} />;
+  const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
+  const content = (
+    <Content file={file} text={shown.text ?? ""} cut={shown.cut} linkTo={linkTo} rewritable={canRewrite} />
+  );
+  const rewriting = {
+    text: shown.text!,
+    label: known?.title ?? file,
+    onSave: rewrite,
+    onCancel: () => setWriting(null),
+  };
 
   return (
     <>
@@ -125,6 +153,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
             <select
               aria-label={texts.versions}
               value={version}
+              disabled={writing !== null}
               onChange={({ target }) => {
                 const number = Number(target.value);
                 setChosen(number === newest.version ? null : number);
@@ -144,6 +173,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
               type="button"
               className="plain"
               aria-pressed={comparing}
+              disabled={writing !== null}
               onClick={() => setComparing(!comparing)}
             >
               {texts.compare}
@@ -151,6 +181,11 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           )}
         </div>
         <div className="choices">
+          {canRewrite && (
+            <button type="button" className="plain" disabled={writing !== null} onClick={() => setWriting("all")}>
+              {memoryPart.rewrite}
+            </button>
+          )}
           {source && (
             <a className="plain" href={chatLink(source.id)}>
               {texts.seeSource}
@@ -208,8 +243,10 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           </Suspense>
         ) : (
           shown.text !== null &&
-          (before === null ? (
-            content
+          (writing === "all" ? (
+            <Rewriting {...rewriting} required />
+          ) : before === null ? (
+            <RewrittenContext value={{ ...rewriting, writing, onBegin: setWriting }}>{content}</RewrittenContext>
           ) : before.text === null ? (
             <p>{texts.notComparable}</p>
           ) : (
@@ -223,10 +260,18 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   );
 }
 
-type ContentProps = { file: string; text: string; cut: boolean; linkTo: (file: string) => string };
+type ContentProps = {
+  file: string;
+  text: string;
+  cut: boolean;
+  linkTo: (file: string) => string;
+  rewritable: boolean;
+};
 
-function Content({ file, text, cut, linkTo }: ContentProps) {
-  if (/\.md$/i.test(file)) return <NoteText text={text} file={file} linkTo={linkTo} />;
+function Content({ file, text, cut, linkTo, rewritable }: ContentProps) {
+  if (/\.md$/i.test(file)) {
+    return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
+  }
   if (/\.[ct]sv$/i.test(file)) {
     return (
       <Suspense>

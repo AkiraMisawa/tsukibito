@@ -302,9 +302,14 @@ export class Projects {
 
   /** Saves what the user has corrected by hand. `updatedAt` is that of the file that they have seen. */
   correct(id: string, file: string, text: string, updatedAt: string): void {
-    this.locate(id, file);
+    const bytes = readFileSync(this.locate(id, file));
+    const former = decodeText(bytes);
+    if (former === null) throw new UserError("bad-request");
+    const lines = former.includes("\r\n") ? text.replace(/\r?\n/g, "\r\n") : text;
+    // Without the mark in front, Excel reads UTF-8 as the encoding that a CSV in Japanese had before.
+    const content = Buffer.from(former).equals(bytes) ? lines : `\uFEFF${lines}`;
     const [kind, name] = file.split("/") as [ProjectFile["kind"], string];
-    this.keep(id, { kind, name, content: { text }, replace: true, updatedAt });
+    this.keep(id, { kind, name, content: { text: content }, replace: true, updatedAt });
   }
 
   /** Keeps something for everybody who works on the project. What it replaces stays as a version. */

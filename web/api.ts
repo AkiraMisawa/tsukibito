@@ -420,7 +420,7 @@ export async function restoreProjectFile(id: string, file: string, version: numb
 }
 
 /** Saves a note that the user has corrected by hand. `updatedAt` is that of the one they have seen. */
-export async function correctNote(id: string, file: string, text: string, updatedAt: string): Promise<void> {
+export async function correctFile(id: string, file: string, text: string, updatedAt: string): Promise<void> {
   await send("PUT", `${projectPath(id)}/file`, { file, text, updatedAt });
 }
 

@@ -44,11 +44,14 @@ await step("installs", async () => {
 // GitHub's Macs don't check who has signed a library, so the app starts there with signatures that others refuse.
 if (!WINDOWS) {
   await step("has signatures that every Mac accepts", async () => {
-    const programs = `find "${folder}" -type f -perm +111 -exec codesign -d -v {} +`;
-    const signatures = await run("/bin/sh", "-c", `${programs} 2>&1 | grep -E "^Executable=|flags="`);
-    assert.match(signatures, /\/tsukibito\n.*flags=/);
-    assert.match(signatures, /\/copilot-runtime\n.*flags=/);
-    assert.doesNotMatch(signatures, /flags=.*runtime/);
+    const programs = `find "${folder}" -type f \\( -perm +111 -o -name "*.node" \\) -exec codesign -d -vv {} +`;
+    const signatures = await run("/bin/sh", "-c", `${programs} 2>&1 | grep -E "^(Executable|TeamIdentifier)=|flags="`);
+    assert.match(signatures, /\/tsukibito\n.*\(adhoc\)/);
+    for (const name of ["copilot-runtime", "runtime\\.node"]) {
+      assert.match(signatures, new RegExp(`/${name}\n.*\nTeamIdentifier=VEKTX9H2N7`), "GitHub's signature must stay");
+    }
+    // With the hardened runtime, a program loads only libraries of its own team, and "adhoc" has none.
+    assert.doesNotMatch(signatures, /adhoc,runtime/);
   });
 }
 

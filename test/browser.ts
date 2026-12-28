@@ -5,9 +5,11 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { serve } from "@hono/node-server";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, chromium, type Locator, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest";
+import { ahead, condition, shiftClock } from "./conditions.ts";
 import { app } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
 
@@ -42,6 +44,7 @@ beforeEach(async () => {
   page.on("pageerror", ({ stack, message }) => errors.push(stack ?? message));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   page.on("dialog", (dialog) => dialog.accept());
+  if (ahead !== 0) await page.addInitScript(`(${shiftClock})(() => ${ahead})`);
 });
 afterEach(async () => {
   const covered = (await page.coverage.stopJSCoverage()).map(({ source: _, ...entry }) => entry);
@@ -53,8 +56,13 @@ afterEach(async () => {
 
 /** Opens the screen on the server that the harness has started. */
 export async function open(): Promise<void> {
+  const opened = page;
   // The harness may restart the app, so look it up for every request.
-  const fetch = (request: Request) => app.fetch(request);
+  const fetch = async (request: Request) => {
+    // Grids wait for dozens of font files, which are on the same computer in use.
+    if (condition.delayMs && !request.url.endsWith(".woff2")) await sleep(condition.delayMs);
+    return opened.isClosed() ? new Response(null, { status: 503 }) : app.fetch(request);
+  };
   server = serve({ fetch, hostname: "127.0.0.1", port: 0 }) as Server;
   await once(server, "listening");
   await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
@@ -126,7 +134,8 @@ export async function watchHeading(): Promise<() => Promise<string[]>> {
 export async function talkTo(name: string): Promise<void> {
   const toNewChat = page.locator('[href="#"], [href^="#expert/"]');
   await person(name).and(toNewChat).click();
-  await page.locator(".stage", { hasText: name }).locator(".when").waitFor();
+  // The page before can have the name too, but only this one says what day it is.
+  await page.locator("main:has(p.when) .name", { hasText: name }).waitFor();
 }
 
 /** Enter does nothing until the models have loaded, so wait for that before pressing it. */
@@ -136,6 +145,12 @@ export const readyToSend = () =>
 export async function send(text: string): Promise<void> {
   await message().fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
+}
+
+/** Clicks in a grid. Its layers lie above each other, so this doesn't wait for the part to be on top. */
+export async function clickPart(part: Locator, options: Parameters<Locator["click"]>[0] = {}): Promise<void> {
+  await part.waitFor();
+  await part.click({ ...options, force: true });
 }
 
 /** What another app gets when the user pastes. Windows changes the ends of lines in the clipboard. */
