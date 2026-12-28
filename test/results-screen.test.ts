@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { message, open, page, person, send } from "./browser.ts";
+import { message, open, page, paste, person, send } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
 import { post, restartWith } from "./harness.ts";
@@ -39,7 +39,8 @@ async function begin(...saved: Call[]): Promise<string> {
   const response = await post("/api/projects", { name: "Move the stock" });
   await open();
   await person("Move the stock").click();
-  await message().waitFor();
+  // Until then, the message field is that of tsukibito.
+  await page.getByRole("heading", { name: "Move the stock" }).waitFor();
   await send("How many are there?");
   await talk().getByText("is finished.").waitFor();
   return (await response.json()).id;
@@ -145,4 +146,79 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   await pane().getByText("The version before isn't text").waitFor();
   await compare.click();
   await pane().getByText("Text", { exact: true }).waitFor();
+});
+
+test("what is open is copied as it is shown", { tags: ["PROJ-29"] }, async () => {
+  const report = `${REPORT}
+| Date | Note |
+|---|---|
+| 1-2 | Fine |
+
+- [x] Counted
+- [ ] [Moved](plan.md)
+
+See [the list](https://example.com/a?b&c).
+`;
+  const table = "Shelf,Boxes\nWest,4\nEast,1200\n";
+  await begin(
+    keep("report.md", report.replace("4 boxes", "7 boxes").replace("See", "Old.\n\nSee")),
+    keep("report.md", report),
+    keep("count.csv", table.replace("4", "7")),
+    keep("count.csv", table),
+  );
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copy = async () => {
+    // For a moment, it says that it has copied.
+    await pane().getByRole("button", { name: /^(Copy as shown|Copied)$/ }).click();
+    await pane().getByRole("button", { name: "Copied" }).waitFor();
+    const { html, text } = await paste();
+    const looks = [...html.matchAll(/<(\w+)[^>]* style=(?:"([^"]*)"|'([^']*)')[^>]*>([^<]*)/g)];
+    const styleOf = (content: string) => {
+      const [, , quoted, single] = looks.find(([, , , , inside]) => inside?.trim() === content) ?? [];
+      return quoted ?? single;
+    };
+    return { text, styleOf, raw: html, html: html.replace(/ style=("[^"]*"|'[^']*')/g, "") };
+  };
+  const compare = () => pane().getByRole("button", { name: "What changed" }).click();
+
+  await talk().getByRole("link", { name: "Pears" }).click();
+  await pane().getByRole("gridcell", { name: "4" }).waitFor();
+  const shown = await copy();
+  expect(shown.text).toBe(report);
+  for (const part of [
+    "<h1>Pears</h1>",
+    "<p>There are 4 boxes left.</p>",
+    "<td>1-2</td><td>Fine</td>",
+    "<li>\u2611 Counted</li>",
+    "<pre><code>count --boxes 4</code></pre>",
+    // The other file is only in the app.
+    "<li>\u2610 Moved</li>",
+    '<a href="https://example.com/a?b&#38;c">the list</a>',
+  ]) {
+    expect(shown.html).toContain(part);
+  }
+  // A mail doesn't know the styles of the app.
+  expect(shown.styleOf("Pears")).toContain("font-weight:bold");
+  for (const cell of ["West", "Fine"]) expect(shown.styleOf(cell)).toContain("border:1px solid");
+  expect(shown.styleOf("4")).toContain("text-align:right");
+
+  await compare();
+  await pane().locator("del").first().waitFor();
+  const compared = await copy();
+  expect(compared.html).toContain("There are <del>7</del> <ins>4</ins> boxes left.");
+  expect(compared.styleOf("7")).toContain("line-through");
+  expect(compared.raw).toMatch(/line-through"><p [^>]*>Old\./);
+
+  await pane().getByRole("link", { name: "Back" }).click();
+  await pane().getByRole("link", { name: "count.csv" }).click();
+  await pane().getByRole("gridcell", { name: "1200" }).waitFor();
+  // As the user has sorted it
+  await pane().getByRole("button", { name: "Column menu" }).last().click({ force: true });
+  await page.getByRole("menuitem", { name: "Sort descending" }).click();
+  expect((await copy()).text).toBe("Shelf\tBoxes\nEast\t1200\nWest\t4\n");
+  await compare();
+  await pane().locator(".minus").waitFor();
+  const lines = await copy();
+  expect(lines.styleOf("-West,7")).toBe(compared.styleOf("7"));
+  expect(lines.styleOf("+West,4")).toBe(compared.styleOf("4"));
 });

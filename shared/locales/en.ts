@@ -799,6 +799,7 @@ export const en = {
     showTalk: "Show the conversation",
     seeSource: "See where it comes from",
     save: "Save a copy",
+    copyShown: "Copy as shown",
     delete: "Delete",
     notText: "This file can't be shown here. Save a copy to open it.",
     cut: "This is only the beginning. Save a copy to see everything.",

@@ -1,8 +1,11 @@
 import "@ex-grid/core/styles.css";
 import {
+  InMemoryGridSource,
   japaneseGridWords,
+  type CopyPlan,
   type GridColumn,
   type GridColumnMenuSlotContext,
+  type GridCopyRequest,
   type GridTemplateCell,
 } from "@ex-grid/core";
 import { ExGrid, templateColumn, useMenuItems } from "@ex-grid/react";
@@ -16,8 +19,10 @@ import {
   type ReactNode,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
+import { copyCells, gridCopies, type CopiedColumn } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
+import { formatNumber, type NumberStyle } from "./table.ts";
 
 /** Of the header too, in relation to the text */
 const ROW_HEIGHT = 2;
@@ -35,6 +40,8 @@ export type Column<Row> = {
   /** What to sort, filter and copy */
   value: (row: Row) => string | number | null | undefined;
   format?: (value: string | number) => string;
+  /** How to show numbers, instead of `format`. A copy keeps this too */
+  number?: NumberStyle;
   /** What to show instead of the value */
   render?: (row: Row) => ReactNode;
   /** Where the value leads to */
@@ -92,6 +99,19 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
     });
   }, [columns, shown.length, rest, fontSize]);
 
+  // Sorts and filters the rows. The grid makes one like this if it gets rows, but doesn't hand it out.
+  const source = useMemo(() => InMemoryGridSource.from(rows), [rows]);
+  const copyAnswer = useMemo(() => {
+    return ({ plan, withHeaders }: GridCopyRequest) => {
+      const { rows, columns } = inPlan(plan, source.snapshot().window, shown);
+      return { kind: "write" as const, ...copyRows(rows, columns, withHeaders) };
+    };
+  }, [source, columns, shown.length]);
+
+  useLayoutEffect(() => {
+    gridCopies.set(frame.current!, () => copyRows(source.snapshot().window, shown, true));
+  });
+
   return (
     <div
       className="grid"
@@ -104,7 +124,8 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
     >
       {size.width > 0 && (
         <ExGrid
-          rows={rows}
+          source={source}
+          copyAnswer={copyAnswer}
           columns={gridColumns}
           rowHeight={rowHeight}
           headerHeight={rowHeight}
@@ -121,6 +142,34 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
       )}
     </div>
   );
+}
+
+/** What the ranges of a selection hold. ex-grid takes only those that are together a rectangle. */
+function inPlan<Row>({ segments, orientation }: CopyPlan, rows: readonly Row[], columns: Column<Row>[]) {
+  const [first] = segments;
+  const down = orientation === "vertical" ? segments : [first!];
+  const across = orientation === "vertical" ? [first!] : segments;
+  return {
+    rows: down.flatMap(({ topRow, rowCount }) => rows.slice(topRow, topRow + rowCount)),
+    columns: across.flatMap(({ leftColumn, columnCount }) =>
+      columns.slice(leftColumn, leftColumn + columnCount),
+    ),
+  };
+}
+
+function copyRows<Row>(rows: readonly Row[], columns: Column<Row>[], withHeaders: boolean) {
+  const shown = columns.map(
+    ({ header, type, number = null }): CopiedColumn =>
+      type === "number" ? { header, number } : { header },
+  );
+  const cells = rows.map((row) =>
+    columns.map((column) => {
+      const value = column.value(row) ?? null;
+      const text = value === null ? "" : (formatOf(column)?.(value) ?? String(value));
+      return { text, number: typeof value === "number" ? value : null };
+    }),
+  );
+  return copyCells(shown, cells, withHeaders);
 }
 
 /** The built-in menu also lists what this grid can't do, such as hiding columns. This one doesn't. */
@@ -140,11 +189,14 @@ const CHROME = {
   columnMenu: (context: GridColumnMenuSlotContext) => <ColumnMenu context={context} />,
 };
 
-function toGridColumn<Row>(
-  { name, header, type = "text", value, format, render, link }: Column<Row>,
-  px: number,
-): GridColumn<Row> {
-  const column: GridColumn<Row> = {
+function formatOf<Row>({ number, format }: Column<Row>): Column<Row>["format"] {
+  return number ? (value) => formatNumber(value as number, number) : format;
+}
+
+function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
+  const { name, header, type = "text", value, render, link } = column;
+  const format = formatOf(column);
+  const shown: GridColumn<Row> = {
     name,
     header,
     type,
@@ -154,13 +206,13 @@ function toGridColumn<Row>(
     ...(format && { format: (value) => format(value as string | number) }),
   };
   if (link) {
-    return templateColumn(column, (cell) => (
+    return templateColumn(shown, (cell) => (
       <CellLink {...cell} href={link(cell.row)}>
         {value(cell.row)}
       </CellLink>
     ));
   }
-  return render ? templateColumn(column, ({ row }) => render(row)) : column;
+  return render ? templateColumn(shown, ({ row }) => render(row)) : shown;
 }
 
 type CellLinkProps = Pick<GridTemplateCell<unknown>, "focusRequest" | "takeKeyboard"> & {
