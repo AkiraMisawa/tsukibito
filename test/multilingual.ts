@@ -89,6 +89,12 @@ export const JAPANESE_REQUESTS = [
 ];
 export const JAPANESE_MEETING = "倉庫の打ち合わせ";
 
+/** An answer with a question between two sentences */
+export const JAPANESE_ANSWER = {
+  text: "数えました。\n\n16箱です。**梨も数えますか？** 棚は2つです。",
+  question: "梨も数えますか？",
+};
+
 /** What people write: "The password is S3cr3t99." */
 export const PASSWORD_IN_JAPANESE = "パスワードは S3cr3t99 です。";
 

@@ -19,3 +19,19 @@ export function toMinute(iso: string): string {
 export function thisMonth(now = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
+
+export const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** For example "5 min. ago". What is older than a week is shown with its day. */
+export function formatAge(iso: string, now: number, language: string): string {
+  const age = Math.max(0, now - Date.parse(iso));
+  if (age >= 7 * DAY_MS) return formatMoment(iso, language);
+  const format = new Intl.RelativeTimeFormat(language, { style: "short", numeric: "auto" });
+  // "0 minutes ago" is no way to say it.
+  if (age < MINUTE_MS) return format.format(0, "second");
+  if (age < HOUR_MS) return format.format(-Math.floor(age / MINUTE_MS), "minute");
+  if (age < DAY_MS) return format.format(-Math.floor(age / HOUR_MS), "hour");
+  return format.format(-Math.floor(age / DAY_MS), "day");
+}

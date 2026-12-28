@@ -23,12 +23,18 @@ export class ToolEvents {
   readonly #changes = new Set<string>();
   /** The running calls of save_to_project */
   readonly #savings = new Set<string>();
+  /** The running calls of show_steps, which go beside those that do the work */
+  readonly #notes = new Set<string>();
 
   constructor(readGraph: (id: string) => GraphData | null) {
     this.#readGraph = readGraph;
   }
 
   started({ id, tool, server, input }: StartedCall): ChatEvent[] {
+    if (server === undefined && tool === "show_steps") {
+      this.#notes.add(id);
+      return [];
+    }
     const activity: ChatEvent = { type: "activity", activity: { tool, server } };
     if (server !== undefined) return [activity];
     if (tool === "draw_graph") this.#graphs.set(id, input as never);
@@ -46,6 +52,7 @@ export class ToolEvents {
    * what was published, or which result it is in the project.
    */
   finished(id: string, log?: string): ChatEvent[] {
+    if (this.#notes.delete(id)) return [];
     const done: ChatEvent = { type: "activity", activity: null };
     const asked = this.#graphs.get(id);
     this.#graphs.delete(id);

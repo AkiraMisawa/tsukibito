@@ -459,6 +459,11 @@ export async function finishRequest(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/finish`);
 }
 
+/** Puts a request away, or gets it back. */
+export async function tidyRequest(chatId: string, tidied: boolean): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/tidied`, { tidied });
+}
+
 export async function sendMessage(
   chatId: string,
   text: string,

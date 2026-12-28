@@ -151,7 +151,7 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 | Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
-Then ask for what you need, one thing after the other. The requests stand beside the conversation, by state. Click on one to read along, to answer its question, or to add something.
+Then ask for what you need, one thing after the other. The requests stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the request shows them all. Click on one to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 
 A request goes to the expert that fits. If none does, tsukibito does it itself in the same way, with the folders and repositories of the project. So a project also works before you have any expert.
 
