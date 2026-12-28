@@ -211,7 +211,7 @@ ${listFiles(files)}`;
 
 function describeProject({ name, goal, instructions }: ProjectProfile): string {
   return `# Project: ${name}
-This conversation is part of a project, which has a memory and files that everybody who works on it shares.
+This conversation is part of a project with a memory and files that everybody working on it shares.
 ${goal ? `The goal: ${goal}\n` : ""}${instructions ? `Everybody has to keep to this:\n${instructions}\n` : ""}`;
 }
 
