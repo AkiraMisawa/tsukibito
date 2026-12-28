@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -134,6 +134,21 @@ test("the settings choose what commands can read in the home folder", { tags: ["
   expect(seen({ open: ["~", "~/app"], closed: ["~/data"] })).toEqual(["notes.txt", ".config/tool/c.json"]);
   expect(seen({ open: ["~/missing"] })).toEqual([]);
   expect(() => seen({ open: ["data"] })).toThrow("Write the whole path");
+});
+
+test("links that lead back and folders that nobody may list don't stop the app", { tags: ["DEV-21"] }, () => {
+  const user = withoutLinks(mkdtempSync(join(tmpdir(), "tsukibito-user-")));
+  const locked = join(user, ".local", "share");
+  onTestFinished(() => {
+    chmodSync(locked, 0o700);
+    rmSync(user, { recursive: true });
+  });
+  vi.stubEnv(process.platform === "win32" ? "USERPROFILE" : "HOME", user);
+  for (const folder of [".config/gh", ".config/tool", ".local/share/keyrings"]) mkdirSync(join(user, folder), { recursive: true });
+  symlinkSync(user, join(user, ".config", "home"), "junction");
+  chmodSync(locked, 0o100);
+  const settings = homeFolder(configSchema.parse({ sandbox: { homeFolder: "all" } }).sandbox, join(user, "app"));
+  expect(openHome(settings)).toEqual([join(user, ".config", "tool")]);
 });
 
 test("what the user has closed stays closed", { tags: ["DEV-21"] }, () => {

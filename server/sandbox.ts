@@ -45,11 +45,23 @@ export function without(parts: string[], path: string): string[] {
   return left(parts.flatMap((part) => realPath(part) ?? []), path);
 }
 
-function left(parts: string[], path: string): string[] {
+/** `above` are the folders on the way, without links. */
+function left(parts: string[], path: string, above: string[] = []): string[] {
   const place = existsSync(path) ? realPath(path) : null;
   if (place === null || parts.some((part) => routeBetween(part, place) !== null)) return [];
   if (parts.every((part) => routeBetween(place, part) === null)) return [path];
-  return readdirSync(path).flatMap((name) => left(parts, join(path, name)));
+  // A link can lead back to a folder that it is in. Windows has such links in every home folder.
+  if (above.includes(place)) return [];
+  return namesIn(path).flatMap((name) => left(parts, join(path, name), [...above, place]));
+}
+
+/** None for a folder that the user may not list. Windows has a few in every home folder. */
+function namesIn(folder: string): string[] {
+  try {
+    return readdirSync(folder);
+  } catch {
+    return [];
+  }
 }
 
 /** What can be read of the home folder of the user if it isn't hidden as a whole */
