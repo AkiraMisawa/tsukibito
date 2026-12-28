@@ -366,7 +366,7 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 ## Voice input
 
-Press the microphone in the message field, speak, and press Enter. The text appears where the cursor is, and you send it yourself. Esc throws the recording away. The app never saves a recording.
+Press the microphone in the message field, speak, and press Enter. The text appears where the cursor is, and you send it yourself. Esc throws the recording away. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other.
 
 The first time, the app asks whether to switch voice input on. It then fetches the model [Qwen3-ASR](https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf) (1.3 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about as long as you spoke, and 1.4 GB of memory while the model is in use. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
 
@@ -389,6 +389,7 @@ Everything about it can be written in the settings file, too:
 
 - `transcribe` is `here`, `azure` for a deployment of `gpt-transcribe` at Azure OpenAI, or `off` for no microphone. Without it, the microphone asks.
 - `modelSource` is a mirror of Hugging Face, or a folder in which you have put the file of the model yourself. The variable `HF_TOKEN` can hold a token for the mirror. The app takes no other file than the one it knows.
+- `microphone` is the name of the microphone. Choosing one while you record writes it here.
 
 ## Automatic work
 

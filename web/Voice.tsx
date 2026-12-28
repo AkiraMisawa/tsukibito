@@ -4,7 +4,7 @@ import type { SpeechModel } from "../shared/speech.ts";
 import { useTexts } from "./language.ts";
 import { settingsLink, voiceLink } from "./place.ts";
 import type { Recording } from "./recording.ts";
-import { isReady, type Voice, type VoiceNote } from "./useVoice.ts";
+import type { Voice, VoiceNote } from "./useVoice.ts";
 
 const MICROPHONE = "M9 2a2.5 2.5 0 0 0-2.5 2.5v4a2.5 2.5 0 0 0 5 0v-4A2.5 2.5 0 0 0 9 2zM4 8.5a5 5 0 0 0 10 0M9 13.5V16";
 const TICK_MS = 70;
@@ -217,10 +217,22 @@ export function VoiceNotes({ voice }: { voice: Voice }) {
   );
 }
 
-/** Says where the voice goes while the user speaks. */
-export function VoicePlace({ voice: { view, phase } }: { voice: Voice }) {
-  const { going } = useTexts().voice;
-  const place = view?.place;
-  if (!view || !isReady(view) || (phase !== "recording" && phase !== "working")) return null;
-  return <span>{place === "azure" ? going.azure : going.here}</span>;
+/** Says what hears the voice and where it goes while the user speaks. */
+export function VoicePlace({ voice }: { voice: Voice }) {
+  const { going, microphone: label } = useTexts().voice;
+  const { view, phase, recording } = voice;
+  if (!view || !recording) return null;
+  const { microphone, microphones } = recording;
+  return (
+    <>
+      {phase === "recording" && (
+        <select aria-label={label} value={microphone} onChange={({ target }) => void voice.chooseMicrophone(target.value)}>
+          {microphones.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      )}
+      <span>{view.place === "azure" ? going.azure : going.here}</span>
+    </>
+  );
 }

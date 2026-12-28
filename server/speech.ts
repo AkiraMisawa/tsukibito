@@ -44,6 +44,7 @@ export class Speech {
     return {
       place: this.#config().voice.transcribe ?? null,
       source: this.#source,
+      microphone: this.#config().voice.microphone ?? null,
       model: { state: isReady ? "ready" : this.#download ? "loading" : "none", loaded, size, problem: this.#problem },
     };
   }

@@ -534,6 +534,7 @@ export const ja: Texts = {
     discard: "やめる",
     finish: "文字にする",
     working: "文字にしています…",
+    microphone: "マイク",
     going: { here: "このPCの中で文字にします", azure: "Azure OpenAI で文字にします" },
     silent: "声が聞こえなかったので、文字にしていません。マイクを確かめて、もう一度話してください。",
     refused: "マイクの使用が許可されていません。ブラウザーかPCの設定で許可してください。",
@@ -1289,6 +1290,10 @@ export const ja: Texts = {
       "voice.modelSource": {
         title: "モデルの取得元",
         help: "Hugging Face かそのミラーのアドレス、または手で取ってきたモデルのフォルダーです。アドレスにトークンが要るときは、環境変数 `HF_TOKEN` に入れてください。",
+      },
+      "voice.microphone": {
+        title: "マイク",
+        help: "使うマイクの名前です。録音中にも選べます。何も書かなければPCのいつものマイクを使い、近くの iPhone は、ほかにマイクがないときだけ使います。",
       },
       "voice.azureDeployment": {
         title: "Azure OpenAI の音声用デプロイ",

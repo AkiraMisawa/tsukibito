@@ -202,6 +202,77 @@ test("the screen says why the microphone can't be used", { tags: ["VOICE-12"] },
   await page.getByRole("alert").getByText("Requested device not found").waitFor();
 });
 
+/** Pretends that the browser knows these microphones, the usual one first, and notes how each is opened. */
+async function pretendMicrophones(names: string[], isAllowed = true) {
+  await page.addInitScript(([names, isAllowed]) => {
+    const { mediaDevices } = navigator;
+    const { getUserMedia } = mediaDevices;
+    const devices = [{ deviceId: "default", label: `Default - ${names[0]}`, groupId: "0" }].concat(
+      names.map((label, index) => ({ deviceId: `id-${index}`, label, groupId: `${index}` })),
+    );
+    const opened: object[] = [];
+    Object.assign(window, { opened });
+    mediaDevices.enumerateDevices = async () =>
+      devices.map((device) => ({ ...device, label: isAllowed ? device.label : "", kind: "audioinput" }) as MediaDeviceInfo);
+    mediaDevices.getUserMedia = async ({ audio }: { audio: { deviceId?: { exact: string } } }) => {
+      opened.push(audio);
+      isAllowed = true;
+      const stream = await getUserMedia.call(mediaDevices, { audio: true });
+      const deviceId = audio.deviceId?.exact ?? "default";
+      stream.getAudioTracks()[0]!.getSettings = () => ({ deviceId });
+      return stream;
+    };
+  }, [names, isAllowed] as const);
+  /** The ids of those that were opened, and undefined where the browser decided */
+  return async () => {
+    const opened = await page.evaluate(() => (window as unknown as { opened: { deviceId?: { exact: string } }[] }).opened);
+    for (const each of opened) expect(each).toMatchObject({ echoCancellation: false, noiseSuppression: false });
+    return opened.map(({ deviceId }) => deviceId?.exact);
+  };
+}
+
+const chosenMicrophone = () => page.getByRole("combobox", { name: "Microphone" });
+const nameOfMicrophone = () => chosenMicrophone().locator("option:checked").textContent();
+
+test("a phone nearby is no microphone unless the user chooses it", { tags: ["VOICE-13"] }, async () => {
+  const opened = await pretendMicrophones(["Kim's iPhone Microphone", "Built-in Microphone", "Headset"]);
+  await openReady("Right.");
+  await press();
+  await recordingBar().waitFor();
+  expect(await nameOfMicrophone()).toBe("Built-in Microphone");
+  expect(await opened()).toEqual(["id-1"]);
+
+  await chosenMicrophone().selectOption("Kim's iPhone Microphone");
+  await expect.poll(opened).toEqual(["id-1", "id-0"]);
+  await recordingBar().locator("time", { hasText: "0:01" }).waitFor();
+  expect(await nameOfMicrophone()).toBe("Kim's iPhone Microphone");
+  expect(settingsFile().voice.microphone).toBe("Kim's iPhone Microphone");
+  await button("Make text").click();
+  await expect.poll(text).toBe("Right.");
+  await press();
+  await expect.poll(opened).toEqual(["id-1", "id-0", "id-0"]);
+});
+
+test("the names of the microphones are known only after the user has allowed them", { tags: ["VOICE-13"] }, async () => {
+  const opened = await pretendMicrophones(["Kim's iPhone Microphone", "Built-in Microphone"], false);
+  await openReady("");
+  await press();
+  await recordingBar().waitFor();
+  expect(await nameOfMicrophone()).toBe("Built-in Microphone");
+  expect(await opened()).toEqual([undefined, "id-1"]);
+});
+
+test("the usual microphone is used if there is no phone", { tags: ["VOICE-13"] }, async () => {
+  const opened = await pretendMicrophones(["Headset", "Built-in Microphone"]);
+  await openReady("");
+  // One that isn't there now
+  await changeSetting("voice.microphone", "Microphone at work");
+  await press();
+  await recordingBar().waitFor();
+  expect(await nameOfMicrophone()).toBe("Headset");
+  expect(await opened()).toEqual([undefined]);
+});
+
 test("the user sees what was put right, takes it back and teaches it", { tags: ["VOICE-8", "VOICE-9", "VOICE-10"] }, async () => {
   addExpert("pla", "PLA watch");
   write("experts/pla/knowledge/smile.md", `${JAPANESE_SPEECH.notes}\n`.repeat(2));

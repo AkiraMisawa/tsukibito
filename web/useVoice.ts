@@ -127,16 +127,16 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
       const now = await fetchSpeech();
       follow(now);
       setNote(null);
-      if (isReady(now)) await start();
+      if (isReady(now)) await start(now.microphone);
       else setPhase(now.model.state === "loading" ? "idle" : "asking");
     });
   }
 
-  async function start() {
+  async function start(microphone: string | null) {
     setPhase("starting");
     let started: Recording;
     try {
-      started = await record();
+      started = await record(microphone);
     } catch (error) {
       const { name, message } = error as Error;
       setPhase("idle");
@@ -164,6 +164,15 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     setRecording(null);
     setPhase("idle");
     area.current?.focus();
+  }
+
+  /** Begins again with another microphone, which is used from now on. */
+  function chooseMicrophone(name: string) {
+    discard();
+    return run(async () => {
+      onSettingsChange(await changeSetting(["voice", "microphone"], name));
+      await start(name);
+    });
   }
 
   /** Puts the text where the cursor is, or at the end if the user looks at something else by now. */
@@ -224,6 +233,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     press,
     finish,
     discard,
+    chooseMicrophone,
     takeBack,
     answerOffer,
     /** Switches voice input on and fetches the model. */

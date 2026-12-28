@@ -559,6 +559,7 @@ export const en = {
     discard: "Discard",
     finish: "Make text",
     working: "Turning it into text…",
+    microphone: "Microphone",
     going: { here: "Becomes text on this computer", azure: "Becomes text at Azure OpenAI" },
     silent: "No voice was heard, so there is no text. Check the microphone and speak again.",
     refused: "The app may not use the microphone. Allow it in the settings of the browser or of the computer.",
@@ -1360,6 +1361,10 @@ export const en = {
       "voice.modelSource": {
         title: "Source of the model for speech",
         help: "The address of Hugging Face or a mirror of it, or a folder with the file. The variable `HF_TOKEN` can hold a token for the address.",
+      },
+      "voice.microphone": {
+        title: "Microphone",
+        help: "Its name. You can also choose it while you record. Without this setting, it is the usual one of the computer, but no iPhone nearby if there is another.",
       },
       "voice.azureDeployment": {
         title: "Deployment for speech at Azure OpenAI",

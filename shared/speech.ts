@@ -18,6 +18,8 @@ export type SpeechView = {
   place: SpeechPlace | null;
   /** The address or the folder that the model comes from */
   source: string;
+  /** The name of the one that the user has chosen */
+  microphone: string | null;
   model: SpeechModel;
 };
 

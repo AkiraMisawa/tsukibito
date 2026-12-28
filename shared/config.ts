@@ -72,6 +72,8 @@ export const configSchema = z.strictObject({
       transcribe: z.enum(speechPlaces).optional(),
       /** Hugging Face, a mirror of it, or a folder with the model. When omitted, what the build names */
       modelSource: z.string().min(1).optional(),
+      /** The name of the microphone. When omitted, the usual one, but no phone if there is another */
+      microphone: z.string().min(1).optional(),
       /** The name of the deployment for speech */
       azureDeployment: z.string().min(1).default("gpt-transcribe"),
     })

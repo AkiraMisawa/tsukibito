@@ -47,6 +47,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **VOICE-10** When the user replaces a word of the text by another one, the app offers to remember that. From then on it puts the word right.
 - **VOICE-11** The settings list the glossary with the origin of each term. The user can add terms and remove all of them, also those from the knowledge, and can undo that.
 - **VOICE-12** When the microphone can't be used or a recording can't become text, the screen shows the reason, and what the user typed stays.
+- **VOICE-13** While recording, the screen names the microphone, and the user can choose another one, which then stays. An iPhone or iPad nearby is used only if the user has chosen it or there is no other microphone. The sound isn't filtered as it is for calls, because that takes away parts of words.
 
 ## Models and settings
 
