@@ -35,8 +35,10 @@ test.for([
     const { instructions, tools, input } = azure.requests[0]!.body as unknown as Body;
     // Claude Code explains its sandbox and the computer here.
     const more = input.filter(({ role }) => role === "system");
-    // The folder of the tests has a longer path on a Mac.
-    const size = instructions.replaceAll(home, "~").length + JSON.stringify([tools, more]).length;
+    // The folder of the tests has a longer path on a Mac, and some time zones have longer names.
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+    const same = instructions.replaceAll(home, "~").replaceAll(timeZone, "UTC");
+    const size = same.length + JSON.stringify([tools, more]).length;
     expect(size).toBeLessThan(limit);
   },
 );
