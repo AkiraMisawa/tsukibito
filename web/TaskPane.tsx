@@ -3,6 +3,7 @@ import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import type { Task, TaskHelper, TaskMode } from "../shared/tasks.ts";
 import { formatMoment } from "./dates.ts";
+import { Edge } from "./Edge.tsx";
 import { useLanguage } from "./language.ts";
 import { tasksLink, type TasksView } from "./place.ts";
 import { TaskFields } from "./TaskFields.tsx";
@@ -37,6 +38,7 @@ export function TaskPane(props: Props) {
       className={view === "calendar" ? "panel pane task-pane over" : "panel pane task-pane"}
       aria-label={texts.pane}
     >
+      <Edge of="pane" />
       <header>
         <h2 title={title}>{title}</h2>
         <a className="plain" href={tasksLink(view)}>
