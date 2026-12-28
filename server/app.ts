@@ -6,7 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
-import { allowedKinds } from "../shared/permissions.ts";
+import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
@@ -70,6 +70,7 @@ const readingSchema = z.strictObject({
 });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "always", "deny"]) });
 const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
+const askedSchema = z.strictObject({ kind: z.enum(askedKinds), target: z.string().min(1) });
 const saidSchema = z.strictObject({
   text: z.string().trim(),
   quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
@@ -83,6 +84,13 @@ const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasCon
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
+  from: z.string().min(1).optional(),
+});
+
+/** `from` is the conversation of tsukibito in which the user allows it, if it isn't the one of the steps. */
+const goAheadSchema = z.strictObject({
+  ids: z.array(z.string().min(1)).min(1),
+  text: z.string().trim().min(1),
   from: z.string().min(1).optional(),
 });
 
@@ -205,7 +213,19 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/permissions", async (c) => c.json((await host.agent).permissions.always));
 
-  app.get("/api/permissions/passed", async (c) => c.json(await host.read((agent) => agent.passedSteps())));
+  app.get("/api/permissions/judged", async (c) => c.json(await host.read((agent) => agent.judgedSteps())));
+
+  app.get("/api/permissions/asked", async (c) => c.json((await host.agent).permissions.asked));
+
+  app.post("/api/permissions/asked", async (c) => {
+    (await host.agent).permissions.ask(await readBody(c, askedSchema));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/permissions/asked", async (c) => {
+    (await host.agent).permissions.askNoMore(await readBody(c, askedSchema));
+    return c.body(null, 204);
+  });
 
   app.post("/api/permissions", async (c) => {
     const { permissions } = await host.agent;
@@ -677,6 +697,17 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
     (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/stopped-steps", async (c) => {
+    const answer = await readBody(c, goAheadSchema);
+    await (await host.agent).allowStopped(c.req.param("id"), answer);
+    return c.body(null, 202);
+  });
+
+  app.delete("/api/chats/:id/stopped-steps", async (c) => {
+    (await host.agent).leaveStopped(c.req.param("id"));
     return c.body(null, 204);
   });
 

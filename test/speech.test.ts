@@ -5,7 +5,7 @@ import { SPEECH_MODEL } from "../server/speechModel.ts";
 import type { Spoken, SpeechView } from "../shared/speech.ts";
 import { app, changeSetting, get, home, ORIGIN, post } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
-import { expectModel, fakeSpeechModel, hintsGiven, recording, startFakeHub, voice } from "./speech.ts";
+import { expectModel, fakeSpeechModel, hintsGiven, QUICK_BACKEND, recording, startFakeHub, voice } from "./speech.ts";
 
 const speech = () => get<SpeechView>("/api/speech");
 const fetchModel = () => post("/api/speech/model", {});
@@ -180,6 +180,7 @@ test("the reason is there when no text comes", { tags: ["VOICE-12"] }, async () 
 });
 
 test("the library itself refuses a file that is no model", { tags: ["VOICE-12"] }, async () => {
+  vi.stubEnv("TRANSCRIBE_BACKENDS", QUICK_BACKEND);
   const { url } = await startFakeHub(expectModel(Buffer.from("a model")));
   await changeSetting("voice", { transcribe: "here", modelSource: url });
   await fetchModel();

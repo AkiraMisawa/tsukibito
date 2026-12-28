@@ -12,9 +12,11 @@ import type { Inquiry, Quote } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
+import type { StoppedStep } from "../shared/permissions.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
+  allowStopped,
   answerApproval,
   answerInquiry,
   closeInquiry,
@@ -22,6 +24,7 @@ import {
   deleteChat,
   fetchNeeds,
   finishRequest,
+  leaveStopped,
   moveChat,
   replyTo,
   sendMessage,
@@ -63,6 +66,7 @@ import { describeActivity, describeProgress, describeWait, stateOf } from "./req
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepList } from "./StepList.tsx";
+import { StoppedCard } from "./StoppedCard.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -268,6 +272,16 @@ export function Talk(props: TalkProps) {
       })),
     ),
   ];
+  const { passed, stopped, open } = chat.judged;
+  /** What the judge has stopped in the last reply here, and in those of the experts that were asked here */
+  const stops: { id: string; steps: StoppedStep[]; from: Person }[] = [
+    { id: chatId!, steps: chat.running ? [] : open, from: person },
+    ...askedHere.map(({ id, request }) => ({
+      id,
+      steps: request!.stoppedSteps ?? [],
+      from: people(workerOn(request)),
+    })),
+  ].filter(({ steps }) => steps.length > 0);
   /** Those with choices. `request` is that of the expert who asks, if it isn't this conversation */
   const inquiries: { inquiry: Inquiry; request: string | null; from: Person }[] = [
     ...(summary?.inquiry ? [{ inquiry: summary.inquiry, request: null, from: person }] : []),
@@ -430,7 +444,7 @@ export function Talk(props: TalkProps) {
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
-          questions={approvals.length + inquiries.length}
+          questions={approvals.length + inquiries.length + stops.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
@@ -443,6 +457,18 @@ export function Talk(props: TalkProps) {
                 onAnswer={(decision) =>
                   void answerApproval(chatId!, approval.id, decision).then(onChange).catch(report)
                 }
+              />
+            </Line>
+          ))}
+          {stops.map(({ id, steps, from }) => (
+            <Line key={id} person={from} goesOn={from.id === person.id && speaks(chat.messages.at(-1))}>
+              <StoppedCard
+                steps={steps}
+                onAllow={(ids) => {
+                  const asker = id === chatId ? undefined : chatId!;
+                  void act(() => allowStopped(id, ids, texts.stopped.goAhead(ids.length), asker));
+                }}
+                onClose={() => void act(() => leaveStopped(id))}
               />
             </Line>
           ))}
@@ -510,9 +536,9 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
-            {chat.passed > 0 && (
+            {passed + stopped > 0 && (
               <a className="kept" href={permissionsLink}>
-                {texts.permissions.passedHere(chat.passed)}
+                {texts.permissions.judgedHere(passed, stopped)}
               </a>
             )}
             {chat.kept > 0 && (

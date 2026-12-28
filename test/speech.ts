@@ -11,6 +11,12 @@ import { SAMPLE_RATE } from "../shared/speech.ts";
 import type { FakeSpeech } from "./fake-transcribe.ts";
 import { home } from "./harness.ts";
 
+/**
+ * What the real library may use in tests, as TRANSCRIBE_BACKENDS. Before it does anything on a Mac, it
+ * makes its programs for the graphics card, which takes the Macs of GitHub more than 20 seconds.
+ */
+export const QUICK_BACKEND = "cpu";
+
 /** Lets the process for speech run with a fake in place of the library, and returns its model. */
 export function fakeSpeechModel(speech: FakeSpeech): Buffer {
   const program = pathToFileURL(join(import.meta.dirname, "fake-transcribe.ts"));

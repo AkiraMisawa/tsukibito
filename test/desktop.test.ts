@@ -16,7 +16,8 @@ import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
-import { recording, voice } from "./speech.ts";
+import { PATIENCE_MS } from "./patience.ts";
+import { QUICK_BACKEND, recording, voice } from "./speech.ts";
 
 const WINDOWS = process.platform === "win32";
 
@@ -195,7 +196,11 @@ test("records, and starts the library that makes text of it", { tags: ["VOICE-3"
   const microphone = write("microphone.wav", recording(voice));
   // On a Mac, the pretended microphone can't read the file from its sandbox, and hears nothing.
   const pretend = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${microphone}`, "--no-sandbox"];
-  const { electron, window } = await openDesktop({ voice: { modelSource: join(home, "models") } }, { args: pretend });
+  const settings = { voice: { modelSource: join(home, "models") } };
+  const env = { TRANSCRIBE_BACKENDS: QUICK_BACKEND };
+  const { electron, window } = await openDesktop(settings, { args: pretend, env });
+  // Names the step that takes too long.
+  window.setDefaultTimeout(PATIENCE_MS);
   const sha256 = createHash("sha256").update(model).digest("hex");
   await electron.evaluate(({ app, systemPreferences }, expected) => {
     const { createRequire } = process.getBuiltinModule("node:module");
