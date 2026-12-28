@@ -149,7 +149,7 @@ export const configSchema = z.strictObject({
     .strictObject({
       /** With "auto", a model lets pass what the user has clearly asked for. Otherwise the user is asked */
       mode: z.enum(["auto", "allowlist"]).default("auto"),
-      /** The model that decides. The one of the conversation when omitted */
+      /** The model that decides. When omitted, Claude Haiku or the one of the conversation */
       model: z.string().min(1).optional(),
     })
     .prefault({})
