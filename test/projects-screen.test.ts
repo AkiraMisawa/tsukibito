@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft } from "../shared/projects.ts";
@@ -799,6 +800,8 @@ test("a conversation becomes a project, and moves to another one", { tags: ["PRO
 
 const name = () => page.getByRole("textbox", { name: "Name" });
 const goal = () => page.getByRole("textbox", { name: "Goal" });
+/** A link changes the address first and the page a moment later, and both forms have a Name. */
+const hasValue = (field: Locator, value: string) => expect.poll(() => field.inputValue()).toBe(value);
 
 test("a project that isn't created yet stays until it is created or given up", { tags: ["PROJ-41"] }, async () => {
   addExpert("stock", "Stock");
@@ -812,18 +815,18 @@ test("a project that isn't created yet stays until it is created or given up", {
   // It stays while the user looks at something else, and after a reload.
   await goTo("Stock");
   await person("Create a project").click();
-  expect(await name().inputValue()).toBe("Move the stock");
+  await hasValue(name(), "Move the stock");
   await page.reload();
   await stock().waitFor();
-  expect(await name().inputValue()).toBe("Move the stock");
-  expect(await goal().inputValue()).toBe("Empty by March");
+  await hasValue(name(), "Move the stock");
+  await hasValue(goal(), "Empty by March");
   expect(await stock().isChecked()).toBe(true);
 
   // Giving up deletes it.
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await person("Create a project").click();
-  expect(await name().inputValue()).toBe("");
-  expect(await goal().inputValue()).toBe("");
+  await hasValue(name(), "");
+  await hasValue(goal(), "");
   expect(await stock().isChecked()).toBe(false);
 
   // So does creating it.
@@ -831,7 +834,7 @@ test("a project that isn't created yet stays until it is created or given up", {
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await heading("Move the stock").waitFor();
   await person("Create a project").click();
-  expect(await name().inputValue()).toBe("");
+  await hasValue(name(), "");
 });
 
 test("the text of a field that has the focus stays", { tags: ["PROJ-41"] }, async () => {
@@ -845,22 +848,22 @@ test("the text of a field that has the focus stays", { tags: ["PROJ-41"] }, asyn
   await page.keyboard.press("ControlOrMeta+1");
   await message().waitFor();
   await person("Create a project").click();
-  expect(await name().inputValue()).toBe("Move the stock");
-  expect(await goal().inputValue()).toBe("Empty by March");
+  await hasValue(name(), "Move the stock");
+  await hasValue(goal(), "Empty by March");
 
   await goal().fill("Empty by April ");
   await page.goBack();
   await message().waitFor();
   await person("Create a project").click();
-  expect(await goal().inputValue()).toBe("Empty by April ");
+  await hasValue(goal(), "Empty by April ");
 
   // What is typed isn't trimmed or changed while it is typed, also in a field with lines.
   await repositories.fill("https://example.com/one.git\n");
   await page.reload();
   await repositories.waitFor();
-  expect(await name().inputValue()).toBe("Move the stock");
-  expect(await goal().inputValue()).toBe("Empty by April ");
-  expect(await repositories.inputValue()).toBe("https://example.com/one.git\n");
+  await hasValue(name(), "Move the stock");
+  await hasValue(goal(), "Empty by April ");
+  await hasValue(repositories, "https://example.com/one.git\n");
 });
 
 test("each form of a project has its own draft", { tags: ["PROJ-41"] }, async () => {
@@ -876,14 +879,14 @@ test("each form of a project has its own draft", { tags: ["PROJ-41"] }, async ()
   const fromConversation = () => page.getByText('The conversation "Move the stock" moves into it');
   const ownDraft = async () => {
     await person("Create a project").click();
-    expect(await name().inputValue()).toBe("Sell the pears");
-    expect(await goal().inputValue()).toBe("Empty by March");
+    await hasValue(name(), "Sell the pears");
+    await hasValue(goal(), "Empty by March");
   };
 
   // Giving up the form of a conversation leaves the other one.
   await move().selectOption("Create a project");
   await fromConversation().waitFor();
-  expect(await name().inputValue()).toBe("Move the stock");
+  await hasValue(name(), "Move the stock");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await ownDraft();
 
@@ -892,10 +895,10 @@ test("each form of a project has its own draft", { tags: ["PROJ-41"] }, async ()
   await move().selectOption("Create a project");
   await name().fill("Moved");
   await person("Create a project").click();
-  expect(await name().inputValue()).toBe("Sell the pears");
+  await hasValue(name(), "Sell the pears");
   await page.goBack();
   await fromConversation().waitFor();
-  expect(await name().inputValue()).toBe("Moved");
+  await hasValue(name(), "Moved");
 
   // So does creating a project from it.
   await page.getByRole("button", { name: "Create", exact: true }).click();
