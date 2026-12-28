@@ -64,8 +64,8 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     if (found.some(({ group }) => group === part)) return true;
     if (part === SECRETS) return matches(secrets.title, secrets.intro, ...secrets.rules.flat());
     if (part !== PERMISSIONS) return false;
-    const { title, intro, ahead, ask, judged, hint } = permissions;
-    return matches(title, intro, ahead, ask, judged, hint);
+    const { title, intro, list, ahead, ask, askHint, judged } = permissions;
+    return matches(title, intro, list, ahead, ask, askHint, judged);
   });
   const names = { ...texts.settings.groups, [SECRETS]: secrets.title };
 

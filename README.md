@@ -429,7 +429,7 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
-The same page lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+The same page lists all that is always allowed, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 

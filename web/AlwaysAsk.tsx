@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { toolTarget, type AlwaysAsked, type ShownAsked, type ShownJudged } from "../shared/permissions.ts";
-import { formatMoment } from "./dates.ts";
+import { formatDay } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { PermissionRow } from "./PermissionRow.tsx";
 
 type Props = {
   asked: ShownAsked[];
@@ -47,16 +48,15 @@ export function AlwaysAsk({ asked, servers, judged, onAsk, onEnd }: Props) {
       <p className="dim small">{texts.askHint}</p>
       <ul>
         {asked.map((entry) => (
-          <li key={nameOf(entry)}>
-            <time dateTime={entry.since}>{formatMoment(entry.since, language)}</time>
-            <div>
-              <span>{nameOf(entry)}</span>
-              {!hasServer(entry) && <span className="alert small">{texts.noServer}</span>}
-            </div>
-            <button type="button" aria-label={texts.removeAskOf(nameOf(entry))} onClick={() => onEnd(entry)}>
-              {texts.remove}
-            </button>
-          </li>
+          <PermissionRow
+            key={nameOf(entry)}
+            name={nameOf(entry)}
+            about={texts.askedSince(formatDay(entry.since, language))}
+            warning={!hasServer(entry) && texts.noServer}
+            action={texts.removeAsk}
+            label={texts.removeAskOf(nameOf(entry))}
+            onAct={() => onEnd(entry)}
+          />
         ))}
       </ul>
       {servers.length > 0 && (
