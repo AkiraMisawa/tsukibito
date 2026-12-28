@@ -4,6 +4,7 @@ import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { fileLines } from "./projectNews.ts";
 import type { Keeping, ProjectProfile } from "./projects.ts";
+import { refuseMark } from "./secretGuard.ts";
 import { correctSpreadsheet, isSpreadsheet, readSpreadsheet, writeSpreadsheet } from "./spreadsheets.ts";
 import { tool } from "./tool.ts";
 import { normalize, wordsOf } from "./words.ts";
@@ -81,6 +82,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
       return save({ ...keeping, content: { path } });
     }
     if (content === undefined) throw new Error("Give the content");
+    refuseMark(content);
     if (isSpreadsheet(name) && (content || part)) return saveSpreadsheet(keeping, content, part);
     if (part) {
       const text = projects.replacePart(id, `${kind}/${name}`, part, content);
