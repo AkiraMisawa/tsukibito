@@ -1,6 +1,6 @@
 import type { ChatSummary, Message } from "../shared/chat.ts";
+import { normalize, wordsOf } from "../shared/words.ts";
 import type { Engine } from "./engine.ts";
-import { normalize, wordsOf } from "./words.ts";
 
 const EXCERPT_BEFORE = 20;
 const EXCERPT_LENGTH = 80;

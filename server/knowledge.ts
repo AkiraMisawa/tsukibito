@@ -1,9 +1,9 @@
 import { globSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { normalize, wordsOf } from "../shared/words.ts";
 import type { Experts } from "./experts.ts";
 import { isInside } from "./permissions.ts";
-import { normalize, wordsOf } from "./words.ts";
 
 const MAX_FILES = 10;
 const MAX_LINES = 3;

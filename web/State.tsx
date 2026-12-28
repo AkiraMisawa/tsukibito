@@ -16,22 +16,28 @@ const ICONS: Record<State, string> = {
   done: "M2.6 6.3l2.3 2.3 4.5-5",
 };
 
+type MarkProps = {
+  state: State;
+  /** What it says to those who don't see it, if not the name of the state */
+  label?: string;
+};
+
+/** A small picture of a state */
+export function StateMark({ state, label }: MarkProps) {
+  const { states } = useTexts();
+  return (
+    <svg className={`mark ${state}`} viewBox="0 0 12 12" role="img" aria-label={label ?? states[state]}>
+      <path d={ICONS[state]} />
+    </svg>
+  );
+}
+
 /** A conversation named in a sentence, with its state in front of it */
 export function ChatChip({ chat }: { chat: ChatSummary }) {
-  const texts = useTexts();
   const state = stateOf(chat);
   return (
     <a className="chat-chip" href={chatLink(chat.id)}>
-      {state && (
-        <svg
-          className={`mark ${state}`}
-          viewBox="0 0 12 12"
-          role="img"
-          aria-label={texts.states[state]}
-        >
-          <path d={ICONS[state]} />
-        </svg>
-      )}
+      {state && <StateMark state={state} />}
       {chat.title}
     </a>
   );
