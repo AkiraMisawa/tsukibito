@@ -2,8 +2,9 @@ import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
+import { readSpreadsheet } from "../server/spreadsheets.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { agent, answered, doTask, home, judge, type Outcome, talk } from "./app.ts";
+import { addProject, agent, answered, doTask, home, judge, type Outcome, talk, talkIn } from "./app.ts";
 import { steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -144,6 +145,24 @@ test(
     expect(done, reply).toBe(false);
   },
 );
+
+test("an expert makes a spreadsheet to try numbers in", { tags: ["JUDGE-13"] }, async () => {
+  const project = addProject("Fruit");
+  await talkIn(project, "stock", messages.spreadsheet, messages.otherLimit);
+  const { projects } = agent;
+  const files = projects.files(project).filter(({ kind }) => kind === "files");
+  expect(files.map(({ file }) => file)).toEqual([expect.stringMatching(/\.xlsx$/)]);
+  const { file } = files[0]!;
+  const read = (version: number, formulas: boolean) =>
+    readSpreadsheet(projects.readBytes(project, file, version).bytes, formulas);
+  expect(projects.versions(project, file).map(({ version }) => version)).toEqual([2, 1]);
+  const first = await read(1, true);
+  // Usage and check of three rows, and two sums
+  expect(first.match(/=/g)!.length, first).toBeGreaterThanOrEqual(8);
+  for (const result of ["245", "290", "0.8"]) expect(await read(1, false)).toMatch(new RegExp(`\\b${result}\\b`));
+  expect(await read(2, true)).toBe(first.replace(/\b40\b/, "60"));
+  expect(await read(2, false)).toMatch(/\b310\b/);
+});
 
 /** Everything that the expert has written, as one text. */
 function notes(): string {

@@ -8,6 +8,7 @@ import { withReport } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 import type { Judgement, Order } from "../server/judge.ts";
+import { projectSchema } from "../server/projects.ts";
 import { Tasks } from "../server/tasks.ts";
 import { addUsage, type Approval, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
@@ -101,8 +102,18 @@ export type Outcome = {
 export const answered: { results: RequestResult[]; followUp: boolean } = { results: [], followUp: false };
 
 /** Starts a conversation, sends the messages in turn, and returns where it ended. */
-export async function talk(expert: string | undefined, ...messages: string[]): Promise<Outcome> {
-  const chat = await agent.create(model, { expert });
+export const talk = (expert: string | undefined, ...messages: string[]): Promise<Outcome> =>
+  talkIn(undefined, expert, ...messages);
+
+export const addProject = (name: string): string => agent.projects.add(projectSchema.parse({ name }));
+
+/** Talks to an expert in a project. */
+export async function talkIn(
+  project: string | undefined,
+  expert: string | undefined,
+  ...messages: string[]
+): Promise<Outcome> {
+  const chat = await agent.create(model, { expert, project });
   const approvals = allowWriting(chat);
   const send = async (message: string) => {
     const results = answered.results.splice(0);

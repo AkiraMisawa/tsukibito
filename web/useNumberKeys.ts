@@ -35,7 +35,7 @@ export function useNumberKeys(links: string[], onNavigate: () => void): boolean 
       // The numbers stay after one is used, for the next one.
       if (open(event) || event.repeat) return;
       hide();
-      if (event.key === MODIFIER) timer = setTimeout(() => setShown(true), HOLD_MS);
+      if (event.key === MODIFIER && isShortcut(event)) timer = setTimeout(() => setShown(true), HOLD_MS);
     };
     const onKeyUp = ({ key }: KeyboardEvent) => key === MODIFIER && hide();
     // Before the page, because a table takes keys, too.
