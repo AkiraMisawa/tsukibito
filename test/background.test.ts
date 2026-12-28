@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -377,33 +378,108 @@ test("a request that has not begun can be taken back", { tags: ["REQ-6", "EXPERT
   expect(bodies(STOCK)).toHaveLength(2);
 });
 
+let runs = 0;
+const { StreamMessageReader, StreamMessageWriter } = createRequire(import.meta.url)("vscode-jsonrpc/node") as { StreamMessageReader: { prototype: { listen: (callback: (message: unknown) => void) => unknown } }; StreamMessageWriter: { prototype: { write: (message: unknown) => Promise<void> } } };
+const pending = new Map<unknown, string>();
+const trace: string[] = [];
+{
+  const { listen } = StreamMessageReader.prototype;
+  StreamMessageReader.prototype.listen = function (callback) {
+    return listen.call(this, (message) => {
+      const { id, method, error } = message as { id?: unknown; method?: string; error?: { message: string } };
+      if (method === undefined) { trace.push(`${Date.now() % 1000000} < ${pending.get(id)} ${error?.message ?? ""}`); pending.delete(id); }
+      else trace.push(`${Date.now() % 1000000} < ${method} ${JSON.stringify((message as { params?: unknown }).params ?? "").slice(0, 160)}`);
+      callback(message);
+    });
+  };
+  const { write } = StreamMessageWriter.prototype;
+  StreamMessageWriter.prototype.write = function (message) {
+    const { id, method } = message as { id?: unknown; method?: string };
+    if (method !== undefined) { trace.push(`${Date.now() % 1000000} > ${method} ${JSON.stringify((message as { params?: unknown }).params ?? "").slice(0, 160)}`); if (id !== undefined) pending.set(id, method + " " + JSON.stringify((message as { params?: unknown }).params ?? "").slice(0, 200)); }
+    return write.call(this, message);
+  };
+}
+const seed = Number(process.env.JITTER ?? 0);
+const pause = () => (Math.random() < 0.15 ? Math.random() * seed : 0);
+if (seed) {
+  const { listen } = StreamMessageReader.prototype;
+  StreamMessageReader.prototype.listen = function (callback) {
+    let last: Promise<unknown> = Promise.resolve();
+    return listen.call(this, (message) => {
+      const wait = pause();
+      last = last.then(() => (wait ? new Promise((resolve) => setTimeout(resolve, wait)) : null)).then(() => callback(message));
+    });
+  };
+  const { write } = StreamMessageWriter.prototype;
+  StreamMessageWriter.prototype.write = function (message) {
+    const self = this as { last?: Promise<unknown> };
+    const wait = pause();
+    const result = (self.last ?? Promise.resolve()).then(() => (wait ? new Promise((resolve) => setTimeout(resolve, wait)) : null)).then(() => write.call(this, message));
+    self.last = result.catch(() => {});
+    return result;
+  };
+}
 test("work goes on after the app was closed", { tags: ["REQ-7", "CHAT-4"] }, async () => {
   addExpert("stock", "Stock");
+  const run = ++runs;
+  const begun = Date.now();
+  const lines: string[] = [];
+  const step = (name: string) => { lines.push(`${Date.now() - begun} ${name}`); writeFileSync(`/tmp/ci/bg-${process.pid}-${run}.txt`, lines.join("\n")); };
+  trace.length = 0;
+  const stuck = setTimeout(async () => {
+    step("STUCK PENDING " + [...pending.values()].join(" | "));
+    step("TRACE\n" + trace.slice(-150).join("\n"));
+    step("STUCK busy=" + (await host.agent).busy + " requests=" + azure.requests.length);
+    for (const chat of await get<ChatSummary[]>("/api/chats")) {
+      step("CHAT " + JSON.stringify(chat));
+      step("SEE " + JSON.stringify(await see(chat.id)));
+    }
+    step("OUTBOX " + readdirSync(home).join());
+    for (const file of ["outbox.json", "requests.json"]) if (existsSync(join(home, file))) step(file + readFileSync(join(home, file), "utf8"));
+  }, 9000);
+  step(String.raw`await restartWith(`);
   await restartWith(
     { ...held().reply, calls: [[ask("Count"), ask("Total")]] },
     { parallelRequests: 1 },
   );
+  step(String.raw`const id = await createChat();`);
   const id = await createChat();
+  step(String.raw`await say(id, "Both");`);
   await say(id, "Both");
+  step(String.raw`await expect.poll(async () => Object.values(await `);
   await expect.poll(async () => Object.values(await states()).sort()).toEqual(["queued", "working"]);
+  step(String.raw`const working = (await requests()).find(({ request`);
   const working = (await requests()).find(({ request }) => request!.state === "working")!;
+  step(String.raw`await watchUntil(working.id, (s) => s.messages.som`);
   await watchUntil(working.id, (s) => s.messages.some(({ role }) => role === "assistant"));
+  step(String.raw`await say(id, "And then?");`);
   await say(id, "And then?");
 
+  step(String.raw`await restartWith({ words: ["Here it is"], calls: `);
   await restartWith({ words: ["Here it is"], calls: [] });
+  step(String.raw`await settle();`);
   await settle();
+  step(String.raw`expect(Object.values(await states())).toEqual(["wa`);
   expect(Object.values(await states())).toEqual(["waiting", "waiting"]);
+  step(String.raw`const { messages, queue } = await see(id);`);
   const { messages, queue } = await see(id);
+  step(String.raw`expect(messages.map(({ text }) => text)).toContain`);
   expect(messages.map(({ text }) => text)).toContain("And then?");
+  step(String.raw`expect(messages.at(-1)!.text).toBe("Here it is");`);
   expect(messages.at(-1)!.text).toBe("Here it is");
+  step(String.raw`expect([...messages, ...queue].flatMap(({ results `);
   expect([...messages, ...queue].flatMap(({ results = [] }) => results.map(({ text }) => text))).toEqual([
     "Here it is",
     "Here it is",
   ]);
   // Whoever had begun is told to go on, the other one gets the request.
   const roles = await Promise.all((await requests()).map(async ({ id }) => rolesOf(await see(id)).join()));
+  step(String.raw`expect(roles.some((each) => each.includes("resume"`);
   expect(roles.some((each) => each.includes("resume"))).toBe(true);
+  step(String.raw`expect(roles).toContain("user,assistant");`);
   expect(roles).toContain("user,assistant");
+  clearTimeout(stuck);
+  step("end");
 });
 
 /** Copies a folder while the SDK works in it. Its temporary files can vanish at any time. */
