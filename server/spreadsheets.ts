@@ -99,6 +99,12 @@ export async function writeSpreadsheet(
   return save(wanted.book, [], wanted.origins);
 }
 
+/** A workbook with one sheet that holds what a table does. Nothing in it becomes a formula. */
+export async function tableToSpreadsheet(rows: string[][]): Promise<Uint8Array> {
+  const read = async (path: string) => ({ path, modifiedAt: "", rows });
+  return (await writeSpreadsheet(`=== ${FIRST_SHEET}: table ===`, undefined, { origins: [], read })).bytes;
+}
+
 /** Puts another text in place of a part of what the model has read. The formulas around it follow what moves. */
 export async function correctSpreadsheet(
   former: Uint8Array,

@@ -148,6 +148,7 @@ test("reviews that begin by themselves share a number of tokens per day", { tags
   expect(await titles()).toEqual(["First"]);
   await changeSetting("reviewTokensPerDay", 100_000);
   await check();
+  expect((await look()).problems).toEqual([]);
   expect(await titles()).toEqual(["First", "Second"]);
 
   // What comes while all automatic work is stopped is for the user to begin.

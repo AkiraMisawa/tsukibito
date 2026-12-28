@@ -195,6 +195,8 @@ export const configSchema = z.strictObject({
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)
     .default({})
     .meta(shownIn("tools")),
+  /** Where the user puts results for others, such as a shared folder */
+  handOverFolder: z.string().min(1).optional().meta(shownIn("app")),
   /** When omitted, the one on the PATH */
   gitPath: z.string().min(1).optional().meta(shownIn("app")),
   port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),

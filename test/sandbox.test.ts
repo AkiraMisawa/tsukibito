@@ -1,12 +1,16 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { commandHooks } from "../server/claude/commands.ts";
 import { toAction as fromClaude } from "../server/claude/permissions.ts";
 import { sandboxOptions } from "../server/claude/sandbox.ts";
+import { commandHook } from "../server/copilot/commands.ts";
 import { toAction as fromCopilot } from "../server/copilot/permissions.ts";
 import { sandboxConfig } from "../server/copilot/sandbox.ts";
+import type { CommandRun } from "../server/engine.ts";
 import { applyRules, isInside } from "../server/permissions.ts";
+import { ownFolder } from "../server/programs.ts";
 import { programFolders } from "../server/sandbox.ts";
 import { addExpert, write } from "./folders.ts";
 import { home } from "./harness.ts";
@@ -17,18 +21,19 @@ import { home } from "./harness.ts";
 function workspace() {
   const directory = join(home, "work", "one");
   mkdirSync(directory, { recursive: true });
-  return { directory, readable: [addExpert("dev", "Developer")], hidden: [homedir(), home] };
+  return { directory, readable: [addExpert("dev", "Developer")], programs: [], hidden: [homedir(), home] };
 }
 
 test("commands can write only to the copies", { tags: ["DEV-3"] }, () => {
-  const { directory, readable, hidden } = workspace();
+  const place = workspace();
+  const { directory, readable, hidden } = place;
   const cwd = readable[0]!;
-  expect(sandboxOptions({ directory, readable, hidden }, cwd)).toMatchObject({
+  expect(sandboxOptions(place, cwd)).toMatchObject({
     enabled: true,
     failIfUnavailable: true,
     filesystem: { allowWrite: [directory], denyWrite: [cwd], denyRead: hidden },
   });
-  expect(sandboxConfig({ directory, readable, hidden })).toMatchObject({
+  expect(sandboxConfig(place)).toMatchObject({
     enabled: true,
     userPolicy: { filesystem: { readwritePaths: [directory] } },
   });
@@ -97,6 +102,33 @@ test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () =>
   expect(readonlyPaths).toEqual([...place.readable, ...nix]);
 });
 
+test("only the own folder of a program is opened", { tags: ["DEV-19"] }, () => {
+  const own = (...parts: string[]) => join(homedir(), ...parts);
+  const repository = mkdtempSync(own(".tsukibito-test-"));
+  onTestFinished(() => rmSync(repository, { recursive: true }));
+  mkdirSync(join(repository, "code", ".git"), { recursive: true });
+  const script = join(repository, "code", "bin", "run.sh");
+  for (const [file, folder] of [
+    [own(".agent", "node", "bin", "npm"), own(".agent", "node")],
+    [own(".agent", "node", "lib", "node_modules", "npm", "bin", "npm-cli.js"), own(".agent", "node", "lib", "node_modules", "npm")],
+    [own(".agent", "node_modules", "@acme", "tool", "cli.js"), own(".agent", "node_modules", "@acme", "tool")],
+    [own("Applications", "Tool.app", "Contents", "MacOS", "tool"), own("Applications", "Tool.app")],
+    // Settings and sign-ins can be beside these.
+    [own(".agent", "bin", "npm"), own(".agent", "bin")],
+    [own("bin", "npm"), own("bin")],
+    [own(".config", "tool", "bin", "tool"), own(".config", "tool", "bin")],
+    [own(".local", "share", "tool", "lib", "a.py"), own(".local", "share", "tool", "lib")],
+    [own(".local", "share", "uv", "tools", "ruff", "bin", "ruff"), own(".local", "share", "uv", "tools", "ruff")],
+    [own(".agent", "start.js"), own(".agent", "start.js")],
+    [script, script],
+    [own(".agent", "auth.json"), null],
+    [own(".npmrc"), null],
+    [own(".ssh", "id_ed25519"), null],
+  ] as const) {
+    expect(ownFolder(file, homedir()), file).toBe(folder);
+  }
+});
+
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   const { directory: workspace_, readable } = workspace();
   const access = { directory: readable[0]!, writable: [], folders: [], workspace: workspace_ };
@@ -129,4 +161,58 @@ test("a command that asks to leave the sandbox is not in it", { tags: ["DEV-5"] 
     expect(toAction(leave, true)).toMatchObject({ sandboxed: false });
     expect(toAction({}, false)).toMatchObject({ sandboxed: false });
   }
+});
+
+// test/development.test.ts lets both SDKs call these. Here they get what the SDKs would give them.
+test("the app hears of commands that ended in the sandbox, and the model what the app says", { tags: ["DEV-20"] }, async () => {
+  const runs: CommandRun[] = [];
+  let answer: string | null = "Run it again";
+  const afterCommand = async (run: CommandRun) => {
+    runs.push(run);
+    return answer;
+  };
+
+  const claude = async (event: object) => {
+    const [{ hooks: [hook] = [] } = {}] = commandHooks(afterCommand)!.PostToolUse!;
+    const said = await hook!(event as never, undefined, { signal: new AbortController().signal });
+    return (said as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext;
+  };
+  const failed = { hook_event_name: "PostToolUseFailure", tool_input: { command: "a" }, error: "Exit code 127\nno a" };
+  expect(await claude(failed)).toBe(answer);
+  expect(await claude({ ...failed, error: "Stopped" })).toBeUndefined();
+  expect(await claude({ ...failed, tool_input: { command: "a", dangerouslyDisableSandbox: true } })).toBeUndefined();
+  const tool_response = { stdout: "b", stderr: "c" };
+  await claude({ hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response });
+  expect(runs.splice(0)).toEqual([
+    { command: "a", output: "no a", exitCode: 127 },
+    { command: "a | b", output: "b\nc", exitCode: 0 },
+  ]);
+
+  const hook = commandHook(afterCommand);
+  const copilot = async (toolArgs: object, text: string, exitCode?: number, isSandboxed = true) => {
+    const toolResult = {
+      textResultForLlm: text,
+      contents: exitCode === undefined ? [] : [{ type: "shell_exit", exitCode }],
+      structuredContent: { shellId: "0" },
+      toolTelemetry: { properties: { sandboxApplied: String(isSandboxed) } },
+    };
+    const said = await hook({ toolName: "bash", toolArgs, toolResult } as never, { sessionId: "a" });
+    return said && (said.modifiedResult as { textResultForLlm: string }).textResultForLlm;
+  };
+  expect(await copilot({ command: "a" }, "no a", 127)).toBe("no a\nRun it again");
+  expect(await copilot({ command: "a" }, "no a", 127, false)).toBeUndefined();
+  // This one goes on in the background until its output is read.
+  expect(await copilot({ command: "b" }, "")).toBeUndefined();
+  expect(await copilot({ shellId: "0" }, "no b", 1)).toBe("no b\nRun it again");
+  expect(runs).toEqual([
+    { command: "a", output: "no a", exitCode: 127 },
+    { command: "b", output: "no b", exitCode: 1 },
+  ]);
+
+  answer = null;
+  expect(await copilot({ command: "a" }, "fine", 0)).toBeUndefined();
+  const note = "<this failure may be caused by the active sandbox policy. Do not attempt workarounds>";
+  const instead = await copilot({ command: "a" }, `no a\n${note}`, 1);
+  expect(instead).toMatch(/^no a\n<The sandbox may have stopped this\. .*look for a way that stays inside it/);
+  expect(instead).not.toContain("workarounds");
 });

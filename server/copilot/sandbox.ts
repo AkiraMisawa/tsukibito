@@ -10,13 +10,13 @@ export async function hasSandbox(client: CopilotClient): Promise<boolean> {
   return (await client.rpc.sandbox.getHostSupport()).supported;
 }
 
-export function sandboxConfig({ directory, readable, hidden }: Workspace): SandboxConfig {
+export function sandboxConfig({ directory, readable, programs, hidden }: Workspace): SandboxConfig {
   // The SDK itself hides the home folder of the user, except for programs and their caches.
   const deniedPaths = hidden
     .filter((folder) => folder !== homedir())
     .flatMap((folder) => around([directory, ...readable], folder));
-  // The SDK opens the usual places of programs by itself, but not this one.
-  const programs = ["/nix/store"].filter((path) => existsSync(path));
+  // The SDK opens the usual places of programs by itself, but not these.
+  const places = [...programs, "/nix/store"].filter((path) => existsSync(path));
   return {
     enabled: true,
     // Lets a command ask to leave the sandbox, which permissions.ts passes on to the user.
@@ -25,7 +25,7 @@ export function sandboxConfig({ directory, readable, hidden }: Workspace): Sandb
     // They work outside of the copies, and ask for permission before each call.
     sandboxMcpServers: false,
     userPolicy: {
-      filesystem: { readwritePaths: [directory], readonlyPaths: [...readable, ...programs], deniedPaths },
+      filesystem: { readwritePaths: [directory], readonlyPaths: [...readable, ...places], deniedPaths },
       network: { allowOutbound: false, allowLocalNetwork: false },
     },
     credentials: {

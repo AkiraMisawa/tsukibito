@@ -215,6 +215,14 @@ function page(content: string): string {
   return `<html ${names}><head><meta charset="utf-8"></head><body>${START}${content}${END}</body></html>`;
 }
 
+/** What was copied, as a page that every browser opens without anything else */
+export function toDocument(title: string, { html }: Copied): string {
+  // A mail has small headings.
+  const style = "body{max-width:48rem;margin:2rem auto;padding:0 1rem}h1{font-size:16pt!important}h2{font-size:12pt!important}";
+  const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title>`;
+  return `<!doctype html><html><head>${head}<style>${style}</style></head><body>${fragment(html)}</body></html>`;
+}
+
 const fragment = (html: string) => html.slice(html.indexOf(START) + START.length, html.lastIndexOf(END));
 
 const escape = (text: string) =>
