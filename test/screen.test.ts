@@ -16,6 +16,7 @@ import {
   message,
   open,
   page,
+  paste,
   person,
   readyToSend,
   reply,
@@ -458,10 +459,43 @@ test(
     await reply().getByText("Sum: 1,230").waitFor();
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.keyboard.press("ControlOrMeta+c");
-    const copied = () => page.evaluate(() => navigator.clipboard.readText());
-    await expect.poll(copied).toMatch(/^1,200\r?\n30\r?\n$/);
+    const { text } = await paste();
+    expect(text).toBe("1,200\n30\n");
   },
 );
+
+test("copied cells look the same elsewhere", { tags: ["SCREEN-20"] }, async () => {
+  const words = "| Name | Id | Part | Sum |\n|---|---|---|---|\n| Pear | 007 | 2.50% | $1,200 |\n| Fig | 008 | 1.16% | $30 |\n";
+  await restartWith({ words: [words] });
+  await open();
+  await send("How much?");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // The grid takes the clicks on its cells, so don't wait for them to be on top.
+  const choose = (name: string, ...modifiers: ("Shift" | "ControlOrMeta")[]) =>
+    reply().getByRole("gridcell", { name }).click({ modifiers, force: true });
+  const cells = async () => {
+    const { html, text } = await paste();
+    return { text, all: [...html.matchAll(/<t[dh]([^>]*)>([^<]*)/g)].map(([, look, shown]) => ({ look, shown })) };
+  };
+  await choose("Pear");
+  await choose("$30", "Shift");
+  await page.keyboard.press("ControlOrMeta+c");
+  const { text, all } = await cells();
+  expect(text).toBe("Pear\t007\t2.50%\t$1,200\nFig\t008\t1.16%\t$30\n");
+  expect(all.map(({ shown }) => shown)).toEqual(["Pear", "007", "2.50%", "$1,200", "Fig", "008", "1.16%", "$30"]);
+  for (const { look } of all) expect(look).toContain("border:1px solid");
+  expect(all[6]!.look).toContain('x:num="0.0116"');
+
+  // Cells apart from each other, with their headers
+  await choose("007");
+  await choose("$1,200", "ControlOrMeta");
+  await page.keyboard.press("ControlOrMeta+Shift+c");
+  await expect.poll(async () => (await cells()).text).toBe("Id\tSum\n007\t$1,200\n");
+  await choose("Pear");
+  await choose("Fig", "ControlOrMeta");
+  await page.keyboard.press("ControlOrMeta+c");
+  expect((await cells()).text).toBe("Pear\nFig\n");
+});
 
 test("code has the colours of its language and can be copied", { tags: ["SCREEN-17"] }, async () => {
   const commands = "git fetch origin &&\ngit push --force  # <b>";

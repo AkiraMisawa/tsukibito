@@ -127,3 +127,21 @@ export async function send(text: string): Promise<void> {
   await message().fill(text);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 }
+
+/** What another app gets when the user pastes. Windows changes the ends of lines in the clipboard. */
+export async function paste(): Promise<{ html: string; text: string }> {
+  // Returns once the page listens, so that the key can't come before that.
+  const pasted = await page.evaluateHandle(() => {
+    const { promise, resolve } = Promise.withResolvers<{ html: string; text: string }>();
+    const read = (event: ClipboardEvent) => {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      const get = (type: string) => event.clipboardData!.getData(type).replaceAll("\r\n", "\n");
+      resolve({ html: get("text/html"), text: get("text/plain") });
+    };
+    window.addEventListener("paste", read, { capture: true, once: true });
+    return { promise };
+  });
+  await page.keyboard.press("ControlOrMeta+v");
+  return pasted.evaluate(({ promise }) => promise);
+}

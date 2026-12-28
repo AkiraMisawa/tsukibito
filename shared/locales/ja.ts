@@ -786,6 +786,7 @@ export const ja: Texts = {
     showTalk: "会話も見る",
     seeSource: "もとの会話を見る",
     save: "保存",
+    copyShown: "見たままコピー",
     delete: "削除",
     notText: "このファイルはここに表示できません。保存して開いてください。",
     cut: "長いので、はじめの部分だけを表示しています。全体は保存して確かめてください。",

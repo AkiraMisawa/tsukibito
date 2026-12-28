@@ -2353,7 +2353,8 @@ footer.sending {
   justify-content: space-between;
   gap: 0 14px;
   margin: 0 -16px;
-  padding: 2px 16px;
+  /* On the right, there is a button at the top. */
+  padding: 2px calc(16px + var(--control)) 2px 16px;
   border-bottom: 1px solid var(--rule);
   background: var(--ground);
   font-size: var(--small);
@@ -2362,6 +2363,13 @@ footer.sending {
 .file-bar > .choices {
   gap: 0 14px;
   min-height: var(--control);
+}
+
+.file-bar > .icon {
+  position: absolute;
+  top: 2px;
+  right: 10px;
+  color: var(--dim);
 }
 
 .file-bar > p.choices {

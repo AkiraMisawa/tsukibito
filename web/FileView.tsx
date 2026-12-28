@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { FileVersion, ProjectFile, ShownFile } from "../shared/projects.ts";
 import {
@@ -8,6 +8,8 @@ import {
   projectCopyLink,
   restoreProjectFile,
 } from "./api.ts";
+import { CopyButton } from "./CopyButton.tsx";
+import { copy, copyShown } from "./copying.ts";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
@@ -47,6 +49,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const [chosen, setChosen] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const view = useRef<HTMLDivElement>(null);
 
   // Reads it again when it has changed.
   useEffect(() => {
@@ -73,7 +76,8 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     try {
       await deleteProjectFile(project, file);
       await onChange();
-      location.hash = projectLink(project, "files");
+      // The user may have opened something else meanwhile.
+      if (location.hash === projectLink(project, "files", file)) location.hash = projectLink(project, "files");
     } catch (error) {
       onError(error);
     }
@@ -160,6 +164,13 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
             </button>
           )}
         </div>
+        {shown.text !== null && (
+          <CopyButton
+            label={texts.copyShown}
+            copy={() => copy(copyShown(view.current!, before ? view.current!.innerText : shown.text!))}
+            onError={onError}
+          />
+        )}
         {version < newest.version && (
           <p className="choices">
             {texts.earlier(version, newest.version)}
@@ -171,7 +182,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
       </div>
       {(shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
       {shown.text === null && <p>{texts.notText}</p>}
-      <div className="assistant">
+      <div className="assistant" ref={view}>
         {shown.text !== null &&
           (before === null ? (
             content

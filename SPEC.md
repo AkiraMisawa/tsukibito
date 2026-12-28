@@ -200,6 +200,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-26** The user puts a request away, which folds it at the end of the list and takes it off what needs the user. It comes back when the user wants it, when it goes on, or when its pull request needs work.
 - **PROJ-27** The list can be searched, also for pull requests and files, and shows the requests of one expert only if the user wants. The latest results stand above it.
 - **PROJ-28** What a request has made is one click away in the list: its files, and its pull requests with their repository, title and state. The pull requests also stand above its input.
+- **PROJ-29** A button copies what is open beside the conversation as it is shown, with headings, tables and the marks of a comparison. Pasted into a mail, it looks like that.
 - **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
 
 ## Tasks
@@ -286,7 +287,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
-- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied to Excel, and keeps its numbers as written. A table without numbers or with links stays as it is.
+- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
@@ -299,6 +300,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
 - **SCREEN-19** A click on the heading of the projects or of the experts in the list on the left folds them, and another one shows them again. They stay folded after a reload. The heading then says whether one of them needs the user or is in progress, and their numbers go to the entries that are still shown.
+- **SCREEN-20** Cells copied from a table look the same in a mail. Spreadsheets get the exact numbers and how they are shown, and are told to take no other text for a number, a date or a formula.
 
 ## Desktop app
 
