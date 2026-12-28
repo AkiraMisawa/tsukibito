@@ -233,7 +233,8 @@ describe("parts of a result for a message", () => {
     await expect.poll(offered).toEqual(["＋\nPears: There"]);
     await message().click();
     expect(await offered()).toEqual(["＋\nPears: There"]);
-    expect(await page.evaluate(() => [...CSS.highlights.get("offered")!].join())).toBe("There");
+    // Windows marks the space after a word, too.
+    expect((await page.evaluate(() => [...CSS.highlights.get("offered")!].join())).trim()).toBe("There");
     await words.click();
     await expect.poll(offered).toEqual(["＋\nPears"]);
     await words.evaluate((end) => {
