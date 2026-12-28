@@ -38,7 +38,7 @@ type Opinions = {
   logs: Record<number, string>;
   /** Whether the sign-in may not see the checks */
   hidesChecks: boolean;
-  /** What is in the way of merging, such as "blocked". "clean" if nothing is */
+  /** What is in the way of merging, such as "blocked" or "dirty" for conflicts. "clean" if nothing is */
   mergeable_state: string;
   /** Why nobody may merge */
   forbids: string | null;
@@ -195,7 +195,8 @@ export async function startFakeForge({
       }
       const { base, ...known } = pullRequests[Number(number) - 1]!;
       const head = { sha: await latestOf(known) };
-      answer(200, { ...known, head, base: { ref: base }, mergeable_state });
+      const mergeable = mergeable_state === "unknown" ? null : mergeable_state !== "dirty";
+      answer(200, { ...known, head, base: { ref: base }, mergeable, mergeable_state });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

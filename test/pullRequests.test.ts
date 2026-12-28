@@ -105,7 +105,7 @@ test("the app says how a pull request stands until it is merged", { tags: ["DEV-
     pullRequest: {
       ...{ url, repository: "pricer", number: 1, title: "Round prices" },
       ...{ state: "open", checks: null, failed: [] },
-      ...{ comments: 0, approved: false, needsWork: false, problem: null },
+      ...{ comments: 0, approved: false, conflicts: false, needsWork: false, problem: null },
       merge: { commit: expect.any(String), waitsFor: null, problem: null, done: false },
     },
   });
@@ -393,17 +393,27 @@ test("a request needs the user if its pull request can't be merged", { tags: ["D
   const id = await publish(forge);
   await post(`/api/chats/${id}/finish`, {});
   opinions.check_runs = [PASSED];
+  opinions.mergeable_state = "blocked";
+  await check();
+  await decide(id, "merge");
   opinions.mergeable_state = "dirty";
   await check();
-  await decide(id, "merge");
-  await check();
-  const conflict = { merge: { waitsFor: null, problem: { code: "merge-conflict" } } };
+  const conflict = { conflicts: true, merge: { waitsFor: null, problem: { code: "merge-conflict" } } };
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: conflict });
+  expect((await decide(id, "merge")).status).toBe(409);
 
+  // GitHub looks for conflicts anew whenever something is merged.
+  opinions.mergeable_state = "unknown";
+  await check(6);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: conflict });
   opinions.mergeable_state = "clean";
+  await check(12);
+  const resolved = { conflicts: false, merge: { problem: null } };
+  expect(await standing(id)).toMatchObject({ state: "done", pullRequest: resolved });
+
   opinions.forbids = "Squash merges are not allowed on this repository.";
   await decide(id, "merge");
-  await check();
+  await check(18);
   const { state, pullRequest } = await standing(id);
   expect(state).toBe("waiting");
   expect(explain(en, pullRequest.merge.problem!)).toContain(opinions.forbids);
@@ -460,6 +470,18 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await page.getByRole("button", { name: "Don't merge it" }).click();
   await later.waitFor();
 
+  // As long as there are conflicts, the card doesn't offer to merge.
+  opinions.mergeable_state = "dirty";
+  await check(1);
+  await card.getByRole("heading", { name: "pricer #1 conflicts with what others have merged" }).waitFor();
+  const resolve = card.getByRole("link", { name: "Resolve it on GitHub" });
+  expect(await resolve.textContent()).toContain("Recommended");
+  expect(await resolve.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
+  expect(await later.count()).toBe(0);
+  opinions.mergeable_state = "clean";
+  await check(2);
+  await later.waitFor();
+
   // What the user writes there goes to the expert, and the card comes back below the answer.
   const own = card.getByRole("textbox", { name: 'Another answer to "Merge pricer #1?"' });
   await own.fill("Is it tested?");
@@ -468,7 +490,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await expect.poll(() => page.getByText("has an answer for you.").count()).toBe(2);
   opinions.check_runs = [PASSED];
   opinions.forbids = "Not on a Sunday";
-  await check(1);
+  await check(3);
   await card.getByText("All checks have passed.").waitFor();
   await settle();
   await send("What is a pear?");

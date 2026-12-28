@@ -17,6 +17,8 @@ export type PullRequest = {
   comments: number;
   /** Whether a reviewer agrees, and nobody asks for changes */
   approved: boolean;
+  /** Whether it conflicts with what others have merged */
+  conflicts: boolean;
   /** Whether the user should decide what happens next */
   needsWork: boolean;
   /** Why the app could not look at it */

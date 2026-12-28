@@ -37,7 +37,9 @@ export type PullRequestView = {
   /** Oldest first */
   comments: Comment[];
   approved: boolean;
-  /** GitHub's word for what is in the way of merging it, such as "blocked" or "dirty" */
+  /** Whether it conflicts with what others have merged. null while GitHub is still finding out */
+  conflicts: boolean | null;
+  /** GitHub's word for what is in the way of merging it, such as "blocked" */
   standing: string | null;
 };
 
@@ -48,6 +50,7 @@ const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
   merged_at: z.string().nullable(),
   head: z.object({ sha: z.string() }),
+  mergeable: z.boolean().nullish(),
   mergeable_state: z.string().nullish(),
 });
 
@@ -115,6 +118,7 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
       .filter(({ at }) => since === null || Date.parse(at) > Date.parse(since))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
+    conflicts: pullRequest.mergeable == null ? null : !pullRequest.mergeable,
     standing: pullRequest.mergeable_state ?? null,
   };
 }

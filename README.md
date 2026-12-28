@@ -294,7 +294,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 2. It changes files in the copy and runs commands, such as the tests, without asking you
 3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request
-5. A card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
+5. A card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. While the pull request conflicts with what others have merged, the card says so instead of offering to merge. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
 6. Until it is merged, the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there
 
 Commands run in the sandbox of the SDK:

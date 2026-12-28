@@ -18,7 +18,7 @@ export function MergeCard({ pullRequest, work, onDecide, onAnswer }: Props) {
   const all = useTexts();
   const { merge: texts, inquiry } = all;
   const [written, setWritten] = useState("");
-  const { url, repository, number, title, checks, merge } = pullRequest;
+  const { url, repository, number, title, checks, conflicts, merge } = pullRequest;
   const name = all.review.name(repository, number);
 
   if (merge.waitsFor) {
@@ -32,40 +32,44 @@ export function MergeCard({ pullRequest, work, onDecide, onAnswer }: Props) {
     );
   }
 
-  const question = texts.ask(name);
+  const question = conflicts ? texts.conflicts(name) : texts.ask(name);
   const passed = checks === "passed";
   /** What nothing has checked, or what GitHub has refused, should be looked at first. */
-  const isBest = checks !== null && !merge.problem;
+  const isBest = checks !== null && !merge.problem && !conflicts;
+  const [forLook, forOwn] = conflicts ? LETTERS : LETTERS.slice(1);
   const best = <> <span className="best">{inquiry.recommended}</span></>;
   return (
     <section className="approval inquiry" aria-label={texts.label}>
       <div className="question">
         <h3>{question}</h3>
         {title && <p className="dim">{title}</p>}
-        {merge.problem && <p className="notice error">{explain(all, merge.problem)}</p>}
+        {conflicts && <p>{texts.blocked}</p>}
+        {merge.problem && !conflicts && <p className="notice error">{explain(all, merge.problem)}</p>}
         <ul className="options">
-          <li>
-            <Option letter={LETTERS[0]!} onAnswer={() => onDecide("merge")}>
-              <b>{checks === "running" ? texts.later : texts.now}</b>
-              {isBest && best}
-              <small>{checks === "running" ? texts.byItself : passed ? texts.passed : texts.unchecked}</small>
-            </Option>
-          </li>
+          {!conflicts && (
+            <li>
+              <Option letter={LETTERS[0]!} onAnswer={() => onDecide("merge")}>
+                <b>{checks === "running" ? texts.later : texts.now}</b>
+                {isBest && best}
+                <small>{checks === "running" ? texts.byItself : passed ? texts.passed : texts.unchecked}</small>
+              </Option>
+            </li>
+          )}
           <li>
             <a className="option" href={url} target="_blank" rel="noreferrer">
               <span className="letter" aria-hidden="true">
-                {LETTERS[1]}
+                {forLook}
               </span>
               <span>
-                <b>{texts.look}</b>
+                <b>{conflicts ? texts.resolve : texts.look}</b>
                 {!isBest && best}
-                <small>{texts.lookEffect}</small>
+                <small>{conflicts ? texts.resolveEffect : texts.lookEffect}</small>
               </span>
             </a>
           </li>
           <li>
             <OwnAnswer
-              letter={LETTERS[2]!}
+              letter={forOwn!}
               question={question}
               text={written}
               onChange={setWritten}

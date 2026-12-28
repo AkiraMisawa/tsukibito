@@ -34,6 +34,7 @@ type Stored = Opened &
     agreed?: string;
     /** The commit that the user merges without the app, if at all */
     left?: string;
+    conflicts?: boolean;
     mergeProblem?: Problem;
     /** Whether the app has merged it */
     merged?: true;
@@ -99,8 +100,10 @@ export class PullRequestWatch {
     return (this.#all.get(chatId) ?? []).map((stored) => {
       const { url, repository, number, title, state, checks, failed, comments, approved, problem } = stored;
       const needsWork = needsDecision(stored);
+      const conflicts = stored.conflicts ?? false;
       return {
-        ...{ url, repository, number, title, state, checks, failed, comments, approved, needsWork, problem },
+        ...{ url, repository, number, title, state, checks, failed, comments, approved, conflicts },
+        ...{ needsWork, problem },
         merge: {
           commit: stored.agreed || canDecide(stored) ? stored.sha : null,
           waitsFor: !stored.agreed ? null : isUnchecked(stored) ? "checks" : "approval",
@@ -122,6 +125,7 @@ export class PullRequestWatch {
     const isFree = decision === "undo" ? known?.agreed : known && canDecide(known);
     if (!known || !isFree) throw new UserError("approval-over", undefined, 409);
     if (known.sha !== sha) throw new UserError("merge-changed", undefined, 409);
+    if (decision === "merge" && known.conflicts) throw new UserError("merge-conflict", undefined, 409);
     const chosen = { agreed: undefined, left: undefined, mergeProblem: undefined };
     if (decision !== "merge") {
       this.#change(chatId, url, { ...chosen, left: decision === "leave" ? sha : undefined });
@@ -212,7 +216,7 @@ export class PullRequestWatch {
     // The user hears of failed checks and comments anyway.
     if (known.state !== "open" || needsDecision(known)) return end({});
     if (sha !== known.agreed) return end({ mergeProblem: { code: "merge-changed" } });
-    if (standing === "dirty") return end({ mergeProblem: { code: "merge-conflict" } });
+    if (known.conflicts) return end({ mergeProblem: { code: "merge-conflict" } });
     if (isUnchecked(known, now) || WAITING.includes(standing ?? "")) return;
     try {
       await forge.merge(known.number, sha);
@@ -241,8 +245,11 @@ export class PullRequestWatch {
     });
     const failed = view.checks?.filter((check) => check.state === "failed").map(({ name }) => name) ?? [];
     const isRunning = view.checks?.some((check) => check.state === "running");
+    const conflicts = view.conflicts ?? known.conflicts;
+    const isResolved = !conflicts && known.mergeProblem?.code === "merge-conflict";
     this.#change(chatId, url, {
-      ...{ state, sha, approved, failed, problem: null },
+      ...{ state, sha, approved, failed, conflicts, problem: null },
+      mergeProblem: isResolved ? undefined : known.mergeProblem,
       // All of them together are one piece of work.
       checks: !view.checks?.length ? null : isRunning ? "running" : failed.length > 0 ? "failed" : "passed",
       comments: fresh.length,

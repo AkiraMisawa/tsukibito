@@ -44,12 +44,13 @@ export function PullRequestLine({ pullRequest, name, onFix }: Props) {
 
 /** What the user has to know about a pull request, in a few words */
 export function describeStanding(pullRequest: PullRequest, { pullRequest: texts, merge: { planned } }: Texts): string {
-  const { state, checks, failed, comments, approved, merge } = pullRequest;
+  const { state, checks, failed, comments, approved, conflicts, merge } = pullRequest;
   if (state !== "open") return texts[state];
   return [
     checks === "failed" ? texts.failed(failed) : checks && texts[checks],
     comments > 0 && texts.comments(comments),
     approved && texts.approved,
+    conflicts && texts.conflicts,
     merge.waitsFor && planned,
   ]
     .filter(Boolean)
