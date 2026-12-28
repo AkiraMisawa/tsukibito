@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { targetOf, toolTarget, type AlwaysAsked, type ShownJudged, type Target } from "../shared/permissions.ts";
+import {
+  describeStep,
+  targetOf,
+  toolTarget,
+  type AlwaysAsked,
+  type ShownJudged,
+  type Target,
+} from "../shared/permissions.ts";
 import { formatMoment } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
@@ -30,6 +37,7 @@ export function JudgedList({ judged, mayAllow, mayAsk, onAllow, onAsk }: Props) 
       <ul>
         {(showsAll ? judged : judged.slice(0, FEW)).map(({ id, at, chatId, step, reason, stopped, title }) => {
           const target = targetOf(step);
+          const { subject, content } = describeStep(step);
           return (
             <li key={id}>
               <time dateTime={at}>{formatMoment(at, language)}</time>
@@ -37,8 +45,8 @@ export function JudgedList({ judged, mayAllow, mayAsk, onAllow, onAsk }: Props) 
                 {stopped && (
                   <b className="small">{stopped === "allowed" || stopped === "done" ? texts.allowedLater : texts.stopped}</b>
                 )}
-                <code>{step.kind === "page" ? step.url : `${step.server} / ${step.tool}`}</code>
-                {step.kind === "tool" && !step.readOnly && <code className="dim">{step.input}</code>}
+                <code>{subject}</code>
+                {content && !(step.kind === "tool" && step.readOnly) && <code className="dim">{content}</code>}
                 <span className="small">{reason}</span>
                 {title && <a href={chatLink(chatId)}>{title}</a>}
               </div>
@@ -51,7 +59,7 @@ export function JudgedList({ judged, mayAllow, mayAsk, onAllow, onAsk }: Props) 
                 {step.kind === "tool" && mayAsk(step) && (
                   <button
                     type="button"
-                    aria-label={texts.askOf(`${step.server} / ${step.tool}`)}
+                    aria-label={texts.askOf(subject)}
                     onClick={() => onAsk({ kind: "tool", target: toolTarget(step) })}
                   >
                     {texts.ask}

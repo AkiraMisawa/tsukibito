@@ -135,7 +135,7 @@ test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   const reach = (host: string) => applyRules(fromClaude("SandboxNetworkAccess", { host }), access);
   expect(reach("example.com")).toEqual({
     kind: "ask",
-    question: { kind: "network", site: "example.com" },
+    question: { kind: "network", site: "example.com", commands: [] },
   });
   for (const host of ["localhost", "app.localhost", "127.0.0.1", "127.1", "0.0.0.0", "::1", "[::1]"]) {
     expect(reach(host), host).toMatchObject({ kind: "deny" });

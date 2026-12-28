@@ -10,10 +10,10 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
-import { targetOf, type Step } from "../shared/permissions.ts";
+import { targetOf } from "../shared/permissions.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
-import type { Judge, Judgement } from "./judge.ts";
+import type { Judge } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
@@ -28,6 +28,11 @@ const STOPPED = "The work was stopped.";
 const REFUSED = "refused:";
 /** When the judge says no this often, in a row or in all, the user is asked instead */
 const ASK_AT = { inARow: 3, inAll: 20 };
+/** How many commands the judge hears of when one of them wants to connect to a site */
+const LATEST = 3;
+
+/** What comes of a question that the user hasn't answered before. `doubt` is the same as in `Approval` */
+type Outcome = { kind: "pass" } | { kind: "stop"; reason: string } | { kind: "ask"; doubt?: string | null };
 
 type Listener = (event: ChatEvent) => void;
 
@@ -63,7 +68,11 @@ export class Chat {
   /** Sites for commands that the user has allowed once, which is until the conversation closes */
   readonly #allowedOnce = new Set<string>();
   /** Tools that only read and that the judge has let pass, until the conversation closes */
-  readonly #judged = new Map<string, Judgement>();
+  readonly #judged = new Set<string>();
+  /** The latest commands since the last message. The judge has to know which ones want to connect to a site */
+  #commands: string[] = [];
+  /** What came of it. A command can connect many times, also at once */
+  readonly #connections = new Map<string, Promise<Outcome>>();
   /** How often the judge has said no since the user has last allowed something in spite of that */
   #refusals = { inARow: 0, inAll: 0 };
   readonly #waiting = new Map<string, PromiseWithResolvers<Decision>>();
@@ -140,6 +149,8 @@ export class Chat {
     this.#automatic = automatic;
     this.#stopping = undefined;
     this.#judging = new AbortController();
+    this.#commands = [];
+    this.#connections.clear();
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model || effort !== this.#state.effort) {
@@ -176,6 +187,9 @@ export class Chat {
    */
   async review(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
     const verdict = await this.#check(action, givenUp);
+    if (action.kind === "command" && verdict.allowed) {
+      this.#commands = [...this.#commands, action.command].slice(-LATEST);
+    }
     if (!this.#stopping) return verdict;
     // Until the agent has stopped, it would go on with whatever it hears, also with a refusal.
     await this.#stopping.catch(() => {});
@@ -187,11 +201,15 @@ export class Chat {
     if (ruling.kind === "deny") return { allowed: false, reason: ruling.reason };
     try {
       await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
-      const allowed = ruling.kind === "allow" || (await this.confirm(ruling.question, givenUp));
+      const allowed = ruling.kind === "allow" || (await this.confirm(this.#complete(ruling.question), givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
+  }
+
+  #complete(question: Question): Question {
+    return question.kind === "network" ? { ...question, commands: this.#commands } : question;
   }
 
   /**
@@ -202,24 +220,22 @@ export class Chat {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);
     if (this.#mayGoOn(question, givenUp)) return true;
-    const judgement = await this.#judge(question, givenUp);
-    if (judgement?.allowed || this.#mayGoOn(question, givenUp)) return true;
-    if (judgement?.reason && this.#stops(judgement.step, judgement.reason)) {
-      throw new Error(describeStop(judgement.reason));
-    }
+    const outcome = await this.#decide(question, givenUp);
+    if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return true;
+    if (outcome.kind === "stop") throw new Error(describeStop(outcome.reason));
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     const eachTime = permissions.mustAsk(question) || undefined;
-    this.#publish({ type: "asked", approval: { id, ...question, doubt: judgement?.reason, eachTime } });
+    this.#publish({ type: "asked", approval: { id, ...question, doubt: outcome.doubt, eachTime } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     const scope = scopeOf(question);
     const target = targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
-    if (scope && decision === "deny" && !this.#stopping) permissions.add(this.id, REFUSED + scope);
-    if (judgement && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
+    if (decision === "deny" && !this.#stopping) permissions.add(this.id, REFUSED + (scope ?? question.kind));
+    if (outcome.doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
     if (target && decision === "always") {
@@ -240,38 +256,46 @@ export class Chat {
     return this.#isAllowed(question);
   }
 
-  /** Whether a step that the judge has said no to ends there. Otherwise the user is asked. */
-  #stops(step: Step, reason: string): boolean {
-    const { judged } = this.#options;
-    const inARow = this.#refusals.inARow + 1;
-    const inAll = this.#refusals.inAll + 1;
-    this.#refusals = { inARow, inAll };
-    if (inARow >= ASK_AT.inARow || inAll >= ASK_AT.inAll || judged.awaits(this.id, step)) return false;
-    judged.add({ chatId: this.id, step, reason, stopped: "open" });
-    this.showJudged();
-    return true;
+  /** The same connection gets the same answer until the next message. */
+  #decide(question: Question, givenUp?: AbortSignal): Promise<Outcome> {
+    if (question.kind !== "network") return this.#judge(question, givenUp);
+    const key = JSON.stringify([question.site, question.commands]);
+    const outcome = this.#connections.get(key) ?? this.#judge(question);
+    this.#connections.set(key, outcome);
+    return outcome;
   }
 
-  /** Has the judge decide if the user wants that, and notes what it lets pass. */
-  async #judge(question: Question, givenUp?: AbortSignal): Promise<Judgement | null> {
-    const { judge, judged, permissions } = this.#options;
+  /** Has the judge decide if the user wants that, and notes what it lets pass and what it stops. */
+  async #judge(question: Question, givenUp?: AbortSignal): Promise<Outcome> {
+    const { access, judge, judged, permissions } = this.#options;
     const scope = scopeOf(question);
+    const isCommand = question.kind === "command" || question.kind === "network";
     // The model could try again, and find a judge that has another opinion than the user.
-    if (!judge.active || !scope || permissions.has(this.id, REFUSED + scope)) return null;
-    if (permissions.mustAsk(question)) return null;
-    const before = this.#judged.get(scope);
-    if (before) return before;
+    const isRefused = permissions.has(this.id, REFUSED + (scope ?? question.kind));
+    if (!judge.active || isRefused || permissions.mustAsk(question)) return { kind: "ask" };
+    if (isCommand && access.foreign) return { kind: "ask" };
+    if (scope && this.#judged.has(scope)) return { kind: "pass" };
     const asking = { id: this.id, model: this.#state.model! };
     const signals = [this.#judging.signal, ...(givenUp ? [givenUp] : [])];
     const judgement = await judge.decide(question, asking, AbortSignal.any(signals));
+    if (!judgement || judgement.decision === "ask") return { kind: "ask", doubt: judgement?.reason };
     // The user may have stopped the reply or allowed it for good in the meantime.
-    if (!judgement?.allowed || this.#mayGoOn(question, givenUp)) return judgement;
-    // An address can carry something out each time. The servers of the tools are the user's own.
-    if (question.kind === "tool" && question.readOnly) this.#judged.set(scope, judgement);
-    this.#refusals.inARow = 0;
-    judged.add({ chatId: this.id, step: judgement.step, reason: judgement.reason });
+    if (this.#mayGoOn(question, givenUp)) return { kind: "pass" };
+    const { decision, reason, step } = judgement;
+    if (decision === "stop") {
+      const inARow = this.#refusals.inARow + 1;
+      const inAll = this.#refusals.inAll + 1;
+      this.#refusals = { inARow, inAll };
+      const isUpToUser = inARow >= ASK_AT.inARow || inAll >= ASK_AT.inAll || judged.awaits(this.id, step);
+      if (isUpToUser) return { kind: "ask", doubt: reason };
+    } else {
+      this.#refusals.inARow = 0;
+      // An address can carry something out each time. The servers of the tools are the user's own.
+      if (scope && question.kind === "tool" && question.readOnly) this.#judged.add(scope);
+    }
+    judged.add({ chatId: this.id, step, reason, stopped: decision === "stop" ? "open" : undefined });
     this.showJudged();
-    return judgement;
+    return decision === "stop" ? { kind: "stop", reason } : { kind: "pass" };
   }
 
   /** Whether the user has agreed to such questions, or to exactly this step. Counts as a use. */
@@ -283,6 +307,7 @@ export class Chat {
     const target = targetOf(question);
     if (target && permissions.use(target)) return true;
     if (!judged.take(this.id, question)) return false;
+    if (scope && question.kind === "network") this.#allowedOnce.add(scope);
     this.#refusals = { inARow: 0, inAll: 0 };
     return true;
   }

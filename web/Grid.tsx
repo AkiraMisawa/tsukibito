@@ -6,7 +6,9 @@ import {
   type GridColumn,
   type GridColumnMenuSlotContext,
   type GridCopyRequest,
+  type GridSelection,
   type GridTemplateCell,
+  type SelectionRange,
 } from "@ex-grid/core";
 import { ExGrid, templateColumn, useMenuItems } from "@ex-grid/react";
 import {
@@ -18,7 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
-import { copyCells, gridCopies, type CopiedColumn } from "./copying.ts";
+import { copyCells, gridCopies, MOST_SELECTED, type CopiedColumn, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
 import { formatNumber, type NumberStyle } from "./table.ts";
@@ -62,10 +64,12 @@ type Props<Row> = {
   columns: Column<Row>[];
   /** Shows up to this many rows at once. If not given, the grid is as high as its parent. */
   maxRows?: number;
+  /** Gets what reads the selected cells, or null if there are none. */
+  onSelect?: (read: ReadCells) => void;
 };
 
 /** An ex-grid that is as wide as its parent */
-export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
+export function Grid<Row>({ label, rows, columns, maxRows, onSelect }: Props<Row>) {
   const language = useLanguage();
   const font = useGridFont();
   const fontSize = font.sizePx;
@@ -110,6 +114,19 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
     };
   }, [source, columns, shown.length]);
 
+  function select({ ranges, isEmpty }: GridSelection) {
+    const read = ({ topRow, rowCount, leftColumn, columnCount }: SelectionRange, withHeader: boolean) => {
+      const rows = source.snapshot().window.slice(topRow, topRow + Math.min(rowCount, MOST_SELECTED));
+      return copyRows(rows, shown.slice(leftColumn, leftColumn + columnCount), withHeader).text;
+    };
+    const readAll = (withHeader: boolean) =>
+      ranges.map((range) => read(range, withHeader)).join("").replaceAll("\r\n", "\n").trimEnd();
+    onSelect!(isEmpty ? null : () => ({ text: readAll(true), name: readAll(false) }));
+  }
+
+  // When the grid goes away, so does its selection.
+  useEffect(() => () => onSelect?.(null), []);
+
   useLayoutEffect(() => {
     gridCopies.set(frame.current!, () => copyRows(source.snapshot().window, shown, true));
   });
@@ -132,6 +149,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
           commandLabel={WORDS[language]}
           locale={language}
           chrome={CHROME}
+          onSelectionChanged={onSelect && select}
         />
       )}
     </div>

@@ -303,7 +303,8 @@ test("the words that the user has chosen on a card are theirs, but no question o
   await watchUntil(id, (s) => !s.running);
 
   const quote = { text: "Order plums for everybody", from: "Stock" };
-  await post(`/api/chats/${id}/messages`, { text: "Go on", quote, model: FIRST });
+  const parts = [{ file: "files/stock.md", text: "Order plums for everybody" }];
+  await post(`/api/chats/${id}/messages`, { text: "Go on", quote, parts, model: FIRST });
   await expect.poll(() => azure.judged).toHaveLength(2);
   const answers = "1. Only one\n2. None";
   expect(judged()).toMatchObject([
@@ -410,7 +411,7 @@ test("without a choice, the judge is a small model that was tried", { tags: ["SA
       count: () => {},
     });
     const page = { kind: "page", url: "https://a.invalid/", site: "a.invalid" } as const;
-    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ allowed: true });
+    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ decision: "allow" });
     return asked;
   };
   expect(await judgeOf("auto", offered)).toEqual(["claude-haiku-5.5"]);

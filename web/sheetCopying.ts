@@ -1,12 +1,13 @@
 import {
   CellAddress,
+  CellRange,
   numberFormatColourRgb,
   type CellColour,
-  type CellRange,
   type NumberFormat,
   type Sheet,
 } from "@ex-grid/sheet-engine";
-import { copyTable, type Copied, type SheetCell } from "./copying.ts";
+import type { SelectionRange } from "@ex-grid/core";
+import { copyTable, MOST_SELECTED, type Cells, type Copied, type SheetCell } from "./copying.ts";
 
 /** What a sheet shows, with its colours */
 export function copySheet(sheet: Sheet): Copied {
@@ -29,6 +30,40 @@ export function copySheet(sheet: Sheet): Copied {
       }),
     ),
   );
+}
+
+/** Where the selected cells are and what they show. The grid counts only the rows and columns that it shows. */
+export function readCells(sheet: Sheet, ranges: readonly SelectionRange[]): Cells {
+  const rowAt = counting((row) => sheet.hiddenRows.has(row) || sheet.filteredRows.has(row));
+  const columnAt = counting((column) => sheet.hiddenColumns.has(column));
+  const places: string[] = [];
+  const texts = ranges.map(({ topRow, rowCount, leftColumn, columnCount }) => {
+    const first = new CellAddress(rowAt(topRow), columnAt(leftColumn));
+    const last = new CellAddress(rowAt(topRow + rowCount - 1), columnAt(leftColumn + columnCount - 1));
+    // With what is hidden between them, so that each line is the row that one takes it for.
+    const lines = upTo(first.row, last.row).map((row) =>
+      upTo(first.column, last.column).map((column) => sheet.getDisplay(new CellAddress(row, column)).text),
+    );
+    const place = `${sheet.name}!${new CellRange(first, last)}`;
+    places.push(place);
+    return [place, ...lines.map((texts) => texts.join("\t"))].join("\n").trimEnd();
+  });
+  return { text: texts.join("\n"), name: places.join(", ") };
+}
+
+const upTo = (first: number, last: number) =>
+  Array.from({ length: Math.min(last - first + 1, MOST_SELECTED) }, (_, index) => first + index);
+
+/** Finds the place of what is shown at a position, if some places are left out. */
+function counting(isLeftOut: (place: number) => boolean) {
+  return (position: number) => {
+    let place = -1;
+    for (let left = position; left >= 0; left--) {
+      do place++;
+      while (isLeftOut(place));
+    }
+    return place;
+  };
 }
 
 function toCell(sheet: Sheet, address: CellAddress): SheetCell {

@@ -182,6 +182,33 @@ test("two versions of a spreadsheet are compared by their cells", { tags: ["PROJ
   expect(count).toBe(1);
 });
 
+test("the user adds cells of a spreadsheet to a message", { tags: ["PROJ-41"] }, async () => {
+  await begin(keep(FILE, "Shelf,Boxes,Share\nWest,4,12.50%\nNorth,5,10.00%\nEast,7,50.00%"));
+  await open();
+  await cell("12.50%").waitFor();
+  // The grid doesn't count a row that is hidden, but it is a part of what is selected.
+  await choose("North");
+  await page.keyboard.press("Control+9");
+  await expect.poll(() => cell("North").count()).toBe(0);
+  await choose("West");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.getByRole("button", { name: `${FILE}: Sheet1!A2:C4` }).click();
+  const rows = ["West · 4 · 12.50%", "North · 5 · 10.00%", "East · 7 · 50.00%"];
+  const part = page.locator(".composer li", { hasText: FILE });
+  expect((await part.getAttribute("title"))!.split("\n")).toEqual(["Sheet1!A2:C4", ...rows]);
+
+  // A cell can change while it stays selected.
+  await choose("50.00%");
+  const offered = page.getByRole("button", { name: `${FILE}: Sheet1!C4` });
+  await offered.waitFor();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => cell("50.00%").count()).toBe(0);
+  await offered.click();
+  expect(await part.last().getAttribute("title")).toBe("Sheet1!C4");
+});
+
 test("a spreadsheet is copied as it is shown", { tags: ["PROJ-29"] }, async () => {
   await begin(keep(FILE, "Shelf,Boxes,Share,Counted\nWest,1234.5,12.50%,2026-12-25\nEast,7,50%,"));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

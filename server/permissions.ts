@@ -29,6 +29,8 @@ export type Access = {
   folders: string[];
   /** The folder with the copies of repositories, where everything can be changed. null without any */
   workspace: string | null;
+  /** Whether the code there comes from others, so that no command gets out unless the user agrees */
+  foreign?: boolean;
 };
 
 type Ruling =
@@ -83,7 +85,7 @@ export function applyRules(action: Action, { directory, writable, folders, works
     }
     case "network": {
       if (!workspace) break;
-      if (!isThisComputer(action.site)) return { kind: "ask", question: action };
+      if (!isThisComputer(action.site)) return { kind: "ask", question: { ...action, commands: [] } };
       const reason = "Commands in the sandbox can't reach servers on this computer.";
       return { kind: "deny", reason };
     }

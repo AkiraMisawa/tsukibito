@@ -473,8 +473,10 @@ test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it"
   expect(questions).toMatchObject([{ kind: "command", command: `echo one > "${notes}"` }]);
   expect(existsSync(notes)).toBe(false);
 
-  await restartWith({ words: ["ok"], calls: [leave("two"), leave("two")] });
-  expect((await talk(id, "session")).questions).toHaveLength(2);
+  // Also one that only reads
+  const read = command(`cat "${notes}"`, { dangerouslyDisableSandbox: true });
+  await restartWith({ words: ["ok"], calls: [leave("two"), leave("two"), read] });
+  expect((await talk(id, "session")).questions).toHaveLength(3);
   expect(readFileSync(notes, "utf8")).toBe("two\n");
 });
 
@@ -494,10 +496,15 @@ test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"
   onTestFinished(() => {
     sandboxes.state.off = false;
   });
-  const { questions } = await runInCopy(["echo one > one.txt", "echo two > two.txt"], (question) =>
-    question.kind === "command" && question.command.includes("one") ? "deny" : "once",
+  // The SDK of Copilot knows that "cat" only reads, but not which files are the user's own business.
+  const secret = join(home, "secret.txt");
+  writeFileSync(secret, "only for the user");
+  const commands = ["echo one > one.txt", "echo two > two.txt", `cat "${secret}"`, "echo three"];
+  const { questions } = await runInCopy(commands, (question) =>
+    question.kind === "command" && /one|cat/.test(question.command) ? "deny" : "once",
   );
-  expect(questions).toMatchObject([{ kind: "command" }, { kind: "command" }]);
+  expect(questions.map(({ kind }) => kind)).toEqual(commands.map(() => "command"));
+  expect(lastBody()).not.toContain("only for the user");
   expect(existsSync(copy("one.txt"))).toBe(false);
   expect(existsSync(copy("two.txt"))).toBe(true);
 });

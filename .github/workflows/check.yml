@@ -42,4 +42,5 @@ jobs:
         if: matrix.script == 'test'
       - run: npm run ${{ matrix.script }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          # What the pull request is merged into here. Its base.sha is older once main has gone on.
+          BASE: HEAD^1

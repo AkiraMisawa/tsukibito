@@ -7,6 +7,14 @@ export function isPartOfCommand(request: PermissionRequest): boolean {
   return request.kind === "url" && "fullCommandText" in request;
 }
 
+const isShell = (tool: string) => tool === "bash" || tool === "powershell";
+
+/** Whether a call runs a command outside of a sandbox */
+export function leavesSandbox(tool: string, input: unknown, hasSandbox: boolean): boolean {
+  const { dangerouslyDisableSandbox } = input as { dangerouslyDisableSandbox?: unknown };
+  return isShell(tool) && (!hasSandbox || Boolean(dangerouslyDisableSandbox));
+}
+
 /**
  * `hasSandbox` tells whether commands run in a sandbox unless they ask to leave it. `servers` are the
  * names of the MCP servers, and `readOnly` is what one says about the tool.
@@ -24,9 +32,13 @@ export function toAction(
     }
     case "url":
       return { kind: "page", url: request.url };
-    // Our own hook asks about the tools of MCP servers, which are called "<server>-<tool>".
+    // Our own hook asks about commands and the tools of MCP servers, which are called "<server>-<tool>".
     case "hook": {
       const { toolName, toolArgs } = request;
+      if (isShell(toolName)) {
+        const { command } = toolArgs as { command: string };
+        return { kind: "command", command, sandboxed: !leavesSandbox(toolName, toolArgs, hasSandbox) };
+      }
       const [server] = servers
         .filter((name) => toolName.startsWith(`${name}-`))
         .sort((a, b) => b.length - a.length);
