@@ -35,5 +35,13 @@ export type Quote = {
   allowed?: boolean;
 };
 
+/** What the user has added to a message from a file of the project */
+export type FilePart = {
+  /** Such as files/report.md */
+  file: string;
+  /** How the part begins, in Markdown, or where cells are and what they show. Not set for the whole file */
+  text?: string;
+};
+
 /** What the user has said to an expert in a conversation of tsukibito */
-export type Reply = { text: string; quote?: Quote };
+export type Reply = { text: string; quote?: Quote; parts?: FilePart[] };

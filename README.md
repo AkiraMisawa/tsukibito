@@ -172,6 +172,8 @@ When something is written anew, the version before stays. Choose an earlier one 
 
 You can correct a text yourself where you read it: point at a paragraph, a list or a table and press **Rewrite**, or press it above the text for all of it. That uses no tokens, and the experts go on from your version.
 
+Or let somebody else do it. While a file is open, the message field offers it with a **＋**, or what you have selected in it: words, or cells of a table or a spreadsheet. Press the **＋** to add it to your message, and the **×** to take it out again. For a whole paragraph there is **Add to message**, beside **Rewrite**. Nothing else goes along by itself. Your message goes straight to the expert who has written the file.
+
 A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
 An expert can fill a sheet from a file with data, such as a CSV that a batch writes every day. The numbers go from that file into the sheet without a model, so also a large one costs next to no tokens. Above the spreadsheet you read which file the sheet comes from, and whether it has changed since:

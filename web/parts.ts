@@ -1,0 +1,62 @@
+import type { FilePart } from "../shared/inquiries.ts";
+import { plainLines, shortened } from "../shared/plainText.ts";
+
+/** Something in a file of the project that the user can add to a message */
+export type Part = {
+  file: { path: string; title: string };
+  /** In Markdown, or what the marked words or the selected cells show. Empty for the whole file */
+  text: string;
+  /** For the user, if the text would tell too late which part it is */
+  name?: string;
+  /** The expert who has written the file last, and the request for which it was. null if no expert has */
+  writer: Writer | null;
+};
+
+export type Writer = { name: string; request: string };
+
+/** Enough to find the place. The expert can read the rest in the file */
+const PART_LENGTH = 300;
+
+/** Whoever corrects a file has to find the place, so the marks of Markdown stay. */
+export const toFilePart = ({ file, text }: Part): FilePart => ({
+  file: file.path,
+  ...(text && { text: shortened(text, PART_LENGTH) }),
+});
+
+/** Whether a message would say no more with it. A part of a file names the file already. */
+export const isIn = (parts: Part[], { file, text }: Part): boolean =>
+  parts.some((part) => part.file.path === file.path && (!text || part.text === text));
+
+/** Markdown without its marks, or cells side by side */
+export function readable(text: string): string {
+  const lines = plainLines(text);
+  return (lines.length > 0 ? lines : text.split("\n").flatMap(toRow)).join("\n").replaceAll("\t", " · ");
+}
+
+/** A line of a table, or of code. The line below the names of the columns goes away. */
+function toRow(line: string): string[] {
+  if (!line.trimStart().startsWith("|")) return [line];
+  return /^[\s|:-]+$/.test(line) ? [] : [line.split("|").map((cell) => cell.trim()).filter(Boolean).join(" · ")];
+}
+
+/**
+ * What the message field offers to add: the file that is open beside the conversation, or what is
+ * selected in it. It changes with every step of a selection, so only what shows it renders again.
+ */
+export class Offer {
+  /** Reads it, because cells can change while they are selected. null if there is nothing to add */
+  #read: (() => Part) | null = null;
+  readonly #listeners = new Set<() => void>();
+
+  get = () => this.#read;
+
+  set(read: (() => Part) | null): void {
+    this.#read = read;
+    for (const listener of this.#listeners) listener();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => void this.#listeners.delete(listener);
+  };
+}
