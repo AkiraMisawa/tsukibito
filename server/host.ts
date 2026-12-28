@@ -208,6 +208,7 @@ export class Host {
       tokensPerDay: {
         tasks: () => this.#config.taskTokensPerDay,
         reviews: () => this.#config.reviewTokensPerDay,
+        comments: () => this.#config.commentTokensPerDay,
       },
     });
   }
@@ -293,7 +294,7 @@ function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
     const { $schema, language, appearance, port, prices, experts, ...others } = config;
     const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
-    const { workday, taskTokensPerDay, reviewTokensPerDay, ...rest } = more;
+    const { workday, taskTokensPerDay, reviewTokensPerDay, commentTokensPerDay, ...rest } = more;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

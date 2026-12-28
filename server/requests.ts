@@ -18,12 +18,16 @@ export type RequestRecord = {
   replies?: PendingReplies;
   /** Set if tsukibito goes on after the result. Results with the same value go to it together */
   followUp?: string;
+  /** Whether the user has deleted the conversation in `askedBy` */
+  askerGone?: boolean;
   /** When it was made (ISO 8601), if that was before its conversation began */
   askedAt?: string;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
   /** Set if the review agent began by itself */
   automatic?: boolean;
+  /** Whether the expert begins by itself with comments on its pull requests */
+  onComments?: boolean;
   /** Names the folder with its copies of repositories, if the expert has any */
   workspace?: string;
   /** Why it ended early */
