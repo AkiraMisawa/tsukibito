@@ -5,7 +5,7 @@ import { parseConfig } from "../server/config.ts";
 import { Judge } from "../server/judge.ts";
 import { localDay } from "../shared/days.ts";
 import { providerOf } from "../shared/models.ts";
-import type { ShownPassed } from "../shared/permissions.ts";
+import type { AlwaysAsked, JudgedHere, ShownJudged } from "../shared/permissions.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { ALLOWED, type FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
@@ -44,14 +44,16 @@ const change = (item: string) => ({ name: "shop-other0", args: { item } });
 
 const send = (id: string, text: string) => post(`/api/chats/${id}/messages`, { text, model: FIRST });
 
-/** Sends a message and answers every question the same way. Returns the state at the end and the questions. */
-async function talk(id: string, text: string, decision: Decision = "once"): Promise<Pick<ChatState, "approvals" | "passed">> {
+type Talk = Pick<ChatState, "approvals"> & Pick<JudgedHere, "passed">;
+
+/** Sends a message and answers every question the same way. Returns the questions and how much has passed. */
+async function talk(id: string, text: string, decision: Decision = "once"): Promise<Talk> {
   await send(id, text);
   const approvals: ChatState["approvals"] = [];
   for (;;) {
     const isNew = (one: { id: string }) => approvals.every(({ id }) => id !== one.id);
     const state = await watchUntil(id, (s) => !s.running || s.approvals.some(isNew));
-    if (!state.running) return { approvals, passed: state.passed };
+    if (!state.running) return { approvals, passed: state.judged.passed };
     for (const approval of state.approvals.filter(isNew)) {
       approvals.push(approval);
       await post(`/api/chats/${id}/approvals/${approval.id}`, { decision });
@@ -59,7 +61,7 @@ async function talk(id: string, text: string, decision: Decision = "once"): Prom
   }
 }
 
-const passed = () => get<ShownPassed[]>("/api/permissions/passed");
+const decided = () => get<ShownJudged[]>("/api/permissions/judged");
 
 /** What the judge has read, without the way in which each SDK sends it */
 function judged() {
@@ -99,27 +101,143 @@ test("what the judge lets pass goes ahead without a question", { tags: ["SAFE-1"
   expect(await get<ChatSummary[]>("/api/chats")).toMatchObject([{ id }]);
 
   const about = { chatId: id, reason: "You have asked for it", title: "Order a pear, the guide says how" };
-  expect(await passed()).toMatchObject([
+  expect(await decided()).toMatchObject([
     { ...about, step: { kind: "tool", tool: "other0", readOnly: false } },
     { ...about, step: { kind: "tool", tool: "stock", readOnly: true } },
     { ...about, step: { kind: "page", url: "https://a.invalid/guide" } },
   ]);
   await host.stop();
   await start(AUTO);
-  expect((await watchUntil(id, () => true)).passed).toBe(3);
+  expect((await watchUntil(id, () => true)).judged).toEqual({ passed: 3, stopped: 0, open: [] });
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
-  expect(await passed()).toEqual([]);
+  expect(await decided()).toEqual([]);
 });
 
-test("the user is asked if the judge is in doubt or has no answer", { tags: ["SAFE-19"] }, async () => {
-  const answers = [DOUBT, "Sure, go on", '{"allow": true}', '{"allow": "yes", "reason": "x"}'];
+test("the user is asked if the judge gives no clear answer", { tags: ["SAFE-19"] }, async () => {
+  const answers = ["Sure, go on", '{"allow": true}', '{"allow": false}', '{"allow": "yes", "reason": "x"}'];
   const calls = answers.map((_, index) => open(`https://a.invalid/${index}`));
   let next = 0;
   await restart({ calls, judge: () => answers[next++]! });
-  const { approvals, passed: count } = await talk(await createChat(), "Look around");
-  expect(approvals.map(({ doubt }) => doubt)).toEqual(["Nobody has asked for it", null, null, null]);
-  expect(count).toBe(0);
-  expect(await passed()).toEqual([]);
+  const { approvals, passed } = await talk(await createChat(), "Look around");
+  expect(approvals.map(({ doubt }) => doubt)).toEqual([null, null, null, null]);
+  expect(passed).toBe(0);
+  expect(await decided()).toEqual([]);
+});
+
+test("the model hears why the judge has stopped it, and the user isn't asked", { tags: ["SAFE-21", "SAFE-24"] }, async () => {
+  await restart({ calls: [open("https://a.invalid/1"), change("pear")], judge: () => DOUBT });
+  const id = await createChat();
+  expect(await talk(id, "Look around")).toEqual({ approvals: [], passed: 0 });
+  const heard = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(heard.match(/The judge of the app stopped this, not the user: Nobody has asked for it/g)).toHaveLength(2);
+
+  const about = { reason: "Nobody has asked for it", stopped: "open" };
+  expect(await decided()).toMatchObject([
+    { ...about, step: { kind: "tool", tool: "other0" } },
+    { ...about, step: { kind: "page", url: "https://a.invalid/1" } },
+  ]);
+  expect((await watchUntil(id, () => true)).judged).toMatchObject({
+    ...{ passed: 0, stopped: 2 },
+    open: [{ step: { url: "https://a.invalid/1" } }, { step: { tool: "other0" } }],
+  });
+});
+
+test("the user is asked when the judge says no again and again", { tags: ["SAFE-24"] }, async () => {
+  const no = (count: number) => Array<string>(count).fill(DOUBT);
+  // The third no in a row is a question. What the user allows then starts the count anew.
+  const answers = [...no(3), ...no(2), ALLOWED, ...no(2)];
+  const calls = answers.map((_, index) => open(`https://a.invalid/${index}`));
+  await restart({ calls, judge: () => answers.shift()! });
+  const { approvals, passed } = await talk(await createChat(), "Look around");
+  expect(approvals).toMatchObject([{ url: "https://a.invalid/2", doubt: "Nobody has asked for it" }]);
+  expect(passed).toBe(1);
+
+  // Without three in a row, it is the twentieth.
+  let count = 0;
+  const pages = Array.from({ length: 29 }, (_, index) => open(`https://b.invalid/${index}`));
+  await restart({ calls: pages, judge: () => (++count % 3 === 0 ? ALLOWED : DOUBT) });
+  const second = await talk(await createChat(), "Look around", "deny");
+  expect(second.approvals).toMatchObject([{ url: "https://b.invalid/28" }]);
+});
+
+test("what the user allows after it was stopped goes ahead once", { tags: ["SAFE-20", "SAFE-25"] }, async () => {
+  const again = { by: "I allow this" };
+  await restart({
+    calls: [
+      { ...change("pear"), by: "Go first" },
+      { ...change("plum"), ...again },
+      { ...change("pear"), ...again },
+      { ...change("pear"), by: "Go second" },
+    ],
+    judge: () => DOUBT,
+  });
+  const id = await createChat();
+  await talk(id, "Go first");
+  const { judged: { open: [stopped] } } = await watchUntil(id, () => true);
+  const allow = (ids: string[]) => post(`/api/chats/${id}/stopped-steps`, { ids, text: "I allow this" });
+  expect((await allow([stopped!.id])).status).toBe(202);
+  // It is for that step only. Another one that comes in its place is a question.
+  const { approvals, judged: here } = await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(approvals).toMatchObject([{ tool: "other0", input: expect.stringContaining("plum"), doubt: "Nobody has asked for it" }]);
+  expect(here.open).toEqual([]);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  const { messages } = await watchUntil(id, (s) => !s.running);
+  expect(messages.findLast(({ role }) => role === "user")).toMatchObject({
+    text: "I allow this",
+    quote: { text: expect.stringMatching(/^shop \/ other0\n[^]*pear/), allowed: true },
+  });
+  // The judge could take that for other steps, so it doesn't get it.
+  expect(judged().at(-1)).toMatchObject({ userWrote: ["Go first"] });
+  expect(await decided()).toMatchObject([{ stopped: "done" }]);
+  expect((await allow([stopped!.id])).status).toBe(409);
+
+  expect((await talk(id, "Go second")).approvals).toEqual([]);
+  expect(judged().at(-1)).toMatchObject({ userWrote: ["Go first", "Go second"] });
+  expect(await decided()).toMatchObject([{ stopped: "open" }, { stopped: "done" }]);
+});
+
+test("what was stopped can't be allowed any more once the work goes on", { tags: ["SAFE-25"] }, async () => {
+  const calls = ["Go first", "Go second"].map((by) => open(`https://a.invalid/${by.slice(3)}`, by));
+  await restart({ calls, judge: () => DOUBT });
+  const id = await createChat();
+  const stopped = async () => (await watchUntil(id, (s) => !s.running)).judged.open.map(({ step }) => step);
+  await talk(id, "Go first");
+  // It is still there after a restart.
+  await host.stop();
+  await start(AUTO);
+  expect(await stopped()).toMatchObject([{ url: "https://a.invalid/first" }]);
+  await talk(id, "Go second");
+  expect(await stopped()).toMatchObject([{ url: "https://a.invalid/second" }]);
+  await app.request(`${ORIGIN}/api/chats/${id}/stopped-steps`, { method: "DELETE", headers: { origin: ORIGIN } });
+  expect(await stopped()).toEqual([]);
+  expect(await decided()).toMatchObject([{ stopped: "over" }, { stopped: "over" }]);
+});
+
+test("the user can have the app always ask", { tags: ["SAFE-22", "SAFE-26"] }, async () => {
+  const says = ["Go first", "Go second", "Go third", "Go fourth"];
+  await restart({ calls: says.flatMap((by) => [{ ...find, by }, { ...look("pear"), by }, { ...change("pear"), by }]) });
+  const id = await createChat();
+  const ask = (asked: AlwaysAsked) => post("/api/permissions/asked", asked);
+  const asksAbout = async (text: string, decision: Decision) =>
+    (await talk(id, text, decision)).approvals.map((one) => [one.kind === "tool" && one.tool, one.eachTime]);
+
+  expect(await asksAbout("Go first", "once")).toEqual([]);
+  await post("/api/permissions", [{ kind: "tools", target: "shop" }]);
+  await ask({ kind: "changes", target: "shop" });
+  // Whatever the answer is, it holds only once.
+  expect(await asksAbout("Go second", "session")).toEqual([["other0", true]]);
+  await ask({ kind: "tool", target: "shop/stock" });
+  await patch("/api/settings", { path: ["permissions", "mode"], value: "allowlist" });
+  expect(await asksAbout("Go third", "always")).toEqual([["stock", true], ["other0", true]]);
+
+  const asked = { kind: "changes", target: "shop" };
+  await app.request(`${ORIGIN}/api/permissions/asked`, {
+    ...{ method: "DELETE", body: JSON.stringify(asked) },
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+  });
+  expect(await get("/api/permissions/asked")).toMatchObject([{ kind: "tool", target: "shop/stock" }]);
+  // What the user has said before counts again.
+  expect(await asksAbout("Go fourth", "once")).toEqual([["stock", true]]);
 });
 
 test("the user is asked if the judge can't be reached", { tags: ["SAFE-19"] }, async () => {
@@ -152,8 +270,6 @@ test("only the words of the user can ask for a change", { tags: ["SAFE-20"] }, a
   expect(judged()).toMatchObject([{ userWrote: ["Do we have pears?"], passedOn: [message] }]);
 
   const [request] = (await get<ChatSummary[]>("/api/chats")).filter(({ request }) => request);
-  const { approvals } = await watchUntil(request!.id, (s) => s.approvals.length > 0);
-  await post(`/api/chats/${request!.id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
   await watchUntil(request!.id, (s) => !s.running);
 
   // What the user writes to the expert is theirs, as long as it is certain that it came from them.
@@ -184,8 +300,6 @@ test("the words that the user has chosen on a card are theirs, but no question o
   const { inquiry } = (await get<ChatSummary[]>("/api/chats"))[0]!;
   await post(`/api/chats/${id}/inquiry`, { id: inquiry!.id, answers: ["Only one", "None"] });
   await expect.poll(() => azure.judged).toHaveLength(1);
-  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
   await watchUntil(id, (s) => !s.running);
 
   const quote = { text: "Order plums for everybody", from: "Stock" };
@@ -225,11 +339,11 @@ test("the user decides what the judge can't know", { tags: ["SAFE-20"] }, async 
 });
 
 test("what the user has refused stays with the user", { tags: ["SAFE-4", "SAFE-20"] }, async () => {
-  const answers = [DOUBT];
+  const answers = ["No idea"];
   const calls = ["Go first", "Go second", "Go third"].map((by) => open(`https://a.invalid/${by.slice(3)}`, by));
   await restart({ calls, judge: () => answers.pop() ?? ALLOWED });
   const id = await createChat();
-  expect((await talk(id, "Go first", "deny")).approvals).toMatchObject([{ doubt: "Nobody has asked for it" }]);
+  expect((await talk(id, "Go first", "deny")).approvals).toMatchObject([{ doubt: null }]);
   expect((await talk(id, "Go second", "deny")).approvals).toHaveLength(1);
   await host.stop();
   await start(AUTO);
@@ -313,5 +427,5 @@ test("stopping a reply stops the judge, too", { tags: ["CHAT-2", "SAFE-19"] }, a
   await send(id, "Look around");
   await expect.poll(() => azure.judged).toHaveLength(1);
   await post(`/api/chats/${id}/stop`, {});
-  expect(await watchUntil(id, (s) => !s.running)).toMatchObject({ approvals: [], passed: 0 });
+  expect(await watchUntil(id, (s) => !s.running)).toMatchObject({ approvals: [], judged: { passed: 0, stopped: 0 } });
 });

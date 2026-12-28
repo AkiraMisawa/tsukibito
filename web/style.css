@@ -1101,6 +1101,18 @@ li:nth-child(3n) .eyes {
   margin-top: 8px;
 }
 
+.stopped > div:not(.choices) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stopped > div + div:not(.choices) {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
 /* Questions with choices */
 
 .inquiry {
