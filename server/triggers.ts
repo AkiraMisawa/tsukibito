@@ -274,6 +274,11 @@ export class Triggers {
     writeJson(this.#knownPath(trigger.id), files);
   }
 
+  /** What the expert is told each time. Undefined if the automatic work is gone */
+  messageOf(id: string): string | undefined {
+    return this.#state.triggers.find((trigger) => trigger.id === id)?.message;
+  }
+
   #get(id: string): Stored {
     const trigger = this.#state.triggers.find((trigger) => trigger.id === id);
     if (!trigger) throw new UserError("trigger-not-found", undefined, 404);

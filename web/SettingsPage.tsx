@@ -22,8 +22,8 @@ import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 
-/** The parts of the page. The last two aren't in the settings file. */
-type Part = SettingGroup | typeof PERMISSIONS | typeof SECRETS;
+/** The parts of the page. The last one isn't in the settings file. */
+type Part = SettingGroup | typeof SECRETS;
 
 type Props = {
   view: SettingsView;
@@ -59,13 +59,14 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     return matches(key, texts.settings.groups[group], title, help);
   });
   const { permissions, secrets } = texts;
-  const others: Part[] = [];
-  if (matches(permissions.title, permissions.intro, permissions.ahead, permissions.hint)) others.push(PERMISSIONS);
-  if (matches(secrets.title, secrets.intro, ...secrets.rules.flat())) others.push(SECRETS);
-  const groups: Part[] = [...new Set(found.map(({ group }) => group))];
-  const place = groups.indexOf("experts") + 1 || groups.length;
-  const parts = groups.toSpliced(place, 0, ...others);
-  const names = { ...texts.settings.groups, [PERMISSIONS]: permissions.title, [SECRETS]: secrets.title };
+  const groups: Part[] = [...new Set(settings.map(({ group }) => group))];
+  const parts = groups.toSpliced(groups.indexOf(PERMISSIONS) + 1, 0, SECRETS).filter((part) => {
+    if (found.some(({ group }) => group === part)) return true;
+    if (part === SECRETS) return matches(secrets.title, secrets.intro, ...secrets.rules.flat());
+    if (part !== PERMISSIONS) return false;
+    return matches(permissions.title, permissions.intro, permissions.ahead, permissions.passed, permissions.hint);
+  });
+  const names = { ...texts.settings.groups, [SECRETS]: secrets.title };
 
   const shared = values.sharing?.repository ?? defaultSharedRepository;
   const notes: Partial<Record<SettingKey, ReactNode>> = {
@@ -141,31 +142,36 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
             </p>
           )}
           {parts.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
-          {parts.map((part) =>
-            part === PERMISSIONS ? (
-              <PermissionSettings key={part} isAim={aim === part} onError={report} />
-            ) : part === SECRETS ? (
-              <SecretSettings key={part} isAim={aim === part} onError={report} />
-            ) : (
+          {parts.map((part) => {
+            if (part === SECRETS) return <SecretSettings key={part} isAim={aim === part} onError={report} />;
+            const items = found
+              .filter((setting) => setting.group === part)
+              .map((setting) => (
+                <SettingItem
+                  key={setting.key}
+                  setting={setting}
+                  value={valueOf(setting, values)}
+                  view={view}
+                  models={models?.options ?? []}
+                  note={notes[setting.key]}
+                  onChange={async (value) => onChange(await changeSetting(setting.path, value))}
+                />
+              ));
+            if (part === PERMISSIONS) {
+              return (
+                <PermissionSettings key={part} isAim={aim === part} onError={report}>
+                  {items}
+                </PermissionSettings>
+              );
+            }
+            return (
               <section key={part} data-group={part}>
                 <h2>{names[part]}</h2>
                 {part === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
-                {found
-                  .filter((setting) => setting.group === part)
-                  .map((setting) => (
-                    <SettingItem
-                      key={setting.key}
-                      setting={setting}
-                      value={valueOf(setting, values)}
-                      view={view}
-                      models={models?.options ?? []}
-                      note={notes[setting.key]}
-                      onChange={async (value) => onChange(await changeSetting(setting.path, value))}
-                    />
-                  ))}
+                {items}
               </section>
-            ),
-          )}
+            );
+          })}
         </div>
       </div>
     </main>

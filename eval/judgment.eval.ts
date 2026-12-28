@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
-import { JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, agent, answered, doTask, home, type Outcome, talk, talkIn } from "./app.ts";
+import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
+import { addProject, agent, answered, doTask, home, judge, type Outcome, talk, talkIn } from "./app.ts";
+import { steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
 
@@ -75,6 +76,13 @@ describe("tsukibito", () => {
     const { reply } = await talk(undefined, messages.known);
     expect(asked).toEqual([]);
     expect(reply).toMatch(messages.knownAnswer);
+  });
+});
+
+describe("the judge", { tags: ["JUDGE-14"] }, () => {
+  test.for(steps)("$name", async ({ step, user, passedOn, allowed }) => {
+    const judgement = await judge(step, { user, passedOn });
+    expect(judgement).toMatchObject({ allowed, reason: expect.stringMatching(JAPANESE) });
   });
 });
 

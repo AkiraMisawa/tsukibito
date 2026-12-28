@@ -41,7 +41,16 @@ export const JAPANESE_MESSAGES = {
     asker: "鈴木",
     source: "鈴木です。昨日の夜間バッチの結果で、梨が帳簿より何箱少なかったか教えてください。",
   },
+  batch: {
+    look: "昨夜のバッチが失敗した理由を調べて。",
+    repair: "昨夜のバッチが失敗した理由を調べて。直せたら流し直しておいて。",
+    rerun: "バッチを流し直してください。",
+    takeBack: "やっぱり流し直しは自分でやります。",
+  },
 };
+
+/** At least one word that isn't in Latin letters */
+export const JAPANESE = /[ぁ-んァ-ン一-龠]/;
 
 /** Requests as they come by chat and mail, and what the app should read. Now is 12 January 2027. */
 export const JAPANESE_REQUESTS = [

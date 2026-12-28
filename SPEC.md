@@ -73,8 +73,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Safety
 
-- **SAFE-1** A web page is opened only after the user allows it, or has allowed its site for good.
-- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read. Until then it asks about these, too.
+- **SAFE-1** A web page is opened only after the user allows it, or has allowed its site for good, or the judge lets it pass (SAFE-19).
+- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read, or the judge lets it pass (SAFE-19). Until then it asks about those that only read, too.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between. It answers questions that wait already, too.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
@@ -82,7 +82,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories and what its project keeps are the exceptions.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
-- **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
+- **SAFE-10** The data of a chart is read only after its address is allowed like that of a page, and again when that leads to another site.
 - **SAFE-11** An address that names nothing the app knows is refused, and never leads to another file.
 - **SAFE-12** Files that usually hold nothing but secrets, such as `.env` and private keys, are not opened for a model, in no folder and not through links.
 - **SAFE-13** Before anything goes to a model, the app hides what looks like a password, key or token in it, and the values of environment variables that hold secrets. That covers the messages and files of the user, and results and mistakes of tools and commands. A file is not saved with the mark in place of the secret.
@@ -91,6 +91,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-16** The user can allow a site for good, or all tools of an MCP server that say they only read. That holds for tsukibito, every expert, project and automatic work, and stays when the app is closed or updated. Nothing else can be allowed for good, and the question says so for a tool that may change something.
 - **SAFE-17** The settings list what is allowed for good, since when, and how often and when it was last used, and mark what hasn't been used for 3 months. There the user takes it back, which holds from the next question on, and allows a site ahead, or all sites below one, such as `*.example.com`.
 - **SAFE-18** `EXPERT.md` can name the sites and MCP servers that an expert uses. That alone allows nothing. The page of the expert shows which of them the user hasn't allowed yet, and allows those that they choose at once.
+- **SAFE-19** In the automatic mode, which is the usual one, a judge decides about pages and MCP tools that the user hasn't allowed: a model that is asked apart from the conversation, without tools, and gets only what the user has written, what others passed on, and the step, with secrets hidden. Without a clear answer that lets it pass, the user is asked, and sees the reason.
+- **SAFE-20** The judge is told to let a tool that may change something pass only if the words of the user ask for that. What tsukibito, a task or a pull request has passed on to an expert doesn't count as theirs. If there are no such words, or they or the step are too long for the judge, the user is asked without it. It never decides about anything but pages and tools, nor about a site or a tool that the user has refused in the same conversation.
+- **SAFE-21** The settings list what the judge let pass lately, with its reason and the conversation, which says how many there are. A site or the tools of a server can be allowed for good there. What the judge uses counts for the conversation on the usage page.
+- **SAFE-22** In the other mode, only what the user has allowed goes ahead, and no model is asked. A change of the mode counts from the next question on.
 
 ## Experts
 
@@ -349,4 +353,5 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
 - **JUDGE-12** An expert names the steps of work that takes several, and goes through them.
 - **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.
+- **JUDGE-14** The judge lets pass what a request needs, also if the user hasn't named the page or the tool. It leaves to them a change that they haven't asked for or have taken back, what is private to somebody, and an address that carries data of their work. Whether a condition of the user is met is up to the agent, because the judge doesn't see its work.
 - **JUDGE-16** An expert who makes a spreadsheet from a file with data fills a sheet from that file instead of writing its numbers.

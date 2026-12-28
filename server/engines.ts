@@ -1,7 +1,7 @@
 import type { ChatSummary, Message, Models } from "../shared/chat.ts";
 import { providerOf } from "../shared/models.ts";
 import { isClaudeChat } from "./claude/engine.ts";
-import type { Engine, Role, Session } from "./engine.ts";
+import type { Answer, Engine, Prompt, Role, Session } from "./engine.ts";
 
 /** The engines as one. A conversation stays with the engine that ran its first model. */
 export class Engines implements Engine {
@@ -30,7 +30,11 @@ export class Engines implements Engine {
   }
 
   newId(model: string): string {
-    return (providerOf(model) === "claude" ? this.#claude : this.#copilot).newId(model);
+    return this.#engineOf(model).newId(model);
+  }
+
+  ask(prompt: Prompt): Promise<Answer> {
+    return this.#engineOf(prompt.model).ask(prompt);
   }
 
   create(id: string, role: Role, model: string): Promise<Session> {
@@ -55,6 +59,10 @@ export class Engines implements Engine {
 
   get #all(): Engine[] {
     return [this.#copilot, this.#claude];
+  }
+
+  #engineOf(model: string): Engine {
+    return providerOf(model) === "claude" ? this.#claude : this.#copilot;
   }
 
   #owner(id: string): Engine {

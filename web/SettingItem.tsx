@@ -64,12 +64,13 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
           locales[language as Language].languageName,
         );
       case "defaultModel":
+      case "permissions.model":
         return (
           <ModelPicker
             label={title}
             options={models}
             value={(value as string) ?? ""}
-            noneLabel={texts.settings.defaultModelAuto}
+            noneLabel={key === "defaultModel" ? texts.settings.defaultModelAuto : texts.settings.judgeModelAuto}
             onChange={(id) => void change(id || undefined)}
           />
         );
@@ -78,6 +79,24 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         const levels = efforts.filter((effort) => effort === value || offered.includes(effort));
         return choice(levels, texts.effort.standard, (level) => texts.effort.levels[level as Effort]);
       }
+      case "permissions.mode":
+        return (
+          <div className="modes" role="radiogroup" aria-label={title}>
+            {Object.entries(texts.permissions.modes).map(([mode, { name, about }]) => (
+              <label key={mode}>
+                <input
+                  type="radio"
+                  checked={mode === (value ?? schema.default)}
+                  onChange={() => void change(mode)}
+                />
+                <span>
+                  <b>{name}</b>
+                  <span>{about}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        );
       case "instructions":
         return text(asText, { multiline: true });
       case "appearance.fontSize":
