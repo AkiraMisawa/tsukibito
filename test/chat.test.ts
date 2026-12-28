@@ -245,7 +245,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     ...change,
   };
   return new Chat(session, {
-    access: { directory: home, writable: [], folders: [], workspace: null },
+    access: { directory: home, writable: [], folders: [], closed: [], workspace: null },
     programs: [],
     permissions: new PermissionStore(join(home, "permissions.json")),
     secrets: new SecretGuard(home, host.config, () => {}),
@@ -292,7 +292,7 @@ test("the judge decides once about the same connection of a command", { tags: ["
     return { decision: isKnown ? "allow" : "stop", reason: "It gets the packages.", step };
   };
   const judged = new JudgedSteps(join(home, "passed.json"));
-  const access = { directory: home, writable: [], folders: [], workspace: home };
+  const access = { directory: home, writable: [], folders: [], closed: [], workspace: home };
   const chat = openStub({}, { access, judged, judge: { active: true, decide } as unknown as Judge });
   const run = (command: string) => chat.review({ kind: "command", command, sandboxed: true });
   const connect = (site: string) => chat.review({ kind: "network", site });
@@ -407,7 +407,7 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
 
 test("a site that a command may reach once is asked for again later", { tags: ["SAFE-3"] }, async () => {
   const permissions = new PermissionStore(join(home, "permissions.json"));
-  const access = { directory: home, writable: [], folders: [], workspace: home };
+  const access = { directory: home, writable: [], folders: [], closed: [], workspace: home };
   const open = () => {
     const asked: string[] = [];
     const onEvent: ChatOptions["onEvent"] = (event, chat) => {

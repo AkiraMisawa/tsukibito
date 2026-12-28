@@ -286,14 +286,18 @@ const command = (text: string, more: object = {}): Call => ({
   args: { command: text, description: "Test", ...more },
 });
 
-async function runInCopy(texts: string[], answer: Decision | ((question: Approval) => Decision)) {
+async function runInCopy(
+  texts: string[],
+  answer: Decision | ((question: Approval) => Decision),
+  settings?: object,
+) {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
   await restartWith({
     words: ["ok"],
     calls: texts.map((text) => command(`cd "${copy()}"; ${text}`)),
-  });
+  }, settings);
   return { id, ...(await talk(id, answer)) };
 }
 
@@ -377,6 +381,41 @@ test.runIf(SANDBOX)("commands find programs behind links in the home folder", { 
   expect(outputs().at(-1)).toContain("hello");
 });
 
+test.runIf(SANDBOX).for([
+  ["all", { homeFolder: "all" }],
+  ["a folder", { open: ["DATA"] }],
+] as const)("the user opens %s for commands", { tags: ["DEV-21", "DEV-4"] }, async ([, choice]) => {
+  // Other tests add folders to the real one and remove them, so that they could be gone when a command starts.
+  const user = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(user, { recursive: true }));
+  for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, user);
+  const data = join(user, "data");
+  mkdirSync(join(data, "private"), { recursive: true });
+  writeFileSync(join(data, "notes.txt"), "for everyone");
+  writeFileSync(join(data, "private", "notes.txt"), "TOP SECRET");
+  write("notes.txt", "TOP SECRET");
+  const own = dirname(write("experts/dev/private/notes.txt", "TOP SECRET"));
+  const settings = { ...choice, ...("open" in choice && { open: [data] }), closed: [join(data, "private"), own] };
+  const places = [data, join(data, "private"), own, home];
+  const { questions } = await runInCopy(
+    ["cat price.txt", ...places.map((place) => `cat "${place}/notes.txt"`)],
+    "deny",
+    { sandbox: settings },
+  );
+  expect(outputs().at(-5)).toContain("two");
+  expect(outputs().at(-4)).toContain("for everyone");
+  expect(lastBody()).not.toContain("TOP SECRET");
+  // Copilot asks to run what it can't read outside of the sandbox.
+  expect(questions.filter((one) => one.kind !== "command" || one.command.includes(`"${data}/notes`))).toEqual([]);
+
+  // With its other tools, the expert sees the same.
+  await restartWith({ words: ["ok"], calls: places.map((place) => ({ name: "view", args: { path: join(place, "notes.txt") } })) }, { sandbox: settings });
+  await talk(await createChat({ expert: "dev" }), "deny");
+  expect(outputs()[0]).toContain("for everyone");
+  for (const output of outputs().slice(1, 3)) expect(output).toContain("The user has closed it");
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
 /**
  * Adds a program to the PATH that only leads to its parts, which are in another folder of the home
  * folder, as that of an agent or of a version manager. Returns that folder.
@@ -450,6 +489,14 @@ test.runIf(SANDBOX)("an expert learns what doesn't start in the sandbox", { tags
   const id = await startExpert(forge, [OPEN, command(`cat "${own}/settings.json"`)]);
   await talk(id, "once");
   expect(outputs()[0]).toMatch(/When tried in a sandbox, these didn't start:\nnpm: cat: .*settings\.json/);
+
+  // Once the user opens that, there is nothing to say.
+  for (const sandbox of [{ open: [join(own, "settings.json")] }, { homeFolder: "all" }]) {
+    await restartWith({ words: ["ok"], calls: [OPEN] }, { sandbox });
+    await talk(await createChat({ expert: "dev" }), "once");
+    expect(outputs()[0]).toContain("Folder: ");
+    expect(outputs()[0]).not.toContain("didn't start");
+  }
 });
 
 test.runIf(SANDBOX)("what a command says opens nothing", { tags: ["DEV-20"] }, async () => {

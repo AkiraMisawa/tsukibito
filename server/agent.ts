@@ -51,6 +51,7 @@ import { gistOf } from "./gist.ts";
 import { Inquiries } from "./inquiries.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
+import { homeFolder, type HomeFolder } from "./homeFolder.ts";
 import {
   managerInstructions,
   requestInstructions,
@@ -71,6 +72,7 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
+import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
 import { SecretGuard } from "./secretGuard.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
@@ -184,6 +186,9 @@ export class Agent {
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
+  readonly #homeFolder: HomeFolder;
+  /** What the settings let commands read */
+  readonly #open: string[];
   readonly #config: Config;
   readonly #mcpServers: Config["mcpServers"];
   readonly #dispatcher: Dispatcher;
@@ -219,7 +224,9 @@ export class Agent {
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
-    this.programs = new Programs(home);
+    this.#homeFolder = homeFolder(config.sandbox, home);
+    this.#open = [...openHome(this.#homeFolder), ...this.#homeFolder.open];
+    this.programs = new Programs(home, this.#homeFolder);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
@@ -1308,7 +1315,7 @@ export class Agent {
           tools: managerTools(this, hasCode, project),
           mcpServers: this.#mcpServers,
         },
-        access: { directory: null, writable: [], folders: [], workspace: null },
+        access: { directory: null, writable: [], folders: [], closed: [], workspace: null },
         basis: { project },
         files,
       };
@@ -1319,6 +1326,7 @@ export class Agent {
     const writable = expert ? KNOWLEDGE_FOLDERS : [];
     const repositories = repositoriesOf(expert, project);
     const folders = readableFolders(expert, project);
+    const { hidden, open, closed } = this.#homeFolder;
     const { workspace: id, trigger } = request;
     const workspace = id === undefined ? null : this.repositories.workspace(id);
     const allowed = Object.entries(this.#mcpServers).filter(
@@ -1333,18 +1341,21 @@ export class Agent {
           directory: workspace,
           readable: [
             directory ?? [],
-            folders,
+            folders.flatMap((folder) => without(closed, folder)),
+            open,
             repositories.map((one) => this.repositories.store(one)),
           ].flat(),
           programs: this.programs.folders,
-          hidden: [homedir(), this.#home],
+          hidden,
+          closed,
         },
         instructions: requestInstructions({ ...place, files, automatic: trigger !== undefined }),
         extraInstructions,
         tools: requestTools(this, { ...place, workspace: id }),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, writable, folders, workspace },
+      // What its commands can read is open to its other tools, too.
+      access: { directory, writable, folders: workspace === null ? folders : [...folders, ...this.#open], closed, workspace },
       basis: { folders, project },
       files,
     };
@@ -1358,17 +1369,18 @@ export class Agent {
     const { repository, workspace } = this.reviews.placeOf(chatId);
     const directory = this.repositories.workspace(workspace);
     const readable = [this.repositories.store(repository)];
+    const { closed } = this.#homeFolder;
     return {
       role: {
         directory,
         writable: [],
-        workspace: { directory, readable, programs: this.programs.folders, hidden: [homedir(), this.#home] },
+        workspace: { directory, readable, programs: this.programs.folders, hidden: [homedir(), this.#home], closed },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
         tools: reviewerTools(this),
         mcpServers: {},
       },
-      access: { directory, writable: [], folders: [], workspace: directory, foreign: true },
+      access: { directory, writable: [], folders: [], closed, workspace: directory, foreign: true },
       basis: { folders: [], project: undefined },
       files: this.#filesFor(chatId),
     };

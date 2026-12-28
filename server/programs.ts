@@ -13,8 +13,9 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { CommandRun } from "./engine.ts";
 import { isInside } from "./permissions.ts";
-import { programFolders, searchPath, withoutLinks } from "./sandbox.ts";
-import { tryProgram } from "./trial.ts";
+import type { HomeFolder } from "./homeFolder.ts";
+import { programFolders, searchPath, without, withoutLinks } from "./sandbox.ts";
+import { tryProgram, type View } from "./trial.ts";
 
 /** Programs, by the files that show the need for them */
 const USUAL_FOR: [RegExp, string[]][] = [
@@ -72,12 +73,15 @@ export class Programs {
   readonly #home = withoutLinks(homedir());
   /** The folder of the app */
   readonly #app: string;
+  /** What the settings say */
+  readonly #settings: HomeFolder;
   readonly #folders = new Set<string>();
   /** What programs need that have started before, by the files that they lead to */
   readonly #known = new Map<string, Needs>();
 
-  constructor(app: string) {
+  constructor(app: string, settings: HomeFolder) {
     this.#app = withoutLinks(app);
+    this.#settings = settings;
   }
 
   /** All that was found since the app started */
@@ -119,14 +123,18 @@ export class Programs {
 
     const folders = this.#foldersOf(files);
     for (let round = 0; round < MOST_ROUNDS; round++) {
-      const open = [...programFolders(), ...folders].filter((folder) => existsSync(folder));
-      const view = { hidden: [this.#home, this.#app], open };
-      const trial = await tryProgram(path, ARGUMENTS[name] ?? USUAL_ARGUMENTS, view);
+      const { hidden, open: named, closed } = this.#settings;
+      const open = [...this.#open(programFolders()), ...folders];
+      const start = (view: View) => tryProgram(path, ARGUMENTS[name] ?? USUAL_ARGUMENTS, view);
+      // The review agent sees no more than this, whatever the settings open.
+      const trial = await start({ hidden: [this.#home, this.#app, ...closed], open });
       const lines = trial?.output.split("\n") ?? [];
       const missing = lines.flatMap((line) => this.#pathsIn(line));
       if (!trial || trial.code === 0 || (missing.length === 0 && !NOT_STARTED.includes(trial.code))) break;
       const more = this.#foldersOf(missing).filter((folder) => !open.some((one) => isInside(folder, one)));
       if (more.length === 0) {
+        const again = await start({ hidden: [...hidden, ...closed], open: [...open, ...named] });
+        if (again?.code === 0) break;
         const reason = lines.find((line) => LOOKS_BLOCKED.test(line)) ?? lines[0];
         return { folders, problems: [`${name}: ${reason}`] };
       }
@@ -141,7 +149,11 @@ export class Programs {
   #foldersOf(files: string[]): string[] {
     const folders = files.filter((file) => this.#isHidden(file)).flatMap((file) => ownFolder(file, this.#home) ?? []);
     // Commands see the folders of the PATH anyway.
-    return [...new Set(folders)].filter((folder) => !searchPath().includes(folder));
+    return this.#open([...new Set(folders)].filter((folder) => !searchPath().includes(folder)));
+  }
+
+  #open(folders: string[]): string[] {
+    return folders.flatMap((folder) => without(this.#settings.closed, folder));
   }
 
   /** What is in the home folder of the user, but not in that of the app */
