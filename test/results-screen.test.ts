@@ -240,7 +240,7 @@ test("the user asks about a part of a result where they read it", { tags: ["PROJ
   await east.click({ force: true });
   await about.waitFor();
   await button("What changed").click();
-  await east.waitFor({ state: "detached" });
+  await pane().locator(".plus", { hasText: "East,7" }).waitFor();
   await button("What changed").click();
   await east.waitFor();
   expect(await about.count()).toBe(0);
