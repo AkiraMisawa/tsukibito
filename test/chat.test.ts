@@ -15,7 +15,7 @@ import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
-import { PassedSteps } from "../server/passedSteps.ts";
+import { JudgedSteps } from "../server/judgedSteps.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
@@ -247,7 +247,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     access: { directory: home, writable: [], folders: [], workspace: null },
     permissions: new PermissionStore(join(home, "permissions.json")),
     secrets: new SecretGuard(home, host.config, () => {}),
-    passed: new PassedSteps(join(home, "passed.json")),
+    judged: new JudgedSteps(join(home, "passed.json")),
     // Only the user decides.
     judge: { active: false } as Judge,
     basis: null,
@@ -278,7 +278,7 @@ test("what the judge decides too late doesn't count", { tags: ["CHAT-13", "SAFE-
   const step: Step = { kind: "page", site: "a.invalid", url: "https://a.invalid/" };
   decided.resolve({ allowed: true, reason: "It helps.", step });
   expect(await verdict).toMatchObject({ allowed: false });
-  expect(chat.state).toMatchObject({ approvals: [], passed: 0 });
+  expect(chat.state).toMatchObject({ approvals: [], judged: { passed: 0 } });
 });
 
 test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {

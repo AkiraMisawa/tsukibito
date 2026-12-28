@@ -10,11 +10,39 @@ export type Target = { kind: AllowedKind; target: string };
 /** Something that a model can judge in place of the user */
 export type Step = Extract<Question, { kind: "page" | "tool" }>;
 
-/** A step that went ahead because the judge found that the user wants it */
-export type Passed = { id: string; at: string; chatId: string; step: Step; reason: string };
+/** A step that the judge has decided about, and why */
+export type Judged = {
+  id: string;
+  at: string;
+  chatId: string;
+  step: Step;
+  reason: string;
+  /**
+   * Not set if it passed. "open" while the user can allow it below the reply, "allowed" when they
+   * have, "done" once it has then gone ahead, and "over" if the work went on without it
+   */
+  stopped?: "open" | "allowed" | "done" | "over";
+};
 
 /** The same as the settings show it. `title` is the one of the conversation, or null if it is gone */
-export type ShownPassed = Passed & { title: string | null };
+export type ShownJudged = Judged & { title: string | null };
+
+export type StoppedStep = Pick<Judged, "id" | "step" | "reason">;
+
+/** What the judge has decided in a conversation: how often, and what the user can still allow */
+export type JudgedHere = { passed: number; stopped: number; open: StoppedStep[] };
+
+/** What the user wants to be asked about each time */
+export const askedKinds = ["tool", "changes"] as const;
+
+/**
+ * "tool" stands for one, as "server/tool", and "changes" for all tools of the MCP server `target`
+ * that don't say they only read.
+ */
+export type AlwaysAsked = { kind: (typeof askedKinds)[number]; target: string };
+
+/** The same as the settings list it */
+export type ShownAsked = AlwaysAsked & { since: string };
 
 /** Something that is not asked any more, for any expert or project */
 export type Allowed = Target & {
@@ -47,6 +75,17 @@ export function toSite(text: string): string | null {
   const host = URL.parse(rest.includes("://") ? rest : `https://${rest}`)?.hostname ?? "";
   return SITE.test(below + host) ? below + host : null;
 }
+
+/** Whether the user wants to be asked about this each time */
+export function mustAsk(asked: readonly AlwaysAsked[], question: Question): boolean {
+  if (question.kind !== "tool") return false;
+  const { server, readOnly } = question;
+  return asked.some(({ kind, target }) =>
+    kind === "tool" ? target === toolTarget(question) : target === server && !readOnly,
+  );
+}
+
+export const toolTarget = ({ server, tool }: { server: string; tool: string }) => `${server}/${tool}`;
 
 /**
  * What the user can allow for good so that a question doesn't come again. null for what has

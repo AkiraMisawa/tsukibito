@@ -391,7 +391,7 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 
 Before an expert or tsukibito opens a page or runs a tool, the app decides whether you have to be asked. There are two modes, in **Settings > Permissions**:
 
-- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. If in doubt, you are asked, and see why
+- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. What the judge stops isn't done, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
 When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a judge:
@@ -405,13 +405,15 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Sites that commands in the sandbox connect to | | Yes | Yes |
 | Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
 
-**Settings > Permissions** lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
+
+The same page lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass, and the conversation says how many there were. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 

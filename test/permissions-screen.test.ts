@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import type { Allowed } from "../shared/permissions.ts";
+import type { Allowed, ShownJudged } from "../shared/permissions.ts";
 import { card, open, page, person, reply, send, tab, talkTo } from "./browser.ts";
 import { ALLOWED } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
@@ -136,11 +136,11 @@ test("the mode and the model of the judge are chosen on the page", { tags: ["SAF
   await expect.poll(() => host.values.permissions).toEqual({ mode: "allowlist", model: "azure/gpt-4.1" });
 });
 
-test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19", "SAFE-21"] }, async () => {
+test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19", "SAFE-21", "SAFE-24"] }, async () => {
   const doubt = JSON.stringify({ allow: false, reason: "The address has figures of yours in it." });
-  const answers = [doubt, "no idea", ...Array(6).fill(ALLOWED)];
+  const answers = [doubt, doubt, doubt, "no idea", ...Array(6).fill(ALLOWED)];
   const calls = [
-    { by: "First", name: "web_fetch", args: { url: "https://charts.invalid/draw?loss=120" } },
+    ...[1, 2, 3].map((loss) => ({ by: "First", name: "web_fetch", args: { url: `https://charts.invalid/draw?loss=${loss}` } })),
     { by: "Second", name: "web_fetch", args: { url: "https://news.invalid/" } },
     ...[1, 2, 3, 4, 5].map((page) => ({ by: "Third", name: "web_fetch", args: { url: `https://wiki.invalid/${page}` } })),
     { by: "Third", name: "shop-other0", args: { item: "pears" } },
@@ -149,9 +149,11 @@ test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19
   await restartWith({ words: ["ok"], calls, judge: () => answers.shift()! }, settings);
   await open();
   await send("First");
+  // It has stopped two of them before.
   await card().getByText("The judge leaves this to you: The address has figures of yours in it.").waitFor();
   await card().getByRole("button", { name: "Deny" }).click();
   await reply().waitFor();
+  await page.getByRole("link", { name: "Judge: 2 stopped" }).waitFor();
   await talkTo("tsukibito");
   await send("Second");
   await card().getByText("The judge gave no answer, so this is up to you.").waitFor();
@@ -168,13 +170,106 @@ test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19
   await entry("shop / other0").getByText('"item": "pears"').waitFor();
   await entry("shop / other0").getByText("You have asked for it").waitFor();
   expect(await wiki.count()).toBe(4);
-  await button("Show all 6").click();
+  await button("Show all 8").click();
   expect(await wiki.count()).toBe(5);
+  await entry("https://charts.invalid/draw?loss=1").getByText("Stopped", { exact: true }).waitFor();
   // What may change something can't be allowed for good.
-  expect(await entry("shop / other0").getByRole("button").count()).toBe(0);
+  expect(await entry("shop / other0").getByRole("button").allTextContents()).toEqual(["Always ask"]);
   await wiki.first().getByRole("button", { name: "Always allow wiki.invalid" }).click();
   await expect.poll(targets).toEqual(["wiki.invalid"]);
   await expect.poll(() => button("Always allow wiki.invalid").count()).toBe(0);
   await wiki.first().getByRole("link", { name: "Third" }).click();
   await page.getByRole("link", { name: "Judge: 6 passed" }).waitFor();
+});
+
+const stopped = () => page.getByRole("region", { name: "Stopped by the judge" });
+const sends = (by: string, item: string) => ({ by, name: "shop-other0", args: { item } });
+
+test("the user allows below the reply what the judge has stopped", { tags: ["SAFE-21", "SAFE-25"] }, async () => {
+  const doubt = JSON.stringify({ allow: false, reason: "You haven't asked for an order." });
+  const settings = { permissions: { mode: "auto" }, mcpServers: { shop: shop({ OTHERS: "1" }) } };
+  const calls = [
+    ...[sends("First", "pears"), readsPage("First"), sends("I allow this", "pears")],
+    ...[sends("Second", "plums"), sends("Third", "limes")],
+  ];
+  await restartWith({ words: ["ok"], calls, judge: () => doubt }, settings);
+  await open();
+  await send("First");
+  await stopped().getByText("The judge stopped this").waitFor();
+  const go = stopped().getByRole("button", { name: /^Allow/ });
+  expect(await go.isDisabled()).toBe(true);
+  await stopped().getByRole("checkbox", { name: "https://wiki.invalid/a" }).check();
+  await stopped().getByRole("checkbox", { name: "shop / other0" }).check();
+  await stopped().getByRole("checkbox", { name: "https://wiki.invalid/a" }).uncheck();
+  expect(await go.textContent()).toBe("Allow the chosen one once and go on");
+  await go.click();
+  await expect.poll(() => reply().count()).toBe(2);
+  expect(await card().count()).toBe(0);
+  await expect.poll(() => stopped().count()).toBe(0);
+  const said = page.locator(".message.user").last();
+  expect(await said.textContent()).toMatch(/^shop \/ other0\n[^]*pears[^]*I allow this\. Do exactly that, and go on\.$/);
+
+  await send("Second");
+  await stopped().getByText('"item": "plums"').waitFor();
+  await stopped().getByText("You haven't asked for an order.").waitFor();
+  await stopped().getByRole("button", { name: "Close" }).click();
+  await expect.poll(() => stopped().count()).toBe(0);
+
+  await page.getByRole("link", { name: "Judge: 3 stopped" }).click();
+  await entry("pears").getByText("Stopped, then allowed by you").waitFor();
+  await entry("plums").getByText("Stopped", { exact: true }).waitFor();
+});
+
+test("what an expert was stopped at can be allowed where tsukibito has asked it", { tags: ["SAFE-25"] }, async () => {
+  addExpert("stock", "Stock keeper");
+  const doubt = JSON.stringify({ allow: false, reason: "You haven't asked for an order." });
+  const settings = { permissions: { mode: "auto" }, mcpServers: { shop: shop({ OTHERS: "1" }) } };
+  const calls = [
+    { name: "ask_expert", args: { expert: "stock", title: "Pears", message: "Order pears" }, by: "Do we have pears?" },
+    ...[sends("Order pears", "pears"), sends("I allow this", "pears")],
+  ];
+  await restartWith({ words: ["ok"], calls, judge: () => doubt }, settings);
+  await open();
+  await send("Do we have pears?");
+  await stopped().getByRole("button", { name: "Allow once and go on" }).click();
+  await expect.poll(() => stopped().count()).toBe(0);
+  await expect.poll(async () => (await get<ShownJudged[]>("/api/permissions/judged")).map(({ stopped }) => stopped)).toEqual(["done"]);
+  // What the user has said to the expert shows here with its answer.
+  await page.locator(".message.user", { hasText: "I allow this. Do exactly that, and go on." }).waitFor();
+  expect(await card().count()).toBe(0);
+});
+
+test("the user chooses in the settings what the app always asks about", { tags: ["SAFE-26"] }, async () => {
+  const calls = [sends("First", "pears"), sends("Second", "plums")];
+  const settings = { permissions: { mode: "auto" }, mcpServers: { shop: shop({ OTHERS: "1" }) } };
+  await restartWith({ words: ["ok"], calls }, settings);
+  await open();
+  await send("First");
+  await reply().waitFor();
+  await page.getByRole("link", { name: "Judge: 1 passed" }).click();
+  const choice = permissions().getByRole("combobox", { name: "Ask about" });
+  const all = "shop: all tools that don't say they only read";
+  await expect.poll(() => choice.getByRole("option").allTextContents()).toEqual(["Choose a tool", all, "shop / other0"]);
+  await choice.selectOption(all);
+  await permissions().getByRole("button", { name: "Always ask", exact: true }).click();
+  await button(`No longer always ask about ${all}`).waitFor();
+  // Its own button is gone, because that covers it.
+  expect(await button("Always ask about shop / other0").count()).toBe(0);
+  await button(`No longer always ask about ${all}`).click();
+  await button("Always ask about shop / other0").click();
+  await button("No longer always ask about shop / other0").waitFor();
+
+  await talkTo("tsukibito");
+  await send("Second");
+  await card().getByText("You want to be asked about this each time. The settings change that.").waitFor();
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  await card().getByRole("button", { name: "Allow" }).click();
+  await reply().waitFor();
+
+  // A new name of the server would end it without a word.
+  await host.stop();
+  await start({ mcpServers: {} });
+  await open();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await entry("shop / other0").getByText("The settings have no such MCP server any more.").waitFor();
 });
