@@ -39,10 +39,14 @@ export async function originOf(path: string): Promise<Origin> {
 /** Reads a table, such as a CSV, from a file. */
 export async function readTable(path: string): Promise<SourceTable> {
   const { modifiedAt, size } = await look(path);
-  const tooLarge = new UserError("origin-too-large", path, 413);
-  if (size > MAX_BYTES) throw tooLarge;
-  const text = decodeText(await readFile(path));
-  if (text === null) throw new UserError("origin-no-table", path);
+  if (size > MAX_BYTES) throw new UserError("origin-too-large", path, 413);
+  return { path, modifiedAt, rows: await rowsOf(await readFile(path), path) };
+}
+
+/** The rows of a table in a file. `name` is what the user knows it by. */
+export async function rowsOf(bytes: Buffer, name: string): Promise<string[][]> {
+  const text = decodeText(bytes);
+  if (text === null) throw new UserError("origin-no-table", name);
   const rows: string[][] = [];
   let cells = 0;
   try {
@@ -50,14 +54,14 @@ export async function readTable(path: string): Promise<SourceTable> {
     for (let batch = await reader.read(); batch; batch = await reader.read()) {
       for (const record of batch) {
         cells += record.length;
-        if (cells > MAX_CELLS) throw tooLarge;
+        if (cells > MAX_CELLS) throw new UserError("origin-too-large", name, 413);
         rows.push([...record]);
       }
     }
   } catch (error) {
-    throw error instanceof SnapshotError ? new UserError("origin-no-table", path) : error;
+    throw error instanceof SnapshotError ? new UserError("origin-no-table", name) : error;
   }
-  return { path, modifiedAt, rows };
+  return rows;
 }
 
 /**
