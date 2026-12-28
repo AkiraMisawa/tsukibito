@@ -174,8 +174,11 @@ test("two versions of a spreadsheet are compared by their cells", { tags: ["PROJ
     await pane().getByRole("tab", { name: sheet }).click();
     await cell(text).waitFor();
   }
+  // The file can be saved before the test hears of the request.
+  const sent = page.waitForRequest((request) => request.method() === "PUT");
   await type("1", "2");
   await expect.poll(() => saved(project)).toMatch(/On,2$/);
+  await sent;
   expect(count).toBe(1);
 });
 
