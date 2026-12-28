@@ -290,11 +290,11 @@ function macTools(): string {
   return [join(home, "tools"), process.env.PATH].join(delimiter);
 }
 
-test.skipIf(WINDOWS)("replaces the app once it has closed", { tags: ["APP-1"] }, async () => {
-  const pack = async (version: string) => {
+test.skipIf(WINDOWS)("replaces the app once it has closed, also one that can't start", { tags: ["APP-1"] }, async () => {
+  const pack = async (version: string, code: number) => {
     const program = "pack/tsukibito.app/Contents/MacOS/tsukibito";
     // Goes on for a moment after it has been asked to end, as the real app does.
-    const script = `#!/bin/sh\necho ${version} "$@" >> "${join(home, "calls")}"\nsleep 0.5 &\n`;
+    const script = `#!/bin/sh\necho ${version} "$@" >> "${join(home, "calls")}"\nsleep 0.5 &\nexit ${code}\n`;
     chmodSync(write(program, script), 0o755);
     await run("zip", ["-qr", "../app.zip", "."], { cwd: join(home, "pack") });
     return readFileSync(join(home, "app.zip"));
@@ -303,12 +303,13 @@ test.skipIf(WINDOWS)("replaces the app once it has closed", { tags: ["APP-1"] },
   const builds = await offerBuilds(files);
   const env = { ...process.env, HOME: home, PATH: macTools() };
   const app = join(home, "Applications", "tsukibito.app");
-  for (const version of ["1.0.0", "1.1.0"]) {
-    files["tsukibito-darwin-arm64.zip"] = await pack(version);
+  for (const [version, code] of [["1.0.0", 0], ["1.1.0", 134], ["1.2.0", 0]] as const) {
+    files["tsukibito-darwin-arm64.zip"] = await pack(version, code);
     await run("sh", ["desktop/install.sh", `${builds}/`], { env });
   }
-  expect(readFileSync(join(app, "Contents/MacOS/tsukibito"), "utf8")).toContain("1.1.0");
-  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`open -n ${app}\n1.0.0 --quit\nopen -n ${app}\n`);
+  expect(readFileSync(join(app, "Contents/MacOS/tsukibito"), "utf8")).toContain("1.2.0");
+  const start = `open -n ${app}\n`;
+  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`${start}1.0.0 --quit\n${start}1.1.0 --quit\n${start}`);
 });
 
 test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
