@@ -15,23 +15,7 @@ const read = (file) => {
   const loudest = samples.reduce((most, each) => Math.max(most, Math.abs(each)), 0.01);
   return samples.map((each) => (0.4 * each) / loudest);
 };
-const bytes = readFileSync("out/near-gain.f32");
-const recorded = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
-const clips = JSON.parse(readFileSync("out/parts.json", "utf8")).map(({ name, text, start, end }) => ({
-  name, text, set: text ? "ja" : "terms", samples: recorded.slice((start - 0.4) * RATE, (end + 0.6) * RATE),
-}));
-const known = new Set(clips.map(({ name }) => name));
-for (const [language, set, count] of [["ja_jp", "ja", 32], ["en_us", "en", 8]]) {
-  let left = count;
-  for (const line of readFileSync(`fleurs/${language}.tsv`, "utf8").trim().split("\n")) {
-    const [id, file, text] = line.split("\t");
-    const name = set === "ja" ? `fleurs-${id}` : `english-${id}`;
-    if (known.has(name) || left === 0) continue;
-    known.add(name);
-    left -= 1;
-    clips.push({ name, text, set, samples: read(`fleurs/test-${language}/${file}`) });
-  }
-}
+const clips = JSON.parse(readFileSync("clips/clips.json", "utf8")).map((clip) => ({ ...clip, samples: read(clip.path) }));
 
 const { siblings } = await (await fetch(`https://huggingface.co/api/models/${repository}?blobs=true`)).json();
 for (const { rfilename, size } of siblings) if (rfilename.endsWith("gguf")) console.log("  ", rfilename, size);
@@ -42,7 +26,7 @@ if (!existsSync("model.gguf")) {
   await pipeline(Readable.fromWeb(answer.body), createWriteStream("model.gguf"));
 }
 const model = await TranscribeModel.load("model.gguf");
-console.log("#", repository, file, ["vocabulary", "context_prompt", "initial_prompt"].filter((each) => model.supports(each)).join(" "));
+console.log("#", repository, file, ["initial_prompt", "temperature_fallback", "long_form", "pnc", "itn", "vocabulary", "context_prompt", "instruct", "transcript_prefix", "transcript_style"].filter((each) => model.supports(each)).join(" "));
 await model.transcribe(clips[0].samples, { language: "ja" });
 
 const plain = (text) => text.normalize("NFKC").toLowerCase().replace(/[\p{P}\p{S}\p{Z}\s]/gu, "");
@@ -56,7 +40,7 @@ function distance(a, b) {
   return row[b.length];
 }
 for (const option of options) {
-  const given = { ...(option.includes("glossary") && { vocabulary: GLOSSARY }), ...(option.includes("ja") && { language: "ja" }) };
+  const given = { ...(option.includes("clean") && { transcriptStyle: "clean" }), ...(option.includes("glossary") && { vocabulary: GLOSSARY }), ...(option.includes("ja") && { language: "ja" }) };
   const sums = {};
   let [sound, spent] = [0, 0];
   for (const { name, text, set, samples } of clips) {
@@ -74,7 +58,7 @@ for (const option of options) {
     if (text) { sum.off += off; sum.all += a.length; }
     if (mark) sum.stopped += 1;
     sum.languages[heard.language] = (sum.languages[heard.language] ?? 0) + 1;
-    if (!text || mark || off / a.length > 0.15) console.log(`    ${name} ${text ? `${Math.round((100 * off) / a.length)}%` : ""} ${mark}${heard.language}: ${heard.text}${text ? `\n        ${text}` : ""}`);
+    if (["terms", "mixed"].includes(set) || mark || off / a.length > 0.2) console.log(`    ${name} ${text ? `${Math.round((100 * off) / a.length)}%` : ""} ${mark}${heard.language}: ${heard.text}${text ? `\n        ${text}` : ""}`);
   }
   for (const [set, { off, all, stopped, languages }] of Object.entries(sums)) {
     console.log(`RESULT ${file} ${option} ${set}: ${all ? ((100 * off) / all).toFixed(1) : "-"}% wrong of ${all}, ${stopped} stopped, ${JSON.stringify(languages)}`);

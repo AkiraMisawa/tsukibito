@@ -8,27 +8,15 @@ permissions:
   contents: read
   actions: read
 jobs:
-  hear:
+  collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        run:
-          - handy-computer/Qwen3-ASR-1.7B-gguf Q4_K_M glossary-ja ja
-          - handy-computer/Qwen3-ASR-1.7B-gguf Q5_K_M glossary-ja
-          - handy-computer/Qwen3-ASR-1.7B-gguf Q6_K glossary-ja
-          - handy-computer/Qwen3-ASR-1.7B-gguf Q8_0 glossary-ja
-          - handy-computer/Qwen3-ASR-1.7B-gguf Q8_0 glossary
-          - handy-computer/cohere-transcribe-2.0-gguf Q8_0 glossary-ja
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - uses: actions/download-artifact@v8
-        with: { name: heard, path: out, run-id: 52257967218, github-token: "${{ github.token }}" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q kokoro "misaki[ja]" soundfile && python -m unidic download || true
       - run: |
           mkdir fleurs && cd fleurs
           for language in ja_jp en_us; do
@@ -36,4 +24,29 @@ jobs:
             curl -fsSL $base/test.tsv -o $language.tsv
             curl -fsSL $base/audio/test.tar.gz | tar xz && mv test test-$language
           done
+      - run: python .github/voice/collect.py
+      - uses: actions/upload-artifact@v7
+        with: { name: clips, path: clips, retention-days: 1 }
+  hear:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - handy-computer/Qwen3-ASR-1.7B-gguf Q4_K_M glossary-ja
+          - handy-computer/Qwen3-ASR-1.7B-gguf Q6_K glossary-ja
+          - handy-computer/Qwen3-ASR-1.7B-gguf Q8_0 glossary-ja
+          - handy-computer/cohere-transcribe-2.0-gguf Q4_K_M ja auto
+          - handy-computer/cohere-transcribe-2.0-gguf Q5_K_M ja
+          - handy-computer/cohere-transcribe-2.0-gguf Q8_0 ja ja-clean
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - uses: actions/download-artifact@v8
+        with: { name: clips, path: clips }
       - run: node .github/voice/hear.mjs ${{ matrix.run }}
