@@ -336,4 +336,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
-- **JUDGE-14** The judge lets pass what a request needs, also if the user hasn't named the page or the tool. It leaves to them a change that they haven't asked for or have taken back, and an address that carries data of their work. Whether a condition of the user is met is up to the agent, because the judge doesn't see its work.
+- **JUDGE-14** The judge lets pass what a request needs, also if the user hasn't named the page or the tool. It leaves to them a change that they haven't asked for or have taken back, what is private to somebody, and an address that carries data of their work. Whether a condition of the user is met is up to the agent, because the judge doesn't see its work.
