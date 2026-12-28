@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { placeOf } from "../server/repositoryAddress.ts";
 import { card, open, page, reply, send } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
-import { host, restartWith } from "./harness.ts";
+import { host, post, restartWith } from "./harness.ts";
 import { by, byTeam, check, publish, requestOf } from "./published.ts";
 
 const LABEL = "Begin by itself with new comments";
@@ -45,7 +46,7 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await onOff().waitFor({ state: "detached" });
 });
 
-test("a card says what beginning with comments means", { tags: ["DEV-15"] }, async () => {
+test("a card says what beginning with comments means", { tags: ["DEV-15", "DEV-17"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   const calls = [{ name: "begin_on_comments", args: { on: true } }];
@@ -55,8 +56,16 @@ test("a card says what beginning with comments means", { tags: ["DEV-15"] }, asy
   await onOff().waitFor();
   await send("Begin as soon as they comment");
   await card().getByRole("heading", { name: "May I let Developer begin by itself with comments on its pull requests?" }).waitFor();
-  expect(await card().textContent()).toContain("up to 1,234,567 tokens per day");
-  await card().getByRole("button", { name: "Allow", exact: true }).click();
+  expect(await card().textContent()).toContain("up to 1,234,567 tokens per day. You are still asked before a change is published.");
+  await card().getByRole("button", { name: "Deny" }).click();
   await reply().getByText("I will").waitFor();
+
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  await restartWith({ words: ["Now I will"], calls });
+  await page.reload();
+  await send("Do begin");
+  await card().getByText("Changes are published without asking you, as you have allowed for the repository.").waitFor();
+  await card().getByRole("button", { name: "Allow", exact: true }).click();
+  await reply().getByText("Now I will").waitFor();
   await page.getByRole("switch", { name: LABEL, checked: true }).waitFor();
 });

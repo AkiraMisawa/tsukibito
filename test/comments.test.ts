@@ -273,6 +273,14 @@ test("where the user always allows changes, it answers comments without them", {
   expect((await requestOf(id)).asksBefore).toBe(true);
   await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
   expect((await requestOf(id)).asksBefore).toBe(false);
+  // One of them is enough to ask.
+  const other = await createChat({ expert: "dev" });
+  await say(other);
+  const { pullRequests } = await host.agent;
+  for (const address of [forge.address, "/srv/tools.git"]) {
+    pullRequests.add(other, { address, repository: "tools", number: 1, title: "Tools", url: `${address}/1` });
+  }
+  expect((await requestOf(other)).asksBefore).toBe(true);
   await switchOver(id);
   const change = { title: "Two", description: "As asked", branch: "round" };
   const finish = { name: "finish_request", args: { conclusion: "It is two now" } };
