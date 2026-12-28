@@ -12,7 +12,7 @@ model.catch(() => {});
 process.on("message", async ({ id, samples, language }: SpeechOrder) => {
   const answer = (rest: Omit<SpeechAnswer, "id">) => process.send!({ id, ...rest });
   try {
-    // "Clean" leaves out what people say while they think.
+    // "Clean" asks to leave out what people say while they think.
     const { text } = await (await model).transcribe(samples, { language, transcriptStyle: "clean" });
     answer({ text: text.trim() });
   } catch (error) {

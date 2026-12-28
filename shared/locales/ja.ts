@@ -553,7 +553,7 @@ export const ja: Texts = {
     silent: "声が聞こえなかったので、文字にしていません。マイクを確かめて、もう一度話してください。",
     refused: "マイクの使用が許可されていません。ブラウザーかPCの設定で許可してください。",
     noMicrophone: (reason) => `マイクを使えません: ${reason}`,
-    fixed: "聞き間違いを直した語:",
+    fixed: "用語集に合わせて直した語:",
     takeBack: "直す前に戻す",
     written: "用語集のとおりに書いた語:",
     offer: (heard, write) => `次から「${heard}」を「${write}」と書きますか?`,
