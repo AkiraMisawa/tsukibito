@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
 import type { SpeechView } from "../shared/speech.ts";
-import { message, microphone, open, page, reply } from "./browser.ts";
+import { message, microphone, open, page, readyToSend, reply } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, changeSetting, get, home, post } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
@@ -62,6 +62,7 @@ test("the microphone asks first, and is ready once the model is there", { tags: 
   expect(settingsFile().voice.transcribe).toBe("here");
   // Nobody has to wait for it.
   await message().fill("Hello");
+  await readyToSend();
   await message().press("Enter");
   await reply().filter({ hasText: "Certainly" }).waitFor();
   release.resolve();
