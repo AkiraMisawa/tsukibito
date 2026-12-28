@@ -4,26 +4,10 @@ import type { Problem } from "../shared/problems.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import { createProject, moveChat, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { chatLink, projectLink } from "./place.ts";
+import { chatLink, homeLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { TextControl, type Format } from "./TextControl.tsx";
-
-const NOTHING: ProjectDraft = {
-  name: "",
-  goal: "",
-  instructions: "",
-  experts: [],
-  repositories: [],
-  folders: [],
-  model: null,
-  effort: null,
-  managerModel: null,
-  managerEffort: null,
-  notify: true,
-  notifyManager: true,
-  notifyRequests: "all",
-  resumeAfterLimit: true,
-};
+import { useProjectDraft } from "./useProjectDraft.ts";
 
 /** Longer than this, a title is a question rather than a name. */
 const MAX_NAME = 60;
@@ -38,10 +22,16 @@ type Props = {
 
 /** The page to create a project. What is missing here can follow in its settings. */
 export function NewProject({ from, experts, onChange }: Props) {
-  const texts = useTexts().project;
-  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
+  const { project: texts, chats } = useTexts();
+  // What is typed stays while the user looks at another page.
+  const { draft, change: keep, clear } = useProjectDraft(from?.id, nameFrom(from?.title));
   const [problem, setProblem] = useState<Problem | null>(null);
-  const change = async (part: Partial<ProjectDraft>) => setDraft((draft) => ({ ...draft, ...part }));
+  const change = async (part: Partial<ProjectDraft>) => keep(part);
+
+  function cancel() {
+    location.hash = from ? chatLink(from.id) : homeLink;
+    clear();
+  }
 
   async function create() {
     setProblem(null);
@@ -53,6 +43,7 @@ export function NewProject({ from, experts, onChange }: Props) {
       if (from) await moveChat(from.id, id);
       await onChange();
       location.hash = from ? chatLink(from.id) : projectLink(id);
+      clear();
     } catch (error) {
       setProblem(toProblem(error));
     }
@@ -88,6 +79,9 @@ export function NewProject({ from, experts, onChange }: Props) {
             <div className="choices">
               <button type="submit" className="main">
                 {texts.create}
+              </button>
+              <button type="button" onClick={cancel}>
+                {chats.cancel}
               </button>
             </div>
           </section>

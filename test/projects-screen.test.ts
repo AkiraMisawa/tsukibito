@@ -797,6 +797,42 @@ test("a conversation becomes a project, and moves to another one", { tags: ["PRO
   await reply().getByText("Certainly").waitFor();
 });
 
+test("a project that isn't created yet stays until it is created or given up", { tags: ["PROJ-40"] }, async () => {
+  addExpert("stock", "Stock");
+  await open();
+  const name = () => page.getByRole("textbox", { name: "Name" });
+  const goal = () => page.getByRole("textbox", { name: "Goal" });
+  const stock = () => page.getByRole("checkbox", { name: /Stock/ });
+  await person("Create a project").click();
+  await name().fill("Move the stock");
+  await goal().fill("Empty by March");
+  await stock().check();
+
+  // It stays while the user looks at something else, and after a reload.
+  await goTo("Stock");
+  await person("Create a project").click();
+  expect(await name().inputValue()).toBe("Move the stock");
+  await page.reload();
+  await stock().waitFor();
+  expect(await name().inputValue()).toBe("Move the stock");
+  expect(await goal().inputValue()).toBe("Empty by March");
+  expect(await stock().isChecked()).toBe(true);
+
+  // Giving up deletes it.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await person("Create a project").click();
+  expect(await name().inputValue()).toBe("");
+  expect(await goal().inputValue()).toBe("");
+  expect(await stock().isChecked()).toBe(false);
+
+  // So does creating it.
+  await name().fill("Move the stock");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await heading("Move the stock").waitFor();
+  await person("Create a project").click();
+  expect(await name().inputValue()).toBe("");
+});
+
 test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
   addExpert("stock", "Stock");
   addExpert("sales", "Sales");

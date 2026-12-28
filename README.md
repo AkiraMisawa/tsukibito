@@ -144,7 +144,7 @@ Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/expe
 
 ## Projects
 
-An expert takes care of a kind of work for years. A project has one goal, can need several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later:
+An expert takes care of a kind of work for years. A project has one goal, can need several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later. What you have typed stays while you look at another page, and after a restart, until you create the project or choose **Cancel**:
 
 | Setting | Meaning | When omitted |
 | --- | --- | --- |
