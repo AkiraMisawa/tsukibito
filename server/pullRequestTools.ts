@@ -3,14 +3,14 @@ import type { Agent } from "./agent.ts";
 import type { Tool } from "./engine.ts";
 import { tool } from "./tool.ts";
 
-const BEGINNING = "as soon as someone who works on the repository comments on its pull requests, or stop that";
+const BEGINNING = "as soon as its pull requests have failed checks, conflicts or comments of the team, or stop that";
 
 /** For whoever opens pull requests in a request. None is rare, because the search for rare tools takes more room than they do. */
 export function pullRequestTools(agent: Agent): Tool[] {
   return [
     tool(
       "read_feedback",
-      "Read what is new on your pull requests: logs of failed checks, reviews and comments",
+      "Read what is new on your pull requests: conflicts, logs of failed checks, reviews and comments",
       z.strictObject({ again: z.boolean().optional().describe("Also what you have read before") }),
       ({ again = false }, { chatId }) => agent.readFeedback(chatId, again),
     ),

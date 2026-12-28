@@ -24,6 +24,7 @@ import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readAgain, stateOf } from "./origins.ts";
+import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
@@ -122,6 +123,12 @@ export function createApp(host: Host, webRoot: string): Hono {
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     return chat;
   };
+
+  // Outside of the next one, because a page has limits of its own.
+  app.use("/api/projects/:id/page", async (c, next) => {
+    await next();
+    for (const [name, value] of Object.entries(PAGE_HEADERS)) c.header(name, value);
+  });
 
   app.use(
     secureHeaders({
@@ -413,13 +420,23 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/projects/:id/copy", async (c) => {
     const { projects } = await host.agent;
     const file = c.req.query("file") ?? "";
-    const { bytes, updatedAt } = projects.readBytes(c.req.param("id"), file, readVersion(c));
+    const id = c.req.param("id");
+    const { bytes, updatedAt } = projects.readBytes(id, file, readVersion(c));
     // Who changes the file has to say what it was made from.
     c.header("etag", JSON.stringify(updatedAt));
-    // An expert can write any format, and a web page must not run as a part of the app.
+    // An expert can write any format, and nothing of it must run as a part of the app.
     c.header("content-type", "application/octet-stream");
     c.header("content-disposition", "attachment");
-    return c.body(new Uint8Array(bytes));
+    const page = isPage(file) && projects.read(id, file, readVersion(c));
+    return c.body(page ? toCopy(page) : new Uint8Array(bytes));
+  });
+
+  app.get("/api/projects/:id/page", async (c) => {
+    const { projects } = await host.agent;
+    const file = c.req.query("file") ?? "";
+    const text = projects.read(c.req.param("id"), file, readVersion(c));
+    if (!isPage(file) || text === null) throw new UserError("bad-request");
+    return c.html(toPage(text));
   });
 
   app.get("/api/tasks", (c) =>

@@ -9,6 +9,8 @@ export type GitOptions = {
   program?: string;
   /** Ends the Git that is running */
   signal?: AbortSignal;
+  /** For commands that end with 1 to say something, such as that two commits conflict */
+  allowsOne?: boolean;
 };
 
 /** Keeps Git Credential Manager from opening a window to sign in while nobody is waiting for it. */
@@ -18,7 +20,7 @@ export type GitOutput = { stdout: Buffer; stderr: string };
 
 /** Runs the Git of the user, with their sign-ins and settings. Throws what Git says went wrong. */
 export async function git(args: string[], options: GitOptions = {}): Promise<GitOutput> {
-  const { directory, env, input = "", program = "git", signal } = options;
+  const { directory, env, input = "", program = "git", signal, allowsOne = false } = options;
   const process = spawn(program, args, {
     cwd: directory,
     env: { ...gitEnv(), ...env },
@@ -38,7 +40,7 @@ export async function git(args: string[], options: GitOptions = {}): Promise<Git
     ended,
   ]);
   const message = Buffer.concat(stderr).toString().trim();
-  if (code !== 0) throw new Error(message || `git ${args[0]} ended with ${code}`);
+  if (code !== 0 && !(allowsOne && code === 1)) throw new Error(message || `git ${args[0]} ended with ${code}`);
   return { stdout: Buffer.concat(stdout), stderr: message };
 }
 

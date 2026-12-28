@@ -329,6 +329,26 @@ test.runIf(SANDBOX)("commands run in a sandbox without asking", { tags: ["DEV-3"
   expect(asked.filter((text) => !String(text).includes("echo x"))).toEqual([]);
 });
 
+test.runIf(SANDBOX)("commands tell what an expert has changed from what it has taken in", { tags: ["DEV-18"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "1\n");
+  await forge.commit({ "other.txt": "new\n" });
+  const main = (await forge.git("rev-parse", "main")).stdout.toString().trim();
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      { name: "update_copy", args: { repository: "pricer" } },
+      command(`cd "${copy()}"; git reset -q ${main}; git diff --name-only; git status --porcelain`),
+    ],
+  });
+  expect((await talk(id, "deny")).questions).toEqual([]);
+  expect(outputs().at(-2)).toContain(`git reset -q ${main}`);
+  expect(outputs().at(-1)).toContain("price.txt");
+  expect(outputs().at(-1)).not.toContain("other.txt");
+});
+
 test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] }, async () => {
   vi.stubEnv("TEST_API_TOKEN", "TOP SECRET");
   write("notes.txt", "TOP SECRET");
@@ -371,8 +391,10 @@ test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it"
   expect(questions).toMatchObject([{ kind: "command", command: `echo one > "${notes}"` }]);
   expect(existsSync(notes)).toBe(false);
 
-  await restartWith({ words: ["ok"], calls: [leave("two"), leave("two")] });
-  expect((await talk(id, "session")).questions).toHaveLength(2);
+  // Also one that only reads
+  const read = command(`cat "${notes}"`, { dangerouslyDisableSandbox: true });
+  await restartWith({ words: ["ok"], calls: [leave("two"), leave("two"), read] });
+  expect((await talk(id, "session")).questions).toHaveLength(3);
   expect(readFileSync(notes, "utf8")).toBe("two\n");
 });
 
@@ -392,10 +414,15 @@ test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"
   onTestFinished(() => {
     sandboxes.state.off = false;
   });
-  const { questions } = await runInCopy(["echo one > one.txt", "echo two > two.txt"], (question) =>
-    question.kind === "command" && question.command.includes("one") ? "deny" : "once",
+  // The SDK of Copilot knows that "cat" only reads, but not which files are the user's own business.
+  const secret = join(home, "secret.txt");
+  writeFileSync(secret, "only for the user");
+  const commands = ["echo one > one.txt", "echo two > two.txt", `cat "${secret}"`, "echo three"];
+  const { questions } = await runInCopy(commands, (question) =>
+    question.kind === "command" && /one|cat/.test(question.command) ? "deny" : "once",
   );
-  expect(questions).toMatchObject([{ kind: "command" }, { kind: "command" }]);
+  expect(questions.map(({ kind }) => kind)).toEqual(commands.map(() => "command"));
+  expect(lastBody()).not.toContain("only for the user");
   expect(existsSync(copy("one.txt"))).toBe(false);
   expect(existsSync(copy("two.txt"))).toBe(true);
 });
@@ -429,7 +456,7 @@ test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tag
   }
 });
 
-test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] }, async () => {
+test("the app starts nothing that a command left in a copy", { tags: ["DEV-10", "DEV-18"] }, async () => {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
@@ -446,19 +473,23 @@ test("the app starts nothing that a command left in a copy", { tags: ["DEV-10"] 
       ["core.fsmonitor", start],
       ["core.hooksPath", join(home, "hooks")],
       ["filter.evil.clean", start],
+      ["filter.evil.smudge", start],
       ["diff.evil.textconv", start],
       ["diff.external", start],
     ] as const) {
       await git(["config", name, value], { directory });
     }
   }
-  write("hooks/pre-commit", `#!/bin/sh\n${start}\n`);
-  write("hooks/pre-push", `#!/bin/sh\n${start}\n`);
+  for (const hook of ["pre-commit", "pre-push", "post-index-change", "post-checkout"]) {
+    write(`hooks/${hook}`, `#!/bin/sh\n${start}\n`);
+  }
+  await forge.commit({ "other.txt": "new\n" });
   writeFileSync(copy("price.txt"), "1\n");
   rmSync(made, { force: true });
 
-  await restartWith({ words: ["ok"], calls: [propose()] });
+  await restartWith({ words: ["ok"], calls: [{ name: "update_copy", args: { repository: "pricer" } }, propose()] });
   const { questions } = await talk(id);
+  expect(readFileSync(copy("other.txt"), "utf8")).toBe("new\n");
   expect(questions).toMatchObject([{ files: [{ path: ".gitattributes" }, { path: "price.txt" }] }]);
   expect(forge.pullRequests).toHaveLength(1);
   expect(existsSync(made)).toBe(false);

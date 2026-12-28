@@ -73,7 +73,7 @@ export const en = {
     "review-limit": (limit: string) =>
       `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-limit": (limit: string) =>
-      `Stopped, because what experts begin by themselves with comments has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+      `Stopped, because what experts begin by themselves on pull requests has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "speech-failed": (reason: string) => `This could not be turned into text: ${reason}`,
@@ -157,6 +157,7 @@ export const en = {
     bash: "Running a command",
     powershell: "Running a command",
     open_repository: "Getting the repository",
+    update_copy: "Getting what others have pushed",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -188,13 +189,14 @@ export const en = {
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
-    comments: (expert: string) => `May I let ${expert} begin by itself with comments on its pull requests?`,
+    comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
     commentsLimits: (tokens: number) =>
-      `Only what you and others who work on the repository write counts. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
+      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
     network: "May commands in this conversation connect to this site?",
+    latestCommands: "One of the latest commands wants to connect:",
     standard: "May I have reviews check this from now on?",
     linter: (rule: string) => `A linter can check this in the repository: ${rule}. It misses nothing and uses no tokens. If you decline, I'll suggest how to turn the rule on.`,
     change: "May I open a pull request with this change?",
@@ -269,6 +271,10 @@ export const en = {
     see: "See the pull request",
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
+    takesIn: (base: string) =>
+      `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
+    conflicts: (files: string[]) =>
+      `Both sides had changed the same place in ${files.join(", ")}. Check how that is resolved.`,
   },
 
   pullRequest: {
@@ -282,15 +288,17 @@ export const en = {
       `${names.length === 1 ? "1 check has" : `${names.length} checks have`} failed: ${names.join(", ")}`,
     comments: (count: number) => (count === 1 ? "1 new comment" : `${count} new comments`),
     approved: "Approved",
+    conflicts: "Has conflicts",
     fix: (expert: string) => `Have ${expert} look at it`,
     problem: (reason: string) => `Could not look at it: ${reason}`,
-    feedback: "Failed checks and new comments on the pull request",
-    began: "Began by itself with new comments on the pull request",
+    feedback: "What is new on the pull request",
+    began: "Began by itself with what is new on the pull request",
     onComments: {
-      label: "Begin by itself with new comments",
-      begins: "Only from people who work on the repository. It still asks before it publishes.",
+      label: "Go on with the pull request by itself",
+      begins: "With failed checks, conflicts and comments of the team. It asks before it publishes.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
+      stuck: "Checks still fail after several attempts, so it waits for you.",
     },
   },
 
@@ -1050,6 +1058,10 @@ export const en = {
     newest: (version: number) => `now at version ${version}`,
     compare: "What changed",
     notComparable: "One of the two versions can't be read, so they can't be compared.",
+    page: {
+      error: (text: string) => `The page has a mistake: ${text}`,
+      blocked: (address: string) => `The page can't reach anything outside of it, so this doesn't work: ${address}`,
+    },
     sheet: {
       conflict:
         "Somebody else has saved this file meanwhile. Your last changes are not saved until you choose. What is saved stays in the list of versions either way.",
@@ -1253,7 +1265,7 @@ export const en = {
       auto: {
         name: "Automatic",
         about:
-          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages and tools and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
+          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages, tools and commands outside of the sandbox, and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that, and you are always asked about commands that can't be undone. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
       },
       allowlist: {
         name: "Only what I allow",
@@ -1274,7 +1286,7 @@ export const en = {
     ahead: "Allow a site ahead",
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
-    hint: "In both modes, you are asked about pull requests, commands outside of the sandbox, new experts and automatic work, and about what experts write down.",
+    hint: "In both modes, you are asked about pull requests, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down.",
     ask: "Always ask",
     askHint: "You are asked about these each time, whatever else is allowed, and also in the automatic mode.",
     askAbout: "Ask about",
@@ -1465,10 +1477,10 @@ export const en = {
         help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
       },
       commentTokensPerDay: {
-        title: "Tokens for comments per day",
-        help: "What experts may use per day for comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
+        title: "Tokens for pull requests per day",
+        help: "What experts may use per day for failed checks, conflicts and comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
       },
-      "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
+      "permissions.mode": { title: "When you are asked", help: "How the app decides about pages, tools and commands." },
       "permissions.model": {
         title: "Model of the judge",
         help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",

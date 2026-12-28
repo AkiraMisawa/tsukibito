@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { JUDGE } from "../server/judge.ts";
+import { COMMAND_JUDGE, JUDGE } from "../server/judge.ts";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
 
@@ -39,9 +39,11 @@ export type FakeOptions = {
 };
 
 /** Whether a request is a question to the judge */
-export const isJudging = (request: string) => request.includes(JUDGE.slice(0, JUDGE.indexOf("\n")));
+export const isJudging = (request: string) =>
+  [JUDGE, COMMAND_JUDGE].some((text) => request.includes(text.slice(0, text.indexOf("\n"))));
 
-export const ALLOWED = JSON.stringify({ allow: true, reason: "You have asked for it" });
+/** Holds for pages and tools, and for commands */
+export const ALLOWED = JSON.stringify({ allow: true, decision: "allow", reason: "You have asked for it" });
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {

@@ -166,7 +166,7 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown, CSV and Excel files, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
@@ -183,6 +183,8 @@ An expert can fill a sheet from a file with data, such as a CSV that a batch wri
 - **Read another file** fills it from another one, such as that of the next day.
 
 Neither needs an expert or uses tokens. Each time is a new version, and **What changed** shows the difference. The other sheets keep their formulas and what you have typed there. What you have typed in the sheet with the data is replaced, but the version before still has it. A copy of one of your files among the results can be read again in the same way.
+
+To try something out, ask for a page: a web page with buttons, sliders or charts that an expert writes for one question. It runs beside the conversation, and everything it needs is in its file. It reaches neither the app nor any other address, so it can't pass on what it shows. If a script fails, or the page needs something from outside, a line below it says so. Mark some words in it and add them to your message to have it changed. For the limits to hold, a browser has to be as new as Chrome or Edge 152. The desktop app always is.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
@@ -301,20 +303,21 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 2. It changes files in the copy and runs commands, such as the tests, without asking you
 3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
-5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
+5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
+6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request. This takes Git 2.38 or newer
 
-If an expert should begin with comments by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It begins only with comments of yours and of others who work on the repository. What strangers and programs write, comments that come with an approval, and failed checks still wait for you, and so does every change before it is published. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
+If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Claude | Yes | With `bubblewrap` and `socat` | No, so you are asked about every command |
+| Claude | Yes | With `bubblewrap` and `socat` | No |
 | GitHub Copilot, Azure OpenAI | Yes | With `bubblewrap` | On recent versions of Windows 11 |
 
-Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, you are asked about every command.
+Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
 The copies are deleted when you delete the conversation.
 
@@ -435,7 +438,7 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
 | Sites that commands in the sandbox connect to | | Yes | Yes |
-| Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
+| Commands outside of the sandbox, pull requests, new experts and automatic work, standards for reviews | | | Yes |
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
@@ -445,7 +448,7 @@ A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXP
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The judge decides about pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 

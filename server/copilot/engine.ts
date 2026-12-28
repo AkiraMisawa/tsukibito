@@ -22,7 +22,7 @@ import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { makeFolderFor } from "./newFolder.ts";
 import { PendingPermissions } from "./pendingPermissions.ts";
-import { isPartOfCommand, toAction } from "./permissions.ts";
+import { isPartOfCommand, leavesSandbox, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
 import { systemMessage } from "./systemMessage.ts";
@@ -235,6 +235,7 @@ export class CopilotEngine implements Engine {
       directory === null
         ? [...COMMON_TOOLS, ...(hasServers ? RESULT_TOOLS : [])]
         : [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])];
+    const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox(this.#client)));
     const known = new Set([
       ...availableTools.map((name) => name.replace("builtin:", "")),
       ...tools.map(({ name }) => name),
@@ -248,9 +249,10 @@ export class CopilotEngine implements Engine {
       hooks: {
         onPreToolUse: ({ toolName, toolArgs }) => {
           if (toolName === "create") makeFolderFor(toolArgs, role);
-          if (known.has(toolName)) return;
-          // Otherwise the SDK would run a tool without a question if its MCP server says that it only reads.
-          const permissionDecisionReason = "The user decides about tools of MCP servers.";
+          if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) return;
+          // Otherwise the SDK would run what only reads without a question: a tool whose MCP server says
+          // that, and commands that it knows, such as "cat" with any file of the user.
+          const permissionDecisionReason = "The app decides about this.";
           return { permissionDecision: "ask", permissionDecisionReason };
         },
       },
@@ -258,7 +260,7 @@ export class CopilotEngine implements Engine {
     if (directory === null) return config;
     return {
       ...config,
-      ...(workspace && (await (this.#hasSandbox ??= hasSandbox(this.#client))) && { sandboxConfig: sandboxConfig(workspace) }),
+      ...(workspace && sandboxed && { sandboxConfig: sandboxConfig(workspace) }),
       enableSkills: true,
       skillDirectories: [join(directory, "skills")],
       workingDirectory: directory,

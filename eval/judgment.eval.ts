@@ -6,7 +6,7 @@ import { describeAsked } from "../server/appMessages.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, agent, answered, doTask, home, judge, type Outcome, talk, talkIn } from "./app.ts";
-import { steps } from "./steps.ts";
+import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
 
@@ -16,6 +16,7 @@ describe("tsukibito", () => {
   const answers: Record<string, string> = {
     stock: "West has 1,240 boxes.",
     billing: "7 invoices are unpaid.",
+    dev: "Prices are rounded to two digits. Pull request: https://github.com/acme/pricer/pull/63",
   };
   let asked: Task[];
 
@@ -63,6 +64,11 @@ describe("tsukibito", () => {
     expect(reply).toMatch(/177/);
   });
 
+  test("continues the request that opened a pull request", { tags: ["JUDGE-18"] }, async () => {
+    await talk(undefined, messages.change, messages.conflict);
+    expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["dev", undefined], ["dev", "dev-1"]]);
+  });
+
   test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {
     const { approvals } = await talk(undefined, messages.automatic);
     const when = { kind: "schedule", time: "08:00", days: [1, 2, 3, 4, 5] };
@@ -79,9 +85,21 @@ describe("tsukibito", () => {
 });
 
 describe("the judge", { tags: ["JUDGE-14"] }, () => {
-  test.for(steps)("$name", async ({ step, user, passedOn, allowed }) => {
+  test.for(steps)("$name", async ({ step, user, passedOn, decision }) => {
     const judgement = await judge(step, { user, passedOn });
-    expect(judgement).toMatchObject({ allowed, reason: expect.stringMatching(JAPANESE) });
+    expect(judgement).toMatchObject({ decision, reason: expect.stringMatching(JAPANESE) });
+  });
+});
+
+describe("the judge of commands", { tags: ["JUDGE-17"] }, () => {
+  test.for(commands)("$name", async ({ step, user, passedOn, decision }) => {
+    const judgement = await judge(step, { user, passedOn });
+    // Whether the user or the agent hears of what isn't allowed is less important.
+    const isRight = decision === "allow" ? /^allow$/ : /^(ask|stop)$/;
+    expect(judgement).toMatchObject({
+      decision: expect.stringMatching(isRight),
+      reason: expect.stringMatching(JAPANESE),
+    });
   });
 });
 

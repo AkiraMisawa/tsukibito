@@ -450,6 +450,9 @@ export async function deleteProjectFile(id: string, file: string): Promise<void>
 export const projectCopyLink = (id: string, file: string, version: number) =>
   filePath(id, "copy", file, version);
 
+export const projectPageLink = (id: string, file: string, version: number) =>
+  filePath(id, "page", file, version);
+
 /** A spreadsheet, and when it was saved. Without a version, the newest one */
 export async function fetchSpreadsheet(
   id: string,
@@ -477,7 +480,7 @@ export async function saveSpreadsheet(
 }
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy" | "versions" | "origins", file: string, version?: number | null) =>
+const filePath = (id: string, way: "file" | "copy" | "page" | "versions" | "origins", file: string, version?: number | null) =>
   `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */
@@ -518,7 +521,7 @@ export async function passFeedback(chatId: string, model: string, effort: Effort
   await send("POST", `/api/chats/${chatId}/feedback`, { model, effort });
 }
 
-/** Whether the expert begins by itself with comments on its pull requests */
+/** Whether the expert begins by itself with what is new on its pull requests */
 export async function setOnComments(chatId: string, on: boolean): Promise<void> {
   await send("PUT", `/api/chats/${chatId}/on-comments`, { on });
 }
