@@ -1,10 +1,14 @@
 import { beforeEach, expect, test } from "vitest";
+import { addDays, localDay, mondayOf } from "../shared/days.ts";
 import type { Task, TaskDraft, TaskView } from "../shared/tasks.ts";
 import { open, page, person, tab } from "./browser.ts";
 import { addExpert } from "./folders.ts";
 import { azure, get, post, put, restartWith, settle } from "./harness.ts";
 
-// Tasks that experts do, on the screen.
+// Tasks that experts do, on the screen. It is always a Saturday there. On a working day, tasks
+// without a due date would fill what is left of it.
+
+const SATURDAY = addDays(mondayOf(localDay(new Date())), 12);
 
 const REPLY = "Hi Kim,\n\nthere are 12 pears.";
 const SLOW = { words: ["a", "b", "c", "d", "e"], delayMs: 1000 };
@@ -32,6 +36,7 @@ async function add(title: string, more: Partial<TaskDraft> = {}): Promise<string
 }
 
 async function openTasks(): Promise<void> {
+  await page.clock.setFixedTime(new Date(`${SATURDAY}T09:00:00`));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await open();
   await tab("Tasks").click();

@@ -10,7 +10,14 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Problem } from "../shared/problems.ts";
-import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
+import type {
+  FileVersion,
+  Project,
+  ProjectDraft,
+  ProjectFile,
+  ProjectState,
+  ShownFile,
+} from "../shared/projects.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
@@ -314,8 +321,17 @@ export async function fetchProjectFiles(id: string): Promise<ProjectFile[]> {
   return (await request(`${projectPath(id)}/files`)).json();
 }
 
-export async function fetchProjectFile(id: string, file: string): Promise<ShownFile> {
-  return (await request(filePath(id, "file", file))).json();
+export async function fetchFileVersions(id: string, file: string): Promise<FileVersion[]> {
+  return (await request(filePath(id, "versions", file))).json();
+}
+
+export async function fetchProjectFile(id: string, file: string, version: number): Promise<ShownFile> {
+  return (await request(filePath(id, "file", file, version))).json();
+}
+
+/** Makes an earlier version the newest one. */
+export async function restoreProjectFile(id: string, file: string, version: number): Promise<void> {
+  await send("POST", `${projectPath(id)}/restore`, { file, version });
 }
 
 export async function deleteProjectFile(id: string, file: string): Promise<void> {
@@ -323,11 +339,12 @@ export async function deleteProjectFile(id: string, file: string): Promise<void>
 }
 
 /** Where the browser gets a file to save it */
-export const projectCopyLink = (id: string, file: string) => filePath(id, "copy", file);
+export const projectCopyLink = (id: string, file: string, version: number) =>
+  filePath(id, "copy", file, version);
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy", file: string) =>
-  `${projectPath(id)}/${way}?${new URLSearchParams({ file })}`;
+const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number) =>
+  `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */
 export async function fetchChats(query = ""): Promise<ChatSummary[]> {

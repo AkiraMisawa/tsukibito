@@ -1,29 +1,14 @@
-import { lazy, Suspense, useEffect, useState, type ComponentProps } from "react";
+import { lazy, Suspense, type ComponentProps } from "react";
 import type { ExtraProps } from "react-markdown";
+import { CopyButton } from "./CopyButton.tsx";
 import { useTexts } from "./language.ts";
 
 const CodeColours = lazy(() => import("./CodeColours.tsx"));
 
-const COPIED_MS = 2000;
-
 /** Code in the colours of its language, with a button that copies it */
 export function CodeBlock({ node }: ComponentProps<"pre"> & ExtraProps) {
   const texts = useTexts().chats;
-  const [copied, setCopied] = useState(false);
   const { code, language } = readCode(node!);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  async function copy() {
-    await navigator.clipboard.writeText(code);
-    setCopied(true);
-  }
-
-  const label = copied ? texts.copied : texts.copyCode;
   return (
     <div className="code">
       <pre>
@@ -37,11 +22,7 @@ export function CodeBlock({ node }: ComponentProps<"pre"> & ExtraProps) {
           )}
         </code>
       </pre>
-      <button type="button" className="icon" aria-label={label} title={label} onClick={() => void copy()}>
-        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
-          <path d={copied ? "M4 10.5l4 4 8-9" : "M7 7h10v10H7zM13 7V3H3v10h4"} />
-        </svg>
-      </button>
+      <CopyButton label={texts.copyCode} copy={() => navigator.clipboard.writeText(code)} />
     </div>
   );
 }

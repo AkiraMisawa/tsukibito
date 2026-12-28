@@ -54,6 +54,7 @@ const savedTriggerSchema = triggerSchema.extend({
   /** Id of the project that it belongs to. tsukibito can't choose it */
   project: z.string().min(1).optional(),
 });
+const versionSchema = z.strictObject({ file: z.string().min(1), version: z.int().positive() });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
@@ -236,7 +237,7 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/projects/:id/file", async (c) => {
     const { projects } = await host.agent;
-    const all = projects.read(c.req.param("id"), c.req.query("file") ?? "");
+    const all = projects.read(c.req.param("id"), c.req.query("file") ?? "", readVersion(c));
     const text = all && all.slice(0, MAX_SHOWN_CHARACTERS);
     return c.json({ text, cut: text !== all } satisfies ShownFile);
   });
@@ -246,9 +247,20 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/projects/:id/versions", async (c) => {
+    const { projects } = await host.agent;
+    return c.json(projects.versions(c.req.param("id"), c.req.query("file") ?? ""));
+  });
+
+  app.post("/api/projects/:id/restore", async (c) => {
+    const { file, version } = await readBody(c, versionSchema);
+    (await host.agent).projects.restore(c.req.param("id"), file, version);
+    return c.body(null, 204);
+  });
+
   app.get("/api/projects/:id/copy", async (c) => {
     const { projects } = await host.agent;
-    const path = projects.locate(c.req.param("id"), c.req.query("file") ?? "");
+    const path = projects.locate(c.req.param("id"), c.req.query("file") ?? "", readVersion(c));
     // An expert can write any format, and a web page must not run as a part of the app.
     c.header("content-type", "application/octet-stream");
     c.header("content-disposition", "attachment");
@@ -518,6 +530,13 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.use(serveStatic({ root: webRoot }));
 
   return app;
+}
+
+/** Of a file in a project. The newest one if the address names none */
+function readVersion(c: Context): number | undefined {
+  const version = z.coerce.number().int().positive().optional().safeParse(c.req.query("version"));
+  if (!version.success) throw new UserError("bad-request");
+  return version.data;
 }
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {

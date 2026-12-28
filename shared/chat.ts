@@ -2,6 +2,7 @@
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { Problem } from "./problems.ts";
+import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
 import type { TriggerDraft } from "./triggers.ts";
@@ -9,11 +10,12 @@ import type { TriggerDraft } from "./triggers.ts";
 export type Message = {
   id: string;
   /**
-   * "request" means tsukibito asked an expert, "graph" that the agent drew something, and "change"
-   * that an expert published a change to a repository. `text` is then the title. The app itself
-   * sends "report", which has only `results`, and "resume", after it was closed during a reply.
+   * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
+   * an expert published a change to a repository, and "file" that someone saved a result in the
+   * project. `text` is then the title. The app itself sends "report", which has only `results`, and
+   * "resume", after it was closed during a reply.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "report" | "resume";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume";
   text: string;
   /** Names of the attached files */
   files?: string[];
@@ -23,6 +25,7 @@ export type Message = {
   results?: RequestResult[];
   graph?: Graph;
   change?: PublishedChange;
+  saved?: SavedFile;
 };
 
 /** What an expert has answered to tsukibito */
@@ -36,6 +39,8 @@ export type RequestResult = {
   text: string;
   /** Names the whole answer, where `text` is only what tsukibito has got of it */
   kept?: string;
+  /** The results that the request has saved in the project so far */
+  files?: SavedFile[];
   /** Why it has failed */
   problem?: Problem;
 };

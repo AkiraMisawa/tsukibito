@@ -1,5 +1,6 @@
 import type { ChatEvent } from "../shared/chat.ts";
 import type { Graph } from "../shared/graph.ts";
+import { nameOf, type SavedFile } from "../shared/projects.ts";
 import type { GraphData } from "./graphStore.ts";
 
 type StartedCall = {
@@ -20,6 +21,8 @@ export class ToolEvents {
   readonly #graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
   /** The running calls of propose_change */
   readonly #changes = new Set<string>();
+  /** The running calls of save_to_project */
+  readonly #savings = new Set<string>();
 
   constructor(readGraph: (id: string) => GraphData | null) {
     this.#readGraph = readGraph;
@@ -30,6 +33,7 @@ export class ToolEvents {
     if (server !== undefined) return [activity];
     if (tool === "draw_graph") this.#graphs.set(id, input as never);
     if (tool === "propose_change") this.#changes.add(id);
+    if (tool === "save_to_project") this.#savings.add(id);
     if (tool !== "ask_expert") return [activity];
 
     const { title = "", request } = input as { title?: string; request?: string };
@@ -39,7 +43,7 @@ export class ToolEvents {
 
   /**
    * `log` is what the tool saved with the conversation: the id of the data if a graph was drawn, or
-   * what was published.
+   * what was published, or which result it is in the project.
    */
   finished(id: string, log?: string): ChatEvent[] {
     const done: ChatEvent = { type: "activity", activity: null };
@@ -48,6 +52,10 @@ export class ToolEvents {
     if (this.#changes.delete(id) && log !== undefined) {
       const { title, change } = JSON.parse(log);
       return [{ type: "message", message: { id, role: "change", text: title, change } }, done];
+    }
+    if (this.#savings.delete(id) && log !== undefined) {
+      const saved: SavedFile = JSON.parse(log);
+      return [{ type: "message", message: { id, role: "file", text: nameOf(saved.file), saved } }, done];
     }
     if (!asked || log === undefined) return [done];
 
