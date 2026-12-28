@@ -1,11 +1,16 @@
 // What the app itself writes into a conversation. An SDK keeps no more than the text of a message, so
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
+import type { InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
+/** What the user replies to, or a question on a card that the message answers */
+const QUOTE = /^<(quote|answered-question)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
+const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
+const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
   /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?>\n([^]*?)\n<\/answer>/g;
 
@@ -29,6 +34,21 @@ const HEAD = 0.75;
 /** How many changes in a project are named in a message */
 const MAX_CHANGES = { memory: 10, files: 5 };
 const MAX_DELETED = 10;
+
+/** Puts what a message replies to before it. `answers` means that this was a question on a card. */
+export function withQuote(text: string, quote: Quote | undefined, answers = false): string {
+  if (!quote) return text;
+  const tag = answers ? "answered-question" : "quote";
+  const from = quote.from === undefined ? "" : ` from="${inQuotes(quote.from)}"`;
+  return `<${tag}${from}>\n${escape(quote.text)}\n</${tag}>\n${text}`;
+}
+
+/** What the user has decided, as a message to who has asked. Its text has only what the user chose or wrote. */
+export function describeAnswers(questions: InquiryQuestion[], answers: string[]): Reply {
+  const list = (texts: string[]) =>
+    texts.length === 1 ? texts[0]! : texts.map((text, index) => `${index + 1}. ${text}`).join("\n");
+  return { text: list(answers), quote: { text: list(questions.map(({ question }) => question)) } };
+}
 
 /** What tsukibito gets when it has asked an expert */
 export function describeAsked(id: string, begun: boolean): string {
@@ -65,8 +85,8 @@ function shareOf(lengths: number[], room: number): number {
 type Report = {
   /** What came out of requests */
   results: RequestResult[];
-  /** The requests that go on */
-  open: { id: string; title: string }[];
+  /** The requests that go on, or wait until the user has decided something */
+  open: { id: string; title: string; asks: boolean }[];
   /** What others have done in the project */
   changes: ProjectChanges;
 };
@@ -75,13 +95,15 @@ type Report = {
 export function withReport(text: string, { results, open, changes }: Report): string {
   const news = describeChanges(changes);
   if (results.length === 0 && news.length === 0) return text;
-  const answers = results.map(({ id, title, state, text, problem, kept, files }) => {
-    const name = escape(title).replaceAll('"', "'");
+  const answers = results.map(({ id, title, state, text, problem, kept, files, replies = [] }) => {
     const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
-    const head = `<answer request="${id}" state="${state}" title="${name}"${more.join("")}>`;
-    return `${head}\n${escape(problem ? JSON.stringify(problem) : text)}\n</answer>`;
+    const head = `<answer request="${id}" state="${state}" title="${inQuotes(title)}"${more.join("")}>`;
+    const said = replies.map(({ text, quote }) => `<reply>\n${withQuote(escape(text), quote)}\n</reply>\n`);
+    return `${head}\n${said.join("")}${escape(problem ? JSON.stringify(problem) : text)}\n</answer>`;
   });
-  const others = open.map(({ id, title }) => `${escape(title)} (${id})`);
+  const others = open.map(({ id, title, asks }) => {
+    return `${escape(title)} (${id}${asks ? ", waits for a decision of the user" : ""})`;
+  });
   return [
     '<from-app kind="report">',
     results.length > 0
@@ -126,26 +148,42 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
-  return text.replace(/<(?=\/?(?:answer|from-app)\b)/g, "< ");
+  return text.replace(/<(?=\/?(?:answer|from-app|reply|quote|answered-question)\b)/g, "< ");
+}
+
+function inQuotes(text: string): string {
+  return escape(text).replaceAll('"', "'");
 }
 
 /** Reads what an SDK has kept of a message to the model. */
 export function toMessage(id: string, sent: string, names: string[] = []): Message {
   const [frame = "", kind, content = ""] = FROM_APP.exec(sent) ?? [];
   if (kind === "resume") return { id, role: "resume", text: "" };
-  const text = sent.slice(frame.length);
-  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, text]) => {
+  const said = toReply(sent.slice(frame.length));
+  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, content = ""]) => {
     const about = { id: id!, title: title!, state: state as RequestResult["state"] };
-    const more = { ...(kept && { kept }), ...(files && { files: readSaved(files) }) };
-    return toResult({ ...about, text: text!, ...more });
+    const [before] = REPLIES.exec(content)!;
+    const replies = [...before.matchAll(REPLY)].map(([, text]) => toReply(text!));
+    const more = {
+      ...(kept && { kept }),
+      ...(files && { files: readSaved(files) }),
+      ...(replies.length > 0 && { replies }),
+    };
+    return toResult({ ...about, text: content.slice(before.length), ...more });
   });
   return {
     id,
-    role: kind === "report" && !text ? "report" : "user",
-    text,
+    role: kind === "report" && !said.text ? "report" : "user",
+    ...said,
     ...(names.length > 0 && { files: names }),
     ...(results.length > 0 && { results }),
   };
+}
+
+function toReply(sent: string): Reply {
+  const [frame = "", , from, quoted] = QUOTE.exec(sent) ?? [];
+  const text = sent.slice(frame.length);
+  return quoted === undefined ? { text } : { text, quote: { text: quoted, ...(from && { from }) } };
 }
 
 function toResult(result: RequestResult): RequestResult {

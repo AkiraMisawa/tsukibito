@@ -8,6 +8,7 @@ import type {
   UploadedFile,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import type { Quote, Reply } from "../shared/inquiries.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Allowed, ShownPassed, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
@@ -475,13 +476,40 @@ export async function sendMessage(
   model: string,
   effort: Effort | null,
   files: File[],
+  quote?: Quote,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/messages`, {
     text,
+    quote,
     model,
     effort,
     files: await Promise.all(files.map(encode)),
   });
+}
+
+/** Says something to the expert of a request. `from` is the conversation of tsukibito that shows it. */
+export async function replyTo(
+  request: string,
+  from: string,
+  { text, quote }: Reply,
+  files: File[],
+): Promise<void> {
+  const encoded = await Promise.all(files.map(encode));
+  await send("POST", `/api/chats/${request}/replies`, { text, quote, from, files: encoded });
+}
+
+/** `from` is the conversation of tsukibito in which the user has answered, if it isn't the one that asks. */
+export async function answerInquiry(
+  chatId: string,
+  id: string,
+  answers: string[],
+  from?: string,
+): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from });
+}
+
+export async function closeInquiry(chatId: string, id: string): Promise<void> {
+  await request(`/api/chats/${chatId}/inquiry/${id}`, { method: "DELETE" });
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */

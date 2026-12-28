@@ -92,7 +92,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-17** The settings list what is allowed for good, since when, and how often and when it was last used, and mark what hasn't been used for 3 months. There the user takes it back, which holds from the next question on, and allows a site ahead, or all sites below one, such as `*.example.com`.
 - **SAFE-18** `EXPERT.md` can name the sites and MCP servers that an expert uses. That alone allows nothing. The page of the expert shows which of them the user hasn't allowed yet, and allows those that they choose at once.
 - **SAFE-19** In the automatic mode, which is the usual one, a judge decides about pages and MCP tools that the user hasn't allowed: a model that is asked apart from the conversation, without tools, and gets only what the user has written, what others passed on, and the step, with secrets hidden. Without a clear answer that lets it pass, the user is asked, and sees the reason.
-- **SAFE-20** The judge is told to let a tool that may change something pass only if the words of the user ask for that. What tsukibito, a task or a pull request has passed on to an expert doesn't count as theirs. If there are no such words, or they or the step are too long for the judge, the user is asked without it. It never decides about anything but pages and tools, nor about a site or a tool that the user has refused in the same conversation.
+- **SAFE-20** The judge is told to let a tool that may change something pass only if the words of the user ask for that. What they choose or write on a card counts as theirs, but not its questions, and no quote. What tsukibito, a task or a pull request has passed on to an expert doesn't count as theirs. If there are no such words, or they or the step are too long for the judge, the user is asked without it. It never decides about anything but pages and tools, nor about a site or a tool that the user has refused in the same conversation.
 - **SAFE-21** The settings list what the judge let pass lately, with its reason and the conversation, which says how many there are. A site or the tools of a server can be allowed for good there. What the judge uses counts for the conversation on the usage page.
 - **SAFE-22** In the other mode, only what the user has allowed goes ahead, and no model is asked. A change of the mode counts from the next question on.
 
@@ -184,6 +184,16 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 - **REQ-8** Work that takes several steps shows them: all of them above its conversation, with those that are done, and the current one wherever the app says that the work is in progress. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done, and when such a request goes on, they are gone.
+
+## Decisions of the user
+
+- **ASK-1** When tsukibito or an expert needs a decision, it can ask with choices on a card: up to four questions, each with what follows from a choice, what is recommended, and why. From a table, the user takes any number of rows.
+- **ASK-2** The last choice is an answer in the user's own words. What the user writes anywhere else never counts as the answer.
+- **ASK-3** Such a question holds nothing up. The conversation goes on below it. It stays in its place, also after a restart, until the user answers or closes it, a new one replaces it, or the request is over. An answer that comes later is refused.
+- **ASK-4** The question of an expert also shows in the conversation that asked for the work, with a link to the work of the expert. The answer goes to the expert without a call of tsukibito's model.
+- **ASK-5** The user can reply to what tsukibito or an expert has said, or to marked words in it. The reply carries the quote. It goes straight to who said it, or to tsukibito if the user prefers.
+- **ASK-6** What the user says to an expert in a conversation of tsukibito is shown there together with the answer. tsukibito hears of both with the next message.
+- **ASK-7** Before deciding, the user can ask back. The question stays open meanwhile.
 
 ## Projects
 

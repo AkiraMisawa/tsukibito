@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { isEnter } from "./enter.ts";
 import { useTexts } from "./language.ts";
 import { useDraft } from "./useDraft.ts";
 
@@ -19,18 +20,21 @@ type Props = {
   disabled: boolean;
   onSend: (text: string, files: File[]) => Promise<boolean>;
   onStop: () => void;
+  /** Whenever this changes to something else, the user goes on in the text. */
+  focusOn?: unknown;
   /** Choices for the message, below it */
   children: ReactNode;
 };
 
 export function Composer(props: Props) {
-  const { place, placeholder, initialText = "", running, disabled, onSend, onStop, children } = props;
+  const { place, placeholder, initialText = "", running, disabled, onSend, onStop, focusOn, children } = props;
   const texts = useTexts().composer;
   const { draft, change, drop } = useDraft(place, initialText);
   const { text, files } = draft;
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
   const canSend = !disabled && !sending && hasContent;
 
@@ -58,6 +62,10 @@ export function Composer(props: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (focusOn) area.current!.focus();
+  }, [focusOn]);
+
   function onPaste(event: ClipboardEvent) {
     // Copies from apps such as Excel also carry an image. Prefer the text if there is any.
     const { clipboardData } = event;
@@ -74,9 +82,7 @@ export function Composer(props: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    // Enter that confirms IME input must not send. In Safari isComposing is false at that moment.
-    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-    if (event.key !== "Enter" || event.shiftKey || composing) return;
+    if (!isEnter(event)) return;
     event.preventDefault();
     void submit();
   }
@@ -128,6 +134,7 @@ export function Composer(props: Props) {
           <Icon path="M9 3v12M3 9h12" />
         </button>
         <textarea
+          ref={area}
           autoFocus
           rows={1}
           value={text}

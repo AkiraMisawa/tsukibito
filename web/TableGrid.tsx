@@ -5,7 +5,7 @@ import { useGridFont } from "./gridFont.ts";
 import { useTexts } from "./language.ts";
 import { formatNumber, type Table, type TableRow } from "./table.ts";
 
-const MAX_VISIBLE_ROWS = 15;
+export const MAX_VISIBLE_ROWS = 15;
 const MENU_BUTTON_PX = 20;
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
 };
 
 /** A table of a reply as a grid, to sort, filter, add up and copy */
-export default function TableGrid({ table, widest = 26 }: Props) {
+export default function TableGrid({ table, widest }: Props) {
   const label = useTexts().table;
   const font = useGridFont();
   const columns = useMemo(
@@ -25,11 +25,11 @@ export default function TableGrid({ table, widest = 26 }: Props) {
   return <Grid label={label} rows={table.rows} columns={columns} maxRows={MAX_VISIBLE_ROWS} />;
 }
 
-function toColumn(
+export function toColumn(
   { columns, rows }: Table,
   index: number,
   font: ReturnType<typeof useGridFont>,
-  widest: number,
+  widest = 26,
 ): Column<TableRow> {
   const { header, number } = columns[index]!;
   /** How wide a cell must be to show all of a text. Headers are bold, so take that for all. */
