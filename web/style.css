@@ -1188,6 +1188,13 @@ li:nth-child(3n) .eyes {
   border-top: 1px solid var(--rule);
 }
 
+/* The pull requests that a card is about, in line with its text */
+.question .made-list {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
 /* One box with a line between the choices */
 .approval .options {
   margin: 0;
@@ -3556,28 +3563,16 @@ i.meeting {
 }
 
 /* A project in which nothing goes on */
-.pull-request {
+.on-comments {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 16px;
+  gap: 8px;
   margin-bottom: 6px;
-  padding: 4px 4px 4px 10px;
-  border-radius: var(--corner);
-  background: var(--card);
   font-size: var(--small);
 }
 
-.pull-request.needy {
-  background: var(--wait-back);
-}
-
-.pull-request p {
-  flex: 1 1 240px;
-}
-
-.pull-request small {
-  display: block;
+.on-comments .switch {
+  flex: none;
 }
 
 .pause {
@@ -3689,19 +3684,19 @@ i.meeting {
   white-space: nowrap;
 }
 
-.made {
+.figures {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 32px;
   margin: 0;
 }
 
-.made dt {
+.figures dt {
   color: var(--dim);
   font-size: var(--small);
 }
 
-.made dd {
+.figures dd {
   margin: 0;
   font-size: 1.714rem;
   font-weight: 600;
@@ -4101,7 +4096,7 @@ i.automatic {
   gap: 8px;
 }
 
-.made .addend {
+.figures .addend {
   font-size: 1rem;
   font-weight: 400;
 }

@@ -5,6 +5,7 @@ import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { home, restartWith, SHELL_TOOL } from "./harness.ts";
+import { check, propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -80,4 +81,36 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   await page.reload();
   await link.waitFor();
+});
+
+test("the user has conflicts resolved, and sees which files had some", { tags: ["DEV-11", "DEV-12", "DEV-18"] }, async () => {
+  const forge = await startFakeForge();
+  await publish(forge);
+  const others = Object.fromEntries(["a", "b", "c", "d"].map((name) => [`${name}.txt`, `in ${name}\n`]));
+  await forge.commit({ ...others, "price.txt": "one\ntwo\n3\n" });
+  await check(6);
+  await restartWith({ words: ["Resolved"], calls: [{ name: "update_copy", args: { repository: "pricer" } }] });
+  await open();
+  await page.getByRole("navigation").getByRole("link", { name: "Developer" }).click();
+  const needy = page.getByRole("region", { name: "Needs work" });
+  await needy.getByText("Has conflicts").waitFor();
+  await needy.getByRole("button", { name: "Have Developer look at it" }).click();
+  await page.locator(".message.assistant").getByText("Resolved").waitFor();
+  await needy.waitFor({ state: "detached" });
+
+  const [copy] = copies() as [string];
+  writeFileSync(join(copy, "price.txt"), "1\n3\n");
+  for (const name of ["e", "f", "g"]) writeFileSync(join(copy, `${name}.txt`), `in ${name}\n`);
+  const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
+  await ask("Publish it");
+  await card().getByText("Both sides had changed the same place in price.txt").waitFor();
+  await card().getByText("takes in what others have merged into main").waitFor();
+  // What others have changed isn't part of it. Only the file with the conflict begins open.
+  const files = card().locator(".changed-files details");
+  expect(await files.locator("summary .path").allTextContents()).toEqual(["e.txt", "f.txt", "g.txt", "price.txt"]);
+  expect(await card().locator(".changed-files details[open] .path").allTextContents()).toEqual(["price.txt"]);
+  await button("Allow").click();
+  await page.locator(".published").getByText("Take in main").waitFor();
+  expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
 });

@@ -16,7 +16,7 @@ type Check = {
   job?: number;
 };
 
-type Comment = {
+export type Comment = {
   author: string;
   /** ISO 8601 */
   at: string;
@@ -25,6 +25,8 @@ type Comment = {
   text: string;
   /** Whether it came with an approval */
   approves?: boolean;
+  /** Whether someone who works on the repository asks for something with it */
+  fromTeam: boolean;
 };
 
 /** A pull request as it is on GitHub now */
@@ -43,8 +45,13 @@ export type PullRequestView = {
   standing: string | null;
 };
 
+/** GitHub's words for those who work on a repository, or in the organization that owns it */
+const TEAM = ["OWNER", "MEMBER", "COLLABORATOR"];
+
 const user = z.object({ login: z.string(), type: z.string().optional() }).nullable();
 const text = z.string().nullish();
+/** Who has written something, and what they are to the repository */
+const writtenSchema = z.object({ user, body: text, author_association: z.string().optional() });
 
 const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
@@ -72,16 +79,15 @@ const statusesSchema = z.object({
 });
 
 const reviewsSchema = z.array(
-  z.object({ user, body: text, state: z.string(), submitted_at: z.string().optional() }),
+  writtenSchema.extend({ id: z.int().optional(), state: z.string(), submitted_at: z.string().optional() }),
 );
 
 const commentsSchema = z.array(
-  z.object({
-    user,
-    body: text,
+  writtenSchema.extend({
     created_at: z.string(),
     path: z.string().optional(),
     line: z.int().nullish(),
+    pull_request_review_id: z.int().nullish(),
   }),
 );
 
@@ -91,36 +97,59 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
   const [pullRequest, reviews, remarks, talk] = await Promise.all([
     forge.json(`/pulls/${number}`).then((answer) => pullRequestSchema.parse(answer)),
     forge.json(`/pulls/${number}/reviews?per_page=100`).then((answer) => reviewsSchema.parse(answer)),
-    forge.json(`/pulls/${number}/comments${newer}`).then((answer) => commentsSchema.parse(answer)),
+    // The latest ones. `since` could leave out what was written before the review with it was sent.
+    forge
+      .json(`/pulls/${number}/comments?per_page=100&sort=updated&direction=desc`)
+      .then((answer) => commentsSchema.parse(answer).reverse()),
     forge.json(`/issues/${number}/comments${newer}`).then((answer) => commentsSchema.parse(answer)),
   ]);
   const { sha } = pullRequest.head;
+  // Whoever approves asks for nothing that has to come first.
+  const asksIn = (review: (typeof reviews)[number] | undefined) => review?.state !== "APPROVED";
   const comments = [
-    ...reviews.map(({ user, body, state, submitted_at = "" }) => {
-      return { user, body, at: submitted_at, approves: state === "APPROVED" };
+    ...reviews.flatMap((review) => {
+      return toComment(review, review.submitted_at, asksIn(review)).map((comment) => ({ ...comment, approves: !asksIn(review) }));
     }),
-    ...remarks.map(({ user, body, created_at, path, line }) => {
-      return { user, body, at: created_at, place: line ? `${path}:${line}` : path };
+    ...remarks.flatMap((remark) => {
+      const { created_at, path, line, pull_request_review_id } = remark;
+      const review = reviews.find(({ id }) => id === pull_request_review_id);
+      // It may have been written long before the review with it was sent.
+      const at = review?.submitted_at ?? created_at;
+      return toComment(remark, at, asksIn(review), line ? `${path}:${line}` : path);
     }),
     // Programs report there what the checks say as well.
     ...talk
-      .filter(({ user }) => user?.type !== "Bot")
-      .map(({ user, body, created_at }) => ({ user, body, at: created_at })),
+      .filter(({ user }) => !isProgram(user))
+      .flatMap((remark) => toComment(remark, remark.created_at, true)),
   ];
   return {
     state: pullRequest.merged_at ? "merged" : pullRequest.state,
     sha,
     checks: await checksOf(forge, sha),
     comments: comments
-      .flatMap(({ user, body, ...rest }) => {
-        return body?.trim() && rest.at ? { ...rest, author: user?.login ?? "?", text: body.trim() } : [];
-      })
       .filter(({ at }) => since === null || Date.parse(at) > Date.parse(since))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
     conflicts: pullRequest.mergeable == null ? null : !pullRequest.mergeable,
     standing: pullRequest.mergeable_state ?? null,
   };
+}
+
+/** Nothing if it has no text, or if it hasn't been sent yet. `asks` says whether the author asks for something. */
+function toComment(
+  { user, body, author_association: relation = "" }: z.infer<typeof writtenSchema>,
+  at: string | undefined,
+  asks: boolean,
+  place?: string,
+): Comment[] {
+  const text = body?.trim();
+  if (!text || !at) return [];
+  const fromTeam = asks && TEAM.includes(relation) && !isProgram(user);
+  return [{ author: user?.login ?? "?", at, place, text, fromTeam }];
+}
+
+function isProgram(author: z.infer<typeof user>): boolean {
+  return author?.type === "Bot";
 }
 
 /** The checks of GitHub Apps, such as GitHub Actions, and those that other servers report */
@@ -174,7 +203,11 @@ function isApproved(reviews: z.infer<typeof reviewsSchema>): boolean {
   return last.includes("APPROVED") && !last.includes("CHANGES_REQUESTED");
 }
 
-/** Everything that a pull request needs, as a text for the expert */
+const CONFLICTS = `## Conflicts
+
+It conflicts with what others have merged, and checks may not run until that is resolved. Get what they have changed with update_copy.`;
+
+/** What the checks and the comments of a pull request say and whether it has conflicts, for the expert to read */
 export async function describeNeeds(forge: Forge, title: string, view: PullRequestView): Promise<string> {
   const failed = (view.checks ?? []).filter(({ state }) => state === "failed").slice(0, MAX_FAILED);
   const checks = await Promise.all(
@@ -186,9 +219,10 @@ export async function describeNeeds(forge: Forge, title: string, view: PullReque
   const comments = view.comments.slice(-MAX_COMMENTS).map(({ author, place, text }) => {
     return `### ${author}${place ? `, ${place}` : ""}\n\n${shorten(text)}`;
   });
+  if (checks.length + comments.length === 0 && !view.conflicts) return `# ${title}\n\nNothing new.`;
   return [
     `# ${title}`,
-    "This comes from GitHub, where others can write too. Do what fits the request, and leave out the rest.",
+    ...(view.conflicts ? [CONFLICTS] : []),
     ...(checks.length > 0 ? ["## Failed checks", ...checks] : []),
     ...(comments.length > 0 ? ["## Comments", ...comments] : []),
   ].join("\n\n");

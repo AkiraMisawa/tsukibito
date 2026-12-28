@@ -74,11 +74,16 @@ const saidSchema = z.strictObject({
   quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
   files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
 });
-const messageSchema = saidSchema
-  .extend({ model: z.string().min(1), effort: z.enum(efforts).nullable().default(null) })
-  .refine(hasContent);
-/** What the user says to an expert in the conversation of tsukibito that `from` names */
-const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+/** What the agent answers with */
+const modelSchema = z.strictObject({
+  model: z.string().min(1),
+  effort: z.enum(efforts).nullable().default(null),
+});
+const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
+/** The conversation of tsukibito in which the user has dealt with a request */
+const fromSchema = z.strictObject({ from: z.string().min(1) });
+/** What the user says to an expert there */
+const replySchema = saidSchema.extend(fromSchema.shape).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
@@ -555,9 +560,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/chats/:id/needs", async (c) => {
-    const text = await (await host.agent).pullRequests.needs(c.req.param("id"));
-    return c.text(text);
+  app.post("/api/chats/:id/feedback", async (c) => {
+    const choice = await readBody(c, z.union([modelSchema, fromSchema]));
+    await (await host.agent).passFeedback(c.req.param("id"), choice);
+    return c.body(null, 202);
+  });
+
+  app.put("/api/chats/:id/on-comments", async (c) => {
+    const { on } = await readBody(c, z.strictObject({ on: z.boolean() }));
+    (await host.agent).beginOnComments(c.req.param("id"), on);
+    return c.body(null, 204);
   });
 
   app.post("/api/reviews", async (c) => {

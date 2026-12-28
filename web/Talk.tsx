@@ -24,23 +24,26 @@ import {
   createChat,
   decideMerge,
   deleteChat,
-  fetchNeeds,
   finishRequest,
   leaveStopped,
   moveChat,
+  passFeedback,
   replyTo,
   sendMessage,
   retryChat,
+  setOnComments,
   stopChat,
   takeBackMessage,
   toProblem,
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
+import { FixCard } from "./FixCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
@@ -61,7 +64,6 @@ import {
   tasksLink,
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
-import { PullRequestLine } from "./PullRequestLine.tsx";
 import { ReplyContext } from "./replies.ts";
 import { ReplyBar, toQuote, type Replying } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
@@ -189,8 +191,7 @@ export function Talk(props: TalkProps) {
       await sendMessage(id, text, model, effort, files, quote);
       if (chatId) {
         setSent((count) => count + 1);
-        setPicked(null);
-        setPickedEffort(undefined);
+        chooseUsual();
       } else {
         onStart(id);
         location.hash = chatLink(id);
@@ -202,14 +203,10 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  /** Gives the expert what checks and reviewers have found. */
-  async function fixPullRequest(): Promise<void> {
-    try {
-      const needs = await fetchNeeds(chatId!);
-      await send(texts.pullRequest.request, [new File([needs], "pull-request.md")]);
-    } catch (error) {
-      report(error);
-    }
+  /** What was chosen counts for the message that has just been sent. The conversation keeps it. */
+  function chooseUsual() {
+    setPicked(null);
+    setPickedEffort(undefined);
   }
 
   async function remove() {
@@ -336,18 +333,21 @@ export function Talk(props: TalkProps) {
     );
   }
 
-  /** Pull requests that the user can have merged now, or has. In a paused project the app leaves them alone. */
-  const merges: { pullRequest: PullRequest; asked: ChatSummary }[] = [
-    ...(summary ? [summary] : []),
-    ...askedHere,
-  ].flatMap((asked) => {
-    const { state, approvals, pullRequests } = asked.request ?? {};
-    const isFree = ["waiting", "done"].includes(state ?? "") && !approvals?.length && !asked.inquiry;
-    if (!isFree || (project && project.state !== "active")) return [];
-    return pullRequests!
-      .filter(({ merge }) => merge.commit || (merge.done && asked.id !== chatId))
-      .map((pullRequest) => ({ pullRequest, asked }));
+  /** The requests whose pull requests the user can decide about. In a paused project the app leaves them alone. */
+  const free = [...(summary ? [summary] : []), ...askedHere].filter(({ request, inquiry }) => {
+    const isFree = request && ["waiting", "done"].includes(request.state) && request.approvals.length === 0;
+    return isFree && !inquiry && (!project || project.state === "active");
   });
+  const fixes = free
+    .map((asked) => ({ asked, needy: asked.request!.pullRequests.filter(({ needsWork }) => needsWork) }))
+    .filter(({ needy }) => needy.length > 0);
+  /** Pull requests that the user can have merged now, or has */
+  const merges: { pullRequest: PullRequest; asked: ChatSummary }[] = free.flatMap((asked) =>
+    asked
+      .request!.pullRequests.filter(({ needsWork }) => !needsWork)
+      .filter(({ merge }) => merge.commit || (merge.done && asked.id !== chatId))
+      .map((pullRequest) => ({ pullRequest, asked })),
+  );
 
   const offers = merges.filter(({ pullRequest: { merge } }) => merge.commit && !merge.waitsFor);
 
@@ -357,21 +357,54 @@ export function Talk(props: TalkProps) {
     if (merge.done) {
       return <p className="event">{texts.merge.done(texts.review.name(repository, number))}</p>;
     }
-    const elsewhere = asked.id !== chatId;
-    const tell = (question: string, text: string) => {
-      const quote = toQuote({ said: { text: question, name: from.name, request: asked.id }, direct: true });
-      return elsewhere ? act(() => replyTo(asked.id, chatId!, { text, quote }, [])) : send(text, [], quote);
-    };
     return (
       <Line person={from}>
         <MergeCard
           pullRequest={pullRequest}
-          work={elsewhere ? chatLink(asked.id) : undefined}
+          work={workOf(asked)}
           onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
-          onAnswer={(question, answer) => void tell(question, answer)}
+          onAnswer={(question, answer) => void tell(asked, question, answer)}
         />
       </Line>
     );
+  }
+
+  function renderFix({ needy, asked }: (typeof fixes)[number]) {
+    const from = people(workerOn(asked.request));
+    return (
+      <Line person={from}>
+        <FixCard
+          pullRequests={needy}
+          name={from.name}
+          work={workOf(asked)}
+          onFix={() => void fixPullRequests(asked)}
+          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onLeave={() => void act(() => leave(asked.id, needy))}
+        />
+      </Line>
+    );
+  }
+
+  /** Where the work of a request is, if it isn't on the screen */
+  function workOf({ id }: ChatSummary): string | undefined {
+    return id === chatId ? undefined : chatLink(id);
+  }
+
+  /** Answers a card about pull requests in the user's own words. */
+  function tell({ id, request }: ChatSummary, question: string, text: string): Promise<boolean> {
+    const said = { text: question, name: people(workerOn(request)).name, request: id };
+    const quote = toQuote({ said, direct: true });
+    return id === chatId ? send(text, [], quote) : act(() => replyTo(id, chatId!, { text, quote }, []));
+  }
+
+  /** Has the expert go on with what checks and people say about its pull requests. */
+  async function fixPullRequests({ id }: ChatSummary): Promise<void> {
+    if (id !== chatId) await act(() => passFeedback(id, { from: chatId! }));
+    else if (model && (await act(() => passFeedback(id, { model, effort })))) chooseUsual();
+  }
+
+  async function leave(id: string, pullRequests: PullRequest[]): Promise<void> {
+    for (const { url, merge } of pullRequests) await decideMerge(id, url, merge.commit!, "leave");
   }
 
   /** Below the last result of the request that it comes from */
@@ -392,6 +425,11 @@ export function Talk(props: TalkProps) {
       id: asked.id,
       at: asked.request!.replies!.at,
       content: renderUnanswered(asked),
+    })),
+    ...fixes.map(({ needy, asked }) => ({
+      id: needy[0]!.url,
+      ...placeOf(asked),
+      content: renderFix({ needy, asked }),
     })),
     ...merges.map(({ pullRequest, asked }) => ({
       id: pullRequest.url,
@@ -499,7 +537,7 @@ export function Talk(props: TalkProps) {
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
-          questions={approvals.length + inquiries.length + offers.length + stops.length}
+          questions={approvals.length + inquiries.length + fixes.length + offers.length + stops.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
@@ -563,14 +601,12 @@ export function Talk(props: TalkProps) {
           </p>
         )}
         {request && <Made pullRequests={request.pullRequests} />}
-        {request?.pullRequests.filter(({ needsWork }) => needsWork).map((each) => (
-          <PullRequestLine
-            key={each.url}
-            pullRequest={each}
-            name={person.name}
-            onFix={chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
+        {request?.pullRequests.some(({ state }) => state === "open") && (
+          <CommentsSwitch
+            state={request.onComments}
+            onChange={(on) => void setOnComments(chatId!, on).then(onChange).catch(report)}
           />
-        ))}
+        )}
         {replying && (
           <ReplyBar replying={replying} onChange={setReplying} onCancel={() => setReplying(null)} />
         )}

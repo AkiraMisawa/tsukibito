@@ -12,7 +12,6 @@ export const en = {
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
     "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
-    "merge-conflict": () => "It wasn't merged, because it conflicts with what others have merged.",
     "approval-over": () => "This question has already been closed.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -72,6 +71,8 @@ export const en = {
       `Can't find out which reviews others ask you for: ${reason}`,
     "review-limit": (limit: string) =>
       `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "comment-limit": (limit: string) =>
+      `Stopped, because what experts begin by themselves with comments has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
@@ -148,7 +149,10 @@ export const en = {
     bash: "Running a command",
     powershell: "Running a command",
     open_repository: "Getting the repository",
+    update_copy: "Getting what others have pushed",
     propose_change: "Preparing the pull request",
+    read_feedback: "Reading what others say about the pull request",
+    begin_on_comments: "Setting up automatic work",
     read_pull_request: "Reading the pull request",
     draft_review: "Drafting comments",
     keep_standard: "Keeping a standard",
@@ -177,6 +181,9 @@ export const en = {
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
+    comments: (expert: string) => `May I let ${expert} begin by itself with comments on its pull requests?`,
+    commentsLimits: (tokens: number) =>
+      `Only what you and others who work on the repository write counts. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
@@ -250,6 +257,10 @@ export const en = {
     see: "See the pull request",
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
+    takesIn: (base: string) =>
+      `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
+    conflicts: (files: string[]) =>
+      `Both sides had changed the same place in ${files.join(", ")}. Check how that is resolved.`,
   },
 
   pullRequest: {
@@ -265,15 +276,30 @@ export const en = {
     approved: "Approved",
     conflicts: "Has conflicts",
     fix: (expert: string) => `Have ${expert} look at it`,
-    request: "The pull request needs more work. The file says what the checks and the reviewers have found.",
     problem: (reason: string) => `Could not look at it: ${reason}`,
+    feedback: "What is new on the pull request",
+    began: "Began by itself with new comments on the pull request",
+    onComments: {
+      label: "Begin by itself with new comments",
+      begins: "Only from people who work on the repository. It still asks before it publishes.",
+      paused: "Begins once automatic work is no longer stopped.",
+      "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
+    },
+  },
+
+  fix: {
+    label: "Needs work",
+    ask: (names: string[]) => `What should happen with ${names.join(" and ")}?`,
+    conflicts: "Takes in what others have merged, resolves the conflicts and tests the result.",
+    failed: "Gets the logs of the failed checks.",
+    comments: "Gets the new comments.",
+    result: "What it changes goes into the same pull request.",
+    leave: "Close, I take care of it myself",
   },
 
   merge: {
     label: "Merge",
     ask: (name: string) => `Merge ${name}?`,
-    conflicts: (name: string) => `${name} conflicts with what others have merged`,
-    blocked: "It can only be merged once that is resolved. Then I ask you whether to merge it.",
     now: "Merge by squash",
     later: "Merge by squash once the checks have passed",
     passed: "All checks have passed. Its commits become one.",
@@ -281,8 +307,6 @@ export const en = {
     byItself: "You don't have to come back. If something changes until then, I ask again.",
     look: "Look at it on GitHub first",
     lookEffect: "The question stays here meanwhile.",
-    resolve: "Resolve it on GitHub",
-    resolveEffect: "The page of the pull request shows which files it is about.",
     leave: "Close, I merge it myself",
     undo: "Don't merge it",
     planned: "will be merged",
@@ -1368,6 +1392,10 @@ export const en = {
       reviewTokensPerDay: {
         title: "Tokens for reviews per day",
         help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
+      },
+      commentTokensPerDay: {
+        title: "Tokens for comments per day",
+        help: "What experts may use per day for comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
       },
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
       "permissions.model": {

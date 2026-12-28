@@ -1,94 +1,19 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import type { ChatSummary } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
-import type { MergeDecision, PullRequest } from "../shared/pullRequests.ts";
+import type { MergeDecision } from "../shared/pullRequests.ts";
 import { open, page, person, send, watchNotifications } from "./browser.ts";
-import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
+import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
-import {
-  app,
-  azure,
-  createChat,
-  FIRST,
-  get,
-  host,
-  ORIGIN,
-  post,
-  put,
-  restartWith,
-  settle,
-  watchUntil,
-} from "./harness.ts";
-
-const MINUTE = 60_000;
-
-const CHECK = { id: 7, name: "test", status: "completed", app: { slug: "github-actions" } };
-const FAILED = { ...CHECK, conclusion: "failure", output: { title: "2 tests failed", summary: null } };
-const PASSED = { ...CHECK, id: 8, name: "lint", conclusion: "success", output: null };
-const LOG = [
-  "2026-12-27T01:02:03.0000000Z \u001b[31mExpected 2, received 2.0\u001b[0m",
-  "2026-12-27T01:02:04.0000000Z ##[error]Process completed with exit code 1.",
-  "2026-12-27T01:02:05.0000000Z Cleaning up",
-].join("\n");
-
-const by = (login: string, body: string, time: string) => ({
-  user: { login, type: "User" },
-  body,
-  created_at: `2026-12-27T${time}Z`,
-});
-
-/** Has an expert open a pull request, and returns the conversation. */
-async function publish(forge: FakeForge): Promise<string> {
-  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
-  await restartWith({
-    words: ["ok"],
-    calls: [{ name: "open_repository", args: { repository: "pricer" } }],
-  });
-  const id = await createChat({ expert: "dev" });
-  await say(id);
-  writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
-  const change = { title: "Round prices", description: "Not rounded", branch: "round" };
-  await restartWith({
-    words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
-  });
-  await say(id);
-  // The app looks at it at once. That look mustn't find a part of what a test does next.
-  await check();
-  return id;
-}
-
-async function say(id: string): Promise<void> {
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
-  for (let answered = 0; ; answered++) {
-    const { approvals } = await watchUntil(
-      id,
-      (s) => s.approvals.length > 0 || (!s.running && s.messages.at(-1)?.role === "assistant"),
-    );
-    if (!approvals[0]) return;
-    await post(`/api/chats/${id}/approvals/${approvals[0].id}`, { decision: "once" });
-    await watchUntil(id, (s) => !s.approvals.some((one) => one.id === approvals[0]!.id));
-  }
-}
-
-/** Looks at the pull requests as if so many minutes had passed. */
-async function check(minutes = 0): Promise<void> {
-  await (await host.agent).pullRequests.check(Date.now() + minutes * MINUTE);
-}
+import { app, azure, FIRST, host, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
+import { by, check, FAILED, LOG, PASSED, propose, publish, say, standing } from "./published.ts";
 
 /** Decides about the pull request as it was seen last. */
 async function decide(id: string, decision: MergeDecision, sha?: string): Promise<Response> {
   const { url, merge } = (await standing(id)).pullRequest;
   return post(`/api/chats/${id}/merge`, { url, sha: sha ?? merge.commit, decision });
-}
-
-async function standing(id: string): Promise<{ state: string; pullRequest: PullRequest }> {
-  const chats = await get<ChatSummary[]>("/api/chats");
-  const { state, pullRequests } = chats.find((chat) => chat.id === id)!.request!;
-  return { state, pullRequest: pullRequests[0]! };
 }
 
 test("the app says how a pull request stands until it is merged", { tags: ["DEV-11"] }, async () => {
@@ -156,20 +81,26 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   const pullRequest = { checks: "failed", failed: ["test", "nightly"], comments: 2, needsWork: true };
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest });
 
-  const needs = await (await app.request(`${ORIGIN}/api/chats/${id}/needs`)).text();
+  // The expert gets it at the end of a message without words of the user.
+  await restartWith({ words: ["Done"] });
+  await post(`/api/chats/${id}/feedback`, { model: FIRST });
+  const { messages } = await watchUntil(id, (s) => !s.running && s.messages.at(-1)?.text === "Done");
+  const { role, text: needs, automatic } = messages.at(-2)!;
+  expect([role, automatic]).toEqual(["feedback", undefined]);
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Expected 2, received 2.0");
   const parts = [
-    ...["# Pull request 1: ", "### test", "2 tests failed", "Expected 2, received 2.0"],
+    ...["others can write too", "# Pull request 1: ", "### test", "2 tests failed", "Expected 2, received 2.0"],
     ...["exit code 1", "### nightly", "Out of time", "### bob", "add a test"],
     ...["### ann, price.txt:1", "two digits"],
   ];
   const places = parts.map((part) => needs.indexOf(part));
   expect(places).toEqual(places.toSorted((a, b) => a - b));
-  expect(places[0]).toBe(0);
+  expect(places[0]).toBeGreaterThan(0);
   for (const other of ["lint", "97%", "Cleaning up", "\u001b", "2026-12-27T"]) {
     expect(needs).not.toContain(other);
   }
 
-  // Once the user has decided, only something new needs them, also after a restart.
+  // From then on, only something new needs the user, also after a restart.
   await post(`/api/chats/${id}/finish`, {});
   expect((await standing(id)).state).toBe("done");
   await restartWith({ words: ["ok"] });
@@ -178,14 +109,17 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   opinions.talk.push(by("bob", "And a changelog", "04:00:00"));
   await check(120);
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
+  // What was written for a review counts from when that was sent.
+  await post(`/api/chats/${id}/finish`, {});
+  opinions.reviews = [{ id: 9, user: { login: "ann" }, state: "COMMENTED", submitted_at: "2026-12-27T05:00:00Z" }];
+  opinions.comments.push({ ...by("ann", "Too short", "03:30:00"), path: "price.txt", pull_request_review_id: 9 });
+  await check(180);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
   // A new commit has checks of its own.
   await post(`/api/chats/${id}/finish`, {});
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
   const change = { title: "Test it", description: "With a test", branch: "round" };
-  await restartWith({
-    words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
-  });
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
   await say(id);
   await check();
   expect(await standing(id)).toMatchObject({
@@ -240,7 +174,8 @@ test(
     await restartWith({
       words: ["Published"],
       calls: [
-        { name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } },
+        { name: "update_copy", args: { repository: "pricer" } },
+        propose(change),
         { name: "finish_request", args: { conclusion: "Two changes" } },
       ],
     });
@@ -299,12 +234,13 @@ test("the user has the expert go on with a pull request", { tags: ["DEV-11", "DE
   expect((await told())[0]).toContain("Pull request 1: 1 check has failed: test");
 
   await clickLast();
-  const line = page.locator(".pull-request");
-  await line.getByText("1 check has failed: test").waitFor();
-  expect(await line.getByRole("link").getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
-  await line.getByRole("button", { name: "Have Developer look at it" }).click();
-  await page.getByText("pull-request.md").waitFor();
-  await line.getByRole("button").waitFor({ state: "detached" });
+  const card = page.getByRole("region", { name: "Needs work" });
+  await card.getByText("1 check has failed: test").waitFor();
+  expect(await card.getByRole("link").getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
+  await card.getByRole("button", { name: "Have Developer look at it" }).click();
+  await page.getByText("What is new on the pull request").click();
+  await page.getByText("Expected 2, received 2.0").waitFor();
+  await card.waitFor({ state: "detached" });
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Expected 2, received 2.0");
 });
@@ -369,7 +305,7 @@ test("only what the user has seen is merged", { tags: ["DEV-14"] }, async () => 
   opinions.mergeable_state = "clean";
   opinions.check_runs = [FAILED];
   await check(180);
-  const failed = { needsWork: true, merge: { commit: null, waitsFor: null, problem: null } };
+  const failed = { needsWork: true, merge: { waitsFor: null, problem: null } };
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { state: "open", ...failed } });
   opinions.check_runs = [PASSED];
   opinions.mergeable_state = "blocked";
@@ -414,7 +350,7 @@ test("a request needs the user if its pull request can't be merged", { tags: ["D
   await decide(id, "merge");
   opinions.mergeable_state = "dirty";
   await check();
-  const conflict = { conflicts: true, merge: { waitsFor: null, problem: { code: "merge-conflict" } } };
+  const conflict = { conflicts: true, needsWork: true, merge: { waitsFor: null, problem: null } };
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: conflict });
   expect((await decide(id, "merge")).status).toBe(409);
 
@@ -424,7 +360,7 @@ test("a request needs the user if its pull request can't be merged", { tags: ["D
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: conflict });
   opinions.mergeable_state = "clean";
   await check(12);
-  const resolved = { conflicts: false, merge: { problem: null } };
+  const resolved = { conflicts: false, needsWork: false };
   expect(await standing(id)).toMatchObject({ state: "done", pullRequest: resolved });
 
   opinions.forbids = "Squash merges are not allowed on this repository.";
@@ -438,16 +374,16 @@ test("a request needs the user if its pull request can't be merged", { tags: ["D
   expect(await standing(id)).toMatchObject({ state: "done", pullRequest: { merge: { problem: null } } });
 });
 
-test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, async () => {
-  const forge = await startFakeForge();
-  const { opinions } = forge;
+const BY_DEVELOPER = "Instructions for dev";
+
+/** Has tsukibito ask an expert in a project, and the expert open a pull request while its checks run. */
+async function publishInProject(forge: FakeForge): Promise<void> {
   addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
-  const by = "Instructions for dev";
   await restartWith({
     words: ["ok"],
     calls: [
       { by: "ask_expert", name: "ask_expert", args: { expert: "dev", title: "Round", message: "Round" } },
-      { by, name: "open_repository", args: { repository: "pricer" } },
+      { by: BY_DEVELOPER, name: "open_repository", args: { repository: "pricer" } },
     ],
   });
   await post("/api/projects", { name: "Rounding" });
@@ -463,14 +399,70 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   const change = { title: "Round prices", description: "Not rounded", branch: "round" };
   await restartWith({
     words: ["Published"],
-    calls: [{ by, name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
+    calls: [{ by: BY_DEVELOPER, ...propose(change) }],
   });
-  opinions.check_runs = [{ ...PASSED, status: "in_progress", conclusion: null }];
+  forge.opinions.check_runs = [{ ...PASSED, status: "in_progress", conclusion: null }];
   await page.getByText("Round needs a reply.").hover();
   await page.getByRole("button", { name: "Reply to Developer" }).click();
   await send("Open a pull request");
   await question.getByText("May I open a pull request").waitFor();
   await question.getByRole("button", { name: "Allow" }).click();
+}
+
+test("the user has a pull request corrected where the work was asked for", { tags: ["DEV-12", "DEV-14"] }, async () => {
+  const forge = await startFakeForge();
+  const { opinions } = forge;
+  await publishInProject(forge);
+  const merge = page.getByRole("region", { name: "Merge" });
+  await merge.waitFor();
+  await restartWith({ words: ["Corrected"] });
+  await open();
+  await person("Rounding").click();
+  opinions.check_runs = [FAILED];
+  opinions.logs[7] = LOG;
+  opinions.mergeable_state = "dirty";
+  await check(1);
+
+  // As long as something is wrong, nothing offers to merge.
+  const card = page.getByRole("region", { name: "Needs work" });
+  await card.getByRole("heading", { name: "What should happen with pricer #1?" }).waitFor();
+  const link = card.getByRole("link", { name: "pricer #1" });
+  expect(await link.textContent()).toContain("1 check has failed: test · Has conflicts");
+  expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
+  expect(await merge.count()).toBe(0);
+  const fix = card.getByRole("button", { name: "Have Developer look at it" });
+  expect(await fix.textContent()).toContain("Recommended");
+  await fix.click();
+  await page.locator(".message.assistant").getByText("Corrected").waitFor();
+  expect(await card.count()).toBe(0);
+  const sent = azure.requests.findLast(({ body }) => JSON.stringify(body).includes(BY_DEVELOPER))!;
+  expect(JSON.stringify(sent.body)).toContain("Expected 2, received 2.0");
+
+  // The user can also say what to do, and the expert learns that there is something new.
+  opinions.talk = [by("bob", "Please round up", "06:00:00")];
+  await check(6);
+  await card.getByText("1 new comment").waitFor();
+  const own = card.getByRole("textbox", { name: 'Another answer to "What should happen with pricer #1?"' });
+  await own.fill("Bob is right");
+  await own.press("Enter");
+  await page.locator(".message.user").last().getByText("Bob is right").waitFor();
+  await expect.poll(() => page.locator(".message.assistant").getByText("Corrected").count()).toBe(2);
+  const asked = azure.requests.findLast(({ body }) => JSON.stringify(body).includes(BY_DEVELOPER))!;
+  expect(JSON.stringify(asked.body)).toContain("new comments: 1");
+
+  // Those who correct it themselves aren't asked again until there is something new.
+  await card.getByRole("button", { name: "Close, I take care of it myself" }).click();
+  await card.waitFor({ state: "detached" });
+  await check(12);
+  opinions.talk.push(by("bob", "And test it", "07:00:00"));
+  await check(18);
+  await card.getByText("1 new comment").waitFor();
+});
+
+test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, async () => {
+  const forge = await startFakeForge();
+  const { opinions } = forge;
+  await publishInProject(forge);
 
   // The card stands in the conversation in which the request was made.
   const card = page.getByRole("region", { name: "Merge" });
@@ -484,20 +476,6 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await page.getByText("pricer #1 will be merged as soon as its checks have passed.").waitFor();
   expect(await card.count()).toBe(0);
   await page.getByRole("button", { name: "Don't merge it" }).click();
-  await later.waitFor();
-
-  // As long as there are conflicts, the card doesn't offer to merge.
-  opinions.mergeable_state = "dirty";
-  await check(1);
-  await card.getByRole("heading", { name: "pricer #1 conflicts with what others have merged" }).waitFor();
-  const made = page.locator(".request").getByRole("link", { name: "pricer #1" });
-  await made.locator(".alert", { hasText: "Has conflicts" }).waitFor();
-  const resolve = card.getByRole("link", { name: "Resolve it on GitHub" });
-  expect(await resolve.textContent()).toContain("Recommended");
-  expect(await resolve.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
-  expect(await later.count()).toBe(0);
-  opinions.mergeable_state = "clean";
-  await check(2);
   await later.waitFor();
 
   // What the user writes there goes to the expert, and the card comes back below the answer.

@@ -72,7 +72,8 @@ export function Messages(props: Props) {
   const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const people = usePeople();
-  const texts = useTexts().chats;
+  const allTexts = useTexts();
+  const texts = allTexts.chats;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -160,17 +161,12 @@ export function Messages(props: Props) {
           </Line>
         );
       }
-      return (
-        <details key={message.id} className="event">
-          <summary>
-            <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true">
-              <path d="M7.2.8L2.2 7h3l-.6 4.2L9.8 5H6.7z" />
-            </svg>
-            {opening.event}
-          </summary>
-          <p className="order">{message.text}</p>
-        </details>
-      );
+      return <Event key={message.id} title={opening.event} text={message.text} automatic />;
+    }
+    if (message.role === "feedback") {
+      const { began, feedback } = allTexts.pullRequest;
+      const { automatic = false } = message;
+      return <Event key={message.id} title={automatic ? began : feedback} text={message.text} automatic={automatic} />;
     }
     if (message.role === "resume") {
       return (
@@ -251,7 +247,7 @@ export function Messages(props: Props) {
 function isSavedAgain(messages: Message[], index: number): boolean {
   const file = messages[index]!.saved?.file;
   if (file === undefined) return false;
-  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report"].includes(role));
+  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report", "feedback"].includes(role));
   const rest = messages.slice(index + 1, next === -1 ? undefined : next);
   return rest.some(({ saved }) => saved?.file === file);
 }
@@ -262,7 +258,32 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
 
 /** Whether a message shows the face of who replies, so that the next one can go on without it */
 export function speaks(message: Message | undefined): boolean {
-  return message !== undefined && !["user", "report", "resume"].includes(message.role);
+  return message !== undefined && !["user", "report", "resume", "feedback"].includes(message.role);
+}
+
+type EventProps = {
+  title: string;
+  /** What the model got */
+  text: string;
+  /** Whether work has begun by itself with it */
+  automatic: boolean;
+};
+
+/** What the app has sent instead of the user */
+function Event({ title, text, automatic }: EventProps) {
+  return (
+    <details className="event">
+      <summary>
+        {automatic && (
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true">
+            <path d="M7.2.8L2.2 7h3l-.6 4.2L9.8 5H6.7z" />
+          </svg>
+        )}
+        {title}
+      </summary>
+      <p className="order">{text}</p>
+    </details>
+  );
 }
 
 type LineProps = {

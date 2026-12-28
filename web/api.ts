@@ -470,9 +470,20 @@ export async function createChat(
   return id;
 }
 
-/** What the pull requests of a request need, for the expert to read */
-export async function fetchNeeds(chatId: string): Promise<string> {
-  return (await request(`/api/chats/${chatId}/needs`)).text();
+/**
+ * Gives the expert what checks and people say about its pull requests. `from` is the conversation of
+ * tsukibito in which the user has decided that, if it isn't the one of the request.
+ */
+export async function passFeedback(
+  chatId: string,
+  choice: { model: string; effort: Effort | null } | { from: string },
+): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/feedback`, choice);
+}
+
+/** Whether the expert begins by itself with comments on its pull requests */
+export async function setOnComments(chatId: string, on: boolean): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/on-comments`, { on });
 }
 
 export async function finishRequest(chatId: string): Promise<void> {

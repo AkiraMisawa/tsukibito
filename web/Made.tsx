@@ -1,17 +1,16 @@
 import { useId, useState } from "react";
+import type { Texts } from "../shared/locales/index.ts";
 import type { ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { useTexts } from "./language.ts";
 import { projectLink } from "./place.ts";
-import { describeStanding } from "./PullRequestLine.tsx";
 
 /** The pull requests of a request, above its input. One is a link, several are a list to open. */
 export function Made({ pullRequests }: { pullRequests: PullRequest[] }) {
   const id = useId();
   const texts = useTexts().project.made;
   const [first, ...others] = pullRequests;
-  // One that needs work has a line of its own.
-  if (!first || (others.length === 0 && first.needsWork)) return null;
+  if (!first) return null;
   const open = pullRequests.filter(({ state }) => state === "open").length;
   const label = texts.pullRequests(pullRequests.length);
   return (
@@ -87,7 +86,7 @@ function PullRequestItems({ pullRequests }: { pullRequests: PullRequest[] }) {
 
 type PullRequestLinkProps = { pullRequest: PullRequest; withTitle?: boolean };
 
-function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProps) {
+export function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProps) {
   const texts = useTexts();
   const { url, repository, number, title, state, checks, conflicts, needsWork } = pullRequest;
   const isBlocked = state === "open" && (checks === "failed" || conflicts);
@@ -100,6 +99,21 @@ function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProp
       <small className={look}>{describeStanding(pullRequest, texts)}</small>
     </a>
   );
+}
+
+/** What the user has to know about a pull request, in a few words */
+export function describeStanding(pullRequest: PullRequest, { pullRequest: texts, merge: { planned } }: Texts): string {
+  const { state, checks, failed, comments, approved, conflicts, merge } = pullRequest;
+  if (state !== "open") return texts[state];
+  return [
+    checks === "failed" ? texts.failed(failed) : checks && !(checks === "passed" && conflicts) && texts[checks],
+    conflicts && texts.conflicts,
+    comments > 0 && texts.comments(comments),
+    approved && texts.approved,
+    merge.waitsFor && planned,
+  ]
+    .filter(Boolean)
+    .join(" · ") || texts.open;
 }
 
 function FileLink({ project, file: { file, title } }: { project: string; file: ProjectFile }) {

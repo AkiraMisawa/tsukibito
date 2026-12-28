@@ -64,6 +64,8 @@ export type FakeForge = {
   commit(files: Files, branch?: string): Promise<void>;
   /** Someone merges the last pull request into one commit, with these files as they want them. */
   merge(files?: Files): Promise<void>;
+  /** Holds back every answer. Resolves when someone asks, with what lets the answers go. */
+  hold(): Promise<() => void>;
   /** Answers nothing anymore. Resolves when someone asks. */
   fallSilent(): Promise<void>;
 };
@@ -110,9 +112,11 @@ export async function startFakeForge({
   const sentReviews: object[] = [];
   const waiting: FakeForge["waiting"] = { personally: [], asTeam: [] };
   let ignore: (() => void) | null = null;
+  let held: (() => Promise<void>) | null = null;
 
   const server = createServer(async (req, res) => {
     if (ignore) return ignore();
+    await held?.();
     const url = new URL(req.url!, "http://forge.invalid");
     const answer = (status: number, content: object) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -193,10 +197,13 @@ export async function startFakeForge({
       if (part) {
         return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
       }
-      const { base, ...known } = pullRequests[Number(number) - 1]!;
-      const head = { sha: await latestOf(known) };
-      const mergeable = mergeable_state === "unknown" ? null : mergeable_state !== "dirty";
-      answer(200, { ...known, head, base: { ref: base }, mergeable, mergeable_state });
+      const { head, base, ...known } = pullRequests[Number(number) - 1]!;
+      const { stdout } = await git(["rev-parse", head], { directory: repository });
+      const sha = stdout.toString().trim();
+      const combined = git(["merge-tree", "--write-tree", base, sha], { directory: repository });
+      const isMergeable = await combined.then(() => mergeable_state !== "dirty", () => false);
+      const mergeable = mergeable_state === "unknown" ? null : isMergeable;
+      answer(200, { ...known, head: { sha }, base: { ref: base }, mergeable, mergeable_state });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -292,6 +299,18 @@ export async function startFakeForge({
     commit,
     propose,
     git: (...args) => git(args, { directory: repository }),
+    hold: () => {
+      const { promise, resolve: goOn } = Promise.withResolvers<void>();
+      return new Promise((resolve) => {
+        held = () => {
+          resolve(() => {
+            held = null;
+            goOn();
+          });
+          return promise;
+        };
+      });
+    },
     fallSilent: () => new Promise((resolve) => (ignore = resolve)),
     merge: (corrections) => merge(pullRequests.at(-1)!, corrections),
     read: (branch, path) =>

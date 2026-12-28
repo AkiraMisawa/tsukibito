@@ -5,10 +5,9 @@ import { tidyRequest } from "./api.ts";
 import { formatAge, formatMoment, MINUTE_MS } from "./dates.ts";
 import { Face } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { MadeParts } from "./Made.tsx";
+import { describeStanding, MadeParts } from "./Made.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { describeStanding } from "./PullRequestLine.tsx";
 import { describeStep, groupOf, GROUPS, refusedMerge, stateOf, type Group } from "./requests.ts";
 import { useNow } from "./useNow.ts";
 

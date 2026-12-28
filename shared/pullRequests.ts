@@ -28,7 +28,7 @@ export type PullRequest = {
 
 /** Whether the app merges it. Only the user decides that, and only about the commit that they were shown */
 export type Merge = {
-  /** The latest commit, if the user can decide about it now or has agreed to it */
+  /** The latest commit, if the user has agreed to it or can decide something about it now */
   commit: string | null;
   /** What it waits for once the user has agreed: its checks, or that GitHub allows it */
   waitsFor: "checks" | "approval" | null;
@@ -40,3 +40,6 @@ export type Merge = {
 
 /** To merge it once nothing is in the way, not to do so after all, or to leave it to the user */
 export type MergeDecision = "merge" | "undo" | "leave";
+
+/** Whether the expert begins with comments right away, or what holds it back: a stop of the user or the tokens of today */
+export type OnComments = "begins" | "paused" | "used-up";

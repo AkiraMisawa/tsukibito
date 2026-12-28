@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChatSummary } from "../shared/chat.ts";
+import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
@@ -13,6 +13,7 @@ import { askingTool } from "./inquiries.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { keepingTool, readingTool } from "./projectTools.ts";
+import { commentsTool, pullRequestTools } from "./pullRequestTools.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
 import { reviewTools } from "./reviewTools.ts";
@@ -64,8 +65,8 @@ export function projectTools(agent: Agent, project: ProjectProfile): Tool[] {
   return [keepingTool(agent, project, { expert: null }), readingTool(agent, project)];
 }
 
-/** Tools of tsukibito in a conversation */
-export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
+/** Tools of tsukibito in a conversation. `hasCode` says whether anybody can change the code of a repository. */
+export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectProfile): Tool[] {
   return [
     tool(
       "ask_expert",
@@ -111,6 +112,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       },
       true,
     ),
+    ...(hasCode ? [commentsTool(agent)] : []),
     askingTool(agent),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
@@ -190,7 +192,7 @@ export function requestTools(
       },
     ),
     askingTool(agent),
-    ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
+    ...(workspace ? [...repositoryTools(agent, repositories, workspace), ...pullRequestTools(agent)] : []),
     // An expert knows where its own knowledge is.
     ...(expert ? [] : knowledgeTools(agent)),
     ...(project
@@ -240,6 +242,19 @@ function graphTool(agent: Agent): Tool {
   );
 }
 
+/** Those that aren't merged or closed. `newComments` have not reached the expert yet. */
+function describePullRequests({ pullRequests = [], onComments }: Partial<ExpertRequest> = {}) {
+  const open = pullRequests.filter(({ state }) => state === "open");
+  if (open.length === 0) return undefined;
+  return {
+    open: open.map(({ url, checks, approved, comments, conflicts }) => ({
+      ...{ url, checks: checks ?? undefined, approved: approved || undefined },
+      ...{ newComments: comments, conflicts: conflicts || undefined },
+    })),
+    beginsOnComments: onComments !== undefined,
+  };
+}
+
 /**
  * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
  * user discussed with it without any expert.
@@ -270,7 +285,8 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
             const { expert, state, steps, conclusion } = request ?? {};
             const place = project && names.get(project);
             const step = state !== "done" && steps ? currentStep(steps) : undefined;
-            return { id, expert, title, project: place, updatedAt, state, step, conclusion, excerpt };
+            const pullRequests = describePullRequests(request);
+            return { id, expert, title, project: place, updatedAt, state, step, conclusion, pullRequests, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },

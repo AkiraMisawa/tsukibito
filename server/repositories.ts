@@ -5,6 +5,7 @@ import type { FileChange } from "../shared/chat.ts";
 import { readDifference } from "./difference.ts";
 import { removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
+import { merge, requireResolved } from "./merge.ts";
 import type { Repository } from "./repositoryAddress.ts";
 
 /** A copy of a repository for one request */
@@ -19,9 +20,29 @@ export type Change = {
   base: string;
   /** The branch that was published for this request before, or null */
   branch: string | null;
+  /**
+   * What differs from what was published before. If the copy has taken in the base branch since then, what
+   * differs from that, which is all that the pull request changes.
+   */
   files: FileChange[];
+  /** Whether the copy has taken in the base branch since then */
+  takesIn: boolean;
+  /** The files in which there were conflicts since then */
+  conflicts: string[];
   /** For `publish` */
   tree: string;
+};
+
+/** What came of taking in what others have published */
+export type News = {
+  /** The branches that had something new */
+  branches: string[];
+  /** Where Git could not merge, in its words. The files have its marks there */
+  conflicts: string[];
+  /** Whether there can be more, because the conflicts came first */
+  isPart: boolean;
+  /** The commit with which `change` compares the copy from now on */
+  commit: string;
 };
 
 /**
@@ -130,16 +151,13 @@ export class Repositories {
     return text(await inStore(["cat-file", "blob", `${commit}:${path}`]), "");
   }
 
-  /** Compares a copy with what was published before, or with what it was made from. */
+  /** Compares a copy with what was published before, or with what it was made from or has taken in. */
   async change(workspace: string, repository: Repository): Promise<Change> {
     const store = this.store(repository);
-    const { base, branch, commit } = await this.#refs(store, workspace);
+    const { base, branch, commit, taken, conflicts } = await this.#refs(store, workspace);
     if (!base) throw new Error(`Open ${repository.name} first`);
 
-    const directory = join(this.workspace(workspace), repository.name);
-    const env = { GIT_INDEX_FILE: this.#index(store, workspace) };
-    const inCopy = (args: string[], input?: string) =>
-      this.#git([`--git-dir=${store}`, `--work-tree=${directory}`, ...args], { directory, env, input });
+    const inCopy = this.#inCopy(workspace, repository);
     // Not "git add", which would run Git in repositories inside of the copy.
     const listed = await inCopy(["ls-files", "-z", "-m", "-d", "-o", "--exclude-standard"]);
     // Those repositories end with a slash.
@@ -147,8 +165,58 @@ export class Repositories {
     const input = [...new Set(paths)].map((path) => `${path}\0`).join("");
     await inCopy(["update-index", "--add", "--remove", "--replace", "-z", "--stdin"], input);
     const tree = text(await inCopy(["write-tree"]));
-    const files = await readDifference(this.#inside(store), commit!, tree);
-    return { base, branch, files, tree };
+    const files = await readDifference(this.#inside(store), taken ?? commit, tree);
+    requireResolved(files);
+    return { base, branch, files, tree, takesIn: taken !== null, conflicts };
+  }
+
+  /**
+   * Fetches what others have published, and merges it into a copy: first what they have pushed to the
+   * branch of its pull request, then the branch that it is meant for. Commands can't do that, because
+   * they see no sign-in. Stops after the first one with conflicts, so that the marks of two don't mix.
+   * `isMerged` says whether the base branch has what this request has published before.
+   */
+  async takeIn(workspace: string, repository: Repository, isMerged: boolean): Promise<News> {
+    const store = this.store(repository);
+    return this.#inOrder(store, async () => {
+      let { base, branch, tree } = await this.change(workspace, repository);
+      const inStore = this.#inside(store);
+      const inCopy = this.#inCopy(workspace, repository);
+      await inStore(["fetch", "--quiet", "--prune", "origin"]);
+      const branches: string[] = [];
+      let conflicts: string[] = [];
+      for (const each of branch ? [branch, base] : [base]) {
+        const theirs = `refs/remotes/origin/${each}`;
+        const { commit, taken, conflicts: before } = await this.#refs(store, workspace);
+        const known = taken ? [commit, taken] : [commit];
+        // The branch can be gone, for example once its pull request is merged.
+        if (text(await inStore(["for-each-ref", theirs])) === "") continue;
+        // If its commits were squashed, Git doesn't see that the base branch has them.
+        const from = isMerged && each === base && !taken ? commit : undefined;
+        const news = await inStore(["rev-list", "--max-count=1", theirs, "--not", ...known]);
+        if (text(news) === "" && !from) continue;
+
+        const merged = await merge(inStore, { tree, known, theirs, from });
+        // Git leaves a file alone that has changed since it was compared, and follows no link out of the copy.
+        await inCopy(["update-index", "-q", "--refresh"]);
+        await inCopy(["read-tree", "-m", "-u", "--no-recurse-submodules", tree, merged.tree]);
+        // Comes last. If the app ends before this, the next time merges again. If it were the other way
+        // round, the next published change would undo what the others did.
+        const kind = each === branch ? "published" : branch ? "taken" : "start";
+        const names = [...new Set([...before, ...merged.files])].join("\n");
+        const list = text(await inStore(["hash-object", "-w", "--stdin"], { input: names }));
+        await inStore(["update-ref", "--stdin"], {
+          input: `update ${refs(workspace)}/${kind}/${each} ${theirs}\nupdate ${refs(workspace)}/conflicts ${list}\n`,
+        });
+        tree = merged.tree;
+        conflicts = merged.conflicts;
+        branches.push(each);
+        if (conflicts.length > 0) break;
+      }
+      const { commit, taken } = await this.#refs(store, workspace);
+      const isPart = conflicts.length > 0 && branches.at(-1) !== base;
+      return { branches, conflicts, isPart, commit: text(await inStore(["rev-parse", taken ?? commit])) };
+    });
   }
 
   /** Commits a change and pushes it. Returns what the server says, such as an address to go on. */
@@ -158,12 +226,19 @@ export class Repositories {
     { tree, branch, message }: { tree: string; branch: string; message: string },
   ): Promise<string> {
     const store = this.store(repository);
-    const { commit: parent } = await this.#refs(store, workspace);
+    const { commit: before, taken } = await this.#refs(store, workspace);
     const inStore = this.#inside(store);
-    const committed = await inStore(["commit-tree", tree, "-p", parent!, "-F", "-"], { input: message });
+    const parents = [before, ...(taken ? [taken] : [])].flatMap((parent) => ["-p", parent]);
+    const committed = await inStore(["commit-tree", tree, ...parents, "-F", "-"], { input: message });
     const commit = text(committed);
     const { stderr } = await inStore(["push", "origin", `${commit}:refs/heads/${branch}`]);
-    await inStore(["update-ref", `${refs(workspace)}/published/${branch}`, commit]);
+    await inStore(["update-ref", "--stdin"], {
+      input: [
+        `update ${refs(workspace)}/published/${branch} ${commit}\n`,
+        ...(taken ? [`delete ${taken}\n`] : []),
+        `delete ${refs(workspace)}/conflicts\n`,
+      ].join(""),
+    });
     return stderr;
   }
 
@@ -192,7 +267,21 @@ export class Repositories {
     const base = find("start");
     const branch = find("published");
     const commit = branch ? `${refs(workspace)}/published/${branch}` : `${refs(workspace)}/start/${base}`;
-    return { base, branch, commit };
+    /** What the copy has of the base branch, but the published branch doesn't have yet */
+    const taken = find("taken") === null ? null : `${refs(workspace)}/taken/${base}`;
+    // Names of files, one in each line. No Git command shows them, because they aren't a commit.
+    const list = `${refs(workspace)}/conflicts`;
+    const names = listed.split("\n").includes(list) ? text(await this.#inside(store)(["cat-file", "blob", list])) : "";
+    return { base, branch, commit, taken, conflicts: names.split("\n").filter(Boolean) };
+  }
+
+  /** Runs Git with the files of a copy, but with the settings and the index of the store. */
+  #inCopy(workspace: string, repository: Repository) {
+    const store = this.store(repository);
+    const directory = join(this.workspace(workspace), repository.name);
+    const env = { GIT_INDEX_FILE: this.#index(store, workspace) };
+    return (args: string[], input?: string) =>
+      this.#git([`--git-dir=${store}`, `--work-tree=${directory}`, ...args], { directory, env, input });
   }
 
   /** Makes the store of an address if there is none yet, and returns a way to run Git in it. */
