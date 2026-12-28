@@ -61,6 +61,8 @@ export async function open(): Promise<void> {
 }
 
 export const message = () => page.getByRole("textbox", { name: "Message" });
+/** The answers of experts in a conversation with tsukibito, each below the thread that it comes from */
+export const posts = () => page.locator("main .line:has(> .topic-link):has(.message.assistant)");
 export const reply = () => page.locator(".message.assistant");
 /** How many pixels of the conversation are below what the screen shows */
 export const belowView = () =>

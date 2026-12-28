@@ -231,7 +231,6 @@ export const ja: Texts = {
     none: "どれも選ばない",
     sendOwn: "この答えを送る",
     askFirst: "決める前に聞く",
-    seeWork: "この専門家の作業を見る",
     close: "答えずに閉じる",
   },
 
@@ -774,12 +773,7 @@ export const ja: Texts = {
     new: "新しい会話",
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
-    results: {
-      done: "が終わりました。",
-      waiting: "が返事を待っています。",
-      failed: "は途中で止まりました。",
-      replied: "から返信です。",
-    },
+    results: { waiting: "返事を待っています。", failed: "途中で止まりました。" },
     resumed: "途中で中断したので、続きから再開しました。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",
@@ -914,6 +908,13 @@ export const ja: Texts = {
     backToTalk: "会話に戻る",
     noRequests: "まだスレッドがありません。会話から頼むと、話題ごとにここに並びます。",
     crew: { lead: "担当", helps: "手伝い" },
+    peek: {
+      earlier: (count) => `前の手順 ${count}`,
+      later: (count) => `あと ${count}`,
+      review: "PRを見る",
+      answer: "スレッドで答える",
+      open: "スレッドを開く",
+    },
     list: {
       find: "スレッドを探す",
       worker: "専門家で絞る",

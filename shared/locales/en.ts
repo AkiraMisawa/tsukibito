@@ -242,7 +242,6 @@ export const en = {
     none: "None of them",
     sendOwn: "Send this answer",
     askFirst: "Ask before deciding",
-    seeWork: "See the work of this expert",
     close: "Close without an answer",
   },
 
@@ -808,12 +807,8 @@ export const en = {
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
-    results: {
-      done: "is finished.",
-      waiting: "needs a reply.",
-      failed: "could not be finished.",
-      replied: "has an answer for you.",
-    },
+    /** How the work of an expert has ended, if it isn't done */
+    results: { waiting: "Needs a reply.", failed: "Could not be finished." },
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
@@ -966,6 +961,14 @@ export const en = {
     noRequests: "No threads yet. Each topic that you ask about in the conversation appears here.",
     /** Who works on a thread */
     crew: { lead: "In charge", helps: "Helps" },
+    /** The window beside a link to a thread */
+    peek: {
+      earlier: (count: number) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),
+      later: (count: number) => `${count} more`,
+      review: "See the pull request",
+      answer: "Answer in the thread",
+      open: "Open the thread",
+    },
     /** The list of threads */
     list: {
       find: "Search the threads",

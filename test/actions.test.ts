@@ -9,6 +9,7 @@ import {
   open,
   page,
   person,
+  posts,
   reply,
   send,
   tab,
@@ -472,8 +473,7 @@ test(
     expect(await page.getByText("And the bags").count()).toBe(0);
 
     // The user is looking at the answers here.
-    const answers = page.getByText(/is finished\.|needs a reply\./);
-    await expect.poll(() => answers.count()).toBe(2);
+    await expect.poll(() => posts().count()).toBe(2);
     expect(await told()).toEqual([]);
 
     await tab("Usage").click();
@@ -487,7 +487,7 @@ test(
     ends.resolve();
     await expect.poll(told).toEqual(["Plums: Needs you"]);
     await clickLast();
-    await page.getByText("needs a reply.").waitFor();
+    await page.getByText("Needs a reply.").waitFor();
   },
 );
 

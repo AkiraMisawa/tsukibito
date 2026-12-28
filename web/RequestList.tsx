@@ -9,7 +9,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { describeStanding, MadeParts } from "./Made.tsx";
 import { crewOf, usePeople } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { describeStep, groupOf, GROUPS, refusedMerge, stateOf, threadsOf, type Group } from "./requests.ts";
+import { describeStep, groupOf, GROUPS, madeIn, refusedMerge, stateOf, threadsOf, type Group } from "./requests.ts";
 import { StateMark } from "./State.tsx";
 import { useNow } from "./useNow.ts";
 
@@ -54,9 +54,6 @@ export function RequestList(props: Props) {
   const requests = threadsOf(chats);
   const others = chats.filter(({ id, request }) => !request && id !== talkId);
   const results = files.filter(({ kind }) => kind === "files");
-  /** The thread of each conversation that is a part of one */
-  const threads = new Map(requests.flatMap(({ id, request: { parts = [] } }) => parts.map((part) => [part.id, id])));
-  const madeBy = Map.groupBy(results, ({ chatId }) => threads.get(chatId!) ?? chatId);
   const namesOf = ({ request }: ChatSummary) => crewOf(request!, people).map(({ name }) => name);
   const workers = [...new Set(requests.flatMap(namesOf))].toSorted();
   const words = wordsOf(view.words);
@@ -65,13 +62,13 @@ export function RequestList(props: Props) {
   const isSearching = words.length > 0 || worker !== "";
 
   function isWanted(chat: ChatSummary): boolean {
-    const { id, title, request } = chat;
+    const { title, request } = chat;
     const { conclusion, pullRequests } = request!;
     const made = [
       ...pullRequests.map((each) => {
         return `${each.repository} #${each.number} ${each.title ?? ""} ${describeStanding(each, texts)}`;
       }),
-      ...(madeBy.get(id) ?? []).map(({ title }) => title),
+      ...madeIn(chat, files).map(({ title }) => title),
     ];
     const names = namesOf(chat);
     const text = [title, ...names, describeStep(chat, project, texts), conclusion, ...made].join("\n");
@@ -113,7 +110,7 @@ export function RequestList(props: Props) {
                 key={chat.id}
                 chat={chat}
                 project={project}
-                files={madeBy.get(chat.id) ?? []}
+                files={madeIn(chat, files)}
                 now={now}
                 onTidy={(tidied) => tidy(chat.id, tidied)}
               />

@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
 import type { MergeDecision } from "../shared/pullRequests.ts";
-import { open, page, person, send, watchNotifications } from "./browser.ts";
+import { open, page, person, posts, send, watchNotifications } from "./browser.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { app, azure, FIRST, host, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
@@ -393,7 +393,7 @@ async function publishInProject(forge: FakeForge): Promise<void> {
   await send("Round the prices");
   const question = page.getByRole("region", { name: "Question" });
   await question.getByRole("button", { name: "Allow" }).click();
-  await page.getByText("Round needs a reply.").waitFor();
+  await page.getByText("Needs a reply.").waitFor();
   await settle();
   writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
   const change = { title: "Round prices", description: "Not rounded", branch: "round" };
@@ -402,7 +402,7 @@ async function publishInProject(forge: FakeForge): Promise<void> {
     calls: [{ by: BY_DEVELOPER, ...propose(change) }],
   });
   forge.opinions.check_runs = [{ ...PASSED, status: "in_progress", conclusion: null }];
-  await page.getByText("Round needs a reply.").hover();
+  await page.getByText("Needs a reply.").hover();
   await page.getByRole("button", { name: "Reply to Developer" }).click();
   await send("Open a pull request");
   await question.getByText("May I open a pull request").waitFor();
@@ -483,7 +483,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await own.fill("Is it tested?");
   await own.press("Enter");
   await page.locator(".message.user").last().getByText("Is it tested?").waitFor();
-  await expect.poll(() => page.getByText("has an answer for you.").count()).toBe(2);
+  await expect.poll(() => posts().count()).toBe(3);
   opinions.check_runs = [PASSED];
   opinions.forbids = "Not on a Sunday";
   await check(3);
@@ -500,7 +500,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   const pane = page.getByRole("complementary", { name: "Threads, tasks and files" });
   await pane.getByText(/Pull request 1: .*Not on a Sunday/).waitFor();
   opinions.forbids = null;
-  await card.getByRole("link", { name: "See the work of this expert" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Round", exact: true }).last().click();
   // Beside the conversation, the card stands only with the request.
   await pane.getByRole("region", { name: "Merge" }).waitFor();
   await expect.poll(() => card.count()).toBe(1);

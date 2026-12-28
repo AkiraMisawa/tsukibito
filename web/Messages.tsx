@@ -290,6 +290,8 @@ type LineProps = {
   person: Person;
   /** Whether the same person has just spoken. The face and the name are then left out */
   goesOn?: boolean;
+  /** Which thread it comes from, if not this one */
+  topic?: ReactNode;
   /** The words that the user can reply to */
   said?: string;
   /** The request that they belong to, if they stand in a conversation of tsukibito */
@@ -298,12 +300,13 @@ type LineProps = {
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, said, request, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, topic, said, request, children }: LineProps) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
   const about: Omit<Said, "text"> = { name, request: request ?? null };
   return (
     <div className="line" data-said={said === undefined ? undefined : JSON.stringify(about)}>
+      {topic}
       {goesOn ? <span /> : <Face shape={shape} />}
       <div>
         {!goesOn && (
