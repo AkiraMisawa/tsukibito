@@ -4631,11 +4631,6 @@ i.automatic {
   justify-self: start;
 }
 
-.record h4 {
-  margin: 8px 0 0;
-  font-size: inherit;
-}
-
 .record li.permission {
   grid-template-columns: minmax(0, 1fr) auto;
 }
