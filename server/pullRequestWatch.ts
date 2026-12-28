@@ -12,7 +12,7 @@ const QUIET_INTERVAL_MS = 5 * CHECK_INTERVAL_MS;
 /** Checks can begin a while after a push. */
 const BEGIN_MS = 10 * CHECK_INTERVAL_MS;
 
-type Opened = Pick<PullRequest, "url" | "repository" | "number"> & {
+type Opened = Pick<PullRequest, "url" | "repository" | "number" | "title"> & {
   /** Of the repository */
   address: string;
 };
@@ -75,6 +75,8 @@ export class PullRequestWatch {
     const { comments = 0, newest = null, approved = false } = known ?? {};
     const added: Stored = {
       ...{ ...opened, pushedAt: Date.now(), comments, newest, approved, settled },
+      // Further changes to it leave the title as it is.
+      title: known?.title ?? opened.title,
       ...{ state: "open", checks: null, failed: [], sha: null, problem: null },
     };
     this.#save(chatId, [...others, added]);
@@ -83,9 +85,9 @@ export class PullRequestWatch {
 
   of(chatId: string): PullRequest[] {
     return (this.#all.get(chatId) ?? []).map((stored) => {
-      const { url, repository, number, state, checks, failed, comments, approved, problem } = stored;
+      const { url, repository, number, title, state, checks, failed, comments, approved, problem } = stored;
       const needsWork = needsDecision(stored);
-      return { url, repository, number, state, checks, failed, comments, approved, needsWork, problem };
+      return { url, repository, number, title, state, checks, failed, comments, approved, needsWork, problem };
     });
   }
 

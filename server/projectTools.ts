@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { z } from "zod";
+import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { fileLines } from "./projectNews.ts";
@@ -7,7 +8,6 @@ import type { Keeping, ProjectProfile } from "./projects.ts";
 import { refuseMark } from "./secretGuard.ts";
 import { correctSpreadsheet, isSpreadsheet, readSpreadsheet, writeSpreadsheet } from "./spreadsheets.ts";
 import { tool } from "./tool.ts";
-import { normalize, wordsOf } from "./words.ts";
 
 const MAX_READ_LENGTH = 20_000;
 const MAX_LISTED = { memory: 60, files: 30 };

@@ -693,6 +693,8 @@ export const en = {
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
+    steps: (number: number, count: number) => `Step ${number}/${count}`,
+    stepAhead: "Not begun",
   },
 
   requests: {
@@ -724,6 +726,8 @@ export const en = {
     asks: (expert: string, question: string) => `${expert} asks: ${question}`,
     awaitsReply: (expert: string) => `${expert} is waiting for your reply.`,
     working: (expert: string) => `${expert} is working on it.`,
+    workingAt: (expert: string, step: string, number: number, count: number) =>
+      `${expert} is at step ${number} of ${count}: ${step}.`,
     queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     paused: (expert: string) => `${expert} goes on when the project does.`,
     limited: (expert: string) => `${expert} waits for the end of a usage limit, and then goes on.`,
@@ -836,7 +840,35 @@ export const en = {
     back: "Back",
     backToTalk: "Back to the conversation",
     noRequests: "No requests yet. What you ask for in the conversation appears here.",
-    older: (count: number) => `Older ones (${count})`,
+    /** The list of requests */
+    list: {
+      find: "Search the requests",
+      worker: "Whose requests to show",
+      everybody: "All experts",
+      nothing: "No request fits.",
+      look: "To look at",
+      tidied: "Put away",
+      hints: { waiting: "They go on once you answer", look: "There is something for you" },
+      more: (count: number) => `Show ${count} more`,
+      begun: (time: string) => `began ${time}`,
+      step: (name: string, number: number, count: number) => `${name} (${number}/${count})`,
+      awaitsReply: "Waits for your reply",
+      stopped: "Stopped. It goes on when you write to it.",
+      queued: "Begins as soon as another request has ended",
+      limited: "Goes on once a usage limit is over",
+      paused: "Goes on when the project does",
+      tidy: (title: string) => `Put "${title}" away`,
+      reopen: (title: string) => `Get "${title}" back`,
+      unopened: "Not opened yet",
+      newest: "New results",
+      allFiles: "See all",
+    },
+    /** What a request has made */
+    made: {
+      pullRequests: (count: number) => `${count} pull requests`,
+      open: (count: number) => (count === 0 ? "none open" : `${count} open`),
+      merged: (count: number) => `${count} merged`,
+    },
     talks: (count: number) => `Earlier conversations (${count})`,
     outside: "Without a project",
 

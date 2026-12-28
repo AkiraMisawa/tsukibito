@@ -50,9 +50,9 @@ test.for(MODELS)("%s can search and write, and isn't sent more than others", { t
   const { instructions = "", tools, input } = lastBody();
   expect(tools.map(({ name }) => name)).toEqual(expect.arrayContaining(["apply_patch", "rg", "view"]));
   const system = input.filter(({ role }) => role === "system");
-  // About 11,400 characters, and 1,900 more that mai-code-2-flash gets about safety. What the SDK
+  // About 12,200 characters, and 1,900 more that mai-code-2-flash gets about safety. What the SDK
   // says to these models about writing code would be 4,000 more.
-  expect(instructions.length + JSON.stringify([tools, system]).length).toBeLessThan(14_000);
+  expect(instructions.length + JSON.stringify([tools, system]).length).toBeLessThan(15_000);
 });
 
 test("an expert searches, and changes its files once the user has allowed each", { tags: ["KNOW-6", "SAFE-7"] }, async () => {

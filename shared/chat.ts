@@ -6,6 +6,7 @@ import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
+import type { Steps } from "./steps.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -263,8 +264,22 @@ export type ExpertRequest = {
   automatic?: boolean;
   /** Why it ended early */
   problem?: Problem;
-  /** Whether it ended without the user having seen it */
+  /** Whether it ended without the user having seen it, also in the conversation that made it */
   unread?: boolean;
+  /** Whether it has a result, and the user hasn't opened the request since */
+  unopened?: boolean;
+  /** Whether the user has put it away */
+  tidied?: boolean;
+  /** Whether the user has ended the last reply */
+  stopped?: boolean;
+  /** While it is in progress: since when, in ISO 8601 */
+  since?: string;
+  /** While it is in progress: what the expert is doing */
+  activity?: Activity;
+  /** One line of what the expert has written last */
+  gist?: string;
+  /** Not set if it is short, or if the expert hasn't named them */
+  steps?: Steps;
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
   /** Set if it is a review of a pull request, which the review agent does */

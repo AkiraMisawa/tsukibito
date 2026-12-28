@@ -6,6 +6,8 @@ export type PullRequest = {
   /** The name of the repository */
   repository: string;
   number: number;
+  /** Not set if it was opened before the app kept it */
+  title?: string;
   state: "open" | "merged" | "closed";
   /** null if there are none, or if the sign-in may not see them */
   checks: "running" | "passed" | "failed" | null;
