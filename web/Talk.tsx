@@ -11,7 +11,7 @@ import { closestEffort, type Effort } from "../shared/effort.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
-import type { Project, ProjectFile } from "../shared/projects.ts";
+import type { Project, SavedFile } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   answerApproval,
@@ -29,6 +29,7 @@ import {
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
 import { EffortPicker } from "./EffortPicker.tsx";
+import { GoneFile } from "./FileCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
 import { Line, Messages, speaks } from "./Messages.tsx";
@@ -65,14 +66,14 @@ export type TalkProps = {
   brief?: ReactNode;
   /** The project that it belongs to */
   project?: Project;
+  /** Shows a result that was saved in the project. Not set outside of a project */
+  renderFile?: (saved: SavedFile) => ReactNode;
   /** Whether it is a request in the pane beside another conversation, which names it already */
   inPane?: boolean;
   /** The request that is in the pane beside this conversation, and asks its questions there */
   besideId?: string | null;
   /** What stands above the conversation instead of its title */
   heading?: ReactNode;
-  /** Those of the project that it has made */
-  files?: ProjectFile[];
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -87,7 +88,9 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, brief, project, inPane = false, besideId, heading, files = [] } = props;
+  const { chatId, expertId, draft, brief, project, inPane = false, besideId, heading } = props;
+  // The conversation can have left its project.
+  const renderFile = props.renderFile ?? (({ file }) => <GoneFile key={file} file={file} />);
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
@@ -172,7 +175,7 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  function renderResult({ id, title, state, text, problem }: RequestResult) {
+  function renderResult({ id, title, state, text, problem, files = [] }: RequestResult) {
     const asked = chats.find((chat) => chat.id === id);
     return (
       <Line person={people(workerOn(asked?.request))}>
@@ -183,6 +186,7 @@ export function Talk(props: TalkProps) {
         <div className="message assistant">
           <ReplyText text={text} writing={false} />
         </div>
+        {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
       </Line>
     );
   }
@@ -305,6 +309,7 @@ export function Talk(props: TalkProps) {
           opening={describeOpening()}
           renderRequest={renderRequest}
           renderResult={renderResult}
+          renderFile={renderFile}
           queue={chat.queue}
           queueNote={chat.running ? texts.chats.afterReply : describeWait(person.name, project, texts)}
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
@@ -347,7 +352,7 @@ export function Talk(props: TalkProps) {
             {text} {link}
           </p>
         ))}
-        {request && <Made project={project?.id} files={files} pullRequests={request.pullRequests} />}
+        {request && <Made pullRequests={request.pullRequests} />}
         {request?.pullRequests.filter(({ needsWork }) => needsWork).map((each) => (
           <PullRequestLine
             key={each.url}

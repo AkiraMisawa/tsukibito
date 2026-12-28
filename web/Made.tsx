@@ -1,53 +1,51 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import type { ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { useTexts } from "./language.ts";
 import { projectLink } from "./place.ts";
 import { describeStanding } from "./PullRequestLine.tsx";
 
-type Props = {
-  /** The id of the project that the files are in */
-  project?: string;
-  files: ProjectFile[];
-  pullRequests: PullRequest[];
-};
-
-/** What a request has made so far, above its input. One thing is a link, several are a list to open. */
-export function Made({ project, files, pullRequests }: Props) {
+/** The pull requests of a request, above its input. One is a link, several are a list to open. */
+export function Made({ pullRequests }: { pullRequests: PullRequest[] }) {
+  const id = useId();
   const texts = useTexts().project.made;
-  if (files.length + pullRequests.length === 0) return null;
+  const [first, ...others] = pullRequests;
+  // One that needs work has a line of its own.
+  if (!first || (others.length === 0 && first.needsWork)) return null;
   const open = pullRequests.filter(({ state }) => state === "open").length;
+  const label = texts.pullRequests(pullRequests.length);
   return (
     <div className="made">
-      {files.length === 1 && <FileLink project={project!} file={files[0]!} />}
-      {files.length > 1 && (
-        <Opener label={texts.files(files.length)} icon={<FileIcon />}>
-          {files.map((file) => (
-            <li key={file.file}>
-              <FileLink project={project!} file={file} />
-            </li>
-          ))}
-        </Opener>
-      )}
-      {/* One that needs work has a line of its own. */}
-      {pullRequests.length === 1 && !pullRequests[0]!.needsWork && (
-        <PullRequestLink pullRequest={pullRequests[0]!} />
-      )}
-      {pullRequests.length > 1 && (
-        <Opener
-          label={texts.pullRequests(pullRequests.length)}
-          detail={texts.open(open)}
-          icon={<BranchIcon merged={open === 0} />}
-        >
-          <PullRequestItems pullRequests={pullRequests} />
-        </Opener>
+      {others.length === 0 ? (
+        <PullRequestLink pullRequest={first} />
+      ) : (
+        <>
+          <button type="button" className="part" popoverTarget={id}>
+            <BranchIcon merged={open === 0} />
+            {label}
+            <small>{texts.open(open)}</small>
+          </button>
+          <ul id={id} popover="auto" className="made-list" aria-label={label}>
+            <PullRequestItems pullRequests={pullRequests} />
+          </ul>
+        </>
       )}
     </div>
   );
 }
 
-/** The same below a request in a list. Merged pull requests are only counted until the user asks for them. */
-export function MadeParts({ project, files, pullRequests }: Props) {
+type PartsProps = {
+  /** The id of the project that the files are in */
+  project: string;
+  files: ProjectFile[];
+  pullRequests: PullRequest[];
+};
+
+/**
+ * What a request has made, below it in a list. Merged pull requests are only counted until the
+ * user asks for them.
+ */
+export function MadeParts({ project, files, pullRequests }: PartsProps) {
   const texts = useTexts().project.made;
   const [isListed, setListed] = useState(false);
   if (files.length + pullRequests.length === 0) return null;
@@ -66,7 +64,7 @@ export function MadeParts({ project, files, pullRequests }: Props) {
         </button>
       )}
       {files.map((file) => (
-        <FileLink key={file.file} project={project!} file={file} />
+        <FileLink key={file.file} project={project} file={file} />
       ))}
       {isListed && (
         <ul className="made-list">
@@ -74,25 +72,6 @@ export function MadeParts({ project, files, pullRequests }: Props) {
         </ul>
       )}
     </div>
-  );
-}
-
-type OpenerProps = { label: string; detail?: string; icon: ReactNode; children: ReactNode };
-
-/** A button with a list that closes by itself when the user goes elsewhere */
-function Opener({ label, detail, icon, children }: OpenerProps) {
-  const id = useId();
-  return (
-    <>
-      <button type="button" className="part" popoverTarget={id}>
-        {icon}
-        {label}
-        {detail && <small>{detail}</small>}
-      </button>
-      <ul id={id} popover="auto" className="made-list" aria-label={label}>
-        {children}
-      </ul>
-    </>
   );
 }
 

@@ -68,7 +68,7 @@ test(
     // A look at one request doesn't change what the list shows, and the result is no longer new.
     await row("Count").getByRole("link", { name: "Count Stock" }).click();
     await pane().getByText("Please: Count").waitFor();
-    await pane().locator("footer").getByRole("link", { name: "count.csv" }).waitFor();
+    await pane().locator(".file-card", { hasText: "count.csv" }).waitFor();
     await pane().getByRole("link", { name: "Back" }).click();
     await group("Done 1").waitFor();
     expect(await titles()).toEqual(["Count"]);

@@ -32,17 +32,21 @@ export function ReplyText({ text, writing }: { text: string; writing: boolean })
 function TableView({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
   const writing = useContext(WritingContext);
   const table = useMemo(() => (writing ? null : readTable(node!)), [writing, node]);
-  const plain = (
-    <div className="table">
-      <table {...props} />
-    </div>
-  );
+  const plain = <PlainTable {...props} />;
   return table ? (
     <Suspense fallback={plain}>
       <TableGrid table={table} />
     </Suspense>
   ) : (
     plain
+  );
+}
+
+export function PlainTable({ node: _, ...props }: ComponentProps<"table"> & ExtraProps) {
+  return (
+    <div className="table">
+      <table {...props} />
+    </div>
   );
 }
 

@@ -89,3 +89,10 @@ export const JAPANESE_ANSWER = {
   text: "数えました。\n\n16箱です。**梨も数えますか？** 棚は2つです。",
   question: "梨も数えますか？",
 };
+
+/** A number in a sentence without spaces changes. */
+export const JAPANESE_CHANGE = {
+  before: "残りは4箱です。",
+  after: "残りは12箱です。",
+  shown: "残りは<del>4</del><ins>12</ins>箱です。",
+};

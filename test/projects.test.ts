@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { localDay } from "../shared/days.ts";
 import type { ChatSummary } from "../shared/chat.ts";
-import type { Project, ProjectDraft, ProjectFile, ProjectState, ShownFile } from "../shared/projects.ts";
+import type {
+  FileVersion,
+  Project,
+  ProjectDraft,
+  ProjectFile,
+  ProjectState,
+  ShownFile,
+} from "../shared/projects.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import type { Call } from "./fake-azure.ts";
@@ -374,6 +381,107 @@ test("the user saves and deletes what a project keeps", { tags: ["PROJ-6"] }, as
 
   expect((await remove(`/api/projects/${project}/file?file=files/page.html`)).ok).toBe(true);
   expect((await files(project)).map(({ title }) => title).sort()).toEqual(["long.txt", "picture.png"]);
+});
+
+test("a result stands where it was saved, also after a restart", { tags: ["PROJ-22"] }, async () => {
+  addExpert("stock", "Stock");
+  const table = { kind: "files", name: "count.csv", content: "shelf,boxes\n1,4\n" };
+  const calls = [
+    ask("stock", "Count"),
+    keep(STOCK, table),
+    keep(STOCK, { ...table, content: "shelf,boxes\n1,5\n", replace: true }),
+    keep(STOCK, { kind: "memory", name: "limit.md", content: "# At most 5 boxes" }),
+    // It exists, so nothing is saved.
+    keep(STOCK, table),
+    keep(STOCK, { kind: "files", name: "why.md", content: "# Why" }),
+    { by: STOCK, name: "finish_request", args: { conclusion: "4" } },
+  ];
+  await restartWith({ words: ["Four"], calls });
+  const project = await addProject();
+  const id = await createChat({ project });
+  await say(id);
+  const files = [{ file: "files/count.csv", version: 2 }, { file: "files/why.md", version: 1 }];
+  const count = (await chats()).find(({ title }) => title === "Count")!;
+  const savedIn = async (chatId: string) => {
+    const { messages } = await watchUntil(chatId, () => true);
+    return messages.flatMap(({ role, text, saved }) => (role === "file" ? [[text, saved?.version]] : []));
+  };
+  const all = [["count.csv", 1], ["count.csv", 2], ["why.md", 1]];
+  expect(await savedIn(count.id)).toEqual(all);
+  const { queue } = await watchUntil(id, () => true);
+  expect(queue[0]!.results).toEqual([expect.objectContaining({ title: "Count", state: "done", files })]);
+
+  // tsukibito hears of them with the answer, and they are still there when it has it.
+  await say(id, "And now?");
+  expect(sentTo(MANAGER).at(-1)).toContain("files/count.csv:2|files/why.md:1");
+  await restartWith({ words: ["Four"], calls: [] });
+  expect(await savedIn(count.id)).toEqual(all);
+  const { messages } = await watchUntil(id, () => true);
+  expect(messages.flatMap(({ results = [] }) => results)).toEqual([
+    expect.objectContaining({ title: "Count", text: "Four", files }),
+  ]);
+});
+
+test("what replaces something is a new version, and the user brings an old one back", { tags: ["PROJ-23"] }, async () => {
+  addExpert("stock", "Stock");
+  const report = { kind: "files", name: "report.md", content: "# Four boxes" };
+  const note = { kind: "memory", name: "limit.md", content: "# At most 5 boxes" };
+  const calls = [
+    keep(MANAGER, report),
+    keep(MANAGER, note),
+    ask("stock", "Count"),
+    keep(STOCK, { ...report, content: "# Five boxes", replace: true }),
+    // The same again is nothing new.
+    keep(STOCK, { ...report, content: "# Five boxes", replace: true }),
+    keep(STOCK, { ...note, content: "# At most 9 boxes", replace: true }),
+  ];
+  await restartWith({ words: ["ok"], calls });
+  const project = await addProject();
+  const id = await createChat({ project });
+  await say(id);
+  const count = (await chats()).find(({ title }) => title === "Count")!;
+  const about = (file: string, version?: number) =>
+    new URLSearchParams({ file, ...(version && { version: String(version) }) });
+  const versions = (file: string) =>
+    get<FileVersion[]>(`/api/projects/${project}/versions?${about(file)}`);
+  const text = async (file: string, version?: number) =>
+    (await get<ShownFile>(`/api/projects/${project}/file?${about(file, version)}`)).text;
+
+  expect(await files(project)).toContainEqual(
+    expect.objectContaining({ file: "files/report.md", title: "Five boxes", version: 2, expert: "stock" }),
+  );
+  const first = { version: 1, chatId: id, expert: null, updatedAt: expect.any(String) };
+  const second = { version: 2, chatId: count.id, expert: "stock", updatedAt: expect.any(String) };
+  expect(await versions("files/report.md")).toEqual([second, first]);
+  expect(await versions("memory/limit.md")).toEqual([second, first]);
+  expect(await text("files/report.md", 1)).toBe("# Four boxes");
+  expect(await text("files/report.md", 2)).toBe("# Five boxes");
+  expect(await text("memory/limit.md", 1)).toBe("# At most 5 boxes");
+  const copy = await app.request(`${ORIGIN}/api/projects/${project}/copy?${about("files/report.md", 1)}`);
+  expect(await copy.text()).toBe("# Four boxes");
+
+  // What the user has changed by hand stays, too.
+  write(`projects/${project}/files/report.md`, "# Six boxes");
+  const restore = (version: number) =>
+    post(`/api/projects/${project}/restore`, { file: "files/report.md", version });
+  expect((await restore(1)).status).toBe(204);
+  expect(await text("files/report.md")).toBe("# Four boxes");
+  expect(await text("files/report.md", 2)).toBe("# Six boxes");
+  const third = { version: 3, restored: 1, updatedAt: expect.any(String) };
+  expect(await versions("files/report.md")).toEqual([third, second, first]);
+
+  expect((await restore(9)).status).toBe(404);
+  expect((await restore(0)).status).toBe(400);
+  for (const [version, status] of [["9", 404], ["0", 400], ["../1", 400]] as const) {
+    const query = new URLSearchParams({ file: "files/report.md", version });
+    expect((await app.request(`${ORIGIN}/api/projects/${project}/file?${query}`)).status).toBe(status);
+  }
+
+  // Deleting it leaves nothing, and another file of this name begins anew.
+  await remove(`/api/projects/${project}/file?${about("files/report.md")}`);
+  expect(existsSync(join(home, "projects", project, ".versions", "files", "report.md"))).toBe(false);
+  write(`projects/${project}/files/report.md`, "# Seven boxes");
+  expect(await versions("files/report.md")).toEqual([{ version: 1, updatedAt: expect.any(String) }]);
 });
 
 test("an expert reads the folders of the project in place", { tags: ["PROJ-7", "SAFE-6"] }, async () => {
