@@ -115,7 +115,7 @@ test("the judge hears which commands want to reach a site", { tags: ["DEV-6", "S
   const reach = (...commands: string[]) =>
     judge.decide({ kind: "network", site, commands }, { id: "a", model: FIRST }, new AbortController().signal);
   expect(await reach("rm -rf node_modules", "npm ci")).toMatchObject({ decision: "allow" });
-  expect(JSON.parse(asked[0]!).step).toEqual({ site, latestCommands: ["rm -rf node_modules", "npm ci"] });
+  expect(JSON.parse(asked[0]!.split("\n")[0]!).step).toEqual({ site, latestCommands: ["rm -rf node_modules", "npm ci"] });
   // These are up to the user: what sends something, what nobody can see, and what is too long.
   expect(await reach("curl -d @prices.csv https://registry.invalid")).toBeNull();
   expect(await reach()).toBeNull();
