@@ -188,6 +188,8 @@ export const en = {
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
+    doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
+    noJudgement: "The judge gave no answer, so this is up to you.",
     deny: "Deny",
   },
 
@@ -766,7 +768,7 @@ export const en = {
     allowFolder: (path: string) => `Allow reading ${path}`,
     uses: "What it uses",
     usesHint:
-      "Its file names these. The expert asks before it uses one that you haven't allowed. What you allow here holds for the other experts, too. Tools that can change something still ask.",
+      "Its file names these. What you allow here goes ahead without a question or a judge, for the other experts, too. That doesn't include tools that can change something.",
     useAllowed: "Allowed",
     allowUses: (count: number) => (count === 1 ? "Allow the chosen one" : `Allow the chosen ${count}`),
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
@@ -1069,7 +1071,18 @@ export const en = {
   permissions: {
     title: "Permissions",
     intro:
-      "Experts and tsukibito ask you before they open a page or use a tool, unless it is on this list. The list stays the same when the app or a model is updated.",
+      "The app decides what tsukibito and the experts have to ask you before they do it. That stays the same when the app or a model is updated.",
+    modes: {
+      auto: {
+        name: "Automatic",
+        about:
+          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages and tools and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that. If in doubt, you are asked.",
+      },
+      allowlist: {
+        name: "Only what I allow",
+        about: "What you have always allowed goes ahead, and you are asked about everything else. No model decides.",
+      },
+    },
     list: "Always allowed",
     none: 'Nothing yet. When you are asked, you can choose "Always allow".',
     tools: (server: string) => `Tools of ${server} that only read`,
@@ -1078,13 +1091,21 @@ export const en = {
     old: "Not used for over 3 months. Do you still need it?",
     remove: "Take back",
     removeOf: (target: string) => `Take back ${target}`,
-    removed: "Taken back, so you are asked again",
+    removed: "Taken back",
     undo: "Undo",
     undoOf: (target: string) => `Allow ${target} again`,
     ahead: "Allow a site ahead",
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
-    hint: "You are always asked about pull requests, commands outside of the sandbox, new experts and automatic work. Tools that can change something, and what experts write down, can be allowed for one conversation.",
+    hint: "In both modes, you are asked about pull requests, commands outside of the sandbox, new experts and automatic work, and about what experts write down.",
+    passed: "What the judge let pass",
+    passedHint: "It reads what you have written and the step, but no results. For a tool that only reads, it decides once in a conversation. What it uses is on the usage page.",
+    nonePassed: "Nothing yet.",
+    allPassed: (count: number) => `Show all ${count}`,
+    allowAlways: "Always allow",
+    allowAlwaysOf: (target: string) => `Always allow ${target}`,
+    /** Below a conversation */
+    passedHere: (count: number) => `Judge: ${count} passed`,
   },
   secrets: {
     /** What people call them, for finding them in a message */
@@ -1138,6 +1159,7 @@ export const en = {
       azure: "Azure OpenAI",
       claude: "Claude",
       experts: "Experts",
+      permissions: "Permissions",
       tasks: "Tasks",
       tools: "Tools",
       app: "App",
@@ -1232,6 +1254,11 @@ export const en = {
         title: "Tokens for reviews per day",
         help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
       },
+      "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
+      "permissions.model": {
+        title: "Model of the judge",
+        help: "It decides in the automatic mode. A small and fast one keeps the waiting and the tokens down.",
+      },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
         help: "What experts may use per day for tasks that they begin by themselves. After that, they ask first. Which experts may do that is in their own settings.",
@@ -1258,6 +1285,7 @@ export const en = {
 
     languageAuto: "Same as the browser",
     defaultModelAuto: "Choose automatically",
+    judgeModelAuto: "The one of the conversation",
     /** For a setting whose default has no name */
     notSet: "Not set",
     missingFonts: (names: string) => `Not on this computer: ${names}. The app shows the next font instead.`,

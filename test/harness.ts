@@ -41,7 +41,8 @@ export async function start(more: object = {}) {
   const supplier = WITH_CLAUDE
     ? { claude: { enabled: true, baseUrl: azure.url, apiKeyEnv: "TEST_CLAUDE_KEY" } }
     : { azure: { baseUrl: azure.url, models } };
-  const config = { ...supplier, ...more };
+  // Only some tests are about the judge. The others answer every question themselves.
+  const config = { ...supplier, permissions: { mode: "allowlist" }, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));
   host = await Host.start(home);
   app = createApp(host, inject("webRoot"));

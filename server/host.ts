@@ -203,6 +203,7 @@ export class Host {
         change: (path, value) => this.changeSetting(["experts", ...path], value),
       },
       parallelRequests: () => this.#config.parallelRequests,
+      permissions: () => this.#config.permissions,
       tasks: this.tasks,
       tokensPerDay: {
         tasks: () => this.#config.taskTokensPerDay,
@@ -291,7 +292,7 @@ function check(text: string): Config {
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
     const { $schema, language, appearance, port, prices, experts, ...others } = config;
-    const { parallelRequests, personalRepository, sharing, ...more } = others;
+    const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
     const { workday, taskTokensPerDay, reviewTokensPerDay, ...rest } = more;
     return { ...rest, repository: sharing.repository };
   };

@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import { globSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import type { McpServerStatus, ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
+import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
-import { CLAUDE } from "../../shared/models.ts";
+import { CLAUDE, claudeModelId } from "../../shared/models.ts";
 import { claudeDirectory, claudeEnv, type Config } from "../config.ts";
-import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
+import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
 import { isInside } from "../permissions.ts";
 import { ToolEvents } from "../toolEvents.ts";
-import { isSignedIn } from "./account.ts";
+import { hasPlan, isSignedIn } from "./account.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
@@ -143,6 +143,38 @@ export class ClaudeEngine implements Engine {
       if (!basename(path).includes(sdkId(id))) continue;
       rmSync(join(this.#directory, path), { recursive: true, force: true });
     }
+  }
+
+  async ask({ model, effort, instructions, text, signal }: Prompt): Promise<Answer> {
+    if (!this.#config.claude.enabled) throw new UserError("claude-off");
+    const sdk = await loadSdk();
+    const abortController = new AbortController();
+    signal.addEventListener("abort", () => abortController.abort(signal.reason));
+    const query = sdk.query({
+      prompt: text,
+      options: {
+        ...(await this.#commonOptions("passing")),
+        cwd: this.#workspace,
+        model: claudeModelId(model)!,
+        ...(effort && { effort: effort as Options["effort"] }),
+        systemPrompt: instructions,
+        tools: [],
+        maxTurns: 1,
+        persistSession: false,
+        abortController,
+      },
+    });
+    const { account } = await query.initializationResult();
+    const plan = hasPlan(account);
+    const events = new ClaudeEvents({
+      tools: new ToolEvents(() => null),
+      servers: [],
+      logs: new Map(),
+      before: [],
+    });
+    const seen: ChatEvent[] = [];
+    for await (const message of query) seen.push(...events.translate(message));
+    return toAnswer(seen.map((event) => (event.type === "used" && plan ? { ...event, plan } : event)));
   }
 
   #open(id: string, role: Role, before: SavedEvent[]): Session {
