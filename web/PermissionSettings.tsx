@@ -9,8 +9,10 @@ import { PERMISSIONS } from "./place.ts";
 import { useAim } from "./useAim.ts";
 
 type Props = {
-  /** The settings about it */
+  /** The settings about when they are asked */
   children: ReactNode;
+  /** Those about what commands can read without a question */
+  reading: ReactNode;
   /** The names of the MCP servers in the settings */
   servers: string[];
   /** Whether the user has come for this part */
@@ -20,9 +22,9 @@ type Props = {
 
 /**
  * When the user is asked: the mode, the one list of what they have allowed for good, what they are
- * always asked about, and at the end the record of the automatic mode.
+ * always asked about, what commands can read, and at the end the record of the automatic mode.
  */
-export function PermissionSettings({ children, servers, isAim, onError }: Props) {
+export function PermissionSettings({ children, reading, servers, isAim, onError }: Props) {
   const texts = useTexts().permissions;
   const [allowed, setAllowed] = useState<Allowed[] | null>(null);
   const [asked, setAsked] = useState<ShownAsked[]>([]);
@@ -53,6 +55,7 @@ export function PermissionSettings({ children, servers, isAim, onError }: Props)
         onAsk={changeAsked(alwaysAsk)}
         onEnd={changeAsked(askNoMore)}
       />
+      {reading}
       <h3>{texts.record}</h3>
       <p className="dim small">{texts.recordHint}</p>
       <JudgedList judged={judged} />

@@ -145,9 +145,9 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
           {parts.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
           {parts.map((part) => {
             if (part === SECRETS) return <SecretSettings key={part} isAim={aim === part} onError={report} />;
-            const items = found
-              .filter((setting) => setting.group === part)
-              .map((setting) => (
+            const inPart = found.filter((setting) => setting.group === part);
+            const items = (settings: Setting[]) =>
+              settings.map((setting) => (
                 <SettingItem
                   key={setting.key}
                   setting={setting}
@@ -159,14 +159,18 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
                 />
               ));
             if (part === PERMISSIONS) {
+              const { reading = [], asking = [] } = Object.groupBy(inPart, ({ key }) =>
+                key.startsWith("sandbox.") ? "reading" : "asking",
+              );
               return (
                 <PermissionSettings
                   key={part}
                   servers={Object.keys(values.mcpServers ?? {})}
                   isAim={aim === part}
+                  reading={items(reading)}
                   onError={report}
                 >
-                  {items}
+                  {items(asking)}
                 </PermissionSettings>
               );
             }
@@ -174,7 +178,7 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
               <section key={part} data-group={part}>
                 <h2>{names[part]}</h2>
                 {part === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
-                {items}
+                {items(inPart)}
               </section>
             );
           })}
