@@ -4,6 +4,12 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import {
+  CopilotClient,
+  type CopilotSession,
+  type PermissionHandler,
+  type PermissionRequestResult,
+} from "@github/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
@@ -220,27 +226,80 @@ test("stops while it waits for an answer", { tags: ["CHAT-2"] }, async () => {
   expect((await watchUntil(id, (s) => !s.running)).approvals).toEqual([]);
 });
 
-test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, async () => {
-  const stopped = Promise.withResolvers<void>();
+type ChatOptions = ConstructorParameters<typeof Chat>[1];
+
+/** A conversation whose agent does nothing by itself */
+function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> = {}): Chat {
   const session: Session = {
     id: "a",
     state: emptyChat,
     on: () => {},
     switchTo: async () => {},
     send: async () => {},
-    stop: () => stopped.promise,
+    stop: async () => {},
     close: async () => {},
+    ...change,
   };
-  const access = { directory: home, writable: [], folders: [], workspace: null };
-  const permissions = new PermissionStore(join(home, "permissions.json"));
-  const chat = new Chat(session, {
-    access,
-    permissions,
+  return new Chat(session, {
+    access: { directory: home, writable: [], folders: [], workspace: null },
+    permissions: new PermissionStore(join(home, "permissions.json")),
     secrets: new SecretGuard(home, host.config, () => {}),
     basis: null,
     complete: (message) => message,
     onEvent: () => {},
+    ...options,
   });
+}
+
+test("a question leaves the screen when its answer would come too late", { tags: ["CHAT-13"] }, async () => {
+  const chat = openStub();
+  const givenUp = new AbortController();
+  const verdict = chat.review({ kind: "page", url: "https://a.invalid/" }, givenUp.signal);
+  await expect.poll(() => chat.state.approvals).toMatchObject([{ kind: "page", site: "a.invalid" }]);
+  const [question] = chat.state.approvals;
+  givenUp.abort();
+  expect(chat.state.approvals).toEqual([]);
+  expect(await verdict).toMatchObject({ allowed: false });
+  expect(chat.answer(question!.id, "once")).toBe(false);
+});
+
+test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {
+  const answers: PermissionRequestResult[] = [];
+  let session: CopilotSession | undefined;
+  const { createSession } = CopilotClient.prototype;
+  const spy = vi.spyOn(CopilotClient.prototype, "createSession");
+  onTestFinished(() => spy.mockRestore());
+  spy.mockImplementation(async function (this: CopilotClient, config) {
+    const onPermissionRequest: PermissionHandler = async (...given) => {
+      const answer = await config.onPermissionRequest!(...given);
+      answers.push(answer as PermissionRequestResult);
+      return answer;
+    };
+    return (session = await createSession.call(this, { ...config, onPermissionRequest }));
+  });
+  const pages = ["a", "b", "c"].map((name) => openPage(`https://${name}.invalid/`));
+  await restartWith({ words: ["Yes"], calls: pages });
+  const id = await createChat();
+  const ask = async () => {
+    await post(`/api/chats/${id}/messages`, { text: "How much is a pound?", model: FIRST });
+    return watchUntil(id, (s) => s.approvals.length > 0);
+  };
+
+  await ask();
+  await post(`/api/chats/${id}/stop`, {});
+  await watchUntil(id, (s) => !s.running);
+  await expect.poll(() => answers).toEqual([{ kind: "no-result" }]);
+
+  // It can also give up by itself.
+  await ask();
+  await session!.abort();
+  await watchUntil(id, (s) => s.approvals.length === 0);
+  await expect.poll(() => answers).toEqual([{ kind: "no-result" }, { kind: "no-result" }]);
+});
+
+test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, async () => {
+  const stopped = Promise.withResolvers<void>();
+  const chat = openStub({ stop: () => stopped.promise });
   const read = () => chat.review({ kind: "read", path: "EXPERT.md" });
   await chat.send("Count", FIRST);
   expect(await read()).toEqual({ allowed: true });
@@ -261,30 +320,15 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
 
 test("a site that a command may reach once is asked for again later", { tags: ["SAFE-3"] }, async () => {
   const permissions = new PermissionStore(join(home, "permissions.json"));
+  const access = { directory: home, writable: [], folders: [], workspace: home };
   const open = () => {
-    const session: Session = {
-      id: "a",
-      state: emptyChat,
-      on: () => {},
-      switchTo: async () => {},
-      send: async () => {},
-      stop: async () => {},
-      close: async () => {},
-    };
-    const access = { directory: home, writable: [], folders: [], workspace: home };
     const asked: string[] = [];
-    const chat = new Chat(session, {
-      access,
-      permissions,
-      secrets: new SecretGuard(home, host.config, () => {}),
-      basis: null,
-      complete: (message) => message,
-      onEvent: (event, chat) => {
-        if (event.type !== "asked") return;
-        asked.push(event.approval.id);
-        queueMicrotask(() => chat.answer(event.approval.id, "once"));
-      },
-    });
+    const onEvent: ChatOptions["onEvent"] = (event, chat) => {
+      if (event.type !== "asked") return;
+      asked.push(event.approval.id);
+      queueMicrotask(() => chat.answer(event.approval.id, "once"));
+    };
+    const chat = openStub({}, { access, permissions, onEvent });
     const connect = () => chat.review({ kind: "network", site: "a.invalid" });
     return { asked, connect };
   };

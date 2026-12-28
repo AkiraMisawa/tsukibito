@@ -208,8 +208,8 @@ export class Agent {
       onEnd: (message, ending) => this.#ended(message, ending),
     });
     const hooks: EngineHooks = {
-      review: async (chatId, action) =>
-        (await this.#chats.get(chatId)?.review(action)) ?? {
+      review: async (chatId, action, givenUp) =>
+        (await this.#chats.get(chatId)?.review(action, givenUp)) ?? {
           allowed: false,
           reason: "The user is not available.",
         },

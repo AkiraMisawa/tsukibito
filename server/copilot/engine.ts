@@ -20,6 +20,7 @@ import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
+import { PendingPermissions } from "./pendingPermissions.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
@@ -63,6 +64,7 @@ export class CopilotEngine implements Engine {
   readonly #answers = new Map<string, Promise<Verdict>>();
   /** Whether the tools in use only read, by the id of the call */
   readonly #readOnly = new Map<string, PromiseWithResolvers<boolean>>();
+  readonly #pending = new PendingPermissions();
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
 
@@ -86,20 +88,19 @@ export class CopilotEngine implements Engine {
       largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
         if (isPartOfCommand(request)) return { kind: "approve-once" };
-        const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
-        // The SDK says it when a call begins, which it reports apart from its question.
-        const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
-        const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
-        if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
-          return { kind: "approve-once" };
-        }
-        const verdict =
-          action.kind === "command" && !action.sandboxed
-            ? await this.#reviewOnce(request.toolCallId!, () => hooks.review(sessionId, action))
-            : await hooks.review(sessionId, action);
-        return verdict.allowed
-          ? { kind: "approve-once" }
-          : { kind: "reject", feedback: verdict.reason };
+        return this.#pending.ask(sessionId, request, async (givenUp) => {
+          const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
+          // The SDK says it when a call begins, which it reports apart from its question.
+          const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
+          const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
+          if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
+            return { allowed: true };
+          }
+          const review = () => hooks.review(sessionId, action, givenUp);
+          return action.kind === "command" && !action.sandboxed
+            ? this.#reviewOnce(request.toolCallId!, review)
+            : review();
+        });
       },
       workingDirectory: workspace,
     };
@@ -183,6 +184,7 @@ export class CopilotEngine implements Engine {
     return openSession(session, {
       readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
       checkModel: (model) => this.#checkModel(model),
+      onGivenUp: (callId) => this.#pending.giveUp(session.sessionId, callId),
     });
   }
 
