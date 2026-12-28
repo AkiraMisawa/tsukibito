@@ -15,7 +15,7 @@ import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { readable } from "./parts.ts";
-import { usePeople, type Person } from "./people.ts";
+import type { Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
@@ -36,7 +36,7 @@ type Props = {
   /** What is happening, while a reply is in progress */
   activity: string | null;
   /** Who wrote the first message, if not the user. For work that started by itself, what started it */
-  opening: "manager" | { event: string } | null;
+  opening: Person | { event: string } | null;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
   /** Shows what an expert has answered */
@@ -72,7 +72,6 @@ export function Messages(props: Props) {
   const { inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
-  const people = usePeople();
   const allTexts = useTexts();
   const texts = allTexts.chats;
   const scroller = useRef<HTMLDivElement>(null);
@@ -155,9 +154,9 @@ export function Messages(props: Props) {
     }
     if (message.role === "user") {
       if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} />;
-      if (opening === "manager") {
+      if ("name" in opening) {
         return (
-          <Line key={message.id} person={people()}>
+          <Line key={message.id} person={opening}>
             <p className="order">{message.text}</p>
           </Line>
         );

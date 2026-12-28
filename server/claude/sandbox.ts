@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import { CACHES, programFolders, searchPath, secretVariables, type Workspace } from "../sandbox.ts";
+import { CACHES, programFolders, searchPath, secretVariables, without, type Workspace } from "../sandbox.ts";
 
 const run = promisify(execFile);
 
@@ -37,7 +37,8 @@ fi
 
 /** `cwd` is the folder of the expert. */
 export function sandboxOptions(workspace: Workspace, cwd: string) {
-  const { directory, readable, programs, hidden } = workspace;
+  const { directory, readable, programs, hidden, closed } = workspace;
+  const usual = programFolders().flatMap((folder) => without(closed, folder));
   return {
     enabled: true,
     // Fails rather than running commands without it.
@@ -48,8 +49,8 @@ export function sandboxOptions(workspace: Workspace, cwd: string) {
       allowWrite: [directory],
       // Otherwise commands could write there without asking.
       denyWrite: [cwd],
-      denyRead: hidden,
-      allowRead: [directory, ...readable, ...programs, ...programFolders()],
+      denyRead: [...hidden, ...closed],
+      allowRead: [directory, ...readable, ...programs, ...usual],
     },
     // Without `network`, it asks for every site, and nothing on this computer can be reached.
     credentials: {

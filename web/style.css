@@ -741,6 +741,13 @@ a.chat-chip:hover {
   height: 2rem;
 }
 
+.face.project {
+  fill: none;
+  stroke: var(--manager);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
 .eyes {
   transform-box: fill-box;
   transform-origin: 50% 50%;
@@ -2458,7 +2465,7 @@ footer.sending {
   box-shadow: none;
 }
 
-/* The requests of a project */
+/* The threads of a project */
 
 .find {
   display: flex;
@@ -2523,10 +2530,14 @@ footer.sending {
 
 .request > a {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
+  grid-template-columns: 1.15rem minmax(0, 1fr);
   gap: 0 8px;
   color: inherit;
   text-decoration: none;
+}
+
+.request > a .mark {
+  margin: 0.2rem 0 0;
 }
 
 /* A click anywhere in the row opens it. */
@@ -2554,12 +2565,6 @@ footer.sending {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.request small i {
-  margin-right: 4px;
-  color: var(--ink);
-  font-style: normal;
 }
 
 .request .ago {
@@ -2633,11 +2638,76 @@ footer.sending {
   margin-bottom: 6px;
 }
 
+.request .below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 2px 0 2px calc(1.15rem + 8px);
+}
+
 .request .made {
   position: relative;
   z-index: 1;
-  width: fit-content;
-  margin: 4px 0 2px calc(2rem + 8px);
+  max-width: 100%;
+  margin: 2px 0;
+}
+
+/* Who works on a thread */
+.crew {
+  display: inline-flex;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  gap: 0 12px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.crew + span {
+  margin-left: 14px;
+}
+
+.crew > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+:is(.crew, .call > summary) .face {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.crew .helps .face {
+  opacity: 0.55;
+}
+
+/* What whoever is in charge of a thread has asked someone else */
+.call {
+  padding: 2px 0 6px 10px;
+  border-left: 2px solid var(--rule);
+}
+
+.call > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: var(--small);
+  cursor: pointer;
+}
+
+.call .order {
+  font-size: var(--small);
+}
+
+.call .line {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 4px;
+}
+
+.call .line > .face {
+  display: none;
 }
 
 .made-item {

@@ -148,10 +148,11 @@ export function FileView(props: Props) {
     // What stands in an earlier version may be gone.
     if (!onAdd || writing || before || version !== versions[0]!.version) return null;
     const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
-    const { request } = writer ?? {};
+    // Whoever is in charge of a thread gets what is about a part of it.
+    const thread = chats.find(({ id }) => id === writer?.request?.helps) ?? writer;
     return {
       file: { path: file, title: known?.title ?? file },
-      writer: request ? { name: people(workerOn(request)).name, request: writer!.id } : null,
+      writer: thread?.request ? { name: people(workerOn(thread.request)).name, request: thread.id } : null,
     };
   }
 

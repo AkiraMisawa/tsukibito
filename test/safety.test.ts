@@ -242,7 +242,7 @@ test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () =>
 });
 
 test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
-  const ask = (action: Action) => applyRules(action, { directory: null, writable: [], folders: [], workspace: null }).kind;
+  const ask = (action: Action) => applyRules(action, { directory: null, writable: [], folders: [], closed: [], workspace: null }).kind;
   expect(ask({ kind: "other" })).toBe("deny");
   expect(ask({ kind: "write", paths: ["a.md"], content: "" })).toBe("deny");
   expect(ask({ kind: "page", url: "not an address" })).toBe("deny");

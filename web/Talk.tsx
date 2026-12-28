@@ -1,4 +1,11 @@
-import { useEffect, useImperativeHandle, useReducer, useState, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useReducer,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   applyChatEvent,
   emptyChat,
@@ -38,8 +45,10 @@ import {
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { CallView } from "./CallView.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
+import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
@@ -52,7 +61,7 @@ import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx"
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PartList } from "./PartList.tsx";
 import { toFilePart, type AddPart, type Offer, type Part } from "./parts.ts";
-import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
+import { crewOf, REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
   expertLink,
@@ -69,7 +78,7 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
+import { describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepList } from "./StepList.tsx";
@@ -245,7 +254,23 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  function renderResult({ id, title, state, text, problem, files = [], replies = [] }: RequestResult) {
+  /** What whoever is in charge here has asked others, and what came of it, by the id of the call */
+  const answers = request ? matchAnswers([...chat.messages, ...chat.queue], findAsked) : new Map<string, RequestResult>();
+
+  function findAsked({ id, requestId }: Message): ChatSummary | undefined {
+    return chats.find((chat) => chat.id === requestId || chat.request?.askedBy?.callId === id);
+  }
+
+  const threads = new Map(threadsOf(chats).map((thread) => [thread.id, thread]));
+
+  function renderResult(result: RequestResult) {
+    // It stands where the question is.
+    return [...answers.values()].includes(result) ? null : renderAnswer(result);
+  }
+
+  /** `named` means that the title stands above it. */
+  function renderAnswer(result: RequestResult, named = false) {
+    const { id, title, state, text, problem, files = [], replies = [] } = result;
     const asked = chats.find((chat) => chat.id === id);
     return (
       <>
@@ -253,11 +278,13 @@ export function Talk(props: TalkProps) {
           <OwnMessage key={index} message={reply} />
         ))}
         <Line person={people(workerOn(asked?.request))} said={asked && text ? text : undefined} request={id}>
-          <p>
-            {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
-            {texts.chats.results[replies.length > 0 && !problem ? "replied" : state]}{" "}
-            {problem && explain(texts, problem)}
-          </p>
+          {(!named || problem) && (
+            <p>
+              {asked ? <ChatChip chat={asked} /> : <span className="chat-chip">{title}</span>}{" "}
+              {texts.chats.results[replies.length > 0 && !problem ? "replied" : state]}{" "}
+              {problem && explain(texts, problem)}
+            </p>
+          )}
           <div className="message assistant">
             <ReplyText text={text} writing={false} />
           </div>
@@ -268,22 +295,36 @@ export function Talk(props: TalkProps) {
   }
 
   /** Shows a request made to an expert in this conversation with its progress. */
-  function renderRequest({ id, text, requestId }: Message) {
-    const asked = chats.find(
-      (chat) => chat.id === requestId || chat.request?.askedBy?.callId === id,
-    );
+  function renderRequest(message: Message) {
+    const { id, text, order } = message;
+    const asked = findAsked(message);
     if (!asked?.request) return <span className="chat-chip">{text}</span>;
+    const worker = people(workerOn(asked.request));
+    const chip = <ChatChip chat={{ ...asked, title: text }} />;
+    const progress = describeProgress(asked, worker.name, overview.projects, texts);
+    const answer = answers.get(id);
+    if (!request) {
+      return (
+        <p>
+          {chip} {progress}
+        </p>
+      );
+    }
     return (
-      <p>
-        <ChatChip chat={{ ...asked, title: text }} />{" "}
-        {describeProgress(asked, people(workerOn(asked.request)).name, overview.projects, texts)}
-      </p>
+      <CallView person={worker} title={chip} order={order}>
+        {answer ? renderAnswer(answer, true) : <p className="dim">{progress}</p>}
+      </CallView>
     );
   }
 
-  /** The requests that were made in this conversation and don't ask beside it */
+  /** The thread that this conversation is a part of */
+  const helped = chats.find(({ id }) => id === request?.helps);
+  const isAskedHere = ({ request }: ChatSummary) => !!chatId && request?.askedBy?.chatId === chatId;
+  const isPartOf = ({ request }: ChatSummary) => chats.some((chat) => chat.id === request?.helps && isAskedHere(chat));
+  /** The requests that were made in this conversation, with their parts, and don't ask beside it */
   const askedHere = chats
-    .filter(({ id, request }) => chatId && request?.askedBy?.chatId === chatId && id !== besideId)
+    .filter((chat) => isAskedHere(chat) || isPartOf(chat))
+    .filter(({ id, request }) => !besideId || ![id, request!.helps].includes(besideId))
     .toSorted((a, b) => a.startedAt.localeCompare(b.startedAt));
   /** Questions of this conversation, and of the experts that were asked in it */
   const approvals = [
@@ -464,6 +505,9 @@ export function Talk(props: TalkProps) {
     })),
   ];
 
+  /** What this thread has made, or this part of one */
+  const made = (threads.get(chatId ?? "")?.request ?? request)?.pullRequests ?? [];
+
   function placeholder() {
     if (about.said) return texts.replies.replyTo(about.direct ? about.said.name : people().name);
     if (receiver && about.direct) return texts.composer.askExpert(receiver.name);
@@ -473,7 +517,7 @@ export function Talk(props: TalkProps) {
   }
 
   function describeOpening() {
-    if (request?.askedBy) return "manager";
+    if (request?.askedBy) return people(workerOn(helped?.request));
     if (!request?.trigger) return null;
     const trigger = triggers.triggers.find(({ id }) => id === request.trigger);
     const start = trigger && describeStart(trigger, texts, language);
@@ -544,13 +588,15 @@ export function Talk(props: TalkProps) {
       {summary && (
         <TopicLine
           chat={summary}
-          name={inPane ? person.name : summary.title}
+          name={summary.title}
+          inPane={inPane}
+          thread={helped}
           heading={heading}
           newLink={newLink()}
           task={overview.tasks?.tasks.find(({ help }) => help?.request === summary.id)}
           projects={overview.projects}
           onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
-          canFinish={request?.state === "waiting" && !chat.running}
+          canFinish={request?.state === "waiting" && !chat.running && !request.waitsForParts}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
         />
@@ -638,11 +684,11 @@ export function Talk(props: TalkProps) {
             </span>
           </p>
         )}
-        {request && <Made pullRequests={request.pullRequests} />}
-        {request?.pullRequests.some(({ state }) => state === "open") && (
+        <Made pullRequests={made} />
+        {made.some(({ state }) => state === "open") && (
           <CommentsSwitch
-            state={request.onComments}
-            asksBefore={request.asksBefore}
+            state={request?.onComments}
+            asksBefore={request?.asksBefore ?? true}
             onChange={(on) => void setOnComments(chatId!, on).then(onChange).catch(report)}
           />
         )}
@@ -658,7 +704,7 @@ export function Talk(props: TalkProps) {
             place={place}
             placeholder={placeholder()}
             initialText={draft}
-            running={chat.running}
+            running={chat.running || !!request?.waitsForParts}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}
             focusOn={aim}
@@ -690,10 +736,34 @@ export function Talk(props: TalkProps) {
   );
 }
 
+/** Finds which answer belongs to which question. The same expert can have been asked several times. */
+function matchAnswers(
+  messages: Message[],
+  findAsked: (message: Message) => ChatSummary | undefined,
+): Map<string, RequestResult> {
+  const answers = new Map<string, RequestResult>();
+  /** The question that has no answer yet, by the id of the request */
+  const open = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role === "request") open.set(findAsked(message)?.id ?? "", message.id);
+    for (const result of message.results ?? []) {
+      const question = open.get(result.id);
+      // The user has talked to the expert here meanwhile.
+      if (!question || result.replies) continue;
+      answers.set(question, result);
+      open.delete(result.id);
+    }
+  }
+  return answers;
+}
+
 type TopicProps = {
   chat: ChatSummary;
-  /** Its title, or who works on it */
   name: string;
+  /** Whether the title stands above it already */
+  inPane: boolean;
+  /** The one that it is a part of */
+  thread?: ChatSummary;
   /** Shown instead of the name */
   heading?: ReactNode;
   newLink?: string;
@@ -709,7 +779,7 @@ type TopicProps = {
 
 /** What the open conversation is about, and what can be done with it */
 function TopicLine(props: TopicProps) {
-  const { chat, name, heading, newLink, task, projects } = props;
+  const { chat, name, inPane, thread, heading, newLink, task, projects } = props;
   const { canFinish, onFinish, onMove, onDelete } = props;
   const { title, request } = chat;
   const { chats: texts, requests, tasks } = useTexts();
@@ -717,14 +787,26 @@ function TopicLine(props: TopicProps) {
   const [deleting, setDeleting] = useState(false);
   const { origins } = requests;
   const state = stateOf(chat);
-  const origin = request?.askedBy ? people().name : origins[request?.trigger || request?.automatic ? "automatic" : "user"];
+  const isAutomatic = request?.trigger || request?.automatic;
+  const origin = request?.askedBy ? people(workerOn(thread?.request)).name : origins[isAutomatic ? "automatic" : "user"];
 
   return (
     <div className="topic">
       <div>
         {state && <StateChip state={state} />}
-        {/* tsukibito can work for itself. */}
-        {heading ?? <p title={title}>{request && name !== origin ? `${name} · ${origin}` : name}</p>}
+        {request && inPane ? (
+          <p>
+            <Crew crew={crewOf(request, people)} />
+            {thread && (
+              <span>
+                {texts.partOf} <a href={chatLink(thread.id)}>{thread.title}</a>
+              </span>
+            )}
+            {isAutomatic && <span>{origins.automatic}</span>}
+          </p>
+        ) : (
+          (heading ?? <p title={title}>{request ? `${name} · ${origin}` : name}</p>)
+        )}
         {deleting ? (
           <>
             <span>{texts.deleteWarning}</span>

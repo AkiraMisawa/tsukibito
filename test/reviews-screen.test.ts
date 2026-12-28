@@ -209,7 +209,7 @@ test("the user has the agent begin with what waits, and lets it begin by itself"
   forge.waiting.personally.push(2);
   await reviewRequests.check();
   await main().getByRole("link", { name: "Add a price" }).click();
-  await pane().getByText("Review agent · Automatic").waitFor();
+  await pane().getByText("Automatic", { exact: true }).waitFor();
 });
 
 test("the page shows what holds, the architecture first", { tags: ["REVIEW-10", "REVIEW-12"] }, async () => {

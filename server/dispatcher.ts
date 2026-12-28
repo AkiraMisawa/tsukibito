@@ -139,15 +139,15 @@ export class Dispatcher {
   }
 
   /** Sends what is held without waiting for another message. */
-  release(chatId: string): void {
+  release(chatId: string, limits: Pick<Outgoing, "maxTokens" | "byHand"> = {}): void {
     const held = this.held(chatId);
-    if (held) this.#outbox.save({ ...held, held: undefined });
+    if (held) this.#outbox.save({ ...held, ...limits, held: undefined });
     this.next();
   }
 
-  /** Takes back what waits for a conversation, or only one message. Returns whether there was any. */
+  /** Takes back what would go to a conversation by itself, or one message. Returns whether there was any. */
   cancel(chatId: string, id?: string): boolean {
-    const waiting = this.waiting(chatId).filter((message) => !id || message.id === id);
+    const waiting = this.waiting(chatId).filter((message) => (id ? message.id === id : !message.held));
     for (const message of waiting) this.#outbox.delete(message.id);
     if (waiting.length > 0) this.#hooks.onQueue(chatId);
     return waiting.length > 0;

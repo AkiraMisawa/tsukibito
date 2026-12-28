@@ -796,6 +796,8 @@ export const en = {
   },
 
   chats: {
+    asked: (name: string) => `Asked ${name}`,
+    partOf: "Helps with",
     delete: "Delete",
     deleteWarning: "This can't be undone.",
     confirmDelete: "Delete",
@@ -839,7 +841,7 @@ export const en = {
       updatedAt: "Updated",
       tokens: "Tokens",
     },
-    origins: { user: "You", automatic: "Automatic" },
+    origins: { user: "You", automatic: "Automatic", expert: "Another expert" },
   },
 
   home: {
@@ -944,7 +946,7 @@ export const en = {
           .filter(Boolean)
           .join(", "),
       idle: "Nothing is in progress",
-      none: "No requests yet",
+      none: "No threads yet",
       paused: "Paused",
     },
     load: {
@@ -955,9 +957,9 @@ export const en = {
     greeting: (goal: string) => `What comes first for "${goal}"? You can ask for several things, one after the other.`,
     ask: (name: string) => `Ask about ${name}`,
 
-    pane: "Requests, tasks and files",
+    pane: "Threads, tasks and files",
     views: {
-      requests: "Requests",
+      requests: "Threads",
       tasks: "Tasks",
       files: "Files",
       triggers: "Automatic work",
@@ -965,13 +967,15 @@ export const en = {
     },
     back: "Back",
     backToTalk: "Back to the conversation",
-    noRequests: "No requests yet. What you ask for in the conversation appears here.",
-    /** The list of requests */
+    noRequests: "No threads yet. Each topic that you ask about in the conversation appears here.",
+    /** Who works on a thread */
+    crew: { lead: "In charge", helps: "Helps" },
+    /** The list of threads */
     list: {
-      find: "Search the requests",
-      worker: "Whose requests to show",
+      find: "Search the threads",
+      worker: "Whose threads to show",
       everybody: "All experts",
-      nothing: "No request fits.",
+      nothing: "No thread fits.",
       look: "To look at",
       tidied: "Put away",
       hints: { waiting: "They go on once you answer", look: "There is something for you" },
@@ -980,7 +984,7 @@ export const en = {
       step: (name: string, number: number, count: number) => `${name} (${number}/${count})`,
       awaitsReply: "Waits for your reply",
       stopped: "Stopped. It goes on when you write to it.",
-      queued: "Begins as soon as another request has ended",
+      queued: "Begins as soon as another thread has ended",
       limited: "Goes on once a usage limit is over",
       paused: "Goes on when the project does",
       tidy: (title: string) => `Put "${title}" away`,
@@ -1252,6 +1256,17 @@ export const en = {
         about: "What you have always allowed goes ahead, and you are asked about everything else. No model decides.",
       },
     },
+    homeFolder: {
+      programs: {
+        name: "Only programs",
+        about: "Commands see the programs in your home folder and what these need to start. Everything else stays hidden.",
+      },
+      all: {
+        name: "Everything but keys and sign-ins",
+        about:
+          "Commands can read your whole home folder. Only places such as `.ssh`, `.aws` and `.npmrc`, browser profiles, mail and the data of this app stay hidden. Fewer commands fail, but what an expert reads by mistake can be private.",
+      },
+    },
     list: "Always allowed",
     none: 'Nothing yet. When you are asked, you can choose "Always allow".',
     tools: (server: string) => `Tools of ${server} that only read`,
@@ -1444,6 +1459,18 @@ export const en = {
       "permissions.model": {
         title: "Model of the judge",
         help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
+      },
+      "sandbox.homeFolder": {
+        title: "What commands can read",
+        help: "Commands of experts run in a sandbox. This is about your home folder, and applies without a question. The review agent sees only programs, whatever you choose.",
+      },
+      "sandbox.open": {
+        title: "Always open",
+        help: "Folders and files that commands can always read, one per line. A place of sign-ins, such as `~/.npmrc` for a private registry, opens only if you name it here.",
+      },
+      "sandbox.closed": {
+        title: "Always closed",
+        help: "Folders and files that neither commands nor experts read, one per line. This counts more than everything that opens them.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",

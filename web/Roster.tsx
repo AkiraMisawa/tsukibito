@@ -4,7 +4,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
-import { Face, GroupFace } from "./Face.tsx";
+import { Face, ProjectIcon } from "./Face.tsx";
 import { shortcut } from "./keys.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
@@ -18,7 +18,7 @@ import {
   settingsLink,
   type Place,
 } from "./place.ts";
-import { byUrgency, isOpen, needsUser, stateOf } from "./requests.ts";
+import { byUrgency, isOpen, needsUser, stateOf, threadsOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import { useNumberKeys } from "./useNumberKeys.ts";
@@ -76,7 +76,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   };
 
   const projectEntry = (project: Project) => {
-    const { id, name, experts, problem } = project;
+    const { id, name, problem } = project;
     const own = chats.filter((chat) => chat.project === id);
     const isPaused = project.state === "paused";
     const news = isPaused ? allTexts.project.news.paused : describeProject(own, allTexts);
@@ -90,7 +90,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
           aria-describedby={`news-of-project-${id}`}
           aria-current={currentProject === id ? "page" : undefined}
         >
-          <GroupFace shapes={experts.map((expert) => people(expert).shape!)} />
+          <ProjectIcon />
           <span id={`news-of-project-${id}`}>
             <b>{name}</b>
             <span className={problem ? "news alert" : "news"}>
@@ -252,7 +252,7 @@ function findOpenState(chats: ChatSummary[]) {
 
 /** How a project stands, from its conversations */
 function describeProject(chats: ChatSummary[], { project: { news } }: Texts): string {
-  const requests = chats.flatMap(({ request }) => request ?? []);
+  const requests = threadsOf(chats).map(({ request }) => request);
   const count = (state: State) => requests.filter((request) => request.state === state).length;
   const fresh = requests.filter(({ unread }) => unread).length;
   if (fresh > 0) return news.fresh(fresh);

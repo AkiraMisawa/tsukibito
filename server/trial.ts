@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CACHES, searchPath, secretVariables } from "./sandbox.ts";
@@ -34,7 +34,9 @@ export async function tryProgram(path: string, args: string[], view: View): Prom
 function inBubblewrap(command: string[], { hidden, open }: View, folder: string): string[] {
   return [
     ...["bwrap", "--die-with-parent", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"],
-    ...hidden.flatMap((path) => ["--tmpfs", path]),
+    ...hidden.filter((path) => existsSync(path)).flatMap((path) => {
+      return statSync(path).isDirectory() ? ["--tmpfs", path] : ["--ro-bind", "/dev/null", path];
+    }),
     ...open.flatMap((path) => ["--ro-bind", path, path]),
     ...["--bind", folder, folder, "--"],
     ...command,

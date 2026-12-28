@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-replacedBy: 0032-the-user-can-have-changes-to-a-repository-published-unasked.md
+replacedBy: 0033-the-user-can-have-changes-to-a-repository-published-unasked.md
 ---
 
 # The app decides what needs a question, not the SDKs

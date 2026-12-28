@@ -25,8 +25,10 @@ export type Access = {
   directory: string | null;
   /** The folders in it that can be written if the user agrees */
   writable: string[];
-  /** Other folders that can be read */
+  /** Other folders and files that can be read */
   folders: string[];
+  /** Those that the user has closed, whatever else opens them */
+  closed: string[];
   /** The folder with the copies of repositories, where everything can be changed. null without any */
   workspace: string | null;
   /** Whether the code there comes from others, so that no command gets out unless the user agrees */
@@ -39,7 +41,7 @@ type Ruling =
   | { kind: "ask"; question: Question };
 
 /** Decides whether the agent may do something, may not, or has to ask the user. */
-export function applyRules(action: Action, { directory, writable, folders, workspace }: Access): Ruling {
+export function applyRules(action: Action, { directory, writable, folders, closed, workspace }: Access): Ruling {
   switch (action.kind) {
     case "page": {
       const site = URL.parse(action.url)?.hostname;
@@ -52,6 +54,9 @@ export function applyRules(action: Action, { directory, writable, folders, works
     }
     case "read": {
       const path = resolve(directory ?? "", action.path);
+      if (closed.some((folder) => isInside(path, folder))) {
+        return { kind: "deny", reason: `${path} can't be read. The user has closed it.` };
+      }
       const readable = [directory ?? [], folders, workspace ?? []].flat();
       if (readable.some((folder) => isInside(path, folder))) return { kind: "allow" };
       return {
@@ -122,13 +127,17 @@ export function isInside(path: string, folder: string): boolean {
 function routeInside(path: string, folder: string): string | null {
   const target = realPath(path);
   const root = realPath(folder);
-  if (target === null || root === null) return null;
+  return target === null || root === null ? null : routeBetween(root, target);
+}
+
+/** The same for paths without links */
+export function routeBetween(root: string, target: string): string | null {
   const route = relative(root, target);
   return route === ".." || route.startsWith(`..${sep}`) || isAbsolute(route) ? null : route;
 }
 
 /** For a file that doesn't exist yet, follows the parents that do. Null for a dangling link. */
-function realPath(path: string): string | null {
+export function realPath(path: string): string | null {
   try {
     return realpathSync.native(path);
   } catch {

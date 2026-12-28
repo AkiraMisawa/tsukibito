@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { commandHooks } from "../server/claude/commands.ts";
 import { toAction as fromClaude } from "../server/claude/permissions.ts";
@@ -10,8 +10,10 @@ import { toAction as fromCopilot } from "../server/copilot/permissions.ts";
 import { sandboxConfig } from "../server/copilot/sandbox.ts";
 import type { CommandRun } from "../server/engine.ts";
 import { applyRules, isInside } from "../server/permissions.ts";
+import { homeFolder, type HomeFolder } from "../server/homeFolder.ts";
 import { ownFolder } from "../server/programs.ts";
-import { programFolders } from "../server/sandbox.ts";
+import { openHome, programFolders, withoutLinks } from "../server/sandbox.ts";
+import { configSchema } from "../shared/config.ts";
 import { addExpert, write } from "./folders.ts";
 import { home } from "./harness.ts";
 
@@ -21,7 +23,7 @@ import { home } from "./harness.ts";
 function workspace() {
   const directory = join(home, "work", "one");
   mkdirSync(directory, { recursive: true });
-  return { directory, readable: [addExpert("dev", "Developer")], programs: [], hidden: [homedir(), home] };
+  return { directory, readable: [addExpert("dev", "Developer")], programs: [], hidden: [homedir(), home], closed: [] };
 }
 
 test("commands can write only to the copies", { tags: ["DEV-3"] }, () => {
@@ -102,6 +104,65 @@ test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () =>
   expect(readonlyPaths).toEqual([...place.readable, ...nix]);
 });
 
+test("the settings choose what commands can read in the home folder", { tags: ["DEV-21"] }, () => {
+  const user = withoutLinks(mkdtempSync(join(tmpdir(), "tsukibito-user-")));
+  onTestFinished(() => rmSync(user, { recursive: true }));
+  vi.stubEnv(process.platform === "win32" ? "USERPROFILE" : "HOME", user);
+  const files = "notes.txt data/a.txt data/private/b.txt .ssh/id .npmrc .config/gh/hosts.yml .config/tool/c.json app/chats.db";
+  for (const file of files.split(" ")) {
+    mkdirSync(dirname(join(user, file)), { recursive: true });
+    writeFileSync(join(user, file), "");
+  }
+  const isIn = (places: string[], file: string) => places.some((one) => isInside(join(user, file), one));
+  const isHidden = ({ hidden, closed }: HomeFolder) => files.split(" ").filter((file) => isIn([...hidden, ...closed], file));
+  const seen = (sandbox: object) => {
+    const settings = homeFolder(configSchema.parse({ sandbox }).sandbox, join(user, "app"));
+    const open = [...openHome(settings), ...settings.open];
+    // The SDK of Claude gets what is hidden, the one of Copilot what is open.
+    if (settings.hidden[0] !== user) expect(isHidden(settings)).toEqual(files.split(" ").filter((file) => !isIn(open, file)));
+    return files.split(" ").filter((file) => isIn(open, file));
+  };
+  expect(seen({})).toEqual([]);
+  expect(seen({ homeFolder: "all" })).toEqual(["notes.txt", "data/a.txt", "data/private/b.txt", ".config/tool/c.json"]);
+  expect(seen({ homeFolder: "all", closed: ["~/data/private", join(user, "notes.txt")] })).toEqual([
+    "data/a.txt",
+    ".config/tool/c.json",
+  ]);
+  // A place of sign-ins is opened by its name only.
+  expect(seen({ open: ["~/.npmrc", "~/.config"] })).toEqual([".npmrc", ".config/tool/c.json"]);
+  expect(seen({ open: ["~/.ssh/id", "~/data"], closed: ["~/data/private"] })).toEqual(["data/a.txt", ".ssh/id"]);
+  expect(seen({ open: ["~", "~/app"], closed: ["~/data"] })).toEqual(["notes.txt", ".config/tool/c.json"]);
+  expect(seen({ open: ["~/missing"] })).toEqual([]);
+  expect(() => seen({ open: ["data"] })).toThrow("Write the whole path");
+});
+
+test("links that lead back and folders that nobody may list don't stop the app", { tags: ["DEV-21"] }, () => {
+  const user = withoutLinks(mkdtempSync(join(tmpdir(), "tsukibito-user-")));
+  const locked = join(user, ".local", "share");
+  onTestFinished(() => {
+    chmodSync(locked, 0o700);
+    rmSync(user, { recursive: true });
+  });
+  vi.stubEnv(process.platform === "win32" ? "USERPROFILE" : "HOME", user);
+  for (const folder of [".config/gh", ".config/tool", ".local/share/keyrings"]) mkdirSync(join(user, folder), { recursive: true });
+  symlinkSync(user, join(user, ".config", "home"), "junction");
+  chmodSync(locked, 0o100);
+  const settings = homeFolder(configSchema.parse({ sandbox: { homeFolder: "all" } }).sandbox, join(user, "app"));
+  expect(openHome(settings)).toEqual([join(user, ".config", "tool")]);
+});
+
+test("what the user has closed stays closed", { tags: ["DEV-21"] }, () => {
+  const place = workspace();
+  const closed = join(home, "experts", "dev", "private");
+  mkdirSync(closed);
+  const { deniedPaths } = sandboxConfig({ ...place, hidden: [], closed: [closed] }).userPolicy!.filesystem!;
+  expect(deniedPaths).toEqual([closed]);
+  const access = { directory: place.readable[0]!, writable: [], folders: [], closed: [closed], workspace: null };
+  const read = (...path: string[]) => applyRules({ kind: "read", path: join(...path) }, access).kind;
+  expect(read(place.readable[0]!, "EXPERT.md")).toBe("allow");
+  expect(read(closed, "a.txt")).toBe("deny");
+});
+
 test("only the own folder of a program is opened", { tags: ["DEV-19"] }, () => {
   const own = (...parts: string[]) => join(homedir(), ...parts);
   const repository = mkdtempSync(own(".tsukibito-test-"));
@@ -131,7 +192,7 @@ test("only the own folder of a program is opened", { tags: ["DEV-19"] }, () => {
 
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   const { directory: workspace_, readable } = workspace();
-  const access = { directory: readable[0]!, writable: [], folders: [], workspace: workspace_ };
+  const access = { directory: readable[0]!, writable: [], folders: [], closed: [], workspace: workspace_ };
   const reach = (host: string) => applyRules(fromClaude("SandboxNetworkAccess", { host }), access);
   expect(reach("example.com")).toEqual({
     kind: "ask",
