@@ -27,6 +27,14 @@ export function NewProject({ from, experts, onChange }: Props) {
   const { draft, change: keep, clear } = useProjectDraft(from?.id, nameFrom(from?.title));
   const [problem, setProblem] = useState<Problem | null>(null);
   const change = async (part: Partial<ProjectDraft>) => keep(part);
+  /** What is typed isn't trimmed yet, if the user left the field without a click. */
+  const tidy = ({ name, goal, instructions, repositories, ...rest }: ProjectDraft): ProjectDraft => ({
+    ...rest,
+    name: name.trim(),
+    goal: goal.trim(),
+    instructions: instructions.trim(),
+    repositories: asLines.read(asLines.write(repositories)) as string[],
+  });
 
   function cancel() {
     location.hash = from ? chatLink(from.id) : homeLink;
@@ -39,7 +47,7 @@ export function NewProject({ from, experts, onChange }: Props) {
       const expert = from?.request?.expert;
       // Whoever works on the conversation works on the project, too.
       const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
-      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      const id = await createProject({ ...tidy(draft), experts: draft.experts.length > 0 ? experts : [] });
       if (from) await moveChat(from.id, id);
       await onChange();
       location.hash = from ? chatLink(from.id) : projectLink(id);
@@ -59,7 +67,7 @@ export function NewProject({ from, experts, onChange }: Props) {
           }}
         >
           {from && <p>{texts.from(from.title)}</p>}
-          <AboutFields draft={draft} onChange={change} />
+          <AboutFields draft={draft} onChange={change} onType={keep} />
           <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
           <section>
             <h2>{texts.repositories}</h2>
@@ -71,6 +79,7 @@ export function NewProject({ from, experts, onChange }: Props) {
               value={draft.repositories}
               format={asLines}
               multiline
+              onType={(text) => keep({ repositories: splitLines(text) })}
               onChange={(lines) => change({ repositories: (lines as string[]) ?? [] })}
             />
           </section>
@@ -91,11 +100,12 @@ export function NewProject({ from, experts, onChange }: Props) {
   );
 }
 
+const splitLines = (text: string) => text.split("\n");
+
 const asLines: Format = {
   write: (value) => (value as string[]).join("\n"),
   read: (text) =>
-    text
-      .split("\n")
+    splitLines(text)
       .map((line) => line.trim())
       .filter(Boolean),
 };

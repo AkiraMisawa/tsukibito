@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
 import type { ProjectDraft } from "../shared/projects.ts";
 
-const STORED = "project-draft";
+const STORED = "project-drafts";
+
+/** The place of the form that isn't opened from a conversation. No conversation has an empty id. */
+const WITHOUT_CONVERSATION = "";
 
 const NOTHING: ProjectDraft = {
   name: "",
@@ -20,17 +23,21 @@ const NOTHING: ProjectDraft = {
   resumeAfterLimit: true,
 };
 
-/** A project that isn't created yet, with the conversation that is to move into it */
-type Stored = { from: string | null; draft: ProjectDraft };
+/** The projects that aren't created yet, by the conversation that is to move into them */
+type Drafts = Record<string, ProjectDraft>;
 
-function load(): Stored | null {
+function load(): Drafts {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORED) ?? "null") as Partial<Stored> | null;
-    if (!stored?.draft || typeof stored.draft !== "object") return null;
+    const stored: unknown = JSON.parse(localStorage.getItem(STORED) ?? "{}");
+    if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return {};
     // A draft from an earlier version may lack what has been added since.
-    return { from: stored.from ?? null, draft: { ...NOTHING, ...stored.draft } };
+    return Object.fromEntries(
+      Object.entries(stored)
+        .filter(([, draft]) => typeof draft === "object" && draft !== null)
+        .map(([place, draft]) => [place, { ...NOTHING, ...draft }]),
+    );
   } catch {
-    return null;
+    return {};
   }
 }
 
@@ -38,9 +45,9 @@ function load(): Stored | null {
 let current = load();
 const listeners = new Set<() => void>();
 
-function set(next: Stored | null) {
+function set(next: Drafts) {
   current = next;
-  if (next) localStorage.setItem(STORED, JSON.stringify(next));
+  if (Object.keys(next).length > 0) localStorage.setItem(STORED, JSON.stringify(next));
   else localStorage.removeItem(STORED);
   for (const listener of listeners) listener();
 }
@@ -51,19 +58,23 @@ function subscribe(listener: () => void) {
 }
 
 /**
- * The project that the user is about to create. There is one draft. One for another conversation is replaced.
+ * The project that the user is about to create. Each conversation that could move into one has its own draft,
+ * and so has the form without a conversation. A form changes and clears only its own.
  * @param from The conversation that moves into the project
  * @param initialName The name as long as the user has typed none
  */
 export function useProjectDraft(from: string | undefined, initialName: string) {
-  const stored = useSyncExternalStore(subscribe, () => current);
-  const source = from ?? null;
-  const read = (of: Stored | null) => (of?.from === source ? of.draft : { ...NOTHING, name: initialName });
+  const place = from ?? WITHOUT_CONVERSATION;
+  const drafts = useSyncExternalStore(subscribe, () => current);
+  const read = (all: Drafts) => all[place] ?? { ...NOTHING, name: initialName };
 
   return {
-    draft: read(stored),
-    change: (part: Partial<ProjectDraft>) => set({ from: source, draft: { ...read(current), ...part } }),
+    draft: read(drafts),
+    change: (part: Partial<ProjectDraft>) => set({ ...current, [place]: { ...read(current), ...part } }),
     /** For a project that is created, and for one that the user gives up */
-    clear: () => set(null),
+    clear: () => {
+      const { [place]: _, ...others } = current;
+      set(others);
+    },
   };
 }

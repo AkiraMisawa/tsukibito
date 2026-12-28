@@ -144,7 +144,7 @@ Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/expe
 
 ## Projects
 
-An expert takes care of a kind of work for years. A project has one goal, can need several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later. What you have typed stays while you look at another page, and after a restart, until you create the project or choose **Cancel**:
+An expert takes care of a kind of work for years. A project has one goal, can need several experts for it, and ends. Choose **Create a project**, and give it a name. Everything else can follow later:
 
 | Setting | Meaning | When omitted |
 | --- | --- | --- |
@@ -156,6 +156,8 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Model and effort of tsukibito | For its new conversations with you | As in the settings |
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 | Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
+
+What you have typed for a new project stays while you look at another page, and after a restart, until you create the project or choose **Cancel**.
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the request shows them all. Click on one to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 

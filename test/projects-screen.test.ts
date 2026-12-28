@@ -797,11 +797,12 @@ test("a conversation becomes a project, and moves to another one", { tags: ["PRO
   await reply().getByText("Certainly").waitFor();
 });
 
-test("a project that isn't created yet stays until it is created or given up", { tags: ["PROJ-40"] }, async () => {
+const name = () => page.getByRole("textbox", { name: "Name" });
+const goal = () => page.getByRole("textbox", { name: "Goal" });
+
+test("a project that isn't created yet stays until it is created or given up", { tags: ["PROJ-41"] }, async () => {
   addExpert("stock", "Stock");
   await open();
-  const name = () => page.getByRole("textbox", { name: "Name" });
-  const goal = () => page.getByRole("textbox", { name: "Goal" });
   const stock = () => page.getByRole("checkbox", { name: /Stock/ });
   await person("Create a project").click();
   await name().fill("Move the stock");
@@ -831,6 +832,75 @@ test("a project that isn't created yet stays until it is created or given up", {
   await heading("Move the stock").waitFor();
   await person("Create a project").click();
   expect(await name().inputValue()).toBe("");
+});
+
+test("the text of a field that has the focus stays", { tags: ["PROJ-41"] }, async () => {
+  await open();
+  await person("Create a project").click();
+  await name().fill("Move the stock");
+  const repositories = page.getByRole("textbox", { name: "Repositories" });
+
+  // A key that leaves the page doesn't blur the field first.
+  await goal().fill("Empty by March");
+  await page.keyboard.press("ControlOrMeta+1");
+  await message().waitFor();
+  await person("Create a project").click();
+  expect(await name().inputValue()).toBe("Move the stock");
+  expect(await goal().inputValue()).toBe("Empty by March");
+
+  await goal().fill("Empty by April ");
+  await page.goBack();
+  await message().waitFor();
+  await person("Create a project").click();
+  expect(await goal().inputValue()).toBe("Empty by April ");
+
+  // What is typed isn't trimmed or changed while it is typed, also in a field with lines.
+  await repositories.fill("https://example.com/one.git\n");
+  await page.reload();
+  await repositories.waitFor();
+  expect(await name().inputValue()).toBe("Move the stock");
+  expect(await goal().inputValue()).toBe("Empty by April ");
+  expect(await repositories.inputValue()).toBe("https://example.com/one.git\n");
+});
+
+test("each form of a project has its own draft", { tags: ["PROJ-41"] }, async () => {
+  addExpert("stock", "Stock");
+  await open();
+  await person("Create a project").click();
+  await name().fill("Sell the pears");
+  await goal().fill("Empty by March");
+  await talkTo("Stock");
+  await send("Move the stock");
+  await reply().getByText("Certainly").waitFor();
+  const move = () => page.getByRole("combobox", { name: "Move to a project" });
+  const fromConversation = () => page.getByText('The conversation "Move the stock" moves into it');
+  const ownDraft = async () => {
+    await person("Create a project").click();
+    expect(await name().inputValue()).toBe("Sell the pears");
+    expect(await goal().inputValue()).toBe("Empty by March");
+  };
+
+  // Giving up the form of a conversation leaves the other one.
+  await move().selectOption("Create a project");
+  await fromConversation().waitFor();
+  expect(await name().inputValue()).toBe("Move the stock");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await ownDraft();
+
+  // So does a change of it, and the draft of the conversation stays, too.
+  await page.goBack();
+  await move().selectOption("Create a project");
+  await name().fill("Moved");
+  await person("Create a project").click();
+  expect(await name().inputValue()).toBe("Sell the pears");
+  await page.goBack();
+  await fromConversation().waitFor();
+  expect(await name().inputValue()).toBe("Moved");
+
+  // So does creating a project from it.
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await heading("Moved").first().waitFor();
+  await ownDraft();
 });
 
 test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
