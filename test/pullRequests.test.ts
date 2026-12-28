@@ -434,7 +434,7 @@ test("the user has a pull request corrected where the work was asked for", { tag
   expect(await fix.textContent()).toContain("Recommended");
   await fix.click();
   await page.locator(".message.assistant").getByText("Corrected").waitFor();
-  expect(await card.count()).toBe(0);
+  await card.waitFor({ state: "detached" });
   const sent = azure.requests.findLast(({ body }) => JSON.stringify(body).includes(BY_DEVELOPER))!;
   expect(JSON.stringify(sent.body)).toContain("Expected 2, received 2.0");
 
