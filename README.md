@@ -8,7 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
-- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. All requests are in one table to sort, filter and search
+- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
@@ -148,6 +148,7 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Folders and files | What may be read in it, where it is on your computer | Only those of each expert |
 | Model and effort of tsukibito | For its new conversations with you | As in the settings |
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
+| Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
 Then ask for what you need, one thing after the other. The requests stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands, and links to the files and pull requests that it has made. Click on one to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 

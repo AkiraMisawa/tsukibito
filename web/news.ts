@@ -1,0 +1,44 @@
+import type { ChatSummary } from "../shared/chat.ts";
+import type { Texts } from "../shared/locales/index.ts";
+import { explain } from "../shared/problems.ts";
+import type { Project } from "../shared/projects.ts";
+import { ask } from "./ApprovalCard.tsx";
+import { describePullRequest, describeReview, needsUser } from "./requests.ts";
+
+/** What there is to tell about a conversation. Whatever differs from before is new. */
+export type News = {
+  /** The id of its first question */
+  question?: string;
+  /** What it says now that nothing is in progress any more */
+  end?: string;
+};
+
+export function newsOf({ request, questions, wentOn }: ChatSummary): News {
+  const question = (request ? request.approvals : questions)?.[0]?.id;
+  if (!request) return { question, end: wentOn?.at };
+  if (question || request.state === "working" || request.state === "queued") return { question };
+  const needy = request.pullRequests.filter(({ needsWork }) => needsWork);
+  return { end: needy.length > 0 ? JSON.stringify(needy) : "ended" };
+}
+
+/** Whether the user wants to hear of a conversation. Without a project, always */
+export function wantsNews(chat: ChatSummary, project: Project | undefined): boolean {
+  if (!project) return true;
+  const { notify, notifyManager, notifyRequests } = project;
+  if (!notify) return false;
+  if (!chat.request) return notifyManager;
+  return notifyRequests === "all" || (notifyRequests === "needed" && needsUser(chat));
+}
+
+/** In one line. The conversation has news. */
+export function describeNews({ request, questions, wentOn }: ChatSummary, texts: Texts): string {
+  if (!request) {
+    if (questions?.[0]) return `${texts.states.waiting} · ${ask(questions[0], texts)}`;
+    return wentOn?.problem ? explain(texts, wentOn.problem) : texts.notifications.wentOn;
+  }
+  const { state, problem, pullRequests, conclusion } = request;
+  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
+  const detail = problem ? explain(texts, problem) : (news ?? conclusion);
+  return [texts.states[state], detail].filter(Boolean).join(" · ");
+}

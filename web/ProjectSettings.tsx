@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Expert, ModelOption } from "../shared/chat.ts";
+import { useEffect, useRef, useState } from "react";
+import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
 import { changeProject, deleteProject, setProjectState, toProblem } from "./api.ts";
@@ -7,10 +7,12 @@ import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { NotificationPart } from "./NotificationPart.tsx";
 import { homeLink, pageLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
+import { Row, type RowProps } from "./Row.tsx";
 
-const PARTS = ["general", "places", "state"] as const;
+const PARTS = ["general", "notifications", "places", "state"] as const;
 
 type Props = {
   project: Project;
@@ -18,11 +20,13 @@ type Props = {
   part?: string;
   experts: Expert[];
   models: ModelOption[];
+  /** All conversations of the project */
+  chats: ChatSummary[];
   onChange: () => Promise<void>;
 };
 
 /** What the user has said about a project. Every change is saved at once. */
-export function ProjectSettings({ project, part: wanted, experts, models, onChange }: Props) {
+export function ProjectSettings({ project, part: wanted, experts, models, chats, onChange }: Props) {
   const texts = useTexts().project;
   const [problem, setProblem] = useState<Problem | null>(null);
   /** What the user has changed, until the project comes back with it */
@@ -69,6 +73,9 @@ export function ProjectSettings({ project, part: wanted, experts, models, onChan
   function renderPart() {
     if (part === "state") return <StatePart project={project} run={run} />;
     if (project.problem) return <PageProblem problem={project.problem} />;
+    if (part === "notifications") {
+      return <NotificationPart project={draft} chats={chats} onChange={change} />;
+    }
     if (part === "places") {
       return (
         <>
@@ -143,21 +150,6 @@ export function ProjectSettings({ project, part: wanted, experts, models, onChan
         </div>
       </div>
     </main>
-  );
-}
-
-type RowProps = { name: string; hint: string; children: ReactNode };
-
-/** What it is, and beside it what the user can do about it */
-function Row({ name, hint, children }: RowProps) {
-  return (
-    <div className="row">
-      <div>
-        <b>{name}</b>
-        <small>{hint}</small>
-      </div>
-      {children}
-    </div>
   );
 }
 

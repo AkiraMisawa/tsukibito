@@ -9,10 +9,17 @@ import {
   statSync,
 } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
 import { efforts } from "../shared/effort.ts";
-import type { Project, ProjectDraft, ProjectFile, ProjectState } from "../shared/projects.ts";
+import {
+  notifyRequests,
+  type Project,
+  type ProjectDraft,
+  type ProjectFile,
+  type ProjectState,
+} from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
 import {
@@ -45,6 +52,9 @@ const fields = {
   effort: z.enum(efforts).nullable(),
   managerModel: z.string().min(1).nullable(),
   managerEffort: z.enum(efforts).nullable(),
+  notify: z.boolean(),
+  notifyManager: z.boolean(),
+  notifyRequests: z.enum(notifyRequests),
 };
 
 const settingsSchema = z.strictObject({
@@ -57,8 +67,11 @@ const settingsSchema = z.strictObject({
   effort: fields.effort.default(null),
   managerModel: fields.managerModel.default(null),
   managerEffort: fields.managerEffort.default(null),
+  notify: fields.notify.default(true),
+  notifyManager: fields.notifyManager.default(true),
+  notifyRequests: fields.notifyRequests.default("all"),
 });
-/** What a project has whose file can't be read */
+/** What a project has of which nothing is known. Its file only has what is different */
 const NOTHING = { ...settingsSchema.parse({ name: "?" }), instructions: "" };
 
 const instructions = z.string().trim();
@@ -295,8 +308,10 @@ export class Projects {
   #write(id: string, { instructions, ...settings }: ProjectDraft): void {
     const directory = join(this.#directory, id);
     mkdirSync(directory, { recursive: true });
-    const known = Object.entries(settings).filter(([, value]) => value !== null);
-    writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(known), instructions));
+    const chosen = Object.entries(settings).filter(
+      ([key, value]) => !isDeepStrictEqual(value, NOTHING[key as keyof ProjectDraft]),
+    );
+    writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(chosen), instructions));
   }
 
   #sources(directory: string): Record<string, Source> {

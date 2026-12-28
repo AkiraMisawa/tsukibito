@@ -197,6 +197,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-26** The user puts a request away, which folds it at the end of the list and takes it off what needs the user. It comes back when the user wants it, when it goes on, or when its pull request needs work.
 - **PROJ-27** The list can be searched, also for pull requests and files, and shows the requests of one expert only if the user wants. The latest results stand above it.
 - **PROJ-28** What a request has made is one click away in the list and above its input: its files, and its pull requests with their repository, title and state.
+- **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
 
 ## Tasks
 
@@ -244,7 +245,7 @@ What the user has to do. No model is involved in any of it.
 - **AUTO-6** When a run cannot start or reaches its limit, the reason is shown.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
-- **AUTO-9** The browser notifies the user when an expert has ended or has a question while the user looks at something else, once the user has turned this on.
+- **AUTO-9** The browser notifies the user when an expert has ended or has a question, and when tsukibito has a question or has gone on by itself, while the user looks at something else. The user turns this on first.
 
 ## Charts
 
@@ -294,6 +295,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
 - **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
+- **SCREEN-19** A click on the heading of the projects or of the experts in the list on the left folds them, and another one shows them again. They stay folded after a reload. The heading then says whether one of them needs the user or is in progress, and their numbers go to the entries that are still shown.
 
 ## Desktop app
 
