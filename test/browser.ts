@@ -38,7 +38,8 @@ beforeEach(async () => {
   page.on("dialog", (dialog) => dialog.accept());
   if (ahead !== 0) await page.addInitScript(`(${shiftClock})(() => ${ahead})`);
 });
-afterEach(async () => {
+afterEach(async ({ task }) => {
+  if (task.result?.errors?.length) console.error(`The screen shows:\n${await page.locator("body").innerText()}`);
   const covered = (await page.coverage.stopJSCoverage()).map(({ source: _, ...entry }) => entry);
   writeFileSync(join(inject("webCoverage"), `${randomUUID()}.json`), JSON.stringify(covered));
   await page.close();
