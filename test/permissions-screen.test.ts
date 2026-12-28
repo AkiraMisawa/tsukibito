@@ -120,6 +120,7 @@ test("the page of an expert allows what it names at once", { tags: ["SAFE-18"] }
 });
 
 test("the mode and the model of the judge are chosen on the page", { tags: ["SAFE-19", "SAFE-22"] }, async () => {
+  await host.stop();
   await start({ permissions: undefined });
   await open();
   await page.getByRole("link", { name: "Settings" }).click();
