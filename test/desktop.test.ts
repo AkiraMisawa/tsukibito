@@ -232,6 +232,47 @@ test("offers another build, and says why it can't install it", { tags: ["APP-4"]
   expect(await iconMenu(electron)).toEqual(menu);
 });
 
+test("looks for another build again when it couldn't at first", { tags: ["APP-4"] }, async () => {
+  let asked = 0;
+  const server = createServer(({ socket }, response) => {
+    asked++;
+    if (asked === 1) socket.destroy();
+    else if (asked === 2) response.writeHead(503).end();
+    // The third one gets no answer.
+    else if (asked > 3) response.end(JSON.stringify({ version: "99.0.0" }));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  // Doesn't wait, but keeps how long the app would have. The test itself says when a check takes too long.
+  const probe = write(
+    "probe.cjs",
+    `const timers = require("node:timers/promises");
+     const { setTimeout: sleep } = timers;
+     const { timeout } = AbortSignal;
+     globalThis.waits = [];
+     timers.setTimeout = (ms, ...more) => {
+       if (ms < 60_000) return sleep(ms, ...more);
+       waits.push(ms / 60_000);
+       return waits.length > 3 ? new Promise(() => {}) : sleep(1);
+     };
+     AbortSignal.timeout = (ms) => {
+       if (ms !== 30_000) return timeout(ms);
+       const controller = new AbortController();
+       globalThis.giveUp = () => controller.abort();
+       return controller.signal;
+     };
+     require("node:module").syncBuiltinESMExports();`,
+  );
+  type Probe = { waits: number[]; giveUp: () => void };
+  const env = { TSUKIBITO_BUILDS: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  const { electron } = await openDesktop({}, { env, probe });
+  await expect.poll(() => asked).toBe(3);
+  await electron.evaluate(() => (globalThis as unknown as Probe).giveUp());
+  await expect.poll(() => iconMenu(electron)).toContain("Update to 99.0.0");
+  const waits = () => electron.evaluate(() => (globalThis as unknown as Probe).waits);
+  await expect.poll(waits).toEqual([1, 2, 4, 240]);
+});
+
 const run = promisify(execFile);
 
 test("changes nothing when a download fails", { tags: ["APP-1"] }, async () => {

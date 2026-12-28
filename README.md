@@ -43,7 +43,7 @@ This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/rele
 
 - **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
-- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. The command above does the same. The app closes for it, starts again and goes on with its work.
+- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
 - **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
