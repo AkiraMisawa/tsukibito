@@ -1,7 +1,7 @@
 // What the app itself writes into a conversation. An SDK keeps no more than the text of a message, so
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
-import type { InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
+import type { FilePart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import type { Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
@@ -10,6 +10,8 @@ import { fileLines, type ProjectChanges } from "./projectNews.ts";
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
 /** What the user replies to, a question on a card that the message answers, or what the user has allowed */
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
+/** What the user has added from a file */
+const PART = /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file)>\n?/;
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
@@ -36,12 +38,19 @@ const HEAD = 0.75;
 const MAX_CHANGES = { memory: 10, files: 5 };
 const MAX_DELETED = 10;
 
-/** Puts what a message replies to before it. `answers` means that this was a question on a card. */
-export function withQuote(text: string, quote: Quote | undefined, answers = false): string {
-  if (!quote) return text;
-  const tag = quote.allowed ? "allowed-step" : answers ? "answered-question" : "quote";
-  const from = quote.from === undefined ? "" : ` from="${inQuotes(quote.from)}"`;
-  return `<${tag}${from}>\n${escape(quote.text)}\n</${tag}>\n${text}`;
+/** Puts what a message is about before it. `answers` means that it replies to a question on a card. */
+export function withAbout({ text, quote, parts = [] }: Reply, answers = false): string {
+  return [...(quote ? [describeQuote(quote, answers)] : []), ...parts.map(describePart), text].join("\n");
+}
+
+function describeQuote({ text, from, allowed }: Quote, answers: boolean): string {
+  const tag = allowed ? "allowed-step" : answers ? "answered-question" : "quote";
+  return `<${tag}${from === undefined ? "" : ` from="${inQuotes(from)}"`}>\n${escape(text)}\n</${tag}>`;
+}
+
+function describePart({ file, text }: FilePart): string {
+  const name = `name="${inQuotes(file)}"`;
+  return text === undefined ? `<whole-file ${name}/>` : `<from-file ${name}>\n${escape(text)}\n</from-file>`;
 }
 
 /** What the user has decided, as a message to who has asked. Its text has only what the user chose or wrote. */
@@ -107,7 +116,9 @@ export function withReport(text: string, { results, open, changes }: Report): st
   const answers = results.map(({ id, title, state, text, problem, kept, files, replies = [] }) => {
     const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
     const head = `<answer request="${id}" state="${state}" title="${inQuotes(title)}"${more.join("")}>`;
-    const said = replies.map(({ text, quote }) => `<reply>\n${withQuote(escape(text), quote)}\n</reply>\n`);
+    const said = replies.map(
+      (reply) => `<reply>\n${withAbout({ ...reply, text: escape(reply.text) })}\n</reply>\n`,
+    );
     return `${head}\n${said.join("")}${escape(problem ? JSON.stringify(problem) : text)}\n</answer>`;
   });
   const others = open.map(({ id, title, asks }) => {
@@ -155,9 +166,12 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
   ];
 }
 
+const FRAME =
+  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file)\b)/g;
+
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
-  return text.replace(/<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step)\b)/g, "< ");
+  return text.replace(FRAME, "< ");
 }
 
 function inQuotes(text: string): string {
@@ -191,10 +205,17 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
 
 function toReply(sent: string): Reply {
   const [frame = "", kind, from, quoted] = QUOTE.exec(sent) ?? [];
-  const text = sent.slice(frame.length);
-  if (quoted === undefined) return { text };
+  const parts: FilePart[] = [];
+  let text = sent.slice(frame.length);
+  for (let part = PART.exec(text); part; part = PART.exec(text)) {
+    const [frame, whole, file, content] = part;
+    parts.push(file === undefined ? { file: whole! } : { file, text: content! });
+    text = text.slice(frame.length);
+  }
+  const reply = { text, ...(parts.length > 0 && { parts }) };
+  if (quoted === undefined) return reply;
   const allowed = kind === "allowed-step";
-  return { text, quote: { text: quoted, ...(from && { from }), ...(allowed && { allowed }) } };
+  return { ...reply, quote: { text: quoted, ...(from && { from }), ...(allowed && { allowed }) } };
 }
 
 function toResult(result: RequestResult): RequestResult {

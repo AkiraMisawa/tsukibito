@@ -13,7 +13,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
+import type { FilePart, Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
 import type { ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
@@ -28,7 +28,7 @@ import {
   describeGoAhead,
   isIncoming,
   shorten,
-  withQuote,
+  withAbout,
   withReport,
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
@@ -103,6 +103,7 @@ type UserMessage = {
   text: string;
   /** What it replies to */
   quote?: Quote;
+  parts?: FilePart[];
   model: string;
   effort: Effort | null;
   attachments?: Attachment[];
@@ -124,7 +125,7 @@ type AgentOptions = {
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
 
 /** What the user says to an expert in a conversation of tsukibito, which is `from` */
-type ReplyFrom = Pick<Outgoing, "text" | "quote" | "answers" | "attachments"> & { from: string };
+type ReplyFrom = Pick<Outgoing, "text" | "quote" | "parts" | "answers" | "attachments"> & { from: string };
 
 /** What the user allows after the judge has stopped it */
 type GoAhead = {
@@ -481,10 +482,10 @@ export class Agent {
     if (!record || this.requests.get(from) || this.projects.of(from) !== this.projects.of(id)) {
       throw new UserError("chat-not-found", undefined, 404);
     }
-    const { text, quote } = message;
+    const { text, quote, parts } = message;
     const known = record.replies?.chatId === from ? record.replies : undefined;
     const { sent = [], at = new Date().toISOString() } = known ?? {};
-    const replies = { chatId: from, sent: [...sent, { text, quote }], at };
+    const replies = { chatId: from, sent: [...sent, { text, quote, parts }], at };
     this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
     this.pullRequests.settle(id);
     await this.#dispatcher.add({ chatId: id, ...message, direct: true });
@@ -991,7 +992,8 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ id, chatId, text, quote, answers, results = [] }: Outgoing): string {
+  #compose(message: Outgoing): string {
+    const { id, chatId, text, answers, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -1004,7 +1006,7 @@ export class Agent {
       return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
     });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    return withReport(withQuote(text, quote, answers), { results: short, open, changes });
+    return withReport(withAbout(message, answers), { results: short, open, changes });
   }
 
   /** Shows the user all of the answers of which tsukibito has got a part. */
@@ -1063,14 +1065,14 @@ export class Agent {
   #showQueue(chatId: string): void {
     const current = this.#dispatcher.current(chatId);
     const queue = this.#dispatcher.messages(chatId).flatMap((message): Message[] => {
-      const { id, text, quote, attachments = [], results, arrived, direct } = message;
+      const { id, text, quote, parts, attachments = [], results, arrived, direct } = message;
       if (arrived) return [];
       // What the user has just sent appears when the model has it.
       const isSending = direct && id === current?.id;
       return [
         ...(results ? [{ id: `${id}-results`, role: "report" as const, text: "", results }] : []),
         ...(text && !isSending
-          ? [{ id, role: "user" as const, text, quote, files: attachments.map(({ name }) => name) }]
+          ? [{ id, role: "user" as const, text, quote, parts, files: attachments.map(({ name }) => name) }]
           : []),
       ];
     });

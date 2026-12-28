@@ -9,11 +9,12 @@ import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { OfferButton } from "./PartList.tsx";
+import { Offer, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
 import { pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
-import { ReplyContext, type Said } from "./replies.ts";
 import { initialListView, RequestList } from "./RequestList.tsx";
 import { stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
@@ -21,6 +22,7 @@ import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
+import { useNarrow } from "./useNarrow.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What can stand beside the conversation. The first one does if nothing else is chosen */
@@ -51,13 +53,14 @@ type Props = {
 export function ProjectPage(props: Props) {
   const { project, view, file, open, paneOpen, onTalk, limit, usage, board, ...others } = props;
   const { problem, onProblem, ...rest } = others;
-  const texts = useTexts().project;
+  const { project: texts, parts: partTexts } = useTexts();
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
   const [listView, setListView] = useState(initialListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
-  const reply = useRef<(said: Said) => void>(null);
+  const [offer] = useState(() => new Offer());
+  const add = useRef<(part: Part) => void>(null);
   const { chats } = rest.overview;
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
@@ -67,14 +70,15 @@ export function ProjectPage(props: Props) {
   const title = request?.title ?? shownFile?.title ?? file;
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const reading = !request && file !== undefined;
+  /** Whether the file hides the message field, in which the user adds something from it otherwise */
+  const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
 
-  /** Begins a message about a part of a result. The conversation may be hidden behind the result. */
-  function askAbout(said: Said) {
+  /** The conversation may be hidden behind the file. */
+  function addPart(part: Part) {
     setWide(false);
     onTalk();
-    // An answer needs a conversation to come to.
-    reply.current!(open.talk ? said : { ...said, name: people().name, request: null });
+    add.current!(part);
   }
 
   const renderFile = (saved: SavedFile) => (
@@ -108,17 +112,17 @@ export function ProjectPage(props: Props) {
       <div className="scroll">
         {paneProblem && <PaneProblem problem={paneProblem} />}
         {file ? (
-          <ReplyContext value={project.state === "active" ? askAbout : null}>
-            <FileView
-              key={file}
-              project={project.id}
-              file={file}
-              known={shownFile}
-              chats={own}
-              onChange={reloadFiles}
-              onError={report}
-            />
-          </ReplyContext>
+          <FileView
+            key={file}
+            project={project.id}
+            file={file}
+            known={shownFile}
+            chats={own}
+            offer={offer}
+            onAdd={project.state === "active" ? addPart : undefined}
+            onChange={reloadFiles}
+            onError={report}
+          />
         ) : list === "files" ? (
           <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
         ) : list === "tasks" ? (
@@ -168,7 +172,8 @@ export function ProjectPage(props: Props) {
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
-          replyRef={reply}
+          offer={paneOpen && reading ? offer : undefined}
+          addRef={add}
         />
       </div>
       {paneOpen && (
@@ -196,6 +201,12 @@ export function ProjectPage(props: Props) {
             )}
           </header>
           {renderPane()}
+          {reading && isCovered && (
+            <p className="offer-bar dim small">
+              {partTexts.add}
+              <OfferButton offer={offer} onAdd={addPart} />
+            </p>
+          )}
         </aside>
       )}
     </div>

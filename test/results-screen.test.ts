@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
-import { clickPart, message, page, paste } from "./browser.ts";
+import { describe, expect, test } from "vitest";
+import { clickPart, message, page, paste, person } from "./browser.ts";
 import { write } from "./folders.ts";
 import { azure, home, put } from "./harness.ts";
 import { begin, keep, pane, talk, versions } from "./results.ts";
@@ -178,98 +178,183 @@ test("the user rewrites a paragraph or a whole text where they read it", { tags:
   expect(await button("Rewrite").count()).toBe(0);
 });
 
-test("the user asks about a part of a result where they read it", { tags: ["PROJ-41"] }, async () => {
-  const project = await begin(
-    keep("report.md", REPORT),
-    keep("count.csv", "Shelf,Boxes\nWest,4\nEast,6\n"),
-    keep("count.csv", "Shelf,Boxes\nWest,4\nEast,7\n"),
-  );
+describe("parts of a result for a message", () => {
+  const field = () => page.locator(".composer");
+  /** What the message field offers to add */
+  const offered = () => field().getByTitle("Add to message").allInnerTexts();
+  const add = () => field().getByTitle("Add to message").click();
+  const added = () => field().locator("li.part .part-name").allInnerTexts();
+  const straight = () => field().getByText("Goes straight to Stock.");
   const button = (name: string) => pane().getByRole("button", { name, exact: true });
-  const askAbout = async (passage: string) => {
-    const place = pane().locator(".passage", { hasText: passage });
-    await place.hover();
-    await place.getByRole("button", { name: "Ask about this" }).click();
+  const addPassage = async (words: string) => {
+    const passage = pane().locator(".passage", { hasText: words });
+    await passage.hover();
+    await passage.getByRole("button", { name: "Add to message" }).click();
   };
-  const bar = page.locator(".reply-bar");
+  const openFile = async (name: string | RegExp) => {
+    await pane().getByRole("link", { name: "Files" }).or(pane().getByRole("link", { name: "Back" })).click();
+    await pane().getByRole("link", { name }).click();
+  };
   /** Sends a message, and returns what the model gets with it. The field has the keyboard already. */
   const say = async (text: string) => {
     await page.keyboard.type(text);
     await page.keyboard.press("Enter");
     const got = () => azure.requests.map(({ body }) => JSON.stringify(body)).find((body) => body.includes(text));
     await expect.poll(got).toBeDefined();
-    await bar.waitFor({ state: "detached" });
+    await expect.poll(() => message().inputValue()).toBe("");
+    await expect.poll(added).toEqual([]);
     return got()!;
   };
-  const inFile = (name: string, text: string) =>
-    JSON.stringify(`<quote from="files/${name}">\n${text}\n</quote>`).slice(1, -1);
+  const inModel = (text: string) => JSON.stringify(text).slice(1, -1);
   const byStock = expect.stringContaining("Instructions for stock");
 
-  await talk().getByRole("link", { name: "Pears" }).click();
-  await button("Use the whole width").click();
-  await askAbout("West");
-  // The conversation comes back for it.
-  await bar.getByText("Goes straight to Stock.").waitFor();
-  expect(await bar.locator("blockquote").innerText()).toMatch(/^Pears\n/);
-  const first = await say("Add the East");
-  expect(first).toEqual(byStock);
-  expect(first).toContain(inFile("report.md", "| Shelf | Boxes |\n|---|---|\n| West | 4 |"));
-  await talk().getByText("report.mdShelf · Boxes West · 4Add the East").waitFor();
+  test("are offered, and go along only once they are added", { tags: ["PROJ-41"] }, async () => {
+    await begin(keep("report.md", REPORT));
+    await message().waitFor();
+    expect(await offered()).toEqual([]);
+    await talk().getByRole("link", { name: "Pears" }).click();
+    await expect.poll(offered).toEqual(["＋\nPears"]);
+    await message().click();
+    const none = await say("Just so");
+    expect(none).not.toEqual(byStock);
+    expect(none).not.toMatch(/-file name=/);
 
-  // Marked words, for tsukibito
-  await pane().getByText("There are 4 boxes left.").dblclick({ position: { x: 5, y: 5 } });
-  await page.locator(".quote-button").click();
-  await bar.getByRole("button", { name: "Send it to tsukibito" }).click();
-  const second = await say("Is it so?");
-  expect(second).not.toEqual(byStock);
-  expect(second).toContain(inFile("report.md", "There"));
+    await add();
+    await straight().waitFor();
+    expect(await added()).toEqual(["Pears"]);
+    expect(await offered()).toEqual([]);
+    await field().getByRole("button", { name: "Take Pears out of the message" }).click();
+    await straight().waitFor({ state: "detached" });
+    expect(await offered()).toEqual(["＋\nPears"]);
 
-  await pane().getByRole("link", { name: "Back" }).click();
-  await pane().getByRole("link", { name: "count.csv" }).click();
-  const east = pane().getByRole("gridcell", { name: "East" });
-  const about = button("Ask about the selected cells");
-  // An expert knows only the newest version, and nothing is selected there yet.
-  await versions().selectOption("1");
-  await pane().getByRole("gridcell", { name: "6" }).waitFor();
-  await east.click({ force: true });
-  await page.keyboard.press("Shift+ArrowRight");
-  await pane().getByText("Count: 2").waitFor();
-  expect(await about.count()).toBe(0);
-  await versions().selectOption("2");
-  await pane().getByRole("gridcell", { name: "7" }).waitFor();
-  expect(await about.count()).toBe(0);
-  await east.click({ force: true });
-  await about.waitFor();
-  await button("What changed").click();
-  await pane().locator(".plus", { hasText: "East,7" }).waitFor();
-  await button("What changed").click();
-  await east.waitFor();
-  expect(await about.count()).toBe(0);
-  await east.click({ force: true });
-  await page.keyboard.press("Shift+ArrowRight");
-  await about.click();
-  expect(await say("Count these")).toContain(inFile("count.csv", "Shelf\tBoxes\nEast\t7"));
+    // The words that the user marks take the place of the file, also while they go on in the message.
+    const words = pane().getByText("There are 4 boxes left.");
+    await words.dblclick({ position: { x: 5, y: 5 } });
+    await expect.poll(offered).toEqual(["＋\nPears: There"]);
+    await message().click();
+    expect(await offered()).toEqual(["＋\nPears: There"]);
+    expect(await page.evaluate(() => [...CSS.highlights.get("offered")!].join())).toBe("There");
+    await words.click();
+    await expect.poll(offered).toEqual(["＋\nPears"]);
+    await words.evaluate((end) => {
+      getSelection()!.setBaseAndExtent(end.closest(".assistant")!.querySelector("h1")!, 0, end, 1);
+    });
+    await expect.poll(offered).toEqual(["＋\nPears: Pears There are 4 boxes left."]);
+    await words.dblclick({ position: { x: 5, y: 5 } });
+    await expect.poll(offered).toEqual(["＋\nPears: There"]);
+    await add();
 
-  // Without a conversation that could show the answer of the expert, tsukibito gets it. A pane that covers the
-  // conversation goes away.
-  await page.getByRole("link", { name: "New conversation" }).click();
-  await pane().getByRole("link", { name: "Files" }).click();
-  await pane().getByRole("link", { name: /^Pears report/ }).click();
-  await page.setViewportSize({ width: 800, height: 640 });
-  await askAbout("Count them again");
-  await pane().waitFor({ state: "detached" });
-  expect(await bar.getByText("Goes straight to").count()).toBe(0);
-  const fresh = await say("Who does it?");
-  expect(fresh).not.toEqual(byStock);
-  expect(fresh).toContain("- Count them again:");
+    // The conversation comes back for the next one.
+    await button("Use the whole width").click();
+    await message().waitFor({ state: "hidden" });
+    await addPassage("West");
+    await addPassage("West");
+    const both = ["Pears: There", "Pears: Shelf · Boxes West · 4"];
+    await expect.poll(added).toEqual(both);
 
-  // While nobody works, nobody can be asked.
-  await put(`/api/projects/${project}/state`, { state: "paused" });
-  await page.getByText("This project is paused.").waitFor();
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await pane().getByRole("link", { name: "Files" }).click();
-  await pane().getByRole("link", { name: /^Pears report/ }).click();
-  await pane().getByRole("button", { name: "Rewrite" }).first().waitFor();
-  expect(await button("Ask about this").count()).toBe(0);
+    // They stay with the message while the user looks at something else.
+    await person("tsukibito").click();
+    await expect.poll(added).toEqual([]);
+    await person("Move the stock").click();
+    await expect.poll(added).toEqual(both);
+    await message().click();
+    const first = await say("Add the East");
+    expect(first).toEqual(byStock);
+    const table = "| Shelf | Boxes |\n|---|---|\n| West | 4 |";
+    const parts = ["There", table].map((text) => `<from-file name="files/report.md">\n${text}\n</from-file>\n`);
+    expect(first).toContain(inModel(`${parts.join("")}Add the East`));
+    await talk().getByText("report.mdTherereport.mdShelf · Boxes West · 4Add the East").waitFor();
+  });
+
+  test("can be cells, and go to tsukibito if the user prefers", { tags: ["PROJ-41"] }, async () => {
+    const project = await begin(
+      keep("count.csv", "Shelf,Boxes\nWest,4\nEast,6\n"),
+      keep("count.csv", "Shelf,Boxes\nWest,4\nEast,7\n"),
+    );
+    await talk().getByRole("link", { name: "count.csv" }).click();
+    const whole = ["＋\ncount.csv"];
+    await expect.poll(offered).toEqual(whole);
+    // An expert knows only the newest version.
+    await versions().selectOption("1");
+    await pane().getByRole("gridcell", { name: "6" }).waitFor();
+    await expect.poll(offered).toEqual([]);
+    await versions().selectOption("2");
+    await pane().getByRole("gridcell", { name: "7" }).waitFor();
+    await expect.poll(offered).toEqual(whole);
+    const east = pane().getByRole("gridcell", { name: "East" });
+    await east.click({ force: true });
+    await expect.poll(offered).toEqual(["＋\ncount.csv: East"]);
+    await button("What changed").click();
+    await pane().locator(".plus", { hasText: "East,7" }).waitFor();
+    await expect.poll(offered).toEqual([]);
+    await button("What changed").click();
+    await east.waitFor();
+    await expect.poll(offered).toEqual(whole);
+    await east.click({ force: true });
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect.poll(offered).toEqual(["＋\ncount.csv: East · 7"]);
+    await add();
+    const toManager = field().getByRole("button", { name: "Send it to tsukibito" });
+    await toManager.click();
+    await field().getByText("Goes to tsukibito").waitFor();
+    // Without anything to be about, the message begins anew.
+    await field().getByRole("button", { name: "Take count.csv out of the message" }).click();
+    await add();
+    await toManager.click();
+    await field().getByText("Goes to tsukibito").waitFor();
+    const cells = '<from-file name="files/count.csv">\nShelf\tBoxes\nEast\t7\n</from-file>\nCount these';
+    const second = await say("Count these");
+    expect(second).not.toEqual(byStock);
+    expect(second).toContain(inModel(cells));
+
+    // Nobody has been asked for a file that the user has put there, so nobody gets the message straight.
+    write(`projects/${project}/files/plan.md`, "# Plan");
+    await openFile(/^count.csv/);
+    await expect.poll(offered).toEqual(whole);
+    await add();
+    await straight().waitFor();
+    await openFile(/^Plan/);
+    await expect.poll(offered).toEqual(["＋\nPlan"]);
+    await add();
+    await straight().waitFor({ state: "detached" });
+    const third = await say("Compare them");
+    expect(third).not.toEqual(byStock);
+    const files = ["count.csv", "plan.md"].map((name) => `<whole-file name="files/${name}"/>\n`);
+    expect(third).toContain(inModel(`${files.join("")}Compare them`));
+  });
+
+  test("are added also where the file hides the message", { tags: ["PROJ-41"] }, async () => {
+    const project = await begin(keep("report.md", REPORT));
+    // Without a conversation that could show the answer of the expert, tsukibito gets it.
+    await page.getByRole("link", { name: "New conversation" }).click();
+    await openFile(/^Pears report/);
+    const mark = (words: string) => pane().getByText(words).dblclick({ position: { x: 5, y: 5 } });
+    await mark("There are 4 boxes left.");
+    await expect.poll(offered).toEqual(["＋\nPears: There"]);
+    await message().click();
+    write(`projects/${project}/files/report.md`, REPORT.replace("4 boxes", "5 boxes"));
+    await pane().getByText("There are 5 boxes left.").waitFor();
+    // Nobody knows whether they still stand there.
+    await expect.poll(offered).toEqual(["＋\nPears"]);
+    await page.setViewportSize({ width: 800, height: 640 });
+    await mark("There are 5 boxes left.");
+    await pane().getByRole("button", { name: "Pears: There" }).click();
+    await pane().waitFor({ state: "detached" });
+    expect(await added()).toEqual(["Pears: There"]);
+    expect(await straight().count()).toBe(0);
+    const fresh = await say("Who does it?");
+    expect(fresh).not.toEqual(byStock);
+    expect(fresh).toContain(inModel('<from-file name="files/report.md">\nThere\n</from-file>\nWho does it?'));
+
+    // While nobody works, nobody gets a message.
+    await put(`/api/projects/${project}/state`, { state: "paused" });
+    await page.getByText("This project is paused.").waitFor();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openFile(/^Pears report/);
+    await button("Rewrite").first().waitFor();
+    expect(await page.getByTitle("Add to message").count()).toBe(0);
+    expect(await button("Add to message").count()).toBe(0);
+  });
 });
 
 test("what is open is copied as it is shown", { tags: ["PROJ-29"] }, async () => {

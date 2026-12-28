@@ -13,8 +13,8 @@ type Rewritten = {
   /** Gets the whole text. */
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
-  /** Lets the user ask about some of the text. Not set where there is nobody to ask */
-  onAsk?: (text: string) => void;
+  /** Adds some of the text to the next message. Not set where there is none */
+  onAdd?: (text: string) => void;
 };
 
 /** Set where the user can rewrite a text */
@@ -25,10 +25,10 @@ export const withRewriting = (passage: Passage, content: ReactNode) => (
   <PassageView passage={passage}>{content}</PassageView>
 );
 
-/** A passage that the user can rewrite in its place, or ask about */
+/** A passage that the user can rewrite in its place, or add to a message */
 function PassageView({ passage, children }: { passage: Passage; children: ReactNode }) {
   const texts = useTexts();
-  const { text, label, writing, onBegin, onSave, onCancel, onAsk } = useContext(RewrittenContext)!;
+  const { text, label, writing, onBegin, onSave, onCancel, onAdd } = useContext(RewrittenContext)!;
   const { start, end } = passage;
 
   if (writing !== "all" && writing?.start === start) {
@@ -47,9 +47,9 @@ function PassageView({ passage, children }: { passage: Passage; children: ReactN
       {children}
       {!writing && (
         <div className="passage-tools">
-          {onAsk && (
-            <button type="button" onClick={() => onAsk(text.slice(start, end))}>
-              {texts.replies.aboutThis}
+          {onAdd && (
+            <button type="button" onClick={() => onAdd(text.slice(start, end))}>
+              {texts.parts.add}
             </button>
           )}
           <button type="button" onClick={() => onBegin(passage)}>

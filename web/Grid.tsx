@@ -115,11 +115,13 @@ export function Grid<Row>({ label, rows, columns, maxRows, onSelect }: Props<Row
   }, [source, columns, shown.length]);
 
   function select({ ranges, isEmpty }: GridSelection) {
-    const read = ({ topRow, rowCount, leftColumn, columnCount }: SelectionRange) => {
+    const read = ({ topRow, rowCount, leftColumn, columnCount }: SelectionRange, withHeader: boolean) => {
       const rows = source.snapshot().window.slice(topRow, topRow + Math.min(rowCount, MOST_SELECTED));
-      return copyRows(rows, shown.slice(leftColumn, leftColumn + columnCount), true).text;
+      return copyRows(rows, shown.slice(leftColumn, leftColumn + columnCount), withHeader).text;
     };
-    onSelect!(isEmpty ? null : () => ranges.map(read).join("").replaceAll("\r\n", "\n").trimEnd());
+    const readAll = (withHeader: boolean) =>
+      ranges.map((range) => read(range, withHeader)).join("").replaceAll("\r\n", "\n").trimEnd();
+    onSelect!(isEmpty ? null : () => ({ text: readAll(true), name: readAll(false) }));
   }
 
   // When the grid goes away, so does its selection.

@@ -8,7 +8,7 @@ import type {
   UploadedFile,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
-import type { Quote, Reply } from "../shared/inquiries.ts";
+import type { Reply } from "../shared/inquiries.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Allowed, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
@@ -485,15 +485,13 @@ export async function tidyRequest(chatId: string, tidied: boolean): Promise<void
 
 export async function sendMessage(
   chatId: string,
-  text: string,
+  message: Reply,
   model: string,
   effort: Effort | null,
   files: File[],
-  quote?: Quote,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/messages`, {
-    text,
-    quote,
+    ...message,
     model,
     effort,
     files: await Promise.all(files.map(encode)),
@@ -504,11 +502,11 @@ export async function sendMessage(
 export async function replyTo(
   request: string,
   from: string,
-  { text, quote }: Reply,
+  message: Reply,
   files: File[],
 ): Promise<void> {
   const encoded = await Promise.all(files.map(encode));
-  await send("POST", `/api/chats/${request}/replies`, { text, quote, from, files: encoded });
+  await send("POST", `/api/chats/${request}/replies`, { ...message, from, files: encoded });
 }
 
 /** `from` is the conversation of tsukibito in which the user has answered, if it isn't the one that asks. */

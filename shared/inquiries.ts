@@ -29,11 +29,19 @@ export type InquiryOption = {
 /** Something that was said before, which a message is about */
 export type Quote = {
   text: string;
-  /** The file that it stands in, or the name of who said it if the message goes to someone else */
+  /** The name of who said it, if the message goes to someone else */
   from?: string;
   /** Whether these are steps that the user has allowed, so that the message says nothing else */
   allowed?: boolean;
 };
 
+/** What the user has added to a message from a file of the project */
+export type FilePart = {
+  /** Such as files/report.md */
+  file: string;
+  /** How the part begins, in Markdown, or where cells are and what they show. Not set for the whole file */
+  text?: string;
+};
+
 /** What the user has said to an expert in a conversation of tsukibito */
-export type Reply = { text: string; quote?: Quote };
+export type Reply = { text: string; quote?: Quote; parts?: FilePart[] };

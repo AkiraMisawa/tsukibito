@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { FileVersion, ProjectFile, ShownFile } from "../shared/projects.ts";
 import {
@@ -16,13 +16,13 @@ import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
+import type { Offer, Part } from "./parts.ts";
 import type { Passage } from "./passages.ts";
 import { RewrittenContext, withRewriting } from "./PassageView.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { QuoteButton } from "./QuoteButton.tsx";
-import { ReplyContext, type Said } from "./replies.ts";
 import { Rewriting } from "./Rewriting.tsx";
+import { useOffer } from "./useOffer.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
@@ -38,6 +38,10 @@ type Props = {
   known: ProjectFile | undefined;
   /** All conversations of the project */
   chats: ChatSummary[];
+  /** Gets what the user could add to the next message. */
+  offer: Offer;
+  /** Adds something to it. Not set while the user can't write one */
+  onAdd?: (part: Part) => void;
   /** Loads the list again. */
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -53,12 +57,12 @@ type Loaded = {
   before: ShownFile | null;
 };
 
-/** One file of a project, to read, to ask about and to correct */
-export function FileView({ project, file, known, chats, onChange, onError }: Props) {
-  const { project: texts, memoryPart, replies } = useTexts();
+/** One file of a project, to read, to correct and to add to a message */
+export function FileView(props: Props) {
+  const { project, file, known, chats, offer, onAdd, onChange, onError } = props;
+  const { project: texts, memoryPart } = useTexts();
   const origin = useOrigin();
   const people = usePeople();
-  const reply = useContext(ReplyContext);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** The number of an earlier version. null for the newest one, also when there is a newer one later */
   const [chosen, setChosen] = useState<number | null>(null);
@@ -68,9 +72,6 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   /** When the user has saved something here, for spreadsheets */
   const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
-  /** Reads what the user has selected in a grid. Its button only has to know whether there is something */
-  const cells = useRef<ReadCells>(null);
-  const [hasCells, setHasCells] = useState(false);
 
   async function load(): Promise<Loaded> {
     const versions = await fetchFileVersions(project, file);
@@ -134,6 +135,21 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     return more > 0 ? texts.origin.andMore(named, more) : named;
   }
 
+  /** Tells of a part in which file it is, and whose. null if nothing can be added to a message */
+  function describePlace({ versions, version, before }: Loaded): Pick<Part, "file" | "writer"> | null {
+    // What stands in an earlier version may be gone.
+    if (!onAdd || writing || before || version !== versions[0]!.version) return null;
+    const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
+    const { request } = writer ?? {};
+    return {
+      file: { path: file, title: known?.title ?? file },
+      writer: request ? { name: people(workerOn(request)).name, request: writer!.id } : null,
+    };
+  }
+
+  const place = loaded && describePlace(loaded);
+  const select = useOffer({ offer, place, text: loaded?.shown.text, view });
+
   if (!loaded) return null;
   const { versions, version, shown, before } = loaded;
   const newest = versions[0]!;
@@ -143,19 +159,6 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const isSheet = /\.xlsx$/i.test(file);
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
-  // What stands in an earlier version may be gone.
-  const canAsk = reply !== null && version === newest.version && !writing;
-  const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
-  const place: Omit<Said, "text"> = {
-    name: people(workerOn(writer?.request)).name,
-    request: writer?.request ? writer.id : null,
-    file: { path: file, title: known?.title ?? file },
-  };
-  const ask = (text: string) => reply!({ ...place, text });
-  const select = (read: ReadCells) => {
-    cells.current = read;
-    setHasCells(read !== null);
-  };
   const content = (
     <Content
       file={file}
@@ -171,7 +174,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     label: known?.title ?? file,
     onSave: rewrite,
     onCancel: () => setWriting(null),
-    onAsk: canAsk ? ask : undefined,
+    onAdd: place ? (text: string) => onAdd!({ ...place, text }) : undefined,
   };
 
   return (
@@ -210,11 +213,6 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           )}
         </div>
         <div className="choices">
-          {canAsk && hasCells && !before && (
-            <button type="button" className="plain" onClick={() => ask(cells.current!())}>
-              {replies.aboutCells}
-            </button>
-          )}
           {canRewrite && (
             <button type="button" className="plain" disabled={writing !== null} onClick={() => setWriting("all")}>
               {memoryPart.rewrite}
@@ -256,11 +254,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
       {about.mayMiss && <p className="notice">{texts.origin.mayMiss(list(about.mayMiss))}</p>}
       {(shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
       {!isShown && <p>{texts.notText}</p>}
-      <div
-        className={isSheet && !before ? "sheet-view" : "assistant"}
-        ref={view}
-        data-said={canAsk ? JSON.stringify(place) : undefined}
-      >
+      <div className={isSheet && !before ? "sheet-view" : "assistant"} ref={view}>
         {isSheet ? (
           <Suspense>
             {before ? (
@@ -295,7 +289,6 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           ))
         )}
       </div>
-      {canAsk && <QuoteButton within={view} label={replies.aboutThis} />}
     </>
   );
 }

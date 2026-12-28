@@ -57,7 +57,14 @@ const STYLES: Record<string, string> = {
 };
 
 /** Reads the cells that are selected in a grid. null if there are none */
-export type ReadCells = (() => string) | null;
+export type ReadCells = (() => Cells) | null;
+
+export type Cells = {
+  /** What they show, each row a line, with what tells where they are */
+  text: string;
+  /** Enough for the user to know them again */
+  name: string;
+};
 
 /** How many rows and columns of a selection are read. It can be a whole sheet */
 export const MOST_SELECTED = 20;

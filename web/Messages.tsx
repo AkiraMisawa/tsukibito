@@ -14,9 +14,10 @@ import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
+import { readable } from "./parts.ts";
 import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
-import { quoted, ReplyContext, type Said } from "./replies.ts";
+import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
@@ -304,17 +305,23 @@ export function Line({ person: { name, shape }, goesOn = false, said, request, c
   );
 }
 
-type OwnProps = { message: Pick<Message, "files" | "text" | "quote"> };
+type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts"> };
 
-export function OwnMessage({ message: { files, text, quote } }: OwnProps) {
+export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps) {
   return (
     <div className="message user">
       {quote && (
         <blockquote>
-          {quote.from && <b>{quote.from.replace(/^files\//, "")}</b>}
-          {quoted(quote)}
+          {quote.from && <b>{quote.from}</b>}
+          {quote.text}
         </blockquote>
       )}
+      {parts?.map(({ file, text }, index) => (
+        <blockquote key={index}>
+          <b>{file.replace(/^files\//, "")}</b>
+          {text && readable(text)}
+        </blockquote>
+      ))}
       {files?.map((name, index) => (
         <span key={index} className="file">
           {name}

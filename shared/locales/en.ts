@@ -236,13 +236,16 @@ export const en = {
     reply: "Reply",
     replyTo: (name: string) => `Reply to ${name}`,
     quote: "Quote and reply",
-    aboutThis: "Ask about this",
-    aboutCells: "Ask about the selected cells",
     direct: (name: string) => `Goes straight to ${name}.`,
     toManager: "Goes to tsukibito, who asks the experts if necessary.",
     sendToManager: "Send it to tsukibito",
     sendDirectly: (name: string) => `Send it to ${name}`,
     cancel: "Cancel",
+  },
+
+  parts: {
+    add: "Add to message",
+    remove: (name: string) => `Take ${name} out of the message`,
   },
 
   change: {
