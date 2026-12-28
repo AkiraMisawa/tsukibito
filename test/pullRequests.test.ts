@@ -390,10 +390,33 @@ async function publishInProject(forge: FakeForge): Promise<void> {
   await open();
   await person("Rounding").click();
   await page.getByText("What comes first for").waitFor();
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as any).seen = seen;
+    const allow = () => [...document.querySelectorAll("button")].find((x) => x.textContent!.startsWith("Allow"));
+    const note = (what: string) => seen.push(`${new Date().toISOString()} ${what} ${allow()?.getBoundingClientRect().top}`);
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      document.addEventListener(type, (e) => note(`${type} on ${(e.target as Element).tagName} ${(e.target as Element).textContent!.slice(0, 30)}`), true);
+    }
+    let last: number | undefined;
+    const look = () => {
+      const top = allow()?.getBoundingClientRect().top;
+      if (top !== last) note("place");
+      last = top;
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await send("Round the prices");
   const question = page.getByRole("region", { name: "Question" });
   await question.getByRole("button", { name: "Allow" }).click();
-  await page.getByText("Needs a reply.").waitFor();
+  try {
+    await page.getByText("Needs a reply.").waitFor();
+  } catch (error) {
+    console.error("SEEN\n" + (await page.evaluate(() => (window as any).seen)).join("\n"));
+    console.error("CHATS " + JSON.stringify(await (await app.request(`${ORIGIN}/api/chats`)).json()));
+    throw error;
+  }
   await settle();
   writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
   const change = { title: "Round prices", description: "Not rounded", branch: "round" };
@@ -522,46 +545,4 @@ test("a paused project leaves its pull requests alone", { tags: ["DEV-11", "PROJ
   await put(`/api/projects/${project}/state`, { state: "active" });
   await check(6);
   expect((await standing(id)).pullRequest.checks).toBe("passed");
-});
-
-test("STRESS", { tags: ["DEV-14"] }, async () => {
-  const forge = await startFakeForge();
-  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
-  await restartWith({
-    words: ["ok"],
-    calls: [
-      { by: "ask_expert", name: "ask_expert", args: { expert: "dev", title: "Round", message: "Round" } },
-      { by: BY_DEVELOPER, name: "open_repository", args: { repository: "pricer" } },
-    ],
-  });
-  await post("/api/projects", { name: "Rounding" });
-  await open();
-  await person("Rounding").click();
-  await page.getByText("What comes first for").waitFor();
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as any).seen = seen;
-    const allow = () => [...document.querySelectorAll("button")].find((x) => x.textContent!.startsWith("Allow"));
-    const note = (what: string) => seen.push(`${new Date().toISOString()} ${what} ${allow()?.getBoundingClientRect().top}`);
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      document.addEventListener(type, (e) => note(`${type} on ${(e.target as Element).tagName} ${(e.target as Element).textContent!.slice(0, 30)}`), true);
-    }
-    let last: number | undefined;
-    const look = () => {
-      const top = allow()?.getBoundingClientRect().top;
-      if (top !== last) note("place");
-      last = top;
-      requestAnimationFrame(look);
-    };
-    look();
-  });
-  await send("Round the prices");
-  await page.getByRole("region", { name: "Question" }).getByRole("button", { name: "Allow" }).click();
-  try {
-    await page.getByText("Needs a reply.").waitFor();
-  } catch (error) {
-    console.error("SEEN\n" + (await page.evaluate(() => (window as any).seen)).join("\n"));
-    console.error("CHATS " + JSON.stringify(await (await app.request(`${ORIGIN}/api/chats`)).json()));
-    throw error;
-  }
 });

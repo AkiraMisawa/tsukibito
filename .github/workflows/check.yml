@@ -22,4 +22,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx vite build
-      - run: npx vitest run test/pullRequests.test.ts -t STRESS --project copilot --coverage.enabled=false --repeats=50
+      - run: >-
+          npx vitest run test/screen.test.ts test/actions.test.ts test/projects-screen.test.ts test/threads-screen.test.ts test/request-list-screen.test.ts test/inquiries-screen.test.ts test/pullRequests.test.ts -t "a question from an expert is answered where|the user goes on with tsukibito while experts work, and reads|a key closes the pane on the right|a project is paused, archived, and|the conversation says when it goes on after a usage|the thread above a post says how it stands|the screen says which step work is at|the user answers an expert with one press|the user asks back, or closes the question|a reply to an expert is there only once|the user replies to an answer, or to a part|a reply that the user has begun stays|the user has a pull request corrected|the user has a pull request merged with one" --coverage.enabled=false --repeats=13
