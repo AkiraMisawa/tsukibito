@@ -23,6 +23,8 @@ export type Comment = {
   /** The file and the line, if it is about one */
   place?: string;
   text: string;
+  /** Whether it came with an approval */
+  approves?: boolean;
   /** Whether someone who works on the repository asks for something with it */
   fromTeam: boolean;
 };
@@ -39,6 +41,8 @@ export type PullRequestView = {
   approved: boolean;
   /** Whether it conflicts with what others have merged. null while GitHub is still finding out */
   conflicts: boolean | null;
+  /** GitHub's word for what is in the way of merging it, such as "blocked" */
+  standing: string | null;
 };
 
 /** GitHub's words for those who work on a repository, or in the organization that owns it */
@@ -54,6 +58,7 @@ const pullRequestSchema = z.object({
   merged_at: z.string().nullable(),
   head: z.object({ sha: z.string() }),
   mergeable: z.boolean().nullish(),
+  mergeable_state: z.string().nullish(),
 });
 
 const checkRunsSchema = z.object({
@@ -102,7 +107,9 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
   // Whoever approves asks for nothing that has to come first.
   const asksIn = (review: (typeof reviews)[number] | undefined) => review?.state !== "APPROVED";
   const comments = [
-    ...reviews.flatMap((review) => toComment(review, review.submitted_at, asksIn(review))),
+    ...reviews.flatMap((review) => {
+      return toComment(review, review.submitted_at, asksIn(review)).map((comment) => ({ ...comment, approves: !asksIn(review) }));
+    }),
     ...remarks.flatMap((remark) => {
       const { created_at, path, line, pull_request_review_id } = remark;
       const review = reviews.find(({ id }) => id === pull_request_review_id);
@@ -124,6 +131,7 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
     conflicts: pullRequest.mergeable == null ? null : !pullRequest.mergeable,
+    standing: pullRequest.mergeable_state ?? null,
   };
 }
 

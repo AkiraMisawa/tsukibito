@@ -12,6 +12,9 @@ export type Part = {
   writer: Writer | null;
 };
 
+/** Adds a part to the next message. `proposal` becomes its text, unless the user has begun one. */
+export type AddPart = (part: Part, proposal?: string) => void;
+
 export type Writer = { name: string; request: string };
 
 /** Enough to find the place. The expert can read the rest in the file */

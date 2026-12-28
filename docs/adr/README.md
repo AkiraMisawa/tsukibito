@@ -92,6 +92,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [What the judge stops goes back to the agent](0028-what-the-judge-stops-goes-back-to-the-agent.md) | server/judge.ts, server/judgedSteps.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-24, SAFE-25 |
 | [Commands run in the sandbox, and a judge decides about leaving it](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, server/finalCommands.ts, DEV-3, DEV-5, SAFE-27 |
 | [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
+| [A report names the files of its tables and charts](0031-a-report-names-the-files-of-its-tables-and-charts.md) | shared/figures.ts, server/figures.ts, web/FigureView.tsx, PROJ-44, PROJ-45 |
 
 ## Replaced
 

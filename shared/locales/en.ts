@@ -11,6 +11,7 @@ export const en = {
     "attachment-unreadable": (name: string) =>
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
+    "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -59,6 +60,7 @@ export const en = {
     "origin-secret": (path: string) => `${path} usually holds secrets, so the app doesn't read it.`,
     "origin-sheet-missing": (sheet: string) =>
       `There is no sheet "${sheet}" any more. Give one this name again to fill it from the file.`,
+    "sheet-not-found": (sheet: string) => `There is no sheet "${sheet}".`,
     "origin-too-large": (path: string) => `${path} is too large. A sheet can take up to 300,000 cells from a file.`,
     "message-sent": () => "This message is on its way already.",
     "no-pull-request": () =>
@@ -303,6 +305,38 @@ export const en = {
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
+    },
+  },
+
+  fix: {
+    label: "Needs work",
+    ask: (names: string[]) => `What should happen with ${names.join(" and ")}?`,
+    conflicts: "Takes in what others have merged, resolves the conflicts and tests the result.",
+    failed: "Gets the logs of the failed checks.",
+    comments: "Gets the new comments.",
+    result: "What it changes goes into the same pull request.",
+    leave: "Close, I take care of it myself",
+  },
+
+  merge: {
+    label: "Merge",
+    ask: (name: string) => `Merge ${name}?`,
+    now: "Merge by squash",
+    later: "Merge by squash once the checks have passed",
+    passed: "All checks have passed. Its commits become one.",
+    unchecked: "Its commits become one. The app sees no checks for it.",
+    byItself: "You don't have to come back. If something changes until then, I ask again.",
+    look: "Look at it on GitHub first",
+    lookEffect: "The question stays here meanwhile.",
+    leave: "Close, I merge it myself",
+    undo: "Don't merge it",
+    planned: "will be merged",
+    done: (name: string) => `The app has merged ${name}.`,
+    waitsFor: {
+      checks: (name: string) => `${name} will be merged as soon as its checks have passed.`,
+      approval: (name: string) => {
+        return `${name} will be merged as soon as GitHub allows it, for example once someone has approved it.`;
+      },
     },
   },
 
@@ -1190,6 +1224,14 @@ export const en = {
       `Replies and summaries whose cost GitHub Copilot has not reported: ${count}. The real cost can be higher.`,
     coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
     hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
+  },
+
+  figure: {
+    failed: (title: string, reason: string) => `Could not show "${title}": ${reason}`,
+    savedAt: (time: string) => `, ${time}`,
+    newer: (files: string) => `The text is older than what it shows from ${files}.`,
+    renew: "Have the text updated",
+    request: (files: string) => `The numbers in ${files} have changed. Bring the text of the report in line with them.`,
   },
 
   graph: {

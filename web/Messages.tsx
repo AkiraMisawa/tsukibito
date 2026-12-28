@@ -177,6 +177,7 @@ export function Messages(props: Props) {
           {results.map((result, at) => (
             <Fragment key={at}>{renderResult(result)}</Fragment>
           ))}
+          {role === "user" && placedAt(id).map(renderPlaced)}
           {role === "user" && <OwnMessage message={message} />}
         </Fragment>
       );
@@ -242,7 +243,8 @@ export function Messages(props: Props) {
       <div className="column" aria-live="polite" ref={content}>
         {messages.map((message, index) => (
           <Fragment key={message.id}>
-            {message.role === "user" && placedAt(message.id).map(renderPlaced)}
+            {/* Results come before what the user has said with them, and before what is about them. */}
+            {message.role === "user" && !message.results && placedAt(message.id).map(renderPlaced)}
             {renderMessage(message, index)}
           </Fragment>
         ))}

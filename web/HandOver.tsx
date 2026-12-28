@@ -8,7 +8,7 @@ type Props = {
   file: string;
   version: number;
   /** Makes a page for any browser of a text in Markdown. null for other files, or if not all of it is shown */
-  toPage: (() => string) | null;
+  toPage: (() => Promise<string>) | null;
   onError: (error: unknown) => void;
 };
 
@@ -25,7 +25,7 @@ export function HandOver({ project, file, version, toPage, onError }: Props) {
   const given = name.replace(/\.[^.]+$/, (end) => (toPage ? ".html" : isTable ? ".xlsx" : end));
 
   const make = async () =>
-    toPage ? new Blob([toPage()]) : fetchProjectBytes(project, isTable ? "workbook" : "copy", file, version);
+    toPage ? new Blob([await toPage()]) : fetchProjectBytes(project, isTable ? "workbook" : "copy", file, version);
 
   async function save() {
     const link = document.createElement("a");
