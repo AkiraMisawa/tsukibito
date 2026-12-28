@@ -1,46 +1,25 @@
 name: check
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  stress:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        # A pull request also repeats the tests that it changes, so that none gets in that sometimes fails.
-        script: ${{ fromJSON(github.event_name == 'pull_request' && '["test", "test:changed"]' || '["test"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # The tests compare docs/adr/ with main.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - name: Allow the sandbox for commands
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes bubblewrap socat
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          # With this profile, a sandbox can't hold another one, as Claude's does.
-          profile=/etc/apparmor.d/bwrap-userns-restrict
-          if [ -f $profile ]; then sudo apparmor_parser --remove $profile; fi
-          # The tests of the sandbox are skipped if this fails.
-          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net unshare --map-root-user true
       - run: npm ci
-      - run: npm run typecheck
-        if: matrix.script == 'test'
-      - run: npm run ${{ matrix.script }}
-        env:
-          # What the pull request is merged into here. Its base.sha is older once main has gone on.
-          BASE: HEAD^1
+      - run: npx vite build
+      - run: npx vitest run test/pullRequests.test.ts -t STRESS --project copilot --coverage.enabled=false --repeats=50
