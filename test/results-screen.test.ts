@@ -39,7 +39,8 @@ async function begin(...saved: Call[]): Promise<string> {
   const response = await post("/api/projects", { name: "Move the stock" });
   await open();
   await person("Move the stock").click();
-  await message().waitFor();
+  // Until then, the message field is that of tsukibito.
+  await page.getByRole("heading", { name: "Move the stock" }).waitFor();
   await send("How many are there?");
   await talk().getByText("is finished.").waitFor();
   return (await response.json()).id;

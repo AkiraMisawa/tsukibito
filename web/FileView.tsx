@@ -76,7 +76,8 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     try {
       await deleteProjectFile(project, file);
       await onChange();
-      location.hash = projectLink(project, "files");
+      // The user may have opened something else meanwhile.
+      if (location.hash === projectLink(project, "files", file)) location.hash = projectLink(project, "files");
     } catch (error) {
       onError(error);
     }
