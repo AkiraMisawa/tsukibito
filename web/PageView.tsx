@@ -42,12 +42,13 @@ export function PageView({ address, title, onSelect }: Props) {
 
   return (
     <>
+      <iframe ref={frame} src={address} title={title} sandbox="allow-scripts allow-forms" />
+      {/* Above it, they would move the page between two clicks, or within one. */}
       {problems.map((problem) => (
         <p key={problem} className="notice">
           {problem}
         </p>
       ))}
-      <iframe ref={frame} src={address} title={title} sandbox="allow-scripts allow-forms" />
     </>
   );
 }

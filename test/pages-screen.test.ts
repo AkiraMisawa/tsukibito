@@ -25,11 +25,18 @@ const COUNTER = `<!doctype html>
 
 const inPage = () => page.frameLocator(".pane iframe");
 const notices = () => pane().locator(".notice").allTextContents();
+/** Waits for a text in a page that has just been opened. Chrome drops clicks on a frame that it hasn't painted yet. */
+async function painted(text: string) {
+  await inPage().getByText(text).waitFor();
+  const paints = () => inPage().locator("html").evaluate(() => performance.getEntriesByType("paint").length);
+  await expect.poll(paints).toBeGreaterThan(0);
+}
+const top = () => page.locator(".pane iframe").evaluate((frame) => frame.getBoundingClientRect().top);
 
 test("a page runs beside the conversation", { tags: ["PROJ-42"] }, async () => {
   await begin(keep("fit.html", COUNTER), keep("fit.html", COUNTER.replace("* 5", "* 6")));
   await talk().getByRole("link", { name: "Boxes & shelves" }).click();
-  await inPage().getByText("24 boxes fit").waitFor();
+  await painted("24 boxes fit");
   await inPage().getByRole("button", { name: "One shelf more" }).click();
   await inPage().getByText("30 boxes fit").waitFor();
   await inPage().getByRole("textbox", { name: "Limit" }).press("Enter");
@@ -39,7 +46,8 @@ test("a page runs beside the conversation", { tags: ["PROJ-42"] }, async () => {
   expect(await inPage().locator("html").evaluate((e) => e.ownerDocument.compatMode)).toBe("CSS1Compat");
   await page.evaluate(() => postMessage({ kind: "error", text: "Said by something else" }, "*"));
 
-  // Neither takes the page away.
+  // Neither takes the page away, nor moves it under the pointer.
+  const before = await top();
   await inPage().getByRole("link", { name: "Pears" }).click();
   await inPage().getByRole("textbox", { name: "Shelf" }).press("Enter");
   await inPage().getByRole("button", { name: "Load" }).click();
@@ -49,15 +57,16 @@ test("a page runs beside the conversation", { tags: ["PROJ-42"] }, async () => {
     "The page has a mistake: Error: No boxes",
   ];
   await expect.poll(notices).toEqual(all);
+  expect(await top()).toBe(before);
   await inPage().getByText("30 boxes fit at most").waitFor();
 
   await versions().selectOption("1");
-  await inPage().getByText("20 boxes fit").waitFor();
+  await painted("20 boxes fit");
   expect(await notices()).toEqual([]);
   await inPage().getByRole("button", { name: "Count" }).click();
   await expect.poll(notices).toEqual(["The page has a mistake: Uncaught ReferenceError: cuont is not defined"]);
   await versions().selectOption("2");
-  await inPage().getByText("24 boxes fit").waitFor();
+  await painted("24 boxes fit");
 
   await inPage().getByRole("heading").click({ clickCount: 3 });
   await page.getByRole("button", { name: /: How many boxes fit\?$/ }).click();
