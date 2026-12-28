@@ -74,7 +74,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Safety
 
 - **SAFE-1** A web page is opened only after the user allows it, or has allowed its site for good, or the judge lets it pass (SAFE-19).
-- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read, or the judge lets it pass (SAFE-19). Until then it asks about those that only read, too.
+- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read, or the judge lets it pass (SAFE-19). Until then it asks about those that only read, too. SAFE-26 has the exception.
 - **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between. It answers questions that wait already, too.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
@@ -91,11 +91,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-16** The user can allow a site for good, or all tools of an MCP server that say they only read. That holds for tsukibito, every expert, project and automatic work, and stays when the app is closed or updated. Nothing else can be allowed for good, and the question says so for a tool that may change something.
 - **SAFE-17** The settings list what is allowed for good, since when, and how often and when it was last used, and mark what hasn't been used for 3 months. There the user takes it back, which holds from the next question on, and allows a site ahead, or all sites below one, such as `*.example.com`.
 - **SAFE-18** `EXPERT.md` can name the sites and MCP servers that an expert uses. That alone allows nothing. The page of the expert shows which of them the user hasn't allowed yet, and allows those that they choose at once.
-- **SAFE-19** In the automatic mode, which is the usual one, a judge decides about pages and MCP tools that the user hasn't allowed: a model that is asked apart from the conversation, without tools, and gets only what the user has written, what others passed on, and the step, with secrets hidden. Without a clear answer that lets it pass, the user is asked, and sees the reason.
+- **SAFE-19** In the automatic mode, which is the usual one, a judge decides about pages and MCP tools that the user hasn't allowed: a model that is asked apart from the conversation, without tools, and gets only what the user has written, what others passed on, and the step, with secrets hidden. If it gives no clear answer, the user is asked.
 - **SAFE-20** The judge is told to let a tool that may change something pass only if the words of the user ask for that. What they choose or write on a card counts as theirs, but not its questions, and no quote. What tsukibito, a task or a pull request has passed on to an expert doesn't count as theirs. If there are no such words, or they or the step are too long for the judge, the user is asked without it. It never decides about anything but pages and tools, nor about a site or a tool that the user has refused in the same conversation.
-- **SAFE-21** The settings list what the judge let pass lately, with its reason and the conversation, which says how many there are. A site or the tools of a server can be allowed for good there. What the judge uses counts for the conversation on the usage page.
+- **SAFE-21** The settings list what the judge let pass or stopped lately, with its reason and the conversation, which says how many there are of each. A site or the tools of a server can be allowed for good there. What the judge uses counts for the conversation on the usage page.
 - **SAFE-22** In the other mode, only what the user has allowed goes ahead, and no model is asked. A change of the mode counts from the next question on.
 - **SAFE-23** The settings choose the model of the judge. Without a choice, it is Claude Haiku, which judged the steps of the evals rightly, from the supplier of the conversation. Where that isn't offered, it is the model of the conversation.
+- **SAFE-24** What the judge says no to doesn't happen, and the user isn't asked. The model is told why, and to find another way or to say what it needs. When the judge says no for the third time in a row or the twentieth time in all, the user is asked instead and sees the reason, until they allow something that it said no to.
+- **SAFE-25** What the judge has stopped stands below the reply, also where tsukibito has asked the expert, until the user closes it or the next message goes out. They can allow it there. Exactly that step then goes ahead once, and the work goes on. This counts as the words of the user for nothing else. If the model comes with another step for the same site or tool instead, and the judge says no, the user is asked.
+- **SAFE-26** The user can have the app always ask about a tool, or about all tools of an MCP server that don't say they only read. It then asks each time in both modes, whatever else is allowed, and offers only to allow it once. The settings list this and take it back.
 
 ## Experts
 
@@ -341,13 +344,14 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
 - **SCREEN-19** A click on the heading of the projects or of the experts in the list on the left folds them, and another one shows them again. They stay folded after a reload. The heading then says whether one of them needs the user or is in progress, and their numbers go to the entries that are still shown.
 - **SCREEN-20** Cells copied from a table look the same in a mail. Spreadsheets get the exact numbers and how they are shown, and are told to take no other text for a number, a date or a formula.
+- **SCREEN-21** The user drags the edge of the list on the left or of a pane on the right to change its width, or moves it with the arrow keys. A double click on the edge brings the usual width back. The width stays after a reload, and an open file has one of its own. The page beside it always keeps enough room. On a narrow screen the widths are fixed.
 
 ## Desktop app
 
 - **APP-1** One command installs the app on Windows or on a Mac with an Apple chip, for one user and without administrator rights. The app needs no other programs. The same command replaces it with the build that is there now, even if the installed one can't start, and a failed download changes nothing.
 - **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
 - **APP-3** The app starts at login without its window, unless the settings say no.
-- **APP-4** The app says when there is another build. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
+- **APP-4** The app says when there is another build. If it can't look for one, for example without a network, it tries again a minute later, and then less and less often. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
 - **APP-6** When the app cannot start, it shows the reason.
 - **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
 - **APP-8** The window shows nothing but the app. Links lead to the usual browser.

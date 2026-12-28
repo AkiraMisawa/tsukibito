@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-governs: [server/judge.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-22]
+replacedBy: 0028-what-the-judge-stops-goes-back-to-the-agent.md
 ---
 
 # A model asked by the app judges steps, not the SDKs

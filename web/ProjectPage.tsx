@@ -4,6 +4,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
+import { Edge } from "./Edge.tsx";
 import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
@@ -172,6 +173,7 @@ export function ProjectPage(props: Props) {
       </div>
       {paneOpen && (
         <aside className={`half panel pane ${look}`} aria-label={texts.pane}>
+          <Edge of={reading ? "file" : "pane"} />
           <header>
             {title === undefined ? (
               <Tabs

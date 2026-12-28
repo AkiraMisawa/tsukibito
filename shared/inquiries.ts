@@ -31,6 +31,8 @@ export type Quote = {
   text: string;
   /** The file that it stands in, or the name of who said it if the message goes to someone else */
   from?: string;
+  /** Whether these are steps that the user has allowed, so that the message says nothing else */
+  allowed?: boolean;
 };
 
 /** What the user has said to an expert in a conversation of tsukibito */

@@ -8,7 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
-- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
+- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
@@ -43,7 +43,7 @@ This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/rele
 
 - **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
-- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. The command above does the same. The app closes for it, starts again and goes on with its work.
+- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
 - **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
@@ -391,7 +391,7 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 
 Before an expert or tsukibito opens a page or runs a tool, the app decides whether you have to be asked. There are two modes, in **Settings > Permissions**:
 
-- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. If in doubt, you are asked, and see why
+- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. What the judge stops isn't done, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
 When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a judge:
@@ -405,13 +405,15 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Sites that commands in the sandbox connect to | | Yes | Yes |
 | Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
 
-**Settings > Permissions** lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
+
+The same page lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass, and the conversation says how many there were. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 
