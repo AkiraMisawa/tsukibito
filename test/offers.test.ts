@@ -123,7 +123,7 @@ test("what isn't used for 3 months ends by itself", { tags: ["SAFE-16", "SAFE-17
   expect(names(permissions.always)).toEqual(["wiki.example.com"]);
   expect(names(permissions.unused)).toEqual(["shop", "old.example.org"]);
   expect(permissions.use({ kind: "tools", target: "shop" })).toBe(false);
-  expect(permissions.allows({ kind: "site", target: "old.example.org" })).toBe(false);
+  expect(permissions.use({ kind: "site", target: "old.example.org" })).toBe(false);
 
   permissions.allow({ kind: "tools", target: "shop" });
   expect(permissions.use({ kind: "tools", target: "shop" })).toBe(true);
