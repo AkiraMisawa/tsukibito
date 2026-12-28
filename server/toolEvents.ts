@@ -42,8 +42,8 @@ export class ToolEvents {
     if (tool === "save_to_project") this.#savings.add(id);
     if (tool !== "ask_expert") return [activity];
 
-    const { title = "", request } = input as { title?: string; request?: string };
-    const message = { id, role: "request" as const, text: title, requestId: request };
+    const { title = "", message: order, request } = input as { title?: string; message?: string; request?: string };
+    const message = { id, role: "request" as const, text: title, requestId: request, order };
     return [{ type: "message", message }, activity];
   }
 

@@ -1,8 +1,7 @@
 import type { Project } from "../shared/projects.ts";
 import { setProjectState } from "./api.ts";
-import { GroupFace } from "./Face.tsx";
+import { ProjectIcon } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { usePeople } from "./people.ts";
 import { projectLink } from "./place.ts";
 
 type Props = {
@@ -14,7 +13,6 @@ type Props = {
 /** The projects that are out of the way, and a way to bring them back */
 export function ArchivePage({ projects, onChange, onError }: Props) {
   const texts = useTexts().project;
-  const people = usePeople();
   const archived = projects.filter(({ state }) => state === "archived");
 
   async function restore(id: string) {
@@ -28,9 +26,9 @@ export function ArchivePage({ projects, onChange, onError }: Props) {
       <div className="column">
         {archived.length === 0 && <p className="dim">{texts.archiveEmpty}</p>}
         <ul className="archive">
-          {archived.map(({ id, name, goal, experts }) => (
+          {archived.map(({ id, name, goal }) => (
             <li key={id}>
-              <GroupFace shapes={experts.map((expert) => people(expert).shape!)} />
+              <ProjectIcon />
               <a href={projectLink(id)}>
                 <b>{name}</b>
                 <small className="dim">{goal}</small>

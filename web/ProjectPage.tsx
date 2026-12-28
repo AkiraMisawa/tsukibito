@@ -229,7 +229,9 @@ function Load({ chats, limit, usage }: LoadProps) {
   const allTexts = useTexts();
   const texts = allTexts.project.load;
   const language = useLanguage();
-  const count = (state: string) => chats.filter(({ request }) => request?.state === state).length;
+  // Whoever waits for those who help leaves the room to them.
+  const own = chats.flatMap(({ request }) => (request && !request.waitsForParts ? request : []));
+  const count = (state: string) => own.filter((request) => request.state === state).length;
   const working = count("working");
   const queued = count("queued");
   return (
