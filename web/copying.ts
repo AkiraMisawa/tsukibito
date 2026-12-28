@@ -106,39 +106,65 @@ function mark(node: HTMLElement, content: string): string {
 
 /** Cells of a table. Each has the text that the app shows and, for spreadsheets, the exact number with its format. */
 export function copyCells(columns: CopiedColumn[], rows: CopiedCell[][], withHeader: boolean): Copied {
-  const header = columns.map(({ header }) => ({ text: header, number: null }));
-  const lines = withHeader ? [header, ...rows] : rows;
-  const cells = lines.map((cells) => {
-    const isHeader = cells === header;
-    const tag = isHeader ? "th" : "td";
-    const inner = cells.map((cell, index) => {
-      const { style, attributes } = forSpreadsheet(cell, columns[index]!.number ?? null);
-      const align = !isHeader && columns[index]!.number !== undefined ? ";text-align:right" : "";
-      return `<${tag}${attributes} style='${isHeader ? HEADER : CELL}${align}${style}'>${escape(cell.text)}</${tag}>`;
-    });
-    return `<tr>${inner.join("")}</tr>`;
-  });
+  const header = columns.map(({ header }): SheetCell => ({ text: header, value: null, header: true }));
+  const cells = rows.map((cells) =>
+    cells.map(({ text, number }, index): SheetCell => {
+      const { number: shown } = columns[index]!;
+      const style = shown === undefined ? "" : "text-align:right";
+      if (number === null || !shown) return { text, value: number, style };
+      const isPercent = shown.suffix.trim() === "%";
+      const value = isPercent ? Number((number / 100).toPrecision(15)) : number;
+      const kind = isPercent ? "percent" : "number";
+      return { text, value, format: { kind, code: numberFormat(shown) }, style };
+    }),
+  );
+  return copyTable(withHeader ? [header, ...cells] : cells);
+}
+
+/** A cell as a spreadsheet has it. Its value is 0.5 if the text is 50% */
+export type SheetCell = {
+  text: string;
+  /** null if it isn't a number */
+  value: number | null;
+  /** How the value is shown, in the code of spreadsheets. Not set if nothing is known */
+  format?: { kind: "number" | "percent" | "date"; code: string };
+  /** More of how it looks, as CSS */
+  style?: string;
+  header?: boolean;
+  /** How far it reaches. The cells below it are null */
+  span?: { rows: number; columns: number };
+};
+
+/** Rows of cells as a table */
+export function copyTable(rows: (SheetCell | null)[][]): Copied {
+  const lines = rows.map((cells) => `<tr>${cells.map((cell) => (cell ? writeCell(cell) : "")).join("")}</tr>`);
+  const toLine = (cells: (SheetCell | null)[]) => cells.map((cell) => quote(cell?.text ?? "")).join("\t");
   return {
-    html: page(`<table style="${STYLES.table}">${cells.join("")}</table>`),
-    text: lines.map((cells) => `${cells.map(({ text }) => quote(text)).join("\t")}\r\n`).join(""),
+    html: page(`<table style="${STYLES.table}">${lines.join("")}</table>`),
+    text: rows.map((cells) => `${toLine(cells)}\r\n`).join(""),
   };
 }
 
 /** Excel reads `x:num` and `mso-number-format`. Google Sheets has attributes of its own. */
-function forSpreadsheet({ text, number }: CopiedCell, shown: NumberStyle | null) {
-  if (number === null) {
-    const style = isMisread(text) ? `;${AS_TEXT}` : "";
-    return { style, attributes: google({ 1: 2, 2: text }) };
+function writeCell({ text, value, format, style, header, span }: SheetCell): string {
+  const tag = header ? "th" : "td";
+  const styles = [header ? HEADER : CELL, ...(style ? [style] : [])];
+  let attributes = span ? ` rowspan="${span.rows}" colspan="${span.columns}"` : "";
+  if (value === null) {
+    if (isMisread(text)) styles.push(AS_TEXT);
+    attributes += google({ 1: 2, 2: text });
+  } else {
+    attributes += ` x:num="${value}"${google({ 1: 3, 3: value })}`;
+    if (format) {
+      styles.push(`mso-number-format:"${asCss(format.code)}"`);
+      attributes += attribute("data-sheets-numberformat", { 1: KINDS[format.kind], 2: format.code, 3: 1 });
+    }
   }
-  const percent = shown?.suffix.trim() === "%";
-  const value = percent ? Number((number / 100).toPrecision(15)) : number;
-  const attributes = ` x:num="${value}"${google({ 1: 3, 3: value })}`;
-  if (!shown) return { style: "", attributes };
-  const code = numberFormat(shown);
-  const format = attribute("data-sheets-numberformat", { 1: percent ? 3 : 2, 2: code, 3: 1 });
-  return { style: `;mso-number-format:"${asCss(code)}"`, attributes: attributes + format };
+  return `<${tag}${attributes} style='${styles.join(";")}'>${escape(text)}</${tag}>`;
 }
 
+/** Of Google Sheets */
+const KINDS = { number: 2, percent: 3, date: 5 };
 const google = (value: object) => attribute("data-sheets-value", value);
 const attribute = (name: string, value: object) => ` ${name}="${escape(JSON.stringify(value))}"`;
 

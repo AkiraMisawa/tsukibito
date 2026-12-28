@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { home } from "./harness.ts";
 
 /** Writes a file under the data folder of the running test and returns its path. */
-export function write(path: string, content: string): string {
+export function write(path: string, content: string | Uint8Array): string {
   const target = join(home, path);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content);

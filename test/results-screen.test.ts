@@ -1,11 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { message, open, page, paste, person, send } from "./browser.ts";
-import type { Call } from "./fake-azure.ts";
-import { addExpert, write } from "./folders.ts";
-import { post, restartWith } from "./harness.ts";
+import { message, page, paste } from "./browser.ts";
+import { write } from "./folders.ts";
+import { begin, keep, pane, talk, versions } from "./results.ts";
 
-const STOCK = "Instructions for stock";
 const REPORT = `# Pears
 
 There are 4 boxes left.
@@ -18,33 +16,6 @@ There are 4 boxes left.
 
       count --boxes 4
 `;
-
-const talk = () => page.getByRole("main");
-/** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
-const versions = () => pane().getByRole("combobox", { name: "Versions" });
-const keep = (name: string, content: string, by = STOCK): Call => ({
-  by,
-  name: "save_to_project",
-  args: { kind: "files", name, content, replace: true },
-});
-
-/** Opens a project whose expert saves something with the first request. */
-async function begin(...saved: Call[]): Promise<string> {
-  addExpert("stock", "Stock");
-  const args = { expert: "stock", title: "Count", message: "Please count" };
-  const ask = { by: "ask_expert", name: "ask_expert", args };
-  const finish = { by: STOCK, name: "finish_request", args: { conclusion: "It is 4" } };
-  await restartWith({ words: ["Four ", "boxes"], calls: [ask, ...saved, finish] });
-  const response = await post("/api/projects", { name: "Move the stock" });
-  await open();
-  await person("Move the stock").click();
-  // Until then, the message field is that of tsukibito.
-  await page.getByRole("heading", { name: "Move the stock" }).waitFor();
-  await send("How many are there?");
-  await talk().getByText("is finished.").waitFor();
-  return (await response.json()).id;
-}
 
 /** Everything that differs in the open file */
 const changes = async () => ({
@@ -143,7 +114,7 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   await look("count.csv");
   await expect.poll(() => pane().locator(".minus, .plus").allTextContents()).toEqual(["-West,4\n", "+West,12\n"]);
   await look("odd.txt");
-  await pane().getByText("The version before isn't text").waitFor();
+  await pane().getByText("One of the two versions can't be read").waitFor();
   await compare.click();
   await pane().getByText("Text", { exact: true }).waitFor();
 });

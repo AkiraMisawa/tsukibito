@@ -100,10 +100,14 @@ type FileNote = Source & {
 export type Keeping = Source & {
   kind: ProjectFile["kind"];
   name: string;
-  /** The text, or the path of a file to copy */
-  content: { text: string } | { path: string };
+  /** What to write, or the path of a file to copy */
+  content: { text: string } | { bytes: Uint8Array } | { path: string };
   /** Whether it may take the place of another file */
   replace: boolean;
+  /** When what it was made from was saved. Nothing is kept if somebody has saved something since */
+  updatedAt?: string;
+  /** Goes on with the newest version if that is also from the user, instead of adding one */
+  goesOn?: boolean;
 };
 
 /**
@@ -266,6 +270,12 @@ export class Projects {
     return decodeText(readFileSync(this.locate(id, file, version)));
   }
 
+  /** A file as it is */
+  readBytes(id: string, file: string, version?: number): { bytes: Buffer; updatedAt: string } {
+    const path = this.locate(id, file, version);
+    return { bytes: readFileSync(path), updatedAt: statSync(path).mtime.toISOString() };
+  }
+
   /** A file with another text in place of a part of it. Doesn't save it */
   replacePart(id: string, file: string, part: string, content: string): string {
     const bytes = readFileSync(this.locate(id, file));
@@ -275,10 +285,7 @@ export class Projects {
     // Models write lines without the ends that they have on Windows.
     const write = (lines: string) =>
       text.includes("\r\n") ? lines.replace(/\r?\n/g, "\r\n") : lines;
-    const [before, after, ...more] = text.split(write(part));
-    if (after === undefined) throw new Error("The part is not in the file. Read the file again");
-    if (more.length > 0) throw new Error("The part is there more than once. Take more of the text around it");
-    return before + write(content) + after;
+    return replaceOnce(text, write(part), write(content));
   }
 
   /** All versions of a file, newest first */
@@ -290,7 +297,7 @@ export class Projects {
   }
 
   /** Keeps something for everybody who works on the project. What it replaces stays as a version. */
-  keep(id: string, { kind, name, content, replace, ...source }: Keeping): SavedFile {
+  keep(id: string, { kind, name, content, replace, updatedAt, goesOn, ...source }: Keeping): SavedFile {
     checkName(name, kind);
     const directory = this.#folder(id);
     const file = `${kind}/${name}`;
@@ -300,15 +307,19 @@ export class Projects {
     if (!replace && former) {
       throw new Error(`${file} exists. Read it first, then set replace or choose another name`);
     }
-    mkdirSync(join(directory, kind), { recursive: true });
-    const next = `${target}.tmp`;
-    if ("text" in content) writeFileSync(next, content.text);
-    else copyFileSync(content.path, next);
-
     const sources = this.#sources(directory);
     const { earlier = [], ...formerSource } = sources[file] ?? {};
+    if (updatedAt && former?.mtime.toISOString() !== updatedAt) {
+      throw new UserError("note-changed", file, 409);
+    }
+    mkdirSync(join(directory, kind), { recursive: true });
+    const next = `${target}.tmp`;
+    if ("path" in content) copyFileSync(content.path, next);
+    else writeFileSync(next, "text" in content ? content.text : content.bytes);
+
+    const isSameWork = goesOn && isDeepStrictEqual(formerSource, source);
     // The same content again is no new version.
-    if (former && !readFileSync(target).equals(readFileSync(next))) {
+    if (former && !isSameWork && !readFileSync(target).equals(readFileSync(next))) {
       earlier.push({ ...formerSource, updatedAt: former.mtime.toISOString() });
       const folder = join(directory, VERSIONS, file);
       mkdirSync(folder, { recursive: true });
@@ -382,6 +393,14 @@ export class Projects {
   #saveChats(): void {
     writeJson(this.#chatsPath, Object.fromEntries(this.#chats));
   }
+}
+
+/** Puts another text in place of a part that has to be there exactly once. */
+export function replaceOnce(text: string, part: string, content: string): string {
+  const [before, after, ...more] = text.split(part);
+  if (after === undefined) throw new Error("The part is not in the file. Read the file again");
+  if (more.length > 0) throw new Error("The part is there more than once. Take more of the text around it");
+  return before + content + after;
 }
 
 function newest(changedAt: Date, { earlier = [], ...source }: FileNote = {}): FileVersion {

@@ -4,6 +4,7 @@ import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { fileLines } from "./projectNews.ts";
 import type { Keeping, ProjectProfile } from "./projects.ts";
+import { correctSpreadsheet, isSpreadsheet, readSpreadsheet, writeSpreadsheet } from "./spreadsheets.ts";
 import { tool } from "./tool.ts";
 import { normalize, wordsOf } from "./words.ts";
 
@@ -12,11 +13,13 @@ const MAX_LISTED = { memory: 60, files: 30 };
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
-  name: z.string().describe("File name, such as tolerance.md. In the memory always .md"),
+  name: z.string().describe("File name, such as tolerance.md. In the memory always .md. Spreadsheets end with .xlsx"),
   content: z
     .string()
     .optional()
-    .describe("The whole file, in the user's language. Begin Markdown with a heading. Empty to delete the file"),
+    .describe(
+      "The whole file, in the user's language. Begin Markdown with a heading. For a spreadsheet, CSV with formulas, which can end with a number format: =B2/C2 {0.0%}. Empty to delete the file",
+    ),
   replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
   part: z
     .string()
@@ -43,11 +46,30 @@ type Keeper = {
 export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, directory }: Keeper): Tool {
   const { projects } = agent;
 
-  function save(keeping: Keeping): ToolOutput {
+  function save(keeping: Keeping, notes: string[] = []): ToolOutput {
     const saved = projects.keep(id, keeping);
-    const text = `Saved as ${saved.file}`;
+    const text = [`Saved as ${saved.file}`, ...notes].join("\n");
     // The log lets ToolEvents show a result in the conversation. The memory is not for the user.
     return keeping.kind === "files" ? { text, log: JSON.stringify(saved) } : text;
+  }
+
+  /** Models write spreadsheets as text. What they don't change stays as it is, such as colours. */
+  async function saveSpreadsheet(
+    keeping: Omit<Keeping, "content">,
+    content: string,
+    part?: string,
+  ): Promise<ToolOutput> {
+    const file = `${keeping.kind}/${keeping.name}`;
+    const exists = projects.files(id).some((each) => each.file === file);
+    if (!part && !(keeping.replace && exists)) {
+      const { bytes, notes } = await writeSpreadsheet(content);
+      return save({ ...keeping, content: { bytes } }, notes);
+    }
+    const former = projects.readBytes(id, file);
+    const { bytes, notes } = part
+      ? await correctSpreadsheet(former.bytes, part, content)
+      : await writeSpreadsheet(content, former.bytes);
+    return save({ ...keeping, content: { bytes }, replace: true, updatedAt: former.updatedAt }, notes);
   }
 
   async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<ToolOutput> {
@@ -59,6 +81,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
       return save({ ...keeping, content: { path } });
     }
     if (content === undefined) throw new Error("Give the content");
+    if (isSpreadsheet(name) && (content || part)) return saveSpreadsheet(keeping, content, part);
     if (part) {
       const text = projects.replacePart(id, `${kind}/${name}`, part, content);
       return save({ ...keeping, content: { text }, replace: true });
@@ -80,16 +103,19 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
     : tool("save_to_project", description, keepSchema, keep);
 }
 
-/** For tsukibito, which can't open files. */
-export function readingTool({ projects }: Agent, { id }: ProjectProfile): Tool {
+/**
+ * For tsukibito, which can't open files. Experts can, but not spreadsheets, so for them it is `rare`.
+ */
+export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = false): Tool {
   return tool(
     "read_from_project",
-    "Read something from the memory or the files of this project. Without a file, lists what there is now",
+    "Read something from the memory or the files of this project, also spreadsheets. Without a file, lists what there is now",
     z.strictObject({
       file: z.string().optional().describe("Such as memory/tolerance.md"),
       words: z.string().optional().describe("Lists only what contains all of them, separated by spaces"),
+      formulas: z.boolean().optional().describe("Of a spreadsheet, instead of their results. Needed to change it"),
     }),
-    ({ file, words = "" }) => {
+    async ({ file, words = "", formulas = false }) => {
       if (!file) {
         const wanted = wordsOf(words);
         const found = projects.files(id).filter(({ file, kind }) => {
@@ -99,9 +125,12 @@ export function readingTool({ projects }: Agent, { id }: ProjectProfile): Tool {
         if (found.length > 0) return fileLines(found, MAX_LISTED).join("\n");
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
-      const text = projects.read(id, file);
+      const text = isSpreadsheet(file)
+        ? await readSpreadsheet(projects.readBytes(id, file).bytes, formulas)
+        : projects.read(id, file);
       if (text === null) return "This file isn't text";
       return text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;
     },
+    rare,
   );
 }

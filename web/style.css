@@ -127,7 +127,7 @@ small {
 
 /* Buttons. ex-grid styles its own. */
 
-:where(button:not(.ex-grid *, .ex-chart *)),
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)),
 .button {
   display: inline-flex;
   align-items: center;
@@ -144,12 +144,12 @@ small {
   cursor: pointer;
 }
 
-:where(button:not(.ex-grid *, .ex-chart *)):hover,
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)):hover,
 .button:hover {
   background: var(--bubble);
 }
 
-:where(button:not(.ex-grid *, .ex-chart *)):disabled {
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -1268,7 +1268,7 @@ input::placeholder {
   margin-left: auto;
 }
 
-:where(select:not(.ex-grid *, .ex-chart *)) {
+:where(select:not(.ex-grid *, .ex-sheet *, .ex-chart *)) {
   max-width: 100%;
   field-sizing: content;
   min-height: 1.7rem;
@@ -1281,7 +1281,7 @@ input::placeholder {
   cursor: pointer;
 }
 
-:where(select:not(.ex-grid *, .ex-chart *)):hover {
+:where(select:not(.ex-grid *, .ex-sheet *, .ex-chart *)):hover {
   background: var(--bubble);
 }
 
@@ -1322,7 +1322,7 @@ input[type="search"]:focus-visible {
   isolation: isolate;
 }
 
-.ex-grid {
+:is(.ex-grid, .ex-sheet) {
   --ex-background: var(--card);
   --ex-color: var(--ink);
   --ex-header-background: var(--side);
@@ -1338,7 +1338,7 @@ input[type="search"]:focus-visible {
 }
 
 /* Its menus have the colour of the headers, which would look switched off. */
-.ex-grid .ex-popover {
+:is(.ex-grid, .ex-sheet) .ex-popover {
   color: var(--ink);
 }
 
@@ -1365,7 +1365,7 @@ input[type="search"]:focus-visible {
   display: none;
 }
 
-.grid-command {
+:is(.grid-command, .sheet-frame .ex-popover > [role="menuitem"]) {
   display: block;
   width: 100%;
   min-height: 1.9rem;
@@ -1377,7 +1377,7 @@ input[type="search"]:focus-visible {
   text-align: left;
 }
 
-.grid-command:is(:hover, :focus) {
+:is(.grid-command, .sheet-frame .ex-popover > [role="menuitem"]):is(:hover, :focus) {
   background: var(--bubble);
 }
 
@@ -2036,6 +2036,47 @@ footer.sending {
   color: var(--ink);
   font-weight: 600;
   text-decoration: none;
+}
+
+/* A spreadsheet has scrollbars of its own, so it takes the room that is there. */
+.pane > .scroll:has(> .sheet-view) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 20rem;
+  margin: 0 -16px -16px;
+}
+
+.sheet-view > :not(.sheet-frame) {
+  margin: 8px 16px;
+}
+
+.sheet-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* There is no room for it at the edges, and the cell with the focus has one. */
+  --ex-grid-focus-outline: none;
+}
+
+.sheet-frame :is(.ex-popover, .ex-edit-dialog, .ex-completion, .ex-sheet-tab-menu) {
+  --ex-grid-focus-outline: 1px solid var(--edge);
+}
+
+.ex-sheet-notice:not(:empty) {
+  padding: 4px 16px;
+  font-size: var(--small);
+}
+
+/* The cells are always white, because their colours are made for that. */
+.sheet-frame .ex-selection {
+  --ex-focus-outline: #1d4fb8;
+  --ex-selection-outline: #1d4fb8;
 }
 
 /* What differs between two versions */

@@ -253,6 +253,44 @@ test("a part of a file is replaced without sending the rest", { tags: ["PROJ-34"
   expect((await shown(project, "files/old.csv")).text).toContain(",4");
 });
 
+test("everybody on a project writes and reads spreadsheets as text", { tags: ["PROJ-36"] }, async () => {
+  addExpert("stock", "Stock");
+  const pears = { kind: "files", name: "pears.xlsx" };
+  const content = "Shelf,Boxes\nWest,4\nTotal,=SUM(B2:B2)";
+  const read = (by: string, more = {}) => ({ by, name: "read_from_project", args: { file: "files/pears.xlsx", ...more } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, { ...pears, content: "West,=SUM(" }),
+      keep(MANAGER, { ...pears, content }),
+      keep(MANAGER, { ...pears, content: "Something else" }),
+      read(MANAGER),
+      ask("stock", "Count"),
+      read(STOCK, { formulas: true }),
+      keep(STOCK, { ...pears, part: "Total,=SUM(B2:B2)", content: "East,5\nTotal,=SUM(B2:B3)/0" }),
+      keep(STOCK, { ...pears, part: "/0", content: "" }),
+      read(STOCK),
+      keep(STOCK, { ...pears, content: content.replace("4", "7"), replace: true }),
+      keep(STOCK, { kind: "files", name: "none.xlsx", part: "4", content: "5" }),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project }));
+  const [, unreadable, first, taken, results] = sentTo(MANAGER);
+  expect(unreadable).toContain("Failed: Sheet1!B1");
+  expect(first).toContain("Saved as files/pears.xlsx");
+  expect(taken).toContain("exists. Read it first");
+  expect(results).toContain("Shelf,Boxes\\nWest,4\\nTotal,4");
+  const [, formulas, broken, , added] = sentTo(STOCK);
+  expect(formulas).toContain("Total,=SUM(B2:B2)");
+  expect(broken).toContain("Sheet1!B4 is #DIV/0!");
+  expect(added).toContain("East,5\\nTotal,9");
+  expect(sentTo(STOCK)[6]).toContain("none.xlsx doesn't exist any more");
+  expect(await files(project)).toEqual([
+    expect.objectContaining({ file: "files/pears.xlsx", title: "pears.xlsx", version: 4, expert: "stock" }),
+  ]);
+});
+
 test("files don't push the memory out of the list, and tsukibito finds what is too old for it", { tags: ["PROJ-5"] }, async () => {
   addExpert("stock", "Stock");
   const project = await addProject();

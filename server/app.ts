@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -7,7 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
-import { projectStates, type ShownFile } from "../shared/projects.ts";
+import { nameOf, projectStates, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TaskView } from "../shared/tasks.ts";
@@ -55,6 +54,12 @@ const savedTriggerSchema = triggerSchema.extend({
   project: z.string().min(1).optional(),
 });
 const versionSchema = z.strictObject({ file: z.string().min(1), version: z.int().positive() });
+/** `updatedAt` is from what the user has changed. */
+const savingSchema = z.strictObject({
+  file: z.string().regex(/^files\/[^/\\]+\.xlsx$/i),
+  updatedAt: z.iso.datetime(),
+  goesOn: z.stringbool().default(false),
+});
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
 const messageSchema = z
   .strictObject({
@@ -249,13 +254,28 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  // The spreadsheet as the user has changed it on the screen
+  app.put("/api/projects/:id/spreadsheet", async (c) => {
+    const { projects } = await host.agent;
+    const query = savingSchema.safeParse(c.req.query());
+    if (!query.success) throw new UserError("bad-request");
+    const { file, updatedAt, goesOn } = query.data;
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const keeping = { kind: "files", name: nameOf(file), content: { bytes }, replace: true } as const;
+    projects.keep(c.req.param("id"), { ...keeping, updatedAt, goesOn });
+    return c.json(projects.versions(c.req.param("id"), file)[0]!);
+  });
+
   app.get("/api/projects/:id/copy", async (c) => {
     const { projects } = await host.agent;
-    const path = projects.locate(c.req.param("id"), c.req.query("file") ?? "", readVersion(c));
+    const file = c.req.query("file") ?? "";
+    const { bytes, updatedAt } = projects.readBytes(c.req.param("id"), file, readVersion(c));
+    // Who changes the file has to say what it was made from.
+    c.header("etag", JSON.stringify(updatedAt));
     // An expert can write any format, and a web page must not run as a part of the app.
     c.header("content-type", "application/octet-stream");
     c.header("content-disposition", "attachment");
-    return c.body(await readFile(path));
+    return c.body(new Uint8Array(bytes));
   });
 
   app.get("/api/tasks", (c) =>
