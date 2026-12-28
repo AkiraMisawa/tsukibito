@@ -410,7 +410,7 @@ test("without a choice, the judge is a small model that was tried", { tags: ["SA
       count: () => {},
     });
     const page = { kind: "page", url: "https://a.invalid/", site: "a.invalid" } as const;
-    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ allowed: true });
+    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ decision: "allow" });
     return asked;
   };
   expect(await judgeOf("auto", offered)).toEqual(["claude-haiku-5.5"]);

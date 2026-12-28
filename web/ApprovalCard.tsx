@@ -119,8 +119,15 @@ function Content({ question }: { question: Question }) {
   switch (question.kind) {
     case "page":
     case "repository":
-    case "network":
       return null;
+    case "network":
+      if (question.commands.length === 0) return null;
+      return (
+        <>
+          <p className="small dim">{texts.approval.latestCommands}</p>
+          <pre className="content">{question.commands.join("\n")}</pre>
+        </>
+      );
     case "tool":
       return <pre className="content">{question.input}</pre>;
     case "expert":

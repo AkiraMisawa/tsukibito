@@ -1249,7 +1249,7 @@ export class Agent {
         tools: reviewerTools(this),
         mcpServers: {},
       },
-      access: { directory, writable: [], folders: [], workspace: directory },
+      access: { directory, writable: [], folders: [], workspace: directory, foreign: true },
       basis: { folders: [], project: undefined },
       files: this.#filesFor(chatId),
     };

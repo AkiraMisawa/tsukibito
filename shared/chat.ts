@@ -105,7 +105,12 @@ export type Question =
   /** To run it with all the rights of the user */
   | { kind: "command"; command: string }
   /** To let the commands in the sandbox connect to it */
-  | { kind: "network"; site: string }
+  | {
+      kind: "network";
+      site: string;
+      /** The latest ones, newest last. One of them wants to connect */
+      commands: string[];
+    }
   /** To have reviews look at something from now on */
   | {
       kind: "standard";
