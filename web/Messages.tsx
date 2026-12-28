@@ -16,7 +16,7 @@ import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
-import { ReplyContext, type Said } from "./replies.ts";
+import { quoted, ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
@@ -311,8 +311,8 @@ export function OwnMessage({ message: { files, text, quote } }: OwnProps) {
     <div className="message user">
       {quote && (
         <blockquote>
-          {quote.from && <b>{quote.from}</b>}
-          {quote.text}
+          {quote.from && <b>{quote.from.replace(/^files\//, "")}</b>}
+          {quoted(quote)}
         </blockquote>
       )}
       {files?.map((name, index) => (

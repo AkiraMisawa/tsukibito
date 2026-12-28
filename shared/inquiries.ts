@@ -29,7 +29,7 @@ export type InquiryOption = {
 /** Something that was said before, which a message is about */
 export type Quote = {
   text: string;
-  /** The name of who said it, if the message goes to someone else */
+  /** The file that it stands in, or the name of who said it if the message goes to someone else */
   from?: string;
 };
 

@@ -1,7 +1,7 @@
-import { plainLines, shortened } from "../shared/plainText.ts";
+import { shortened } from "../shared/plainText.ts";
 import type { Quote } from "../shared/inquiries.ts";
 import { useTexts } from "./language.ts";
-import type { Said } from "./replies.ts";
+import { quoted, readable, type Said } from "./replies.ts";
 
 /** Enough to tell which words are meant. Whoever has said them knows the rest */
 const QUOTE_LENGTH = 300;
@@ -13,10 +13,12 @@ export type Replying = {
   direct: boolean;
 };
 
-export function toQuote({ said: { text, name, request }, direct }: Replying): Quote {
-  const quoted = shortened(plainLines(text).join("\n") || text, QUOTE_LENGTH);
+export function toQuote({ said: { text, name, request, file }, direct }: Replying): Quote {
+  // Whoever corrects a file has to find the place, so nothing is taken away there.
+  if (file) return { text: shortened(text, QUOTE_LENGTH), from: file.path };
+  const quote = { text: shortened(readable(text), QUOTE_LENGTH) };
   // tsukibito has to be told whose words they are.
-  return request && !direct ? { text: quoted, from: name } : { text: quoted };
+  return request && !direct ? { ...quote, from: name } : quote;
 }
 
 type Props = {
@@ -32,8 +34,8 @@ export function ReplyBar({ replying, onChange, onCancel }: Props) {
   return (
     <div className="reply-bar">
       <blockquote>
-        <b>{said.name}</b>
-        {toQuote(replying).text}
+        <b>{said.file?.title ?? said.name}</b>
+        {quoted(toQuote(replying))}
       </blockquote>
       <button type="button" className="plain" onClick={onCancel}>
         {texts.cancel}

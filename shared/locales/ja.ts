@@ -215,6 +215,8 @@ export const ja: Texts = {
     reply: "返信",
     replyTo: (name) => `${name}に返信`,
     quote: "引用して返信",
+    aboutThis: "ここについて頼む",
+    aboutCells: "選んだセルについて頼む",
     direct: (name) => `${name}に直接届きます。`,
     toManager: "付き人が受け取り、必要なら専門家に頼みます。",
     sendToManager: "付き人に送る",

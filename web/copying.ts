@@ -56,6 +56,12 @@ const STYLES: Record<string, string> = {
   ins: "background:#e3f5e9;text-decoration:none",
 };
 
+/** Reads the cells that are selected in a grid. null if there are none */
+export type ReadCells = (() => string) | null;
+
+/** How many rows and columns of a selection are read. It can be a whole sheet */
+export const MOST_SELECTED = 20;
+
 /** The grids on the screen. They draw only the rows in view, so they say themselves what they have. */
 export const gridCopies = new WeakMap<Element, () => Copied>();
 

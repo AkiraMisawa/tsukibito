@@ -8,8 +8,13 @@ const WIDTH_PX = 160;
 
 type Marked = { said: Said; left: number; top: number };
 
-/** Lets the user reply to the words that they have marked in what someone has said. */
-export function QuoteButton({ within }: { within: RefObject<HTMLElement | null> }) {
+type Props = {
+  within: RefObject<HTMLElement | null>;
+  label?: string;
+};
+
+/** Lets the user reply to the words that they have marked in what someone has said or written. */
+export function QuoteButton({ within, label }: Props) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
   const [marked, setMarked] = useState<Marked | null>(null);
@@ -40,7 +45,7 @@ export function QuoteButton({ within }: { within: RefObject<HTMLElement | null> 
         reply(said);
       }}
     >
-      {texts.quote}
+      {label ?? texts.quote}
     </button>
   );
 }

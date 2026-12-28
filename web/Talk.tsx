@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useReducer, useState, type ReactNode, type Ref } from "react";
 import {
   applyChatEvent,
   emptyChat,
@@ -56,7 +56,7 @@ import {
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { PullRequestLine } from "./PullRequestLine.tsx";
-import { ReplyContext } from "./replies.ts";
+import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyBar, toQuote, type Replying } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
@@ -86,6 +86,8 @@ export type TalkProps = {
   besideId?: string | null;
   /** What stands above the conversation instead of its title */
   heading?: ReactNode;
+  /** Gets what begins a reply to something that stands elsewhere on the page */
+  replyRef?: Ref<(said: Said) => void>;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -117,6 +119,8 @@ export function Talk(props: TalkProps) {
   const [sent, setSent] = useState(0);
   /** What the next message replies to */
   const [replying, setReplying] = useState<Replying | null>(null);
+  const reply = (said: Said) => setReplying({ said, direct: true });
+  useImperativeHandle(props.replyRef, () => reply, []);
 
   const report = (error: unknown) => onProblem(toProblem(error));
 
@@ -294,7 +298,7 @@ export function Talk(props: TalkProps) {
           inquiry={inquiry}
           work={request ? chatLink(request) : undefined}
           onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
-          onAsk={(text) => setReplying({ said: { text, name: from.name, request }, direct: true })}
+          onAsk={(text) => reply({ text, name: from.name, request })}
           onClose={() => void act(() => closeInquiry(asker, inquiry.id))}
         />
       </Line>
@@ -389,7 +393,7 @@ export function Talk(props: TalkProps) {
   ];
 
   return (
-    <ReplyContext value={(said) => setReplying({ said, direct: true })}>
+    <ReplyContext value={reply}>
       {!summary && heading && (
         <div className="topic">
           <div>{heading}</div>

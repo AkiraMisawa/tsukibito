@@ -179,6 +179,24 @@ test("two versions of a spreadsheet are compared by their cells", { tags: ["PROJ
   expect(count).toBe(1);
 });
 
+test("the user asks about cells of a spreadsheet", { tags: ["PROJ-41"] }, async () => {
+  await begin(keep(FILE, "Shelf,Boxes,Share\nWest,4,12.50%\nNorth,5,10.00%\nEast,7,50.00%"));
+  await open();
+  await cell("12.50%").waitFor();
+  // The grid doesn't count a row that is hidden, but it is a part of what is selected.
+  await choose("North");
+  await page.keyboard.press("Control+9");
+  await expect.poll(() => cell("North").count()).toBe(0);
+  await choose("West");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await pane().getByRole("button", { name: "Ask about the selected cells" }).click();
+  const quote = page.locator(".reply-bar blockquote");
+  const rows = ["West · 4 · 12.50%", "North · 5 · 10.00%", "East · 7 · 50.00%"];
+  expect((await quote.innerText()).split("\n")).toEqual([FILE, "Sheet1!A2:C4", ...rows]);
+});
+
 test("a spreadsheet is copied as it is shown", { tags: ["PROJ-29"] }, async () => {
   await begin(keep(FILE, "Shelf,Boxes,Share,Counted\nWest,1234.5,12.50%,2026-12-25\nEast,7,50%,"));
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

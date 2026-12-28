@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
@@ -12,6 +12,7 @@ import { usePeople } from "./people.ts";
 import { pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
+import { ReplyContext, type Said } from "./replies.ts";
 import { initialListView, RequestList } from "./RequestList.tsx";
 import { stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
@@ -32,6 +33,8 @@ type Props = {
   open: OpenChats;
   /** Whether the pane beside the conversation is open */
   paneOpen: boolean;
+  /** Called when the user goes on in the conversation. */
+  onTalk: () => void;
   /** How many requests can be in progress at once. Not set if the settings can't be read */
   limit?: number;
   /** What it used in this month */
@@ -45,7 +48,7 @@ type Props = {
 
 /** The conversation about a project, and beside it one request, all requests, the tasks or the files */
 export function ProjectPage(props: Props) {
-  const { project, view, file, open, paneOpen, limit, usage, board, ...others } = props;
+  const { project, view, file, open, paneOpen, onTalk, limit, usage, board, ...others } = props;
   const { problem, onProblem, ...rest } = others;
   const texts = useTexts().project;
   const people = usePeople();
@@ -53,6 +56,7 @@ export function ProjectPage(props: Props) {
   const [listView, setListView] = useState(initialListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
+  const reply = useRef<(said: Said) => void>(null);
   const { chats } = rest.overview;
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
@@ -63,6 +67,14 @@ export function ProjectPage(props: Props) {
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const reading = !request && file !== undefined;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
+
+  /** Begins a message about a part of a result. The conversation may be hidden behind the result. */
+  function askAbout(said: Said) {
+    setWide(false);
+    onTalk();
+    // An answer needs a conversation to come to.
+    reply.current!(open.talk ? said : { ...said, name: people().name, request: null });
+  }
 
   const renderFile = (saved: SavedFile) => (
     <SavedCard
@@ -95,15 +107,17 @@ export function ProjectPage(props: Props) {
       <div className="scroll">
         {paneProblem && <PaneProblem problem={paneProblem} />}
         {file ? (
-          <FileView
-            key={file}
-            project={project.id}
-            file={file}
-            known={shownFile}
-            chats={own}
-            onChange={reloadFiles}
-            onError={report}
-          />
+          <ReplyContext value={project.state === "active" ? askAbout : null}>
+            <FileView
+              key={file}
+              project={project.id}
+              file={file}
+              known={shownFile}
+              chats={own}
+              onChange={reloadFiles}
+              onError={report}
+            />
+          </ReplyContext>
         ) : list === "files" ? (
           <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
         ) : list === "tasks" ? (
@@ -153,6 +167,7 @@ export function ProjectPage(props: Props) {
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
+          replyRef={reply}
         />
       </div>
       {paneOpen && (

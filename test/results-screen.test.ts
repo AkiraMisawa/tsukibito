@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { message, page, paste } from "./browser.ts";
 import { write } from "./folders.ts";
-import { home } from "./harness.ts";
+import { azure, home, put } from "./harness.ts";
 import { begin, keep, pane, talk, versions } from "./results.ts";
 
 const REPORT = `# Pears
@@ -176,6 +176,100 @@ test("the user rewrites a paragraph or a whole text where they read it", { tags:
   await versions().selectOption("1");
   await pane().getByRole("gridcell", { name: "4" }).waitFor();
   expect(await button("Rewrite").count()).toBe(0);
+});
+
+test("the user asks about a part of a result where they read it", { tags: ["PROJ-41"] }, async () => {
+  const project = await begin(
+    keep("report.md", REPORT),
+    keep("count.csv", "Shelf,Boxes\nWest,4\nEast,6\n"),
+    keep("count.csv", "Shelf,Boxes\nWest,4\nEast,7\n"),
+  );
+  const button = (name: string) => pane().getByRole("button", { name, exact: true });
+  const askAbout = async (passage: string) => {
+    const place = pane().locator(".passage", { hasText: passage });
+    await place.hover();
+    await place.getByRole("button", { name: "Ask about this" }).click();
+  };
+  const bar = page.locator(".reply-bar");
+  /** Sends a message, and returns what the model gets with it. The field has the keyboard already. */
+  const say = async (text: string) => {
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    const got = () => azure.requests.map(({ body }) => JSON.stringify(body)).find((body) => body.includes(text));
+    await expect.poll(got).toBeDefined();
+    await bar.waitFor({ state: "detached" });
+    return got()!;
+  };
+  const inFile = (name: string, text: string) =>
+    JSON.stringify(`<quote from="files/${name}">\n${text}\n</quote>`).slice(1, -1);
+  const byStock = expect.stringContaining("Instructions for stock");
+
+  await talk().getByRole("link", { name: "Pears" }).click();
+  await button("Use the whole width").click();
+  await askAbout("West");
+  // The conversation comes back for it.
+  await bar.getByText("Goes straight to Stock.").waitFor();
+  expect(await bar.locator("blockquote").innerText()).toMatch(/^Pears\n/);
+  const first = await say("Add the East");
+  expect(first).toEqual(byStock);
+  expect(first).toContain(inFile("report.md", "| Shelf | Boxes |\n|---|---|\n| West | 4 |"));
+  await talk().getByText("report.mdShelf · Boxes West · 4Add the East").waitFor();
+
+  // Marked words, for tsukibito
+  await pane().getByText("There are 4 boxes left.").dblclick({ position: { x: 5, y: 5 } });
+  await page.locator(".quote-button").click();
+  await bar.getByRole("button", { name: "Send it to tsukibito" }).click();
+  const second = await say("Is it so?");
+  expect(second).not.toEqual(byStock);
+  expect(second).toContain(inFile("report.md", "There"));
+
+  await pane().getByRole("link", { name: "Back" }).click();
+  await pane().getByRole("link", { name: "count.csv" }).click();
+  const east = pane().getByRole("gridcell", { name: "East" });
+  const about = button("Ask about the selected cells");
+  // An expert knows only the newest version, and nothing is selected there yet.
+  await versions().selectOption("1");
+  await pane().getByRole("gridcell", { name: "6" }).waitFor();
+  await east.click({ force: true });
+  await page.keyboard.press("Shift+ArrowRight");
+  await pane().getByText("Count: 2").waitFor();
+  expect(await about.count()).toBe(0);
+  await versions().selectOption("2");
+  await pane().getByRole("gridcell", { name: "7" }).waitFor();
+  expect(await about.count()).toBe(0);
+  await east.click({ force: true });
+  await about.waitFor();
+  await button("What changed").click();
+  await east.waitFor({ state: "detached" });
+  await button("What changed").click();
+  await east.waitFor();
+  expect(await about.count()).toBe(0);
+  await east.click({ force: true });
+  await page.keyboard.press("Shift+ArrowRight");
+  await about.click();
+  expect(await say("Count these")).toContain(inFile("count.csv", "Shelf\tBoxes\nEast\t7"));
+
+  // Without a conversation that could show the answer of the expert, tsukibito gets it. A pane that covers the
+  // conversation goes away.
+  await page.getByRole("link", { name: "New conversation" }).click();
+  await pane().getByRole("link", { name: "Files" }).click();
+  await pane().getByRole("link", { name: /^Pears report/ }).click();
+  await page.setViewportSize({ width: 800, height: 640 });
+  await askAbout("Count them again");
+  await pane().waitFor({ state: "detached" });
+  expect(await bar.getByText("Goes straight to").count()).toBe(0);
+  const fresh = await say("Who does it?");
+  expect(fresh).not.toEqual(byStock);
+  expect(fresh).toContain("- Count them again:");
+
+  // While nobody works, nobody can be asked.
+  await put(`/api/projects/${project}/state`, { state: "paused" });
+  await page.getByText("This project is paused.").waitFor();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await pane().getByRole("link", { name: "Files" }).click();
+  await pane().getByRole("link", { name: /^Pears report/ }).click();
+  await pane().getByRole("button", { name: "Rewrite" }).first().waitFor();
+  expect(await button("Ask about this").count()).toBe(0);
 });
 
 test("what is open is copied as it is shown", { tags: ["PROJ-29"] }, async () => {

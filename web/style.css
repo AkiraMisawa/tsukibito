@@ -973,31 +973,36 @@ li:nth-child(3n) .eyes {
   margin-bottom: 4px;
 }
 
-.passage > button {
+.passage > .passage-tools {
   position: absolute;
   bottom: 100%;
   right: -4px;
-  min-height: 22px;
-  padding: 0 10px;
-  background: var(--card);
-  font-size: var(--small);
+  display: flex;
+  gap: 4px;
   opacity: 0;
   pointer-events: none;
 }
 
+.passage-tools button {
+  min-height: 22px;
+  padding: 0 10px;
+  background: var(--card);
+  font-size: var(--small);
+}
+
 /* Above the first one are the buttons for the whole file. */
-.passage:first-child > button {
+.passage:first-child > .passage-tools {
   bottom: auto;
   top: -3px;
 }
 
-.passage:hover > button,
-.passage > button:focus-visible {
+.passage:hover > .passage-tools,
+.passage-tools:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
 }
 
-.passage:has(> button):hover {
+.passage:has(> .passage-tools):hover {
   outline: 1px solid var(--rule);
   outline-offset: 3px;
 }

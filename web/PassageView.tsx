@@ -13,6 +13,8 @@ type Rewritten = {
   /** Gets the whole text. */
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
+  /** Lets the user ask about some of the text. Not set where there is nobody to ask */
+  onAsk?: (text: string) => void;
 };
 
 /** Set where the user can rewrite a text */
@@ -23,10 +25,10 @@ export const withRewriting = (passage: Passage, content: ReactNode) => (
   <PassageView passage={passage}>{content}</PassageView>
 );
 
-/** A passage that the user can rewrite in its place */
+/** A passage that the user can rewrite in its place, or ask about */
 function PassageView({ passage, children }: { passage: Passage; children: ReactNode }) {
-  const { rewrite } = useTexts().memoryPart;
-  const { text, label, writing, onBegin, onSave, onCancel } = useContext(RewrittenContext)!;
+  const texts = useTexts();
+  const { text, label, writing, onBegin, onSave, onCancel, onAsk } = useContext(RewrittenContext)!;
   const { start, end } = passage;
 
   if (writing !== "all" && writing?.start === start) {
@@ -44,9 +46,16 @@ function PassageView({ passage, children }: { passage: Passage; children: ReactN
     <div className="passage">
       {children}
       {!writing && (
-        <button type="button" onClick={() => onBegin(passage)}>
-          {rewrite}
-        </button>
+        <div className="passage-tools">
+          {onAsk && (
+            <button type="button" onClick={() => onAsk(text.slice(start, end))}>
+              {texts.replies.aboutThis}
+            </button>
+          )}
+          <button type="button" onClick={() => onBegin(passage)}>
+            {texts.memoryPart.rewrite}
+          </button>
+        </div>
       )}
     </div>
   );
