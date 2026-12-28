@@ -65,6 +65,13 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
       });
     }
 
+    if (isReply && options.limited?.(content)) {
+      // Otherwise Claude Code tries ten times by itself, for some minutes.
+      res.setHeader("x-should-retry", "false");
+      const error = { type: "rate_limit_error", message: "Limit reached" };
+      return answer(429, { type: "error", error });
+    }
+
     if (!body.model.startsWith("claude-")) {
       const error = { type: "not_found_error", message: `model: ${body.model}` };
       return answer(404, { type: "error", error });

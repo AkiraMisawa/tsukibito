@@ -87,6 +87,8 @@ To decide differently, write a new decision that says in its context what has ch
 | [tsukibito gets only a part of a long answer](0021-tsukibito-gets-only-a-part-of-a-long-answer.md) | server/appMessages.ts, server/chatStore.ts, TOKEN-2 |
 | [The app takes no review or change that skips a standard](0022-the-app-takes-no-review-or-change-that-skips-a-standard.md) | server/standards.ts, server/answers.ts, REVIEW-11, REVIEW-12, DEV-13 |
 | [Secrets are hidden in the requests to the models](0023-secrets-are-hidden-in-the-requests-to-the-models.md) | server/secretGuard.ts, server/claude/door.ts, server/copilot/door.ts, SAFE-13 |
+| [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16 |
+| [A spreadsheet is an Excel file that models write as CSV](0025-a-spreadsheet-is-an-excel-file-that-models-write-as-csv.md) | server/spreadsheets.ts, shared/workbook.ts, web/SheetView.tsx, PROJ-35, PROJ-36 |
 
 ## Replaced
 

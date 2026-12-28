@@ -28,9 +28,15 @@ export function needsUser(chat: ChatSummary): boolean {
   return stateOf(chat) === "waiting";
 }
 
-/** Why a request hasn't begun yet, or doesn't go on */
-export function describeWait(name: string, project: Project | undefined, { home }: Texts): string {
-  return project && project.state !== "active" ? home.paused(name) : home.queued(name);
+/** Why a request hasn't begun yet, or doesn't go on. `limited` means that a usage limit holds it back. */
+export function describeWait(
+  name: string,
+  project: Project | undefined,
+  limited: boolean,
+  { home }: Texts,
+): string {
+  if (project && project.state !== "active") return home.paused(name);
+  return limited ? home.limited(name) : home.queued(name);
 }
 
 /** How a request stands, in one sentence */
@@ -48,7 +54,8 @@ export function describeProgress(
   const review = describeReview(request, texts);
   if (state === "working") return texts.home.working(name);
   if (state === "queued") {
-    return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
+    const project = projects.find(({ id }) => id === chat.project);
+    return describeWait(name, project, chat.resumesAt !== undefined, texts);
   }
   if (state === "done") return review ?? conclusion;
   if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));

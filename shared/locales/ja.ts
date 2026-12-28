@@ -50,6 +50,7 @@ export const ja: Texts = {
     "project-not-found": () => "このプロジェクトは見つかりません。",
     "expert-not-in-project": (name) => `${name}は、このプロジェクトの担当に入っていません。プロジェクトの設定で加えてください。`,
     "note-not-found": (file) => `${file} はもうありません`,
+    "note-changed": (file) => `${file} は、その間に書き換えられました。中身を見てから、もう一度直してください`,
     "message-sent": () => "このメッセージはもう送られています",
     "no-pull-request": () =>
       "プルリクエストのアドレスを書いてください。たとえば https://github.com/owner/name/pull/12",
@@ -64,6 +65,8 @@ export const ja: Texts = {
     "standard-invalid": (reason) => `この基準は使えません。${reason}`,
     "standard-not-found": () => "この基準は、もうありません",
     "secret-not-found": () => "この記録は、もう一覧にありません。",
+    "site-invalid": (site) =>
+      `「${site}」はサイトの名前ではありません。wiki.example.com か、下のサイトをまとめるなら *.example.com と書いてください`,
     "comment-not-found": () => "このコメントは、もう下書きではありません",
     "no-model": () => "使えるモデルがありません",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
@@ -171,6 +174,13 @@ export const ja: Texts = {
     allowPage: (site) => `この会話では ${site} を許可`,
     allowTool: (tool) => `この会話では ${tool} を許可`,
     allowWrite: "この会話では知識とスキルへの書き込みを許可",
+    always: "これからも許可",
+    alwaysPage: (site) =>
+      `「これからも許可」にすると、${site} のページは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
+    alwaysTool: (server) =>
+      `「これからも許可」にすると、${server} の読むだけのツールは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
+    neverTool: (server) =>
+      `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
     deny: "断る",
   },
 
@@ -659,6 +669,10 @@ export const ja: Texts = {
     working: (expert) => `${expert}が作業中です。`,
     queued: (expert) => `ほかの依頼が終わりしだい、${expert}が始めます。`,
     paused: (expert) => `プロジェクトを再開すると、${expert}が続きを始めます。`,
+    limited: (expert) => `${expert}は、使用量の上限が戻るのを待っています。戻ったら続けます。`,
+    resumesAt: (time) => `使用量の上限に達しました。${time}にもう一度試します。`,
+    retry: "今すぐ試す",
+    giveUp: "やめる",
     noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
     earlier: "これまでの会話",
     earlierRequests: "最近の依頼",
@@ -689,6 +703,11 @@ export const ja: Texts = {
     folderPlaceholder: "フォルダーのパス",
     folderMissing: "まだ読めません",
     allowFolder: (path) => `${path} を読むことを許可`,
+    uses: "使うもの",
+    usesHint:
+      "この専門家のファイルに書いてあるものです。許可していないものは、使う前に確認します。ここで許可すると、ほかの専門家も確認なしで使えます。何かを変更できるツールは、これまでどおり確認します。",
+    useAllowed: "許可済み",
+    allowUses: (count) => `選んだ${count}件を許可`,
     foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
     sameModel: "依頼した側と同じ",
     usualEffort: "全体の設定と同じ",
@@ -769,7 +788,36 @@ export const ja: Texts = {
     version: (version) => `版${version}`,
     newest: (version) => `いまは版${version}`,
     compare: "前の版との違い",
-    notComparable: "前の版は文字のファイルではないので、比べられません。",
+    notComparable: "どちらかの版を読み取れないので、比べられません。",
+    sheet: {
+      conflict:
+        "そのあいだに、別の変更が保存されました。どちらにするか選ぶまで、あなたの最後の変更は保存されません。保存済みのほうは、どちらを選んでも版の一覧に残ります。",
+      keepMine: "自分の変更を最新の版にする",
+      takeTheirs: "自分の最後の変更を捨てて、保存済みのほうを開く",
+      saveAgain: "もう一度保存する",
+      lost: (parts, editable) =>
+        `ここに表示できないもの: ${parts}。${editable ? "セルを変えると、新しい版からは消えます。前の版には残ります。" : ""}`,
+      parts: {
+        charts: "グラフや画像",
+        pivots: "ピボットテーブル",
+        names: "数式で使う名前やテーブルの一部",
+        links: "ほかの場所へのリンク",
+        rules: "フィルターや入力規則、保護などの一部",
+        comments: "コメントの一部",
+        macros: "マクロ",
+        formulas: "一部の式の計算（そのセルは前の結果のまま）",
+        look: "見た目の細かい部分",
+      },
+      same: "変わったのは見た目だけです。セルの中身は同じです。",
+      columns: { sheet: "シート", place: "場所", before: "前", after: "いま" },
+      places: {
+        cell: (place) => place,
+        row: (place) => `${place}行目`,
+        column: (place) => `${place}列`,
+        sheet: () => "シート全体",
+      },
+      none: "（なし）",
+    },
     earlier: (version, newest) => `版${version}を表示しています。最新は版${newest}です。`,
     bringBack: "この版に戻す",
     widen: "広げる",
@@ -816,6 +864,10 @@ export const ja: Texts = {
       hint: "頼みごとを分けて、報告をまとめます。新しい会話から使います。今の会話のモデルは、入力欄の下で変えられます。",
       modelLabel: "付き人のモデル",
       effortLabel: "付き人のエフォート",
+    },
+    resumeAfterLimit: {
+      name: "上限が戻ったら自動で続ける",
+      hint: "使用量の上限で途切れた返事の続きを、自動で進めます。Claudeのプランは、戻る時刻が分かります。ほかは1分後にもう一度試し、だんだん間を空けます。",
     },
     requestModel: {
       name: "依頼",
@@ -895,6 +947,26 @@ export const ja: Texts = {
 
   table: "表",
 
+  permissions: {
+    title: "許可",
+    intro:
+      "付き人と専門家は、ページを開く前やツールを使う前に確認します。この一覧にあるものだけは確認しません。アプリやモデルを更新しても、一覧はそのままです。",
+    list: "これからも許可したもの",
+    none: "まだありません。確認のカードで「これからも許可」を選ぶと、ここに入ります。",
+    tools: (server) => `${server} の読むだけのツール`,
+    used: (count, last) => `${count}回使いました。最後は ${last}`,
+    unused: "まだ使っていません",
+    old: "3か月より長く使っていません。まだ必要ですか?",
+    remove: "取り消す",
+    removeOf: (target) => `${target} の許可を取り消す`,
+    removed: "取り消したので、次から確認します",
+    undo: "元に戻す",
+    undoOf: (target) => `${target} をもう一度許可`,
+    ahead: "サイトを先に許可する",
+    placeholder: "wiki.example.com か *.example.com",
+    allow: "許可",
+    hint: "プルリクエスト、サンドボックスの外でのコマンド、新しい専門家、自動で始まる仕事は、いつも確認します。何かを変更できるツールと、専門家が書き残す内容は、1つの会話の間だけ許可できます。",
+  },
   secrets: {
     /** What people call them, for finding them in a message */
     words: "パスワード|暗証番号|合言葉",

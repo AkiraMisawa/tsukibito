@@ -108,7 +108,7 @@ export class SecretGuard {
       const isKept = await this.#keep(target, { chatId, kind: "file", how: "unread", place: path });
       if (isKept) throw new Error(UNREAD);
     }
-    if (action.kind === "write" && newIn(action.content).includes(MARK)) throw new Error(MARKED);
+    if (action.kind === "write") refuseMark(newIn(action.content));
   }
 
   /** Throws what to do instead if there is a secret in what the user would be asked to allow. */
@@ -207,6 +207,11 @@ export class SecretGuard {
   #write(): void {
     writeText(this.#path, `${JSON.stringify(this.#saved, null, 2)}\n`, true);
   }
+}
+
+/** Throws if a model would write down the mark, which would replace the secret itself. */
+export function refuseMark(text: string): void {
+  if (text.includes(MARK)) throw new Error(MARKED);
 }
 
 const UNREAD =

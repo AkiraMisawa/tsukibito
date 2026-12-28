@@ -15,14 +15,15 @@ import {
   updateSharedExperts,
 } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { SECRETS } from "./place.ts";
+import { PermissionSettings } from "./PermissionSettings.tsx";
+import { PERMISSIONS, SECRETS } from "./place.ts";
 import { RepositoryState } from "./RepositoryState.tsx";
 import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 
-/** The parts of the page. The secrets are the only one that isn't in the settings file. */
-type Part = SettingGroup | typeof SECRETS;
+/** The parts of the page. The last two aren't in the settings file. */
+type Part = SettingGroup | typeof PERMISSIONS | typeof SECRETS;
 
 type Props = {
   view: SettingsView;
@@ -57,12 +58,14 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     const { title, help } = texts.settings.items[key];
     return matches(key, texts.settings.groups[group], title, help);
   });
-  const { title, intro, rules } = texts.secrets;
-  const hasSecrets = matches(title, intro, ...rules.flat());
+  const { permissions, secrets } = texts;
+  const others: Part[] = [];
+  if (matches(permissions.title, permissions.intro, permissions.ahead, permissions.hint)) others.push(PERMISSIONS);
+  if (matches(secrets.title, secrets.intro, ...secrets.rules.flat())) others.push(SECRETS);
   const groups: Part[] = [...new Set(found.map(({ group }) => group))];
   const place = groups.indexOf("experts") + 1 || groups.length;
-  const parts = hasSecrets ? groups.toSpliced(place, 0, SECRETS) : groups;
-  const nameOf = (part: Part) => (part === SECRETS ? title : texts.settings.groups[part]);
+  const parts = groups.toSpliced(place, 0, ...others);
+  const names = { ...texts.settings.groups, [PERMISSIONS]: permissions.title, [SECRETS]: secrets.title };
 
   const shared = values.sharing?.repository ?? defaultSharedRepository;
   const notes: Partial<Record<SettingKey, ReactNode>> = {
@@ -119,7 +122,7 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
         <nav aria-label={texts.settings.parts}>
           {parts.map((part) => (
             <button key={part} type="button" className="plain" onClick={() => show(part)}>
-              {nameOf(part)}
+              {names[part]}
             </button>
           ))}
         </nav>
@@ -139,11 +142,13 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
           )}
           {parts.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
           {parts.map((part) =>
-            part === SECRETS ? (
-              <SecretSettings key={part} isAim={aim === SECRETS} onError={report} />
+            part === PERMISSIONS ? (
+              <PermissionSettings key={part} isAim={aim === part} onError={report} />
+            ) : part === SECRETS ? (
+              <SecretSettings key={part} isAim={aim === part} onError={report} />
             ) : (
               <section key={part} data-group={part}>
-                <h2>{nameOf(part)}</h2>
+                <h2>{names[part]}</h2>
                 {part === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
                 {found
                   .filter((setting) => setting.group === part)

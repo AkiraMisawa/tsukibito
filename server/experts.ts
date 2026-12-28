@@ -4,6 +4,7 @@ import { parse, stringify } from "yaml";
 import { z } from "zod";
 import type { Expert, ExpertFolder, ModelChoice } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
+import { SITE, type Target } from "../shared/permissions.ts";
 import { expertsDirectory, facesPath, sharedExperts, type Config } from "./config.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { Faces } from "./faces.ts";
@@ -30,6 +31,10 @@ const settingsSchema = z.strictObject({
     .array(z.string())
     .optional()
     .describe("Names of the MCP servers to use. Defaults to all of them"),
+  sites: z
+    .array(z.string().regex(SITE, "Use a site such as wiki.example.com or *.example.com"))
+    .optional()
+    .describe("Sites it opens, such as wiki.example.com"),
   folders: z.array(z.string().min(1)).default([]),
   repositories: addressesSchema
     .default([])
@@ -87,6 +92,8 @@ export type ExpertProfile = {
   chosen: ModelChoice;
   mcpServers?: string[];
   folders: ExpertFolder[];
+  /** The sites and MCP servers that it names */
+  uses: Target[];
   /** Whose code it may change */
   repositories: Repository[];
   instructions: string;
@@ -133,11 +140,12 @@ export class Experts {
       const { onlyHere = false } = this.#choices.read()[id] ?? {};
       const about = { id, shared, onlyHere, face: faces[index]! };
       try {
-        const { name, description, usual, recommended, chosen, folders } = this.#read(id);
-        return { ...about, name, description, usual, recommended, chosen, folders, problem: null };
+        const { name, description, usual, recommended, chosen, folders, uses } = this.#read(id);
+        const choices = { usual, recommended, chosen, folders, uses };
+        return { ...about, name, description, ...choices, problem: null };
       } catch (error) {
         const none = { model: null, effort: null };
-        const choices = { usual: none, recommended: none, chosen: none, folders: [] };
+        const choices = { usual: none, recommended: none, chosen: none, folders: [], uses: [] };
         return { ...about, name: id, description: "", ...choices, problem: toProblem(error) };
       }
     });
@@ -199,7 +207,7 @@ export class Experts {
     if (!settings.success) {
       throw new UserError("expert-profile-invalid", z.prettifyError(settings.error));
     }
-    const { name, description, mcpServers, folders, repositories } = settings.data;
+    const { name, description, mcpServers, sites = [], folders, repositories } = settings.data;
     const { model = null, effort = null } = settings.data;
     this.#checkServers(mcpServers);
     const chosen = { model: null, effort: null, ...this.#choices.read()[id] };
@@ -209,6 +217,10 @@ export class Experts {
       recommended: { model, effort },
       chosen: { model: chosen.model, effort: chosen.effort },
       folders: folders.map((folder) => this.#locate(folder, id, directory)),
+      uses: [
+        ...sites.map((target) => ({ kind: "site" as const, target })),
+        ...(mcpServers ?? []).map((target) => ({ kind: "tools" as const, target })),
+      ],
       repositories: repositories.map((address) => toRepository(address, directory)),
       instructions: instructions.trim(),
       index: readIfExists(join(directory, INDEX))?.trim() ?? "",

@@ -9,6 +9,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
+import type { Allowed, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -50,7 +51,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   throw new RequestError(body?.error ?? { code: "unexpected", detail: `HTTP ${response.status}` });
 }
 
-function send(method: "POST" | "PUT" | "PATCH", path: string, body: unknown = {}): Promise<Response> {
+function send(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown = {}): Promise<Response> {
   return request(path, {
     method,
     headers: { "content-type": "application/json" },
@@ -83,6 +84,19 @@ export async function fetchPersonal(): Promise<Personal | null> {
 
 export async function updatePersonal(): Promise<Personal | null> {
   return (await send("POST", "/api/personal/update")).json();
+}
+
+/** What the user has allowed for good */
+export async function fetchPermissions(): Promise<Allowed[]> {
+  return (await request("/api/permissions")).json();
+}
+
+export async function allowForGood(targets: Target[]): Promise<void> {
+  await send("POST", "/api/permissions", targets.map(({ kind, target }) => ({ kind, target })));
+}
+
+export async function takeBack({ kind, target }: Target): Promise<void> {
+  await send("DELETE", "/api/permissions", { kind, target });
 }
 
 /** What was kept from the models and from others, newest first */
@@ -342,8 +356,34 @@ export async function deleteProjectFile(id: string, file: string): Promise<void>
 export const projectCopyLink = (id: string, file: string, version: number) =>
   filePath(id, "copy", file, version);
 
+/** A spreadsheet, and when it was saved. Without a version, the newest one */
+export async function fetchSpreadsheet(
+  id: string,
+  file: string,
+  version: number | null,
+): Promise<{ bytes: Blob; updatedAt: string }> {
+  const response = await request(filePath(id, "copy", file, version));
+  return { bytes: await response.blob(), updatedAt: JSON.parse(response.headers.get("etag")!) };
+}
+
+/**
+ * Saves a spreadsheet that the user has changed. Fails if it is not the one of `updatedAt` any more.
+ * `goesOn` adds no version if the newest one is the user's, too.
+ */
+export async function saveSpreadsheet(
+  id: string,
+  file: string,
+  bytes: Blob,
+  updatedAt: string,
+  goesOn: boolean,
+): Promise<FileVersion> {
+  const query = new URLSearchParams({ file, updatedAt, goesOn: String(goesOn) });
+  const path = `${projectPath(id)}/spreadsheet?${query}`;
+  return (await request(path, { method: "PUT", body: bytes })).json();
+}
+
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number) =>
+const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number | null) =>
   `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */
@@ -427,6 +467,11 @@ export async function answerApproval(
   decision: Decision,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/approvals/${approvalId}`, { decision });
+}
+
+/** Goes on with a reply although a usage limit may not be over yet. */
+export async function retryChat(chatId: string): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/retry`);
 }
 
 export async function stopChat(chatId: string): Promise<void> {

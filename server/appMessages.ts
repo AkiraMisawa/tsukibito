@@ -9,8 +9,12 @@ const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
 const ANSWER =
   /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?>\n([^]*?)\n<\/answer>/g;
 
-/** Has the model go on with a reply that was cut off when the app was closed or the project paused */
-export function resume(sent: string): string {
+/**
+ * Has the model go on with a reply that was cut off by the end of the app, a pause of the project, or
+ * a usage limit. `again` means that it has had this message already and hasn't answered.
+ */
+export function resume(sent: string, again: boolean): string {
+  if (again) return '<from-app kind="resume">\nGo on.\n</from-app>';
   // An SDK writes down a message a little later than it sends it, so the model may not know it.
   return `<from-app kind="resume">
 You were interrupted before you had finished. Check what is already done, then go on. If the user had not answered a question, ask it again. The last message was:

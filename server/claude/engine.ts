@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { globSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
-import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerStatus, ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
 import { CLAUDE } from "../../shared/models.ts";
@@ -13,7 +13,7 @@ import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
-import { toAction, withFullPaths } from "./permissions.ts";
+import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
 import { beforeCommands, hasSandbox, sandboxOptions } from "./sandbox.ts";
 import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
 import { ClaudeSession } from "./session.ts";
@@ -156,10 +156,11 @@ export class ClaudeEngine implements Engine {
         if (!this.#config.claude.enabled) throw new UserError("claude-off");
         const sdk = await loadSdk();
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
-        const options = await this.#sessionOptions(id, role);
+        const options = await this.#sessionOptions(id, role, () => query.mcpServerStatus());
         const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
         const chosen = { model, ...(effort && { effort: effort as Options["effort"] }) };
-        return sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
+        const query = sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
+        return query;
       },
       save: (event) => {
         if (!isSaved(event)) return;
@@ -169,7 +170,12 @@ export class ClaudeEngine implements Engine {
     });
   }
 
-  async #sessionOptions(id: string, role: Role): Promise<Options> {
+  /** `readServers` asks Claude Code what the MCP servers say about their tools. */
+  async #sessionOptions(
+    id: string,
+    role: Role,
+    readServers: () => Promise<McpServerStatus[]>,
+  ): Promise<Options> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const cwd = directory ?? this.#workspace;
     const hasServers = Object.keys(mcpServers).length > 0;
@@ -230,7 +236,9 @@ export class ClaudeEngine implements Engine {
       },
       canUseTool: async (tool, given, { mcpServer, signal }) => {
         const input = withFullPaths(tool, given, cwd);
-        const action = toAction(tool, input, mcpServer?.name, sandboxed);
+        const action = mcpServer
+          ? toToolAction(tool, input, mcpServer.name, await readServers())
+          : toAction(tool, input, sandboxed);
         const isResult = action.kind === "read" && this.#isResult(id, action.path);
         const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action, signal);
         return verdict.allowed

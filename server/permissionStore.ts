@@ -1,8 +1,11 @@
+import { covers, toSite, type Allowed, type Target } from "../shared/permissions.ts";
+import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
 type Saved = {
   /** The scopes that the user has allowed for a whole conversation, by its id */
   conversations: Record<string, string[]>;
+  always?: Allowed[];
 };
 
 /**
@@ -25,13 +28,46 @@ export class PermissionStore {
   add(chatId: string, scope: string): void {
     const { conversations } = this.#saved;
     conversations[chatId] = [...new Set([...(conversations[chatId] ?? []), scope])];
-    writeJson(this.#path, this.#saved);
+    this.#write();
   }
 
   /** Called when a conversation is deleted. */
   forget(chatId: string): void {
     if (!this.#saved.conversations[chatId]) return;
     delete this.#saved.conversations[chatId];
+    this.#write();
+  }
+
+  /** What is allowed for good, in the order in which the user has allowed it */
+  get always(): readonly Allowed[] {
+    return this.#saved.always ?? [];
+  }
+
+  /** Whether the user has allowed this for good. Counts it as a use. */
+  use(target: Target): boolean {
+    const rule = this.always.find((one) => covers(one, target));
+    if (!rule) return false;
+    rule.uses++;
+    rule.last = new Date().toISOString();
+    this.#write();
+    return true;
+  }
+
+  /** Throws the reason if there can't be such a site. */
+  allow({ kind, target: written }: Target): void {
+    const target = kind === "site" ? toSite(written) : written;
+    if (!target) throw new UserError("site-invalid", written);
+    if (this.always.some((one) => one.kind === kind && one.target === target)) return;
+    this.#saved.always = [...this.always, { kind, target, since: new Date().toISOString(), uses: 0, last: null }];
+    this.#write();
+  }
+
+  takeBack({ kind, target }: Target): void {
+    this.#saved.always = this.always.filter((one) => one.kind !== kind || one.target !== target);
+    this.#write();
+  }
+
+  #write(): void {
     writeJson(this.#path, this.#saved);
   }
 }
