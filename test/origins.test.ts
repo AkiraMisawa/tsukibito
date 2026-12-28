@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { readTable, stateOf } from "../server/origins.ts";
@@ -130,6 +130,9 @@ async function begin(keeping: Pick<Keeping, "name" | "content" | "origins">) {
   const id: string = (await (await post("/api/projects", { name: "Move" })).json()).id;
   const { projects } = await host.agent;
   const { file } = projects.keep(id, { kind: "files", replace: false, chatId: "a", expert: "stock", ...keeping });
+  // Files that are saved within a few milliseconds of each other can have the same time.
+  const earlier = new Date(Date.now() - 60_000);
+  utimesSync(projects.locate(id, file), earlier, earlier);
   const link = (way: string) => `/api/projects/${id}/${way}?${new URLSearchParams({ file })}`;
   return {
     ...{ id, file, projects },

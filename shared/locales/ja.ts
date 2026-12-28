@@ -134,9 +134,11 @@ export const ja: Texts = {
     web_fetch: "ページを開いています",
     view: "資料を読んでいます",
     grep: "資料を探しています",
+    rg: "資料を探しています",
     glob: "資料を探しています",
     create: "ファイルを書いています",
     edit: "ファイルを書いています",
+    apply_patch: "ファイルを書いています",
     bash: "コマンドを実行しています",
     powershell: "コマンドを実行しています",
     open_repository: "リポジトリを取得しています",
@@ -1279,7 +1281,7 @@ export const ja: Texts = {
       "permissions.mode": { title: "確認のしかた", help: "ページとツールについて、いつ確認するかを決めます。" },
       "permissions.model": {
         title: "判定役のモデル",
-        help: "「自動」のときに使います。小さくて速いモデルにすると、待ち時間とトークンが減ります。",
+        help: "「自動」のときに使います。小さいモデルは速く、トークンも少しで済みますが、小さすぎると、通してはいけないものを通すことがあります。",
       },
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
@@ -1310,7 +1312,7 @@ export const ja: Texts = {
 
     languageAuto: "ブラウザに合わせる",
     defaultModelAuto: "おまかせ",
-    judgeModelAuto: "会話と同じモデル",
+    judgeModelAuto: "Claude Haiku（使えなければ会話と同じモデル）",
     notSet: "未設定",
     missingFonts: (names) => `このPCにないフォントです: ${names}。代わりに次の候補で表示しています。`,
     azureModelsHint:

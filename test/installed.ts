@@ -41,6 +41,17 @@ await step("installs", async () => {
   await until(answers);
 });
 
+// GitHub's Macs don't check who has signed a library, so the app starts there with signatures that others refuse.
+if (!WINDOWS) {
+  await step("has signatures that every Mac accepts", async () => {
+    const programs = `find "${folder}" -type f -perm +111 -exec codesign -d -v {} +`;
+    const signatures = await run("/bin/sh", "-c", `${programs} 2>&1 | grep -E "^Executable=|flags="`);
+    assert.match(signatures, /\/tsukibito\n.*flags=/);
+    assert.match(signatures, /\/copilot-runtime\n.*flags=/);
+    assert.doesNotMatch(signatures, /flags=.*runtime/);
+  });
+}
+
 await step("ends when a script asks for it", async () => {
   await run(program, "--quit");
   await until(async () => !(await answers()));

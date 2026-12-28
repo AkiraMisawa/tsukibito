@@ -95,23 +95,19 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     if (next) {
       const output = next.map(({ name, args }, output_index) => {
         const number = `${requests.length}_${output_index}`;
-        const call = {
-          id: `fc_${number}`,
-          type: "function_call",
-          call_id: `call_${number}`,
-          name,
-          arguments: JSON.stringify(args),
-          status: "completed",
-        };
-        const added = { ...call, arguments: "", status: "in_progress" };
+        // A patch is sent as it is, and everything else as JSON.
+        const [type, field, input] =
+          "patch" in args
+            ? ["custom_tool_call", "input", args.patch]
+            : ["function_call", "arguments", JSON.stringify(args)];
+        const call = { id: `fc_${number}`, type, call_id: `call_${number}`, name, status: "completed" };
+        const added = { ...call, [field]: "", status: "in_progress" };
         send("response.output_item.added", { output_index, item: added });
-        send("response.function_call_arguments.done", {
-          item_id: call.id,
-          output_index,
-          arguments: call.arguments,
-        });
-        send("response.output_item.done", { output_index, item: call });
-        return call;
+        const event = field === "input" ? "custom_tool_call_input" : "function_call_arguments";
+        send(`response.${event}.done`, { item_id: call.id, output_index, [field]: input });
+        const item = { ...call, [field]: input };
+        send("response.output_item.done", { output_index, item });
+        return item;
       });
       send("response.completed", { response: { ...response, status: "completed", output, usage } });
       res.end();
