@@ -171,7 +171,7 @@ test(
     const all = pane.getByRole("button", { name: "2 pull requests 1 open" });
     await all.click();
     const list = pane.getByRole("list", { name: "2 pull requests" }).getByRole("link");
-    expect(await list.allTextContents()).toEqual([
+    await expect.poll(() => list.allTextContents()).toEqual([
       "pricer #2Double pricesChecks have passed",
       "pricer #1Round pricesis merged",
     ]);
