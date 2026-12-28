@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import { card, open, page, reply, send } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
-import { host, restartWith } from "./harness.ts";
-import { by, byTeam, check, publish, requestOf } from "./published.ts";
+import { host, put, restartWith, settle } from "./harness.ts";
+import { by, byTeam, check, FAILED, publish, requestOf } from "./published.ts";
 
-const LABEL = "Begin by itself with new comments";
+const LABEL = "Begin by itself with what is new on the pull request";
 const onOff = () => page.getByRole("switch", { name: LABEL });
 const line = () => page.locator(".on-comments");
 
@@ -25,7 +25,7 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await check(6);
   await reply().getByText("Two digits now").waitFor();
   const event = page.getByRole("main").locator("details.event");
-  expect(await event.locator("summary").textContent()).toBe("Began by itself with new comments on the pull request");
+  expect(await event.locator("summary").textContent()).toBe("Began by itself with what is new on the pull request");
   expect(await event.getByText("two").isVisible()).toBe(false);
   await event.locator("summary").click();
   // As the expert gets it, and nothing of what the others say
@@ -45,6 +45,26 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await onOff().waitFor({ state: "detached" });
 });
 
+test("the request says why the expert doesn't go on with failed checks", { tags: ["DEV-15"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  const { head } = forge.pullRequests[0]!;
+  await restartWith({ words: ["Corrected"] });
+  await put(`/api/chats/${id}/on-comments`, { on: true });
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  await line().getByText("Failed checks, conflicts, and comments of people who work on the repository.").waitFor();
+  forge.opinions.check_runs = [FAILED];
+  for (const attempt of [1, 2, 3, 4]) {
+    await check(attempt * 6);
+    await settle();
+    await forge.commit({ "price.txt": `1.${attempt}\n` }, head);
+  }
+  await line().getByText("Checks still fail after several attempts, so it waits for you.").waitFor();
+  await expect.poll(() => reply().getByText("Corrected").count()).toBe(3);
+  await page.locator(".pull-request").getByRole("button", { name: "Have Developer look at it" }).waitFor();
+});
+
 test("a card says what beginning with comments means", { tags: ["DEV-15"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
@@ -54,7 +74,7 @@ test("a card says what beginning with comments means", { tags: ["DEV-15"] }, asy
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   await onOff().waitFor();
   await send("Begin as soon as they comment");
-  await card().getByRole("heading", { name: "May I let Developer begin by itself with comments on its pull requests?" }).waitFor();
+  await card().getByRole("heading", { name: "May I let Developer begin by itself with what is new on its pull requests?" }).waitFor();
   expect(await card().textContent()).toContain("up to 1,234,567 tokens per day");
   await card().getByRole("button", { name: "Allow", exact: true }).click();
   await reply().getByText("I will").waitFor();

@@ -71,7 +71,7 @@ export const en = {
     "review-limit": (limit: string) =>
       `Stopped, because the reviews that begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-limit": (limit: string) =>
-      `Stopped, because what experts begin by themselves with comments has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+      `Stopped, because what experts begin by themselves on pull requests has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
@@ -180,9 +180,9 @@ export const en = {
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
-    comments: (expert: string) => `May I let ${expert} begin by itself with comments on its pull requests?`,
+    comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
     commentsLimits: (tokens: number) =>
-      `Only what you and others who work on the repository write counts. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
+      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
@@ -277,12 +277,13 @@ export const en = {
     fix: (expert: string) => `Have ${expert} look at it`,
     problem: (reason: string) => `Could not look at it: ${reason}`,
     feedback: "What is new on the pull request",
-    began: "Began by itself with new comments on the pull request",
+    began: "Began by itself with what is new on the pull request",
     onComments: {
-      label: "Begin by itself with new comments",
-      begins: "Only from people who work on the repository. It still asks before it publishes.",
+      label: "Begin by itself with what is new on the pull request",
+      begins: "Failed checks, conflicts, and comments of people who work on the repository. It still asks before it publishes.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
+      stuck: "Checks still fail after several attempts, so it waits for you.",
     },
   },
 
@@ -1361,8 +1362,8 @@ export const en = {
         help: "What the review agent may use per day for reviews that it begins by itself. The next ones have their turn on the next day. Whether it does that is on the page with the reviews.",
       },
       commentTokensPerDay: {
-        title: "Tokens for comments per day",
-        help: "What experts may use per day for comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
+        title: "Tokens for pull requests per day",
+        help: "What experts may use per day for failed checks, conflicts and comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
       },
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
       "permissions.model": {

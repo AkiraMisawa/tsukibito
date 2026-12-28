@@ -3,7 +3,7 @@ import type { Agent } from "./agent.ts";
 import type { Tool } from "./engine.ts";
 import { tool } from "./tool.ts";
 
-const BEGINNING = "as soon as someone who works on the repository comments on its pull requests, or stop that";
+const BEGINNING = "as soon as its pull requests have failed checks, conflicts or comments of the team, or stop that";
 
 /** For whoever opens pull requests in a request. None is rare, because the search for rare tools takes more room than they do. */
 export function pullRequestTools(agent: Agent): Tool[] {
