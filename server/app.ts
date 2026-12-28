@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
+import { toFigure, type FigureData } from "../shared/figures.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
@@ -22,6 +23,7 @@ import { resolvePath } from "./files.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
+import { readFigure } from "./figures.ts";
 import { readAgain, rowsOf, stateOf } from "./origins.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
@@ -346,6 +348,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { file, version } = await readBody(c, versionSchema);
     (await host.agent).projects.restore(c.req.param("id"), file, version);
     return c.body(null, 204);
+  });
+
+  // A table or the data of a chart in a report. `address` is what the report has for it.
+  app.get("/api/projects/:id/figure", async (c) => {
+    const { from = "", address = "", at } = c.req.query();
+    const figure = toFigure(address, from);
+    if (!figure) throw new UserError("bad-request");
+    const { projects } = await host.agent;
+    return c.json((await readFigure(projects, c.req.param("id"), figure, at)) satisfies FigureData);
   });
 
   // The spreadsheet as the user has changed it on the screen

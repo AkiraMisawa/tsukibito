@@ -28,10 +28,16 @@ export type Graph = {
   by?: string;
   /** Whether the points stay unjoined */
   points?: boolean;
+  /** Whether each value is a bar from zero */
+  bars?: boolean;
   /** Whether the highest and lowest value of each line are marked */
   extremes?: boolean;
+  /** How the numbers of each column are written, in the code of spreadsheets, if that is known */
+  formats?: (string | undefined)[];
 };
 
+/** The codes that ExChart is sure to take, such as #,##0.00 and 0.0% */
+const NUMBER_FORMAT = /^(?:#,##)?0(?:\.0+)?%?$/;
 const MAX_LINES = 20;
 /** Error messages go to the model, so they must not grow with the data */
 const MAX_LISTED = 40;
@@ -41,7 +47,7 @@ const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
 /** Throws an error that says why if the data can't be drawn this way. */
 export async function defineGraph(graph: Graph): Promise<ChartDefinition> {
-  const { csv, x, y, by, points: unjoined, extremes } = graph;
+  const { csv, x, y, by, points: unjoined, bars, extremes, formats = [] } = graph;
   const table = await readTable(csv);
   const across = x
     ? findColumn(table, x)
@@ -64,12 +70,14 @@ export async function defineGraph(graph: Graph): Promise<ChartDefinition> {
   const series = [...lines].flatMap(([line, rows]) =>
     values.map((column): ChartSeriesOptions => {
       const name = [line, !line || values.length > 1 ? column.name : ""].filter(Boolean).join(" ");
+      const formatCode = formats[table.columns.indexOf(column)];
       return {
         id: name,
         name,
-        kind: unjoined ? "observation" : "level",
+        kind: bars ? "amount" : unjoined ? "observation" : "level",
         // Rates and prices would look flat. The axis shows that it is cut.
-        fromZero: false,
+        ...(!bars && { fromZero: false }),
+        ...(formatCode && NUMBER_FORMAT.test(formatCode) && { formatCode }),
         points: rows
           .map(({ position, row }) => ({ x: position, y: readNumber(column, row) }))
           .sort((a, b) => a.x - b.x),

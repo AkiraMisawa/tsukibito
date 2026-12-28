@@ -10,7 +10,7 @@ import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { OfferButton } from "./PartList.tsx";
-import { Offer, type Part } from "./parts.ts";
+import { Offer, type AddPart, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
 import { pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
@@ -60,7 +60,7 @@ export function ProjectPage(props: Props) {
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
   const [offer] = useState(() => new Offer());
-  const add = useRef<(part: Part) => void>(null);
+  const add = useRef<AddPart>(null);
   const { chats } = rest.overview;
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
@@ -75,10 +75,10 @@ export function ProjectPage(props: Props) {
   const look = !reading ? "" : wide ? "reading whole" : "reading";
 
   /** The conversation may be hidden behind the file. */
-  function addPart(part: Part) {
+  function addPart(part: Part, proposal?: string) {
     setWide(false);
     onTalk();
-    add.current!(part);
+    add.current!(part, proposal);
   }
 
   const renderFile = (saved: SavedFile) => (
@@ -117,6 +117,7 @@ export function ProjectPage(props: Props) {
             project={project.id}
             file={file}
             known={shownFile}
+            files={files}
             chats={own}
             offer={offer}
             onAdd={project.state === "active" ? addPart : undefined}
