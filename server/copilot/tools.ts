@@ -1,4 +1,4 @@
-import { defineTool, type Tool as SdkTool } from "@github/copilot-sdk";
+import { defineTool, type Tool as SdkTool } from "@microsoft/copilot-sdk";
 import { z } from "zod";
 import type { Tool } from "../engine.ts";
 

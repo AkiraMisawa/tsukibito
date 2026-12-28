@@ -9,7 +9,7 @@ import {
   type CopilotSession,
   type PermissionHandler,
   type PermissionRequestResult,
-} from "@github/copilot-sdk";
+} from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
@@ -342,12 +342,15 @@ test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { ta
   const spy = vi.spyOn(CopilotClient.prototype, "createSession");
   onTestFinished(() => spy.mockRestore());
   spy.mockImplementation(async function (this: CopilotClient, config) {
-    const onPermissionRequest: PermissionHandler = async (...given) => {
-      const answer = await config.onPermissionRequest!(...given);
+    const onRequest: PermissionHandler = async (...given) => {
+      const answer = await config.permissions!.onRequest!(...given);
       answers.push(answer as PermissionRequestResult);
       return answer;
     };
-    return (session = await createSession.call(this, { ...config, onPermissionRequest }));
+    return (session = await createSession.call(this, {
+      ...config,
+      permissions: { ...config.permissions, onRequest },
+    }));
   });
   const pages = ["a", "b", "c"].map((name) => openPage(`https://${name}.invalid/`));
   await restartWith({ words: ["Yes"], calls: pages });

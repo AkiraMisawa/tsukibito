@@ -1,4 +1,4 @@
-import type { ModelInfo, NamedProviderConfig, ProviderModelConfig } from "@github/copilot-sdk";
+import type { Model, NamedProviderConfig, ProviderModelConfig } from "@microsoft/copilot-sdk";
 import type { ModelOption } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
 import { AZURE } from "../../shared/models.ts";
@@ -52,7 +52,7 @@ export function azureOptions(config: Config, env: NodeJS.ProcessEnv = process.en
   }));
 }
 
-export function copilotOptions(models: ModelInfo[]): ModelOption[] {
+export function copilotOptions(models: Model[]): ModelOption[] {
   const usable = models.filter((model) => model.id !== "auto" && model.policy?.state !== "disabled");
   return [
     { id: "auto", name: "Auto", provider: "copilot", efforts: [] },

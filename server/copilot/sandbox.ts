@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import type { CopilotClient, SandboxConfig } from "@github/copilot-sdk";
+import type { CopilotClient, SandboxConfig } from "@microsoft/copilot-sdk";
 import { isInside } from "../permissions.ts";
 import { openHome, secretVariables, without, type Workspace } from "../sandbox.ts";
 

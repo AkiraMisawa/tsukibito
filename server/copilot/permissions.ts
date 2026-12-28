@@ -1,4 +1,4 @@
-import type { PermissionRequest } from "@github/copilot-sdk";
+import type { PermissionRequest } from "@microsoft/copilot-sdk";
 import type { Action } from "../permissions.ts";
 
 /** Whether this is about an address in a command. Another request is about the command itself. */
