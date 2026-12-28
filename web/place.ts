@@ -41,7 +41,7 @@ const NEW_PROJECT = "new-project";
 const TASKS = "tasks";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
-/** Parts of the settings that aren't in the file */
+/** Parts of the settings page. Those with the secrets aren't in the file. */
 export const PERMISSIONS = "permissions";
 export const SECRETS = "secrets";
 

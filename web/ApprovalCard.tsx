@@ -12,10 +12,12 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
   const texts = allTexts.approval;
   const { subject, allowAll, always } = present(approval, texts);
   const canLast = targetOf(approval) !== null;
+  const { doubt } = approval;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
       {subject && <p className="subject">{subject}</p>}
+      {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
       <Content question={approval} />
       <div className="choices">
         <button type="button" className="main" onClick={() => onAnswer("once")}>
