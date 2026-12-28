@@ -1,4 +1,13 @@
-import { covers, toSite, type Allowed, type Target } from "../shared/permissions.ts";
+import type { Question } from "../shared/chat.ts";
+import {
+  covers,
+  mustAsk,
+  toSite,
+  type Allowed,
+  type AlwaysAsked,
+  type ShownAsked,
+  type Target,
+} from "../shared/permissions.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
@@ -6,10 +15,12 @@ type Saved = {
   /** The scopes that the user has allowed for a whole conversation, by its id */
   conversations: Record<string, string[]>;
   always?: Allowed[];
+  /** Counts more than what is allowed */
+  asked?: ShownAsked[];
 };
 
 /**
- * What the user has allowed for longer than one call. It is in words of the app, not of an SDK, so
+ * What the user has allowed for longer than one call, and what they always want to be asked about. It is in words of the app, not of an SDK, so
  * that it means the same after every update.
  */
 export class PermissionStore {
@@ -64,6 +75,26 @@ export class PermissionStore {
 
   takeBack({ kind, target }: Target): void {
     this.#saved.always = this.always.filter((one) => one.kind !== kind || one.target !== target);
+    this.#write();
+  }
+
+  /** What the user wants to be asked about each time, in the order in which they have said so */
+  get asked(): readonly ShownAsked[] {
+    return this.#saved.asked ?? [];
+  }
+
+  mustAsk(question: Question): boolean {
+    return mustAsk(this.asked, question);
+  }
+
+  ask({ kind, target }: AlwaysAsked): void {
+    if (this.asked.some((one) => one.kind === kind && one.target === target)) return;
+    this.#saved.asked = [...this.asked, { kind, target, since: new Date().toISOString() }];
+    this.#write();
+  }
+
+  askNoMore({ kind, target }: AlwaysAsked): void {
+    this.#saved.asked = this.asked.filter((one) => one.kind !== kind || one.target !== target);
     this.#write();
   }
 

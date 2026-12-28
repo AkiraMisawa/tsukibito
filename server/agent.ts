@@ -14,7 +14,7 @@ import type {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
-import type { ShownPassed } from "../shared/permissions.ts";
+import type { ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { MergeDecision } from "../shared/pullRequests.ts";
@@ -23,7 +23,15 @@ import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAnswers, describeAsked, isIncoming, shorten, withQuote, withReport } from "./appMessages.ts";
+import {
+  describeAnswers,
+  describeAsked,
+  describeGoAhead,
+  isIncoming,
+  shorten,
+  withQuote,
+  withReport,
+} from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
@@ -49,9 +57,9 @@ import {
   shareOf,
 } from "./instructions.ts";
 import { Judge, type Order } from "./judge.ts";
+import { JudgedSteps } from "./judgedSteps.ts";
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
-import { PassedSteps } from "./passedSteps.ts";
 import type { Access } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
@@ -119,6 +127,15 @@ type Prepared = { chatId: string; model: string; effort: Effort | null | undefin
 /** What the user says to an expert in a conversation of tsukibito, which is `from` */
 type ReplyFrom = Pick<Outgoing, "text" | "quote" | "answers" | "attachments"> & { from: string };
 
+/** What the user allows after the judge has stopped it */
+type GoAhead = {
+  ids: string[];
+  /** Says it in the language of the user */
+  text: string;
+  /** The conversation of tsukibito in which they have allowed it, if it isn't the one of the steps */
+  from?: string;
+};
+
 /** What the user has decided on a card */
 type InquiryAnswer = {
   /** Of the inquiry */
@@ -157,7 +174,7 @@ export class Agent {
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
   readonly permissions: PermissionStore;
-  readonly passed: PassedSteps;
+  readonly judged: JudgedSteps;
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly accounts: CopilotAccounts;
@@ -193,7 +210,8 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
-    this.passed = new PassedSteps(join(home, "passed.json"));
+    // Named when it held only what has passed.
+    this.judged = new JudgedSteps(join(home, "passed.json"));
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
@@ -298,10 +316,10 @@ export class Agent {
     return this.secrets.list().map((kept) => ({ ...kept, title: titles.get(kept.chatId ?? "") ?? null }));
   }
 
-  /** What went ahead because the judge let it pass, newest first */
-  async passedSteps(): Promise<ShownPassed[]> {
+  /** What the judge has let pass and stopped, newest first */
+  async judgedSteps(): Promise<ShownJudged[]> {
     const titles = await this.#titles();
-    return this.passed.list().map((passed) => ({ ...passed, title: titles.get(passed.chatId) ?? null }));
+    return this.judged.list().map((judged) => ({ ...judged, title: titles.get(judged.chatId) ?? null }));
   }
 
   async #titles(): Promise<Map<string, string>> {
@@ -508,6 +526,21 @@ export class Agent {
     if (this.inquiries.of(chatId)?.id !== id) throw new UserError("approval-over", undefined, 409);
     this.inquiries.close(chatId);
     if (this.requests.get(chatId) && !this.#isOpen(chatId)) this.#report(chatId);
+  }
+
+  /** Allows once what the judge has stopped, and has the work go on with it. */
+  async allowStopped(chatId: string, { ids, text, from }: GoAhead): Promise<void> {
+    const steps = this.judged.allow(chatId, ids);
+    if (!steps) throw new UserError("approval-over", undefined, 409);
+    this.#chats.get(chatId)?.showJudged();
+    const message = describeGoAhead(steps, text);
+    if (from) await this.reply(chatId, { ...message, from });
+    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+  }
+
+  /** The user doesn't want what the judge has stopped. */
+  leaveStopped(chatId: string): void {
+    if (this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
   }
 
   /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
@@ -751,7 +784,7 @@ export class Agent {
     this.graphs.delete(id);
     this.answers.delete(id);
     this.permissions.forget(id);
-    this.passed.forget(id);
+    this.judged.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined, replies: undefined });
@@ -852,13 +885,15 @@ export class Agent {
   }
 
   /** Opens the conversation that a message goes to. A request is then not done any more. */
-  async #openFor({ chatId }: Outgoing): Promise<Chat> {
+  async #openFor({ chatId, text, quote, arrived }: Outgoing): Promise<Chat> {
     const chat = await this.open(chatId);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     // What the user has replied to stays where they read it.
     if (!this.requests.get(chatId)?.replies) this.#dropResult(chatId);
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
+    // Results of experts and an interrupted reply don't change what the user can allow.
+    if (text && !arrived && !quote?.allowed) this.leaveStopped(chatId);
     return chat;
   }
 
@@ -998,7 +1033,8 @@ export class Agent {
     const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
     // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
     const current = this.#dispatcher.current(id);
-    const direct = current?.direct && current.text ? [current.text] : [];
+    const isSaid = current?.direct && current.text && !current.quote?.allowed;
+    const direct = isSaid ? [current.text] : [];
     return {
       user: [
         ...(askedBy ? await this.#incoming(askedBy.chatId) : []),
@@ -1009,12 +1045,15 @@ export class Agent {
     };
   }
 
-  /** The messages that the agent of a conversation has got, without the reports of the app */
+  /**
+   * The messages that the agent of a conversation has got, without the reports of the app. With
+   * "I allow this", the user means one step, which the judge could take for another.
+   */
   async #incoming(id: string): Promise<string[]> {
     // The user may have deleted it.
     const read = () => this.#engine.read(id).catch(() => []);
     const messages = this.#chats.get(id)?.state.messages ?? (await read());
-    return messages.flatMap(({ role, text }) => (role === "user" && text ? text : []));
+    return messages.flatMap(({ role, text, quote }) => (role === "user" && text && !quote?.allowed ? text : []));
   }
 
   /** What is kept in the project of a conversation */
@@ -1079,7 +1118,7 @@ export class Agent {
       ...opening,
       permissions: this.permissions,
       secrets: this.secrets,
-      passed: this.passed,
+      judged: this.judged,
       judge: this.judge,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
@@ -1276,6 +1315,7 @@ export class Agent {
       ...(since && { activity: activity ?? undefined }),
       gist: since ? gistOf(messages ?? []) : record.gist,
       steps: record.steps,
+      stoppedSteps: this.#isOpen(id) ? undefined : this.judged.of(id).open,
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       review: this.reviews.standing(id),

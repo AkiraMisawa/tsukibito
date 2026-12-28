@@ -2,13 +2,14 @@
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
 import type { InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
+import type { Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
-/** What the user replies to, or a question on a card that the message answers */
-const QUOTE = /^<(quote|answered-question)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
+/** What the user replies to, a question on a card that the message answers, or what the user has allowed */
+const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
@@ -38,7 +39,7 @@ const MAX_DELETED = 10;
 /** Puts what a message replies to before it. `answers` means that this was a question on a card. */
 export function withQuote(text: string, quote: Quote | undefined, answers = false): string {
   if (!quote) return text;
-  const tag = answers ? "answered-question" : "quote";
+  const tag = quote.allowed ? "allowed-step" : answers ? "answered-question" : "quote";
   const from = quote.from === undefined ? "" : ` from="${inQuotes(quote.from)}"`;
   return `<${tag}${from}>\n${escape(quote.text)}\n</${tag}>\n${text}`;
 }
@@ -48,6 +49,14 @@ export function describeAnswers(questions: InquiryQuestion[], answers: string[])
   const list = (texts: string[]) =>
     texts.length === 1 ? texts[0]! : texts.map((text, index) => `${index + 1}. ${text}`).join("\n");
   return { text: list(answers), quote: { text: list(questions.map(({ question }) => question)) } };
+}
+
+/** Has the work go on with what the user has allowed after it was stopped. `text` is for the model, too. */
+export function describeGoAhead(steps: Step[], text: string): Reply {
+  const lines = steps.map((step) =>
+    step.kind === "page" ? step.url : `${step.server} / ${step.tool}\n${step.input}`,
+  );
+  return { text, quote: { text: lines.join("\n"), allowed: true } };
 }
 
 /** What tsukibito gets when it has asked an expert */
@@ -148,7 +157,7 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
-  return text.replace(/<(?=\/?(?:answer|from-app|reply|quote|answered-question)\b)/g, "< ");
+  return text.replace(/<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step)\b)/g, "< ");
 }
 
 function inQuotes(text: string): string {
@@ -181,9 +190,11 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
 }
 
 function toReply(sent: string): Reply {
-  const [frame = "", , from, quoted] = QUOTE.exec(sent) ?? [];
+  const [frame = "", kind, from, quoted] = QUOTE.exec(sent) ?? [];
   const text = sent.slice(frame.length);
-  return quoted === undefined ? { text } : { text, quote: { text: quoted, ...(from && { from }) } };
+  if (quoted === undefined) return { text };
+  const allowed = kind === "allowed-step";
+  return { text, quote: { text: quoted, ...(from && { from }), ...(allowed && { allowed }) } };
 }
 
 function toResult(result: RequestResult): RequestResult {

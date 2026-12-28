@@ -10,7 +10,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Quote, Reply } from "../shared/inquiries.ts";
 import type { Note } from "../shared/notes.ts";
-import type { Allowed, ShownPassed, Target } from "../shared/permissions.ts";
+import type { Allowed, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -96,9 +96,22 @@ export async function fetchPermissions(): Promise<Allowed[]> {
   return (await request("/api/permissions")).json();
 }
 
-/** What went ahead because the judge let it pass, newest first */
-export async function fetchPassed(): Promise<ShownPassed[]> {
-  return (await request("/api/permissions/passed")).json();
+/** What the judge has decided, newest first */
+export async function fetchJudged(): Promise<ShownJudged[]> {
+  return (await request("/api/permissions/judged")).json();
+}
+
+/** What the user is asked about each time */
+export async function fetchAsked(): Promise<ShownAsked[]> {
+  return (await request("/api/permissions/asked")).json();
+}
+
+export async function alwaysAsk(asked: AlwaysAsked): Promise<void> {
+  await send("POST", "/api/permissions/asked", asked);
+}
+
+export async function askNoMore({ kind, target }: AlwaysAsked): Promise<void> {
+  await send("DELETE", "/api/permissions/asked", { kind, target });
 }
 
 export async function allowForGood(targets: Target[]): Promise<void> {
@@ -516,6 +529,15 @@ export async function decideMerge(chatId: string, url: string, sha: string, deci
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {
   await request(`/api/chats/${chatId}/inquiry/${id}`, { method: "DELETE" });
+}
+
+/** Allows once what the judge has stopped, and has the work go on. `from` is as in `answerInquiry`. */
+export async function allowStopped(chatId: string, ids: string[], text: string, from?: string): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/stopped-steps`, { ids, text, from });
+}
+
+export async function leaveStopped(chatId: string): Promise<void> {
+  await request(`/api/chats/${chatId}/stopped-steps`, { method: "DELETE" });
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */
