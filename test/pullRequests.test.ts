@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { open, page, watchNotifications } from "./browser.ts";
@@ -263,6 +263,8 @@ test("the user has the expert go on with a pull request", { tags: ["DEV-11", "DE
   await post(`/api/chats/${id}/finish`, {});
   const { told, clickLast } = await watchNotifications();
   await open();
+  // Only what changes after the first list is news.
+  await page.getByRole("navigation").getByRole("link", { name: "Developer" }).waitFor();
   await page.evaluate(() => sessionStorage.setItem("permission", "granted"));
   const standing = page.getByText("Pull request 1: 1 check has failed: test");
   expect(await standing.count()).toBe(0);
@@ -270,7 +272,7 @@ test("the user has the expert go on with a pull request", { tags: ["DEV-11", "DE
   forge.opinions.logs[7] = LOG;
   await check();
   await standing.waitFor();
-  await vi.waitFor(async () => expect(await told()).toHaveLength(1));
+  await expect.poll(told).toHaveLength(1);
   expect((await told())[0]).toContain("Pull request 1: 1 check has failed: test");
 
   await clickLast();

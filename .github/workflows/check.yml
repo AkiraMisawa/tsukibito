@@ -14,7 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        # A pull request also repeats the tests that it changes, so that none gets in that sometimes fails.
+        script: ${{ fromJSON(github.event_name == 'pull_request' && '["test", "test:changed"]' || '["test"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,4 +39,7 @@ jobs:
           bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net unshare --map-root-user true
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+        if: matrix.script == 'test'
+      - run: npm run ${{ matrix.script }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}

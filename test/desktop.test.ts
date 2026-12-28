@@ -58,7 +58,7 @@ test("goes on without its window", { tags: ["APP-2", "APP-7"] }, async () => {
   await expect.poll(() => isVisible(electron)).toBe(true);
   await closeWindow(electron);
   expect(await isVisible(electron)).toBe(false);
-  expect((await fetch(`http://localhost:${port}`)).ok).toBe(true);
+  expect((await fetch(`http://127.0.0.1:${port}`)).ok).toBe(true);
 
   // What a click on a notification does. See web/useNotifications.ts
   await window.evaluate(() => globalThis.window.desktop!.show());
@@ -181,7 +181,7 @@ test("uses the shared experts that the build names", { tags: ["SHARE-11"] }, asy
   const experts = join(home, "remote");
   writeFileSync(about, JSON.stringify({ ...JSON.parse(text), experts }));
   const { port } = await openDesktop();
-  const settings = await (await fetch(`http://localhost:${port}/api/settings`)).json();
+  const settings = await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json();
   expect(settings).toMatchObject({ defaultSharedRepository: experts });
 });
 

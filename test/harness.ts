@@ -11,6 +11,8 @@ import { configPath } from "../server/config.ts";
 import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
+import { condition } from "./conditions.ts";
+import { describeConversation, forgetConversation } from "./conversation.ts";
 import { startFakeAzure, type FakeModel, type FakeOptions } from "./fake-azure.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 
@@ -48,9 +50,11 @@ export async function start(more: object = {}) {
   app = createApp(host, inject("webRoot"));
 }
 
-const startFake = WITH_CLAUDE ? startFakeClaude : startFakeAzure;
+const startFake = (options: FakeOptions) =>
+  (WITH_CLAUDE ? startFakeClaude : startFakeAzure)(condition.quickModel ? { ...options, delayMs: 0 } : options);
 
 beforeEach(async () => {
+  forgetConversation();
   vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
   vi.stubEnv("TEST_CLAUDE_KEY", "test-key");
   // The only sign-in from outside that the app accepts
@@ -68,7 +72,8 @@ export async function restartWith(options: FakeOptions, more?: object) {
   await start(more);
 }
 
-afterEach(async () => {
+afterEach(async ({ task }) => {
+  if (task.result?.errors?.some(({ message }) => message.includes("timed out"))) console.error(describeConversation());
   await host.stop();
   azure.close();
   vi.unstubAllEnvs();

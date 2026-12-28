@@ -39,6 +39,10 @@ const read = (path: string) => readFileSync(join(home, path), "utf8").replaceAll
 /** A path in the copy of the repository on this computer */
 const inCopy = (path: string) => `shared/${readdirSync(join(home, "shared"))[0]}/${path}`;
 
+/** The files with facts of own experts that shared ones have replaced */
+const replaced = () =>
+  readdirSync(join(home, "replaced"), { recursive: true }).filter((path) => String(path).endsWith("facts.md"));
+
 /** Names the repository in the settings and waits until it has come in. */
 async function use(repository: string, more: object = {}) {
   await changeSetting("sharing", { repository, ...more });
@@ -239,24 +243,32 @@ test("what the others made of the files counts once they are merged", { tags: ["
 
 test("a shared expert takes the place of the own one that it comes from", { tags: ["SHARE-10"] }, async () => {
   const forge = await startFakeForge();
-  for (const id of ["stock", "plan"]) addExpert(id, id);
+  addExpert("stock", "stock");
   await use(forge.address);
-  const all = pathsIn(await look("stock"));
-  await proposeNow("stock", ...all);
+  await proposeNow("stock", ...pathsIn(await look("stock")));
   await forge.merge({ "stock/knowledge/facts.md": "Corrected\n" });
-  await proposeNow("plan", "plan/EXPERT.md");
+
+  expect(await update()).toMatchObject({ problem: null });
+  expect(await experts()).toEqual([["stock", true]]);
+  expect(await look("stock")).toMatchObject({ isKnown: true, files: [], proposal: null });
+  expect(replaced()).toHaveLength(1);
+  expect(read(inCopy("stock/knowledge/facts.md"))).toBe("Corrected\n");
+});
+
+test("what the user didn't share of an expert stays when the shared one takes its place", { tags: ["SHARE-10"] }, async () => {
+  const forge = await startFakeForge();
+  addExpert("plan", "plan");
+  await use(forge.address);
+  const [profile, ...rest] = pathsIn(await look("plan"));
+  expect(profile).toBe("plan/EXPERT.md");
+  await proposeNow("plan", profile!);
   await forge.merge();
 
   expect(await update()).toMatchObject({ problem: null });
-  expect(await experts()).toEqual([["plan", true], ["stock", true]]);
-  expect(await look("stock")).toMatchObject({ isKnown: true, files: [], proposal: null });
-  const replaced = readdirSync(join(home, "replaced"), { recursive: true }).map(String);
-  expect(replaced.filter((path) => path.endsWith("facts.md"))).toHaveLength(2);
-
-  expect(read(inCopy("stock/knowledge/facts.md"))).toBe("Corrected\n");
-
-  // The user didn't share everything of this one. The rest is still there, and only there.
-  expect(pathsIn(await look("plan"))).toEqual(all.slice(1).map((path) => path.replace("stock", "plan")));
+  expect(await experts()).toEqual([["plan", true]]);
+  expect(replaced()).toHaveLength(1);
+  // The rest is still there, and only there.
+  expect(pathsIn(await look("plan"))).toEqual(rest);
   expect(read(inCopy("plan/knowledge/facts.md"))).toBe("Body of the facts about plan\n");
   expect(await forge.read("main", "plan/knowledge/facts.md")).toBeNull();
 });

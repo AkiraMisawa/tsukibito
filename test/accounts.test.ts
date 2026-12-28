@@ -146,13 +146,12 @@ test(
     const requests = await startFakeGitHub();
     await host.stop();
     signInAs("one");
-    const words = Array.from({ length: 30 }, (_, word) => `${word} `);
-    await restartWith({ words, delayMs: 60 }, NOWHERE);
+    const goesOn = Promise.withResolvers<void>();
+    await restartWith({ words: ["One ", "two"], until: goesOn.promise }, NOWHERE);
     const id = await createChat();
     await post(`/api/chats/${id}/messages`, { text: "Count", model: FIRST });
-
-    await get("/api/models");
-    expect(requests.at(-1)?.token).toBe("token of one");
+    // Until then, Copilot may be reading the file with the accounts.
+    await watchUntil(id, (s) => s.messages.at(-1)?.role === "assistant");
 
     signInAs("two", "one");
     const onSignedIn = starting.mock.lastCall![2].onSignedIn!;
@@ -161,10 +160,12 @@ test(
       await get("/api/models");
       return requests.at(-1)?.token;
     };
+    expect(await askedAs()).toBe("token of one");
+    goesOn.resolve();
     await expect.poll(askedAs, { timeout: 10_000 }).toBe("token of two");
     // The change ends the streams, perhaps before they tell of the end of the reply.
     const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
-    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
+    expect([messages.at(-1)!.text, error]).toEqual(["One two", null]);
   },
 );
 

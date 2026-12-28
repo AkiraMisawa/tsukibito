@@ -13,6 +13,7 @@ import {
   belowView,
   card,
   cells,
+  clickPart,
   message,
   open,
   page,
@@ -153,7 +154,8 @@ test(
 
     await person("Stock").click();
     await tab("Requests").click();
-    const date = expect.stringMatching(/\d:\d\d/);
+    // A time, or a date if the day has ended since
+    const date = expect.stringMatching(/\d[:/]\d\d/);
     await expect.poll(cells).toEqual(["Done", "Count", "It is three", "tsukibito", date]);
     await page.getByRole("main").getByRole("link", { name: "Count" }).click();
     await reply().getByText("Three boxes").waitFor();
@@ -286,7 +288,7 @@ test("a table has its commands in the language of the user", { tags: ["SCREEN-5"
   await page.getByRole("textbox", { name: ja.composer.label }).fill("How many?");
   await page.getByRole("button", { name: ja.composer.send }).click();
   const menu = page.getByRole("button", { name: japaneseGridWords("column-menu") });
-  await menu.last().click({ force: true });
+  await clickPart(menu.last());
   await page.getByRole("menuitem", { name: japaneseGridWords("sort-descending") }).waitFor();
 });
 
@@ -348,24 +350,27 @@ test("lines of a chart can be hidden", { tags: ["CHART-7"] }, async () => {
 });
 
 test("new text does not take back who scrolls up just then", { tags: ["SCREEN-8"] }, async () => {
-  const words = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
-  await restartWith({ words, delayMs: 20 });
+  const lines = Array.from({ length: 100 }, (_, line) => `Line ${line}\n\n`);
+  const goesOn = Promise.withResolvers<void>();
+  const words = [lines.slice(0, 50).join(""), ...lines.slice(50)];
+  await restartWith({ words, delayMs: 20, until: goesOn.promise });
   await open();
   await send("Count");
-  await reply().getByText("Line 30").waitFor();
+  await reply().getByText("Line 49").waitFor();
   const main = page.getByRole("main");
   // Scrolls between the arrival of new text and the moment when the screen follows it.
-  const start = await main.evaluate(
-    (element) =>
-      new Promise<number>((resolve) => {
-        const observer = new MutationObserver(() => {
-          observer.disconnect();
-          element.scrollTop -= 40;
-          resolve(element.scrollTop);
-        });
-        observer.observe(element, { subtree: true, childList: true, characterData: true });
-      }),
-  );
+  const scrolled = await main.evaluateHandle((element) => {
+    const { promise, resolve } = Promise.withResolvers<number>();
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      element.scrollTop -= 40;
+      resolve(element.scrollTop);
+    });
+    observer.observe(element, { subtree: true, childList: true, characterData: true });
+    return { promise };
+  });
+  goesOn.resolve();
+  const start = await scrolled.evaluate(({ promise }) => promise);
   await reply().getByText("Line 99").waitFor();
   expect(await main.evaluate((element) => element.scrollTop)).toBe(start);
 });
@@ -436,9 +441,7 @@ test(
     await send("How many?");
     // The parts of the grid belong to it by aria-owns, so look for them in the reply.
     const cells = () => reply().getByRole("gridcell").allTextContents();
-    // The header takes the clicks on its buttons, so don't wait for them to be on top.
-    const openMenu = () =>
-      reply().getByRole("button", { name: "Column menu" }).last().click({ force: true });
+    const openMenu = () => clickPart(reply().getByRole("button", { name: "Column menu" }).last());
     const choose = async (command: string) => {
       await openMenu();
       await page.getByRole("menuitem", { name: command }).click();
@@ -492,9 +495,8 @@ test("copied cells look the same elsewhere", { tags: ["SCREEN-20"] }, async () =
   await open();
   await send("How much?");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  // The grid takes the clicks on its cells, so don't wait for them to be on top.
   const choose = (name: string, ...modifiers: ("Shift" | "ControlOrMeta")[]) =>
-    reply().getByRole("gridcell", { name }).click({ modifiers, force: true });
+    clickPart(reply().getByRole("gridcell", { name }), { modifiers });
   const cells = async () => {
     const { html, text } = await paste();
     return { text, all: [...html.matchAll(/<t[dh]([^>]*)>([^<]*)/g)].map(([, look, shown]) => ({ look, shown })) };

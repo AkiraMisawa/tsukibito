@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Language } from "../shared/locales/index.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { explainSchema, listSettings, type SettingsView } from "../shared/settings.ts";
@@ -62,8 +63,9 @@ export function SettingsFile({ view, setting, onChange }: Props) {
     setFile(next);
   }
 
+  /** Changes the editor at once, or it would replace what the user types until it changes. */
   const load = (text: string) =>
-    update({ text, base: text, version: (current?.version ?? 0) + 1 });
+    flushSync(() => update({ text, base: text, version: (current?.version ?? 0) + 1 }));
 
   // Another editor or the page can change the file. What isn't saved here stays.
   const refresh = useCallback(() => {
