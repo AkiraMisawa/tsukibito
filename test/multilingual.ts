@@ -134,6 +134,36 @@ export const JAPANESE_SPEECH = {
   /** The right and a wrong way to write the month in which a future ends */
   month: "限月",
   wrongMonth: "現月",
+  /** Terms as a Japanese speaker says them */
+  said: {
+    Vega: "ベガ",
+    Volga: "ボルガ",
+    Vanna: "ヴァンナ",
+    Gamma: "ガンマ",
+    smile: "スマイル",
+    tenor: "テナー",
+    strike: "ストライク",
+    batch: "バッチ",
+    swaption: "スワップション",
+    calibration: "キャリブレーション",
+    quanto: "クオント",
+    "Expected Shortfall": "エクスペクテッドショートフォール",
+    "Black-Scholes": "ブラック・ショールズ",
+    "Monte Carlo": "モンテカルロ",
+    "Hull-White": "ハルホワイト",
+    "Product Control": "プロダクトコントロール",
+    "discount curve": "ディスカウントカーブ",
+    "risk factor": "リスクファクター",
+  },
+  /** Words that are written together with a term: "model", "error" and "mixed" */
+  together: {
+    "ローカルボラティリティモデル": "local volatilityモデル",
+    "キャリブレーションエラー": "calibrationエラー",
+    "ミックスモンテカルロ": "ミックスMonte Carlo",
+    "モンテカルロキャリブレーション": "Monte Carlo calibration",
+  },
+  /** Sound a little like a term: stroke, bug, cell, sofa, recalibration */
+  others: ["ストローク", "バグ", "セル", "ソファ", "リキャリブレーション"],
   /** "Compare by month." */
   byMonth: (month: string) => `${month}ごとに比べて。`,
 };

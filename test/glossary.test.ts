@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { Term } from "../shared/glossary.ts";
 import type { Spoken } from "../shared/speech.ts";
+import { findBySound } from "../server/sounds.ts";
 import { termsIn } from "../server/terms.ts";
 import { findCorrections } from "../web/correction.ts";
 import { addExpert, write } from "./folders.ts";
@@ -57,6 +58,14 @@ test("technical terms are found in texts without a model", { tags: ["VOICE-8"] }
   ];
   expect(termsIn(technical.join("\n"))).toEqual([]);
   expect(termsIn(JAPANESE_SPEECH.notes)).toEqual(["Vega", "Expected Shortfall", "PLA", "swaption"]);
+});
+
+test("a term in katakana is written as in the glossary", { tags: ["VOICE-15"] }, async () => {
+  const { said, together, others } = JAPANESE_SPEECH;
+  const terms = [...Object.keys(said), "local volatility", "scale", "SOFR", "Q3 plan"];
+  for (const [term, word] of Object.entries(said)) expect(findBySound(word, terms), term).toEqual(new Map([[word, term]]));
+  for (const [word, right] of Object.entries(together)) expect(findBySound(word, terms)).toEqual(new Map([[word, right]]));
+  for (const word of others) expect(findBySound(word, terms), word).toEqual(new Map());
 });
 
 test("the glossary has the terms of experts and projects", { tags: ["VOICE-8", "VOICE-11"] }, async () => {

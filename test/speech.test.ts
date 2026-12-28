@@ -115,8 +115,11 @@ test("what an ended app has left is used", { tags: ["VOICE-3"] }, async () => {
   const part = join(home, "speech", `${SPEECH_MODEL.file}.part`);
   // Everything was there, but not checked yet.
   writeFileSync(part, "a model");
+  // The version before used another model.
+  writeFileSync(join(home, "speech", "older.gguf"), "an older model");
   await fetchModel();
   expect(await untilFetched()).toMatchObject({ state: "ready" });
+  expect(files()).toEqual([SPEECH_MODEL.file]);
   expect(requests).toEqual([]);
   // This can't be a part of it.
   await deleteModel();
@@ -175,12 +178,7 @@ test("the model hears which language is spoken", { tags: ["VOICE-14"] }, async (
   await changeSetting("voice.language", "en");
   await say(recording(voice), "?language=ja");
   expect(languages().at(-1)).toBe("en");
-});
-
-test("a model that repeats itself hears the recording once more without hints", { tags: ["VOICE-14"] }, async () => {
-  await useFake({ hears: "Compare the Vega.", repeats: "output began repeating" });
-  expect(await (await say(recording(voice), "?language=ja")).json()).toMatchObject({ text: "Compare the Vega." });
-  expect(given()).toEqual([{ vocabulary: [], language: "ja" }, {}]);
+  expect(given().every(({ transcriptStyle }) => transcriptStyle === "clean")).toBe(true);
 });
 
 test("the reason is there when no text comes", { tags: ["VOICE-12"] }, async () => {

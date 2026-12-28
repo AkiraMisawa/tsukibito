@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { onTestFinished, vi } from "vitest";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { SAMPLE_RATE } from "../shared/speech.ts";
-import type { FakeSpeech } from "./fake-transcribe.ts";
+import type { FakeSpeech, Given } from "./fake-transcribe.ts";
 import { home } from "./harness.ts";
 
 /**
@@ -34,7 +34,7 @@ export function expectModel(content: Buffer): Buffer {
 }
 
 /** What the fake was given with each recording */
-export function given(): { vocabulary?: string[]; language?: string }[] {
+export function given(): Given[] {
   const path = join(home, "speech", `${SPEECH_MODEL.file}.given`);
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));

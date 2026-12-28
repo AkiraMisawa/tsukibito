@@ -590,9 +590,9 @@ export const en = {
     deleteModel: "Delete the model",
     glossary: "Glossary",
     glossaryHint:
-      "These terms go along with a recording as hints. The app finds those that are frequent in the knowledge of the experts and the memory of the projects. That needs no model and no tokens.",
+      "The app writes these terms as they stand here, also when one comes out in katakana and sounds the same. It finds those that are frequent in the knowledge of the experts and the memory of the projects. That needs no model and no tokens.",
     glossaryLimit:
-      "At most 100 terms go along: first your own, then those of the expert or project you talk to, then the most frequent ones.",
+      "Azure OpenAI also gets at most 100 of them as hints: first your own, then those of the expert or project you talk to, then the most frequent ones.",
     noTerms: "There are no terms yet.",
     columns: { write: "Term", heard: "Mistakes to put right", origin: "Origin", remove: "Remove" },
     origins: { own: "Added by you", learned: "From a correction" },

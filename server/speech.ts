@@ -83,7 +83,10 @@ export class Speech {
     if (this.#config().voice.transcribe === "here" && isComplete(this.#path)) this.#start();
   }
 
-  /** Returns null if nobody speaks in the recording. The app is shown in the given language. */
+  /**
+   * Returns null if nobody speaks in the recording. Only Azure OpenAI takes hints. The app is shown in
+   * the given language.
+   */
   async transcribe(recording: Uint8Array<ArrayBuffer>, hints: string[], shownIn?: Language): Promise<string | null> {
     const samples = readSound(recording);
     if (!hasVoice(samples)) return null;
@@ -93,7 +96,7 @@ export class Speech {
     const waiting = Promise.withResolvers<string>();
     const id = ++this.#lastId;
     this.#waiting.set(id, waiting);
-    this.#start().send({ id, samples, hints, language } satisfies SpeechOrder);
+    this.#start().send({ id, samples, language } satisfies SpeechOrder);
     return waiting.promise;
   }
 

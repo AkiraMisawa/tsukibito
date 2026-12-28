@@ -9,6 +9,7 @@ import type { Experts } from "./experts.ts";
 import { readIfExists, writeText } from "./files.ts";
 import { isInside } from "./permissions.ts";
 import type { Projects } from "./projects.ts";
+import { findBySound } from "./sounds.ts";
 import { countTerms, type FoundTerm } from "./terms.ts";
 
 /** In the folder of the app, and in the repository of the user */
@@ -130,9 +131,10 @@ export function pickHints(terms: Term[], about: { expert?: string; project?: str
   return hints.slice(0, MOST_HINTS).map(({ write }) => write);
 }
 
-/** Puts right what the glossary knows to be misheard. */
+/** Puts right what the glossary knows to be misheard, and writes terms that are there in katakana its way. */
 export function putRight(heard: string, terms: Term[]): { text: string; fixed: Fix[] } {
-  const known = new Map(terms.flatMap(({ write, heard }) => heard.map((one) => [one, write])));
+  const taught = terms.flatMap(({ write, heard }) => heard.map((one) => [one, write] as const));
+  const known = new Map([...findBySound(heard, terms.map(({ write }) => write)), ...taught]);
   if (known.size === 0) return { text: heard, fixed: [] };
   const fixed = new Map<string, Fix>();
   const text = heard.replace(anyOf([...known.keys()]), (from) => {

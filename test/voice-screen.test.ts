@@ -295,7 +295,6 @@ test("the user sees what was put right, takes it back and teaches it", { tags: [
   await expect.poll(text).toBe(JAPANESE_SPEECH.right);
   await page.getByText(`${JAPANESE_SPEECH.vega} → Vega`).waitFor();
   await page.getByText("Written as in the glossary: PLA").waitFor();
-  expect(given()[0]!.vocabulary).toEqual(expect.arrayContaining(["Vega", "PLA", "Expected Shortfall"]));
   await button("Take back").click();
   await expect.poll(text).toBe(JAPANESE_SPEECH.heard);
 

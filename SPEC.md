@@ -38,17 +38,18 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **VOICE-1** The microphone in the message field records what the user says. When they have finished, the text appears where the cursor is. It is never sent by itself. Esc throws the recording away.
 - **VOICE-2** Until the user has decided about voice input, the microphone asks: switch it on, decide later, or have no microphone. The settings and the settings file offer the same choices.
 - **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself. It shows how far it is, and says how it ended, even if the user has looked at something else meanwhile. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending.
-- **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. The settings show whether the model is there, and can delete it.
+- **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. A new version of the app with another model deletes the old one once the new one is there. The settings show whether the model is there, and can delete it.
 - **VOICE-5** The settings can have Azure OpenAI turn speech into text instead.
-- **VOICE-6** A recording without a voice doesn't become text, because a model would make some up from the glossary. The user hears why nothing came.
+- **VOICE-6** A recording without a voice doesn't become text, because a model may make some up. The user hears why nothing came.
 - **VOICE-7** A recording is never saved. It ends by itself after 5 minutes and becomes text.
-- **VOICE-8** Technical terms come out as the glossary writes them. It has the terms from the knowledge of the experts and the memory of the projects, which the app finds without a model, and those that the user has added. At most 100 go along with a recording: first the user's own, then those of the expert or the project of the conversation, then the most frequent ones. Nothing that looks like a secret is among them.
+- **VOICE-8** Technical terms come out as the glossary writes them. It has the terms from the knowledge of the experts and the memory of the projects, which the app finds without a model, and those that the user has added. Azure OpenAI also gets at most 100 of them with a recording: first the user's own, then those of the expert or the project of the conversation, then the most frequent ones. Nothing that looks like a secret is among them.
 - **VOICE-9** The screen names the words that were put right and those that are written as in the glossary. What was put right can be taken back.
 - **VOICE-10** When the user replaces a word of the text by another one, the app offers to remember that. From then on it puts the word right.
 - **VOICE-11** The settings list the glossary with the origin of each term. The user can add terms and remove all of them, also those from the knowledge, and can undo that.
 - **VOICE-12** When the microphone can't be used or a recording can't become text, the screen shows the reason, and what the user typed stays.
 - **VOICE-13** While recording, the screen names the microphone, and the user can choose another one, which then stays. An iPhone or iPad nearby is used only if the user has chosen it or there is no other microphone. The sound isn't filtered as it is for calls, because that takes away parts of words.
-- **VOICE-14** The user speaks the language that the app is shown in, or the one in the settings, and may mix in English words. The model is told which one it is, because it would translate some of these sentences otherwise. If it begins to repeat itself, it hears the recording once more without that and without the glossary.
+- **VOICE-14** The user speaks the language that the app is shown in, or the one in the settings, and may mix in English words. The model is told which one it is, because it might translate such a sentence otherwise. The text leaves out what people say while they think.
+- **VOICE-15** When a term of the glossary comes out in katakana, the app writes it as in the glossary. It compares the sounds, without a model, and leaves abbreviations and doubtful words as they are.
 
 ## Models and settings
 

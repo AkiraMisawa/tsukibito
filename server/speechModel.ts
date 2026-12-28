@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { UserError } from "./errors.ts";
 
 /** What turns speech into text on this computer. Its checksum makes sure that a mirror has the same file. */
 export const SPEECH_MODEL = {
-  repository: "handy-computer/Qwen3-ASR-1.7B-gguf",
-  revision: "0e0a596e3959c3f3f2ab7d443a5b6f0f4a4bba6f",
-  file: "Qwen3-ASR-1.7B-Q4_K_M.gguf",
-  size: 1_319_830_496,
-  sha256: "b7afe3674f653fa84f712ed2440353c6e7cf7f93697fef76b05a26538b24844e",
+  repository: "handy-computer/cohere-transcribe-2.0-gguf",
+  revision: "c5ee570b152bafdede71a08da15a10526d889209",
+  file: "cohere-transcribe-2.0-Q5_K_M.gguf",
+  size: 1_660_023_168,
+  sha256: "dc4636fdfaee6f073eedc9f596277571b0d8ae978d5cb350aea1b68f9b1d6c72",
 };
 
 type Options = {
@@ -62,6 +62,9 @@ export async function fetchSpeechModel(source: string, target: string, options: 
     throw new UserError("speech-model-wrong", file);
   }
   renameSync(part, target);
+  // An earlier version of the app may have left another model.
+  const folder = dirname(target);
+  for (const other of readdirSync(folder)) if (other !== file) rmSync(join(folder, other));
 }
 
 /** Asks for the part that is missing. Servers that can't do that send everything. */
