@@ -87,6 +87,9 @@ export const ja: Texts = {
     "task-not-found": () => "このタスクはもうありません。",
     "token-limit": (limit) =>
       `${Number(limit).toLocaleString("ja")}トークンの上限に達したので止めました。メッセージを送ると続けられます`,
+    "hand-over-folder-missing": (folder) =>
+      `フォルダー ${folder} が見つかりません。つなぎ直すか、設定で別の場所を指定してください`,
+    "hand-over-failed": (reason) => `ファイルを置けませんでした: ${reason}`,
     "trigger-folder-missing": (folder) => `フォルダー ${folder} を読めません`,
     "trigger-limit": (limit) => `今日はもう${limit}回動いたので、始めませんでした`,
     "trigger-not-found": () => "この自動実行はもうありません",
@@ -984,6 +987,18 @@ export const ja: Texts = {
     seeSource: "もとの会話を見る",
     save: "保存",
     copyShown: "見たままコピー",
+    handOver: {
+      title: "渡す",
+      save: (name) => `${name} を保存`,
+      asPage: "どのブラウザでも、表ごと開けます",
+      asWorkbook: "Excel用。数値は正確なまま入ります",
+      put: (name) => `${name} を共有フォルダーに置く`,
+      chooseFolder: "共有フォルダーを決める",
+      chooseFolderHint: "同僚も読める場所を、設定で指定します",
+      exists: (name) => `${name} はもうあります。`,
+      replace: "置き換える",
+      isThere: (path) => `${path} に置きました。`,
+    },
     delete: "削除",
     notText: "このファイルはここに表示できません。保存して開いてください。",
     cut: "長いので、はじめの部分だけを表示しています。全体は保存して確かめてください。",
@@ -1327,6 +1342,10 @@ export const ja: Texts = {
       mcpServers: {
         title: "MCPサーバー",
         help: '別のプログラムのツールを使えるようにします。VS Codeのmcp.jsonの "servers" と同じ形です。',
+      },
+      handOverFolder: {
+        title: "成果物の共有フォルダー",
+        help: "プロジェクトの成果物を「渡す」で置く場所です。ネットワーク上の、同僚も読めるフォルダーなどを指定します。専門家はここに書き込みません。",
       },
       gitPath: {
         title: "Gitのパス",

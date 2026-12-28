@@ -185,7 +185,9 @@ Neither needs an expert or uses tokens. Each time is a new version, and **What c
 
 To try something out, ask for a page: a web page with buttons, sliders or charts that an expert writes for one question. It runs beside the conversation, and everything it needs is in its file. It reaches neither the app nor any other address, so it can't pass on what it shows. If a script fails, or the page needs something from outside, a line below it says so. Mark some words in it and add them to your message to have it changed. For the limits to hold, a browser has to be as new as Chrome or Edge 152. The desktop app always is.
 
-They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
+To give a result to somebody who doesn't have the app, press **Hand over**. A text in Markdown becomes a page that every browser opens, and a CSV an Excel file with the same values. Save it, or put it into a shared folder. The settings name that folder (`handOverFolder`).
+
+The experts write to a project without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
 A project is a folder in `~/.tsukibito/projects`, which you can also edit by hand:
 
