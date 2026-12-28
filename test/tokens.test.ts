@@ -15,13 +15,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Claude, the last one is 7,500, and more where paths are long, because Claude Code explains its
 // sandbox. A project adds up to 1,000 tokens, half of them for its list. The tool that asks with choices
 // added 1,000 characters later, and the one for steps 700. What each has to know about feedback on pull requests
-// added 250 for tsukibito and 900 for an expert with repositories. Raise a limit only if what was added is worth
-// sending with every message.
+// added 250 for tsukibito and 900 for an expert with repositories, and how a report shows files 180 in a project.
+// Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 10_200],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_100 : 14_400],
-  ["tsukibito in a project", { project: "move" }, 13_700],
+  ["tsukibito in a project", { project: "move" }, 13_900],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 20_200 : 18_400],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 38_900 : 24_300],
 ] as const)(

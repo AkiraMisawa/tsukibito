@@ -8,6 +8,7 @@ import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
+import { toFigure, type FigureData } from "../shared/figures.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
@@ -25,6 +26,7 @@ import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
+import { readFigure } from "./figures.ts";
 import { readAgain, rowsOf, stateOf } from "./origins.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
@@ -88,8 +90,10 @@ const modelSchema = z.strictObject({
   effort: z.enum(efforts).nullable().default(null),
 });
 const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
-/** What the user says to an expert in the conversation of tsukibito that `from` names */
-const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+/** The conversation of tsukibito in which the user has dealt with a request */
+const fromSchema = z.strictObject({ from: z.string().min(1) });
+/** What the user says to an expert there */
+const replySchema = saidSchema.extend(fromSchema.shape).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
@@ -108,6 +112,12 @@ const correctionSchema = z.strictObject({
   file: z.string().regex(/^(memory|files)\/[^/\\]+$/),
   text: z.string().regex(/\S/),
   updatedAt: z.string(),
+});
+
+const mergeSchema = z.strictObject({
+  url: z.string(),
+  sha: z.string(),
+  decision: z.enum(["merge", "undo", "leave"]),
 });
 
 /** A comment that the user writes on a line of a pull request */
@@ -396,6 +406,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  // A table or the data of a chart in a report. `address` is what the report has for it.
+  app.get("/api/projects/:id/figure", async (c) => {
+    const { from = "", address = "", at } = c.req.query();
+    const figure = toFigure(address, from);
+    if (!figure) throw new UserError("bad-request");
+    const { projects } = await host.agent;
+    return c.json((await readFigure(projects, c.req.param("id"), figure, at)) satisfies FigureData);
+  });
+
   // The spreadsheet as the user has changed it on the screen
   app.put("/api/projects/:id/spreadsheet", async (c) => {
     const { projects } = await host.agent;
@@ -642,7 +661,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/feedback", async (c) => {
-    const choice = await readBody(c, modelSchema);
+    const choice = await readBody(c, z.union([modelSchema, fromSchema]));
     await (await host.agent).passFeedback(c.req.param("id"), choice);
     return c.body(null, 202);
   });
@@ -750,6 +769,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
     (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/merge", async (c) => {
+    const { url, sha, decision } = await readBody(c, mergeSchema);
+    (await host.agent).decideMerge(c.req.param("id"), url, sha, decision);
     return c.body(null, 204);
   });
 

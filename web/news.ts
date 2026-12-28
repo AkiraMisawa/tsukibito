@@ -3,7 +3,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import { ask } from "./ApprovalCard.tsx";
-import { describePullRequest, describeReview, firstQuestion, needsUser } from "./requests.ts";
+import { describePullRequest, describeReview, firstQuestion, needsLook, needsUser } from "./requests.ts";
 
 /** What there is to tell about a conversation. Whatever differs from before is new. */
 export type News = {
@@ -17,7 +17,7 @@ export function newsOf({ request, questions, inquiry, wentOn }: ChatSummary): Ne
   const question = ((request ? request.approvals : questions)?.[0] ?? inquiry)?.id;
   if (!request) return { question, end: wentOn?.at };
   if (question || request.state === "working" || request.state === "queued") return { question };
-  const needy = request.pullRequests.filter(({ needsWork }) => needsWork);
+  const needy = request.pullRequests.filter(needsLook);
   return { end: needy.length > 0 ? JSON.stringify(needy) : "ended" };
 }
 
@@ -40,7 +40,7 @@ export function describeNews(chat: ChatSummary, texts: Texts): string {
     return wentOn?.problem ? explain(texts, wentOn.problem) : texts.notifications.wentOn;
   }
   const { state, problem, pullRequests, conclusion } = request;
-  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  const needy = pullRequests.find(needsLook);
   const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
   const detail = problem ? explain(texts, problem) : (decision ?? news ?? conclusion);
   return [texts.states[state], detail].filter(Boolean).join(" · ");

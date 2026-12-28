@@ -90,13 +90,22 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   await forge.commit({ ...others, "price.txt": "one\ntwo\n3\n" });
   await check(6);
   await restartWith({ words: ["Resolved"], calls: [{ name: "update_copy", args: { repository: "pricer" } }] });
+  const loaded = Promise.withResolvers<void>();
+  await page.route("**/api/models", async (route) => {
+    await loaded.promise;
+    await route.continue();
+  });
   await open();
   await page.getByRole("navigation").getByRole("link", { name: "Developer" }).click();
-  const line = page.locator(".pull-request");
-  await line.getByText("Has conflicts").waitFor();
-  await line.getByRole("button", { name: "Have Developer look at it" }).click();
+  const needy = page.getByRole("region", { name: "Needs work" });
+  await needy.getByText("Has conflicts").waitFor();
+  // Before the models are there, a press would be lost.
+  const fix = needy.getByRole("button", { name: "Have Developer look at it" });
+  expect(await fix.isDisabled()).toBe(true);
+  loaded.resolve();
+  await fix.click();
   await page.locator(".message.assistant").getByText("Resolved").waitFor();
-  await line.waitFor({ state: "detached" });
+  await needy.waitFor({ state: "detached" });
 
   const [copy] = copies() as [string];
   writeFileSync(join(copy, "price.txt"), "1\n3\n");

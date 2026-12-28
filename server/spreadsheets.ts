@@ -15,11 +15,13 @@ import type { Origin } from "../shared/projects.ts";
 import {
   adopt,
   fieldsOf,
+  formatsOf,
   isFormula,
   isHeader,
   lostOf,
   openWorkbook,
   referencesTo,
+  resultsOf,
   setToday,
   typedAsData,
   typedOf,
@@ -81,6 +83,18 @@ export async function readSpreadsheet(
     return (await blob.text()).replaceAll("\r\n", "\n").trimEnd();
   });
   return joinSheets(book, await Promise.all(results), origins);
+}
+
+/** What a sheet of a workbook shows, by row, or `exact` with all digits. The first sheet by default */
+export async function readSheet(
+  bytes: Uint8Array,
+  name: string | undefined,
+  exact: boolean,
+): Promise<{ rows: string[][]; formats: (string | undefined)[] }> {
+  const { book } = await open(bytes);
+  const sheet = name === undefined ? book.sheets[0] : book.find(name);
+  if (!sheet) throw new UserError("sheet-not-found", name);
+  return { rows: resultsOf(sheet, exact), formats: formatsOf(sheet) };
 }
 
 /**

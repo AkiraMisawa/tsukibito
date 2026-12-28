@@ -27,6 +27,8 @@ type Props = {
   onStop: () => void;
   /** Whenever this changes to something else, the user goes on in the text. */
   focusOn?: unknown;
+  /** What the text becomes then, unless the user has begun one */
+  proposal?: string;
   /** What the message is about, as points of a list */
   about?: ReactNode;
   /** Choices for the message, below it */
@@ -35,16 +37,16 @@ type Props = {
 
 export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
-  const { onSend, onStop, focusOn, about, children } = props;
+  const { onSend, onStop, focusOn, proposal, about, children } = props;
   const texts = useTexts().composer;
-  const { draft, change: update, drop } = useDraft(place, initialText);
+  const { draft, change, drop } = useDraft(place, initialText);
   const { text, files } = draft;
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
-  const onText = (change: (text: string) => string) => update(({ text }) => ({ text: change(text) }));
+  const onText = (next: (text: string) => string) => change(({ text }) => ({ text: next(text) }));
   const voice = useVoice({ area, text, onText, expert, project });
   const isSpeaking = voice.phase === "recording" || voice.phase === "working";
   const canSend = !disabled && !sending && !isSpeaking && hasContent;
@@ -52,7 +54,7 @@ export function Composer(props: Props) {
   function attach(list: FileList) {
     // A FileList changes with the next choice, so copy it first.
     const added = [...list];
-    update(({ files }) => ({ files: [...files, ...added] }));
+    change(({ files }) => ({ files: [...files, ...added] }));
   }
 
   // Files can be dropped anywhere. By default the browser would leave the page to open them.
@@ -74,7 +76,9 @@ export function Composer(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (focusOn) area.current!.focus();
+    if (!focusOn) return;
+    if (proposal) change(({ text }) => ({ text: text.trim() ? text : proposal }));
+    area.current!.focus();
   }, [focusOn]);
 
   function onPaste(event: ClipboardEvent) {
@@ -122,7 +126,7 @@ export function Composer(props: Props) {
               <button
                 type="button"
                 aria-label={texts.detach(file.name)}
-                onClick={() => update(({ files }) => ({ files: files.filter((other) => other !== file) }))}
+                onClick={() => change(({ files }) => ({ files: files.filter((other) => other !== file) }))}
               >
                 ×
               </button>
@@ -159,7 +163,7 @@ export function Composer(props: Props) {
           aria-label={texts.label}
           onChange={({ target }) => {
             voice.dropNote();
-            update(() => ({ text: target.value }));
+            change(() => ({ text: target.value }));
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
