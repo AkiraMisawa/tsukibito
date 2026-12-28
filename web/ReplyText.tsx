@@ -51,7 +51,7 @@ export function PlainTable({ node: _, ...props }: ComponentProps<"table"> & Extr
 }
 
 /** External images don't load by themselves (see imgSrc in server/app.ts). The user may open them. */
-function ImageLink({ src = "", alt }: ComponentProps<"img">) {
+export function ImageLink({ src = "", alt }: ComponentProps<"img">) {
   return (
     <a href={src} target="_blank" rel="noreferrer">
       {useTexts().chats.image(alt || src)}

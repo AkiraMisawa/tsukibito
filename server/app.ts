@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
+import { toFigure, type FigureData } from "../shared/figures.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
@@ -18,9 +19,12 @@ import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
+import { resolvePath } from "./files.ts";
+import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
-import { readAgain, stateOf } from "./origins.ts";
+import { readFigure } from "./figures.ts";
+import { readAgain, rowsOf, stateOf } from "./origins.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
@@ -32,6 +36,7 @@ import {
   taskModeSchema,
   taskSchema,
 } from "./tasks.ts";
+import { tableToSpreadsheet } from "./spreadsheets.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
@@ -82,8 +87,10 @@ const modelSchema = z.strictObject({
   effort: z.enum(efforts).nullable().default(null),
 });
 const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
-/** What the user says to an expert in the conversation of tsukibito that `from` names */
-const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+/** The conversation of tsukibito in which the user has dealt with a request */
+const fromSchema = z.strictObject({ from: z.string().min(1) });
+/** What the user says to an expert there */
+const replySchema = saidSchema.extend(fromSchema.shape).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
@@ -102,6 +109,12 @@ const correctionSchema = z.strictObject({
   file: z.string().regex(/^(memory|files)\/[^/\\]+$/),
   text: z.string().regex(/\S/),
   updatedAt: z.string(),
+});
+
+const mergeSchema = z.strictObject({
+  url: z.string(),
+  sha: z.string(),
+  decision: z.enum(["merge", "undo", "leave"]),
 });
 
 /** A comment that the user writes on a line of a pull request */
@@ -345,6 +358,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  // A table or the data of a chart in a report. `address` is what the report has for it.
+  app.get("/api/projects/:id/figure", async (c) => {
+    const { from = "", address = "", at } = c.req.query();
+    const figure = toFigure(address, from);
+    if (!figure) throw new UserError("bad-request");
+    const { projects } = await host.agent;
+    return c.json((await readFigure(projects, c.req.param("id"), figure, at)) satisfies FigureData);
+  });
+
   // The spreadsheet as the user has changed it on the screen
   app.put("/api/projects/:id/spreadsheet", async (c) => {
     const { projects } = await host.agent;
@@ -381,6 +403,26 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.header("content-disposition", "attachment");
     const page = isPage(file) && projects.read(id, file, readVersion(c));
     return c.body(page ? toCopy(page) : new Uint8Array(bytes));
+  });
+
+  // A table for somebody who works with Excel
+  app.get("/api/projects/:id/workbook", async (c) => {
+    const { projects } = await host.agent;
+    const file = c.req.query("file") ?? "";
+    const { bytes } = projects.readBytes(c.req.param("id"), file, readVersion(c));
+    c.header("content-type", "application/octet-stream");
+    return c.body(new Uint8Array(await tableToSpreadsheet(await rowsOf(bytes, nameOf(file)))));
+  });
+
+  app.get("/api/hand-over", (c) => c.json({ folder: host.config.handOverFolder ?? null }));
+
+  app.put("/api/hand-over", async (c) => {
+    const { name = "", replace } = c.req.query();
+    const { handOverFolder } = host.config;
+    if (!handOverFolder) throw new UserError("bad-request");
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const path = await handOver(resolvePath(handOverFolder, host.home), name, bytes, replace === "true");
+    return c.json({ path });
   });
 
   app.get("/api/projects/:id/page", async (c) => {
@@ -571,7 +613,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/feedback", async (c) => {
-    const choice = await readBody(c, modelSchema);
+    const choice = await readBody(c, z.union([modelSchema, fromSchema]));
     await (await host.agent).passFeedback(c.req.param("id"), choice);
     return c.body(null, 202);
   });
@@ -679,6 +721,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
     (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/merge", async (c) => {
+    const { url, sha, decision } = await readBody(c, mergeSchema);
+    (await host.agent).decideMerge(c.req.param("id"), url, sha, decision);
     return c.body(null, 204);
   });
 

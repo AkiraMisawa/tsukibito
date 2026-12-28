@@ -22,6 +22,8 @@ type Props = {
   onStop: () => void;
   /** Whenever this changes to something else, the user goes on in the text. */
   focusOn?: unknown;
+  /** What the text becomes then, unless the user has begun one */
+  proposal?: string;
   /** What the message is about, as points of a list */
   about?: ReactNode;
   /** Choices for the message, below it */
@@ -29,7 +31,8 @@ type Props = {
 };
 
 export function Composer(props: Props) {
-  const { place, placeholder, initialText = "", running, disabled, onSend, onStop, focusOn, about, children } = props;
+  const { place, placeholder, initialText = "", running, disabled, onSend, onStop } = props;
+  const { focusOn, proposal, about, children } = props;
   const texts = useTexts().composer;
   const { draft, change, drop } = useDraft(place, initialText);
   const { text, files } = draft;
@@ -65,7 +68,9 @@ export function Composer(props: Props) {
   }, []);
 
   useEffect(() => {
-    if (focusOn) area.current!.focus();
+    if (!focusOn) return;
+    if (proposal) change(({ text }) => ({ text: text.trim() ? text : proposal }));
+    area.current!.focus();
   }, [focusOn]);
 
   function onPaste(event: ClipboardEvent) {

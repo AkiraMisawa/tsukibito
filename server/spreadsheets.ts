@@ -15,11 +15,13 @@ import type { Origin } from "../shared/projects.ts";
 import {
   adopt,
   fieldsOf,
+  formatsOf,
   isFormula,
   isHeader,
   lostOf,
   openWorkbook,
   referencesTo,
+  resultsOf,
   setToday,
   typedAsData,
   typedOf,
@@ -83,6 +85,18 @@ export async function readSpreadsheet(
   return joinSheets(book, await Promise.all(results), origins);
 }
 
+/** What a sheet of a workbook shows, by row, or `exact` with all digits. The first sheet by default */
+export async function readSheet(
+  bytes: Uint8Array,
+  name: string | undefined,
+  exact: boolean,
+): Promise<{ rows: string[][]; formats: (string | undefined)[] }> {
+  const { book } = await open(bytes);
+  const sheet = name === undefined ? book.sheets[0] : book.find(name);
+  if (!sheet) throw new UserError("sheet-not-found", name);
+  return { rows: resultsOf(sheet, exact), formats: formatsOf(sheet) };
+}
+
 /**
  * Makes a workbook of what a model has written, in the form that it reads. With `former`, changes
  * only what differs.
@@ -97,6 +111,12 @@ export async function writeSpreadsheet(
   if (old) return save(old.book, [...old.notes, ...change(old.book, wanted)], wanted.origins);
   wanted.book.sheets.forEach((sheet) => arrange(wanted.book, sheet));
   return save(wanted.book, [], wanted.origins);
+}
+
+/** A workbook with one sheet that holds what a table does. Nothing in it becomes a formula. */
+export async function tableToSpreadsheet(rows: string[][]): Promise<Uint8Array> {
+  const read = async (path: string) => ({ path, modifiedAt: "", rows });
+  return (await writeSpreadsheet(`=== ${FIRST_SHEET}: table ===`, undefined, { origins: [], read })).bytes;
 }
 
 /** Puts another text in place of a part of what the model has read. The formulas around it follow what moves. */

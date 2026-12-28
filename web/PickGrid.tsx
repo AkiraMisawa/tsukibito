@@ -53,7 +53,7 @@ function Pick({ label, best, focusRequest, takeKeyboard }: PickProps) {
   }, [focusRequest]);
   // The grid leaves clicks and keys on elements of this class alone.
   return (
-    <label className="pick ex-interactive">
+    <label className="pick-one ex-interactive">
       <input
         ref={box}
         type="checkbox"

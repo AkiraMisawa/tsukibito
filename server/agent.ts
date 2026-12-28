@@ -13,11 +13,11 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { FilePart, Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
+import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import type { ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
-import type { OnComments } from "../shared/pullRequests.ts";
+import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
@@ -43,7 +43,7 @@ import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
-import type { Engine, EngineHooks, Role, Session } from "./engine.ts";
+import type { CommandRun, Engine, EngineHooks, Role, Session } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
@@ -64,6 +64,7 @@ import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
+import { Programs } from "./programs.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
@@ -168,6 +169,7 @@ export class Agent {
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
   readonly repositories: Repositories;
+  readonly programs: Programs;
   readonly usage: UsageLog;
   readonly triggers: Triggers;
   readonly pullRequests: PullRequestWatch;
@@ -217,6 +219,7 @@ export class Agent {
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
+    this.programs = new Programs(home);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
@@ -283,6 +286,7 @@ export class Agent {
         },
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
+      afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
     this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
@@ -396,7 +400,7 @@ export class Agent {
   async #reviewUnasked(url: string): Promise<void> {
     const message = { text: url, maxTokens: "shared" as const };
     const chatId = this.reviews.chatOf(url);
-    if (chatId) return void this.#dispatcher.add({ chatId, ...message }).catch(() => {});
+    if (chatId) return void this.#dispatch({ chatId, ...message }).catch(() => {});
     const { model, effort } = await this.#choose(null);
     const found = await this.reviews.find(url, this.#knownRepositories());
     this.#beginReview(found, { chatId: this.#engine.newId(model), model, effort, ...message });
@@ -484,7 +488,7 @@ export class Agent {
   /** Sends a message from the user. While a reply is in progress, it waits for its turn. */
   async send(chatId: string, message: UserMessage): Promise<void> {
     await this.#checkModel(chatId, message.model);
-    await this.#dispatcher.add({ chatId, ...message, direct: true });
+    await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   async #checkModel(chatId: string, model: string): Promise<void> {
@@ -496,25 +500,40 @@ export class Agent {
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
   async reply(id: string, { from, ...message }: ReplyFrom): Promise<void> {
+    this.#answerIn(from, id, { text: message.text, quote: message.quote, parts: message.parts });
+    await this.#dispatch({ chatId: id, ...message, direct: true });
+  }
+
+  /** Has the conversation of tsukibito in which the user has dealt with a request show how it goes on. */
+  #answerIn(from: string, id: string, said?: Reply): void {
     const record = this.requests.get(id);
     if (!record || this.requests.get(from) || this.projects.of(from) !== this.projects.of(id)) {
       throw new UserError("chat-not-found", undefined, 404);
     }
-    const { text, quote, parts } = message;
     const known = record.replies?.chatId === from ? record.replies : undefined;
     const { sent = [], at = new Date().toISOString() } = known ?? {};
-    const replies = { chatId: from, sent: [...sent, { text, quote, parts }], at };
+    const replies = { chatId: from, sent: said ? [...sent, said] : sent, at };
     this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
-    await this.#dispatcher.add({ chatId: id, ...message, direct: true });
   }
 
-  /** Has the expert go on with what checks and people say about its pull requests. */
-  async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort">): Promise<void> {
-    await this.#checkModel(chatId, choice.model);
+  /** `sha` is the commit that the user was shown. No tool gets here: only the user has a pull request merged. */
+  decideMerge(id: string, url: string, sha: string, decision: MergeDecision): void {
+    if (this.#isOpen(id)) throw new UserError("busy");
+    this.pullRequests.decide(id, url, sha, decision);
+  }
+
+  /**
+   * Has the expert go on with what checks and people say about its pull requests. In a conversation
+   * of tsukibito, `from`, that takes no model of its own.
+   */
+  async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort"> | { from: string }): Promise<void> {
+    if ("model" in choice) await this.#checkModel(chatId, choice.model);
     const { text, settle } = await this.pullRequests.read(chatId, "new");
     if (this.#isOpen(chatId)) throw new UserError("busy");
+    if ("from" in choice) this.#answerIn(choice.from, chatId);
     settle(false);
-    await this.#dispatcher.add({ chatId, ...choice, text, feedback: true, direct: true });
+    const chosen = "model" in choice ? choice : {};
+    await this.#dispatch({ chatId, ...chosen, text, feedback: true, direct: true });
   }
 
   /** What checks and people say, for the expert that has opened the pull requests. `again` adds what it has read before. */
@@ -566,7 +585,7 @@ export class Agent {
     const { askedBy, askerGone } = record;
     if (askedBy && !askerGone) this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, told: undefined });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
+    void this.#dispatch({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
   }
 
   /** Shows the user a card with questions, also in the conversation that a request was made in. */
@@ -590,7 +609,7 @@ export class Agent {
     const message = { ...describeAnswers(inquiry.questions, answers), answers: true };
     this.inquiries.close(chatId);
     if (from) await this.reply(chatId, { ...message, from });
-    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+    else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   /** Takes a question away that the user doesn't want to answer. */
@@ -607,7 +626,7 @@ export class Agent {
     this.#chats.get(chatId)?.showJudged();
     const message = describeGoAhead(steps, text);
     if (from) await this.reply(chatId, { ...message, from });
-    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+    else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   /** The user doesn't want what the judge has stopped. */
@@ -679,7 +698,7 @@ export class Agent {
       ...{ reportTo: origin.chatId, followUp, told: undefined, done: false, problem: undefined },
     });
     // What goes wrong from here on is part of the result.
-    void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
+    void this.#dispatch({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
   }
 
@@ -726,6 +745,21 @@ export class Agent {
     if (!this.#dispatcher.isActive(id)) return void this.takeBack(id);
     this.#dispatcher.cancel(id);
     await this.#dispatcher.interrupt(id);
+  }
+
+  /** Lets the commands of a conversation start what is usual for a repository. Returns what still doesn't. */
+  async openPrograms(chatId: string, directory: string): Promise<string[]> {
+    const { folders, problems } = await this.programs.forRepository(directory);
+    await this.#chats.get(chatId)!.openPrograms(folders);
+    return problems;
+  }
+
+  /** Opens what a command was missing of a program. Tells the model to run it again then. */
+  async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
+    const { folders } = await this.programs.forCommand(run);
+    const opened = (await this.#chats.get(chatId)?.openPrograms(folders)) ?? [];
+    if (opened.length === 0) return null;
+    return `<The sandbox hid ${opened.join(" and ")} from this command. It can read that now, so run it again>`;
   }
 
   /** Asks the user in a conversation and returns whether they agree. */
@@ -924,7 +958,7 @@ export class Agent {
     const { chatId } = message;
     this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add(message).catch(() => {});
+    void this.#dispatch(message).catch(() => {});
     return chatId;
   }
 
@@ -1143,6 +1177,12 @@ export class Agent {
     return project === undefined ? [] : this.projects.files(project);
   }
 
+  /** Whoever goes on may change what the user has agreed to merge. */
+  #dispatch(message: Parameters<Dispatcher["add"]>[0]): Promise<void> {
+    this.pullRequests.hold(message.chatId);
+    return this.#dispatcher.add(message);
+  }
+
   /** Whether the expert works on a request, or will */
   #isOpen(id: string): boolean {
     return this.#dispatcher.messages(id).length > 0;
@@ -1172,7 +1212,7 @@ export class Agent {
     if (request !== saved) this.requests.set(id, request!);
     const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.resume(id, role);
-    if (session) return this.#openChat(session, opening);
+    if (session) return this.#openChat(session, role, opening);
     // It may not have begun yet, because it waits in line.
     const [first] = this.#dispatcher.messages(id);
     return first?.model ? this.#begin(id, first.model, request) : undefined;
@@ -1184,14 +1224,15 @@ export class Agent {
     const session = await this.#engine.create(id, role, model);
     // What is known of it may have changed in the meantime.
     if (request) this.requests.set(id, { ...request, ...this.requests.get(id) });
-    return this.#openChat(session, opening);
+    return this.#openChat(session, role, opening);
   }
 
-  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role">): Chat {
+  #openChat(session: Session, { workspace }: Role, { files, ...opening }: Omit<Opening, "role">): Chat {
     const { id } = session;
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
+      programs: [...(workspace?.programs ?? [])],
       permissions: this.permissions,
       secrets: this.secrets,
       judged: this.judged,
@@ -1310,6 +1351,7 @@ export class Agent {
             folders,
             repositories.map((one) => this.repositories.store(one)),
           ].flat(),
+          programs: this.programs.folders,
           hidden: [homedir(), this.#home],
         },
         instructions: requestInstructions({ ...place, files, automatic: trigger !== undefined }),
@@ -1335,7 +1377,7 @@ export class Agent {
       role: {
         directory,
         writable: [],
-        workspace: { directory, readable, hidden: [homedir(), this.#home] },
+        workspace: { directory, readable, programs: this.programs.folders, hidden: [homedir(), this.#home] },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
         tools: reviewerTools(this),

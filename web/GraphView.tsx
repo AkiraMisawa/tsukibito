@@ -8,7 +8,7 @@ import {
   type SeriesVisibility,
 } from "@ex-grid/chart";
 import { ExChart } from "@ex-grid/chart-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { defineGraph, type Graph } from "../shared/graph.ts";
 import type { Language } from "../shared/locales/index.ts";
 import { useLanguage, useTexts } from "./language.ts";
@@ -18,13 +18,38 @@ const NO_LEGEND = { position: "none" } as const;
 /** ExChart brings its own translations. Languages without one get English */
 const WORDS: Partial<Record<Language, ChartLabel>> = { ja: japaneseChartWords };
 
+/** Its commands are in the menu of the right mouse button, too. */
+const NO_TOOLBAR = { toolbar: () => null };
+
 type Props = { title: string; graph: Graph };
 
 /** A graph that the agent drew */
 export default function GraphView({ title, graph }: Props) {
   const texts = useTexts().graph;
+  const readAt = new Intl.DateTimeFormat(useLanguage(), { dateStyle: "medium", timeStyle: "short" });
+  return (
+    <ChartView title={title} graph={graph}>
+      <p className="dim small">
+        {graph.url ? (
+          <>
+            {texts.source}{" "}
+            <a href={graph.url} target="_blank" rel="noreferrer">
+              {URL.parse(graph.url)?.hostname}
+            </a>
+            {graph.readAt && texts.readAt(readAt.format(new Date(graph.readAt)))}
+          </>
+        ) : (
+          texts.writtenByAi
+        )}
+      </p>
+    </ChartView>
+  );
+}
+
+/** A chart. The children say where its data comes from. `plain` leaves out the buttons above it */
+export function ChartView({ title, graph, plain, children }: Props & { plain?: boolean; children: ReactNode }) {
+  const texts = useTexts().graph;
   const language = useLanguage();
-  const readAt = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
   const [definition, setDefinition] = useState<ChartDefinition | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // The user changes these in the graph itself.
@@ -51,6 +76,7 @@ export default function GraphView({ title, graph }: Props) {
           width="stretch"
           height={HEIGHT_PX}
           label={WORDS[language]}
+          chrome={plain ? NO_TOOLBAR : undefined}
           legend={definition.series.length > 1 ? undefined : NO_LEGEND}
           hiddenSeries={hiddenSeries}
           onSeriesVisibilityChanged={onSeriesVisibilityChanged}
@@ -60,19 +86,7 @@ export default function GraphView({ title, graph }: Props) {
           onScaleChanged={setScale}
         />
       )}
-      <p className="dim small">
-        {graph.url ? (
-          <>
-            {texts.source}{" "}
-            <a href={graph.url} target="_blank" rel="noreferrer">
-              {URL.parse(graph.url)?.hostname}
-            </a>
-            {graph.readAt && texts.readAt(readAt.format(new Date(graph.readAt)))}
-          </>
-        ) : (
-          texts.writtenByAi
-        )}
-      </p>
+      {children}
     </figure>
   );
 }

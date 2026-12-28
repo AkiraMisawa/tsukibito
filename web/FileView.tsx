@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
-import type { FileVersion, ProjectFile, ShownFile } from "../shared/projects.ts";
+import { figuresIn } from "../shared/figures.ts";
+import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
 import {
   correctFile,
   deleteProjectFile,
@@ -11,14 +12,17 @@ import {
   restoreProjectFile,
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
-import { copy, copyShown, type ReadCells } from "./copying.ts";
+import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
+import { drawPictures } from "./pictures.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
+import { FigureContext } from "./figures.ts";
 import { useOrigin } from "./fileTexts.ts";
+import { HandOver } from "./HandOver.tsx";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
 import { PageView } from "./PageView.tsx";
-import type { Offer, Part } from "./parts.ts";
+import type { AddPart, Offer, Part } from "./parts.ts";
 import type { Passage } from "./passages.ts";
 import { RewrittenContext, withRewriting } from "./PassageView.tsx";
 import { usePeople, workerOn } from "./people.ts";
@@ -38,12 +42,14 @@ type Props = {
   file: string;
   /** What the list says about it. Not set if the list has yet to load, or if the file is gone */
   known: ProjectFile | undefined;
+  /** All files of the project. undefined until they are there */
+  files: ProjectFile[] | undefined;
   /** All conversations of the project */
   chats: ChatSummary[];
   /** Gets what the user could add to the next message. */
   offer: Offer;
   /** Adds something to it. Not set while the user can't write one */
-  onAdd?: (part: Part) => void;
+  onAdd?: AddPart;
   /** Loads the list again. */
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -61,8 +67,8 @@ type Loaded = {
 
 /** One file of a project, to read, to correct and to add to a message */
 export function FileView(props: Props) {
-  const { project, file, known, chats, offer, onAdd, onChange, onError } = props;
-  const { project: texts, memoryPart } = useTexts();
+  const { project, file, known, files, chats, offer, onAdd, onChange, onError } = props;
+  const { project: texts, figure: figureTexts, memoryPart } = useTexts();
   const origin = useOrigin();
   const people = usePeople();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -163,6 +169,15 @@ export function FileView(props: Props) {
   const isRunning = /\.html?$/i.test(file) && shown.text !== null && !before && writing !== "all";
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
+  // What a report draws from other files. Whoever has written it may have saved those right after it.
+  const isReport = /\.md$/i.test(file) && version === newest.version && !before;
+  const drawn = new Set(isReport ? figuresIn(shown.text ?? "", file).map((figure) => figure.file) : []);
+  const sources = (files ?? []).filter((each) => drawn.has(each.file));
+  const newer = sources
+    .filter(({ updatedAt }) => updatedAt > newest.updatedAt)
+    .filter(({ readAgain, chatId }) => readAgain || chatId !== newest.chatId)
+    .map((each) => nameOf(each.file))
+    .join(", ");
   const content = (
     <Content
       file={file}
@@ -173,6 +188,8 @@ export function FileView(props: Props) {
       onSelect={select}
     />
   );
+  const at = version === newest.version ? null : about.updatedAt;
+  const stamp = (files ?? []).map(({ updatedAt }) => updatedAt).join();
   const rewriting = {
     text: shown.text!,
     label: known?.title ?? file,
@@ -234,12 +251,31 @@ export function FileView(props: Props) {
           >
             {texts.save}
           </a>
+          {!before && !writing && (
+            <HandOver
+              project={project}
+              file={file}
+              version={version}
+              toPage={
+                /\.md$/i.test(file) && shown.text !== null && !shown.cut
+                  ? async () => {
+                      await drawPictures(view.current!);
+                      return toDocument(known?.title ?? file, copyShown(view.current!, ""));
+                    }
+                  : null
+              }
+              onError={onError}
+            />
+          )}
           <DeleteButton onDelete={remove} />
         </div>
         {isShown && !isRunning && (
           <CopyButton
             label={texts.copyShown}
-            copy={() => copy(copyShown(view.current!, (!before && shown.text) || view.current!.innerText))}
+            copy={async () => {
+              await drawPictures(view.current!);
+              copy(copyShown(view.current!, (!before && shown.text) || view.current!.innerText));
+            }}
             onError={onError}
           />
         )}
@@ -254,6 +290,28 @@ export function FileView(props: Props) {
       </div>
       {!isSheet && version === newest.version && newest.origins && (
         <Origins project={project} file={file} onRead={onChange} />
+      )}
+      {sources.map(
+        ({ file, origins }) =>
+          origins && (
+            <Origins
+              key={file}
+              project={project}
+              file={file}
+              sheets={origins.flatMap(({ sheet }) => sheet ?? [])}
+              onRead={onChange}
+            />
+          ),
+      )}
+      {newer && (
+        <div className="notice choice">
+          <div>{figureTexts.newer(newer)}</div>
+          {place && (
+            <button type="button" onClick={() => onAdd!({ ...place, text: "" }, figureTexts.request(newer))}>
+              {figureTexts.renew}
+            </button>
+          )}
+        </div>
       )}
       {about.mayMiss && <p className="notice">{texts.origin.mayMiss(list(about.mayMiss))}</p>}
       {!isRunning && (shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
@@ -290,7 +348,9 @@ export function FileView(props: Props) {
           (writing === "all" ? (
             <Rewriting {...rewriting} required />
           ) : before === null ? (
-            <RewrittenContext value={{ ...rewriting, writing, onBegin: setWriting }}>{content}</RewrittenContext>
+            <FigureContext value={{ project, file, at, stamp, onSelect: select }}>
+              <RewrittenContext value={{ ...rewriting, writing, onBegin: setWriting }}>{content}</RewrittenContext>
+            </FigureContext>
           ) : before.text === null ? (
             <p>{texts.notComparable}</p>
           ) : (

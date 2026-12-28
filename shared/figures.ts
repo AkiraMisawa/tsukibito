@@ -1,0 +1,73 @@
+// A report in Markdown names the files of its tables and charts, written like pictures. The app draws them.
+import type { Graph } from "./graph.ts";
+
+export type Figure = {
+  /** Such as files/gaps.csv */
+  file: string;
+  /** Of a spreadsheet. The first one by default */
+  sheet?: string;
+  /** How to draw it. Not set for a table */
+  chart?: Omit<Graph, "csv" | "url" | "readAt" | "formats">;
+};
+
+/** What a figure is drawn from */
+export type FigureData = {
+  /** As a table shows them, or with all their digits for a chart */
+  rows: string[][];
+  /** How the spreadsheet shows the numbers of each column. Not set where nothing is known */
+  formats?: (string | undefined)[];
+  /** When this version of the file was saved, in ISO 8601 */
+  updatedAt: string;
+};
+
+const ROOT = "https://project/";
+const TABLE = /\.(?:[ct]sv|xlsx)$/i;
+const PICTURE = /!\[[^\]\n]*\]\((?:<([^<>\n]+)>|([^\s()]+))\)/g;
+
+/** Reads the address of a picture in a file of the project. null if there is no table behind it */
+export function toFigure(address: string, from: string): Figure | null {
+  const url = URL.parse(address, ROOT + from);
+  if (!url?.href.startsWith(ROOT)) return null;
+  const file = decode(url.pathname.slice(1));
+  if (!TABLE.test(file)) return null;
+  // Not with URLSearchParams, which makes a space of the plus in P+L.
+  const given = new Map(
+    url.search.slice(1).split("&").filter(Boolean).map((part): [string, string] => {
+      const [name = "", ...value] = part.split("=");
+      return [name, value.join("=")];
+    }),
+  );
+  const text = (name: string) => (given.get(name) ? decode(given.get(name)!) : undefined);
+  const sheet = text("sheet");
+  const isChart = [...given.keys()].some((name) => name !== "sheet");
+  const chart = {
+    x: text("x"),
+    y: given.get("y")?.split(",").map(decode),
+    by: text("by"),
+    bars: given.has("bars"),
+    points: given.has("points"),
+    extremes: given.has("extremes"),
+  };
+  return { file, ...(sheet && { sheet }), ...(isChart && { chart }) };
+}
+
+/** All figures in a text in Markdown, `from` being its file */
+export function figuresIn(text: string, from: string): Figure[] {
+  return [...text.matchAll(PICTURE)].flatMap(([, quoted, plain]) => toFigure(quoted ?? plain!, from) ?? []);
+}
+
+/** The data of a chart, as `defineGraph` takes it */
+export function toGraph({ rows, formats }: FigureData, chart: Figure["chart"]): Graph {
+  const quote = (cell: string) => (/[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
+  return { ...chart, csv: rows.map((cells) => cells.map(quote).join(",")).join("\n"), formats };
+}
+
+function decode(text: string): string {
+  return text.replace(/(?:%[\da-f]{2})+/gi, (escaped) => {
+    try {
+      return decodeURIComponent(escaped);
+    } catch {
+      return escaped;
+    }
+  });
+}

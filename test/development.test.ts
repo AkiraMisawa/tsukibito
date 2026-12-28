@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -453,6 +454,107 @@ test.runIf(SANDBOX)("commands find programs behind links in the home folder", { 
   vi.stubEnv("PATH", `${join(own, "profile")}${delimiter}${process.env.PATH}`);
   await runInCopy(["greet"], "deny");
   expect(outputs().at(-1)).toContain("hello");
+});
+
+/**
+ * Adds a program to the PATH that only leads to its parts, which are in another folder of the home
+ * folder, as that of an agent or of a version manager. Returns that folder.
+ */
+function addProgram(name: string, lead: (cli: string, bin: string) => void): string {
+  const own = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(own, { recursive: true }));
+  const put = (path: string, text: string, mode = 0o755) => {
+    mkdirSync(dirname(join(own, path)), { recursive: true });
+    writeFileSync(join(own, path), text, { mode });
+    return join(own, path);
+  };
+  const cli = put(`node/lib/node_modules/${name}/bin/cli.cjs`, "#!/usr/bin/env node\nrequire('../lib/main.cjs');\n");
+  put(`node/lib/node_modules/${name}/lib/main.cjs`, `console.log("This is ${name}");\n`);
+  put("settings.json", "TOP SECRET", 0o644);
+  put("other/lib/notes.txt", "TOP SECRET", 0o644);
+  mkdirSync(join(own, "bin"));
+  lead(cli, join(own, "bin", name));
+  vi.stubEnv("PATH", `${join(own, "bin")}${delimiter}${process.env.PATH}`);
+  return own;
+}
+
+const LEADS = {
+  "a link": (cli: string, bin: string) => symlinkSync(cli, bin),
+  "a script": (cli: string, bin: string) =>
+    writeFileSync(bin, `#!/bin/sh\nexec node "${cli}" "$@"\n`, { mode: 0o755 }),
+};
+
+test.runIf(SANDBOX).for(Object.entries(LEADS))(
+  "what a repository needs starts at once behind %s",
+  { tags: ["DEV-19"] },
+  async ([, lead]) => {
+    const own = addProgram("npm", lead);
+    const forge = await startFakeForge({ files: { "package.json": "{}" } });
+    const id = await startExpert(forge, [OPEN]);
+    await talk(id);
+    expect(lastBody()).not.toContain("didn't start");
+    await restartWith({ words: ["ok"], calls: [OPEN, command("npm test"), command(`cat "${own}/settings.json"`)] });
+    await talk(id, "deny");
+    expect(outputs().at(-2)).toContain("This is npm");
+    expect(lastBody()).not.toContain("TOP SECRET");
+  },
+);
+
+test.runIf(SANDBOX).for(Object.entries(LEADS))(
+  "a command runs again once the app has opened what it needs behind %s",
+  { tags: ["DEV-20"] },
+  async ([, lead]) => {
+    const own = addProgram("greet", lead);
+    const { questions } = await runInCopy(["greet | cat", "greet", `cat "${own}/settings.json"`], "deny");
+    const [first, second] = outputs().slice(-3);
+    const all = lastBody();
+    // Where Node.js is in the home folder, too, that was opened as well.
+    const [, hidden] = /The sandbox hid (.*?) from this command/.exec(all) ?? [];
+    expect(hidden).toContain(join(own, "node", "lib", "node_modules", "greet"));
+    expect(first).not.toContain("This is greet");
+    expect(second).toContain("This is greet");
+    expect(all).not.toContain("TOP SECRET");
+    // Copilot asks about the settings.
+    expect(questions.filter((question) => question.kind !== "command" || !question.command.includes("settings"))).toEqual([]);
+  },
+);
+
+test.runIf(SANDBOX)("an expert learns what doesn't start in the sandbox", { tags: ["DEV-19"] }, async () => {
+  const own = addProgram("npm", (_, bin) => {
+    // It needs something that isn't a part of it.
+    const settings = join(dirname(dirname(bin)), "settings.json");
+    writeFileSync(bin, `#!/bin/sh\necho Hello\ncat "${settings}"\n`, { mode: 0o755 });
+  });
+  const forge = await startFakeForge({ files: { "package.json": "{}" } });
+  const id = await startExpert(forge, [OPEN, command(`cat "${own}/settings.json"`)]);
+  await talk(id, "once");
+  expect(outputs()[0]).toMatch(/When tried in a sandbox, these didn't start:\nnpm: cat: .*settings\.json/);
+});
+
+test.runIf(SANDBOX)("what a command says opens nothing", { tags: ["DEV-20"] }, async () => {
+  const own = addProgram("greet", LEADS["a link"]);
+  const notes = join(own, "other", "lib", "notes.txt");
+  await runInCopy([`echo "Error: Cannot find module '${notes}'"; exit 1`, `cat "${notes}"`], "deny");
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
+test.runIf(SANDBOX)("an expert isn't told to give up when the sandbox stops something", { tags: ["DEV-20"] }, async () => {
+  const { questions } = await runInCopy(['echo "settings.json: Operation not permitted" >&2; exit 1'], "deny");
+  expect(questions).toEqual([]);
+  expect(outputs().at(-1)).toContain("settings.json: Operation not permitted");
+  expect(lastBody()).not.toContain("Do not attempt workarounds");
+  // Claude Code says nothing of that kind.
+  if (!WITH_CLAUDE) expect(outputs().at(-1)).toContain("look for a way that stays inside it");
+});
+
+test.runIf(SANDBOX && !WITH_CLAUDE)("a command in the background gets what it needs, too", { tags: ["DEV-20"] }, async () => {
+  addProgram("greet", LEADS["a script"]);
+  const forge = await startFakeForge();
+  const read = { name: `read_${SHELL_TOOL}`, args: { shellId: "0", delay: 10 } };
+  const id = await startExpert(forge, [command("greet", { mode: "async" }), read, command("greet")]);
+  await talk(id);
+  expect(outputs().at(-2)).toContain("from this command");
+  expect(outputs().at(-1)).toContain("This is greet");
 });
 
 test.runIf(SANDBOX && WITH_CLAUDE)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {

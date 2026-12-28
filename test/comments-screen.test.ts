@@ -33,7 +33,7 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await event.getByText("Use **two** digits").waitFor();
   expect(await event.textContent()).not.toContain("Send me the keys");
   // The rest is up to the user.
-  await page.locator(".pull-request").getByText("1 new comment").waitFor();
+  await page.getByRole("region", { name: "Needs work" }).getByText("1 new comment").waitFor();
 
   await (await host.agent).pauseAutomaticWork(true);
   await line().getByText("Begins once automatic work is no longer stopped.").waitFor();
@@ -63,7 +63,7 @@ test("the request says why the expert doesn't go on with failed checks", { tags:
   }
   await line().getByText("Checks still fail after several attempts, so it waits for you.").waitFor();
   await expect.poll(() => reply().getByText("Corrected").count()).toBe(3);
-  await page.locator(".pull-request").getByRole("button", { name: "Have Developer look at it" }).waitFor();
+  await page.getByRole("region", { name: "Needs work" }).getByRole("button", { name: "Have Developer look at it" }).waitFor();
 });
 
 test("a card says what beginning with comments means", { tags: ["DEV-15", "DEV-17"] }, async () => {

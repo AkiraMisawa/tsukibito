@@ -1,9 +1,13 @@
-import { useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useContext, useMemo, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import { markdownPlugins } from "./markdown.ts";
+import { toFigure } from "../shared/figures.ts";
 import { showMarks } from "./difference.ts";
+import { FigureContext, liftFigures } from "./figures.ts";
 import { PASSAGE, separatePassages, type Passage } from "./passages.ts";
-import { PlainTable, replyComponents } from "./ReplyText.tsx";
+import { ImageLink, PlainTable, replyComponents } from "./ReplyText.tsx";
+
+const FigureView = lazy(() => import("./FigureView.tsx"));
 
 type Props = {
   text: string;
@@ -21,9 +25,22 @@ const ROOT = "https://note/";
 
 /** A file in Markdown. Links to other files of the same folder stay in the app. */
 export function NoteText({ text, file, linkTo, marked = false, around }: Props) {
+  const drawn = useContext(FigureContext) !== null;
   const components = useMemo<Components>(
     () => ({
       ...replyComponents,
+      img: ({ src = "", alt = "" }) => {
+        const figure = toFigure(src, file);
+        return figure ? <a href={linkTo(figure.file)}>{alt || figure.file}</a> : <ImageLink src={src} alt={alt} />;
+      },
+      figure: ({ node }) => {
+        const [address, title] = [String(node!.properties.src), String(node!.properties.alt)];
+        return (
+          <Suspense>
+            <FigureView title={title} address={address} figure={toFigure(address, file)!} />
+          </Suspense>
+        );
+      },
       // A grid and code in colours would lose the marks.
       ...(marked && { table: PlainTable, pre: "pre" }),
       ...(around && {
@@ -39,12 +56,12 @@ export function NoteText({ text, file, linkTo, marked = false, around }: Props) 
         );
       },
     }),
-    [file, marked, around],
+    [file, marked, around, drawn],
   );
   return (
     <Markdown
       remarkPlugins={markdownPlugins}
-      rehypePlugins={[...(marked ? [showMarks] : []), ...(around ? [separatePassages] : [])]}
+      rehypePlugins={[...(drawn ? [liftFigures(file)] : []), ...(marked ? [showMarks] : []), ...(around ? [separatePassages] : [])]}
       components={components}
     >
       {text}

@@ -11,6 +11,7 @@ export const en = {
     "attachment-unreadable": (name: string) =>
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
+    "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -59,6 +60,7 @@ export const en = {
     "origin-secret": (path: string) => `${path} usually holds secrets, so the app doesn't read it.`,
     "origin-sheet-missing": (sheet: string) =>
       `There is no sheet "${sheet}" any more. Give one this name again to fill it from the file.`,
+    "sheet-not-found": (sheet: string) => `There is no sheet "${sheet}".`,
     "origin-too-large": (path: string) => `${path} is too large. A sheet can take up to 300,000 cells from a file.`,
     "message-sent": () => "This message is on its way already.",
     "no-pull-request": () =>
@@ -91,6 +93,9 @@ export const en = {
     "task-not-found": () => "This task doesn't exist any more.",
     "token-limit": (limit: string) =>
       `Stopped at the limit of ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "hand-over-folder-missing": (folder: string) =>
+      `The folder ${folder} isn't there. Connect it, or name another one in the settings.`,
+    "hand-over-failed": (reason: string) => `The file could not be put there: ${reason}`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
     "trigger-limit": (limit: string) => `Not started, because it has already run ${limit} times today.`,
     "trigger-not-found": () => "This automatic work doesn't exist any more.",
@@ -205,7 +210,7 @@ export const en = {
     alwaysTool: (server: string) =>
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
     alwaysChange: (place: string) =>
-      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. The app still never merges, and keeps secrets back.`,
+      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. Merging still takes your word, and secrets are kept back.`,
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
@@ -294,6 +299,38 @@ export const en = {
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
+    },
+  },
+
+  fix: {
+    label: "Needs work",
+    ask: (names: string[]) => `What should happen with ${names.join(" and ")}?`,
+    conflicts: "Takes in what others have merged, resolves the conflicts and tests the result.",
+    failed: "Gets the logs of the failed checks.",
+    comments: "Gets the new comments.",
+    result: "What it changes goes into the same pull request.",
+    leave: "Close, I take care of it myself",
+  },
+
+  merge: {
+    label: "Merge",
+    ask: (name: string) => `Merge ${name}?`,
+    now: "Merge by squash",
+    later: "Merge by squash once the checks have passed",
+    passed: "All checks have passed. Its commits become one.",
+    unchecked: "Its commits become one. The app sees no checks for it.",
+    byItself: "You don't have to come back. If something changes until then, I ask again.",
+    look: "Look at it on GitHub first",
+    lookEffect: "The question stays here meanwhile.",
+    leave: "Close, I merge it myself",
+    undo: "Don't merge it",
+    planned: "will be merged",
+    done: (name: string) => `The app has merged ${name}.`,
+    waitsFor: {
+      checks: (name: string) => `${name} will be merged as soon as its checks have passed.`,
+      approval: (name: string) => {
+        return `${name} will be merged as soon as GitHub allows it, for example once someone has approved it.`;
+      },
     },
   },
 
@@ -1041,6 +1078,18 @@ export const en = {
     seeSource: "See where it comes from",
     save: "Save a copy",
     copyShown: "Copy as shown",
+    handOver: {
+      title: "Hand over",
+      save: (name: string) => `Save ${name}`,
+      asPage: "Opens in every browser, with its tables",
+      asWorkbook: "For Excel, with the exact numbers",
+      put: (name: string) => `Put ${name} into the shared folder`,
+      chooseFolder: "Choose a shared folder",
+      chooseFolderHint: "In the settings, to put results where your colleagues can read them",
+      exists: (name: string) => `There is already a ${name}.`,
+      replace: "Replace it",
+      isThere: (path: string) => `It is in ${path}.`,
+    },
     delete: "Delete",
     notText: "This file can't be shown here. Save a copy to open it.",
     cut: "This is only the beginning. Save a copy to see everything.",
@@ -1169,6 +1218,14 @@ export const en = {
       `Replies and summaries whose cost GitHub Copilot has not reported: ${count}. The real cost can be higher.`,
     coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
     hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
+  },
+
+  figure: {
+    failed: (title: string, reason: string) => `Could not show "${title}": ${reason}`,
+    savedAt: (time: string) => `, ${time}`,
+    newer: (files: string) => `The text is older than what it shows from ${files}.`,
+    renew: "Have the text updated",
+    request: (files: string) => `The numbers in ${files} have changed. Bring the text of the report in line with them.`,
   },
 
   graph: {
@@ -1400,6 +1457,10 @@ export const en = {
       mcpServers: {
         title: "MCP servers",
         help: 'Tools of other programs, in the same form as "servers" in the mcp.json of VS Code.',
+      },
+      handOverFolder: {
+        title: "Shared folder for results",
+        help: "Where `Hand over` puts the result of a project, such as a folder in the network that your colleagues can read. The experts don't write there.",
       },
       gitPath: {
         title: "Path of Git",

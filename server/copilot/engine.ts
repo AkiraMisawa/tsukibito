@@ -16,6 +16,7 @@ import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
+import { commandHook } from "./commands.ts";
 import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { withKeychain } from "./keychain.ts";
@@ -96,7 +97,7 @@ export class CopilotEngine implements Engine {
       onPermissionRequest: async (request, { sessionId }) => {
         if (isPartOfCommand(request)) return { kind: "approve-once" };
         return this.#pending.ask(sessionId, request, async (givenUp) => {
-          const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
+          const sandboxed = await this.#isSandboxed();
           // The SDK says it when a call begins, which it reports apart from its question.
           const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
           const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
@@ -151,13 +152,13 @@ export class CopilotEngine implements Engine {
   }
 
   async create(sessionId: string, role: Role, model: string): Promise<Session> {
-    const config = await this.#sessionConfig(role);
-    return this.#open(await this.#client.createSession({ ...config, sessionId, model }));
+    const config = await this.#sessionConfig(sessionId, role);
+    return this.#open(await this.#client.createSession({ ...config, sessionId, model }), role);
   }
 
   async resume(id: string, role: Role): Promise<Session | undefined> {
     if (!(await this.#client.getSessionMetadata(id))) return undefined;
-    return this.#open(await this.#client.resumeSession(id, await this.#sessionConfig(role)));
+    return this.#open(await this.#client.resumeSession(id, await this.#sessionConfig(id, role)), role);
   }
 
   async chats(): Promise<ChatSummary[]> {
@@ -210,7 +211,7 @@ export class CopilotEngine implements Engine {
     return toAnswer(events);
   }
 
-  #open(session: CopilotSession): Promise<Session> {
+  #open(session: CopilotSession, { workspace }: Role): Promise<Session> {
     session.on("tool.execution_start", ({ data: { toolCallId, readOnly = false } }) =>
       this.#isReadOnly(toolCallId).resolve(readOnly),
     );
@@ -219,7 +220,16 @@ export class CopilotEngine implements Engine {
       readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
       checkModel: (model) => this.#checkModel(model),
       onGivenUp: (callId) => this.#pending.giveUp(session.sessionId, callId),
+      openFolders: async (folders) => {
+        if (!workspace || !(await this.#isSandboxed())) return;
+        workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
+        await session.rpc.options.update({ sandboxConfig: sandboxConfig(workspace) });
+      },
     });
+  }
+
+  #isSandboxed(): Promise<boolean> {
+    return (this.#hasSandbox ??= hasSandbox(this.#client));
   }
 
   #isReadOnly(callId: string): PromiseWithResolvers<boolean> {
@@ -228,14 +238,14 @@ export class CopilotEngine implements Engine {
     return known;
   }
 
-  async #sessionConfig(role: Role): Promise<ResumeSessionConfig> {
+  async #sessionConfig(id: string, role: Role): Promise<ResumeSessionConfig> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const hasServers = Object.keys(mcpServers).length > 0;
     const availableTools =
       directory === null
         ? [...COMMON_TOOLS, ...(hasServers ? RESULT_TOOLS : [])]
         : [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])];
-    const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox(this.#client)));
+    const sandboxed = workspace !== null && (await this.#isSandboxed());
     const known = new Set([
       ...availableTools.map((name) => name.replace("builtin:", "")),
       ...tools.map(({ name }) => name),
@@ -255,6 +265,7 @@ export class CopilotEngine implements Engine {
           const permissionDecisionReason = "The app decides about this.";
           return { permissionDecision: "ask", permissionDecisionReason };
         },
+        onPostToolUse: commandHook((run) => this.#hooks.afterCommand(id, run)),
       },
     };
     if (directory === null) return config;

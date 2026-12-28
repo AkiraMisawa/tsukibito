@@ -1,9 +1,10 @@
 import { join } from "node:path";
-import type { PullRequest } from "../shared/pullRequests.ts";
-import { toProblem } from "./errors.ts";
+import type { MergeDecision, PullRequest } from "../shared/pullRequests.ts";
+import type { Problem } from "../shared/problems.ts";
+import { toProblem, UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import { QUIET } from "./git.ts";
-import { forgeOf, type Forge } from "./pullRequests.ts";
+import { forgeOf, ForgeError, type Forge } from "./pullRequests.ts";
 import { describeNeeds, lookAt, type Comment, type PullRequestView } from "./reviews.ts";
 
 const CHECK_INTERVAL_MS = 60_000;
@@ -11,6 +12,8 @@ const CHECK_INTERVAL_MS = 60_000;
 const QUIET_INTERVAL_MS = 5 * CHECK_INTERVAL_MS;
 /** Checks can begin a while after a push. */
 const BEGIN_MS = 10 * CHECK_INTERVAL_MS;
+/** GitHub's words for an approval or something else that is missing, and for that it is still finding out */
+const WAITING = ["blocked", "unknown"];
 /** How often in a row an expert begins by itself with checks that have failed */
 const MAX_TRIES = 3;
 
@@ -43,6 +46,14 @@ type Stored = Opened &
     refused?: string;
     /** How often in a row the expert has got failed checks without the user */
     tries?: number;
+    /** The commit that the user has agreed to merge */
+    agreed?: string;
+    /** The commit that the user merges without the app, if at all */
+    left?: string;
+    /** Why the app didn't merge it although the user had agreed */
+    mergeProblem?: Problem;
+    /** Whether the app has merged it */
+    merged?: true;
   };
 
 /** What needs nobody any more, because the expert has it or the user has decided something else */
@@ -122,9 +133,11 @@ export class PullRequestWatch {
       // Further changes to it leave the title as it is.
       title: known?.title ?? opened.title,
       ...{ state: "open", checks: null, failed: [], sha: null, problem: null },
+      mergeProblem: known?.agreed ? { code: "merge-changed" } : undefined,
     };
     this.#save(chatId, [...others, added]);
     this.#next.set(opened.url, 0);
+    void this.check();
   }
 
   of(chatId: string): PullRequest[] {
@@ -135,6 +148,12 @@ export class PullRequestWatch {
       return {
         ...{ url, repository, number, title, state, checks, failed, comments, approved, conflicts },
         ...{ needsWork, problem },
+        merge: {
+          commit: stored.agreed || needsWork || canDecide(stored) ? stored.sha : null,
+          waitsFor: !stored.agreed ? null : isUnchecked(stored) ? "checks" : "approval",
+          problem: stored.mergeProblem ?? null,
+          done: stored.merged ?? false,
+        },
       };
     });
   }
@@ -144,8 +163,32 @@ export class PullRequestWatch {
     return (this.#all.get(chatId) ?? []).map(({ address }) => address);
   }
 
+  /** Whether the user should decide something about one of them */
   needWork(chatId: string): boolean {
-    return (this.#all.get(chatId) ?? []).some((each) => this.#needsUser(chatId, each));
+    return (this.#all.get(chatId) ?? []).some((each) => each.mergeProblem || this.#needsUser(chatId, each));
+  }
+
+  /** `sha` is the commit that the user was shown. */
+  decide(chatId: string, url: string, sha: string, decision: MergeDecision): void {
+    const known = this.#find(chatId, url);
+    const isAsked = known && (canDecide(known) || (decision === "leave" && isNew(known)));
+    const isFree = decision === "undo" ? known?.agreed : isAsked;
+    if (!known || !isFree) throw new UserError("approval-over", undefined, 409);
+    if (known.sha !== sha) throw new UserError("merge-changed", undefined, 409);
+    const chosen = { agreed: undefined, left: undefined, mergeProblem: undefined };
+    if (decision === "undo") return this.#change(chatId, url, chosen);
+    if (decision === "leave") return this.#change(chatId, url, { ...chosen, ...settledBy(known), left: sha });
+    // If a check runs once more and fails, the user has to hear of it.
+    this.#change(chatId, url, { ...chosen, agreed: sha, settled: { ...known.settled, sha: null } });
+    this.#next.set(url, 0);
+    void this.check();
+  }
+
+  /** The expert goes on. What it still changes isn't what the user has agreed to. */
+  hold(chatId: string): void {
+    for (const { url, agreed, mergeProblem } of this.#all.get(chatId) ?? []) {
+      if (agreed || mergeProblem) this.#change(chatId, url, { agreed: undefined, mergeProblem: undefined });
+    }
   }
 
   /** Whether the expert has tried in vain to get the checks to pass, so that it doesn't go on by itself */
@@ -178,7 +221,8 @@ export class PullRequestWatch {
   /** The user has decided what happens with everything that is known so far. */
   settle(chatId: string): void {
     for (const stored of this.#all.get(chatId) ?? []) {
-      if (isNew(stored)) this.#change(chatId, stored.url, { ...settledBy(stored), tries: 0 });
+      const { url, mergeProblem } = stored;
+      if (isNew(stored) || mergeProblem) this.#change(chatId, url, { ...settledBy(stored), mergeProblem: undefined, tries: 0 });
     }
   }
 
@@ -279,7 +323,9 @@ export class PullRequestWatch {
         const forge = forges.get(address) ?? forgeOf(address, { program, env: QUIET });
         forges.set(address, forge);
         try {
-          this.#update(chatId, url, await lookAt(await forge, number, settledFor(settled)));
+          const view = await lookAt(await forge, number, settledFor(settled));
+          this.#update(chatId, url, view);
+          await this.#merge(chatId, url, await forge, view, now);
         } catch (error) {
           this.#change(chatId, url, { problem: toProblem(error) });
         }
@@ -308,10 +354,35 @@ export class PullRequestWatch {
     }
   }
 
+  /** Merges it if the user has agreed to what is there now, and nothing is in the way. */
+  async #merge(
+    chatId: string,
+    url: string,
+    forge: Forge,
+    { sha, standing }: PullRequestView,
+    now: number,
+  ): Promise<void> {
+    const known = this.#find(chatId, url);
+    if (this.#stopped || !known?.agreed) return;
+    const end = (change: Partial<Stored>) => this.#change(chatId, url, { agreed: undefined, ...change });
+    // The user hears of failed checks, comments and conflicts anyway.
+    if (known.state !== "open" || isNew(known)) return end({});
+    if (sha !== known.agreed) return end({ mergeProblem: { code: "merge-changed" } });
+    if (isUnchecked(known, now) || WAITING.includes(standing ?? "")) return;
+    try {
+      await forge.merge(known.number, sha);
+      end({ state: "merged", merged: true });
+    } catch (error) {
+      // Without a clear answer from GitHub, the next look tells whether it is merged.
+      if (!(error instanceof ForgeError) || error.status >= 500) throw error;
+      end({ mergeProblem: toProblem(error) });
+    }
+  }
+
   #plan(chatId: string, url: string, now: number): void {
-    const { checks, conflicts, pushedAt = 0 } = this.#find(chatId, url) ?? {};
-    const isUnknown = checks === null || conflicts === undefined;
-    const soon = checks === "running" || (isUnknown && now - pushedAt < BEGIN_MS);
+    const known = this.#find(chatId, url);
+    const isBegun = known && now - known.pushedAt < BEGIN_MS;
+    const soon = known && (isUnchecked(known, now) || known.agreed || (known.conflicts === undefined && isBegun));
     this.#next.set(url, now + (soon ? 0 : QUIET_INTERVAL_MS));
   }
 
@@ -319,7 +390,8 @@ export class PullRequestWatch {
     const known = this.#find(chatId, url);
     if (!known) return;
     const { state, sha, approved, comments } = view;
-    const fresh = comments.filter((comment) => isFresh(comment, known.settled));
+    // What someone writes with their approval doesn't stop what the user has agreed to.
+    const fresh = comments.filter((comment) => isFresh(comment, known.settled) && !(known.agreed && comment.approves));
     const failed = view.checks?.filter((check) => check.state === "failed").map(({ name }) => name) ?? [];
     const isRunning = view.checks?.some((check) => check.state === "running");
     const conflicts = view.conflicts ?? known.conflicts;
@@ -351,6 +423,18 @@ export class PullRequestWatch {
     else this.#all.delete(chatId);
     writeJson(this.#path, Object.fromEntries(this.#all));
   }
+}
+
+/** Whether its checks still run, or may still begin */
+function isUnchecked({ checks, pushedAt }: Stored, now = Date.now()): boolean {
+  return checks === "running" || (checks === null && now - pushedAt < BEGIN_MS);
+}
+
+/** Whether the user can decide now that the app merges it */
+function canDecide(stored: Stored): boolean {
+  const { state, sha, checks, conflicts, agreed, left } = stored;
+  const isReady = state === "open" && checks !== "failed" && !conflicts && !isNew(stored);
+  return isReady && sha !== null && sha !== left && !agreed;
 }
 
 /** Whether there is something that neither the expert nor the user has dealt with */

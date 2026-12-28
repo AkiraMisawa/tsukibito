@@ -11,6 +11,7 @@ import { toProblem, UserError } from "../errors.ts";
 import { isInside } from "../permissions.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { hasPlan, isSignedIn } from "./account.ts";
+import { commandHooks } from "./commands.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
@@ -180,6 +181,7 @@ export class ClaudeEngine implements Engine {
   #open(id: string, role: Role, before: SavedEvent[]): Session {
     const logs = new Map<string, string>();
     const tools = new ToolEvents((graphId) => this.#hooks.readGraph(id, graphId));
+    let { workspace } = role;
     return new ClaudeSession({
       id,
       state: restore(before),
@@ -188,7 +190,7 @@ export class ClaudeEngine implements Engine {
         if (!this.#config.claude.enabled) throw new UserError("claude-off");
         const sdk = await loadSdk();
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
-        const options = await this.#sessionOptions(id, role, () => query.mcpServerStatus());
+        const options = await this.#sessionOptions(id, { ...role, workspace }, () => query.mcpServerStatus());
         const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
         const chosen = { model, ...(effort && { effort: effort as Options["effort"] }) };
         const query = sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
@@ -198,6 +200,11 @@ export class ClaudeEngine implements Engine {
         if (!isSaved(event)) return;
         // The message with a graph has the id of the call that drew it.
         this.#chats.add(id, event, event.type === "message" ? logs.get(event.message.id) : undefined);
+      },
+      openFolders: async (folders, query) => {
+        if (!workspace || !(await this.#isSandboxed())) return;
+        workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
+        await query?.applyFlagSettings({ sandbox: sandboxOptions(workspace, role.directory ?? this.#workspace) });
       },
     });
   }
@@ -213,7 +220,7 @@ export class ClaudeEngine implements Engine {
     const hasServers = Object.keys(mcpServers).length > 0;
     const managerTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
-    const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox()));
+    const sandboxed = workspace !== null && (await this.#isSandboxed());
     const saved = this.#findConversation(sdkId(id));
     const common = await this.#commonOptions(id);
 
@@ -251,6 +258,7 @@ export class ClaudeEngine implements Engine {
       }),
       permissionMode: "default",
       hooks: {
+        ...(sandboxed && commandHooks((run) => this.#hooks.afterCommand(id, run))),
         // Without this, Claude Code would allow some calls by itself, such as reading in `cwd`.
         PreToolUse: [
           {
@@ -278,6 +286,10 @@ export class ClaudeEngine implements Engine {
           : { behavior: "deny", message: verdict.reason };
       },
     };
+  }
+
+  #isSandboxed(): Promise<boolean> {
+    return (this.#hasSandbox ??= hasSandbox());
   }
 
   async #commonOptions(id: string): Promise<Options> {

@@ -13,7 +13,7 @@ Only sites and tools that only read could be allowed for good. Experts could wor
 
 - As before, code of the app decides what needs a question, with the same rules for both SDKs. Each SDK has to ask the app about every tool that isn't the app's own.
 - What the user allows for good is saved in the words of the app and holds for every expert and project: a site, an MCP server whose tools say they only read, or a repository. Whoever changes what an entry means converts the saved ones.
-- Pull requests to such a repository need no question. The app still looks for secrets, wants an answer to every standard, and never merges.
+- Pull requests to such a repository need no question. The app still looks for secrets, wants an answer to every standard, and merges only on the user's word.
 
 ## Cost
 

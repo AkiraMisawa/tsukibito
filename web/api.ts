@@ -1,3 +1,4 @@
+import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
   ChatEvent,
@@ -23,6 +24,7 @@ import type {
   ProjectState,
   ShownFile,
 } from "../shared/projects.ts";
+import type { MergeDecision } from "../shared/pullRequests.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
@@ -370,6 +372,12 @@ export async function fetchProjectFile(id: string, file: string, version: number
   return (await request(filePath(id, "file", file, version))).json();
 }
 
+/** What a report draws. `at` is when an earlier version of the report was written */
+export async function fetchFigure(id: string, from: string, address: string, at: string | null): Promise<FigureData> {
+  const query = new URLSearchParams({ from, address, ...(at && { at }) });
+  return (await request(`${projectPath(id)}/figure?${query}`)).json();
+}
+
 /** What a file or its sheets were taken from, and whether that has changed since */
 export async function fetchOrigins(id: string, file: string): Promise<OriginState[]> {
   return (await request(filePath(id, "origins", file))).json();
@@ -409,6 +417,27 @@ export const projectCopyLink = (id: string, file: string, version: number) =>
 export const projectPageLink = (id: string, file: string, version: number) =>
   filePath(id, "page", file, version);
 
+/** A file as it is, or a table as an Excel file */
+export async function fetchProjectBytes(
+  id: string,
+  way: "copy" | "workbook",
+  file: string,
+  version: number,
+): Promise<Blob> {
+  return (await request(filePath(id, way, file, version))).blob();
+}
+
+/** null if the settings name none */
+export async function fetchHandOverFolder(): Promise<string | null> {
+  return (await (await request("/api/hand-over")).json()).folder;
+}
+
+/** Puts a file there and returns its path. null if there is one of this name already */
+export async function handOver(name: string, bytes: Blob, replace: boolean): Promise<string | null> {
+  const query = new URLSearchParams({ name, replace: String(replace) });
+  return (await (await request(`/api/hand-over?${query}`, { method: "PUT", body: bytes })).json()).path;
+}
+
 /** A spreadsheet, and when it was saved. Without a version, the newest one */
 export async function fetchSpreadsheet(
   id: string,
@@ -436,7 +465,7 @@ export async function saveSpreadsheet(
 }
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy" | "page" | "versions" | "origins", file: string, version?: number | null) =>
+const filePath = (id: string, way: "file" | "copy" | "page" | "workbook" | "versions" | "origins", file: string, version?: number | null) =>
   `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */
@@ -472,9 +501,15 @@ export async function createChat(
   return id;
 }
 
-/** Gives the expert what checks and people say about its pull requests. */
-export async function passFeedback(chatId: string, model: string, effort: Effort | null): Promise<void> {
-  await send("POST", `/api/chats/${chatId}/feedback`, { model, effort });
+/**
+ * Gives the expert what checks and people say about its pull requests. `from` is the conversation of
+ * tsukibito in which the user has decided that, if it isn't the one of the request.
+ */
+export async function passFeedback(
+  chatId: string,
+  choice: { model: string; effort: Effort | null } | { from: string },
+): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/feedback`, choice);
 }
 
 /** Whether the expert begins by itself with what is new on its pull requests */
@@ -525,6 +560,11 @@ export async function answerInquiry(
   from?: string,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from });
+}
+
+/** `sha` is the commit that the user has seen. */
+export async function decideMerge(chatId: string, url: string, sha: string, decision: MergeDecision): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/merge`, { url, sha, decision });
 }
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {

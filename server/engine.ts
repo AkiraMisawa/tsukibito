@@ -76,7 +76,15 @@ export type EngineHooks = {
   hide(chatId: string | null, request: string): Promise<string>;
   /** Returns the data that draw_graph saved. */
   readGraph(chatId: string, graphId: string): GraphData | null;
+  /**
+   * Called when a command in the sandbox has ended, before the model gets its output. Returns what
+   * to tell the model with it, or null.
+   */
+  afterCommand(chatId: string, run: CommandRun): Promise<string | null>;
 };
+
+/** A command that has ended */
+export type CommandRun = { command: string; output: string; exitCode: number };
 
 /** An open conversation */
 export interface Session {
@@ -92,6 +100,8 @@ export interface Session {
    * The text can come from the app itself, so read it back with `toMessage`.
    */
   send(text: string, attachments: Attachment[]): Promise<void>;
+  /** Lets commands in the sandbox read more folders from now on. */
+  openFolders(folders: string[]): Promise<void>;
   /** Ends the reply in progress, if there is one. */
   stop(): Promise<void>;
   close(): Promise<void>;
