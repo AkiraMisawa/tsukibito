@@ -24,7 +24,7 @@ vi.mock("../server/copilot/permissions.ts", async (original: () => Promise<Rules
   return { ...rules, toAction };
 });
 
-const stopped = () => page.getByRole("region", { name: "Stopped by the judge" });
+const notDone = () => page.getByRole("region", { name: "Not done yet" });
 const command = (text: string, by: string) => ({
   ...{ name: SHELL_TOOL, by },
   args: { command: text, description: "Test" },
@@ -61,14 +61,17 @@ test("the user sees what a command wants outside of the sandbox", { tags: ["DEV-
 
   const made = join(home, "experts", "dev", "c.txt");
   await send("Third");
-  await stopped().getByText("echo other > c.txt", { exact: true }).waitFor();
+  await notDone().getByText("echo other > c.txt", { exact: true }).waitFor();
   expect(existsSync(made)).toBe(false);
-  await stopped().getByRole("button", { name: "Allow once and go on" }).click();
+  await notDone().getByRole("button", { name: "Allow once and go on" }).click();
   await expect.poll(() => existsSync(made)).toBe(true);
-  await expect.poll(() => stopped().count()).toBe(0);
+  await expect.poll(() => notDone().count()).toBe(0);
 
-  await page.getByRole("link", { name: /^Judge: / }).click();
-  const entry = page.getByRole("region", { name: "Permissions", exact: true }).getByRole("listitem");
-  await entry.filter({ hasText: "echo other > c.txt" }).getByText("Stopped, then allowed by you").waitFor();
-  await entry.filter({ hasText: "echo tests > a.txt" }).getByText("It runs the tests.").waitFor();
+  await page.getByRole("button", { name: "Automatic mode, 1 skipped" }).click();
+  const checks = page.getByRole("complementary", { name: "Checked automatically" });
+  await checks.getByText("echo other > c.txt", { exact: true }).waitFor();
+  await checks.getByText("Skipped, then allowed by you").waitFor();
+  await checks.getByText("Commands outside of the sandbox 1").click();
+  await checks.getByText("echo tests > a.txt", { exact: true }).waitFor();
+  await checks.getByText("It runs the tests.").waitFor();
 });

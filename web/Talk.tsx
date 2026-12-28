@@ -23,7 +23,6 @@ import {
   createChat,
   deleteChat,
   finishRequest,
-  leaveStopped,
   moveChat,
   passFeedback,
   replyTo,
@@ -36,6 +35,7 @@ import {
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { formatMoment } from "./dates.ts";
@@ -46,6 +46,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { NotDone } from "./NotDone.tsx";
 import { PartList } from "./PartList.tsx";
 import { toFilePart, type Offer, type Part } from "./parts.ts";
 import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
@@ -56,7 +57,6 @@ import {
   newProjectLink,
   pageLink,
   projectLink,
-  permissionsLink,
   secretsLink,
   settingsLink,
   tasksLink,
@@ -70,11 +70,11 @@ import { describeActivity, describeProgress, describeWait, stateOf } from "./req
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepList } from "./StepList.tsx";
-import { StoppedCard } from "./StoppedCard.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
+import { useKeptState } from "./useWayBack.ts";
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -132,6 +132,8 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
+  /** Whether what the automatic mode has checked stands beside the conversation */
+  const [showsChecks, setShowsChecks] = useKeptState(`${place} checks`, false);
   /** How often the user has said what the message is about, and goes on in the text */
   const [aims, aim] = useReducer((count: number) => count + 1, 0);
 
@@ -299,7 +301,7 @@ export function Talk(props: TalkProps) {
     ),
   ];
   const { passed, stopped, open } = chat.judged;
-  /** What the judge has stopped in the last reply here, and in those of the experts that were asked here */
+  /** What was stopped here and is still needed, and the same of the experts that were asked here */
   const stops: { id: string; steps: StoppedStep[]; from: Person }[] = [
     { id: chatId!, steps: chat.running ? [] : open, from: person },
     ...askedHere.map(({ id, request }) => ({
@@ -308,6 +310,11 @@ export function Talk(props: TalkProps) {
       from: people(workerOn(request)),
     })),
   ].filter(({ steps }) => steps.length > 0);
+  function allow(id: string, ids: string[]) {
+    const asker = id === chatId ? undefined : chatId!;
+    void act(() => allowStopped(id, ids, texts.checks.goAhead(ids.length), asker));
+  }
+
   /** Those with choices. `request` is that of the expert who asks, if it isn't this conversation */
   const inquiries: { inquiry: Inquiry; request: string | null; from: Person }[] = [
     ...(summary?.inquiry ? [{ inquiry: summary.inquiry, request: null, from: person }] : []),
@@ -464,6 +471,7 @@ export function Talk(props: TalkProps) {
       )}
       {chatId ? (
         <Messages
+          place={place}
           inPane={inPane}
           messages={chat.messages}
           person={person}
@@ -482,7 +490,7 @@ export function Talk(props: TalkProps) {
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
-          questions={approvals.length + inquiries.length + stops.length}
+          questions={approvals.length + inquiries.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
@@ -500,14 +508,7 @@ export function Talk(props: TalkProps) {
           ))}
           {stops.map(({ id, steps, from }) => (
             <Line key={id} person={from} goesOn={from.id === person.id && speaks(chat.messages.at(-1))}>
-              <StoppedCard
-                steps={steps}
-                onAllow={(ids) => {
-                  const asker = id === chatId ? undefined : chatId!;
-                  void act(() => allowStopped(id, ids, texts.stopped.goAhead(ids.length), asker));
-                }}
-                onClose={() => void act(() => leaveStopped(id))}
-              />
+              <NotDone steps={steps} onAllow={(ids) => allow(id, ids)} />
             </Line>
           ))}
         </Messages>
@@ -586,9 +587,14 @@ export function Talk(props: TalkProps) {
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
             {passed + stopped > 0 && (
-              <a className="kept" href={permissionsLink}>
-                {texts.permissions.judgedHere(passed, stopped)}
-              </a>
+              <button
+                type="button"
+                className="kept"
+                aria-expanded={showsChecks}
+                onClick={() => setShowsChecks(!showsChecks)}
+              >
+                {texts.checks.open(stopped)}
+              </button>
             )}
             {chat.kept > 0 && (
               <a className="kept" href={secretsLink}>
@@ -599,6 +605,16 @@ export function Talk(props: TalkProps) {
           </Composer>
         )}
       </footer>
+      {showsChecks && (
+        <ChecksPane
+          chatId={chatId!}
+          judged={chat.judged}
+          running={chat.running}
+          onAllow={(ids) => allow(chatId!, ids)}
+          onClose={() => setShowsChecks(false)}
+          onError={report}
+        />
+      )}
     </ReplyContext>
   );
 }

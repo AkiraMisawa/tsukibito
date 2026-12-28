@@ -199,18 +199,26 @@ export const ja: Texts = {
       `「これからも許可」にすると、${server} の読むだけのツールは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     neverTool: (server) =>
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
-    doubt: (reason) => `判定役が止めた理由: ${reason}`,
-    noJudgement: "判定役から答えがなかったので、確認します。",
+    doubt: (reason) => `自動で進めなかった理由: ${reason}`,
+    noJudgement: "自動で確かめられなかったので、確認します。",
     eachTime: "必ず聞くように設定されています。設定で変えられます。",
     deny: "断る",
   },
 
-  stopped: {
-    label: "判定役が止めたこと",
-    title: "判定役がこれを止めました",
-    allow: "今回だけ許可して続ける",
-    allowChosen: (count) => `選んだ${count}件を今回だけ許可して続ける`,
+  checks: {
+    open: (skipped) => (skipped > 0 ? `自動モード・見送り${skipped}件` : "自動モード"),
+    title: "この会話で自動モードが確かめたこと",
     close: "閉じる",
+    skipped: (count) => `見送ったこと ${count}件`,
+    passed: (count) => `進めたこと ${count}件`,
+    count: (count) => `${count}件`,
+    commands: "サンドボックスの外でのコマンド",
+    connections: (site) => `コマンドから ${site} への接続`,
+    allowedLater: "見送りましたが、あとで許可されました",
+    settings: "許可の設定",
+    notDone: "まだしていないこと",
+    allow: "今回だけ許可して続ける",
+    allowAll: (count) => `${count}件とも今回だけ許可して続ける`,
     goAhead: () => "これを許可します。このとおりに実行して、続けてください。",
   },
 
@@ -816,7 +824,7 @@ export const ja: Texts = {
     allowFolder: (path) => `${path} を読むことを許可`,
     uses: "使うもの",
     usesHint:
-      "この専門家のファイルに書いてあるものです。ここで許可すると、ほかの専門家も、確認も判定もなしで使えます。何かを変更できるツールは含みません。",
+      "この専門家のファイルに書いてあるものです。ここで許可すると、ほかの専門家も、確認なしで使えます。何かを変更できるツールは含みません。",
     useAllowed: "許可済み",
     allowUses: (count) => `選んだ${count}件を許可`,
     foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
@@ -1119,11 +1127,11 @@ export const ja: Texts = {
       auto: {
         name: "自動",
         about:
-          "「これからも許可」にしたものは、そのまま進めます。ほかのページとツール、サンドボックスの外でのコマンドは、判定役のモデルが見て、依頼に必要なら進めます。何かを変更できるツールは、依頼にはっきり書いてあるときだけです。取り消せないコマンドは必ず確認します。判定役が止めたことは実行しません。付き人や専門家は理由を聞いて別のやり方を探します。必要なら、返事の下で許可できます。",
+          "ページとツール、サンドボックスの外でのコマンドは、依頼に必要なことかをモデルが1つずつ確かめてから進めます。下の一覧は空のままでもかまいません。何かを変更できるツールは、依頼にはっきり書いてあるときだけ進めます。見送ったことが仕事に要るときは、返事の下で許可できます。",
       },
       allowlist: {
         name: "許可したものだけ",
-        about: "「これからも許可」にしたものだけ進めて、ほかは必ず確認します。判定役は使いません。",
+        about: "下の一覧にあるものだけ進めて、ほかは必ず確認します。モデルは使いません。",
       },
     },
     list: "これからも許可したもの",
@@ -1150,16 +1158,13 @@ export const ja: Texts = {
     askOf: (tool) => `${tool} は必ず聞く`,
     removeAskOf: (tool) => `${tool} を必ず聞くのをやめる`,
     noServer: "このMCPサーバーは、もう設定にありません。",
-    judged: "判定役が決めたこと",
-    stopped: "止めました",
-    allowedLater: "止めましたが、あとで許可されました",
-    judgedHint: "判定役が読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ判定します。使ったトークンは、使用量の画面に入ります。",
+    judged: "自動モードが確かめたこと",
+    skipped: "見送りました",
+    judgedHint: "モデルが読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ確かめます。使ったトークンは、使用量の画面に入ります。",
     noneJudged: "まだありません。",
     allJudged: (count) => `${count}件すべてを表示`,
     allowAlways: "これからも許可",
     allowAlwaysOf: (target) => `${target} をこれからも許可`,
-    judgedHere: (passed, stopped) =>
-      `判定役: ${[passed && `${passed}件を通過`, stopped && `${stopped}件を停止`].filter(Boolean).join("、")}`,
   },
   secrets: {
     /** What people call them, for finding them in a message */
@@ -1200,6 +1205,8 @@ export const ja: Texts = {
     kept: (count) => `シークレットを${count}件守りました`,
   },
   settings: {
+    back: "戻る",
+    backTo: (title) => `「${title}」に戻る`,
     views: { label: "編集のしかた", page: "画面", json: "JSON" },
     search: "設定を検索",
     notFound: "当てはまる設定はありません。",
@@ -1312,8 +1319,8 @@ export const ja: Texts = {
       },
       "permissions.mode": { title: "確認のしかた", help: "ページとツール、コマンドについて、いつ確認するかを決めます。" },
       "permissions.model": {
-        title: "判定役のモデル",
-        help: "「自動」のときに使います。小さいモデルは速く、トークンも少しで済みますが、小さすぎると、通してはいけないものを通すことがあります。",
+        title: "自動モードで使うモデル",
+        help: "1つずつ確かめるときに使います。小さいモデルは速く、トークンも少しで済みますが、小さすぎると、通してはいけないものを通すことがあります。",
       },
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",

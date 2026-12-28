@@ -206,19 +206,29 @@ export const en = {
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
-    doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
-    noJudgement: "The judge gave no answer, so this is up to you.",
+    doubt: (reason: string) => `Why it didn't go ahead by itself: ${reason}`,
+    noJudgement: "It couldn't be checked automatically, so this is up to you.",
     eachTime: "You want to be asked about this each time. The settings change that.",
     deny: "Deny",
   },
 
-  /** What the judge has stopped */
-  stopped: {
-    label: "Stopped by the judge",
-    title: "The judge stopped this",
-    allow: "Allow once and go on",
-    allowChosen: (count: number) => `Allow the chosen ${count === 1 ? "one" : count} once and go on`,
+  /** What the automatic mode has checked in a conversation */
+  checks: {
+    /** Below the conversation */
+    open: (skipped: number) => (skipped > 0 ? `Automatic mode, ${skipped} skipped` : "Automatic mode"),
+    title: "Checked automatically",
     close: "Close",
+    skipped: (count: number) => `Skipped: ${count}`,
+    passed: (count: number) => `Went ahead: ${count}`,
+    count: (count: number) => `${count}`,
+    commands: "Commands outside of the sandbox",
+    connections: (site: string) => `Commands that connect to ${site}`,
+    allowedLater: "Skipped, then allowed by you",
+    settings: "Permission settings",
+    /** Below a reply that needs something that was skipped */
+    notDone: "Not done yet",
+    allow: "Allow once and go on",
+    allowAll: (count: number) => `Allow all ${count} once and go on`,
     /** What the user says with it */
     goAhead: (count: number): string =>
       count === 1 ? "I allow this. Do exactly that, and go on." : "I allow these. Do exactly that, and go on.",
@@ -853,7 +863,7 @@ export const en = {
     allowFolder: (path: string) => `Allow reading ${path}`,
     uses: "What it uses",
     usesHint:
-      "Its file names these. What you allow here goes ahead without a question or a judge, for the other experts, too. That doesn't include tools that can change something.",
+      "Its file names these. What you allow here goes ahead without a question or a check, for the other experts, too. That doesn't include tools that can change something.",
     useAllowed: "Allowed",
     allowUses: (count: number) => (count === 1 ? "Allow the chosen one" : `Allow the chosen ${count}`),
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
@@ -1184,11 +1194,11 @@ export const en = {
       auto: {
         name: "Automatic",
         about:
-          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages, tools and commands outside of the sandbox, and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that, and you are always asked about commands that can't be undone. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
+          "A model checks each page, tool and command outside of the sandbox, and only what your request needs goes ahead. The list below can stay empty. A tool that can change something goes ahead only if you have clearly asked for that. If the work can't do without something that was skipped, you can allow it below the reply.",
       },
       allowlist: {
         name: "Only what I allow",
-        about: "What you have always allowed goes ahead, and you are asked about everything else. No model decides.",
+        about: "Only what is in the list below goes ahead, and you are asked about everything else. No model checks it.",
       },
     },
     list: "Always allowed",
@@ -1215,17 +1225,13 @@ export const en = {
     askOf: (tool: string) => `Always ask about ${tool}`,
     removeAskOf: (tool: string) => `No longer always ask about ${tool}`,
     noServer: "The settings have no such MCP server any more.",
-    judged: "What the judge decided",
-    stopped: "Stopped",
-    allowedLater: "Stopped, then allowed by you",
-    judgedHint: "It reads what you have written and the step, but no results. For a tool that only reads, it decides once in a conversation. What it uses is on the usage page.",
+    judged: "What the automatic mode checked",
+    skipped: "Skipped",
+    judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
     noneJudged: "Nothing yet.",
     allJudged: (count: number) => `Show all ${count}`,
     allowAlways: "Always allow",
     allowAlwaysOf: (target: string) => `Always allow ${target}`,
-    /** Below a conversation */
-    judgedHere: (passed: number, stopped: number) =>
-      `Judge: ${[passed && `${passed} passed`, stopped && `${stopped} stopped`].filter(Boolean).join(", ")}`,
   },
   secrets: {
     /** What people call them, for finding them in a message */
@@ -1267,6 +1273,9 @@ export const en = {
     kept: (count: number) => (count === 1 ? "1 secret kept back" : `${count} secrets kept back`),
   },
   settings: {
+    /** Leads to the page from which the user has come. `title` is that of the conversation, if it was one */
+    back: "Back",
+    backTo: (title: string) => `Back to ${title}`,
     views: { label: "Ways to edit", page: "Page", json: "JSON" },
     search: "Search settings",
     notFound: "No setting matches.",
@@ -1380,8 +1389,8 @@ export const en = {
       },
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages, tools and commands." },
       "permissions.model": {
-        title: "Model of the judge",
-        help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
+        title: "Model for the automatic mode",
+        help: "It checks each step. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",

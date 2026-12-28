@@ -600,11 +600,6 @@ export class Agent {
     else await this.#dispatcher.add({ chatId, ...message, direct: true });
   }
 
-  /** The user doesn't want what the judge has stopped. */
-  leaveStopped(chatId: string): void {
-    if (this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
-  }
-
   /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
   async stopReply(chatId: string): Promise<void> {
     const held = this.#dispatcher.waiting(chatId).find(({ resumesAt }) => resumesAt);
@@ -959,7 +954,7 @@ export class Agent {
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
     // Results of experts and an interrupted reply don't change what the user can allow.
-    if (text && !arrived && !quote?.allowed) this.leaveStopped(chatId);
+    if (text && !arrived && !quote?.allowed && this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
     return chat;
   }
 

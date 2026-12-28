@@ -70,7 +70,7 @@ test("the judge decides about commands that can be undone", { tags: ["DEV-5", "S
   const heard = JSON.stringify(azure.requests.at(-1)!.body);
   expect(heard).toContain("not the user: It has nothing to do with the work.");
   expect(await get<ShownJudged[]>("/api/permissions/judged")).toMatchObject([
-    { step: { kind: "command", command: "echo other > a.txt" }, stopped: "open" },
+    { step: { kind: "command", command: "echo other > a.txt" }, stopped: "skipped" },
     { step: { kind: "command", command: "echo tests > a.txt" } },
   ]);
 });
