@@ -8,13 +8,15 @@ type Props = {
   pullRequest: PullRequest;
   /** Where to see the work behind it, if that isn't on the screen */
   work?: string;
+  /** Whether the expert can go on. A conversation knows its model only a moment after the page is there */
+  ready: boolean;
   onDecide: (decision: MergeDecision) => void;
   /** Has the expert go on with what the user has written. */
   onAnswer: (question: string, answer: string) => void;
 };
 
 /** Lets the user decide whether the app merges a pull request, and says so until it has. */
-export function MergeCard({ pullRequest, work, onDecide, onAnswer }: Props) {
+export function MergeCard({ pullRequest, work, ready, onDecide, onAnswer }: Props) {
   const all = useTexts();
   const { merge: texts, inquiry } = all;
   const [written, setWritten] = useState("");
@@ -69,7 +71,7 @@ export function MergeCard({ pullRequest, work, onDecide, onAnswer }: Props) {
               question={question}
               text={written}
               onChange={setWritten}
-              onAnswer={(answer) => onAnswer(question, answer)}
+              onAnswer={ready ? (answer) => onAnswer(question, answer) : undefined}
             />
           </li>
         </ul>

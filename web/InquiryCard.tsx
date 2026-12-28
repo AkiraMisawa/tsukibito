@@ -124,10 +124,11 @@ type OptionProps = {
   onPick?: () => void;
   /** Set if picking it is the answer */
   onAnswer?: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 };
 
-export function Option({ letter, group, picked, onPick, onAnswer, children }: OptionProps) {
+export function Option({ letter, group, picked, onPick, onAnswer, disabled, children }: OptionProps) {
   const content = (
     <>
       <span className="letter" aria-hidden="true">
@@ -138,7 +139,7 @@ export function Option({ letter, group, picked, onPick, onAnswer, children }: Op
   );
   if (onAnswer) {
     return (
-      <button type="button" className="option" onClick={onAnswer}>
+      <button type="button" className="option" disabled={disabled} onClick={onAnswer}>
         {content}
       </button>
     );

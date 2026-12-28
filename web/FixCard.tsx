@@ -12,6 +12,8 @@ type Props = {
   name: string;
   /** Where to see that work, if it isn't on the screen */
   work?: string;
+  /** Whether the expert can go on. A conversation knows its model only a moment after the page is there */
+  ready: boolean;
   /** Has the expert go on with them. */
   onFix: () => void;
   /** Has the expert go on with what the user has written. */
@@ -20,7 +22,7 @@ type Props = {
 };
 
 /** Lets the user decide what happens with failed checks, conflicts and comments. */
-export function FixCard({ pullRequests, name, work, onFix, onAnswer, onLeave }: Props) {
+export function FixCard({ pullRequests, name, work, ready, onFix, onAnswer, onLeave }: Props) {
   const texts = useTexts();
   const { fix, inquiry } = texts;
   const [written, setWritten] = useState("");
@@ -47,7 +49,7 @@ export function FixCard({ pullRequests, name, work, onFix, onAnswer, onLeave }: 
         </ul>
         <ul className="options">
           <li>
-            <Option letter={LETTERS[0]!} onAnswer={onFix}>
+            <Option letter={LETTERS[0]!} disabled={!ready} onAnswer={onFix}>
               <b>{texts.pullRequest.fix(name)}</b> <span className="best">{inquiry.recommended}</span>
               {effects.map((effect) => (
                 <small key={effect}>{effect}</small>
@@ -60,7 +62,7 @@ export function FixCard({ pullRequests, name, work, onFix, onAnswer, onLeave }: 
               question={question}
               text={written}
               onChange={setWritten}
-              onAnswer={(answer) => onAnswer(question, answer)}
+              onAnswer={ready ? (answer) => onAnswer(question, answer) : undefined}
             />
           </li>
         </ul>

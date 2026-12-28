@@ -386,6 +386,7 @@ export function Talk(props: TalkProps) {
         <MergeCard
           pullRequest={pullRequest}
           work={workOf(asked)}
+          ready={asked.id !== chatId || model !== undefined}
           onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
           onAnswer={(question, answer) => void tell(asked, question, answer)}
         />
@@ -401,6 +402,7 @@ export function Talk(props: TalkProps) {
           pullRequests={needy}
           name={from.name}
           work={workOf(asked)}
+          ready={asked.id !== chatId || model !== undefined}
           onFix={() => void fixPullRequests(asked)}
           onAnswer={(question, answer) => void tell(asked, question, answer)}
           onLeave={() => void act(() => leave(asked.id, needy))}
@@ -424,7 +426,7 @@ export function Talk(props: TalkProps) {
   /** Has the expert go on with what checks and people say about its pull requests. */
   async function fixPullRequests({ id }: ChatSummary): Promise<void> {
     if (id !== chatId) await act(() => passFeedback(id, { from: chatId! }));
-    else if (model && (await act(() => passFeedback(id, { model, effort })))) chooseUsual();
+    else if (await act(() => passFeedback(id, { model: model!, effort }))) chooseUsual();
   }
 
   async function leave(id: string, pullRequests: PullRequest[]): Promise<void> {

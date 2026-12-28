@@ -427,7 +427,8 @@ test("the user has a pull request corrected where the work was asked for", { tag
   const card = page.getByRole("region", { name: "Needs work" });
   await card.getByRole("heading", { name: "What should happen with pricer #1?" }).waitFor();
   const link = card.getByRole("link", { name: "pricer #1" });
-  expect(await link.textContent()).toContain("1 check has failed: test · Has conflicts");
+  // The app also looks when it starts, and may find only one of the two then.
+  await expect.poll(() => link.textContent()).toContain("1 check has failed: test · Has conflicts");
   expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   expect(await merge.count()).toBe(0);
   const fix = card.getByRole("button", { name: "Have Developer look at it" });
