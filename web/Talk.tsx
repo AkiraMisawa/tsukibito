@@ -794,6 +794,7 @@ export function Talk(props: TalkProps) {
           person={person}
           chats={project ? [] : overview.current}
           projects={overview.projects}
+          proposals={overview.improvements.length}
           greeting={project ? texts.project.greeting(project.goal || project.name) : expert?.description}
         >
           {experts.length === 0 && overview !== emptyOverview && (

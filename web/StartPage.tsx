@@ -16,6 +16,8 @@ type Props = {
   person: Person;
   chats: ChatSummary[];
   projects: Project[];
+  /** What needs a decision besides */
+  proposals?: number;
   /** The first sentence. How much needs a decision if not given */
   greeting?: string;
   /** What else to say */
@@ -23,7 +25,7 @@ type Props = {
 };
 
 /** What there is before a new conversation: one message about what is open */
-export function StartPage({ person, chats, projects, greeting, children }: Props) {
+export function StartPage({ person, chats, projects, proposals = 0, greeting, children }: Props) {
   const texts = useTexts();
   const language = useLanguage();
   const people = usePeople();
@@ -34,7 +36,7 @@ export function StartPage({ person, chats, projects, greeting, children }: Props
     .filter((chat) => !isOpen(chat) && (person.id || !chat.project))
     .slice(0, MAX_EARLIER);
   // An expert that can't be read has no description.
-  const sentence = greeting ?? texts.home.decisions(open.filter(needsUser).length);
+  const sentence = greeting ?? texts.home.decisions(open.filter(needsUser).length + proposals);
   const now = new Date().toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
 
   const list = (chats: ChatSummary[]) => (

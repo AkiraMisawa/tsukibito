@@ -4,6 +4,7 @@ import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import { ask } from "./ApprovalCard.tsx";
 import { approvalsOf, describePullRequest, describeReview, firstQuestion, needsLook, needsUser } from "./requests.ts";
+import type { Overview } from "./useOverview.ts";
 
 /** What there is to tell about a conversation. Whatever differs from before is new. */
 export type News = {
@@ -46,4 +47,11 @@ export function describeNews(chat: ChatSummary, texts: Texts): string {
   const news = needy ? describePullRequest(needy, texts) : describeReview(request, texts);
   const detail = problem ? explain(texts, problem) : (decision ?? news ?? conclusion);
   return [texts.states[state], detail].filter(Boolean).join(" · ");
+}
+
+/** What tsukibito has for the user, in one line */
+export function describeManager({ current, improvements }: Overview, { sidebar: texts }: Texts): string {
+  const waiting = current.filter(needsUser).length;
+  if (waiting > 0) return texts.waiting(waiting);
+  return improvements.length > 0 ? texts.proposes : texts.nothingWaiting;
 }

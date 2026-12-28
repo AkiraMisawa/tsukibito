@@ -1,4 +1,8 @@
 import type { BrowserStep } from "../chat.ts";
+import type { Improvement } from "../improvements.ts";
+
+/** What the proposal to improve the app is made of. `names` are those of the programs. */
+type ImprovementText = Improvement & { title: string; names: string };
 
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
@@ -795,6 +799,7 @@ export const en = {
     waiting: (count: number) =>
       count === 1 ? "1 request needs your decision" : `${count} requests need your decision`,
     nothingWaiting: "Nothing needs you",
+    proposes: "Proposes an improvement",
   },
 
   tabs: {
@@ -1628,6 +1633,33 @@ export const en = {
     skipped: "Skipped",
     judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
+  /** The proposal to have the app improved */
+  improvement: {
+    question: "May I have tsukibito improved?",
+    happened: ({ requests, repositories, outside }: Improvement, since: string) =>
+      `Since ${since}, the sandbox has stopped the same thing in ${requests} requests${repositories === 1 ? "" : ` in ${repositories} repositories`}.${outside ? " It went well only outside of the sandbox." : ""}`,
+    content: "What I ask for",
+    wishes: {
+      listen: "Let commands in the sandbox start a server on this computer",
+      connect: "Let commands in the sandbox reach a server on this computer",
+      write: "Give programs in the sandbox a place for what they write outside of the copy",
+      start: "Let commands in the sandbox start the programs that they need",
+    },
+    works: (programs: string) => `Get ${programs} to work in the sandbox`,
+    text: ({ title, names, codes, requests, outside, system }: ImprovementText) =>
+      [
+        `${title}.`,
+        "",
+        `What happened: the sandbox stopped it in ${requests} requests on ${system}${codes.length > 0 ? ` (${codes.join(", ")})` : ""}${names && `, with ${names}`}`,
+        `What helps for now: ${outside ? "to run it outside of the sandbox" : "nothing that the app knows of"}`,
+        "How to check: a test stops at the same thing first, and then goes well without a question to the user",
+      ].join("\n"),
+    ask: "Ask for it",
+    later: "Not now",
+    never: "Never propose this",
+    hint: 'It becomes a request about the repository of tsukibito, with exactly this text. "Not now" proposes it again if it goes on.',
+  },
+
   secrets: {
     /** What people call them, for finding them in a message */
     words: "password|passcode|passphrase",
