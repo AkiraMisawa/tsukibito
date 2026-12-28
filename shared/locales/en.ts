@@ -261,7 +261,7 @@ export const en = {
     began: "Began by itself with new comments on the pull request",
     onComments: {
       label: "Begin by itself with new comments",
-      begins: "Only with yours and those of others who work on the repository. You are still asked before a change is published.",
+      begins: "Only of people who work on the repository. It still asks before it publishes.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
     },

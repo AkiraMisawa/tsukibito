@@ -127,7 +127,7 @@ function Content({ question }: { question: Question }) {
     case "tool":
       return <pre className="content">{question.input}</pre>;
     case "comments":
-      return <p className="notice">{texts.approval.commentsLimits(question.tokensPerDay)}</p>;
+      return <p className="order">{texts.approval.commentsLimits(question.tokensPerDay)}</p>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
     case "command":

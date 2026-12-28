@@ -99,6 +99,12 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   opinions.talk.push(by("bob", "And a changelog", "04:00:00"));
   await check(120);
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
+  // What was written for a review counts from when that was sent.
+  await post(`/api/chats/${id}/finish`, {});
+  opinions.reviews = [{ id: 9, user: { login: "ann" }, state: "COMMENTED", submitted_at: "2026-12-27T05:00:00Z" }];
+  opinions.comments.push({ ...by("ann", "Too short", "03:30:00"), path: "price.txt", pull_request_review_id: 9 });
+  await check(180);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
   // A new commit has checks of its own.
   await post(`/api/chats/${id}/finish`, {});
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");

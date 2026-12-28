@@ -16,7 +16,7 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   await onOff().waitFor();
   expect(await onOff().getAttribute("aria-checked")).toBe("false");
-  await line().getByText("You are still asked before a change is published.").waitFor();
+  await line().getByText("It still asks before it publishes.").waitFor();
   await onOff().click();
   await page.getByRole("switch", { name: LABEL, checked: true }).waitFor();
   expect((await requestOf(id)).onComments).toBe("begins");

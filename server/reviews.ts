@@ -45,7 +45,7 @@ const TEAM = ["OWNER", "MEMBER", "COLLABORATOR"];
 const user = z.object({ login: z.string(), type: z.string().optional() }).nullable();
 const text = z.string().nullish();
 /** Who has written something, and what they are to the repository */
-const written = { user, body: text, author_association: z.string().optional() };
+const writtenSchema = z.object({ user, body: text, author_association: z.string().optional() });
 
 const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
@@ -71,12 +71,11 @@ const statusesSchema = z.object({
 });
 
 const reviewsSchema = z.array(
-  z.object({ ...written, id: z.int().optional(), state: z.string(), submitted_at: z.string().optional() }),
+  writtenSchema.extend({ id: z.int().optional(), state: z.string(), submitted_at: z.string().optional() }),
 );
 
 const commentsSchema = z.array(
-  z.object({
-    ...written,
+  writtenSchema.extend({
     created_at: z.string(),
     path: z.string().optional(),
     line: z.int().nullish(),
@@ -90,39 +89,51 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
   const [pullRequest, reviews, remarks, talk] = await Promise.all([
     forge.json(`/pulls/${number}`).then((answer) => pullRequestSchema.parse(answer)),
     forge.json(`/pulls/${number}/reviews?per_page=100`).then((answer) => reviewsSchema.parse(answer)),
-    forge.json(`/pulls/${number}/comments${newer}`).then((answer) => commentsSchema.parse(answer)),
+    // The latest ones. `since` could leave out what was written before the review with it was sent.
+    forge
+      .json(`/pulls/${number}/comments?per_page=100&sort=updated&direction=desc`)
+      .then((answer) => commentsSchema.parse(answer).reverse()),
     forge.json(`/issues/${number}/comments${newer}`).then((answer) => commentsSchema.parse(answer)),
   ]);
   const { sha } = pullRequest.head;
   // Whoever approves asks for nothing that has to come first.
-  const approvals = reviews.filter(({ state }) => state === "APPROVED").map(({ id }) => id);
+  const asksIn = (review: (typeof reviews)[number] | undefined) => review?.state !== "APPROVED";
   const comments = [
-    ...reviews.map(({ submitted_at = "", state, ...review }) => {
-      return { ...review, at: submitted_at, asks: state !== "APPROVED" };
-    }),
-    ...remarks.map(({ created_at, path, line, pull_request_review_id: review, ...remark }) => {
-      const asks = !review || !approvals.includes(review);
-      return { ...remark, at: created_at, asks, place: line ? `${path}:${line}` : path };
+    ...reviews.flatMap((review) => toComment(review, review.submitted_at, asksIn(review))),
+    ...remarks.flatMap((remark) => {
+      const { created_at, path, line, pull_request_review_id } = remark;
+      const review = reviews.find(({ id }) => id === pull_request_review_id);
+      // It may have been written long before the review with it was sent.
+      const at = review?.submitted_at ?? created_at;
+      return toComment(remark, at, asksIn(review), line ? `${path}:${line}` : path);
     }),
     // Programs report there what the checks say as well.
     ...talk
       .filter(({ user }) => !isProgram(user))
-      .map(({ created_at, ...remark }) => ({ ...remark, at: created_at, asks: true })),
+      .flatMap((remark) => toComment(remark, remark.created_at, true)),
   ];
   return {
     state: pullRequest.merged_at ? "merged" : pullRequest.state,
     sha,
     checks: await checksOf(forge, sha),
     comments: comments
-      .flatMap(({ user, body, asks, author_association: relation = "", ...rest }) => {
-        if (!body?.trim() || !rest.at) return [];
-        const fromTeam = asks && TEAM.includes(relation) && !isProgram(user);
-        return { ...rest, author: user?.login ?? "?", text: body.trim(), fromTeam };
-      })
       .filter(({ at }) => since === null || Date.parse(at) > Date.parse(since))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     approved: isApproved(reviews),
   };
+}
+
+/** Nothing if it has no text, or if it hasn't been sent yet. `asks` says whether the author asks for something. */
+function toComment(
+  { user, body, author_association: relation = "" }: z.infer<typeof writtenSchema>,
+  at: string | undefined,
+  asks: boolean,
+  place?: string,
+): Comment[] {
+  const text = body?.trim();
+  if (!text || !at) return [];
+  const fromTeam = asks && TEAM.includes(relation) && !isProgram(user);
+  return [{ author: user?.login ?? "?", at, place, text, fromTeam }];
 }
 
 function isProgram(author: z.infer<typeof user>): boolean {
