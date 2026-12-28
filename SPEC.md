@@ -174,9 +174,11 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-8** Further changes in the same request go into the same pull request.
 - **DEV-9** The copies are deleted with the conversation.
 - **DEV-10** Whatever a command leaves in a copy, the app never starts it.
-- **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
-- **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
+- **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands. tsukibito and the expert know that as well.
+- **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments. When the user or tsukibito writes to it instead, it learns that there is something new, and can read all of it as it is at that moment. The request needs the user until the expert has it, or until they put the request away or end it.
 - **DEV-13** With the copy, an expert gets the standards for this repository (**REVIEW-11**) and learns which rules, design documents and linters it has. The user is shown a change only once the expert has said what it does to the architecture, and has answered every line of the standards with a reason. The answers stand above the files, what is broken first. They don't go into the pull request.
+- **DEV-15** If the user wants that for a request, its expert begins by itself with what people who work on the repository write on the pull requests, the user included. What others and programs write, what comes with an approval, and failed checks still wait for the user. The user switches it on and off above the input of the request, or asks tsukibito or the expert for it, and allows it. The expert then begins with what waits already, too. What it changes leaves the computer only as in **DEV-7**.
+- **DEV-16** What experts begin by themselves because of comments stops at a number of tokens per day, which the user can change, and while all automatic work is stopped. The request says so, and the expert begins with the comments once that is over. If it can't begin, the comments wait for the user. The answer also goes to the conversation that asked for the request.
 
 ## Reviews
 
@@ -368,7 +370,7 @@ What the user has to do. No model is involved in any of it.
 - **APP-1** One command installs the app on Windows or on a Mac with an Apple chip, for one user and without administrator rights. The app needs no other programs. The same command replaces it with the build that is there now, even if the installed one can't start, and a failed download changes nothing.
 - **APP-2** The app goes on when its window is closed. Its icon in the notification area or the menu bar opens the window again and ends the app.
 - **APP-3** The app starts at login without its window, unless the settings say no.
-- **APP-4** The app says when there is another build. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
+- **APP-4** The app says when there is another build. If it can't look for one, for example without a network, it tries again a minute later, and then less and less often. The menu of its icon installs it, and shows that it is downloading. If that fails, the app shows the reason.
 - **APP-6** When the app cannot start, it shows the reason.
 - **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
 - **APP-8** The window shows nothing but the app. Links lead to the usual browser.

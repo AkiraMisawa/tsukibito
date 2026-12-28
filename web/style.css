@@ -3757,6 +3757,18 @@ i.meeting {
   display: block;
 }
 
+.on-comments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: var(--small);
+}
+
+.on-comments .switch {
+  flex: none;
+}
+
 .pause {
   display: flex;
   flex-wrap: wrap;
@@ -3866,19 +3878,19 @@ i.meeting {
   white-space: nowrap;
 }
 
-.made {
+.figures {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 32px;
   margin: 0;
 }
 
-.made dt {
+.figures dt {
   color: var(--dim);
   font-size: var(--small);
 }
 
-.made dd {
+.figures dd {
   margin: 0;
   font-size: 1.714rem;
   font-weight: 600;
@@ -4278,7 +4290,7 @@ i.automatic {
   gap: 8px;
 }
 
-.made .addend {
+.figures .addend {
   font-size: 1rem;
   font-weight: 400;
 }

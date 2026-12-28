@@ -513,9 +513,14 @@ export async function createChat(
   return id;
 }
 
-/** What the pull requests of a request need, for the expert to read */
-export async function fetchNeeds(chatId: string): Promise<string> {
-  return (await request(`/api/chats/${chatId}/needs`)).text();
+/** Gives the expert what checks and people say about its pull requests. */
+export async function passFeedback(chatId: string, model: string, effort: Effort | null): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/feedback`, { model, effort });
+}
+
+/** Whether the expert begins by itself with comments on its pull requests */
+export async function setOnComments(chatId: string, on: boolean): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/on-comments`, { on });
 }
 
 export async function finishRequest(chatId: string): Promise<void> {

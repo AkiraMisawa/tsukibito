@@ -16,6 +16,8 @@ export type UsageRecord = {
   plan?: boolean;
   /** Whether the work started by itself instead of on a message of the user */
   automatic: boolean;
+  /** Set if that was because of comments on a pull request */
+  onComments?: boolean;
   /** Tokens sent. What was sent before counts again every time */
   input: number;
   /** The part of `input` that was charged at the cached rate */

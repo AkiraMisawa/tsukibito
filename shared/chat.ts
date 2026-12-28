@@ -5,7 +5,7 @@ import type { Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
-import type { PullRequest } from "./pullRequests.ts";
+import type { OnComments, PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
 import type { Steps } from "./steps.ts";
 import type { TriggerDraft } from "./triggers.ts";
@@ -15,11 +15,14 @@ export type Message = {
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, and "file" that someone saved a result in the
-   * project. `text` is then the title. The app itself sends "report", which has only `results`, and
-   * "resume", which has the agent go on with a reply that was cut off.
+   * project. `text` is then the title. The app itself sends "report", which has only `results`,
+   * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
+   * expert go on with what checks and people say about its pull requests.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume" | "feedback";
   text: string;
+  /** Whether the expert has begun with feedback by itself */
+  automatic?: boolean;
   /** What a message of the user replies to */
   quote?: Quote;
   /** Names of the attached files */
@@ -102,6 +105,16 @@ export type Question =
     }
   /** To download it and work with it */
   | { kind: "repository"; address: string }
+  /** To begin with comments on the pull requests of a request without being asked */
+  | {
+      kind: "comments";
+      /** Of the expert. null for tsukibito */
+      name: string | null;
+      /** Of the request. Not set if the user has started it directly */
+      title?: string;
+      /** How many tokens all such work may use per day */
+      tokensPerDay: number;
+    }
   /** To run it with all the rights of the user */
   | { kind: "command"; command: string }
   /** To let the commands in the sandbox connect to it */
@@ -298,6 +311,8 @@ export type ExpertRequest = {
   steps?: Steps;
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
+  /** Set if the expert begins by itself with comments on them */
+  onComments?: OnComments;
   /** Set if it is a review of a pull request, which the review agent does */
   review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */

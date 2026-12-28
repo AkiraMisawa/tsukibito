@@ -31,6 +31,7 @@ describe("config", () => {
       },
       taskTokensPerDay: 300_000,
       reviewTokensPerDay: 500_000,
+      commentTokensPerDay: 2_000_000,
       permissions: { mode: "auto" },
       sharing: { autoUpdate: true },
       mcpServers: {},

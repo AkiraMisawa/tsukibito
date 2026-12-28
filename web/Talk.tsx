@@ -22,19 +22,21 @@ import {
   closeInquiry,
   createChat,
   deleteChat,
-  fetchNeeds,
   finishRequest,
   leaveStopped,
   moveChat,
+  passFeedback,
   replyTo,
   sendMessage,
   retryChat,
+  setOnComments,
   stopChat,
   takeBackMessage,
   toProblem,
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
@@ -186,8 +188,7 @@ export function Talk(props: TalkProps) {
       await sendMessage(id, text, model, effort, files, quote);
       if (chatId) {
         setSent((count) => count + 1);
-        setPicked(null);
-        setPickedEffort(undefined);
+        chooseUsual();
       } else {
         onStart(id);
         location.hash = chatLink(id);
@@ -199,14 +200,15 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  /** Gives the expert what checks and reviewers have found. */
+  /** Has the expert go on with what checks and people say about its pull requests. */
   async function fixPullRequest(): Promise<void> {
-    try {
-      const needs = await fetchNeeds(chatId!);
-      await send(texts.pullRequest.request, [new File([needs], "pull-request.md")]);
-    } catch (error) {
-      report(error);
-    }
+    if (await act(() => passFeedback(chatId!, model!, effort))) chooseUsual();
+  }
+
+  /** What was chosen counts for the message that has just been sent. The conversation keeps it. */
+  function chooseUsual() {
+    setPicked(null);
+    setPickedEffort(undefined);
   }
 
   async function remove() {
@@ -513,9 +515,15 @@ export function Talk(props: TalkProps) {
             key={each.url}
             pullRequest={each}
             name={person.name}
-            onFix={chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
+            onFix={!model || chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
           />
         ))}
+        {request?.pullRequests.some(({ state }) => state === "open") && (
+          <CommentsSwitch
+            state={request.onComments}
+            onChange={(on) => void setOnComments(chatId!, on).then(onChange).catch(report)}
+          />
+        )}
         {replying && (
           <ReplyBar replying={replying} onChange={setReplying} onCancel={() => setReplying(null)} />
         )}

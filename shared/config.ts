@@ -162,6 +162,8 @@ export const configSchema = z.strictObject({
     .meta(shownIn("experts")),
   /** What the review agent may use per day for reviews that it begins by itself */
   reviewTokensPerDay: z.int().min(0).default(500_000).meta(shownIn("experts")),
+  /** What experts may use per day because of comments on their pull requests, with which they begin by themselves */
+  commentTokensPerDay: z.int().min(0).default(2_000_000).meta(shownIn("experts")),
   permissions: z
     .strictObject({
       /** With "auto", a model lets pass what the user has clearly asked for. Otherwise the user is asked */

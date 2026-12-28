@@ -49,7 +49,7 @@ export function UsagePart({ project, chats, experts, onError }: Props) {
       <section>
         <div className="spending">
           <MonthTotal {...choice} records={records} />
-          <dl className="made" aria-label={texts.made}>
+          <dl className="figures" aria-label={texts.made}>
             {(["requests", "pullRequests", "results"] as const).map((kind) => (
               <div key={kind}>
                 <dt>{texts[kind]}</dt>

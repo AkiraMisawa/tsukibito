@@ -44,7 +44,7 @@ This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/rele
 
 - **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
-- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. The command above does the same. The app closes for it, starts again and goes on with its work.
+- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
 - **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
@@ -299,7 +299,9 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 2. It changes files in the copy and runs commands, such as the tests, without asking you
 3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
-5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there
+5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
+
+If an expert should begin with comments by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It begins only with comments of yours and of others who work on the repository. What strangers and programs write, comments that come with an approval, and failed checks still wait for you, and so does every change before it is published. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 
