@@ -342,4 +342,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
 - **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.
-- **JUDGE-15** An expert doesn't write down what one look into a file shows, such as a figure of last night.
+- **JUDGE-15** An expert writes nothing down when a request teaches it nothing for the next one, and never what one look into a file shows, such as a figure of last night.

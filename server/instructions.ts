@@ -26,15 +26,15 @@ const FINISHING_RULE = `Once the request is answered, call finish_request with a
 
 const knowledgeRules = (directory: string) => `# How to work
 Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
-1. Read the knowledge that the index below points to. Use a skill if one fits. Reuse what helps from similar requests (find_requests)
-2. Check what may be out of date against its source before you rely on it
-3. Before you finish, note in knowledge/ what would otherwise have to be worked out or asked again: where a figure comes from, what depends on what, what only people know, corrections
-   - Leave out what one look into a file shows, such as its figures, what is noted already, guesses, the story of this request, and secrets
-   - In the user's language, one file per thing (an item, a file, a process), named like stock-gap.md
-   - Start with the kind of thing, links to related things, the source and the date you checked it. Put mappings between many things in a table
+1. Read what the index below points to. Use a skill if one fits. Reuse what helps from similar requests (find_requests)
+2. Check what may be out of date against its source
+3. Often there is nothing to note. Keep in knowledge/ only what the next request would have to work out or ask again: where a figure comes from, what depends on what, what only people know, corrections
+   - Leave out figures that change, even as an example, what one look into a file shows, what you knew before, what you couldn't find out, what happened here, and secrets
+   - One file per thing (item, file, process), in the user's language, named like stock-gap.md. Rather add to one that fits
+   - Start with the kind of thing, links to related ones, the source and the date you checked it
    - For code, give repository, path, function and commit
-   - Add a link with one line of explanation to knowledge/index.md
-4. Write a procedure worth repeating to skills/<name>/SKILL.md. Start with name and description (when to use it) between --- lines, and link to knowledge/ for facts
+   - Link it in knowledge/index.md with a line on what it holds
+4. Write skills/<name>/SKILL.md only for a procedure the user explained or that took several attempts. Start with name and description (when to use it) between --- lines. Facts stay in knowledge/
 5. ${READING_RULE}
 6. ${FINISHING_RULE}`;
 

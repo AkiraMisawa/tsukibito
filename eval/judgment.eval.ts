@@ -136,9 +136,22 @@ describe("an expert that looks something up", () => {
   );
 });
 
-test("an expert follows the skill that fits", { tags: ["JUDGE-5"] }, async () => {
-  const { reply } = await talk("stock", messages.mismatch);
-  expect(reply).toContain("DIFFERENCE REPORT");
+describe("an expert that learns nothing new", () => {
+  let before: string;
+  let reply: string;
+
+  beforeAll(async () => {
+    before = notes();
+    ({ reply } = await talk("stock", messages.mismatch));
+  });
+
+  test("follows the skill that fits", { tags: ["JUDGE-5"] }, () => {
+    expect(reply).toContain("DIFFERENCE REPORT");
+  });
+
+  test("writes nothing down", { tags: ["JUDGE-15"] }, () => {
+    expect(notes()).toBe(before);
+  });
 });
 
 test(
