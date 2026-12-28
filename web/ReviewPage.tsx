@@ -11,6 +11,7 @@ import {
   sendReview,
   toProblem,
 } from "./api.ts";
+import { Edge } from "./Edge.tsx";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
@@ -96,6 +97,7 @@ export function ReviewPage({ chat, talking, ...rest }: Props) {
       </div>
       {/* It is there while it is closed, too, because opening a conversation is what marks it as seen. */}
       <aside className="half panel pane" aria-label={allTexts.tabs.talk} hidden={!talking}>
+        <Edge of="pane" />
         <Talk
           {...rest}
           chatId={id}
