@@ -1151,6 +1151,7 @@ export class Agent {
       return {
         role: {
           directory: null,
+          writable: [],
           workspace: null,
           instructions: managerInstructions(experts, Object.keys(this.#mcpServers), project, files),
           extraInstructions,
@@ -1165,6 +1166,7 @@ export class Agent {
 
     // Outside of a project, tsukibito has no files.
     const directory = expert?.directory ?? project?.directory ?? null;
+    const writable = expert ? KNOWLEDGE_FOLDERS : [];
     const repositories = repositoriesOf(expert, project);
     const folders = readableFolders(expert, project);
     const { workspace: id, trigger } = request;
@@ -1176,6 +1178,7 @@ export class Agent {
     return {
       role: {
         directory,
+        writable,
         workspace: workspace === null ? null : {
           directory: workspace,
           readable: [
@@ -1190,7 +1193,7 @@ export class Agent {
         tools: requestTools(this, { ...place, workspace: id }),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, writable: expert ? KNOWLEDGE_FOLDERS : [], folders, workspace },
+      access: { directory, writable, folders, workspace },
       basis: { folders, project },
       files,
     };
@@ -1207,6 +1210,7 @@ export class Agent {
     return {
       role: {
         directory,
+        writable: [],
         workspace: { directory, readable, hidden: [homedir(), this.#home] },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
