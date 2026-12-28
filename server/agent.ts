@@ -254,6 +254,7 @@ export class Agent {
     this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
     this.judge = new Judge({
       settings: permissions,
+      models: () => this.models(),
       ask: (prompt) => this.#engine.ask(prompt),
       closestEffort: (wanted, model) => this.#closestEffort(wanted, model),
       withoutSecrets: (text) => this.secrets.withoutSecrets(text),
