@@ -1,7 +1,7 @@
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
-import { isInside } from "./permissions.ts";
+import { isInside, realPath, routeBetween } from "./permissions.ts";
 
 /** Where an expert changes code, and what its commands may see */
 export type Workspace = {
@@ -13,6 +13,8 @@ export type Workspace = {
   programs: string[];
   /** Folders that they can't read, except for the ones above */
   hidden: string[];
+  /** Those that the user has closed, whatever else opens them */
+  closed: string[];
 };
 
 /** Names of variables that hold keys and sign-ins, which are none of a command's business */
@@ -35,6 +37,25 @@ export function withoutLinks(path: string): string {
   } catch {
     return path; // It doesn't exist.
   }
+}
+
+/** What is left of a file or folder without some parts. A sandbox opens a folder only as a whole. */
+export function without(parts: string[], path: string): string[] {
+  // Following the links takes the longest, and a home folder can hold hundreds of files.
+  return left(parts.flatMap((part) => realPath(part) ?? []), path);
+}
+
+function left(parts: string[], path: string): string[] {
+  const place = existsSync(path) ? realPath(path) : null;
+  if (place === null || parts.some((part) => routeBetween(part, place) !== null)) return [];
+  if (parts.every((part) => routeBetween(place, part) === null)) return [path];
+  return readdirSync(path).flatMap((name) => left(parts, join(path, name)));
+}
+
+/** What can be read of the home folder of the user if it isn't hidden as a whole */
+export function openHome({ hidden, closed }: Pick<Workspace, "hidden" | "closed">): string[] {
+  const home = homedir();
+  return hidden.includes(home) ? [] : without([...hidden, ...closed], home);
 }
 
 /** Variables that name a place for caches, with a folder for it. The usual one can be hidden. */

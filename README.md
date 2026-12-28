@@ -318,7 +318,19 @@ Commands run in the sandbox of the SDK:
 
 Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+
+**Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
+
+```json
+"sandbox": { "homeFolder": "all", "open": ["~/.npmrc", "/mnt/results"], "closed": ["~/Documents/private"] }
+```
+
+- `homeFolder` is `programs` unless you change it. With `all`, commands see everything but the usual places of keys and sign-ins, such as `.ssh`, `.aws` and `.npmrc`, browser profiles, mail and the data of the app. Fewer commands fail then, but an expert can come across private files. It also reads what others have written, such as comments on a pull request, and those could try to lead it there
+- `open` lists folders and files that commands can always read. This is the place for a sign-in that they need, such as `~/.npmrc` for a private package registry
+- `closed` lists those that neither commands nor experts read. It counts more than everything that opens them
+
+The review agent works with the code of others, so its commands see only programs, whatever you choose.
 
 The copies are deleted when you delete the conversation.
 

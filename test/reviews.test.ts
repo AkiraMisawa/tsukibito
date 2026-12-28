@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { ReviewView } from "../shared/reviews.ts";
 import { ANSWERS, startFakeForge, type FakeForge } from "./fake-forge.ts";
@@ -106,6 +107,32 @@ test("the review agent looks at a pull request of someone else", { tags: ["REVIE
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
   expect(readdirSync(join(home, "work"))).toEqual([]);
   expect((await app.request(`${ORIGIN}/api/reviews/${id}`)).status).toBe(404);
+});
+
+test("the review agent reads nothing that the settings open for experts", { tags: ["DEV-21"] }, async () => {
+  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const notes = join(folder, "notes.txt");
+  writeFileSync(notes, "TOP SECRET");
+  const forge = await startFakeForge();
+  const { html_url } = await forge.propose("Use digits", BODY, CHANGES);
+  const calls = [
+    { name: "view", args: { path: notes } },
+    { name: SHELL_TOOL, args: { command: `cat "${notes}"`, description: "Read" } },
+  ];
+  await restartWith({ words: ["Fine"], calls }, { sandbox: { homeFolder: "all", open: [folder] } });
+  const id = await ask(html_url);
+  const state = await watchUntil(id, ({ running, messages, approvals }) => {
+    return approvals.length > 0 || (!running && messages.at(-1)?.role === "assistant");
+  });
+  // The command could only read it outside of the sandbox.
+  for (const { id: question } of state.approvals) {
+    await post(`/api/chats/${id}/approvals/${question}`, { decision: "deny" });
+  }
+  await settle();
+  const last = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(last).toContain("can't be read");
+  expect(last).not.toContain("TOP SECRET");
 });
 
 test("drafts stand on lines of the difference, and the user has the last word", { tags: ["REVIEW-2", "REVIEW-4"] }, async () => {

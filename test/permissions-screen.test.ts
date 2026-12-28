@@ -136,6 +136,28 @@ test("the mode and the model of the judge are chosen on the page", { tags: ["SAF
   await expect.poll(() => host.values.permissions).toEqual({ mode: "allowlist", model: "azure/gpt-4.1" });
 });
 
+test("what commands can read is chosen on the page", { tags: ["DEV-21"] }, async () => {
+  await open();
+  await page.getByRole("link", { name: "Settings" }).click();
+  const field = (name: string) => permissions().getByRole("region", { name }).getByRole("textbox");
+  const reads = (name: string) => permissions().getByRole("radio", { name: new RegExp(`^${name}`) });
+  expect(await reads("Only programs").isChecked()).toBe(true);
+  await reads("Everything but keys and sign-ins").click();
+  await expect.poll(() => host.values.sandbox).toEqual({ homeFolder: "all" });
+  await field("Always open").fill("~/data\n\n  /mnt/results \n");
+  await field("Always closed").fill("private");
+  await field("Always closed").blur();
+  await permissions().getByRole("alert").getByText("Write the whole path, such as ~/data").waitFor();
+  await expect.poll(() => host.values.sandbox).toEqual({ homeFolder: "all", open: ["~/data", "/mnt/results"] });
+  await field("Always closed").fill("~/private");
+  await field("Always closed").blur();
+  await expect.poll(() => host.values.sandbox).toMatchObject({ closed: ["~/private"] });
+  // An empty field is the same as none.
+  await field("Always open").fill("");
+  await field("Always open").blur();
+  await expect.poll(() => host.values.sandbox).toEqual({ homeFolder: "all", closed: ["~/private"] });
+});
+
 test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19", "SAFE-21", "SAFE-24"] }, async () => {
   const doubt = JSON.stringify({ allow: false, reason: "The address has figures of yours in it." });
   const answers = [doubt, doubt, doubt, "no idea", ...Array(6).fill(ALLOWED)];
