@@ -46,7 +46,11 @@ beforeAll(async () => {
     parallelRequests: () => config.parallelRequests,
     permissions: () => config.permissions,
     tasks,
-    tokensPerDay: { tasks: () => config.taskTokensPerDay, reviews: () => config.reviewTokensPerDay },
+    tokensPerDay: {
+      tasks: () => config.taskTokensPerDay,
+      reviews: () => config.reviewTokensPerDay,
+      comments: () => config.commentTokensPerDay,
+    },
   });
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);

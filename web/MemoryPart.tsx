@@ -83,7 +83,7 @@ function Share({ project, files, onError }: ShareProps) {
     <section>
       <h2>{texts.share}</h2>
       <p className="small dim">{texts.shareHint}</p>
-      <dl className="made" aria-label={texts.share}>
+      <dl className="figures" aria-label={texts.share}>
         <div>
           <dt>{texts.total}</dt>
           <dd>{texts.about(total.toLocaleString(language))}</dd>

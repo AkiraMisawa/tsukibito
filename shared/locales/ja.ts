@@ -66,6 +66,8 @@ export const ja: Texts = {
     "review-requests-unreadable": (reason) => `頼まれているレビューを確認できません: ${reason}`,
     "review-limit": (limit) =>
       `自動で始めるレビューに使える今日の${Number(limit).toLocaleString("ja")}トークンを使い切ったので、止めました。メッセージを送ると続けられます`,
+    "comment-limit": (limit) =>
+      `専門家がコメントに自動で対応するために使える今日の${Number(limit).toLocaleString("ja")}トークンを使い切ったので、止めました。メッセージを送ると続けられます`,
     "comment-misplaced": (place) =>
       `プルリクエストが変わり、${place} へのコメントを付ける行がなくなりました。削除するか、まとめに書いてください`,
     "standard-invalid": (reason) => `この基準は使えません。${reason}`,
@@ -141,6 +143,8 @@ export const ja: Texts = {
     powershell: "コマンドを実行しています",
     open_repository: "リポジトリを取得しています",
     propose_change: "プルリクエストを準備しています",
+    read_feedback: "プルリクエストへの指摘を読んでいます",
+    begin_on_comments: "自動実行を準備しています",
     read_pull_request: "プルリクエストを読んでいます",
     draft_review: "コメントを下書きしています",
     keep_standard: "基準を書き留めています",
@@ -169,6 +173,9 @@ export const ja: Texts = {
     write: "この内容を書き込んでもいいですか?",
     expert: (name) => `専門家「${name}」を作ってもいいですか?`,
     trigger: (expert) => `${expert}がこの仕事を自動で始めるようにしてもいいですか?`,
+    comments: (expert) => `プルリクエストにコメントが付いたら、${expert}が自動で対応してもいいですか?`,
+    commentsLimits: (tokens) =>
+      `対応するのは、あなたと、同じリポジトリで開発している人のコメントだけです。使うトークンは、ほかの依頼と合わせて1日${tokens.toLocaleString("ja")}までです。変更を公開する前には、これまでどおり確認します。`,
     repository: "このリポジトリを取得して、コピーで作業してもいいですか?",
     command: "このコマンドを実行してもいいですか?",
     commandRights: "サンドボックスの外で、あなたと同じ権限で動きます。",
@@ -255,8 +262,15 @@ export const ja: Texts = {
     comments: (count) => `新しいコメント${count}件`,
     approved: "承認済み",
     fix: (expert) => `${expert}に対応してもらう`,
-    request: "プルリクエストに対応が必要です。チェックの結果とコメントは、添付したファイルにあります。",
     problem: (reason) => `状況を確認できませんでした: ${reason}`,
+    feedback: "プルリクエストの失敗したチェックと新しいコメント",
+    began: "プルリクエストに新しいコメントが付いたので、自動で始めました",
+    onComments: {
+      label: "コメントが付いたら自動で対応する",
+      begins: "リポジトリで開発している人のコメントだけです。公開前には確認します。",
+      paused: "自動実行を止めている間は始めません。",
+      "used-up": "今日のトークンを使い切ったので、続きは明日始めます。",
+    },
   },
 
   review: {
@@ -1280,6 +1294,10 @@ export const ja: Texts = {
       reviewTokensPerDay: {
         title: "レビューの自動実行に使えるトークン（1日）",
         help: "レビューエージェントが自動で始めるレビューに、1日に使えるトークンの数です。使い切ると、続きは次の日に始めます。自動で始めるかどうかは、レビューの画面で決めます。",
+      },
+      commentTokensPerDay: {
+        title: "コメントへの自動対応に使えるトークン（1日）",
+        help: "プルリクエストに付いたコメントに専門家が自動で対応するために、1日に使えるトークンの数です。使い切ると、続きは次の日に始めます。自動で対応するかどうかは、それぞれの依頼の入力欄の上で決めます。",
       },
       "permissions.mode": { title: "確認のしかた", help: "ページとツールについて、いつ確認するかを決めます。" },
       "permissions.model": {

@@ -1,86 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import type { ChatSummary } from "../shared/chat.ts";
-import type { PullRequest } from "../shared/pullRequests.ts";
 import { open, page, watchNotifications } from "./browser.ts";
-import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
-import { addExpert, write } from "./folders.ts";
-import {
-  app,
-  azure,
-  createChat,
-  FIRST,
-  get,
-  host,
-  ORIGIN,
-  post,
-  put,
-  restartWith,
-  watchUntil,
-} from "./harness.ts";
-
-const MINUTE = 60_000;
-
-const CHECK = { id: 7, name: "test", status: "completed", app: { slug: "github-actions" } };
-const FAILED = { ...CHECK, conclusion: "failure", output: { title: "2 tests failed", summary: null } };
-const PASSED = { ...CHECK, id: 8, name: "lint", conclusion: "success", output: null };
-const LOG = [
-  "2026-12-27T01:02:03.0000000Z \u001b[31mExpected 2, received 2.0\u001b[0m",
-  "2026-12-27T01:02:04.0000000Z ##[error]Process completed with exit code 1.",
-  "2026-12-27T01:02:05.0000000Z Cleaning up",
-].join("\n");
-
-const by = (login: string, body: string, time: string) => ({
-  user: { login, type: "User" },
-  body,
-  created_at: `2026-12-27T${time}Z`,
-});
-
-/** Has an expert open a pull request, and returns the conversation. */
-async function publish(forge: FakeForge): Promise<string> {
-  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
-  await restartWith({
-    words: ["ok"],
-    calls: [{ name: "open_repository", args: { repository: "pricer" } }],
-  });
-  const id = await createChat({ expert: "dev" });
-  await say(id);
-  writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
-  const change = { title: "Round prices", description: "Not rounded", branch: "round" };
-  await restartWith({
-    words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
-  });
-  await say(id);
-  // The app looks at it at once. That look mustn't find a part of what a test does next.
-  await check();
-  return id;
-}
-
-async function say(id: string): Promise<void> {
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
-  for (let answered = 0; ; answered++) {
-    const { approvals } = await watchUntil(
-      id,
-      (s) => s.approvals.length > 0 || (!s.running && s.messages.at(-1)?.role === "assistant"),
-    );
-    if (!approvals[0]) return;
-    await post(`/api/chats/${id}/approvals/${approvals[0].id}`, { decision: "once" });
-    await watchUntil(id, (s) => !s.approvals.some((one) => one.id === approvals[0]!.id));
-  }
-}
-
-/** Looks at the pull requests as if so many minutes had passed. */
-async function check(minutes = 0): Promise<void> {
-  await (await host.agent).pullRequests.check(Date.now() + minutes * MINUTE);
-}
-
-async function standing(id: string): Promise<{ state: string; pullRequest: PullRequest }> {
-  const chats = await get<ChatSummary[]>("/api/chats");
-  const { state, pullRequests } = chats.find((chat) => chat.id === id)!.request!;
-  return { state, pullRequest: pullRequests[0]! };
-}
+import { copies, startFakeForge } from "./fake-forge.ts";
+import { write } from "./folders.ts";
+import { app, azure, FIRST, host, ORIGIN, post, put, restartWith, watchUntil } from "./harness.ts";
+import { by, check, FAILED, LOG, PASSED, propose, publish, say, standing } from "./published.ts";
 
 test("the app says how a pull request stands until it is merged", { tags: ["DEV-11"] }, async () => {
   const forge = await startFakeForge();
@@ -146,20 +71,26 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   const pullRequest = { checks: "failed", failed: ["test", "nightly"], comments: 2, needsWork: true };
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest });
 
-  const needs = await (await app.request(`${ORIGIN}/api/chats/${id}/needs`)).text();
+  // The expert gets it at the end of a message without words of the user.
+  await restartWith({ words: ["Done"] });
+  await post(`/api/chats/${id}/feedback`, { model: FIRST });
+  const { messages } = await watchUntil(id, (s) => !s.running && s.messages.at(-1)?.text === "Done");
+  const { role, text: needs, automatic } = messages.at(-2)!;
+  expect([role, automatic]).toEqual(["feedback", undefined]);
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Expected 2, received 2.0");
   const parts = [
-    ...["# Pull request 1: ", "### test", "2 tests failed", "Expected 2, received 2.0"],
+    ...["others can write too", "# Pull request 1: ", "### test", "2 tests failed", "Expected 2, received 2.0"],
     ...["exit code 1", "### nightly", "Out of time", "### bob", "add a test"],
     ...["### ann, price.txt:1", "two digits"],
   ];
   const places = parts.map((part) => needs.indexOf(part));
   expect(places).toEqual(places.toSorted((a, b) => a - b));
-  expect(places[0]).toBe(0);
+  expect(places[0]).toBeGreaterThan(0);
   for (const other of ["lint", "97%", "Cleaning up", "\u001b", "2026-12-27T"]) {
     expect(needs).not.toContain(other);
   }
 
-  // Once the user has decided, only something new needs them, also after a restart.
+  // From then on, only something new needs the user, also after a restart.
   await post(`/api/chats/${id}/finish`, {});
   expect((await standing(id)).state).toBe("done");
   await restartWith({ words: ["ok"] });
@@ -168,14 +99,17 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
   opinions.talk.push(by("bob", "And a changelog", "04:00:00"));
   await check(120);
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
+  // What was written for a review counts from when that was sent.
+  await post(`/api/chats/${id}/finish`, {});
+  opinions.reviews = [{ id: 9, user: { login: "ann" }, state: "COMMENTED", submitted_at: "2026-12-27T05:00:00Z" }];
+  opinions.comments.push({ ...by("ann", "Too short", "03:30:00"), path: "price.txt", pull_request_review_id: 9 });
+  await check(180);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1 } });
   // A new commit has checks of its own.
   await post(`/api/chats/${id}/finish`, {});
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
   const change = { title: "Test it", description: "With a test", branch: "round" };
-  await restartWith({
-    words: ["Published"],
-    calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
-  });
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
   await say(id);
   await post(`/api/chats/${id}/finish`, {});
   await check();
@@ -217,7 +151,7 @@ test(
     await restartWith({
       words: ["Published"],
       calls: [
-        { name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } },
+        propose(change),
         { name: "finish_request", args: { conclusion: "Two changes" } },
       ],
     });
@@ -280,8 +214,9 @@ test("the user has the expert go on with a pull request", { tags: ["DEV-11", "DE
   await line.getByText("1 check has failed: test").waitFor();
   expect(await line.getByRole("link").getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   await line.getByRole("button", { name: "Have Developer look at it" }).click();
-  await page.getByText("pull-request.md").waitFor();
-  await line.getByRole("button").waitFor({ state: "detached" });
+  await page.getByText("Failed checks and new comments on the pull request").click();
+  await page.getByText("Expected 2, received 2.0").waitFor();
+  await line.waitFor({ state: "detached" });
   await watchUntil(id, (s) => !s.running);
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Expected 2, received 2.0");
 });

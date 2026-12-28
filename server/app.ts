@@ -75,9 +75,12 @@ const saidSchema = z.strictObject({
   parts: z.array(z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() })).optional(),
   files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
 });
-const messageSchema = saidSchema
-  .extend({ model: z.string().min(1), effort: z.enum(efforts).nullable().default(null) })
-  .refine(hasContent);
+/** What the agent answers with */
+const modelSchema = z.strictObject({
+  model: z.string().min(1),
+  effort: z.enum(efforts).nullable().default(null),
+});
+const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
 /** What the user says to an expert in the conversation of tsukibito that `from` names */
 const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
@@ -550,9 +553,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/chats/:id/needs", async (c) => {
-    const text = await (await host.agent).pullRequests.needs(c.req.param("id"));
-    return c.text(text);
+  app.post("/api/chats/:id/feedback", async (c) => {
+    const choice = await readBody(c, modelSchema);
+    await (await host.agent).passFeedback(c.req.param("id"), choice);
+    return c.body(null, 202);
+  });
+
+  app.put("/api/chats/:id/on-comments", async (c) => {
+    const { on } = await readBody(c, z.strictObject({ on: z.boolean() }));
+    (await host.agent).beginOnComments(c.req.param("id"), on);
+    return c.body(null, 204);
   });
 
   app.post("/api/reviews", async (c) => {
