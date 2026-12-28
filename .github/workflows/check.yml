@@ -1,26 +1,46 @@
 name: check
 
 on:
+  push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  stress:
+  check:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
-    runs-on: windows-latest
-    timeout-minutes: 40
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # A pull request also repeats the tests that it changes, so that none gets in that sometimes fails.
+        script: ${{ fromJSON(github.event_name == 'pull_request' && '["test", "test:changed"]' || '["test"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The tests compare docs/adr/ with main.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - name: Allow the sandbox for commands
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # With this profile, a sandbox can't hold another one, as Claude's does.
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f $profile ]; then sudo apparmor_parser --remove $profile; fi
+          # The tests of the sandbox are skipped if this fails.
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net unshare --map-root-user true
       - run: npm ci
-      - run: npx vite build
-      - run: >-
-          npx vitest run test/screen.test.ts test/actions.test.ts test/projects-screen.test.ts test/threads-screen.test.ts test/request-list-screen.test.ts test/inquiries-screen.test.ts test/pullRequests.test.ts -t "a question from an expert is answered where|the user goes on with tsukibito while experts work, and reads|a key closes the pane on the right|a project is paused, archived, and|the conversation says when it goes on after a usage|the thread above a post says how it stands|the screen says which step work is at|the user answers an expert with one press|the user asks back, or closes the question|a reply to an expert is there only once|the user replies to an answer, or to a part|a reply that the user has begun stays|the user has a pull request corrected|the user has a pull request merged with one" --coverage.enabled=false --repeats=13
+      - run: npm run typecheck
+        if: matrix.script == 'test'
+      - run: npm run ${{ matrix.script }}
+        env:
+          # What the pull request is merged into here. Its base.sha is older once main has gone on.
+          BASE: HEAD^1

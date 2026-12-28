@@ -390,33 +390,10 @@ async function publishInProject(forge: FakeForge): Promise<void> {
   await open();
   await person("Rounding").click();
   await page.getByText("What comes first for").waitFor();
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as any).seen = seen;
-    const allow = () => [...document.querySelectorAll("button")].find((x) => x.textContent!.startsWith("Allow"));
-    const note = (what: string) => seen.push(`${new Date().toISOString()} ${what} ${allow()?.getBoundingClientRect().top}`);
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      document.addEventListener(type, (e) => note(`${type} on ${(e.target as Element).tagName} ${(e.target as Element).textContent!.slice(0, 30)}`), true);
-    }
-    let last: number | undefined;
-    const look = () => {
-      const top = allow()?.getBoundingClientRect().top;
-      if (top !== last) note("place");
-      last = top;
-      requestAnimationFrame(look);
-    };
-    look();
-  });
   await send("Round the prices");
   const question = page.getByRole("region", { name: "Question" });
   await question.getByRole("button", { name: "Allow" }).click();
-  try {
-    await page.getByText("Needs a reply.").waitFor();
-  } catch (error) {
-    console.error("SEEN\n" + (await page.evaluate(() => (window as any).seen)).join("\n"));
-    console.error("CHATS " + JSON.stringify(await (await app.request(`${ORIGIN}/api/chats`)).json()));
-    throw error;
-  }
+  await page.getByText("Needs a reply.").waitFor();
   await settle();
   writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
   const change = { title: "Round prices", description: "Not rounded", branch: "round" };
