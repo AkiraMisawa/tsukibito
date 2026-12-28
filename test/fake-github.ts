@@ -22,6 +22,25 @@ export function signInAs(...logins: string[]): void {
   write("copilot/config.json", JSON.stringify(content));
 }
 
+const MODEL = {
+  id: "gpt-x",
+  name: "GPT X",
+  object: "model",
+  vendor: "OpenAI",
+  version: "gpt-x",
+  preview: false,
+  model_picker_enabled: true,
+  policy: { state: "enabled", terms: "" },
+  capabilities: {
+    object: "model_capabilities",
+    family: "gpt-x",
+    type: "chat",
+    tokenizer: "o200k_base",
+    limits: { max_context_window_tokens: 200_000, max_prompt_tokens: 100_000, max_output_tokens: 10_000 },
+    supports: { streaming: true, tool_calls: true },
+  },
+};
+
 /** A reply of a model of Copilot, with 100 tokens in and 5 out. `credits` are what it reports. */
 function streamReply(credits: number | null): string {
   const chunk = { id: "reply", object: "chat.completion.chunk", created: 0, model: "gpt-x" };
@@ -64,7 +83,9 @@ export async function startFakeGitHub(
       ? { jsonrpc: "2.0", id, result: answerMcp({ method, params }, "search_code") }
       : path === "/copilot_internal/user"
         ? { login, chat_enabled: true, is_mcp_enabled: true, endpoints: { api: url } }
-        : {};
+        : path === "/meta"
+          ? { models: { data: [MODEL] } }
+          : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(answer));
   });
   server.listen(0, "127.0.0.1");

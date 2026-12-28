@@ -176,7 +176,7 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         )}
       </div>
       <p className="dim">
-        {help.split("`").map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part))}
+        {withCode(help)}
       </p>
       {renderControl()}
       {note}
@@ -209,3 +209,8 @@ const asModels = (current: AzureModel[]): Format => ({
         return { id, ...(deployment && { deployment }), ...(levels && { efforts: levels }) };
       }),
 });
+
+/** Shows what stands between backticks as code. */
+export function withCode(text: string): ReactNode {
+  return text.split("`").map((part, index) => (index % 2 ? <code key={index}>{part}</code> : part));
+}

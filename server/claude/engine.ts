@@ -11,6 +11,7 @@ import { toProblem, UserError } from "../errors.ts";
 import { isInside } from "../permissions.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
+import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, withFullPaths } from "./permissions.ts";
 import { beforeCommands, hasSandbox, sandboxOptions } from "./sandbox.ts";
@@ -75,6 +76,7 @@ export class ClaudeEngine implements Engine {
   readonly #env: NodeJS.ProcessEnv;
   /** Path of a script */
   readonly #beforeCommands: string;
+  #door?: Promise<Door>;
   #hasSandbox?: Promise<boolean>;
   #options?: Promise<ModelOption[]>;
 
@@ -88,11 +90,16 @@ export class ClaudeEngine implements Engine {
     this.#beforeCommands = join(this.#directory, "before-commands.sh");
     writeFileSync(this.#beforeCommands, beforeCommands());
     this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
+    // A proxy can't reach the door.
+    const direct = [this.#env.NO_PROXY ?? this.#env.no_proxy, "127.0.0.1"].filter(Boolean).join(",");
+    Object.assign(this.#env, { NO_PROXY: direct, no_proxy: direct });
   }
 
   async start(): Promise<void> {}
 
-  async stop(): Promise<void> {}
+  async stop(): Promise<void> {
+    (await this.#door)?.close();
+  }
 
   async models(): Promise<Models> {
     if (!this.#config.claude.enabled) return { options: [], problems: [] };
@@ -170,11 +177,12 @@ export class ClaudeEngine implements Engine {
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
     const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox()));
     const saved = this.#findConversation(sdkId(id));
+    const common = await this.#commonOptions(id);
 
     return {
       cwd,
       ...(saved ? { resume: sdkId(id) } : { sessionId: sdkId(id) }),
-      ...this.#commonOptions(),
+      ...common,
       includePartialMessages: true,
       // Otherwise a message could contain commands for Claude Code.
       verbatimPrompts: true,
@@ -197,7 +205,7 @@ export class ClaudeEngine implements Engine {
       ...(sandboxed && {
         sandbox: sandboxOptions(workspace, cwd),
         env: {
-          ...this.#env,
+          ...common.env,
           CLAUDE_ENV_FILE: this.#beforeCommands,
           // Holds the output of commands. On macOS, many programs fail if the sandbox hides it.
           CLAUDE_CODE_TMPDIR: join(workspace.directory, ".tmp"),
@@ -232,9 +240,10 @@ export class ClaudeEngine implements Engine {
     };
   }
 
-  #commonOptions(): Options {
+  async #commonOptions(id: string): Promise<Options> {
+    const door = await (this.#door ??= Door.open(this.#hooks.hide, this.#config.claude.baseUrl));
     return {
-      env: this.#env,
+      env: { ...this.#env, ANTHROPIC_BASE_URL: door.addressFor(id) },
       // Uses nothing from the Claude Code of the user or from files in the folder of an expert.
       settingSources: [],
       strictMcpConfig: true,
@@ -270,11 +279,12 @@ export class ClaudeEngine implements Engine {
     const { apiKeyEnv } = this.#config.claude;
     if (apiKeyEnv && !this.#env.ANTHROPIC_API_KEY) throw new UserError("claude-key-missing", apiKeyEnv);
     const { query } = await loadSdk();
+    const common = await this.#commonOptions("models");
     const nothing = new Promise<never>(() => {});
     const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
       yield await nothing;
     })();
-    const process = query({ prompt, options: { ...this.#commonOptions(), cwd: this.#workspace, tools: [] } });
+    const process = query({ prompt, options: { ...common, cwd: this.#workspace, tools: [] } });
     try {
       const { account, models } = await process.initializationResult();
       if (!isSignedIn(account)) throw new UserError("claude-needs-sign-in");

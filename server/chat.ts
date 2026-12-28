@@ -13,6 +13,7 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
+import type { SecretGuard } from "./secretGuard.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
@@ -23,6 +24,7 @@ type Listener = (event: ChatEvent) => void;
 type Options = {
   access: Access;
   permissions: PermissionStore;
+  secrets: SecretGuard;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -58,7 +60,11 @@ export class Chat {
   constructor(session: Session, options: Options) {
     this.#session = session;
     const { complete } = options;
-    this.#state = { ...session.state, messages: session.state.messages.map(complete) };
+    this.#state = {
+      ...session.state,
+      messages: session.state.messages.map(complete),
+      kept: options.secrets.list(session.id).length,
+    };
     this.#options = options;
     session.on((event) =>
       this.#publish(event.type === "message" ? { ...event, message: complete(event.message) } : event),
@@ -131,6 +137,11 @@ export class Chat {
     this.#publish({ type: "queue", messages });
   }
 
+  /** Called when a secret was kept from the model, or from others. */
+  showKept(): void {
+    this.#publish({ type: "kept", count: this.#options.secrets.list(this.id).length });
+  }
+
   /**
    * Called before the agent uses a tool. Waits for the user's answer if one is needed, or until the
    * agent waits no longer.
@@ -147,6 +158,7 @@ export class Chat {
     const judgement = judge(action, this.#options.access);
     if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
     try {
+      await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
       const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question, givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
@@ -156,9 +168,11 @@ export class Chat {
 
   /** Asks the user and returns whether they agree. Throws if that ends before they have answered. */
   async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
+    const { permissions, secrets } = this.#options;
+    await secrets.checkQuestion(this.id, question);
     if (this.#closing) throw new Error(CLOSED);
+    if (this.#stopping) throw new Error(STOPPED);
     givenUp?.throwIfAborted();
-    const { permissions } = this.#options;
     const scope = scopeOf(question);
     if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
 

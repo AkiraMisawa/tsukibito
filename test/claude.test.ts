@@ -101,6 +101,18 @@ test("ignores keys that are there for other uses of Claude", { tags: ["CLAUDE-3"
   expect(used({ apiKeyEnv: "MY_KEY" })).toEqual({ ...own, ANTHROPIC_API_KEY: "d" });
 });
 
+test("Claude Code reaches the app past the proxy of the computer", { tags: ["CONF-24"] }, async () => {
+  for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]) {
+    vi.stubEnv(name, "http://127.0.0.1:1");
+  }
+  for (const name of ["NO_PROXY", "no_proxy"]) vi.stubEnv(name, undefined);
+  await restartWith({ words: ["Certainly"] });
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Hi", model: FIRST });
+  const { messages } = await watchUntil(id, (state) => !state.running);
+  expect(messages.at(-1)).toMatchObject({ role: "assistant", text: "Certainly" });
+});
+
 test("a conversation cannot change between Claude and other models", { tags: ["CLAUDE-4"] }, async () => {
   const id = await createChat();
   await talk(id, "Hello");

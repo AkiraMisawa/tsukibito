@@ -43,6 +43,7 @@ import {
   newProjectLink,
   pageLink,
   projectLink,
+  secretsLink,
   settingsLink,
   tasksLink,
 } from "./place.ts";
@@ -375,6 +376,11 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {chat.kept > 0 && (
+              <a className="kept" href={secretsLink}>
+                {texts.secrets.kept(chat.kept)}
+              </a>
+            )}
             {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
           </Composer>
         )}

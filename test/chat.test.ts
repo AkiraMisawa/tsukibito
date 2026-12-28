@@ -16,6 +16,7 @@ import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
+import { SecretGuard } from "../server/secretGuard.ts";
 import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -242,6 +243,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
   return new Chat(session, {
     access: { directory: home, writable: [], folders: [], workspace: null },
     permissions: new PermissionStore(join(home, "permissions.json")),
+    secrets: new SecretGuard(home, host.config, () => {}),
     basis: null,
     complete: (message) => message,
     onEvent: () => {},

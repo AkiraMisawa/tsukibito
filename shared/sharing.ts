@@ -50,6 +50,8 @@ export type UnsharedFile = FileChange & {
   isNeeded: boolean;
   /** What looks personal in it */
   personal: string[];
+  /** Whether there seems to be a password or key in it. Then it can't be shared. */
+  hasSecret: boolean;
 };
 
 /** Files on their way to the others */
