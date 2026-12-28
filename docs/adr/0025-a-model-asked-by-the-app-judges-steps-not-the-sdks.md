@@ -22,6 +22,7 @@ The user wants few questions, and a switch to a list of what is allowed. No rule
 - It can be wrong, which the list shows only afterwards.
 - It doesn't know the instructions of experts and projects, or what the user wrote long ago.
 - What the user pastes counts as their words.
+- It can't check a condition of the user, so the agent does.
 
 ## Rejected
 
