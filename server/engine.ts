@@ -41,6 +41,11 @@ export type EngineHooks = {
    * writes long results of tools to files lets the model read those without calling it.
    */
   review(chatId: string, action: Action): Promise<Verdict>;
+  /**
+   * Called with the body of every request to a model, right before it leaves this computer. Returns
+   * it without the secrets. `chatId` is null if the engine doesn't know the conversation.
+   */
+  hide(chatId: string | null, request: string): Promise<string>;
   /** Returns the data that draw_graph saved. */
   readGraph(chatId: string, graphId: string): GraphData | null;
 };

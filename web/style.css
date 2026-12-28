@@ -1264,8 +1264,13 @@ input::placeholder {
   gap: 4px;
 }
 
+.kept,
 .usage {
   margin-left: auto;
+}
+
+.kept + .usage {
+  margin-left: 0;
 }
 
 :where(select:not(.ex-grid *, .ex-sheet *, .ex-chart *)) {
@@ -3409,6 +3414,67 @@ i.automatic {
   justify-self: start;
 }
 
+.secrets {
+  display: grid;
+  gap: 8px;
+}
+
+.secrets dl {
+  display: grid;
+  gap: 6px;
+}
+
+.secrets dl > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+}
+
+.secrets dt {
+  font-weight: 600;
+}
+
+.secrets h3 {
+  margin-top: 8px;
+}
+
+.secrets ul {
+  display: grid;
+}
+
+.secrets li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.secrets li time {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.secrets li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.secrets li a {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secrets > button {
+  justify-self: start;
+}
+
 .card {
   display: grid;
   gap: 12px;
@@ -3543,6 +3609,18 @@ i.automatic {
 
   .settings-page {
     display: block;
+  }
+
+  .secrets dl > div {
+    grid-template-columns: 1fr;
+  }
+
+  .secrets li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .secrets li time {
+    grid-column: 1 / -1;
   }
 
   .topic > div {

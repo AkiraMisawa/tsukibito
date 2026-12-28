@@ -36,7 +36,7 @@ const MANAGER_TOOLS = [
 const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "view"];
 // Claude reads skills like other files, and has to look for the tool that opens pages.
 EXPERT_TOOLS.push(WITH_CLAUDE ? "tool_search_tool" : "skill");
-const REFUSED = WITH_CLAUDE ? /The user declined/g : /The user rejected this tool call/g;
+const REFUSED = /The user declined/g;
 
 type Body = { tools: { name: string }[]; input: { content?: { text?: string }[] }[] };
 
@@ -206,21 +206,23 @@ test(
     const server = {
       command: process.execPath,
       args: [join(import.meta.dirname, "fake-mcp.mjs")],
-      env: { CALL_LOG: log },
+      env: { CALL_LOG: log, READ_ONLY: "1", OTHERS: "1" },
     };
     const facts = join(folder, "knowledge", "facts.md");
     const pears = join(folder, "knowledge", "pears.md");
     const calls = [
+      // This one says that it only reads, which is no reason not to ask.
       { name: "shop-stock", args: { item: "pear" } },
+      { name: "shop-other0", args: { item: "pear" } },
       { name: "create", args: { path: pears, file_text: "x" } },
       { name: "edit", args: { path: facts, old_str: "Body", new_str: "x" } },
     ];
     await restartWith({ words: ["ok"], calls }, { mcpServers: { shop: server } });
-    expect(await talk(await createChat({ expert: "stock" }), "deny")).toHaveLength(3);
+    expect(await talk(await createChat({ expert: "stock" }), "deny")).toHaveLength(4);
     expect(existsSync(log)).toBe(false);
     expect(existsSync(pears)).toBe(false);
     expect(readFileSync(facts, "utf8")).toContain("Body");
-    expect(lastBody().match(REFUSED)).toHaveLength(3);
+    expect(lastBody().match(REFUSED)).toHaveLength(4);
   },
 );
 

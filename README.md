@@ -366,6 +366,18 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
 
+## Passwords, keys and tokens
+
+The app keeps them back by itself, for every model, and nothing turns that off.
+
+- **Not opened**: `.env`, private keys and other files that are there for secrets, also in the folders of experts
+- **Hidden**: in your messages and files and in the results of tools and commands, the model gets `[hidden secret]` in their place. The app knows the usual forms of keys and tokens, words such as `password` with a value behind them, and the values of environment variables with such names
+- **Not sent**: addresses of pages, the input of tools, pull requests, shared experts, knowledge and automatic work can't contain them
+
+**Settings > Secrets** lists what was kept back, without the secret itself. If something is none, say so there. The experts can't.
+
+It has limits. A password that looks like any other word gets through where nothing around it calls it one. Pictures and PDFs are not searched. The conversations that the SDKs keep on this computer have the original. Your own files in `~/.tsukibito/experts` go to your own repository as they are.
+
 ## Settings
 
 The page **Settings** explains every setting. The tab **JSON** next to it shows the same settings as a file, `~/.tsukibito/config.json`, which you can also open in VS Code or any other editor:
@@ -413,7 +425,7 @@ Write them in `mcpServers` in the file, in the same form as `servers` in the `mc
 
 The app trusts the certificates that are installed on the computer, so charts and pull requests also work with servers that have a certificate of the company.
 
-Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that the app can read the data of charts and your calendars. This needs Node.js 22.21 or later.
+Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reached without it.
 
 ### Where things are kept
 

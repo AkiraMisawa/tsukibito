@@ -64,6 +64,7 @@ export const ja: Texts = {
       `プルリクエストが変わり、${place} へのコメントを付ける行がなくなりました。削除するか、まとめに書いてください`,
     "standard-invalid": (reason) => `この基準は使えません。${reason}`,
     "standard-not-found": () => "この基準は、もうありません",
+    "secret-not-found": () => "この記録は、もう一覧にありません。",
     "comment-not-found": () => "このコメントは、もう下書きではありません",
     "no-model": () => "使えるモデルがありません",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
@@ -93,6 +94,7 @@ export const ja: Texts = {
       `リポジトリが変更を受け付けませんでした。あとで自動でもう一度送ります\n${reason}`,
     "not-proposed": (reason) =>
       `共有のリポジトリが受け付けなかったので、何も共有していません\n${reason}`,
+    "file-has-secret": (path) => `${path} にパスワードか鍵が入っているようなので、共有しませんでした。`,
     "proposal-merged": () =>
       "この専門家の前回のプルリクエストがマージされました。先に設定で共有の専門家を更新してください",
     "sharing-off": () => "共有の専門家がまだこのPCに届いていません。設定で更新してください",
@@ -694,6 +696,8 @@ export const ja: Texts = {
     needed: "このファイルがないと、ほかの人は使えません。",
     isProposed: "プルリクエストに入っています。",
     personal: (found) => `個人的な内容かもしれません: ${found}`,
+    hasSecret: "パスワードか鍵が入っているようなので、共有できません。",
+    noSecret: "違うときは、設定で直せます",
     propose: (count) => `${count}個のファイルでプルリクエストを作る`,
     add: (count) => `${count}個のファイルをプルリクエストに足す`,
     cancel: "やめる",
@@ -906,6 +910,44 @@ export const ja: Texts = {
 
   table: "表",
 
+  secrets: {
+    /** What people call them, for finding them in a message */
+    words: "パスワード|暗証番号|合言葉",
+    title: "シークレット",
+    intro: "パスワード、鍵、トークンは、どのモデルを使うときも、アプリが必ず自分で守ります。",
+    rules: [
+      ["開かない", "`.env` や秘密鍵などのファイルは、専門家のフォルダーの中にあっても開きません。"],
+      [
+        "伏せる",
+        "メッセージ、ファイル、ツールやコマンドの結果に入っていたら、`[hidden secret]` に置き換えてからモデルに渡します。ふつうの単語のようなパスワードは、見落とすことがあります。",
+      ],
+      [
+        "出さない",
+        "開くページのアドレス、ツールに渡す内容、プルリクエスト、共有する専門家、知識、自動で始まる仕事に入っていたら、確認も出さずに止めます。",
+      ],
+      [
+        "名前だけで使う",
+        "MCPサーバーに要るときは `${env:NAME}` と書きます。値はアプリが渡し、モデルには見せません。",
+      ],
+    ],
+    list: "守った記録",
+    none: "まだありません。",
+    kinds: {
+      password: "パスワード",
+      key: "鍵",
+      token: "トークン",
+      variable: "環境変数の値",
+      file: "ファイル",
+    },
+    how: { hidden: "伏せました", unread: "開きませんでした", stopped: "外に出しませんでした" },
+    describe: (kind, how) => `${kind}を${how}`,
+    harmless: "シークレットではないので、通します",
+    mark: "シークレットではない",
+    undo: "元に戻す",
+    all: (count) => `${count}件すべてを表示`,
+    hint: "記録に中身は残りません。シークレットではないと言えるのは、ここでの自分の操作だけです。",
+    kept: (count) => `シークレットを${count}件守りました`,
+  },
   settings: {
     views: { label: "編集のしかた", page: "画面", json: "JSON" },
     search: "設定を検索",

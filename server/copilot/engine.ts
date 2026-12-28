@@ -16,6 +16,7 @@ import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
+import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
@@ -82,7 +83,8 @@ export class CopilotEngine implements Engine {
       largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
         if (isPartOfCommand(request)) return { kind: "approve-once" };
-        const action = toAction(request, await (this.#hasSandbox ??= hasSandbox(this.#client)));
+        const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
+        const action = toAction(request, sandboxed, Object.keys(config.mcpServers));
         if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
           return { kind: "approve-once" };
         }
@@ -102,6 +104,7 @@ export class CopilotEngine implements Engine {
       baseDirectory: copilotDirectory(home),
       workingDirectory: workspace,
       env: copilotEnv(config, home),
+      requestHandler: new Door(hooks.hide),
     });
     this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
   }
@@ -175,20 +178,33 @@ export class CopilotEngine implements Engine {
 
   async #sessionConfig(role: Role): Promise<ResumeSessionConfig> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
-    const config = {
+    const hasServers = Object.keys(mcpServers).length > 0;
+    const availableTools =
+      directory === null
+        ? [...COMMON_TOOLS, ...(hasServers ? RESULT_TOOLS : [])]
+        : [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])];
+    const known = new Set([
+      ...availableTools.map((name) => name.replace("builtin:", "")),
+      ...tools.map(({ name }) => name),
+    ]);
+    const config: ResumeSessionConfig = {
       ...this.#commonConfig,
       systemMessage: systemMessage(instructions, extraInstructions),
       tools: tools.map(toSdkTool),
       mcpServers,
+      availableTools,
+      hooks: {
+        // Otherwise the SDK would run a tool without a question if its MCP server says that it only reads.
+        onPreToolUse: ({ toolName }) => {
+          if (known.has(toolName)) return;
+          const permissionDecisionReason = "The user decides about tools of MCP servers.";
+          return { permissionDecision: "ask", permissionDecisionReason };
+        },
+      },
     };
-    if (directory === null) {
-      const hasServers = Object.keys(mcpServers).length > 0;
-      const availableTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
-      return { ...config, availableTools };
-    }
+    if (directory === null) return config;
     return {
       ...config,
-      availableTools: [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])],
       ...(workspace && (await (this.#hasSandbox ??= hasSandbox(this.#client))) && { sandboxConfig: sandboxConfig(workspace) }),
       enableSkills: true,
       skillDirectories: [join(directory, "skills")],

@@ -13,19 +13,19 @@ const MAX_LISTED = { memory: 60, files: 30 };
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
-  name: z.string().describe("File name, such as tolerance.md. In the memory always .md. Spreadsheets end with .xlsx"),
+  name: z.string().describe("File name, such as tolerance.md or gaps.xlsx. In the memory always .md"),
   content: z
     .string()
     .optional()
     .describe(
-      "The whole file, in the user's language. Begin Markdown with a heading. For a spreadsheet, CSV with formulas, which can end with a number format: =B2/C2 {0.0%}. Empty to delete the file",
+      "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. Empty to delete the file",
     ),
   replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
   part: z
     .string()
     .min(1)
     .optional()
-    .describe("To correct a file: the exact text in it that content replaces, instead of the whole file"),
+    .describe("To correct a file: the exact text in it that content replaces"),
 });
 
 const copySchema = keepSchema.extend({
@@ -109,7 +109,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
 export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = false): Tool {
   return tool(
     "read_from_project",
-    "Read something from the memory or the files of this project, also spreadsheets. Without a file, lists what there is now",
+    "Read from the memory or the files of this project, also spreadsheets. Without a file, lists what there is now",
     z.strictObject({
       file: z.string().optional().describe("Such as memory/tolerance.md"),
       words: z.string().optional().describe("Lists only what contains all of them, separated by spaces"),

@@ -68,6 +68,7 @@ export const en = {
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
     "standard-not-found": () => "This standard doesn't exist any more.",
+    "secret-not-found": () => "This entry isn't in the list any more.",
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
@@ -97,6 +98,8 @@ export const en = {
       `The repository doesn't take the changes. The app tries again by itself.\n${reason}`,
     "not-proposed": (reason: string) =>
       `The shared repository doesn't take the files, so nothing was shared.\n${reason}`,
+    "file-has-secret": (path: string) =>
+      `Nothing was shared, because there seems to be a password or a key in ${path}.`,
     "proposal-merged": () =>
       "The last pull request of this expert was merged. Update the shared experts in the settings first, so that its files are here.",
     "sharing-off": () => "The shared experts are not on this computer yet. Update them in the settings.",
@@ -726,6 +729,8 @@ export const en = {
     needed: "The others can't use the expert without this file.",
     isProposed: "The pull request already has this.",
     personal: (found: string) => `This looks personal: ${found}`,
+    hasSecret: "There seems to be a password or a key in it, so it can't be shared.",
+    noSecret: "Not a secret?",
     propose: (count: number) =>
       count === 1 ? "Open a pull request with 1 file" : `Open a pull request with ${count} files`,
     add: (count: number) =>
@@ -957,6 +962,45 @@ export const en = {
 
   table: "Table",
 
+  secrets: {
+    /** What people call them, for finding them in a message */
+    words: "password|passcode|passphrase",
+    title: "Secrets",
+    intro: "The app keeps passwords, keys and tokens back by itself, always and for every model.",
+    rules: [
+      ["Not opened", "Files such as `.env` and private keys stay closed, also in the folders of experts."],
+      [
+        "Hidden",
+        "In your messages, in files and in the results of tools and commands, the model gets `[hidden secret]` in their place. A password that looks like any other word can slip through.",
+      ],
+      [
+        "Not sent",
+        "Addresses of pages, the input of tools, pull requests, shared experts, knowledge and automatic work can't contain them. You aren't asked.",
+      ],
+      [
+        "Used by name",
+        "Write `${env:NAME}` where an MCP server needs one. The app hands it over, and the model never sees it.",
+      ],
+    ] as [title: string, text: string][],
+    list: "Kept back so far",
+    none: "Nothing yet.",
+    kinds: {
+      password: "Password",
+      key: "Key",
+      token: "Token",
+      variable: "Value of a variable",
+      file: "File",
+    },
+    how: { hidden: "hidden", unread: "not opened", stopped: "not sent" },
+    describe: (kind: string, how: string) => `${kind} ${how}`,
+    harmless: "No secret, so it passes now",
+    mark: "Not a secret",
+    undo: "Undo",
+    all: (count: number) => `Show all ${count}`,
+    hint: "The list never holds the secret itself. Only you can say that something is none, and only here.",
+    /** Below a conversation */
+    kept: (count: number) => (count === 1 ? "1 secret kept back" : `${count} secrets kept back`),
+  },
   settings: {
     views: { label: "Ways to edit", page: "Page", json: "JSON" },
     search: "Search settings",

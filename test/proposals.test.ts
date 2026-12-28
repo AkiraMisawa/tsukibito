@@ -174,6 +174,24 @@ test("further files go into the pull request that is open", { tags: ["SHARE-8"] 
   expect(forge.pullRequests).toHaveLength(3);
 });
 
+test("secrets don't get to the others with an expert", { tags: ["SAFE-14"] }, async () => {
+  const forge = await startFakeForge();
+  addExpert("stock", "Stock");
+  write("experts/stock/knowledge/facts.md", "Open from nine\npassword: S3cr3t-Pa55\n");
+  write("experts/stock/server.key", "?\n");
+  await use(forge.address);
+  const seen = await look("stock");
+  const held = ["stock/knowledge/facts.md", "stock/server.key"];
+  expect(pathsIn({ ...seen, files: seen.files.filter(({ hasSecret }) => hasSecret) })).toEqual(held);
+  for (const path of held) {
+    const answer = await propose("stock", seen.version, "stock/EXPERT.md", path);
+    expect(await answer.json()).toEqual({ error: { code: "file-has-secret", detail: path } });
+  }
+  expect(await forge.branches()).toEqual(["main"]);
+  const { proposal } = await proposeNow("stock", "stock/EXPERT.md");
+  expect(proposal).toMatchObject({ opened: true });
+});
+
 test("the user sees what looks personal", { tags: ["SHARE-9"] }, async () => {
   const forge = await startFakeForge();
   addExpert("stock", "Stock");

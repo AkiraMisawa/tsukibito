@@ -180,6 +180,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/secrets", async (c) => c.json(await host.read((agent) => agent.keptSecrets())));
+
+  app.post("/api/secrets/:id", async (c) => {
+    const { harmless } = await readBody(c, z.strictObject({ harmless: z.boolean() }));
+    const { secrets } = await host.agent;
+    if (!secrets.setHarmless(c.req.param("id"), harmless)) throw new UserError("secret-not-found", undefined, 404);
+    return c.body(null, 204);
+  });
+
   app.get("/api/models", async (c) => c.json(await host.read((agent) => agent.models())));
 
   app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));

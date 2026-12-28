@@ -35,6 +35,9 @@ export type Choice = {
   paths: string[];
 };
 
+/** Whether there is a password or key in what others would get */
+type SecretCheck = (file: FileChange) => Promise<boolean>;
+
 /** Brings files of experts to the others, as pull requests to the repository with the shared experts */
 export class Proposals {
   readonly #git: GitCopy;
@@ -44,11 +47,11 @@ export class Proposals {
   }
 
   /** Lists what an expert has on this computer and the repository doesn't. */
-  async compare(place: Place): Promise<Unshared> {
+  async compare(place: Place, hasSecret: SecretCheck): Promise<Unshared> {
     const id = basename(place.directory);
     const { base, tree } = await this.#read(place);
     const [changes, before, now] = await Promise.all([
-      readDifference((args) => this.#git.read(args), base, tree),
+      this.#changes(base, tree),
       this.#files(base, id),
       this.#files(tree, id),
     ]);
@@ -57,18 +60,27 @@ export class Proposals {
     return {
       version: versionOf(before, now),
       isKnown,
-      files: changes.map((change) => ({
-        ...shorten(change),
-        isProposed: known?.files[change.path] === (now[change.path] ?? null),
-        isNeeded: !isKnown && !known?.proposal.opened && change.path === `${id}/${PROFILE}`,
-        personal: findPersonal(textOf(change)),
-      })),
+      files: await Promise.all(
+        changes.map(async (change) => ({
+          ...shorten(change),
+          isProposed: known?.files[change.path] === (now[change.path] ?? null),
+          isNeeded: !isKnown && !known?.proposal.opened && change.path === `${id}/${PROFILE}`,
+          personal: findPersonal(textOf(change)),
+          hasSecret: await hasSecret(change),
+        })),
+      ),
       proposal: known?.proposal ?? null,
     };
   }
 
   /** Publishes files that the user has chosen. `name` is the one of the expert. */
-  async propose(place: Place, name: string, choice: Choice, asking?: Asking): Promise<void> {
+  async propose(
+    place: Place,
+    name: string,
+    choice: Choice,
+    hasSecret: SecretCheck,
+    asking?: Asking,
+  ): Promise<void> {
     const id = basename(place.directory);
     const { shared, base, tree } = await this.#read(place);
     const [theirs, now] = await Promise.all([this.#files(base, id), this.#files(tree, id)]);
@@ -77,6 +89,11 @@ export class Proposals {
       .sort();
     if (versionOf(theirs, now) !== choice.version || paths.length === 0) {
       throw new UserError("expert-changed", id, 409);
+    }
+    for (const change of await this.#changes(base, tree)) {
+      if (paths.includes(change.path) && (await hasSecret(change))) {
+        throw new UserError("file-has-secret", change.path);
+      }
     }
 
     const before = await this.#open(id, asking);
@@ -248,6 +265,10 @@ export class Proposals {
     } finally {
       rmSync(file, { force: true });
     }
+  }
+
+  #changes(from: string, to: string): Promise<FileChange[]> {
+    return readDifference((args) => this.#git.read(args), from, to);
   }
 
   /** The files of an expert in a commit or tree */

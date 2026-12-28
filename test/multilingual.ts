@@ -87,6 +87,9 @@ export const JAPANESE_REQUESTS = [
 ];
 export const JAPANESE_MEETING = "倉庫の打ち合わせ";
 
+/** What people write: "The password is S3cr3t99." */
+export const PASSWORD_IN_JAPANESE = "パスワードは S3cr3t99 です。";
+
 /** A number in a sentence without spaces changes. */
 export const JAPANESE_CHANGE = {
   before: "残りは4箱です。",
