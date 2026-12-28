@@ -1248,6 +1248,17 @@ export const en = {
         about: "What you have always allowed goes ahead, and you are asked about everything else. No model decides.",
       },
     },
+    homeFolder: {
+      programs: {
+        name: "Only programs",
+        about: "Commands see the programs in your home folder and what these need to start. Everything else stays hidden.",
+      },
+      all: {
+        name: "Everything but keys and sign-ins",
+        about:
+          "Commands can read your whole home folder. Only places such as `.ssh`, `.aws` and `.npmrc`, browser profiles, mail and the data of this app stay hidden. Fewer commands fail, but what an expert reads by mistake can be private.",
+      },
+    },
     list: "Always allowed",
     none: 'Nothing yet. When you are asked, you can choose "Always allow".',
     tools: (server: string) => `Tools of ${server} that only read`,
@@ -1439,6 +1450,18 @@ export const en = {
       "permissions.model": {
         title: "Model of the judge",
         help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
+      },
+      "sandbox.homeFolder": {
+        title: "What commands can read",
+        help: "Commands of experts run in a sandbox. This is about your home folder, and applies without a question. The review agent sees only programs, whatever you choose.",
+      },
+      "sandbox.open": {
+        title: "Always open",
+        help: "Folders and files that commands can always read, one per line. A place of sign-ins, such as `~/.npmrc` for a private registry, opens only if you name it here.",
+      },
+      "sandbox.closed": {
+        title: "Always closed",
+        help: "Folders and files that neither commands nor experts read, one per line. This counts more than everything that opens them.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
