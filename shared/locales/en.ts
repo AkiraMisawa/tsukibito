@@ -148,6 +148,7 @@ export const en = {
     bash: "Running a command",
     powershell: "Running a command",
     open_repository: "Getting the repository",
+    update_copy: "Getting what others have pushed",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -242,6 +243,10 @@ export const en = {
     see: "See the pull request",
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
+    takesIn: (base: string) =>
+      `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
+    conflicts: (files: string[]) =>
+      `Both sides had changed the same place in ${files.join(", ")}. Check how that is resolved.`,
   },
 
   pullRequest: {
@@ -255,9 +260,10 @@ export const en = {
       `${names.length === 1 ? "1 check has" : `${names.length} checks have`} failed: ${names.join(", ")}`,
     comments: (count: number) => (count === 1 ? "1 new comment" : `${count} new comments`),
     approved: "Approved",
+    conflicts: "Has conflicts",
     fix: (expert: string) => `Have ${expert} look at it`,
     problem: (reason: string) => `Could not look at it: ${reason}`,
-    feedback: "Failed checks and new comments on the pull request",
+    feedback: "What is new on the pull request",
     began: "Began by itself with new comments on the pull request",
     onComments: {
       label: "Begin by itself with new comments",

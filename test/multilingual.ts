@@ -37,6 +37,8 @@ export const JAPANESE_MESSAGES = {
   otherLimit: "みかんの上限を60にして。ほかは変えないで。",
   spreadsheetFromFile: (path: string) =>
     `${path} に棚ごとの箱数がある。毎晩新しくなる。上限を1棚100箱として、棚ごとの使用率と、全体の箱数の合計が分かる表をExcelで作って。`,
+  change: "pricerの価格を小数2桁に丸めるようにして。",
+  conflict: "さっきのプルリクエストがほかの人の変更と競合してる。解消しておいて。",
   vague: "例の数字、この前話したとおりに直しておいて。",
   task: {
     title: "梨の差を調べる",

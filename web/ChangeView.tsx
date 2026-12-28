@@ -10,7 +10,9 @@ type Proposal = Extract<Question, { kind: "change" }>;
 
 /** Everything that would be published */
 export function ProposedChange({ proposal }: { proposal: Proposal }) {
-  const { title, description, structure, checks, files } = proposal;
+  const texts = useTexts().change;
+  const { title, description, structure, checks, files, base, takesIn, conflicts } = proposal;
+  const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
   return (
     <>
       <h4>{title}</h4>
@@ -18,9 +20,11 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
         <ReplyText text={description} writing={false} />
       </div>
       <Findings structure={structure} checks={checks} />
+      {takesIn && <p className="small dim">{texts.takesIn(base)}</p>}
+      {conflicts.length > 0 && <p className="notice">{texts.conflicts(conflicts)}</p>}
       <div className="changed-files">
         {files.map((file) => (
-          <ChangedFile key={file.path} file={file} open={files.length <= FEW_FILES} />
+          <ChangedFile key={file.path} file={file} open={isOpen(file)} />
         ))}
       </div>
     </>

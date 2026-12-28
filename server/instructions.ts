@@ -40,7 +40,7 @@ Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 6. ${STEPS_RULE}
 7. ${FINISHING_RULE}`;
 
-const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. When there is feedback, have the expert go on in the same request: it can read that itself. If it should do that by itself, use begin_on_comments.`;
+const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. Only the request that opened one can change it. So whatever the user wants about it, such as to act on feedback or to resolve conflicts, continue that request: its expert can read what others say itself. If it should do that by itself, use begin_on_comments.`;
 
 /**
  * Instructions for tsukibito itself, which manages the experts. `files` are those of the project, and

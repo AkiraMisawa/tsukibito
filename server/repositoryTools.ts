@@ -5,6 +5,7 @@ import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from
 import { shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
+import type { News } from "./repositories.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
 import { tool } from "./tool.ts";
@@ -45,6 +46,17 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
       },
     ),
     tool(
+      "update_copy",
+      "Get into a copy what others have pushed since, for example to resolve the conflicts of your pull request. Commands can't fetch that",
+      z.strictObject({ repository: names }),
+      async ({ repository: name }, { chatId }) => {
+        const isMerged = await agent.pullRequests.isMerged(chatId, name);
+        const news = await copies.takeIn(workspace, find(name), isMerged);
+        agent.pullRequests.settleConflicts(chatId, name);
+        return describeNews(news);
+      },
+    ),
+    tool(
       "propose_change",
       "Show the user everything you changed in a copy. If they agree, it is published as a pull request, or added to the one of this request",
       z.strictObject({
@@ -63,25 +75,30 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
       async (input, { chatId }) => {
         const { repository: name, title, description, branch: words, structure, standards } = input;
         const repository = find(name);
-        const { base, branch: before, files, tree } = await copies.change(workspace, repository);
+        const { branch: before, files, tree, ...place } = await copies.change(workspace, repository);
         if (files.length === 0) return "Failed: Nothing has changed";
+        if (!place.takesIn && (await agent.pullRequests.isMerged(chatId, name))) {
+          return "Failed: Your last pull request is merged. Call update_copy, so that the next one shows only what is new";
+        }
         await agent.secrets.checkLeaving(chatId, name, [title, description], files);
         const checks = withAnswers(checksFor(repository), standards);
         requireAnswers(structure, checks);
 
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
-        const about = { repository: name, title, description, branch, base, again };
+        const about = { repository: name, title, description, branch, again, ...place };
         const findings = { structure: structure!, checks };
         if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) }))) {
           return "The user declined. Ask what to change";
         }
         const message = `${title}\n\n${description}`;
-        const answer = await copies.publish(workspace, repository, { tree, branch, message });
+        const answer = await copies.publish(workspace, repository, { tree, branch, message }).catch((error: Error) => {
+          throw new Error(`${error.message}\nIf others have pushed to this branch, call update_copy and propose the change again`);
+        });
         const published = { repository: name, branch };
         try {
           const { address } = repository;
-          const draft = { address, branch, base, title, description };
+          const draft = { address, branch, base: place.base, title, description };
           const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
           agent.pullRequests.add(chatId, { address, repository: name, number, title, url });
           return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
@@ -94,6 +111,23 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
       },
     ),
   ];
+}
+
+function describeNews({ branches, conflicts, isPart, commit }: News): string {
+  if (branches.length === 0) return "Others have pushed nothing new";
+  return [
+    `The copy now has what others have pushed to ${branches.join(" and ")}.`,
+    `Run git reset -q ${commit} in it, so that git diff shows only what is yours.`,
+    ...(conflicts.length > 0
+      ? [
+          "Resolve these conflicts:",
+          ...conflicts,
+          "In the files, what you have stands after <<<<<<<, and what others have after =======. Keep what both sides want, and take the marks out.",
+          ...(isPart ? ["Then call update_copy again: there can be more."] : []),
+        ]
+      : ["There are no conflicts."]),
+    "Run the tests before you call propose_change: both can be right on their own and still not work together.",
+  ].join("\n");
 }
 
 /** The log lets ToolEvents show the change in the conversation. */

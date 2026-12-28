@@ -186,7 +186,9 @@ export async function startFakeForge({
       const { head, base, ...known } = pullRequests[Number(number) - 1]!;
       const { stdout } = await git(["rev-parse", head], { directory: repository });
       const sha = stdout.toString().trim();
-      answer(200, { ...known, head: { sha }, base: { ref: base } });
+      const merge = git(["merge-tree", "--write-tree", base, sha], { directory: repository });
+      const mergeable = await merge.then(() => true, () => false);
+      answer(200, { ...known, head: { sha }, base: { ref: base }, mergeable });
     }
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

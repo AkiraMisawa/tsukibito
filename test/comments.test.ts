@@ -132,10 +132,11 @@ test("what an expert reads after the user has stopped it still waits", { tags: [
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1, needsWork: true } });
 });
 
-test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-11", "DEV-12"] }, async () => {
+test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-8", "DEV-11", "DEV-12"] }, async () => {
   const { manager, id } = await askManager();
   forge.opinions.check_runs = [PASSED];
   forge.opinions.talk = [by("ann", "Why not two digits?", "01:00:00")];
+  await forge.commit({ "price.txt": "3\n" });
   await check(6);
   const message = "See what they say";
   await restartWith({
@@ -152,11 +153,12 @@ test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-1
 
   const found = bodies("ask_expert").join("").replaceAll("\\", "");
   const { html_url: url } = forge.pullRequests[0]!;
-  expect(found).toContain(`"open":[{"url":"${url}","checks":"passed","newComments":1}]`);
+  expect(found).toContain(`"open":[{"url":"${url}","checks":"passed","newComments":1,"conflicts":true}]`);
   expect(found).toContain('"beginsOnComments":false');
+  expect(found).toContain("Only the request that opened one can change it");
   const [asked] = bodies();
   expect(asked).toContain(message);
-  expect(asked).toContain("new comments: 1");
+  expect(asked).toContain("new comments: 1, and conflicts with what others have merged");
   expect(last()).toContain("Why not two digits?");
 });
 

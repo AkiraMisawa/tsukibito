@@ -142,6 +142,7 @@ export const ja: Texts = {
     bash: "コマンドを実行しています",
     powershell: "コマンドを実行しています",
     open_repository: "リポジトリを取得しています",
+    update_copy: "ほかの人の変更を取り込んでいます",
     propose_change: "プルリクエストを準備しています",
     read_feedback: "プルリクエストへの指摘を読んでいます",
     begin_on_comments: "自動実行を準備しています",
@@ -234,6 +235,9 @@ export const ja: Texts = {
     see: "プルリクエストを見る",
     open: "プルリクエストを作る",
     onlyBranch: "ブランチを送りました。プルリクエストは、リポジトリのある場所で作ってください。",
+    takesIn: (base) =>
+      `${base}にマージされたほかの人の変更も取り込みます。下に出ているのは、このプルリクエストが変えるすべての内容です。`,
+    conflicts: (files) => `${files.join("、")}では同じ箇所が変更されていました。どう解消したかを確かめてください。`,
   },
 
   pullRequest: {
@@ -246,9 +250,10 @@ export const ja: Texts = {
     failed: (names) => `${names.length}件のチェックが失敗（${names.join("、")}）`,
     comments: (count) => `新しいコメント${count}件`,
     approved: "承認済み",
+    conflicts: "競合あり",
     fix: (expert) => `${expert}に対応してもらう`,
     problem: (reason) => `状況を確認できませんでした: ${reason}`,
-    feedback: "プルリクエストの失敗したチェックと新しいコメント",
+    feedback: "プルリクエストに新しく出た指摘や問題",
     began: "プルリクエストに新しいコメントが付いたので、自動で始めました",
     onComments: {
       label: "コメントが付いたら自動で対応する",

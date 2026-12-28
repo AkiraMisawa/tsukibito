@@ -141,6 +141,10 @@ export type Question =
       base: string;
       /** Whether it adds to what was published before */
       again: boolean;
+      /** Whether it also takes in what others have on `base` by now. `files` is then all that the pull request changes */
+      takesIn: boolean;
+      /** The files in which the expert has resolved conflicts for it */
+      conflicts: string[];
       /** Markdown. What the change does to the architecture */
       structure: string;
       /** The answers to the standards for the repository */

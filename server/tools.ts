@@ -247,9 +247,10 @@ function describePullRequests({ pullRequests = [], onComments }: Partial<ExpertR
   const open = pullRequests.filter(({ state }) => state === "open");
   if (open.length === 0) return undefined;
   return {
-    open: open.map(({ url, checks, approved, comments }) => {
-      return { url, checks: checks ?? undefined, approved: approved || undefined, newComments: comments };
-    }),
+    open: open.map(({ url, checks, approved, comments, conflicts }) => ({
+      ...{ url, checks: checks ?? undefined, approved: approved || undefined },
+      ...{ newComments: comments, conflicts: conflicts || undefined },
+    })),
     beginsOnComments: onComments !== undefined,
   };
 }

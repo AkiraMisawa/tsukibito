@@ -16,6 +16,7 @@ describe("tsukibito", () => {
   const answers: Record<string, string> = {
     stock: "West has 1,240 boxes.",
     billing: "7 invoices are unpaid.",
+    dev: "Prices are rounded to two digits. Pull request: https://github.com/acme/pricer/pull/63",
   };
   let asked: Task[];
 
@@ -61,6 +62,11 @@ describe("tsukibito", () => {
     expect(asked.every(({ follow_up }) => follow_up)).toBe(true);
     // 1,240 boxes for 7 invoices
     expect(reply).toMatch(/177/);
+  });
+
+  test("continues the request that opened a pull request", { tags: ["JUDGE-17"] }, async () => {
+    await talk(undefined, messages.change, messages.conflict);
+    expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["dev", undefined], ["dev", "dev-1"]]);
   });
 
   test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {

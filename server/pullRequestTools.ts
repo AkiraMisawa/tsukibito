@@ -10,7 +10,7 @@ export function pullRequestTools(agent: Agent): Tool[] {
   return [
     tool(
       "read_feedback",
-      "Read what is new on your pull requests: logs of failed checks, reviews and comments",
+      "Read what is new on your pull requests: conflicts, logs of failed checks, reviews and comments",
       z.strictObject({ again: z.boolean().optional().describe("Also what you have read before") }),
       ({ again = false }, { chatId }) => agent.readFeedback(chatId, again),
     ),
