@@ -415,19 +415,18 @@ test("the user has a pull request corrected where the work was asked for", { tag
   await publishInProject(forge);
   const merge = page.getByRole("region", { name: "Merge" });
   await merge.waitFor();
-  await restartWith({ words: ["Corrected"] });
-  await open();
-  await person("Rounding").click();
+  // The app looks when it starts, and only minutes later again if nothing is running then.
   opinions.check_runs = [FAILED];
   opinions.logs[7] = LOG;
   opinions.mergeable_state = "dirty";
-  await check(1);
+  await restartWith({ words: ["Corrected"] });
+  await open();
+  await person("Rounding").click();
 
   // As long as something is wrong, nothing offers to merge.
   const card = page.getByRole("region", { name: "Needs work" });
   await card.getByRole("heading", { name: "What should happen with pricer #1?" }).waitFor();
   const link = card.getByRole("link", { name: "pricer #1" });
-  // The app also looks when it starts, and may find only one of the two then.
   await expect.poll(() => link.textContent()).toContain("1 check has failed: test · Has conflicts");
   expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   expect(await merge.count()).toBe(0);
