@@ -131,7 +131,7 @@ test("the mode and the model of the judge are chosen on the page", { tags: ["SAF
   // The page shows a change once it is saved.
   await expect.poll(() => mode(/^Only what I allow/).isChecked()).toBe(true);
   const model = permissions().getByRole("combobox", { name: "Model of the judge" });
-  expect(await model.textContent()).toContain("The one of the conversation");
+  expect(await model.textContent()).toContain("Claude Haiku, or else the one of the conversation");
   await model.selectOption("azure/gpt-4.1");
   await expect.poll(() => host.values.permissions).toEqual({ mode: "allowlist", model: "azure/gpt-4.1" });
 });

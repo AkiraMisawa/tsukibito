@@ -407,7 +407,7 @@ A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXP
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass, and the conversation says how many there were. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. With `permissions.model`, a smaller model decides.
+The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass, and the conversation says how many there were. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 
