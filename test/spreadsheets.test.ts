@@ -11,7 +11,7 @@ import {
 } from "@ex-grid/sheet-engine";
 import { openXlsxWorkbook, saveXlsxWorkbook } from "@ex-grid/sheet-xlsx";
 import { expect, test } from "vitest";
-import { correctSpreadsheet, readSpreadsheet, writeSpreadsheet } from "../server/spreadsheets.ts";
+import { correctSpreadsheet, readSpreadsheet, refillSpreadsheet, writeSpreadsheet } from "../server/spreadsheets.ts";
 import type { FileVersion } from "../shared/projects.ts";
 import { compareWorkbooks, openWorkbook, WRITTEN } from "../shared/workbook.ts";
 import { app, get, home, ORIGIN, post } from "./harness.ts";
@@ -137,7 +137,7 @@ test("a part of a spreadsheet is replaced in every form", { tags: ["PROJ-34", "P
   const { notes } = await correctSpreadsheet(old, "Total,,", "009,,2\nTotal,,");
   expect(notes).toEqual([
     "Formulas around it have followed:\nSheet1!D3 is =C3/C$6\nSheet1!D4 is =C4/C$6",
-    "These end above a new row. Do they miss it?\nSheet1!C6 is =SUM(C3:C4)",
+    "These begin or end beside a new row. Do they miss it?\nSheet1!C6 is =SUM(C3:C4)",
   ]);
   // Only a value, or a formula
   expect(await correct("2026-12-29,6", "2026-12-29,7")).toEqual([first, second.replace(",6,", ",7,"), total]);
@@ -203,6 +203,10 @@ test("what the app can't calculate or change stays", { tags: ["PROJ-35", "PROJ-3
   await expect(correctSpreadsheet(locked, "Total", "New\nTotal")).rejects.toThrow("Sheet1 is protected");
   await expect(correctSpreadsheet(locked, "5\n", "6\n")).rejects.toThrow("Sheet1 is protected");
   expect(await compare(locked, await write(PEARS.replace("5", "6")))).toEqual(["cell | B1 | 5 | 6"]);
+  // The file of a sheet still gets into it, and the protection stays.
+  const filled = await refillSpreadsheet(locked, [{ sheet: "Sheet1", rows: [["Limit", "6"]] }]);
+  expect(await read(filled.bytes!)).toBe("Limit,6");
+  expect((await sheetOf(filled.bytes!)).isProtected).toBe(true);
 });
 
 test("a file with several sheets is read and written with their names", { tags: ["PROJ-36"] }, async () => {

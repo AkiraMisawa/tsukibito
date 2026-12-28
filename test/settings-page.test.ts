@@ -267,6 +267,47 @@ test("the editor opens at a setting and explains it in the user's language", { t
   await expect.poll(() => page.locator(".quick-input-widget").innerText()).toMatch(/\p{Script=Han}/u);
 });
 
+test("names are completed also when the settings are read again meanwhile", { tags: ["CONF-21"] }, async () => {
+  type Held = { held?: (() => void)[] };
+  // What the editor asks its worker is on its way for as long as the test wants.
+  await page.addInitScript(() => {
+    const state = window as unknown as Held;
+    const { postMessage } = Worker.prototype;
+    Worker.prototype.postMessage = function (this: Worker, ...given: [unknown]) {
+      const post = () => postMessage.apply(this, given);
+      const isHeld = state.held && (state.held.length > 0 || JSON.stringify(given).includes("doComplete"));
+      if (isHeld) state.held!.push(post);
+      else post();
+    };
+  });
+  writeText('{\n"prot": 1,\n}');
+  await openSettings();
+  await view("JSON").click();
+  // Now that it has found a mistake, it knows the names too.
+  await status().getByText("Property prot is not allowed").waitFor();
+  await editor().focus();
+  await page.keyboard.press(END);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.evaluate(() => Object.assign(window, { held: [] }));
+  await page.keyboard.type('\n"instr');
+  await expect.poll(() => page.evaluate(() => (window as unknown as Held).held!.length)).toBeGreaterThan(0);
+
+  await page.route("**/api/settings", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), problem: null, waiting: true } });
+  });
+  await comeBack();
+  await page.getByText(en.settings.waiting).waitFor();
+  await page.evaluate(() => {
+    const state = window as unknown as Held;
+    const posts = state.held!;
+    delete state.held;
+    for (const post of posts) post();
+  });
+  await page.getByRole("listbox", { name: "Suggest" }).getByLabel(/^instructions/).waitFor();
+});
+
 test("what isn't saved stays while the file changes elsewhere", { tags: ["CONF-20", "CONF-22"] }, async () => {
   writeText('{ "instructions": "First" }');
   await openSettings();

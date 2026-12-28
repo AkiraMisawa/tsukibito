@@ -17,6 +17,7 @@ import { efforts } from "../shared/effort.ts";
 import {
   notifyRequests,
   type FileVersion,
+  type Origin,
   type Project,
   type ProjectDraft,
   type ProjectFile,
@@ -91,7 +92,7 @@ export const projectChangeSchema = z.strictObject({ ...fields, instructions }).p
 export type ProjectProfile = Omit<Project, "repositories" | "state" | "problem"> & { repositories: Repository[] };
 
 /** Empty for what the user has written */
-type Source = Pick<FileVersion, "chatId" | "expert" | "restored">;
+type Source = Omit<FileVersion, "version" | "updatedAt">;
 
 /** What the app notes about a file */
 type FileNote = Source & {
@@ -307,8 +308,11 @@ export class Projects {
   }
 
   /** Keeps something for everybody who works on the project. What it replaces stays as a version. */
-  keep(id: string, { kind, name, content, replace, updatedAt, goesOn, ...source }: Keeping): SavedFile {
+  keep(id: string, { kind, name, content, replace, updatedAt, goesOn, origins, ...others }: Keeping): SavedFile {
     checkName(name, kind);
+    // What an expert has in a folder of its own is not a file of the user, and may soon be gone.
+    const lasting = origins?.filter(({ path }) => !isInside(path, this.#home)) ?? [];
+    const source: Source = { ...others, ...(lasting.length > 0 && { origins: lasting }) };
     const directory = this.#folder(id);
     const file = `${kind}/${name}`;
     const target = join(directory, kind, name);
@@ -346,7 +350,23 @@ export class Projects {
   restore(id: string, file: string, version: number): void {
     const path = this.locate(id, file, version);
     const [kind, name] = file.split("/") as [ProjectFile["kind"], string];
-    this.keep(id, { kind, name, content: { path }, replace: true, restored: version });
+    const { origins } = this.versions(id, file).find((each) => each.version === version)!;
+    this.keep(id, { kind, name, content: { path }, replace: true, restored: version, origins });
+  }
+
+  /** The files that the sheets of a spreadsheet were filled from */
+  sheetOrigins(id: string, file: string): Origin[] {
+    const { origins = [] } = this.#sources(this.#folder(id))[file] ?? {};
+    return origins.filter(({ sheet }) => sheet !== undefined);
+  }
+
+  /** For when the origins of a file have changed, but not what the file has from them. */
+  noteOrigins(id: string, file: string, origins: Origin[], updatedAt: string): void {
+    const { mtime } = statSync(this.locate(id, file));
+    if (mtime.toISOString() !== updatedAt) throw new UserError("note-changed", file, 409);
+    const directory = this.#folder(id);
+    const sources = this.#sources(directory);
+    this.#saveSources(directory, { ...sources, [file]: { ...sources[file], origins } });
   }
 
   remove(id: string, file: string): void {

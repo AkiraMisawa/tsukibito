@@ -59,6 +59,18 @@ export type ProjectFile = {
   title: string;
 } & FileVersion;
 
+/** A file of the user that something in a project was taken from */
+export type Origin = {
+  /** The sheet that was filled from it. Not set if all of it is a copy */
+  sheet?: string;
+  path: string;
+  /** When the file had been changed before it was read, in ISO 8601 */
+  modifiedAt: string;
+};
+
+/** `now` is when it was changed last: null if it isn't there, and not set if nobody can tell. */
+export type OriginState = Origin & { now?: string | null };
+
 /** One of the contents that a file has had */
 export type FileVersion = {
   /** Counted from 1. In a list of files, it is the newest one */
@@ -71,6 +83,12 @@ export type FileVersion = {
   expert?: string | null;
   /** The earlier version that the user has brought back as this one */
   restored?: number;
+  /** What it was taken from, until somebody writes something else there */
+  origins?: Origin[];
+  /** Set if the user has had its origins read again */
+  readAgain?: true;
+  /** Formulas that may miss a row that came with that, such as Summary!B2 */
+  mayMiss?: string[];
 };
 
 export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);

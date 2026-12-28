@@ -12,6 +12,7 @@ import { fetchFileVersions, fetchSpreadsheet, saveSpreadsheet, toProblem } from 
 import { gridCopies } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { Origins } from "./Origins.tsx";
 import { copySheet } from "./sheetCopying.ts";
 import { SheetSaver } from "./sheetSaver.ts";
 
@@ -22,9 +23,12 @@ type Props = {
   earlier: number | null;
   /** When the version was saved, as far as the list knows */
   updatedAt: string;
+  /** Whether some of its sheets were filled from files, or all of it is a copy */
+  hasOrigins: boolean;
   /** The times of what the user has saved for as long as the file is open. More is added here */
   own: Set<string>;
-  onSaved: () => void;
+  /** Loads the list of the files again. */
+  onChange: () => Promise<void>;
   onError: (error: unknown) => void;
 };
 
@@ -59,7 +63,7 @@ const PARTS: Partial<Record<NotCarriedKind, Part>> = {
 const isWritable = (file: string) => file.split("/").length === 2;
 
 /** A spreadsheet to work with. What the user changes is saved at once. */
-export default function SheetView({ project, file, earlier, updatedAt, own, onSaved, onError }: Props) {
+export default function SheetView({ project, file, earlier, updatedAt, hasOrigins, own, onChange, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.project.sheet;
   const isJapanese = useLanguage() === "ja";
@@ -70,12 +74,16 @@ export default function SheetView({ project, file, earlier, updatedAt, own, onSa
   const [problem, setProblem] = useState<Problem | null>(null);
   /** Whether a cell is being typed in */
   const [editing, setEditing] = useState(false);
+  /** The names of the sheets that there are now */
+  const [names, setNames] = useState<string[]>([]);
   const [saver] = useState(() => new SheetSaver(send));
   /** The times of what is on the screen, or was before the user has changed it */
   const [seen] = useState(() => new Set<string>());
   const frame = useRef<HTMLDivElement>(null);
   const sheet = useRef<ExSheetApi>(null);
   const editable = earlier === null && isWritable(file);
+  // If this fails once, the list looks again soon.
+  const onSaved = () => void onChange().catch(() => {});
 
   async function send(bytes: Blob, from: string) {
     const saved = await saveSpreadsheet(project, file, bytes, from, own.has(from));
@@ -98,6 +106,7 @@ export default function SheetView({ project, file, earlier, updatedAt, own, onSa
     saver.start(document, savedAt);
     const lost = lostOf(report).map(({ kind }) => PARTS[kind] ?? "look");
     if (report.unreadCells.length > 0) lost.unshift("formulas");
+    setNames(namesIn(document));
     setOpened({ document: editable ? document : protect(document), lost: [...new Set(lost)] });
   }
 
@@ -169,6 +178,9 @@ export default function SheetView({ project, file, earlier, updatedAt, own, onSa
   return (
     <>
       {problem && renderProblem(problem)}
+      {earlier === null && hasOrigins && (
+        <Origins project={project} file={file} sheets={names} settle={() => saver.settle()} onRead={onChange} />
+      )}
       {lost.length > 0 && (
         <p className="notice">{texts.lost(lost.map((part) => texts.parts[part]).join(", "), editable)}</p>
       )}
@@ -186,7 +198,10 @@ export default function SheetView({ project, file, earlier, updatedAt, own, onSa
           viewportHeight="stretch"
           onEditingChanged={setEditing}
           onWorkbookChanged={(changed) => {
-            if (editable) saver.change(changed);
+            if (editable) {
+              saver.change(changed);
+              setNames(namesIn(changed));
+            }
             // The names of the sheets are not protected.
             else setOpened({ document: protect(document), lost });
           }}
@@ -195,6 +210,8 @@ export default function SheetView({ project, file, earlier, updatedAt, own, onSa
     </>
   );
 }
+
+const namesIn = ({ sheets }: WorkbookDocument) => sheets.map(({ name }) => name);
 
 /** The sheet refuses changes then, and says why. */
 function protect(document: WorkbookDocument): WorkbookDocument {

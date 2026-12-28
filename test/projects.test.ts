@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import { estimateTokens } from "../server/tokens.ts";
 import { localDay } from "../shared/days.ts";
@@ -18,7 +18,7 @@ import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import type { Call } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
-import { addExpert, write } from "./folders.ts";
+import { addExpert, addGivenFolder, write } from "./folders.ts";
 import {
   app,
   azure,
@@ -295,6 +295,53 @@ test("everybody on a project writes and reads spreadsheets as text", { tags: ["P
   expect(await files(project)).toEqual([
     expect.objectContaining({ file: "files/pears.xlsx", title: "pears.xlsx", version: 4, expert: "stock" }),
   ]);
+});
+
+test("an expert fills a sheet from a file of the user", { tags: ["PROJ-38", "PROJ-39"] }, async () => {
+  const given = addGivenFolder();
+  const path = given("boxes.csv", "Shelf,Boxes\nWest,1240\nEast,7");
+  addExpert("stock", "Stock");
+  const boxes = { kind: "files", name: "boxes.xlsx" };
+  const sum = "=== Sum ===\nAll,=SUM(Data!B:B)";
+  const outside = addGivenFolder()("other.csv", "1");
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      ask("stock", "Count"),
+      keep(STOCK, { ...boxes, content: `${sum}\n=== Data: ${outside} ===` }),
+      keep(STOCK, { ...boxes, content: `${sum}\n=== Data: ${path} ===` }),
+      { by: STOCK, name: "read_from_project", args: { file: "files/boxes.xlsx", formulas: true } },
+      keep(STOCK, { ...boxes, part: "All,", content: "Sum," }),
+      keep(STOCK, { kind: "files", name: "boxes.csv", copy: path }),
+    ],
+  });
+  const project = await addProject({ folders: [dirname(path)] });
+  await say(await createChat({ project }));
+  const [, denied, saved, formulas] = sentTo(STOCK);
+  expect(denied).toContain("can't be read");
+  expect(saved).toContain("Saved as files/boxes.xlsx");
+  expect(formulas).toContain("West,1240");
+  // Only the model that has looked has got a number of the file.
+  expect(saved).not.toContain("1240");
+
+  // tsukibito can't open files, but reads what is in the project.
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, { ...boxes, content: `=== Data: ${path} ===`, replace: true }),
+      { by: MANAGER, name: "read_from_project", args: { file: "files/boxes.xlsx" } },
+    ],
+  });
+  await say(await createChat({ project }));
+  const [, refused, results] = sentTo(MANAGER);
+  expect(refused).toContain("can't be read");
+  expect(results).toContain("Sum,1247");
+  const modifiedAt = "2026-12-01T00:00:00.000Z";
+  const all = Object.fromEntries((await files(project)).map(({ file, version, origins }) => [file, { version, origins }]));
+  expect(all).toEqual({
+    "files/boxes.xlsx": { version: 2, origins: [{ sheet: "Data", path, modifiedAt }] },
+    "files/boxes.csv": { version: 1, origins: [{ path, modifiedAt }] },
+  });
 });
 
 test("files don't push the memory out of the list, and tsukibito finds what is too old for it", { tags: ["PROJ-5"] }, async () => {

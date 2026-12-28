@@ -1,5 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { onTestFinished } from "vitest";
 import { home } from "./harness.ts";
 
 /** Writes a file under the data folder of the running test and returns its path. */
@@ -24,4 +26,21 @@ export function addExpert(id: string, name: string, settings = ""): string {
     `---\nname: count\ndescription: When counting ${id}\n---\n\nBody of the skill for ${id}\n`,
   );
   return join(home, folder);
+}
+
+/**
+ * Makes a folder of the user, which the app has no part in. The function that it returns writes a
+ * file there, each one an hour newer than the one before.
+ */
+export function addGivenFolder(): (name: string, content: string | Uint8Array) => string {
+  const folder = mkdtempSync(join(tmpdir(), "given-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  let hour = 0;
+  return (name, content) => {
+    const path = join(folder, name);
+    writeFileSync(path, content);
+    const time = new Date(Date.UTC(2026, 11, 1, hour++));
+    utimesSync(path, time, time);
+    return path;
+  };
 }

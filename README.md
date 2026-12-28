@@ -128,6 +128,10 @@ The experts work in the background. You can go on with tsukibito meanwhile, or l
 
 Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
 
+When something is for you to decide, tsukibito or an expert asks with a card. It has the choices, what follows from each, which one is recommended and why. The last choice is a field for an answer of your own, and what you write elsewhere never counts as the answer. From a table you take any number of rows. The card holds nothing up and stays until you answer, so you can **Ask before deciding**, go on with something else, or close the app.
+
+**Reply** beside a name, or **Quote and reply** on words that you have marked, answers just that. A reply to an expert goes straight to it without a call of tsukibito's model, and its answer appears below. tsukibito hears of both when you write to it the next time.
+
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it, or in a project as a request.
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
@@ -165,6 +169,13 @@ Under **Files** is what the project keeps:
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
 A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
+
+An expert can fill a sheet from a file with data, such as a CSV that a batch writes every day. The numbers go from that file into the sheet without a model, so also a large one costs next to no tokens. Above the spreadsheet you read which file the sheet comes from, and whether it has changed since:
+
+- **Read again** fills the sheet with what the file has now.
+- **Read another file** fills it from another one, such as that of the next day.
+
+Neither needs an expert or uses tokens. Each time is a new version, and **What changed** shows the difference. The other sheets keep their formulas and what you have typed there. What you have typed in the sheet with the data is replaced, but the version before still has it. A copy of one of your files among the results can be read again in the same way.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 

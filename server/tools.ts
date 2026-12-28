@@ -9,6 +9,7 @@ import type { Tool } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
+import { askingTool } from "./inquiries.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { keepingTool, readingTool } from "./projectTools.ts";
@@ -110,6 +111,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       },
       true,
     ),
+    askingTool(agent),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
@@ -187,6 +189,7 @@ export function requestTools(
         return "Marked as done";
       },
     ),
+    askingTool(agent),
     ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
     // An expert knows where its own knowledge is.
     ...(expert ? [] : knowledgeTools(agent)),
