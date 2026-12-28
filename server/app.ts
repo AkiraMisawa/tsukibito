@@ -179,6 +179,8 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/permissions", async (c) => c.json((await host.agent).permissions.always));
 
+  app.get("/api/permissions/passed", async (c) => c.json(await host.read((agent) => agent.passedSteps())));
+
   app.post("/api/permissions", async (c) => {
     const { permissions } = await host.agent;
     for (const target of await readBody(c, z.array(targetSchema))) permissions.allow(target);

@@ -8,10 +8,10 @@ import {
   type SessionEvent,
   type SessionMetadata,
 } from "@github/copilot-sdk";
-import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
+import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { azureModelId } from "../../shared/models.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
-import type { Engine, EngineHooks, Role, Session } from "../engine.ts";
+import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
@@ -49,6 +49,8 @@ const UNWANTED_SERVERS = ["github-mcp-server"];
 const SUMMARIZE_AT = 0.5;
 /** How many conversations are read at once. The SDK refuses more than 8. */
 const MOST_READERS = 4;
+/** How the id of a conversation begins that is only there for one question of the app */
+const PASSING = "passing-";
 const MESSAGES = new Set<string>(["user.message", "assistant.message"]);
 
 /** Runs conversations with the Copilot SDK, which also talks to Azure OpenAI. */
@@ -157,7 +159,7 @@ export class CopilotEngine implements Engine {
     const sessions = await this.#client.listSessions();
     return Promise.all(
       sessions
-        .filter((session) => session.summary)
+        .filter(({ sessionId, summary }) => summary && !sessionId.startsWith(PASSING))
         .map(async (session) => ({
           id: session.sessionId,
           title: session.summary!,
@@ -174,6 +176,33 @@ export class CopilotEngine implements Engine {
 
   async delete(id: string): Promise<void> {
     await this.#client.deleteSession(id);
+  }
+
+  async ask({ model, effort, instructions, text, signal }: Prompt): Promise<Answer> {
+    await this.#checkModel(model);
+    const session = await this.#client.createSession({
+      ...this.#commonConfig,
+      ...{ sessionId: `${PASSING}${randomUUID()}`, model, reasoningEffort: effort ?? undefined },
+      // Without tools, it needs none of the instructions of the SDK.
+      systemMessage: { mode: "replace", content: instructions },
+      availableTools: [],
+    });
+    const events: ChatEvent[] = [];
+    const translate = eventTranslator(() => null);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        session.on((event) => {
+          events.push(...translate(event));
+          if (event.type === "session.idle") resolve();
+        });
+        session.send({ prompt: text }).catch(reject);
+      });
+    } finally {
+      await session.disconnect();
+      await this.#client.deleteSession(session.sessionId);
+    }
+    return toAnswer(events);
   }
 
   #open(session: CopilotSession): Promise<Session> {

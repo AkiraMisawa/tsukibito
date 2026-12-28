@@ -32,6 +32,33 @@ export interface Engine {
   read(id: string): Promise<Message[]>;
   /** Deletes a closed conversation for good, including what is saved. */
   delete(id: string): Promise<void>;
+  /**
+   * Asks a model one thing outside of any conversation, without tools. Nothing of it stays. Throws
+   * if there is no answer.
+   */
+  ask(prompt: Prompt): Promise<Answer>;
+}
+
+export type Prompt = {
+  model: string;
+  effort: Effort | null;
+  instructions: string;
+  text: string;
+  /** Gives up when this is aborted */
+  signal: AbortSignal;
+};
+
+export type Answer = { text: string; used: Extract<ChatEvent, { type: "used" }>[] };
+
+/** Takes the answer out of what an engine reports about it. Throws the reason if it has failed. */
+export function toAnswer(events: ChatEvent[]): Answer {
+  const failure = events.find((event) => event.type === "failed");
+  if (failure) throw new Error(failure.error);
+  const texts = events.flatMap((event) =>
+    event.type === "message" && event.message.role === "assistant" ? event.message.text : [],
+  );
+  if (texts.length === 0) throw new Error("There was no answer");
+  return { text: texts.join("\n"), used: events.filter((event) => event.type === "used") };
 }
 
 /** What an engine needs from the app */

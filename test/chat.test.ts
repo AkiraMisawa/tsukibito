@@ -14,10 +14,13 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
+import type { Judge, Judgement } from "../server/judge.ts";
+import { PassedSteps } from "../server/passedSteps.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
 import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
+import type { Step } from "../shared/permissions.ts";
 import { addExpert } from "./folders.ts";
 import {
   app,
@@ -244,6 +247,9 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     access: { directory: home, writable: [], folders: [], workspace: null },
     permissions: new PermissionStore(join(home, "permissions.json")),
     secrets: new SecretGuard(home, host.config, () => {}),
+    passed: new PassedSteps(join(home, "passed.json")),
+    // Only the user decides.
+    judge: { active: false } as Judge,
     basis: null,
     complete: (message) => message,
     onEvent: () => {},
@@ -261,6 +267,18 @@ test("a question leaves the screen when its answer would come too late", { tags:
   expect(chat.state.approvals).toEqual([]);
   expect(await verdict).toMatchObject({ allowed: false });
   expect(chat.answer(question!.id, "once")).toBe(false);
+});
+
+test("what the judge decides too late doesn't count", { tags: ["CHAT-13", "SAFE-19"] }, async () => {
+  const decided = Promise.withResolvers<Judgement>();
+  const chat = openStub({}, { judge: { active: true, decide: () => decided.promise } as unknown as Judge });
+  const givenUp = new AbortController();
+  const verdict = chat.review({ kind: "page", url: "https://a.invalid/" }, givenUp.signal);
+  givenUp.abort();
+  const step: Step = { kind: "page", site: "a.invalid", url: "https://a.invalid/" };
+  decided.resolve({ allowed: true, reason: "It helps.", step });
+  expect(await verdict).toMatchObject({ allowed: false });
+  expect(chat.state).toMatchObject({ approvals: [], passed: 0 });
 });
 
 test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {
@@ -340,23 +358,7 @@ test("a site that a command may reach once is asked for again later", { tags: ["
 });
 
 test("one answer is enough for all questions that it covers", { tags: ["SAFE-3"] }, async () => {
-  const session: Session = {
-    id: "a",
-    state: emptyChat,
-    on: () => {},
-    switchTo: async () => {},
-    send: async () => {},
-    stop: async () => {},
-    close: async () => {},
-  };
-  const chat = new Chat(session, {
-    access: { directory: home, writable: [], folders: [], workspace: null },
-    permissions: new PermissionStore(join(home, "permissions.json")),
-    secrets: new SecretGuard(home, host.config, () => {}),
-    basis: null,
-    complete: (message) => message,
-    onEvent: () => {},
-  });
+  const chat = openStub();
   for (const [decision, site] of [["session", "a.invalid"], ["always", "b.invalid"]] as const) {
     const asked = [1, 2].map((page) => chat.review({ kind: "page", url: `https://${site}/${page}` }));
     const other = chat.review({ kind: "page", url: "https://c.invalid/" });

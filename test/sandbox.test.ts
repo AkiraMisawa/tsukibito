@@ -6,7 +6,7 @@ import { toAction as fromClaude } from "../server/claude/permissions.ts";
 import { sandboxOptions } from "../server/claude/sandbox.ts";
 import { toAction as fromCopilot } from "../server/copilot/permissions.ts";
 import { sandboxConfig } from "../server/copilot/sandbox.ts";
-import { isInside, judge } from "../server/permissions.ts";
+import { applyRules, isInside } from "../server/permissions.ts";
 import { programFolders } from "../server/sandbox.ts";
 import { addExpert, write } from "./folders.ts";
 import { home } from "./harness.ts";
@@ -100,7 +100,7 @@ test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () =>
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   const { directory: workspace_, readable } = workspace();
   const access = { directory: readable[0]!, writable: [], folders: [], workspace: workspace_ };
-  const reach = (host: string) => judge(fromClaude("SandboxNetworkAccess", { host }), access);
+  const reach = (host: string) => applyRules(fromClaude("SandboxNetworkAccess", { host }), access);
   expect(reach("example.com")).toEqual({
     kind: "ask",
     question: { kind: "network", site: "example.com" },
@@ -110,7 +110,7 @@ test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
   }
   // Without repositories there are no commands.
   const none = { ...access, workspace: null };
-  expect(judge({ kind: "network", site: "example.com" }, none)).toMatchObject({ kind: "deny" });
+  expect(applyRules({ kind: "network", site: "example.com" }, none)).toMatchObject({ kind: "deny" });
   const { network } = sandboxConfig(workspace()).userPolicy!;
   expect(network).toEqual({ allowOutbound: false, allowLocalNetwork: false });
 });

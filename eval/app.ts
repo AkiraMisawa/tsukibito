@@ -7,9 +7,11 @@ import { Agent } from "../server/agent.ts";
 import { withReport } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import type { Judgement, Order } from "../server/judge.ts";
 import { Tasks } from "../server/tasks.ts";
 import { addUsage, type Approval, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
+import type { Step } from "../shared/permissions.ts";
 import { explain } from "../shared/problems.ts";
 import type { TaskDraft } from "../shared/tasks.ts";
 
@@ -32,13 +34,16 @@ beforeAll(async () => {
   const login = join(copilotDirectory(own), "config.json");
   if (existsSync(login)) cpSync(login, join(copilotDirectory(home), "config.json"));
 
+  // Each case answers the questions itself.
+  const permissions = { mode: "allowlist" };
   const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
-  const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts }));
+  const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts, permissions }));
   const change = () => Promise.reject(new Error("The settings stay as they are"));
   tasks = new Tasks(home);
   agent = await Agent.start(config, home, {
     choices: { read: () => config.experts, change },
     parallelRequests: () => config.parallelRequests,
+    permissions: () => config.permissions,
     tasks,
     tokensPerDay: { tasks: () => config.taskTokensPerDay, reviews: () => config.reviewTokensPerDay },
   });
@@ -74,6 +79,13 @@ async function chooseModel(wanted: string | undefined): Promise<string> {
   if (!wanted) return ids[0]!;
   if (ids.includes(wanted)) return wanted;
   throw new Error(`EVAL_MODEL is ${wanted}, but the models are: ${ids.join(", ")}`);
+}
+
+/** Whether the judge lets a step pass, and why */
+export async function judge(step: Step, order: Order): Promise<Judgement> {
+  const { judgement, used } = await agent.judge.ask(step, order, model, AbortSignal.timeout(60_000));
+  for (const { usage } of used) total = addUsage(total, usage);
+  return judgement;
 }
 
 export type Outcome = {

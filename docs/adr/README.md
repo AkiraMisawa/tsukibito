@@ -88,6 +88,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [The app takes no review or change that skips a standard](0022-the-app-takes-no-review-or-change-that-skips-a-standard.md) | server/standards.ts, server/answers.ts, REVIEW-11, REVIEW-12, DEV-13 |
 | [Secrets are hidden in the requests to the models](0023-secrets-are-hidden-in-the-requests-to-the-models.md) | server/secretGuard.ts, server/claude/door.ts, server/copilot/door.ts, SAFE-13 |
 | [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16 |
+| [A model asked by the app judges steps, not the SDKs](0025-a-model-asked-by-the-app-judges-steps-not-the-sdks.md) | server/judge.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-22 |
 
 ## Replaced
 

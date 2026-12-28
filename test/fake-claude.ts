@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Call, FakeModel, FakeOptions } from "./fake-azure.ts";
+import { ALLOWED, isJudging, type Call, type FakeModel, type FakeOptions } from "./fake-azure.ts";
 
 type Block = { type: string; text?: string; [name: string]: unknown };
 type Message = { role: string; content: string | Block[] };
@@ -40,8 +40,9 @@ const TOOLS: [common: string, own: string, translate?: (args: Input) => Input][]
  * fake Azure OpenAI and records the requests in the same form, so that a test fits both.
  */
 export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> {
-  const { words, delayMs = 0 } = options;
+  const { delayMs = 0, judge = () => ALLOWED } = options;
   const requests: FakeModel["requests"] = [];
+  const judged: FakeModel["judged"] = [];
   const calls = (options.calls ?? []).map((call) => [call].flat()).flatMap(withReading);
 
   const server = createServer(async (req, res) => {
@@ -58,6 +59,10 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
     const recorded = { path: req.url!.split("?")[0]!, apiKey: req.headers["x-api-key"], body: toRecord(body) };
     if (isReply) requests.push(recorded as FakeModel["requests"][number]);
     const content = JSON.stringify(recorded.body);
+    const isJudge = isJudging(text);
+    if (isJudge) judged.push({ model: body.model, text });
+    const words = isJudge ? [judge(text)] : options.words;
+    if (isJudge) await sleep(options.judgeDelayMs ?? 0, undefined, { ref: false });
     if (options.refuse && content.includes(options.refuse)) {
       return answer(400, {
         type: "error",
@@ -114,6 +119,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests,
+    judged,
     close: () => {
       server.close();
       server.closeAllConnections();

@@ -12,13 +12,17 @@ import type { Effort } from "../shared/effort.ts";
 import { targetOf } from "../shared/permissions.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
-import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
+import type { Judge, Judgement } from "./judge.ts";
+import type { PassedSteps } from "./passedSteps.ts";
+import { applyRules, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
 import type { SecretGuard } from "./secretGuard.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
 const STOPPED = "The work was stopped.";
+/** Stands before the scope of what the user has refused in a conversation. It is saved. */
+const REFUSED = "refused:";
 
 type Listener = (event: ChatEvent) => void;
 
@@ -26,6 +30,8 @@ type Options = {
   access: Access;
   permissions: PermissionStore;
   secrets: SecretGuard;
+  passed: PassedSteps;
+  judge: Judge;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -49,6 +55,8 @@ export class Chat {
   readonly #options: Options;
   /** Sites for commands that the user has allowed once, which is until the conversation closes */
   readonly #allowedOnce = new Set<string>();
+  /** Tools that only read and that the judge has let pass, until the conversation closes */
+  readonly #judged = new Map<string, Judgement>();
   readonly #waiting = new Map<string, PromiseWithResolvers<Decision>>();
   readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
@@ -56,6 +64,8 @@ export class Chat {
   #closing = false;
   /** Set from the moment that a reply is stopped until the next message */
   #stopping: Promise<void> | undefined;
+  /** Breaks off what the judge is deciding when the reply is stopped */
+  #judging = new AbortController();
   #lastUsedAt = Date.now();
 
   constructor(session: Session, options: Options) {
@@ -65,6 +75,7 @@ export class Chat {
       ...session.state,
       messages: session.state.messages.map(complete),
       kept: options.secrets.list(session.id).length,
+      passed: options.passed.count(session.id),
     };
     this.#options = options;
     session.on((event) =>
@@ -119,6 +130,7 @@ export class Chat {
     const { effort = null, attachments = [], automatic = false } = options;
     this.#automatic = automatic;
     this.#stopping = undefined;
+    this.#judging = new AbortController();
     this.#publish({ type: "started" });
     try {
       if (model !== this.#state.model || effort !== this.#state.effort) {
@@ -156,35 +168,38 @@ export class Chat {
   }
 
   async #check(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
-    const judgement = judge(action, this.#options.access);
-    if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
+    const ruling = applyRules(action, this.#options.access);
+    if (ruling.kind === "deny") return { allowed: false, reason: ruling.reason };
     try {
       await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
-      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question, givenUp));
+      const allowed = ruling.kind === "allow" || (await this.confirm(ruling.question, givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
   }
 
-  /** Asks the user and returns whether they agree. Throws if that ends before they have answered. */
+  /**
+   * Returns whether the user agrees. Asks them, unless they have allowed it before or the judge finds
+   * that they want it. Throws if that ends before there is an answer.
+   */
   async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);
-    if (this.#closing) throw new Error(CLOSED);
-    if (this.#stopping) throw new Error(STOPPED);
-    givenUp?.throwIfAborted();
-    if (this.#isAllowed(question)) return true;
+    if (this.#mayGoOn(question, givenUp)) return true;
+    const judgement = await this.#judge(question, givenUp);
+    if (judgement?.allowed || this.#mayGoOn(question, givenUp)) return true;
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
-    this.#publish({ type: "asked", approval: { id, ...question } });
+    this.#publish({ type: "asked", approval: { id, ...question, doubt: judgement?.reason } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     const scope = scopeOf(question);
     const target = targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
+    if (scope && decision === "deny" && !this.#stopping) permissions.add(this.id, REFUSED + scope);
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
     if (target && decision === "always") {
@@ -195,6 +210,34 @@ export class Chat {
       if (this.#isAllowed(other)) this.answer(id, "once");
     }
     return decision !== "deny";
+  }
+
+  /** Whether the user has allowed it before. Throws if the reply doesn't go on. */
+  #mayGoOn(question: Question, givenUp?: AbortSignal): boolean {
+    if (this.#closing) throw new Error(CLOSED);
+    if (this.#stopping) throw new Error(STOPPED);
+    givenUp?.throwIfAborted();
+    return this.#isAllowed(question);
+  }
+
+  /** Has the judge decide if the user wants that, and notes what it lets pass. */
+  async #judge(question: Question, givenUp?: AbortSignal): Promise<Judgement | null> {
+    const { judge, passed, permissions } = this.#options;
+    const scope = scopeOf(question);
+    // The model could try again, and find a judge that has another opinion than the user.
+    if (!judge.active || !scope || permissions.has(this.id, REFUSED + scope)) return null;
+    const before = this.#judged.get(scope);
+    if (before) return before;
+    const asking = { id: this.id, model: this.#state.model! };
+    const signals = [this.#judging.signal, ...(givenUp ? [givenUp] : [])];
+    const judgement = await judge.decide(question, asking, AbortSignal.any(signals));
+    // The user may have stopped the reply or allowed it for good in the meantime.
+    if (!judgement?.allowed || this.#mayGoOn(question, givenUp)) return judgement;
+    // An address can carry something out each time. The servers of the tools are the user's own.
+    if (question.kind === "tool" && question.readOnly) this.#judged.set(scope, judgement);
+    passed.add({ chatId: this.id, step: judgement.step, reason: judgement.reason });
+    this.#publish({ type: "passed", count: passed.count(this.id) });
+    return judgement;
   }
 
   /** Whether the user has agreed to more than one such question. Counts as a use. */
@@ -227,6 +270,7 @@ export class Chat {
 
   async stop(): Promise<void> {
     this.#stopping = this.#session.stop();
+    this.#judging.abort();
     for (const id of this.#waiting.keys()) this.answer(id, "deny");
     await this.#stopping;
   }
@@ -235,6 +279,7 @@ export class Chat {
     this.#closing = true;
     // The model stops first, or it would go on without the answers and ask for something else.
     this.#stopping = this.#session.stop();
+    this.#judging.abort();
     // Not the same as a refusal: if the work goes on after a restart, the question comes again.
     for (const answer of this.#waiting.values()) answer.reject(new Error(CLOSED));
     this.#waiting.clear();

@@ -138,7 +138,11 @@ export type FileChange = {
 };
 
 /** A question that is waiting for the user */
-export type Approval = Question & { id: string };
+export type Approval = Question & {
+  id: string;
+  /** Why the judge has left it to the user. null if it gave no answer, and not set if it wasn't asked */
+  doubt?: string | null;
+};
 
 /** Allow once, for the rest of the conversation or for good, or deny */
 export type Decision = "once" | "session" | "always" | "deny";
@@ -181,6 +185,8 @@ export type ChatState = {
   error: string | null;
   /** How many secrets the app has kept from the model or from others */
   kept: number;
+  /** How many steps went ahead because the judge found that the user wants them */
+  passed: number;
 };
 
 export type ChatEvent =
@@ -198,6 +204,7 @@ export type ChatEvent =
   | { type: "used"; usage: Usage; plan?: boolean }
   | { type: "failed"; error: string }
   | { type: "kept"; count: number }
+  | { type: "passed"; count: number }
   | { type: "finished" };
 
 /** null for what the settings or the conversation that asks say */
@@ -316,6 +323,7 @@ export const emptyChat: ChatState = {
   brokenServers: {},
   error: null,
   kept: 0,
+  passed: 0,
 };
 
 export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
@@ -351,6 +359,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, error: event.error };
     case "kept":
       return { ...state, kept: event.count };
+    case "passed":
+      return { ...state, passed: event.count };
     case "finished":
       return { ...state, running: false, activity: null };
   }
