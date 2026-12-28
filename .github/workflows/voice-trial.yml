@@ -1,0 +1,54 @@
+# Temporary: compares models, settings and filters for speech. Removed before the pull request is ready.
+name: voice-trial
+on:
+  push:
+    branches: [claude/project-thread-0f3t77]
+    paths: [.github/voice/**, .github/workflows/voice-trial.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: { name: speech, path: speech, run-id: 52232465592, github-token: "${{ github.token }}" }
+      - run: |
+          mkdir -p speech fleurs && cd fleurs
+          base=https://huggingface.co/datasets/google/fleurs/resolve/main/data/ja_jp
+          curl -fsSL $base/test.tsv -o test.tsv
+          curl -fsSL $base/audio/test.tar.gz | tar xz
+          ls ../speech; head -2 test.tsv
+          for author in handy-computer cstr; do curl -fsSL "https://huggingface.co/api/models?author=$author&limit=200" | jq -r '.[].id' | grep -iE 'cohere|qwen3-asr|ja|whisper-large|voxtral|granite|canary|nemotron' ; done
+          curl -fsSL "https://huggingface.co/api/models?search=Qwen3-ASR-1.7B&limit=60" | jq -r '.[].id'
+      - run: node .github/voice/record.mjs
+      - uses: actions/upload-artifact@v7
+        with: { name: heard, path: out, retention-days: 1 }
+  hear:
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - handy-computer/Qwen3-ASR-1.7B-gguf:Qwen3-ASR-1.7B-Q4_K_M.gguf near-call,near-plain,near-gain,far-call,far-plain,far-gain none
+          - handy-computer/Qwen3-ASR-1.7B-gguf:Qwen3-ASR-1.7B-Q4_K_M.gguf near-call,near-gain,far-call,far-plain,far-gain glossary
+          - handy-computer/Qwen3-ASR-1.7B-gguf:Qwen3-ASR-1.7B-Q4_K_M.gguf near-call,near-gain,far-call,far-plain,far-gain glossary-ja
+          - handy-computer/Qwen3-ASR-1.7B-gguf:Qwen3-ASR-1.7B-Q8_0.gguf near-gain,far-gain glossary-ja
+          - handy-computer/whisper-large-v3-gguf:whisper-large-v3-Q8_0.gguf near-gain,far-gain ja
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { name: heard, path: out }
+      - run: node .github/voice/hear.mjs ${{ matrix.run }}
