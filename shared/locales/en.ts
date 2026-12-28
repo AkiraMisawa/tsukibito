@@ -977,6 +977,10 @@ export const en = {
     newest: (version: number) => `now at version ${version}`,
     compare: "What changed",
     notComparable: "One of the two versions can't be read, so they can't be compared.",
+    page: {
+      error: (text: string) => `The page has a mistake: ${text}`,
+      blocked: (address: string) => `The page can't reach anything outside of it, so this doesn't work: ${address}`,
+    },
     sheet: {
       conflict:
         "Somebody else has saved this file meanwhile. Your last changes are not saved until you choose. What is saved stays in the list of versions either way.",
