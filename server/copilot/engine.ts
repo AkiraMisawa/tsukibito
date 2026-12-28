@@ -33,12 +33,16 @@ import { toSdkTool } from "./tools.ts";
  * that are rarely needed, through tool_search_tool.
  */
 const COMMON_TOOLS = ["builtin:web_fetch", "builtin:tool_search_tool", "mcp:*", "custom:*"];
-/** To read long results of MCP tools, which are written to files */
-const RESULT_TOOLS = ["builtin:view", "builtin:grep"];
-/** permissions.ts decides what they may read and write */
+/**
+ * To read long results of MCP tools, which are written to files. Some models, such as gpt-5.5, get
+ * `rg` in place of `grep`.
+ */
+const RESULT_TOOLS = ["view", "grep", "rg"].map((name) => `builtin:${name}`);
+/** permissions.ts decides what they may read and write. The same models get `apply_patch` to write. */
 const EXPERT_TOOLS = [
   ...COMMON_TOOLS,
-  ...["skill", "view", "grep", "glob", "create", "edit"].map((name) => `builtin:${name}`),
+  ...RESULT_TOOLS,
+  ...["skill", "glob", "create", "edit", "apply_patch"].map((name) => `builtin:${name}`),
 ];
 /** Long commands go on in the background, where the model reads and stops them. */
 const COMMAND_TOOLS = ["", "read_", "stop_"].flatMap((action) =>

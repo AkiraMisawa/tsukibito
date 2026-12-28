@@ -56,7 +56,7 @@ ${MANNERS}
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough.
+Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
 ${list.join("\n") || "There are none yet."}
 
 If an expert should start by itself, at set times or once files such as batch results are complete, set it up with save_trigger.
