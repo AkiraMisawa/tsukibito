@@ -36,8 +36,13 @@ export const byTeam = (login: string, body: string, time: string) => ({
 /** What `publish` tells the expert to do. */
 export const propose = (change: { title: string; description: string; branch: string }) => ({
   name: "propose_change",
-  args: { repository: "pricer", ...ANSWERS, ...change },
+  args: { repository: "pricer", tests: ["npm test"], ...ANSWERS, ...change },
 });
+
+/** As if the tests that `propose` names had just passed. The app forgets that when it starts again. */
+export async function passTests(id: string, copy = copies()[0]!): Promise<void> {
+  (await host.agent).testRuns.note(id, { command: `cd "${copy}" && npm test`, exitCode: 0 });
+}
 
 /** Has an expert open a pull request, and returns the conversation. */
 export async function publish(forge: FakeForge): Promise<string> {

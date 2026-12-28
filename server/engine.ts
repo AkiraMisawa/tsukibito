@@ -84,7 +84,7 @@ export type EngineHooks = {
 };
 
 /** A command that has ended */
-export type CommandRun = { command: string; output: string; exitCode: number };
+export type CommandRun = { command: string; output: string; exitCode: number; sandboxed: boolean };
 
 /** An open conversation */
 export interface Session {

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COMMAND_JUDGE, JUDGE } from "../server/judge.ts";
+import { SENT_BACK } from "../server/testRuns.ts";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
 
@@ -28,6 +29,8 @@ export type FakeOptions = {
   port?: number;
   /** Tools to call one by one before replying. Those in a list are called at the same time. */
   calls?: (Call | Call[])[];
+  /** Whether it calls propose_change once more when that comes back. It does when omitted */
+  insists?: boolean;
   /** Refuses the requests that contain this text. */
   refuse?: string;
   /** What the judge answers. Allows everything when omitted */
@@ -45,12 +48,29 @@ export const isJudging = (request: string) =>
 /** Holds for pages and tools, and for commands */
 export const ALLOWED = JSON.stringify({ allow: true, decision: "allow", reason: "You have asked for it" });
 
+/**
+ * The next calls of a fake model. A change that nobody has tested comes back to it. It then insists,
+ * because most tests are about something else, unless `insists` is false.
+ */
+export function pickCalls({ calls = [], insists = true }: FakeOptions, each = (calls: Call[]): Call[][] => [calls]) {
+  const waiting = calls.map((call) => [call].flat()).flatMap(each);
+  let proposed: Call | undefined;
+  return (request: string, input: unknown): Call[] | undefined => {
+    const results = (Array.isArray(input) ? input : []).filter(({ type }) => type === "function_call_output");
+    if (insists && proposed && JSON.stringify(results.at(-1) ?? "").includes(SENT_BACK)) return [proposed];
+    const index = waiting.findIndex(([call]) => !call!.by || request.includes(call!.by));
+    const [next] = index === -1 ? [] : waiting.splice(index, 1);
+    proposed = next?.find(({ name }) => name === "propose_change") ?? proposed;
+    return next;
+  };
+}
+
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
   const { delayMs = 0, until, port = 0, judge = () => ALLOWED } = options;
   const requests: Request[] = [];
   const judged: FakeModel["judged"] = [];
-  const calls = (options.calls ?? []).map((call) => [call].flat());
+  const pick = pickCalls(options);
 
   const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
@@ -92,8 +112,7 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
-    const index = calls.findIndex(([call]) => !call!.by || whole.includes(call!.by));
-    const [next] = isReply && index !== -1 ? calls.splice(index, 1) : [];
+    const next = isReply ? pick(whole, body.input) : undefined;
     if (next) {
       const output = next.map(({ name, args }, output_index) => {
         const number = `${requests.length}_${output_index}`;

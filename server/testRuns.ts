@@ -1,0 +1,127 @@
+import { existsSync, lstatSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Tests, Tried } from "../shared/chat.ts";
+import type { CommandRun } from "./engine.ts";
+import { inCopy, type OpenCopy } from "./openCopies.ts";
+
+type Run = { command: string; exitCode: number; endedAt: number };
+
+/** So many runs of each conversation are kept. */
+const LATEST = 200;
+
+/** Texts for people and pictures, which no test reads. Others, such as .txt, can be data of the tests. */
+const NO_CODE = /\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$/i;
+
+/**
+ * Which commands have run in a conversation and how they ended, so that nobody has to believe what
+ * the expert says about it. Kept in memory: after a restart, the expert runs its tests again.
+ */
+export class TestRuns {
+  readonly #runs = new Map<string, Run[]>();
+  /** The changes that went back to their expert, by conversation and repository */
+  readonly #sentBack = new Set<string>();
+  /** When a copy got what others have changed, by conversation and repository */
+  readonly #takenIn = new Map<string, number>();
+
+  note(chatId: string, { command, exitCode }: Pick<CommandRun, "command" | "exitCode">): void {
+    const runs = this.#runs.get(chatId) ?? [];
+    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt: Date.now() }].slice(-LATEST));
+  }
+
+  /** Called when a copy has got what others have changed. The tests then have to show that both work together. */
+  takeIn(chatId: string, place: string): void {
+    this.#takenIn.set(`${chatId} ${place}`, Date.now());
+  }
+
+  /**
+   * How the tests of a change stand. `named` are the commands that the expert says have tested it,
+   * `paths` the files that it changes in the copy, and `missing` is what couldn't be tested and why.
+   */
+  look(chatId: string, change: { copy: OpenCopy; copies: OpenCopy[]; paths: string[]; named: string[]; missing?: string }): Tests {
+    const { copy, copies, paths, named, missing } = change;
+    if (paths.every((path) => NO_CODE.test(path))) return { standing: "unneeded", tried: [] };
+    const runs = (this.#runs.get(chatId) ?? []).toReversed();
+    const takenIn = this.#takenIn.get(`${chatId} ${copy.place}`) ?? 0;
+    const changedAt = Math.max(takenIn, ...paths.map((path) => lastChange(join(copy.directory, path))));
+    const tried = [...new Set(named.map((command) => inCopy(command, [copy])?.command ?? command.trim()))].map(
+      (command): Tried => {
+        const run = runs.find((one) => ran(one, command, copy, copies));
+        if (!run) return { command, result: "not-run" };
+        if (run.endedAt < changedAt) return { command, result: "outdated" };
+        if (hidesResult(run.command, copies)) return { command, result: "hidden" };
+        return run.exitCode === 0 ? { command, result: "passed" } : { command, result: "failed", exitCode: run.exitCode };
+      },
+    );
+    const passed = tried.filter(({ result }) => result === "passed").length;
+    if (passed > 0 && passed === tried.length && !missing) return { standing: "passed", tried };
+    return { standing: passed > 0 ? "partly" : "untested", tried, ...(missing && { said: missing }) };
+  }
+
+  /** Whether a change that isn't tested goes back to its expert, which happens once for each change. */
+  sendsBack(chatId: string, place: string): boolean {
+    const id = `${chatId} ${place}`;
+    if (this.#sentBack.has(id)) return false;
+    this.#sentBack.add(id);
+    return true;
+  }
+
+  /** Called when the user has seen a change. The next one can go back again. */
+  close(chatId: string, place: string): void {
+    this.#sentBack.delete(`${chatId} ${place}`);
+  }
+
+  forget(chatId: string): void {
+    this.#runs.delete(chatId);
+    for (const kept of [this.#sentBack, this.#takenIn]) {
+      for (const id of kept.keys()) if (id.startsWith(`${chatId} `)) kept.delete(id);
+    }
+  }
+}
+
+const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
+  failed: "failed",
+  outdated: "ran before the last change of the files",
+  hidden: "its exit code says nothing, because of a pipe, a ; or ||. Send long output to a file instead",
+  "not-run": "has not run in this copy, or was still running",
+};
+
+export const SENT_BACK = "The user hasn't seen this yet, because it isn't tested";
+
+/** What the expert hears when its change goes back */
+export function describeMissing({ tried }: Tests): string {
+  const open = tried.flatMap(({ command, result, exitCode }) =>
+    result === "passed" ? [] : [`- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`],
+  );
+  return [
+    `${SENT_BACK}:`,
+    ...(open.length > 0 ? open : ["- tests names no command that has passed, or untested says that something is missing"]),
+    "Correct that and run what is missing. If something is in the way, look for another way. Then call propose_change again. What you still can't test goes into untested, and the user decides.",
+  ].join("\n");
+}
+
+/** When a file was changed last, also by a new name or by other rights. For one that is gone, that of its folder */
+function lastChange(path: string): number {
+  return existsSync(path) || path === dirname(path) ? lstatSync(path).ctimeMs : lastChange(dirname(path));
+}
+
+/** Whether this was the command, or a part of it, in this copy. `cd` can have come before if there is no other copy. */
+function ran({ command }: Run, wanted: string, copy: OpenCopy, copies: OpenCopy[]): boolean {
+  const found = inCopy(command, copies);
+  if (found ? found.copy.place !== copy.place : copies.length > 1) return false;
+  const text = found?.command ?? command.trim();
+  return text === wanted || text.split("&&").some((part) => part.trim() === wanted);
+}
+
+const PIPEFAIL = /^\s*set -\w*o pipefail\s*(?:;|&&|\n)\s*/;
+
+/** Whether a command can end well although a part of it has failed */
+function hidesResult(command: string, copies: OpenCopy[]): boolean {
+  const text = inCopy(command, copies)?.command ?? command;
+  const plain = text
+    .replace(PIPEFAIL, "")
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "x")
+    .replace(/&>>?|\d?[<>]&\d?-?/g, " ")
+    .replaceAll("&&", " ")
+    .trim();
+  return PIPEFAIL.test(text) ? /\|\||[;&\n]/.test(plain) : /[|;&\n]/.test(plain);
+}

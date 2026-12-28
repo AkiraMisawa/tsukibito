@@ -64,6 +64,7 @@ const propose = (more: object = {}): Call => ({
     title: "Round prices",
     description: "Prices were not rounded",
     branch: "round-prices",
+    tests: ["npm test"],
     ...ANSWERS,
     ...more,
   },
@@ -225,6 +226,37 @@ test("a change becomes a pull request once the user allows it", { tags: ["DEV-7"
   );
   expect(forge.pullRequests).toHaveLength(1);
   expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
+});
+
+test("a change that isn't tested goes back to the expert once", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "2\n");
+  const untested = "There is no browser on this computer";
+  await restartWith({ words: ["ok"], calls: [propose(), propose({ untested })], insists: false });
+  const { questions } = await talk(id);
+  // The first time, only the expert has heard of it.
+  expect(outputs().at(-2)).toContain("The user hasn't seen this yet, because it isn't tested:\n- npm test: has not run");
+  const tests = { standing: "untested", tried: [{ command: "npm test", result: "not-run" }], said: untested };
+  expect(questions).toMatchObject([{ kind: "change", tests }]);
+  expect(forge.pullRequests).toHaveLength(1);
+});
+
+test.runIf(SANDBOX)("an expert tests its change before the user sees it", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "2\n");
+  const tests = ["grep -q 2 price.txt", "grep -q 3 price.txt"];
+  const run = (text: string) => command(`cd "${copy(".")}" && ${text}`);
+  const calls = [run(tests[0]!), run(tests[1]!), propose({ tests }), run("echo 3 >> price.txt"), ...tests.map(run), propose({ tests })];
+  await restartWith({ words: ["ok"], calls, insists: false });
+  const { questions } = await talk(id, "deny");
+  expect(outputs().at(-5)).toContain("- grep -q 3 price.txt: failed with exit code 1");
+  expect(outputs().at(-5)).not.toContain("- grep -q 2 price.txt");
+  const tried = tests.map((command) => ({ command, result: "passed" }));
+  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "passed", tried } }]);
 });
 
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {

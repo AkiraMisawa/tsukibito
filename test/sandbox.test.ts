@@ -225,7 +225,7 @@ test("a command that asks to leave the sandbox is not in it", { tags: ["DEV-5"] 
 });
 
 // test/development.test.ts lets both SDKs call these. Here they get what the SDKs would give them.
-test("the app hears of commands that ended in the sandbox, and the model what the app says", { tags: ["DEV-20"] }, async () => {
+test("the app hears of commands that have ended, and the model what the app says", { tags: ["DEV-20", "DEV-26"] }, async () => {
   const runs: CommandRun[] = [];
   let answer: string | null = "Run it again";
   const afterCommand = async (run: CommandRun) => {
@@ -234,19 +234,26 @@ test("the app hears of commands that ended in the sandbox, and the model what th
   };
 
   const claude = async (event: object) => {
-    const [{ hooks: [hook] = [] } = {}] = commandHooks(afterCommand)!.PostToolUse!;
+    const [{ hooks: [hook] = [] } = {}] = commandHooks(true, afterCommand)!.PostToolUse!;
     const said = await hook!(event as never, undefined, { signal: new AbortController().signal });
     return (said as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext;
   };
   const failed = { hook_event_name: "PostToolUseFailure", tool_input: { command: "a" }, error: "Exit code 127\nno a" };
   expect(await claude(failed)).toBe(answer);
   expect(await claude({ ...failed, error: "Stopped" })).toBeUndefined();
-  expect(await claude({ ...failed, tool_input: { command: "a", dangerouslyDisableSandbox: true } })).toBeUndefined();
+  await claude({ ...failed, tool_input: { command: "a", dangerouslyDisableSandbox: true } });
   const tool_response = { stdout: "b", stderr: "c" };
-  await claude({ hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response });
+  const ended = { hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response };
+  await claude(ended);
+  await claude({ ...ended, tool_response: { ...tool_response, returnCodeInterpretation: "Files differ" } });
+  // These haven't ended by themselves.
+  await claude({ ...ended, tool_response: { ...tool_response, backgroundTaskId: "1" } });
+  await claude({ ...ended, tool_response: { ...tool_response, interrupted: true } });
   expect(runs.splice(0)).toEqual([
-    { command: "a", output: "no a", exitCode: 127 },
-    { command: "a | b", output: "b\nc", exitCode: 0 },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: true },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: false },
+    { command: "a | b", output: "b\nc", exitCode: 0, sandboxed: true },
+    { command: "a | b", output: "b\nc", exitCode: 1, sandboxed: true },
   ]);
 
   const hook = commandHook(afterCommand);
@@ -261,13 +268,14 @@ test("the app hears of commands that ended in the sandbox, and the model what th
     return said && (said.modifiedResult as { textResultForLlm: string }).textResultForLlm;
   };
   expect(await copilot({ command: "a" }, "no a", 127)).toBe("no a\nRun it again");
-  expect(await copilot({ command: "a" }, "no a", 127, false)).toBeUndefined();
+  await copilot({ command: "a" }, "no a", 127, false);
   // This one goes on in the background until its output is read.
   expect(await copilot({ command: "b" }, "")).toBeUndefined();
   expect(await copilot({ shellId: "0" }, "no b", 1)).toBe("no b\nRun it again");
   expect(runs).toEqual([
-    { command: "a", output: "no a", exitCode: 127 },
-    { command: "b", output: "no b", exitCode: 1 },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: true },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: false },
+    { command: "b", output: "no b", exitCode: 1, sandboxed: true },
   ]);
 
   answer = null;

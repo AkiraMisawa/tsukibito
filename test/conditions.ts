@@ -60,12 +60,18 @@ function shiftFileTimes(now: () => number): void {
   const began = now();
   const move = <Found>(found: Found): Found => {
     // Files that a test has given a time of their own keep it. The clock has no fractions of a millisecond.
-    if (found instanceof fs.Stats && found.mtimeMs >= began && found.mtimeMs < now() + 1) found.mtimeMs += ahead;
+    if (!(found instanceof fs.Stats)) return found;
+    for (const time of ["mtimeMs", "ctimeMs"] as const) {
+      if (found[time] >= began && found[time] < now() + 1) found[time] += ahead;
+    }
     return found;
   };
-  const { statSync, promises } = fs;
+  const { statSync, lstatSync, promises } = fs;
   const { stat } = promises;
-  Object.assign(fs, { statSync: (...given: Parameters<typeof statSync>) => move(statSync(...given)) });
+  Object.assign(fs, {
+    statSync: (...given: Parameters<typeof statSync>) => move(statSync(...given)),
+    lstatSync: (...given: Parameters<typeof lstatSync>) => move(lstatSync(...given)),
+  });
   Object.assign(promises, { stat: async (...given: Parameters<typeof stat>) => move(await stat(...given)) });
   syncBuiltinESMExports();
 }
