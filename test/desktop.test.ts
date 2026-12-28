@@ -232,6 +232,39 @@ test("offers another build, and says why it can't install it", { tags: ["APP-4"]
   expect(await iconMenu(electron)).toEqual(menu);
 });
 
+test("looks for another build again when it couldn't at first", { tags: ["APP-4"] }, async () => {
+  let asked = 0;
+  const server = createServer(({ socket }, response) => {
+    asked++;
+    if (asked === 1) socket.destroy();
+    else if (asked === 2) response.writeHead(503).end();
+    // The third one gets no answer.
+    else if (asked > 3) response.end(JSON.stringify({ version: "99.0.0" }));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => void server.close());
+  // Lets the time pass quickly, and keeps how long the app would have waited.
+  const probe = write(
+    "probe.cjs",
+    `const timers = require("node:timers/promises");
+     const { setTimeout: sleep } = timers;
+     const { timeout } = AbortSignal;
+     globalThis.waits = [];
+     timers.setTimeout = (ms, ...more) => {
+       if (ms < 60_000) return sleep(ms, ...more);
+       waits.push(ms / 60_000);
+       return waits.length > 3 ? new Promise(() => {}) : sleep(1);
+     };
+     AbortSignal.timeout = (ms) => timeout(ms === 30_000 ? 300 : ms);
+     require("node:module").syncBuiltinESMExports();`,
+  );
+  const env = { TSUKIBITO_BUILDS: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  const { electron } = await openDesktop({}, { env, probe });
+  await expect.poll(() => iconMenu(electron)).toContain("Update to 99.0.0");
+  const waits = () => electron.evaluate(() => (globalThis as unknown as { waits: number[] }).waits);
+  await expect.poll(waits).toEqual([1, 2, 4, 240]);
+});
+
 const run = promisify(execFile);
 
 test("changes nothing when a download fails", { tags: ["APP-1"] }, async () => {
