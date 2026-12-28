@@ -22,6 +22,13 @@ export function workerOn(request: ExpertRequest | undefined): string | null {
   return request?.review ? REVIEWER : (request?.expert ?? null);
 }
 
+/** Whoever is in charge of a request, and then everybody who helps with it, once each */
+export function crewOf(request: ExpertRequest, people: People): Person[] {
+  const lead = people(workerOn(request));
+  const helpers = new Set(request.parts?.map(({ expert }) => expert));
+  return [lead, ...[...helpers].filter((id) => id !== lead.id).map(people)];
+}
+
 export function meet(experts: Expert[], manager: string, reviewer: string): People {
   const known = new Map(experts.map((expert) => [expert.id, expert]));
   return (id) => {

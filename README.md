@@ -6,7 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
-- Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
+- Bring experts, repositories and folders together in a project for one goal. Each topic is a thread beside the conversation, on which several experts can work together, and everybody shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
 - See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
@@ -157,11 +157,11 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 | Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
-Then ask for what you need, one thing after the other. The requests stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the request shows them all. Click on one to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
+Then ask for what you need. tsukibito makes a thread for each topic. The threads stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands and who works on it, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the thread shows them all. Click on a thread to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 
-A request goes to the expert that fits. If none does, tsukibito does it itself in the same way, with the folders and repositories of the project. So a project also works before you have any expert.
+The expert that fits is in charge of a thread. Where it needs what others know, it asks other experts of the project and goes on with their answers, all in the same thread. If no expert fits, tsukibito is in charge itself, with the folders and repositories of the project. So a project also works before you have any expert.
 
-Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its requests, or out again.
+Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its threads, or out again.
 
 Under **Files** is what the project keeps:
 

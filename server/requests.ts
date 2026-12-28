@@ -2,22 +2,28 @@ import type { PendingReplies, RequestOrigin } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Steps } from "../shared/steps.ts";
 import { readIfExists, writeJson } from "./files.ts";
+import type { Outgoing } from "./outbox.ts";
+
+/** What work that began by itself keeps to */
+export type Limits = Pick<Outgoing, "maxTokens" | "byHand">;
 
 export type RequestRecord = {
   /** Expert id. null if tsukibito does it itself, which it only does in a project */
   expert: string | null;
   /** Given by tsukibito. Requests the user started directly have none */
   title?: string;
-  /** Set when tsukibito made the request */
+  /** Set when tsukibito made the request, or whoever is in charge of the one that it helps with */
   askedBy?: RequestOrigin;
-  /** The conversation of tsukibito that gets the result */
+  /** The conversation that gets the result */
   reportTo?: string;
   /** Whether that conversation knows that the expert ended without a result */
   told?: boolean;
   /** What the user has said to the expert in a conversation of tsukibito, which shows it with the answer */
   replies?: PendingReplies;
-  /** Set if tsukibito goes on after the result. Results with the same value go to it together */
+  /** Set if whoever has asked goes on after the result. Results with the same value go to them together */
   followUp?: string;
+  /** What they keep to when they go on */
+  limits?: Limits;
   /** Whether the user has deleted the conversation in `askedBy` */
   askerGone?: boolean;
   /** When it was made (ISO 8601), if that was before its conversation began */
@@ -77,6 +83,23 @@ export class Requests {
 
   get(id: string): RequestRecord | undefined {
     return this.#records.get(id);
+  }
+
+  /** The request that this one helps with */
+  threadOf(id: string): string | undefined {
+    const asker = this.#records.get(id)?.askedBy?.chatId;
+    return asker !== undefined && this.#records.has(asker) ? asker : undefined;
+  }
+
+  /** The requests that help with this one */
+  helpersOf(id: string): string[] {
+    if (!this.#records.has(id)) return [];
+    return this.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
+  }
+
+  /** The conversations of a thread: its own, and those of its parts */
+  withHelpers(id: string): string[] {
+    return [id, ...this.helpersOf(id)];
   }
 
   set(id: string, record: RequestRecord): void {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
@@ -48,6 +48,12 @@ const askSchema = z.strictObject({
 
 const askInProjectSchema = askSchema.extend({
   expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
+  title: z.string().min(1).describe("Short topic. When continuing a request, its title"),
+});
+
+/** For whoever is in charge of a request, who always gets the answers */
+const askOthersSchema = askSchema.omit({ follow_up: true, effort: true }).extend({
+  title: z.string().min(1).describe("The part, in a few words. When continuing a request, its title"),
 });
 
 const stepsSchema = z.strictObject({
@@ -152,6 +158,10 @@ type RequestPlace = {
   project?: ProjectProfile;
   /** The task of the user that the request is about */
   task?: Task;
+  /** The experts that it can ask for a part of the work */
+  others: Expert[];
+  /** Set if it helps with the request of someone else, who has this name */
+  asker?: string;
 };
 
 /** Tools of the review agent. It gets none that could take what others have written elsewhere. */
@@ -162,7 +172,7 @@ export function reviewerTools(agent: Agent): Tool[] {
 /** Tools of whoever works on a request */
 export function requestTools(
   agent: Agent,
-  { expert, repositories, workspace, project, task }: RequestPlace,
+  { expert, repositories, workspace, project, task, others, asker }: RequestPlace,
 ): Tool[] {
   const { id = null, directory = project?.directory } = expert ?? {};
   const result = z.strictObject({
@@ -191,7 +201,18 @@ export function requestTools(
         return "Marked as done";
       },
     ),
-    askingTool(agent),
+    // Only whoever is in charge asks the user to decide something.
+    ...(asker === undefined ? [askingTool(agent)] : []),
+    ...(others.length > 0
+      ? [
+          tool(
+            "ask_expert",
+            "Ask another expert for a part of the current request",
+            askOthersSchema,
+            (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
+          ),
+        ]
+      : []),
     ...(workspace ? [...repositoryTools(agent, repositories, workspace), ...pullRequestTools(agent)] : []),
     // An expert knows where its own knowledge is.
     ...(expert ? [] : knowledgeTools(agent)),
@@ -298,8 +319,9 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
         id: z.string(),
         page: z.int().min(1).max(999).optional().describe("1 is the end. The higher, the further back"),
       }),
-      async ({ id, page = 1 }) => {
-        if (expert && agent.requests.get(id)?.expert !== expert) throw new Error("No such request");
+      async ({ id, page = 1 }, { chatId }) => {
+        const isOwn = agent.requests.get(id)?.expert === expert || agent.requests.threadOf(id) === chatId;
+        if (expert && !isOwn) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
           .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
