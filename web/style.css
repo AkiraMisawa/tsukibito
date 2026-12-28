@@ -565,6 +565,43 @@ h1 {
   outline-offset: -2px;
 }
 
+/* Leads back from the settings */
+.back {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 22rem;
+  min-height: var(--control);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back > svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.back + h1 {
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+}
+
 /* The line below the header is theirs too. */
 header > .tabs {
   align-self: stretch;
@@ -1234,16 +1271,31 @@ li:nth-child(3n) .eyes {
   margin-top: 8px;
 }
 
-.stopped > div:not(.choices) {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
+/* What was not done although the work needs it. No box, because nothing waits for the user */
+
+.not-done {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
 }
 
-.stopped > div + div:not(.choices) {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--rule);
+.not-done > div + div {
+  margin-top: 8px;
+}
+
+:is(.not-done, .checks) code {
+  font: 400 var(--small)/1.6 var(--mono);
+}
+
+:is(.not-done, .checks) .content {
+  margin: 2px 0 4px;
+}
+
+button.go-on {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Questions with choices */
@@ -1758,6 +1810,16 @@ input::placeholder {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+button.kept {
+  min-height: 1.7rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
 }
 
 .kept,
@@ -2290,6 +2352,84 @@ footer.sending {
 
 .pane[hidden] {
   display: none;
+}
+
+/*
+ * What the automatic mode has checked, beside a conversation. The conversation has no box of its own:
+ * its parts stand one below the other in a page or a pane, which gets a second column for this.
+ */
+:is(.stage, .half):has(> .checks) {
+  container: talk / inline-size;
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+}
+
+.half:not(.panel):has(> .checks) {
+  position: relative;
+}
+
+:has(> .checks) > header {
+  grid-area: 1 / 1 / auto / -1;
+}
+
+:has(> .checks) > .topic {
+  grid-area: 2 / 1;
+}
+
+:has(> .checks) > .messages {
+  grid-area: 3 / 1;
+}
+
+:has(> .checks) > footer {
+  grid-area: 4 / 1;
+}
+
+.panel.checks {
+  --width: var(--pane-width, 24rem);
+  position: relative;
+  grid-area: 2 / 2 / -1;
+  width: clamp(20rem, var(--width), 100cqw - 26rem);
+  box-shadow: none;
+}
+
+@container talk (max-width: 46rem) {
+  .panel.checks {
+    position: absolute;
+    inset: 0 0 0 auto;
+    grid-area: 2 / 1 / -1 / -1;
+    width: min(max(20rem, var(--width)), 100%);
+    box-shadow: -12px 0 32px rgb(0 0 0 / 0.16);
+  }
+}
+
+@container talk (max-width: 30rem) {
+  .panel.checks {
+    width: 100%;
+  }
+}
+
+.checks li {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.pane.checks details {
+  margin: 0;
+}
+
+.checks details li {
+  padding: 2px 0 2px 1rem;
+  border: 0;
+}
+
+.pane.checks .scroll summary {
+  color: inherit;
+  font-size: inherit;
+}
+
+.checks .scroll > p {
+  margin-top: 16px;
 }
 
 /* A file can be as wide as a table */

@@ -18,10 +18,11 @@ export type Judged = {
   step: Step;
   reason: string;
   /**
-   * Not set if it passed. "open" while the user can allow it below the reply, "allowed" when they
-   * have, "done" once it has then gone ahead, and "over" if the work went on without it
+   * Not set if it passed. The user can allow it while it is "open", which shows it below the reply,
+   * and also when it is "skipped", because the agent has done something else since. It is "allowed" when
+   * they have, "done" once it has then gone ahead, and "over" if they went on without it.
    */
-  stopped?: "open" | "allowed" | "done" | "over";
+  stopped?: "open" | "skipped" | "allowed" | "done" | "over";
 };
 
 /** The same as the settings show it. `title` is the one of the conversation, or null if it is gone */
@@ -29,7 +30,7 @@ export type ShownJudged = Judged & { title: string | null };
 
 export type StoppedStep = Pick<Judged, "id" | "step" | "reason">;
 
-/** What the judge has decided in a conversation: how often, and what the user can still allow */
+/** What the judge has decided in a conversation: how often, and what the work still needs */
 export type JudgedHere = { passed: number; stopped: number; open: StoppedStep[] };
 
 /** What the user wants to be asked about each time */
