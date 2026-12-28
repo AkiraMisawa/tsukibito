@@ -358,6 +358,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-18** ⌘., on Windows and Linux Ctrl+., closes the pane on the right and opens it again with what it showed, and so does a button. That goes for every page that has one. A pane that is closed beside a conversation stays closed after a reload, and opens when the user opens something in it. While it is closed, its button shows how many requests of the project need the user.
 - **SCREEN-19** A click on the heading of the projects or of the experts in the list on the left folds them, and another one shows them again. They stay folded after a reload. The heading then says whether one of them needs the user or is in progress, and their numbers go to the entries that are still shown.
 - **SCREEN-20** Cells copied from a table look the same in a mail. Spreadsheets get the exact numbers and how they are shown, and are told to take no other text for a number, a date or a formula.
+- **SCREEN-21** The user drags the edge of the list on the left or of a pane on the right to change its width, or moves it with the arrow keys. A double click on the edge brings the usual width back. The width stays after a reload, and an open file has one of its own. The page beside it always keeps enough room. On a narrow screen the widths are fixed.
 
 ## Desktop app
 
