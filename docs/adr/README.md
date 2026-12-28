@@ -90,11 +90,12 @@ To decide differently, write a new decision that says in its context what has ch
 | [A question to the user ends the reply](0027-a-question-to-the-user-ends-the-reply.md) | server/inquiries.ts, ASK-2, ASK-3 |
 | [What the judge stops goes back to the agent](0028-what-the-judge-stops-goes-back-to-the-agent.md) | server/judge.ts, server/judgedSteps.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-24, SAFE-25 |
 | [Commands run in the sandbox, and a judge decides about leaving it](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, server/finalCommands.ts, DEV-3, DEV-5, SAFE-27 |
-| [The user can have changes to a repository published unasked](0030-the-user-can-have-changes-to-a-repository-published-unasked.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16, DEV-17 |
+| [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
+| [The user can have changes to a repository published unasked](0031-the-user-can-have-changes-to-a-repository-published-unasked.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16, DEV-17 |
 
 ## Replaced
 
 - [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md), by [0016-the-screen-lists-projects-above-the-experts.md](0016-the-screen-lists-projects-above-the-experts.md)
 - [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md), by [0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md)
-- [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md), by [0030-the-user-can-have-changes-to-a-repository-published-unasked.md](0030-the-user-can-have-changes-to-a-repository-published-unasked.md)
+- [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md), by [0031-the-user-can-have-changes-to-a-repository-published-unasked.md](0031-the-user-can-have-changes-to-a-repository-published-unasked.md)
 - [A model asked by the app judges steps, not the SDKs](0026-a-model-asked-by-the-app-judges-steps-not-the-sdks.md), by [0028-what-the-judge-stops-goes-back-to-the-agent.md](0028-what-the-judge-stops-goes-back-to-the-agent.md)

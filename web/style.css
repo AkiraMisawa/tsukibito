@@ -2835,13 +2835,13 @@ footer.sending {
   text-decoration: none;
 }
 
-/* A spreadsheet has scrollbars of its own, so it takes the room that is there. */
-.pane > .scroll:has(> .sheet-view) {
+/* A spreadsheet or a page has scrollbars of its own, so it takes the room that is there. */
+.pane > .scroll:has(> .filling) {
   display: flex;
   flex-direction: column;
 }
 
-.sheet-view {
+.filling {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -2849,7 +2849,7 @@ footer.sending {
   margin: 0 -16px -16px;
 }
 
-.sheet-view > :not(.sheet-frame) {
+.filling > :not(.sheet-frame, iframe) {
   margin: 8px 16px;
 }
 
@@ -2865,6 +2865,14 @@ footer.sending {
 
 .origins .plain {
   color: var(--link);
+}
+
+.filling > iframe {
+  flex: 1;
+  border: 0;
+  /* As others see it. Most pages have no dark look */
+  background: #fff;
+  color-scheme: light;
 }
 
 .sheet-frame {

@@ -496,7 +496,7 @@ test("nothing is written outside of the memory and the files", { tags: ["PROJ-5"
 
 test("the user saves and deletes what a project keeps", { tags: ["PROJ-6"] }, async () => {
   const project = await addProject();
-  write(`projects/${project}/files/page.html`, "<script>alert(1)</script>");
+  write(`projects/${project}/files/page.svg`, "<script>alert(1)</script>");
   write(`projects/${project}/files/long.txt`, "a".repeat(200_001));
   writeFileSync(join(home, "projects", project, "files", "picture.png"), Buffer.from([0x89, 0, 0xff]));
   expect(await shown(project, "files/picture.png")).toEqual({ text: null, cut: false });
@@ -504,14 +504,56 @@ test("the user saves and deletes what a project keeps", { tags: ["PROJ-6"] }, as
   expect(long).toMatchObject({ cut: true });
   expect(long.text).toHaveLength(200_000);
 
-  const copy = await app.request(`${ORIGIN}/api/projects/${project}/copy?file=files/page.html`);
+  const copy = await app.request(`${ORIGIN}/api/projects/${project}/copy?file=files/page.svg`);
   expect(await copy.text()).toBe("<script>alert(1)</script>");
   // The browser must not open it as a page of the app.
   expect(copy.headers.get("content-disposition")).toBe("attachment");
   expect(copy.headers.get("content-type")).toBe("application/octet-stream");
 
-  expect((await remove(`/api/projects/${project}/file?file=files/page.html`)).ok).toBe(true);
+  expect((await remove(`/api/projects/${project}/file?file=files/page.svg`)).ok).toBe(true);
   expect((await files(project)).map(({ title }) => title).sort()).toEqual(["long.txt", "picture.png"]);
+});
+
+test("a page takes its limits along, and the model hears of them", { tags: ["PROJ-42", "SAFE-28"] }, async () => {
+  addExpert("stock", "Stock");
+  const page = (name: string, content: string, more = {}) => keep(STOCK, { kind: "files", name, content, ...more });
+  const chart = '<title>Boxes</title><script src="https://pears.invalid/chart.js"></script><script>draw()</script>';
+  await restartWith({
+    words: ["Done"],
+    calls: [
+      page("fit.htm", "<p>4 boxes</p><img src='data:,'>"),
+      page("chart.html", chart),
+      page("chart.html", "localStorage.boxes", { part: "draw()" }),
+      page("chart.md", chart),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project, expert: "stock" }));
+  const { input } = azure.requests.at(-1)!.body as { input: { type: string; output?: string }[] };
+  const outside = "A page can't load anything. Write into it what it needs instead of https://pears.invalid/chart.js";
+  const stored = "A page can't store anything in the browser, so it stops where it tries to";
+  expect(input.filter(({ type }) => type === "function_call_output").map(({ output }) => String(output))).toEqual([
+    "Saved as files/fit.htm",
+    `Saved as files/chart.html\n${outside}`,
+    `Saved as files/chart.html\n${outside}\n${stored}`,
+    "Saved as files/chart.md",
+  ]);
+  const titles = (await files(project)).map(({ title }) => title).sort();
+  expect(titles).toEqual(["Boxes", "chart", "fit.htm"]);
+
+  const get = (way: string, file: string) =>
+    app.request(`${ORIGIN}/api/projects/${project}/${way}?${new URLSearchParams({ file: `files/${file}`, version: "1" })}`);
+  const shown = await get("page", "chart.html");
+  expect(await shown.text()).toContain(chart);
+  expect(shown.headers.get("content-type")).toMatch(/^text\/html/);
+  expect(shown.headers.get("connection-allowlist")).toBe("()");
+  const policy = shown.headers.get("content-security-policy")!;
+  expect(policy).toContain("sandbox allow-scripts allow-forms;");
+  // A copy has no headers any more.
+  const copy = await (await get("copy", "chart.html")).text();
+  expect(copy).toContain(chart);
+  expect(policy).toContain(/content="(default-src[^"]+)"/.exec(copy)![1]);
+  expect((await get("page", "chart.md")).status).toBe(400);
 });
 
 test("a result stands where it was saved, also after a restart", { tags: ["PROJ-22"] }, async () => {

@@ -36,6 +36,7 @@ import {
 } from "./files.ts";
 import { idFrom } from "./ids.ts";
 import { titleOf } from "./notes.ts";
+import { isPage, titleOfPage } from "./pages.ts";
 import { isInside } from "./permissions.ts";
 import { addressesSchema, toRepository, type Repository } from "./repositoryAddress.ts";
 
@@ -248,7 +249,8 @@ export class Projects {
           const stat = statSync(path, { throwIfNoEntry: false });
           if (!stat?.isFile()) return [];
           const file = `${kind}/${name}`;
-          const title = /\.md$/i.test(name) ? titleOf(file, readFileSync(path, "utf8")) : name;
+          const readTitle = /\.md$/i.test(name) ? titleOf : isPage(name) ? titleOfPage : undefined;
+          const title = readTitle?.(file, readFileSync(path, "utf8")) ?? name;
           return [{ file, kind, title, ...newest(stat.mtime, sources[file]) }];
         });
     });
