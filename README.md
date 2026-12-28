@@ -14,8 +14,8 @@ What it can do:
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
-- Use internal and external tools through MCP servers. It asks before it runs them, as [Permissions](#permissions) describes
-- Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
+- Use internal and external tools through MCP servers. You decide what it may do without asking, as [Permissions](#permissions) describes
+- Open public web pages for current information. You decide about them in the same way. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
 - Turn messages into tasks and plan them between the meetings of your calendar, without a model. Experts do the tasks in their field and write the reply for you to check and send
@@ -368,12 +368,18 @@ Automatic work needs the app to be running and the computer to be awake. If it m
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
 - Start a new conversation for a new topic. Everything said before is sent again with every message
+- Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
 
 ## Permissions
 
-Before an expert or tsukibito opens a page or runs a tool, it asks you. You can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app:
+Before an expert or tsukibito opens a page or runs a tool, the app decides whether you have to be asked. There are two modes, in **Settings > Permissions**:
+
+- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. If in doubt, you are asked, and see why
+- **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
+
+When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a judge:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |
@@ -389,6 +395,8 @@ Before an expert or tsukibito opens a page or runs a tool, it asks you. You can 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
+
+The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass, and the conversation says how many there were. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. With `permissions.model`, a smaller model decides.
 
 ## Passwords, keys and tokens
 

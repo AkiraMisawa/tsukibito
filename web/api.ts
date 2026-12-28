@@ -9,7 +9,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
-import type { Allowed, Target } from "../shared/permissions.ts";
+import type { Allowed, ShownPassed, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -90,6 +90,11 @@ export async function updatePersonal(): Promise<Personal | null> {
 /** What the user has allowed for good */
 export async function fetchPermissions(): Promise<Allowed[]> {
   return (await request("/api/permissions")).json();
+}
+
+/** What went ahead because the judge let it pass, newest first */
+export async function fetchPassed(): Promise<ShownPassed[]> {
+  return (await request("/api/permissions/passed")).json();
 }
 
 export async function allowForGood(targets: Target[]): Promise<void> {

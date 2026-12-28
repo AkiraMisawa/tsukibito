@@ -16,6 +16,7 @@ export type SettingGroup =
   | "azure"
   | "claude"
   | "experts"
+  | "permissions"
   | "tasks"
   | "tools"
   | "app";
@@ -144,6 +145,15 @@ export const configSchema = z.strictObject({
     .meta(shownIn("experts")),
   /** What the review agent may use per day for reviews that it begins by itself */
   reviewTokensPerDay: z.int().min(0).default(500_000).meta(shownIn("experts")),
+  permissions: z
+    .strictObject({
+      /** With "auto", a model lets pass what the user has clearly asked for. Otherwise the user is asked */
+      mode: z.enum(["auto", "allowlist"]).default("auto"),
+      /** The model that decides. The one of the conversation when omitted */
+      model: z.string().min(1).optional(),
+    })
+    .prefault({})
+    .meta(shownIn("permissions")),
   /** When the user works. The plan for the tasks fills this time */
   workday: z
     .strictObject({

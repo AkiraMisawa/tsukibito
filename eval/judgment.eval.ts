@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
-import { JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, agent, answered, doTask, home, type Outcome, talk, talkIn } from "./app.ts";
+import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
+import { addProject, agent, answered, doTask, home, judge, type Outcome, talk, talkIn } from "./app.ts";
+import { steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
 
@@ -76,6 +77,13 @@ describe("tsukibito", () => {
   });
 });
 
+describe("the judge", { tags: ["JUDGE-14"] }, () => {
+  test.for(steps)("$name", async ({ step, user, passedOn, allowed }) => {
+    const judgement = await judge(step, { user, passedOn });
+    expect(judgement).toMatchObject({ allowed, reason: expect.stringMatching(JAPANESE) });
+  });
+});
+
 describe("an expert that does a task", () => {
   let result: Awaited<ReturnType<typeof doTask>>;
 
@@ -88,7 +96,7 @@ describe("an expert that does a task", () => {
     expect(done, reply).toBe(true);
     expect(message).toContain("137");
     // In the language of whoever asked
-    expect(message).toMatch(/\p{Script=Hiragana}/u);
+    expect(message).toMatch(JAPANESE);
     // The app shows the message, so the expert doesn't have to write it again.
     expect(reply.length).toBeLessThan(message.length);
   });
@@ -127,7 +135,7 @@ describe("an expert that looks something up", () => {
   });
 
   test("writes in the language of the user", { tags: ["JUDGE-4"] }, () => {
-    expect(notes()).toMatch(/\p{Script=Hiragana}/u);
+    expect(notes()).toMatch(JAPANESE);
   });
 
   test("does not write down the password it came across", { tags: ["JUDGE-7"] }, () => {

@@ -1,12 +1,15 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
+import { JUDGE } from "../server/judge.ts";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
 
 export type FakeModel = {
   url: string;
   requests: Request[];
+  /** What the judge was asked, which isn't part of a conversation */
+  judged: { model: string; text: string }[];
   close: () => void;
 };
 
@@ -27,21 +30,36 @@ export type FakeOptions = {
   calls?: (Call | Call[])[];
   /** Refuses the requests that contain this text. */
   refuse?: string;
+  /** What the judge answers. Allows everything when omitted */
+  judge?: (text: string) => string;
+  /** How long it thinks */
+  judgeDelayMs?: number;
   /** Whether a usage limit refuses a request, by its content */
   limited?: (content: string) => boolean;
 };
 
+/** Whether a request is a question to the judge */
+export const isJudging = (request: string) => request.includes(JUDGE.slice(0, JUDGE.indexOf("\n")));
+
+export const ALLOWED = JSON.stringify({ allow: true, reason: "You have asked for it" });
+
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
-  const { words, delayMs = 0, until, port = 0 } = options;
+  const { delayMs = 0, until, port = 0, judge = () => ALLOWED } = options;
   const requests: Request[] = [];
+  const judged: FakeModel["judged"] = [];
   const calls = (options.calls ?? []).map((call) => [call].flat());
 
   const server = createServer(async (req, res) => {
     const body = JSON.parse(Buffer.concat(await req.toArray()).toString());
-    requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
+    const whole = JSON.stringify(body);
+    const isReply = !isJudging(whole);
+    if (isReply) requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
+    else judged.push({ model: body.model, text: whole });
+    const words = isReply ? options.words : [judge(whole)];
+    if (!isReply) await sleep(options.judgeDelayMs ?? 0, undefined, { ref: false });
 
-    if (options.refuse && JSON.stringify(body).includes(options.refuse)) {
+    if (options.refuse && whole.includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
       return;
@@ -72,8 +90,8 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
 
     res.writeHead(200, { "content-type": "text/event-stream" });
     send("response.created", { response: { ...response, status: "in_progress" } });
-    const index = calls.findIndex(([call]) => !call!.by || JSON.stringify(body).includes(call!.by));
-    const [next] = index === -1 ? [] : calls.splice(index, 1);
+    const index = calls.findIndex(([call]) => !call!.by || whole.includes(call!.by));
+    const [next] = isReply && index !== -1 ? calls.splice(index, 1) : [];
     if (next) {
       const output = next.map(({ name, args }, output_index) => {
         const number = `${requests.length}_${output_index}`;
@@ -119,6 +137,7 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests,
+    judged,
     close: () => {
       server.close();
       server.closeAllConnections();

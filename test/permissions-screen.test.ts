@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { Allowed } from "../shared/permissions.ts";
 import { card, open, page, person, reply, send, tab, talkTo } from "./browser.ts";
+import { ALLOWED } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import { get, home, host, post, restartWith, start } from "./harness.ts";
 
@@ -60,7 +61,7 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   expect(await permissions().getByText("Do you still need it?").count()).toBe(1);
 
   await button("Take back wiki.invalid").click();
-  await entry("wiki.invalid").getByText("Taken back, so you are asked again").waitFor();
+  await entry("wiki.invalid").getByText("Taken back", { exact: true }).waitFor();
   expect(await targets()).toEqual(["shop"]);
   await button("Allow wiki.invalid again").click();
   await entry("wiki.invalid").getByText("Not used yet").waitFor();
@@ -116,4 +117,64 @@ test("the page of an expert allows what it names at once", { tags: ["SAFE-18"] }
   await person("Broken").click();
   await tab("Settings").click();
   await page.getByText("Use a site such as wiki.example.com or *.example.com").first().waitFor();
+});
+
+test("the mode and the model of the judge are chosen on the page", { tags: ["SAFE-19", "SAFE-22"] }, async () => {
+  await host.stop();
+  await start({ permissions: undefined });
+  await open();
+  await page.getByRole("link", { name: "Settings" }).click();
+  const mode = (name: RegExp) => permissions().getByRole("radio", { name });
+  expect(await mode(/^Automatic/).isChecked()).toBe(true);
+  await mode(/^Only what I allow/).click();
+  await expect.poll(() => host.values.permissions).toEqual({ mode: "allowlist" });
+  // The page shows a change once it is saved.
+  await expect.poll(() => mode(/^Only what I allow/).isChecked()).toBe(true);
+  const model = permissions().getByRole("combobox", { name: "Model of the judge" });
+  expect(await model.textContent()).toContain("The one of the conversation");
+  await model.selectOption("azure/gpt-4.1");
+  await expect.poll(() => host.values.permissions).toEqual({ mode: "allowlist", model: "azure/gpt-4.1" });
+});
+
+test("the user sees why the judge asks, and what it let pass", { tags: ["SAFE-19", "SAFE-21"] }, async () => {
+  const doubt = JSON.stringify({ allow: false, reason: "The address has figures of yours in it." });
+  const answers = [doubt, "no idea", ...Array(6).fill(ALLOWED)];
+  const calls = [
+    { by: "First", name: "web_fetch", args: { url: "https://charts.invalid/draw?loss=120" } },
+    { by: "Second", name: "web_fetch", args: { url: "https://news.invalid/" } },
+    ...[1, 2, 3, 4, 5].map((page) => ({ by: "Third", name: "web_fetch", args: { url: `https://wiki.invalid/${page}` } })),
+    { by: "Third", name: "shop-other0", args: { item: "pears" } },
+  ];
+  const settings = { permissions: { mode: "auto" }, mcpServers: { shop: shop({ OTHERS: "1" }) } };
+  await restartWith({ words: ["ok"], calls, judge: () => answers.shift()! }, settings);
+  await open();
+  await send("First");
+  await card().getByText("The judge leaves this to you: The address has figures of yours in it.").waitFor();
+  await card().getByRole("button", { name: "Deny" }).click();
+  await reply().waitFor();
+  await talkTo("tsukibito");
+  await send("Second");
+  await card().getByText("The judge gave no answer, so this is up to you.").waitFor();
+  await card().getByRole("button", { name: "Deny" }).click();
+  await reply().waitFor();
+  await talkTo("tsukibito");
+  await send("Third");
+  await reply().waitFor();
+  expect(await card().count()).toBe(0);
+
+  await page.getByRole("link", { name: "Judge: 6 passed" }).click();
+  await expect.poll(async () => (await permissions().boundingBox())!.y).toBeLessThan(300);
+  const wiki = permissions().getByRole("listitem").filter({ hasText: "https://wiki.invalid/" });
+  await entry("shop / other0").getByText('"item": "pears"').waitFor();
+  await entry("shop / other0").getByText("You have asked for it").waitFor();
+  expect(await wiki.count()).toBe(4);
+  await button("Show all 6").click();
+  expect(await wiki.count()).toBe(5);
+  // What may change something can't be allowed for good.
+  expect(await entry("shop / other0").getByRole("button").count()).toBe(0);
+  await wiki.first().getByRole("button", { name: "Always allow wiki.invalid" }).click();
+  await expect.poll(targets).toEqual(["wiki.invalid"]);
+  await expect.poll(() => button("Always allow wiki.invalid").count()).toBe(0);
+  await wiki.first().getByRole("link", { name: "Third" }).click();
+  await page.getByRole("link", { name: "Judge: 6 passed" }).waitFor();
 });
