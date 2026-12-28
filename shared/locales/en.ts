@@ -1257,7 +1257,7 @@ export const en = {
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
       "permissions.model": {
         title: "Model of the judge",
-        help: "It decides in the automatic mode. A small and fast one keeps the waiting and the tokens down.",
+        help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
       },
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
@@ -1285,7 +1285,7 @@ export const en = {
 
     languageAuto: "Same as the browser",
     defaultModelAuto: "Choose automatically",
-    judgeModelAuto: "The one of the conversation",
+    judgeModelAuto: "Claude Haiku, or else the one of the conversation",
     /** For a setting whose default has no name */
     notSet: "Not set",
     missingFonts: (names: string) => `Not on this computer: ${names}. The app shows the next font instead.`,

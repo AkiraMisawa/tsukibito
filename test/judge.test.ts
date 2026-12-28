@@ -2,7 +2,9 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatState, ChatSummary, Decision } from "../shared/chat.ts";
 import { parseConfig } from "../server/config.ts";
+import { Judge } from "../server/judge.ts";
 import { localDay } from "../shared/days.ts";
+import { providerOf } from "../shared/models.ts";
 import type { ShownPassed } from "../shared/permissions.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { ALLOWED, type FakeOptions } from "./fake-azure.ts";
@@ -79,12 +81,13 @@ test("the usual mode is the automatic one", { tags: ["SAFE-19"] }, () => {
   expect(parseConfig("{}").permissions).toEqual({ mode: "auto" });
 });
 
-test("what the judge lets pass goes ahead without a question", { tags: ["SAFE-1", "SAFE-2", "SAFE-19", "SAFE-21"] }, async () => {
+test("what the judge lets pass goes ahead without a question", { tags: ["SAFE-1", "SAFE-2", "SAFE-19", "SAFE-21", "SAFE-23"] }, async () => {
   await restart({ calls: [open("https://a.invalid/guide"), find, look("pear"), look("apple"), change("pear")] });
   const id = await createChat();
   expect(await talk(id, "Order a pear, the guide says how")).toEqual({ approvals: [], passed: 3 });
 
-  const order = { model: FIRST_NAME, userWrote: ["Order a pear, the guide says how"], passedOn: [] };
+  const model = WITH_CLAUDE ? "claude-haiku-5-5" : FIRST_NAME;
+  const order = { model, userWrote: ["Order a pear, the guide says how"], passedOn: [] };
   expect(judged()).toEqual([
     { ...order, step: { opens: "https://a.invalid/guide" } },
     // A tool that only reads is judged once in a conversation.
@@ -244,6 +247,31 @@ test("the judge can be another model, and what it uses is counted", { tags: ["SA
   const used = records.map(({ chatId, model, input }) => ({ chatId, model, input }));
   expect(used).toHaveLength(2);
   expect(used).toContainEqual({ chatId: id, model: WITH_CLAUDE ? SECOND_NAME : "gpt-4.1", input: 100 });
+});
+
+test("without a choice, the judge is a small model that was tried", { tags: ["SAFE-23"] }, async () => {
+  const offered = ["auto", "gpt-5.5", "claude-haiku-5.5", "azure/gpt-5", "claude/opus", "claude/haiku"];
+  const judgeOf = async (model: string, ids: string[], chosen?: string) => {
+    const asked: string[] = [];
+    const judge = new Judge({
+      settings: () => ({ mode: "auto", model: chosen }),
+      models: async () => ({ options: ids.map((id) => ({ id, name: id, provider: providerOf(id), efforts: [] })), problems: [] }),
+      ask: async (prompt) => (asked.push(prompt.model), { text: ALLOWED, used: [] }),
+      closestEffort: async () => null,
+      withoutSecrets: (text) => text,
+      orderOf: async () => ({ user: ["Look around"], passedOn: [] }),
+      count: () => {},
+    });
+    const page = { kind: "page", url: "https://a.invalid/", site: "a.invalid" } as const;
+    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ allowed: true });
+    return asked;
+  };
+  expect(await judgeOf("auto", offered)).toEqual(["claude-haiku-5.5"]);
+  expect(await judgeOf("claude/opus", offered)).toEqual(["claude/haiku"]);
+  // It doesn't go to a supplier that the conversation doesn't use.
+  expect(await judgeOf("azure/gpt-5", offered)).toEqual(["azure/gpt-5"]);
+  expect(await judgeOf("auto", ["auto", "claude/haiku"])).toEqual(["auto"]);
+  expect(await judgeOf("auto", offered, "gpt-5.5")).toEqual(["gpt-5.5"]);
 });
 
 test("stopping a reply stops the judge, too", { tags: ["CHAT-2", "SAFE-19"] }, async () => {

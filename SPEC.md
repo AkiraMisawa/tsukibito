@@ -95,6 +95,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-20** The judge is told to let a tool that may change something pass only if the words of the user ask for that. What tsukibito, a task or a pull request has passed on to an expert doesn't count as theirs. If there are no such words, or they or the step are too long for the judge, the user is asked without it. It never decides about anything but pages and tools, nor about a site or a tool that the user has refused in the same conversation.
 - **SAFE-21** The settings list what the judge let pass lately, with its reason and the conversation, which says how many there are. A site or the tools of a server can be allowed for good there. What the judge uses counts for the conversation on the usage page.
 - **SAFE-22** In the other mode, only what the user has allowed goes ahead, and no model is asked. A change of the mode counts from the next question on.
+- **SAFE-23** The settings choose the model of the judge. Without a choice, it is Claude Haiku, which judged the steps of the evals rightly, from the supplier of the conversation. Where that isn't offered, it is the model of the conversation.
 
 ## Experts
 
