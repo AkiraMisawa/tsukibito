@@ -410,6 +410,21 @@ export const en = {
     held: "Only in the list",
   },
 
+  projectUsage: {
+    /** What its own conversations have cost in this month, and all of the project */
+    manager: (own: string, all: string) => `Its conversations took ${own} of ${all} in this month.`,
+    made: "What came out of this month",
+    requests: "Requests done",
+    pullRequests: "Pull requests",
+    results: "Results",
+    kinds: "Tokens",
+    cached: "From the cache",
+    fresh: "Not from the cache",
+    answers: "Written by the model",
+    kindsHint: "With each message, the conversation is sent again. What comes from the cache is much cheaper.",
+    conversations: "By conversation",
+  },
+
   states: { queued: "In line", working: "Working", waiting: "Needs you", done: "Done" },
 
   composer: {
@@ -858,6 +873,7 @@ export const en = {
       general: "General",
       notifications: "Notifications",
       places: "Code and folders",
+      usage: "Usage",
       state: "Pause and delete",
     },
     create: "Create",
@@ -910,6 +926,7 @@ export const en = {
       yourTokens: "Tokens (you)",
       automaticTokens: "Tokens (automatic)",
       unreported: "Replies of unknown cost",
+      cached: "Cached",
     },
     atLeast: (cost: string) => `${cost}+`,
     deletedChat: "Deleted conversation",

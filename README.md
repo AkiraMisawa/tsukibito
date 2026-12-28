@@ -178,7 +178,7 @@ projects/
 
 Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.
 
-All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects.
+All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects. The settings of a project show its months in detail: what each conversation has cost, how much came from the cache, and what came out of it.
 
 A request goes on only in its own project. If you refer to it elsewhere, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
 

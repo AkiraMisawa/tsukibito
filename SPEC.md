@@ -279,6 +279,7 @@ What the user has to do. No model is involved in any of it.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 - **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
+- **USAGE-5** The settings of a project show what it has used in a month: the cost, how many of the tokens came from the cache, each conversation, and how many requests, pull requests and results came out of it. Below the model for tsukibito stands how much of this month is its conversations.
 
 ## Screen
 

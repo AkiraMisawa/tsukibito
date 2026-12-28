@@ -7,15 +7,20 @@ import { formatNumber, type Table, type TableRow } from "./table.ts";
 
 const MAX_VISIBLE_ROWS = 15;
 const MENU_BUTTON_PX = 20;
-const MAX_WIDTH = 26;
+
+type Props = {
+  table: Table;
+  /** How wide a column gets at least if its texts are long, in em */
+  widest?: number;
+};
 
 /** A table of a reply as a grid, to sort, filter, add up and copy */
-export default function TableGrid({ table }: { table: Table }) {
+export default function TableGrid({ table, widest = 26 }: Props) {
   const label = useTexts().table;
   const font = useGridFont();
   const columns = useMemo(
-    () => table.columns.map((_, index) => toColumn(table, index, font)),
-    [table, font],
+    () => table.columns.map((_, index) => toColumn(table, index, font, widest)),
+    [table, font, widest],
   );
   return <Grid label={label} rows={table.rows} columns={columns} maxRows={MAX_VISIBLE_ROWS} />;
 }
@@ -24,6 +29,7 @@ function toColumn(
   { columns, rows }: Table,
   index: number,
   font: ReturnType<typeof useGridFont>,
+  widest: number,
 ): Column<TableRow> {
   const { header, number } = columns[index]!;
   /** How wide a cell must be to show all of a text. Headers are bold, so take that for all. */
@@ -40,7 +46,7 @@ function toColumn(
     name: String(index),
     header,
     // One pixel more, as this is rounded when the grid turns it back into pixels.
-    least: Math.min(MAX_WIDTH, (Math.ceil(least) + 1) / font.sizePx),
+    least: Math.min(widest, (Math.ceil(least) + 1) / font.sizePx),
     share: 1,
   };
   if (!number) return { ...common, value: ({ texts }) => texts[index] };

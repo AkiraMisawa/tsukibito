@@ -1,22 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
-import type { UsageReport } from "../shared/usage.ts";
-import { fetchUsage } from "./api.ts";
-import { thisMonth } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
-import { settingsFileLink } from "./place.ts";
-import {
-  coveredByPlan,
-  formatDollars,
-  formatSpent,
-  spent,
-  unreportedIn,
-  usageBars,
-  usageTable,
-  type Bar,
-  type Grouping,
-} from "./usageTable.ts";
+import { CostNotes, MonthTotal, useUsage } from "./Spending.tsx";
+import { formatSpent, usageBars, usageTable, type Bar, type Grouping } from "./usageTable.ts";
 
 const TableGrid = lazy(() => import("./TableGrid.tsx"));
 const GROUPINGS: Grouping[] = ["expert", "project", "chat", "model", "day"];
@@ -35,57 +22,21 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.usagePage;
   const language = useLanguage();
-  const [current] = useState(() => thisMonth());
-  const [month, setMonth] = useState(current);
+  const { records: known, ...choice } = useUsage(onError);
   const [grouping, setGrouping] = useState<Grouping>("expert");
-  const [report, setReport] = useState<UsageReport | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    fetchUsage(month).then((report) => current && setReport(report), onError);
-    return () => {
-      current = false;
-    };
-  }, [month]);
-
-  const records = report?.records ?? [];
+  const records = known ?? [];
   const names = { texts: allTexts, chats, experts, projects };
   const table = useMemo(
     () => usageTable(records, grouping, names),
-    [report, grouping, allTexts, chats, experts, projects],
+    [known, grouping, allTexts, chats, experts, projects],
   );
   const { inDollars, bars } = usageBars(records, names);
-  const total = spent(records);
-  const covered = coveredByPlan(records);
-  const unreported = unreportedIn(records);
-  const unpriced = new Set(
-    records.flatMap(({ cost, model, unreported }) => (cost === null && !unreported ? model : [])),
-  );
 
   return (
     <main>
       <div className="column wide">
         <div className="spending">
-          <div>
-            <select
-              aria-label={texts.month}
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
-            >
-              {[...new Set([current, ...(report?.months ?? [])])].map((month) => (
-                <option key={month} value={month}>
-                  {formatMonth(month, language)}
-                </option>
-              ))}
-            </select>
-            <p className="total">{formatSpent(total, allTexts, language)}</p>
-            {total.cost !== null && (
-              <p className="dim small">{texts.tokens(total.tokens.toLocaleString(language))}</p>
-            )}
-            {covered > 0 && (
-              <p className="dim small">{texts.coveredByPlan(formatDollars(covered))}</p>
-            )}
-          </div>
+          <MonthTotal {...choice} records={records} />
           {bars.length > 0 && (
             <div className="bars" role="group" aria-labelledby="bars">
               <div className="legend">
@@ -128,22 +79,13 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
             </button>
           ))}
         </div>
-        {report && records.length === 0 && <p className="dim">{texts.none}</p>}
+        {known && records.length === 0 && <p className="dim">{texts.none}</p>}
         {records.length > 0 && (
           <>
             <Suspense>
               <TableGrid key={grouping} table={table} />
             </Suspense>
-            {unpriced.size > 0 && (
-              <p className="notice">
-                {texts.noPrice([...unpriced].join(", "))}{" "}
-                <a href={settingsFileLink("prices")}>{texts.addPrice}</a>
-              </p>
-            )}
-            {unreported > 0 && (
-              <p className="notice">{texts.unreported(unreported.toLocaleString(language))}</p>
-            )}
-            <small>{texts.hint}</small>
+            <CostNotes records={records} />
           </>
         )}
       </div>
@@ -181,12 +123,4 @@ function BarLine({ bar: { name, own, automatic }, most, format }: BarProps) {
       </span>
     </div>
   );
-}
-
-function formatMonth(month: string, language: string): string {
-  const [year, number] = month.split("-").map(Number);
-  return new Date(year!, number! - 1).toLocaleDateString(language, {
-    year: "numeric",
-    month: "long",
-  });
 }
