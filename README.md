@@ -172,6 +172,8 @@ When something is written anew, the version before stays. Choose an earlier one 
 
 You can correct a text yourself where you read it: point at a paragraph, a list or a table and press **Rewrite**, or press it above the text for all of it. That uses no tokens, and the experts go on from your version.
 
+Or let somebody else do it. While a file is open, the message field offers it with a **＋**, or what you have selected in it: words, or cells of a table or a spreadsheet. Press the **＋** to add it to your message, and the **×** to take it out again. For a whole paragraph there is **Add to message**, beside **Rewrite**. Nothing else goes along by itself. Your message goes straight to the expert who has written the file.
+
 A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
 An expert can fill a sheet from a file with data, such as a CSV that a batch writes every day. The numbers go from that file into the sheet without a model, so also a large one costs next to no tokens. Above the spreadsheet you read which file the sheet comes from, and whether it has changed since:
@@ -307,12 +309,12 @@ Commands run in the sandbox of the SDK:
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Claude | Yes | With `bubblewrap` and `socat` | No, so you are asked about every command |
+| Claude | Yes | With `bubblewrap` and `socat` | No |
 | GitHub Copilot, Azure OpenAI | Yes | With `bubblewrap` | On recent versions of Windows 11 |
 
-Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, you are asked about every command.
+Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox, and you are asked each time. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
 The copies are deleted when you delete the conversation.
 
@@ -404,7 +406,7 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
 | Sites that commands in the sandbox connect to | | Yes | Yes |
-| Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
+| Commands outside of the sandbox, pull requests, new experts and automatic work, standards for reviews | | | Yes |
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
@@ -414,7 +416,7 @@ A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXP
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages and tools of MCP servers only. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The judge decides about pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 

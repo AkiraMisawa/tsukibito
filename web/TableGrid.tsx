@@ -1,5 +1,6 @@
 import { gridCellTextMeasure } from "@ex-grid/core";
 import { useMemo } from "react";
+import type { ReadCells } from "./copying.ts";
 import { Grid, type Column } from "./Grid.tsx";
 import { useGridFont } from "./gridFont.ts";
 import { useTexts } from "./language.ts";
@@ -12,17 +13,26 @@ type Props = {
   table: Table;
   /** How wide a column gets at least if its texts are long, in em */
   widest?: number;
+  onSelect?: (read: ReadCells) => void;
 };
 
 /** A table of a reply as a grid, to sort, filter, add up and copy */
-export default function TableGrid({ table, widest }: Props) {
+export default function TableGrid({ table, widest, onSelect }: Props) {
   const label = useTexts().table;
   const font = useGridFont();
   const columns = useMemo(
     () => table.columns.map((_, index) => toColumn(table, index, font, widest)),
     [table, font, widest],
   );
-  return <Grid label={label} rows={table.rows} columns={columns} maxRows={MAX_VISIBLE_ROWS} />;
+  return (
+    <Grid
+      label={label}
+      rows={table.rows}
+      columns={columns}
+      maxRows={MAX_VISIBLE_ROWS}
+      onSelect={onSelect}
+    />
+  );
 }
 
 export function toColumn(

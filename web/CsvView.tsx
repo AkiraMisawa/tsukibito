@@ -1,5 +1,6 @@
 import { openCsvRecords } from "@ex-grid/data";
 import { useEffect, useState } from "react";
+import type { ReadCells } from "./copying.ts";
 import { toTable, type Table } from "./table.ts";
 import TableGrid from "./TableGrid.tsx";
 
@@ -7,10 +8,11 @@ type Props = {
   text: string;
   /** Whether the end is left out */
   cut: boolean;
+  onSelect: (read: ReadCells) => void;
 };
 
 /** A CSV file as a grid, or as it is if it can't be read as a table */
-export default function CsvView({ text, cut }: Props) {
+export default function CsvView({ text, cut, onSelect }: Props) {
   /** undefined while it is being read, null if it isn't a table */
   const [table, setTable] = useState<Table | null>();
 
@@ -26,7 +28,7 @@ export default function CsvView({ text, cut }: Props) {
   }, [text, cut]);
 
   if (table === undefined) return null;
-  return table ? <TableGrid table={table} /> : <pre>{text}</pre>;
+  return table ? <TableGrid table={table} onSelect={onSelect} /> : <pre>{text}</pre>;
 }
 
 async function readCsv(text: string): Promise<Table | null> {

@@ -187,6 +187,7 @@ export const en = {
     command: "May I run this command?",
     commandRights: "It runs outside of the sandbox, with all your rights.",
     network: "May commands in this conversation connect to this site?",
+    latestCommands: "One of the latest commands wants to connect:",
     standard: "May I have reviews check this from now on?",
     linter: (rule: string) => `A linter can check this in the repository: ${rule}. It misses nothing and uses no tokens. If you decline, I'll suggest how to turn the rule on.`,
     change: "May I open a pull request with this change?",
@@ -249,6 +250,11 @@ export const en = {
     sendToManager: "Send it to tsukibito",
     sendDirectly: (name: string) => `Send it to ${name}`,
     cancel: "Cancel",
+  },
+
+  parts: {
+    add: "Add to message",
+    remove: (name: string) => `Take ${name} out of the message`,
   },
 
   change: {
@@ -1174,7 +1180,7 @@ export const en = {
       auto: {
         name: "Automatic",
         about:
-          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages and tools and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
+          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages, tools and commands outside of the sandbox, and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that, and you are always asked about commands that can't be undone. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
       },
       allowlist: {
         name: "Only what I allow",
@@ -1195,7 +1201,7 @@ export const en = {
     ahead: "Allow a site ahead",
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
-    hint: "In both modes, you are asked about pull requests, commands outside of the sandbox, new experts and automatic work, and about what experts write down.",
+    hint: "In both modes, you are asked about pull requests, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down.",
     ask: "Always ask",
     askHint: "You are asked about these each time, whatever else is allowed, and also in the automatic mode.",
     askAbout: "Ask about",
@@ -1368,7 +1374,7 @@ export const en = {
         title: "Tokens for pull requests per day",
         help: "What experts may use per day for failed checks, conflicts and comments on their pull requests with which they begin by themselves. They go on with the next ones on the next day. Whether they do that is set above the input of each request.",
       },
-      "permissions.mode": { title: "When you are asked", help: "How the app decides about pages and tools." },
+      "permissions.mode": { title: "When you are asked", help: "How the app decides about pages, tools and commands." },
       "permissions.model": {
         title: "Model of the judge",
         help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",

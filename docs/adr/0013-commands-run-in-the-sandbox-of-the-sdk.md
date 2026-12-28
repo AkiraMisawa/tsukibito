@@ -1,6 +1,6 @@
 ---
 date: 2026-12-26
-governs: [server/claude/sandbox.ts, server/copilot/sandbox.ts, DEV-3, DEV-5]
+replacedBy: 0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md
 ---
 
 # Commands run in the sandbox of the SDK

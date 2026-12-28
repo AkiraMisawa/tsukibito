@@ -27,7 +27,8 @@ const comeBack = () => page.evaluate(() => dispatchEvent(new Event("focus")));
 
 const openSettings = async () => {
   await open();
-  await page.getByRole("link", { name: "Settings" }).click();
+  // Without a model, "Open settings" also stands above the conversation, once the app has said so.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
 };
 
 const view = (name: string) =>
@@ -43,7 +44,8 @@ test("every setting is explained, found, marked when changed, and reset", { tags
   const names = () => page.locator(".setting code:first-of-type").allTextContents();
   const keys = listSettings(jsonSchema()).map(({ key }) => key);
   await setting("Port").waitFor();
-  expect(await page.locator(".setting .title code").allTextContents()).toEqual(keys);
+  // The page asks the app for the permissions, so that part comes later.
+  await expect.poll(() => page.locator(".setting .title code").allTextContents()).toEqual(keys);
   for (const { title } of Object.values(en.settings.items)) {
     await setting(title).waitFor();
   }

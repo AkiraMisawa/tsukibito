@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
@@ -9,6 +9,8 @@ import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { OfferButton } from "./PartList.tsx";
+import { Offer, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
 import { pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
@@ -20,6 +22,7 @@ import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
+import { useNarrow } from "./useNarrow.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
 /** What can stand beside the conversation. The first one does if nothing else is chosen */
@@ -33,6 +36,8 @@ type Props = {
   open: OpenChats;
   /** Whether the pane beside the conversation is open */
   paneOpen: boolean;
+  /** Called when the user goes on in the conversation. */
+  onTalk: () => void;
   /** How many requests can be in progress at once. Not set if the settings can't be read */
   limit?: number;
   /** What it used in this month */
@@ -46,14 +51,16 @@ type Props = {
 
 /** The conversation about a project, and beside it one request, all requests, the tasks or the files */
 export function ProjectPage(props: Props) {
-  const { project, view, file, open, paneOpen, limit, usage, board, ...others } = props;
+  const { project, view, file, open, paneOpen, onTalk, limit, usage, board, ...others } = props;
   const { problem, onProblem, ...rest } = others;
-  const texts = useTexts().project;
+  const { project: texts, parts: partTexts } = useTexts();
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
   const [listView, setListView] = useState(initialListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
+  const [offer] = useState(() => new Offer());
+  const add = useRef<(part: Part) => void>(null);
   const { chats } = rest.overview;
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
@@ -63,7 +70,16 @@ export function ProjectPage(props: Props) {
   const title = request?.title ?? shownFile?.title ?? file;
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const reading = !request && file !== undefined;
+  /** Whether the file hides the message field, in which the user adds something from it otherwise */
+  const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
+
+  /** The conversation may be hidden behind the file. */
+  function addPart(part: Part) {
+    setWide(false);
+    onTalk();
+    add.current!(part);
+  }
 
   const renderFile = (saved: SavedFile) => (
     <SavedCard
@@ -102,6 +118,8 @@ export function ProjectPage(props: Props) {
             file={file}
             known={shownFile}
             chats={own}
+            offer={offer}
+            onAdd={project.state === "active" ? addPart : undefined}
             onChange={reloadFiles}
             onError={report}
           />
@@ -154,6 +172,8 @@ export function ProjectPage(props: Props) {
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
+          offer={paneOpen && reading ? offer : undefined}
+          addRef={add}
         />
       </div>
       {paneOpen && (
@@ -181,6 +201,12 @@ export function ProjectPage(props: Props) {
             )}
           </header>
           {renderPane()}
+          {reading && isCovered && (
+            <p className="offer-bar dim small">
+              {partTexts.add}
+              <OfferButton offer={offer} onAdd={addPart} />
+            </p>
+          )}
         </aside>
       )}
     </div>

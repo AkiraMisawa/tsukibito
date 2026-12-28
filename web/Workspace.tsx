@@ -352,6 +352,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         file={place.kind === "project" ? place.file : undefined}
         open={open}
         paneOpen={!!pane?.isOpen}
+        onTalk={() => pane?.uncover()}
         limit={settingOf("parallelRequests")}
         usage={usage.filter((record) => record.project === project.id)}
         board={board}
