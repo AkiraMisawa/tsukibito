@@ -36,8 +36,6 @@ jobs:
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('0.0.{0}', github.run_number) }}
           BUILDS_URL: ${{ vars.BUILDS_URL || format('{0}/{1}/releases/latest/download', github.server_url, github.repository) }}
           EXPERTS_URL: ${{ vars.EXPERTS_URL }}
-      - if: runner.os == 'macOS'
-        run: csrutil status
       - run: node test/installed.ts
       - uses: actions/upload-artifact@v7
         with:
