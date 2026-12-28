@@ -53,6 +53,8 @@ async function publish(forge: FakeForge): Promise<string> {
     calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
   });
   await say(id);
+  // The app looks at it at once. That look mustn't find a part of what a test does next.
+  await check();
   return id;
 }
 
