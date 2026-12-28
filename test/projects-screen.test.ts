@@ -892,6 +892,8 @@ test("a conversation that becomes a project keeps its own page to create it", { 
   // Creating the project from it leaves the other page alone.
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await heading("Move the stock to the new warehouse").first().waitFor();
+  // The conversation has moved. Nothing is under way when the test ends.
+  await pane().getByText("Certainly").waitFor();
   await person("Create a project").click();
   await expect.poll(typed).toEqual(["", "Something else", "", false]);
 });
