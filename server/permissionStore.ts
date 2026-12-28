@@ -1,6 +1,7 @@
 import type { Question } from "../shared/chat.ts";
 import {
   covers,
+  endOf,
   mustAsk,
   toSite,
   type Allowed,
@@ -49,8 +50,22 @@ export class PermissionStore {
     this.#write();
   }
 
+  /** The scopes that were allowed or refused in all conversations */
+  get scopes(): string[] {
+    return Object.values(this.#saved.conversations).flat();
+  }
+
   /** What is allowed for good, in the order in which the user has allowed it */
   get always(): readonly Allowed[] {
+    return this.#all.filter((one) => endOf(one).getTime() > Date.now());
+  }
+
+  /** What was allowed for good and has ended, because nobody has used it for long */
+  get unused(): readonly Allowed[] {
+    return this.#all.filter((one) => endOf(one).getTime() <= Date.now());
+  }
+
+  get #all(): readonly Allowed[] {
     return this.#saved.always ?? [];
   }
 
@@ -74,12 +89,14 @@ export class PermissionStore {
     const target = kind === "site" ? toSite(written) : written;
     if (!target) throw new UserError("site-invalid", written);
     if (this.always.some((one) => one.kind === kind && one.target === target)) return;
-    this.#saved.always = [...this.always, { kind, target, since: new Date().toISOString(), uses: 0, last: null }];
+    // All sites below one take the place of those that were allowed one by one.
+    const others = this.#all.filter((one) => !covers({ kind, target }, one));
+    this.#saved.always = [...others, { kind, target, since: new Date().toISOString(), uses: 0, last: null }];
     this.#write();
   }
 
   takeBack({ kind, target }: Target): void {
-    this.#saved.always = this.always.filter((one) => one.kind !== kind || one.target !== target);
+    this.#saved.always = this.#all.filter((one) => one.kind !== kind || one.target !== target);
     this.#write();
   }
 

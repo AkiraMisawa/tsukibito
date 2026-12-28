@@ -1271,6 +1271,27 @@ li:nth-child(3n) .eyes {
   margin-top: 8px;
 }
 
+/* How much is allowed for good stands together with the button for it. */
+.choices .range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.approval .range select {
+  border: 1px solid var(--edge);
+}
+
+.approval details {
+  margin-top: 6px;
+}
+
+.approval summary {
+  color: var(--dim);
+  cursor: pointer;
+}
+
 /* What was not done although the work needs it. No box, because nothing waits for the user */
 
 .not-done {

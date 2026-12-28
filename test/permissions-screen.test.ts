@@ -50,16 +50,16 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await host.stop();
   const path = join(home, "permissions.json");
   const saved = JSON.parse(readFileSync(path, "utf8"));
-  Object.assign(saved.always[1], { uses: 4, last: new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString() });
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  Object.assign(saved.always[1], { uses: 4, last: ago(100) });
+  Object.assign(saved.always[0], { uses: 2, last: ago(3) });
   writeFileSync(path, JSON.stringify(saved));
   await start();
 
   await open();
   await page.getByRole("link", { name: "Settings" }).click();
   await button("Permissions").click();
-  await entry("wiki.invalid").getByText(/^Since .+, not used yet$/).waitFor();
-  await entry("Tools of shop that only read").getByText(/^Since .+, used 4 times, last /).waitFor();
-  expect(await permissions().getByText("Do you still need it?").count()).toBe(1);
+  await entry("wiki.invalid").getByText(/^Since .+, used 2 times, last /).waitFor();
   // What holds for one repository stands in a line of its own, which opens.
   const publishing = entry("Opening pull requests and adding to them");
   expect(await publishing.isVisible()).toBe(false);
@@ -70,10 +70,20 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
 
   await button("Take back wiki.invalid").click();
   await entry("wiki.invalid").getByText("Taken back", { exact: true }).waitFor();
-  expect(await targets()).toEqual(["shop"]);
+  expect(await targets()).toEqual([]);
   await button("Allow wiki.invalid again").click();
-  await entry("wiki.invalid").getByText("not used yet").waitFor();
-  expect(await targets()).toEqual(["shop", "wiki.invalid"]);
+  await button("Take back wiki.invalid").waitFor();
+  expect(await targets()).toEqual(["wiki.invalid"]);
+
+  // What hasn't been used for long has ended, and can come back.
+  const tools = entry("Tools of shop that only read");
+  expect(await tools.isVisible()).toBe(false);
+  await permissions().getByText("Ended, because it wasn't used 1").click();
+  await tools.getByText(/^Ended .+, last used /).waitFor();
+  await button("Allow shop again").click();
+  await tools.getByText(/^Since .+, not used yet$/).waitFor();
+  expect(await permissions().getByText("Ended, because it wasn't used").count()).toBe(0);
+  expect(await targets()).toEqual(["wiki.invalid", "shop"]);
 
   const ahead = permissions().getByRole("textbox", { name: "Add a site" });
   await ahead.fill("*.invalid");
@@ -88,6 +98,56 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await page.getByRole("searchbox").fill("add a site");
   await expect.poll(() => page.locator("[data-group]").count()).toBe(1);
   await permissions().waitFor();
+});
+
+test("a question allows all sites next to a page if the user chooses that", { tags: ["SAFE-16", "SAFE-29"] }, async () => {
+  const calls = [["First", "a"], ["Second", "b"]].map(([by, name]) => ({
+    ...{ by, name: "web_fetch", args: { url: `https://${name}.corp.invalid/` } },
+  }));
+  await restartWith({ words: ["ok"], calls });
+  await open();
+  await send("First");
+  const range = card().getByRole("combobox", { name: "What to always allow" });
+  const choices = ["Only a.corp.invalid", "All of *.corp.invalid"];
+  await expect.poll(() => range.getByRole("option").allTextContents()).toEqual(choices);
+  await card().getByText('"Always" holds for all of a.corp.invalid').waitFor();
+  await range.selectOption("All of *.corp.invalid");
+  await card().getByText('"Always" holds for all of *.corp.invalid').waitFor();
+  await card().getByRole("button", { name: "Always allow" }).click();
+  await reply().waitFor();
+  expect(await targets()).toEqual(["*.corp.invalid"]);
+  await talkTo("tsukibito");
+  await send("Second");
+  await reply().waitFor();
+  expect(await card().count()).toBe(0);
+});
+
+test("a conversation and the settings suggest to allow sites together", { tags: ["SAFE-29"] }, async () => {
+  const site = (name: string) => ({ kind: "site", target: `${name}.corp.invalid`, since: new Date().toISOString(), uses: 7, last: new Date().toISOString() });
+  const always = [site("a"), site("b")];
+  const calls = [..."123456"].map((number) => ({ by: "First", name: "web_fetch", args: { url: `https://c.corp.invalid/${number}` } }));
+  await restartWith({ words: ["ok"], calls, judge: () => ALLOWED }, { permissions: { mode: "auto" } });
+  await host.stop();
+  writeFileSync(join(home, "permissions.json"), JSON.stringify({ conversations: {}, always }));
+  await start({ permissions: { mode: "auto" } });
+  await open();
+  await send("First");
+  const suggestion = page.getByRole("region", { name: "Suggestion" });
+  await suggestion.getByText("The experts have opened 20 pages of 3 sites there lately").waitFor();
+  await suggestion.getByText("The 3 sites").click();
+  expect(await suggestion.getByRole("listitem").allTextContents()).toEqual(["a.corp.invalid", "b.corp.invalid", "c.corp.invalid"]);
+  await suggestion.getByRole("button", { name: "No", exact: true }).click();
+  await page.getByText("Each page is checked automatically, as before.").waitFor();
+  expect(await suggestion.count()).toBe(0);
+
+  // The settings still offer it. One entry takes the place of two.
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await entry("You could allow all of *.corp.invalid").getByText("Lately 20 pages of 3 sites, and nothing was skipped").waitFor();
+  await button("Always allow *.corp.invalid").click();
+  await button("Take back *.corp.invalid").waitFor();
+  expect(await button("Take back a.corp.invalid").count()).toBe(0);
+  expect(await button("Always allow *.corp.invalid").count()).toBe(0);
+  expect(await targets()).toEqual(["*.corp.invalid"]);
 });
 
 test("the page of an expert allows what it names at once", { tags: ["SAFE-18"] }, async () => {

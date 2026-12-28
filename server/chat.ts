@@ -15,6 +15,7 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import type { Judge } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
+import { placesAbove, type Offers } from "./offers.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
 import type { SecretGuard } from "./secretGuard.ts";
@@ -48,6 +49,9 @@ type Options = {
   secrets: SecretGuard;
   judged: JudgedSteps;
   judge: Judge;
+  offers: Offers;
+  /** Called when the judge has let a page of this site pass for the user, not in work that began by itself */
+  onOpened: (site: string) => void;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -97,7 +101,7 @@ export class Chat {
       ...session.state,
       messages: session.state.messages.map(complete),
       kept: options.secrets.list(session.id).length,
-      judged: options.judged.of(session.id),
+      judged: { ...options.judged.of(session.id), offer: options.offers.of(session.id) },
     };
     this.#options = options;
     session.on((event) =>
@@ -180,9 +184,10 @@ export class Chat {
     this.#publish({ type: "kept", count: this.#options.secrets.list(this.id).length });
   }
 
-  /** Called when the judge has decided about a step, or the user about what it has stopped. */
+  /** Called when the judge has decided about a step, or the user about what it has stopped or what is suggested. */
   showJudged(): void {
-    this.#publish({ type: "judged", judged: this.#options.judged.of(this.id) });
+    const { judged, offers } = this.#options;
+    this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
   }
 
   /**
@@ -235,17 +240,20 @@ export class Chat {
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     const eachTime = permissions.mustAsk(question) || undefined;
-    this.#publish({ type: "asked", approval: { id, ...question, doubt: outcome.doubt, eachTime } });
+    const { doubt } = outcome;
+    // What the judge doubts is no reason to allow more than that.
+    const below = question.kind === "page" && doubt === undefined ? placesAbove(question.site)[0] : undefined;
+    this.#publish({ type: "asked", approval: { id, ...question, doubt, eachTime, below } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     const scope = scopeOf(question);
-    const target = targetOf(question);
+    const target = decision === "below" && below ? { kind: "site" as const, target: below } : targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
     if (decision === "deny" && !this.#stopping) permissions.add(this.id, REFUSED + (scope ?? question.kind));
-    if (outcome.doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
+    if (doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
-    if (target && decision === "always") {
+    if (target && (decision === "always" || decision === "below")) {
       permissions.allow(target);
       permissions.use(target);
     }
@@ -308,6 +316,7 @@ export class Chat {
       if (scope && question.kind === "tool" && question.readOnly) this.#judged.add(scope);
     }
     judged.add({ chatId: this.id, step, reason, stopped: decision === "stop" ? "open" : undefined });
+    if (question.kind === "page" && !this.#automatic) this.#options.onOpened(question.site);
     this.showJudged();
     return decision === "stop" ? { kind: "stop", reason } : { kind: "pass" };
   }
@@ -418,4 +427,10 @@ function scopeOf(question: Question): string | null {
     case "change":
       return null;
   }
+}
+
+/** The sites whose pages the user has refused in one of the conversations with these scopes */
+export function refusedSites(scopes: string[]): string[] {
+  const start = `${REFUSED}page:`;
+  return scopes.flatMap((scope) => (scope.startsWith(start) ? scope.slice(start.length) : []));
 }

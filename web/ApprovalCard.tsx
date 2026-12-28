@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
@@ -10,8 +11,10 @@ type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
 export function ApprovalCard({ approval, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
-  const { doubt, eachTime } = approval;
-  const { subject, ...lasting } = present(approval, texts);
+  const { doubt, eachTime, below } = approval;
+  /** How much the user allows for good */
+  const [range, setRange] = useState<"always" | "below">("always");
+  const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const canLast = !eachTime && targetOf(approval) !== null;
   const isRisky = approval.kind === "change" && isUntested(approval.tests);
@@ -32,9 +35,17 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
           </button>
         )}
         {canLast && (
-          <button type="button" onClick={() => onAnswer("always")}>
-            {texts.always}
-          </button>
+          <span className="range">
+            {below && approval.kind === "page" && (
+              <select aria-label={texts.range} value={range} onChange={({ target }) => setRange(target.value as typeof range)}>
+                <option value="always">{texts.onlySite(approval.site)}</option>
+                <option value="below">{texts.allSites(below)}</option>
+              </select>
+            )}
+            <button type="button" onClick={() => onAnswer(range)}>
+              {texts.always}
+            </button>
+          </span>
         )}
         <button type="button" onClick={() => onAnswer("deny")}>
           {texts.deny}
@@ -82,13 +93,14 @@ type Presentation = {
   always?: string;
 };
 
-function present(question: Question, texts: Texts["approval"]): Presentation {
+/** `below` is set if the user wants to allow all of these sites for good */
+function present(question: Question, texts: Texts["approval"], below?: string): Presentation {
   switch (question.kind) {
     case "page":
       return {
         subject: question.url,
         allowAll: texts.allowPage(question.site),
-        always: targetOf(question) ? texts.alwaysPage(question.site) : undefined,
+        always: targetOf(question) ? texts.alwaysPage(below ?? question.site) : undefined,
       };
     case "tool": {
       const { server, tool, readOnly } = question;
