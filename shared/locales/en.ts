@@ -259,6 +259,11 @@ export const en = {
     cancel: "Cancel",
   },
 
+  parts: {
+    add: "Add to message",
+    remove: (name: string) => `Take ${name} out of the message`,
+  },
+
   change: {
     tooLong: "This difference is too long to show here.",
     see: "See the pull request",

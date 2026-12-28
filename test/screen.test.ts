@@ -850,7 +850,7 @@ test("what isn't sent yet stays where it was typed", { tags: ["SCREEN-14"] }, as
   expect(await message().inputValue()).toBe("");
   await talkTo("tsukibito");
   expect(await message().inputValue()).toBe("");
-  expect(await page.locator(".files").count()).toBe(0);
+  expect(await page.locator(".files li").count()).toBe(0);
   await talkTo("Stock");
   expect(await message().inputValue()).toBe("Count the apples");
 });

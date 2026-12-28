@@ -178,13 +178,17 @@ test("a reply to an expert is there only once when the answer arrives", { tags: 
   expect(await page.locator(".message.user", { hasText: "And the rest?" }).count()).toBe(1);
 });
 
-test("the user replies to an answer, or to a part of it", { tags: ["ASK-5", "ASK-6"] }, async () => {
+test("the user replies to an answer, or to a part of it", { tags: ["ASK-5", "ASK-6", "SCREEN-14"] }, async () => {
   const conclusion = { by: "Instructions for stock", name: "finish_request", args: { conclusion: "16" } };
   await begin(ask, conclusion);
   await page.getByText("is finished.").waitFor();
   await settle();
   await page.getByText("is finished.").hover();
   await page.getByRole("button", { name: "Reply to Stock" }).click();
+  await page.getByText("Goes straight to Stock.").waitFor();
+  await person("tsukibito").click();
+  await page.getByText("Goes straight to Stock.").waitFor({ state: "detached" });
+  await page.goBack();
   await page.getByText("Goes straight to Stock.").waitFor();
   await page.getByRole("button", { name: "Cancel" }).click();
   expect(await page.getByText("Goes straight to Stock.").count()).toBe(0);

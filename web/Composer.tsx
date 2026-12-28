@@ -27,13 +27,15 @@ type Props = {
   onStop: () => void;
   /** Whenever this changes to something else, the user goes on in the text. */
   focusOn?: unknown;
+  /** What the message is about, as points of a list */
+  about?: ReactNode;
   /** Choices for the message, below it */
   children: ReactNode;
 };
 
 export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
-  const { onSend, onStop, focusOn, children } = props;
+  const { onSend, onStop, focusOn, about, children } = props;
   const texts = useTexts().composer;
   const { draft, change: update, drop } = useDraft(place, initialText);
   const { text, files } = draft;
@@ -113,22 +115,21 @@ export function Composer(props: Props) {
     >
       <div className="entry">
         <VoiceBar voice={voice} />
-        {files.length > 0 && (
-          <ul className="files">
-            {files.map((file, index) => (
-              <li key={index} className="file">
-                {file.name}
-                <button
-                  type="button"
-                  aria-label={texts.detach(file.name)}
-                  onClick={() => update(({ files }) => ({ files: files.filter((other) => other !== file) }))}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="files">
+          {files.map((file, index) => (
+            <li key={index} className="file">
+              {file.name}
+              <button
+                type="button"
+                aria-label={texts.detach(file.name)}
+                onClick={() => update(({ files }) => ({ files: files.filter((other) => other !== file) }))}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+          {about}
+        </ul>
         <input
           ref={filePicker}
           type="file"
