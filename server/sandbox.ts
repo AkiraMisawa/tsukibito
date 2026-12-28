@@ -9,6 +9,8 @@ export type Workspace = {
   directory: string;
   /** Other folders that they can read */
   readable: string[];
+  /** Folders of programs that they can read, besides the usual ones. Found by programs.ts */
+  programs: string[];
   /** Folders that they can't read, except for the ones above */
   hidden: string[];
 };
@@ -27,13 +29,24 @@ export function searchPath(env: NodeJS.ProcessEnv = process.env): string[] {
   return (env.PATH ?? "").split(delimiter).filter(isAbsolute).map(withoutLinks);
 }
 
-function withoutLinks(path: string): string {
+export function withoutLinks(path: string): string {
   try {
     return realpathSync(path);
   } catch {
     return path; // It doesn't exist.
   }
 }
+
+/** Variables that name a place for caches, with a folder for it. The usual one can be hidden. */
+export const CACHES = {
+  npm_config_cache: "npm",
+  XDG_CACHE_HOME: "cache",
+  PIP_CACHE_DIR: "pip",
+  GOCACHE: "go-build",
+  GOMODCACHE: "go-mod",
+  NUGET_PACKAGES: "nuget",
+  DOTNET_CLI_HOME: "dotnet",
+};
 
 /**
  * What programs need of the folders right in the home folder of the user, besides `bin`. The rest
