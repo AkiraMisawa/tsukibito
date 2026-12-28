@@ -390,6 +390,7 @@ Everything about it can be written in the settings file, too:
 - `transcribe` is `here`, `azure` for a deployment of `gpt-transcribe` at Azure OpenAI, or `off` for no microphone. Without it, the microphone asks.
 - `modelSource` is a mirror of Hugging Face, or a folder in which you have put the file of the model yourself. The variable `HF_TOKEN` can hold a token for the mirror. The app takes no other file than the one it knows.
 - `microphone` is the name of the microphone. Choosing one while you record writes it here.
+- `language` is `en` or `ja`, the language that you speak. English words may be in it. Without it, the app takes the language that it is shown in.
 
 ## Automatic work
 

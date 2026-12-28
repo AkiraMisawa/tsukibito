@@ -3,13 +3,14 @@ import { join } from "node:path";
 import { beforeEach, expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
+import { ja } from "../shared/locales/ja.ts";
 import type { SpeechView } from "../shared/speech.ts";
 import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, changeSetting, get, home, post } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
 import { PATIENCE_MS } from "./patience.ts";
-import { fakeSpeechModel, hintsGiven, recording, startFakeHub, voice } from "./speech.ts";
+import { fakeSpeechModel, given, recording, startFakeHub, voice } from "./speech.ts";
 
 // Voice input on the screen, with a real recording from a pretended microphone.
 
@@ -152,7 +153,7 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   await page.keyboard.press("Escape");
   await recordingBar().waitFor({ state: "detached" });
   expect(await text()).toBe("Typed. ");
-  expect(hintsGiven()).toEqual([]);
+  expect(given()).toEqual([]);
 
   await press();
   await recordingBar().locator("time", { hasText: "0:01" }).waitFor();
@@ -180,7 +181,7 @@ test("silence gives no text but the reason", { tags: ["VOICE-6"] }, async () => 
   await speak();
   await page.getByText("No voice was heard").waitFor();
   expect(await text()).toBe("Typed");
-  expect(hintsGiven()).toEqual([]);
+  expect(given()).toEqual([]);
   // It is gone once the user goes on.
   await message().fill("Typed more");
   await page.getByText("No voice was heard").waitFor({ state: "detached" });
@@ -273,6 +274,18 @@ test("the usual microphone is used if there is no phone", { tags: ["VOICE-13"] }
   expect(await opened()).toEqual([undefined]);
 });
 
+test("the user speaks the language of the app or another one", { tags: ["VOICE-14"] }, async () => {
+  await openReady("Yes.");
+  await speak();
+  await expect.poll(text).toBe("Yes.");
+  await page.evaluate(() => (location.hash = "#settings"));
+  await voiceSettings().getByRole("combobox", { name: "Language that you speak" }).selectOption(ja.languageName);
+  await expect.poll(() => settingsFile().voice.language).toBe("ja");
+  await page.evaluate(() => (location.hash = ""));
+  await speak();
+  await expect.poll(() => given().map(({ language }) => language)).toEqual(["en", "ja"]);
+});
+
 test("the user sees what was put right, takes it back and teaches it", { tags: ["VOICE-8", "VOICE-9", "VOICE-10"] }, async () => {
   addExpert("pla", "PLA watch");
   write("experts/pla/knowledge/smile.md", `${JAPANESE_SPEECH.notes}\n`.repeat(2));
@@ -282,7 +295,7 @@ test("the user sees what was put right, takes it back and teaches it", { tags: [
   await expect.poll(text).toBe(JAPANESE_SPEECH.right);
   await page.getByText(`${JAPANESE_SPEECH.vega} → Vega`).waitFor();
   await page.getByText("Written as in the glossary: PLA").waitFor();
-  expect(hintsGiven()[0]).toEqual(expect.arrayContaining(["Vega", "PLA", "Expected Shortfall"]));
+  expect(given()[0]!.vocabulary).toEqual(expect.arrayContaining(["Vega", "PLA", "Expected Shortfall"]));
   await button("Take back").click();
   await expect.poll(text).toBe(JAPANESE_SPEECH.heard);
 

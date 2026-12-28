@@ -74,6 +74,8 @@ export const configSchema = z.strictObject({
       modelSource: z.string().min(1).optional(),
       /** The name of the microphone. When omitted, the usual one, but no phone if there is another */
       microphone: z.string().min(1).optional(),
+      /** What the user speaks. When omitted, the language of the app */
+      language: z.enum(languages as [Language, ...Language[]]).optional(),
       /** The name of the deployment for speech */
       azureDeployment: z.string().min(1).default("gpt-transcribe"),
     })

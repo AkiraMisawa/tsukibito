@@ -5,6 +5,8 @@ import { registerHooks } from "node:module";
 
 export type FakeSpeech = {
   hears: string;
+  /** What it says again and again when it is given any hints */
+  repeats?: string;
   /** Why it can't turn anything into text */
   fails?: string;
   crashes?: boolean;
@@ -17,15 +19,18 @@ registerHooks({
   },
 });
 
+export class OutputRepetition extends Error {}
+
 export const TranscribeModel = {
   async load(path: string) {
-    const { hears, fails, crashes }: FakeSpeech = JSON.parse(readFileSync(path, "utf8"));
+    const { hears, repeats, fails, crashes }: FakeSpeech = JSON.parse(readFileSync(path, "utf8"));
     return {
-      async transcribe(samples: Float32Array, { vocabulary }: { vocabulary: string[] }) {
+      async transcribe(samples: Float32Array, given: { vocabulary?: string[]; language?: string } = {}) {
         if (!(samples instanceof Float32Array)) throw new Error("This is no sound");
-        appendFileSync(`${path}.hints`, `${JSON.stringify(vocabulary)}\n`);
+        appendFileSync(`${path}.given`, `${JSON.stringify(given)}\n`);
         if (crashes) process.exit(3);
         if (fails) throw new Error(fails);
+        if (repeats && given.vocabulary) throw new OutputRepetition(repeats);
         return { text: hears };
       },
     };

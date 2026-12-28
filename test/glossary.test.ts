@@ -110,7 +110,7 @@ test("a mistake in the file of the glossary is named", { tags: ["VOICE-12"] }, a
   expect(await get("/api/glossary")).toMatchObject({ error: { code: "glossary-invalid", detail: expect.stringContaining("wirte") } });
 });
 
-test("Azure OpenAI gets the recording and the terms", { tags: ["VOICE-5", "VOICE-8"] }, async () => {
+test("Azure OpenAI gets the recording, the terms and the language", { tags: ["VOICE-5", "VOICE-8", "VOICE-14"] }, async () => {
   const requests = await useAzure({ text: `${JAPANESE_SPEECH.heard}\n` });
   addExpert("pla", "PLA watch");
   addExpert("stock", "Stock");
@@ -137,6 +137,10 @@ test("Azure OpenAI gets the recording and the terms", { tags: ["VOICE-5", "VOICE
   expect(hints.slice(0, 2)).toEqual(["VaR", "Vega"]);
   expect(hints.slice(2, 6)).toEqual(expect.arrayContaining(["PLA", "Expected Shortfall", "swaption"]));
   expect(hints.at(-1)).toMatch(/^STOCK/);
+  expect(form.getAll("languages[]")).toEqual([]);
+
+  await say("?language=ja");
+  expect(requests[1]!.form.getAll("languages[]")).toEqual(["ja", "en"]);
 });
 
 test("Azure OpenAI is asked with the version and the deployment in the settings", { tags: ["VOICE-5"] }, async () => {

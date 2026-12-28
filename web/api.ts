@@ -10,6 +10,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Quote, Reply } from "../shared/inquiries.ts";
+import type { Language } from "../shared/locales/index.ts";
 import type { Note } from "../shared/notes.ts";
 import type { Allowed, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
@@ -145,7 +146,7 @@ export async function beginSpeech(): Promise<void> {
 /** Returns null if nobody speaks. The terms of the expert and the project are the most likely ones. */
 export async function transcribe(
   recording: Blob,
-  about: { expert?: string; project?: string },
+  about: { language: Language; expert?: string; project?: string },
 ): Promise<Spoken | null> {
   const known = Object.entries(about).filter(([, id]) => id !== undefined) as [string, string][];
   const path = `/api/speech?${new URLSearchParams(known)}`;

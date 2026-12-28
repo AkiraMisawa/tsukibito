@@ -5,7 +5,7 @@ import { SPEECH_MODEL } from "../server/speechModel.ts";
 import type { Spoken, SpeechView } from "../shared/speech.ts";
 import { app, changeSetting, get, home, ORIGIN, post } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
-import { expectModel, fakeSpeechModel, hintsGiven, QUICK_BACKEND, recording, startFakeHub, voice } from "./speech.ts";
+import { expectModel, fakeSpeechModel, given, QUICK_BACKEND, recording, startFakeHub, voice } from "./speech.ts";
 
 const speech = () => get<SpeechView>("/api/speech");
 const fetchModel = () => post("/api/speech/model", {});
@@ -33,7 +33,7 @@ test("a recording becomes text on this computer", { tags: ["VOICE-3", "VOICE-7"]
   const spoken = await (await say()).json();
   expect(spoken).toMatchObject({ text: "Why is the PLA red?", fixed: [] } satisfies Partial<Spoken>);
   // Only the model is on the disk, and what the fake has noted.
-  expect(files()).toEqual([SPEECH_MODEL.file, `${SPEECH_MODEL.file}.hints`]);
+  expect(files()).toEqual([SPEECH_MODEL.file, `${SPEECH_MODEL.file}.given`]);
 });
 
 test("the model comes from the place in the settings", { tags: ["VOICE-3", "VOICE-4"] }, async () => {
@@ -159,10 +159,28 @@ test("silence and noise don't become text", { tags: ["VOICE-6"] }, async () => {
   for (const [name, sound] of Object.entries(sounds)) {
     expect(await (await say(recording(sound))).json(), name).toBeNull();
   }
-  expect(hintsGiven()).toEqual([]);
+  expect(given()).toEqual([]);
   // A soft voice with a hum behind it is still a voice.
   const soft = (time: number) => 0.15 * voice(time) + 0.002 * Math.sin(2 * Math.PI * 50 * time);
   expect(await (await say(recording(soft))).json()).toMatchObject({ text: "PLA RTPL SABR" });
+});
+
+test("the model hears which language is spoken", { tags: ["VOICE-14"] }, async () => {
+  await useFake({ hears: "Yes" });
+  const languages = () => given().map(({ language }) => language);
+  await say();
+  await say(recording(voice), "?language=ja");
+  await say(recording(voice), "?language=xx");
+  expect(languages()).toEqual([undefined, "ja", undefined]);
+  await changeSetting("voice.language", "en");
+  await say(recording(voice), "?language=ja");
+  expect(languages().at(-1)).toBe("en");
+});
+
+test("a model that repeats itself hears the recording once more without hints", { tags: ["VOICE-14"] }, async () => {
+  await useFake({ hears: "Compare the Vega.", repeats: "output began repeating" });
+  expect(await (await say(recording(voice), "?language=ja")).json()).toMatchObject({ text: "Compare the Vega." });
+  expect(given()).toEqual([{ vocabulary: [], language: "ja" }, {}]);
 });
 
 test("the reason is there when no text comes", { tags: ["VOICE-12"] }, async () => {

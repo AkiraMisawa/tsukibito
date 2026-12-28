@@ -1,6 +1,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Language } from "../shared/locales/index.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SpeechView } from "../shared/speech.ts";
 import { transcribeWithAzure } from "./azureSpeech.ts";
@@ -82,17 +83,17 @@ export class Speech {
     if (this.#config().voice.transcribe === "here" && isComplete(this.#path)) this.#start();
   }
 
-  /** Returns null if nobody speaks in the recording. */
-  async transcribe(recording: Uint8Array<ArrayBuffer>, hints: string[]): Promise<string | null> {
+  /** Returns null if nobody speaks in the recording. The app is shown in the given language. */
+  async transcribe(recording: Uint8Array<ArrayBuffer>, hints: string[], shownIn?: Language): Promise<string | null> {
     const samples = readSound(recording);
     if (!hasVoice(samples)) return null;
-    const { transcribe } = this.#config().voice;
-    if (transcribe === "azure") return transcribeWithAzure(this.#config(), recording, hints);
+    const { transcribe, language = shownIn } = this.#config().voice;
+    if (transcribe === "azure") return transcribeWithAzure(this.#config(), recording, hints, language);
     if (transcribe !== "here" || !isComplete(this.#path)) throw new UserError("speech-not-ready", undefined, 409);
     const waiting = Promise.withResolvers<string>();
     const id = ++this.#lastId;
     this.#waiting.set(id, waiting);
-    this.#start().send({ id, samples, hints } satisfies SpeechOrder);
+    this.#start().send({ id, samples, hints, language } satisfies SpeechOrder);
     return waiting.promise;
   }
 

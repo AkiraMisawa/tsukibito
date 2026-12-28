@@ -1295,6 +1295,10 @@ export const ja: Texts = {
         title: "マイク",
         help: "使うマイクの名前です。録音中にも選べます。何も書かなければPCのいつものマイクを使い、近くの iPhone は、ほかにマイクがないときだけ使います。",
       },
+      "voice.language": {
+        title: "話す言語",
+        help: "`en` か `ja` です。英語の言葉が混ざっていても構いません。何も書かなければ、アプリの表示と同じ言語です。",
+      },
       "voice.azureDeployment": {
         title: "Azure OpenAI の音声用デプロイ",
         help: "`gpt-transcribe` のデプロイ名です。エンドポイントとキーは、ほかのモデルと同じものを使います。",
@@ -1406,6 +1410,7 @@ export const ja: Texts = {
     },
 
     languageAuto: "ブラウザに合わせる",
+    spokenLanguageAuto: "アプリの表示に合わせる",
     defaultModelAuto: "おまかせ",
     judgeModelAuto: "Claude Haiku（使えなければ会話と同じモデル）",
     notSet: "未設定",

@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
+import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
@@ -268,8 +269,9 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.post("/api/speech", async (c) => {
     const recording = new Uint8Array(await c.req.arrayBuffer());
     const terms = host.glossary.list(await host.read((agent) => agent.termTexts()));
-    const { expert, project } = c.req.query();
-    const heard = await host.speech.transcribe(recording, pickHints(terms, { expert, project }));
+    const { expert, project, language } = c.req.query();
+    const shownIn = languages.find((each) => each === language);
+    const heard = await host.speech.transcribe(recording, pickHints(terms, { expert, project }), shownIn);
     if (!heard) return c.json(null);
     const { text, fixed } = putRight(heard, terms);
     const written = wordsIn(heard, terms.map(({ write }) => write));

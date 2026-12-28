@@ -1366,6 +1366,10 @@ export const en = {
         title: "Microphone",
         help: "Its name. You can also choose it while you record. Without this setting, it is the usual one of the computer, but no iPhone nearby if there is another.",
       },
+      "voice.language": {
+        title: "Language that you speak",
+        help: "`en` or `ja`. English words may be in it. Without this setting, it is the language of the app.",
+      },
       "voice.azureDeployment": {
         title: "Deployment for speech at Azure OpenAI",
         help: "The name of a deployment of `gpt-transcribe`. The endpoint and the key are the ones for the other models.",
@@ -1471,6 +1475,7 @@ export const en = {
     },
 
     languageAuto: "Same as the browser",
+    spokenLanguageAuto: "Same as the app",
     defaultModelAuto: "Choose automatically",
     judgeModelAuto: "Claude Haiku, or else the one of the conversation",
     /** For a setting whose default has no name */

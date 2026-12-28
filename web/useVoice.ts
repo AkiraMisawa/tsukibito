@@ -13,6 +13,7 @@ import {
   transcribe,
 } from "./api.ts";
 import { findCorrections, type Correction } from "./correction.ts";
+import { useLanguage } from "./language.ts";
 import { record, type Recording } from "./recording.ts";
 import { SettingsChangeContext } from "./settingsChange.ts";
 
@@ -51,6 +52,7 @@ let isAwaited = false;
 
 /** Lets the user speak instead of typing. What they say gets into the text, and they send it themselves. */
 export function useVoice({ area, text, onText, expert, project }: Options) {
+  const language = useLanguage();
   const [view, setView] = useState<SpeechView | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [recording, setRecording] = useState<Recording | null>(null);
@@ -157,7 +159,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     if (!recording) return;
     setPhase("working");
     await run(async () => {
-      const result = await transcribe(await recording.finish(), { expert, project });
+      const result = await transcribe(await recording.finish(), { language, expert, project });
       if (result) insert(result);
       else setNote({ kind: "silent" });
     });

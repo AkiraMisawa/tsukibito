@@ -60,8 +60,11 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     );
     switch (key) {
       case "language":
-        return choice(schema.enum!, texts.settings.languageAuto, (language) =>
-          locales[language as Language].languageName,
+      case "voice.language":
+        return choice(
+          schema.enum!,
+          key === "language" ? texts.settings.languageAuto : texts.settings.spokenLanguageAuto,
+          (language) => locales[language as Language].languageName,
         );
       case "defaultModel":
       case "permissions.model":

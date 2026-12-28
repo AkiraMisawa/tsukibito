@@ -33,9 +33,9 @@ export function expectModel(content: Buffer): Buffer {
   return content;
 }
 
-/** The words that the fake was given with each recording */
-export function hintsGiven(): string[][] {
-  const path = join(home, "speech", `${SPEECH_MODEL.file}.hints`);
+/** What the fake was given with each recording */
+export function given(): { vocabulary?: string[]; language?: string }[] {
+  const path = join(home, "speech", `${SPEECH_MODEL.file}.given`);
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));
 }
