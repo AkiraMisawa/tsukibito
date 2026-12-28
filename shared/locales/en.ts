@@ -54,6 +54,12 @@ export const en = {
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
     "note-changed": (file: string) =>
       `${file} has changed in the meantime. Look at it again, and then correct it.`,
+    "origin-missing": (path: string) => `${path} isn't there now, or can't be opened.`,
+    "origin-no-table": (path: string) => `${path} isn't a table in a text file, such as CSV.`,
+    "origin-secret": (path: string) => `${path} usually holds secrets, so the app doesn't read it.`,
+    "origin-sheet-missing": (sheet: string) =>
+      `There is no sheet "${sheet}" any more. Give one this name again to fill it from the file.`,
+    "origin-too-large": (path: string) => `${path} is too large. A sheet can take up to 300,000 cells from a file.`,
     "message-sent": () => "This message is on its way already.",
     "no-pull-request": () =>
       "Give the address of a pull request, such as https://github.com/owner/name/pull/12",
@@ -149,6 +155,7 @@ export const en = {
     stop_request: "Stopping an expert",
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",
+    ask_for_decision: "Preparing a question",
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
     read_knowledge: "Looking through the knowledge of the experts",
@@ -193,6 +200,34 @@ export const en = {
     doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
     noJudgement: "The judge gave no answer, so this is up to you.",
     deny: "Deny",
+  },
+
+  /** Questions with choices */
+  inquiry: {
+    label: "Decision",
+    recommended: "Recommended",
+    reason: "Why",
+    own: "Write another answer here",
+    ownFor: (question: string) => `Another answer to "${question}"`,
+    answer: "Answer this question",
+    decideAll: (count: number) => `Decide all ${count} like this`,
+    takeRows: (count: number) => (count === 0 ? "Take none" : `Take ${count}`),
+    none: "None of them",
+    sendOwn: "Send this answer",
+    askFirst: "Ask before deciding",
+    seeWork: "See the work of this expert",
+    close: "Close without an answer",
+  },
+
+  replies: {
+    reply: "Reply",
+    replyTo: (name: string) => `Reply to ${name}`,
+    quote: "Quote and reply",
+    direct: (name: string) => `Goes straight to ${name}.`,
+    toManager: "Goes to tsukibito, who asks the experts if necessary.",
+    sendToManager: "Send it to tsukibito",
+    sendDirectly: (name: string) => `Send it to ${name}`,
+    cancel: "Cancel",
   },
 
   change: {
@@ -691,7 +726,12 @@ export const en = {
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
-    results: { done: "is finished.", waiting: "needs a reply.", failed: "could not be finished." },
+    results: {
+      done: "is finished.",
+      waiting: "needs a reply.",
+      failed: "could not be finished.",
+      replied: "has an answer for you.",
+    },
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
@@ -922,6 +962,25 @@ export const en = {
         sheet: () => "Whole sheet",
       },
       none: "(nothing)",
+    },
+    /** Where a file or a sheet of it was taken from. The path stands between the first two */
+    origin: {
+      sheet: (sheet: string) => `The sheet "${sheet}" comes from`,
+      copy: "This is a copy of",
+      asOf: (time: string) => `as of ${time}.`,
+      changed: (time: string) => `That file has changed since, at ${time}.`,
+      gone: "That file isn't there now, or can't be opened.",
+      readAgain: "Read again",
+      reading: "Reading…",
+      same: "That file holds the same as before.",
+      another: "Read another file",
+      anotherFor: (sheet: string) => `Read another file for "${sheet}"`,
+      read: "Read",
+      cancel: "Cancel",
+      again: "Read again from its file",
+      mayMiss: (places: string) =>
+        `These formulas begin or end beside a new row. Check whether they miss it: ${places}`,
+      andMore: (places: string, more: number) => `${places} and ${more} more`,
     },
     earlier: (version: number, newest: number) =>
       `This is version ${version}. The newest one is version ${newest}.`,

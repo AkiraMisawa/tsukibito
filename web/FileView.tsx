@@ -14,12 +14,15 @@ import { DeleteButton } from "./DeleteButton.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
+import { Origins } from "./Origins.tsx";
 import { chatLink, projectLink } from "./place.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
 const SheetView = lazy(() => import("./SheetView.tsx"));
 const SheetDifference = lazy(() => import("./SheetDifference.tsx"));
+
+const MAX_PLACES = 10;
 
 type Props = {
   project: string;
@@ -98,6 +101,12 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
     }
   }
 
+  function list(places: string[]): string {
+    const named = places.slice(0, MAX_PLACES).join(", ");
+    const more = places.length - MAX_PLACES;
+    return more > 0 ? texts.origin.andMore(named, more) : named;
+  }
+
   if (!loaded) return null;
   const { versions, version, shown, before } = loaded;
   const newest = versions[0]!;
@@ -172,6 +181,10 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           </p>
         )}
       </div>
+      {!isSheet && version === newest.version && newest.origins && (
+        <Origins project={project} file={file} onRead={onChange} />
+      )}
+      {about.mayMiss && <p className="notice">{texts.origin.mayMiss(list(about.mayMiss))}</p>}
       {(shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
       {!isShown && <p>{texts.notText}</p>}
       <div className={isSheet && !before ? "sheet-view" : "assistant"} ref={view}>
@@ -186,9 +199,9 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
                 file={file}
                 earlier={version === newest.version ? null : version}
                 updatedAt={about.updatedAt}
+                hasOrigins={Boolean(newest.origins)}
                 own={own}
-                // If this fails once, the list looks again soon.
-                onSaved={() => void onChange().catch(() => {})}
+                onChange={onChange}
                 onError={onError}
               />
             )}

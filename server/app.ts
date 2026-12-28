@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { allowedKinds } from "../shared/permissions.ts";
-import { nameOf, projectStates, type ProjectShare, type ShownFile } from "../shared/projects.ts";
+import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TaskView } from "../shared/tasks.ts";
@@ -20,6 +20,7 @@ import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
+import { readAgain, stateOf } from "./origins.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
@@ -61,16 +62,27 @@ const savingSchema = z.strictObject({
   updatedAt: z.iso.datetime(),
   goesOn: z.stringbool().default(false),
 });
+const readingSchema = z.strictObject({
+  file: z.string().min(1),
+  origins: z.array(z.strictObject({ sheet: z.string().optional(), path: z.string().trim().min(1) })).min(1),
+});
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "always", "deny"]) });
 const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
-const messageSchema = z
-  .strictObject({
-    text: z.string().trim(),
-    model: z.string().min(1),
-    effort: z.enum(efforts).nullable().default(null),
-    files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
-  })
-  .refine(({ text, files }) => text || files.length > 0);
+const saidSchema = z.strictObject({
+  text: z.string().trim(),
+  quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
+  files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
+});
+const messageSchema = saidSchema
+  .extend({ model: z.string().min(1), effort: z.enum(efforts).nullable().default(null) })
+  .refine(hasContent);
+/** What the user says to an expert in the conversation of tsukibito that `from` names */
+const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+const inquiryAnswerSchema = z.strictObject({
+  id: z.string().min(1),
+  answers: z.array(z.string().trim().min(1)).min(1),
+  from: z.string().min(1).optional(),
+});
 
 /** `updatedAt` is that of the file that the user has corrected. */
 const correctionSchema = z.strictObject({
@@ -310,8 +322,20 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { file, updatedAt, goesOn } = query.data;
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const keeping = { kind: "files", name: nameOf(file), content: { bytes }, replace: true } as const;
-    projects.keep(c.req.param("id"), { ...keeping, updatedAt, goesOn });
-    return c.json(projects.versions(c.req.param("id"), file)[0]!);
+    const id = c.req.param("id");
+    projects.keep(id, { ...keeping, updatedAt, goesOn, origins: projects.sheetOrigins(id, file) });
+    return c.json(projects.versions(id, file)[0]!);
+  });
+
+  app.get("/api/projects/:id/origins", async (c) => {
+    const { projects } = await host.agent;
+    const { origins = [] } = projects.versions(c.req.param("id"), c.req.query("file") ?? "")[0]!;
+    return c.json((await Promise.all(origins.map(stateOf))) satisfies OriginState[]);
+  });
+
+  app.post("/api/projects/:id/read-again", async (c) => {
+    const { file, origins } = await readBody(c, readingSchema);
+    return c.json({ changed: await readAgain((await host.agent).projects, c.req.param("id"), file, origins) });
   });
 
   app.get("/api/projects/:id/copy", async (c) => {
@@ -490,6 +514,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.post("/api/chats/:id/replies", async (c) => {
+    const { files, ...message } = await readBody(c, replySchema);
+    const attachments = files.map(toAttachment);
+    await (await host.agent).reply(c.req.param("id"), { ...message, attachments });
+    return c.body(null, 202);
+  });
+
   app.delete("/api/chats/:id/queue/:messageId", async (c) => {
     const agent = await host.agent;
     if (!agent.takeBack(c.req.param("id"), c.req.param("messageId"))) {
@@ -592,6 +623,17 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 202);
   });
 
+  app.post("/api/chats/:id/inquiry", async (c) => {
+    const answer = await readBody(c, inquiryAnswerSchema);
+    await (await host.agent).decide(c.req.param("id"), answer);
+    return c.body(null, 202);
+  });
+
+  app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
+    (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
   app.post("/api/chats/:id/stop", async (c) => {
     await (await host.agent).stopReply(c.req.param("id"));
     return c.body(null, 202);
@@ -607,6 +649,10 @@ function readVersion(c: Context): number | undefined {
   const version = z.coerce.number().int().positive().optional().safeParse(c.req.query("version"));
   if (!version.success) throw new UserError("bad-request");
   return version.data;
+}
+
+function hasContent({ text, files }: { text: string; files: unknown[] }): boolean {
+  return text !== "" || files.length > 0;
 }
 
 async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {

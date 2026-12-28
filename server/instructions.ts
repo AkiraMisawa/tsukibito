@@ -23,7 +23,7 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
 const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
-const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
+const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it, with ask_for_decision if you can offer choices`;
 
 const knowledgeRules = (directory: string) => `# How to work
 Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.

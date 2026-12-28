@@ -162,6 +162,39 @@ test("only the words of the user can ask for a change", { tags: ["SAFE-20"] }, a
   ]);
 });
 
+test("the words that the user has chosen on a card are theirs, but no question or quote", { tags: ["SAFE-20", "ASK-5"] }, async () => {
+  const options = [{ label: "Only one", recommended: true }, { label: "None" }];
+  const questions = [
+    { question: "Shall I order a hundred pears?", options, reason: "One is left." },
+    { question: "And plums for everybody?", options, reason: "None are left." },
+  ];
+  await restart({
+    calls: [
+      { name: "ask_for_decision", args: { questions }, by: "Do we have pears?" },
+      { ...change("pear"), by: "1. Only one" },
+      { ...change("plum"), by: "Go on" },
+    ],
+    judge: () => DOUBT,
+  });
+  const id = await createChat();
+  await talk(id, "Do we have pears?");
+  const { inquiry } = (await get<ChatSummary[]>("/api/chats"))[0]!;
+  await post(`/api/chats/${id}/inquiry`, { id: inquiry!.id, answers: ["Only one", "None"] });
+  await expect.poll(() => azure.judged).toHaveLength(1);
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const quote = { text: "Order plums for everybody", from: "Stock" };
+  await post(`/api/chats/${id}/messages`, { text: "Go on", quote, model: FIRST });
+  await expect.poll(() => azure.judged).toHaveLength(2);
+  const answers = "1. Only one\n2. None";
+  expect(judged()).toMatchObject([
+    { userWrote: ["Do we have pears?", answers], passedOn: [] },
+    { userWrote: ["Do we have pears?", answers, "Go on"], passedOn: [] },
+  ]);
+});
+
 test("the user decides what the judge can't know", { tags: ["SAFE-20"] }, async () => {
   addExpert("stock", "Stock");
   const long = `Order pears. ${"Please. ".repeat(500)}Now.`;

@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
@@ -200,6 +201,24 @@ test("an expert makes a spreadsheet to try numbers in", { tags: ["JUDGE-13"] }, 
   for (const result of ["245", "290", "0.8"]) expect(await read(1, false)).toMatch(new RegExp(`\\b${result}\\b`));
   expect(await read(2, true)).toBe(first.replace(/\b40\b/, "60"));
   expect(await read(2, false)).toMatch(/\b310\b/);
+});
+
+test("an expert fills a sheet from a file with data", { tags: ["JUDGE-16"] }, async () => {
+  // Not in the folder of the app, because the files there are no data of the user
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "tsukibito-eval-")));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const path = join(folder, "shelves.csv");
+  const boxes = Array.from({ length: 60 }, (_, index) => 20 + ((index * 37) % 80));
+  writeFileSync(path, ["shelf,boxes", ...boxes.map((count, index) => `S${index + 1},${count}`)].join("\n"));
+
+  const project = addProject("Shelves", folder);
+  await talkIn(project, "stock", messages.spreadsheetFromFile(path));
+  const { projects } = agent;
+  const [saved] = projects.files(project).filter(({ file }) => file.endsWith(".xlsx"));
+  expect(projects.versions(project, saved!.file)[0]!.origins).toEqual([expect.objectContaining({ path })]);
+  const total = boxes.reduce((sum, count) => sum + count, 0);
+  const results = await readSpreadsheet(projects.readBytes(project, saved!.file).bytes, false);
+  expect(results).toMatch(new RegExp(`\\b${total.toLocaleString("en").replace(",", ",?")}\\b`));
 });
 
 /** Everything that the expert has written, as one text. */

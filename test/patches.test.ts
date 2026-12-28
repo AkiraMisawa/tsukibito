@@ -9,6 +9,8 @@ import { azure, changeSetting, createChat, home, post, restartWith, watchUntil }
 // Copilot gives some models `apply_patch` and `rg` in place of `create`, `edit` and `grep`.
 
 const MODELS = ["gpt-5.5", "gpt-6-luna", "mai-code-2-flash"];
+/** One that gets the usual tools. test/tokens.test.ts limits what it is sent. */
+const OTHER = "gpt-5";
 
 type Body = { instructions?: string; tools: { name: string }[]; input: { role?: string }[] };
 
@@ -26,7 +28,7 @@ const patch = (...lines: string[]): Call => ({
 /** Has the expert make the calls, and allows whatever it asks for. Returns the questions. */
 async function work(name: string, calls: Call[] = []): Promise<Approval[]> {
   await restartWith({ words: ["Done"], calls });
-  await changeSetting("azure.models", MODELS.map((id) => ({ id })));
+  await changeSetting("azure.models", [...MODELS, OTHER].map((id) => ({ id })));
   const model = `azure/${name}`;
   const id = await createChat({ expert: "stock", model });
   await post(`/api/chats/${id}/messages`, { text: "Note it", model });
@@ -45,14 +47,19 @@ async function work(name: string, calls: Call[] = []): Promise<Approval[]> {
 const lastBody = () => azure.requests.at(-1)!.body as unknown as Body;
 const known = (name: string) => join(expert, "knowledge", name);
 
+/** Characters that are sent with every message */
+function sent({ instructions = "", tools, input }: Body): number {
+  return instructions.length + JSON.stringify([tools, input.filter(({ role }) => role === "system")]).length;
+}
+
 test.for(MODELS)("%s can search and write, and isn't sent more than others", { tags: ["KNOW-6", "TOKEN-6"] }, async (name) => {
+  await work(OTHER);
+  const usual = sent(lastBody());
   await work(name);
-  const { instructions = "", tools, input } = lastBody();
-  expect(tools.map(({ name }) => name)).toEqual(expect.arrayContaining(["apply_patch", "rg", "view"]));
-  const system = input.filter(({ role }) => role === "system");
-  // About 12,200 characters, and 1,900 more that mai-code-2-flash gets about safety. What the SDK
-  // says to these models about writing code would be 4,000 more.
-  expect(instructions.length + JSON.stringify([tools, system]).length).toBeLessThan(15_000);
+  expect(lastBody().tools.map(({ name }) => name)).toEqual(expect.arrayContaining(["apply_patch", "rg", "view"]));
+  // mai-code-2-flash gets about 1,200 more, because of a text about safety. With what the SDK says to
+  // these models about writing code, it would be 2,900 to 5,500 more.
+  expect(sent(lastBody()) - usual).toBeLessThan(2500);
 });
 
 test("an expert searches, and changes its files once the user has allowed each", { tags: ["KNOW-6", "SAFE-7"] }, async () => {

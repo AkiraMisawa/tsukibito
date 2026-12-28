@@ -94,7 +94,8 @@ export default function JsonEditor(props: Props) {
       schemaValidation: "error",
       schemas: [{ uri: SCHEMA, fileMatch: [FILE.toString()], schema }],
     });
-  }, [schema]);
+    // The page may read the same schema again. Setting it anew would end a completion in progress.
+  }, [JSON.stringify(schema)]);
 
   useEffect(() => {
     const model = editor.current!.getModel()!;

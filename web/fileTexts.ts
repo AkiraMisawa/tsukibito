@@ -8,9 +8,10 @@ export function useOrigin(): (version: FileVersion) => string {
   const texts = useTexts().project;
   const people = usePeople();
   const language = useLanguage();
-  return ({ expert, restored, updatedAt }) => {
+  return ({ expert, restored, readAgain, updatedAt }) => {
     const time = formatMoment(updatedAt, language);
     if (restored !== undefined) return texts.writtenBy(texts.broughtBack(restored), time);
+    if (readAgain) return texts.writtenBy(texts.origin.again, time);
     return expert === undefined ? time : texts.writtenBy(people(expert).name, time);
   };
 }

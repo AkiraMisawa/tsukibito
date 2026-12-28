@@ -2,6 +2,7 @@ import {
   CellAddress,
   CellRange,
   Culture,
+  formulaReferences,
   readConstant,
   SheetEdit,
   Workbook,
@@ -19,6 +20,9 @@ export const WRITTEN = Culture.of("en-US");
 const DAYS_TO_1970 = 25_569;
 /** Excel's dates before this are off by a day, because it knows a 29 February 1900. */
 const FIRST_SAFE_DAY = 61;
+
+/** 11/12/2026 is in December for some and in November for others. All of these stay text, so that a column has one kind. */
+const SOME_DAY = /^\s*\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})\b/;
 
 /** With more differences than this, rows are compared one after the other. Finding them takes the square of it */
 const MOST_CHANGES = 1000;
@@ -94,6 +98,12 @@ export function typedOf(field: string): string {
   return value.kind === "text" ? `'${value.text}` : field;
 }
 
+/** The same for a field of a file, in which nothing is a formula */
+export function typedAsData(field: string): string {
+  const isText = isFormula(field) || SOME_DAY.test(field) || readConstant(field, WRITTEN).value.kind === "text";
+  return isText ? `'${field}` : field;
+}
+
 export const isFormula = (field: string) => /^=./.test(field);
 
 /** Whether a text would be read as something else */
@@ -114,15 +124,17 @@ export function isHeader(rows: string[][], index: number): boolean {
 export type Untouched = Map<string, { cells: Set<string>; rowsAbove: number; rowsBelow: number }>;
 /** The places of the formulas whose number format somebody has written, by sheet */
 export type Formatted = Map<string, Set<string>>;
-/** An untouched formula, as it is now */
-export type Unwritten = { sheet: string; place: string; formula: string };
+/** An untouched formula, as it is now. A name of the workbook that stands for something is in no sheet */
+export type Unwritten = { sheet: string | null; place: string; formula: string };
+/** What a formula names in a sheet, and whether as a range such as B2:B2 */
+type Reference = Unwritten & { cells: CellRange; isRange: boolean };
 
 export type Adopted = {
   changes: WorkbookChange[];
   /** Formulas that have changed because their row or something that they name has moved */
   followed: Unwritten[];
-  /** Formulas with a range that ends right above a new row, such as a sum that may have to include it */
-  short: Unwritten[];
+  /** Untouched formulas with a range right above or below a new row, such as a sum that may have to include it */
+  mayMiss: Unwritten[];
 };
 
 /**
@@ -148,11 +160,37 @@ export function adopt(
       ? [{ sheet: name, kind: "sheet", place: "", before: null, after: "" }]
       : changes,
   );
+  /** Whoever has written a formula has decided where it ends. */
+  const isUnwritten = ({ sheet, place }: Unwritten) => {
+    if (sheet === null || !wanted.find(sheet)) return true;
+    return untouched.get(sheet)?.cells.has(place) ?? false;
+  };
   return {
     changes,
     followed: adoptions.flatMap(({ followed }) => followed),
-    short: adoptions.flatMap((adoption) => adoption.findShort()),
+    mayMiss: adoptions.flatMap((adoption) => adoption.findBesideNew().filter(isUnwritten)),
   };
+}
+
+/** What the formulas and names of a workbook name in one of its sheets */
+export function referencesTo(book: Workbook, target: Sheet): Reference[] {
+  const inSheet = (formula: string, isOwn: boolean, about: Omit<Unwritten, "formula">) =>
+    formulaReferences(formula, target.name).flatMap(({ start, length, cells }): Reference[] => {
+      const written = formula.slice(start, start + length);
+      // Without the name of a sheet, it is the one that the formula is in.
+      if (!cells || !(isOwn || written.includes("!"))) return [];
+      return [{ ...about, formula, cells, isRange: written.includes(":") }];
+    });
+  return [
+    ...book.sheets.flatMap((sheet) =>
+      sheet.entryAddresses.flatMap((cell) => {
+        const { formula } = sheet.getEntry(cell)!;
+        if (formula === undefined) return [];
+        return inSheet(formula, sheet === target, { sheet: sheet.name, place: cell.toString() });
+      }),
+    ),
+    ...book.names.flatMap(({ name, refersTo }) => inSheet(refersTo, false, { sheet: null, place: name })),
+  ];
 }
 
 /** What makes the newer one of two workbooks out of the older one */
@@ -180,6 +218,8 @@ class Adoption {
   readonly #former: string[][];
   /** The numbers of the rows above new ones, as they are written in formulas */
   readonly #aboveNew = new Set<number>();
+  /** The same for those below */
+  readonly #belowNew = new Set<number>();
   /** Why rows or columns could not move, such as in a protected sheet */
   #refusal: string | undefined;
   /** Where each row and column was at first. null for a new one */
@@ -229,7 +269,10 @@ class Adoption {
       }
       if (come > changed) {
         if (!this.#try(insert(now, come - changed))) break;
-        if (isRow) this.#aboveNew.add(now);
+        if (isRow) {
+          this.#aboveNew.add(now);
+          this.#belowNew.add(now + come - changed + 1);
+        }
         if (isRow && now > 0 && isHeader(after, now - 1)) this.#lookLikeBelow(now, come - changed);
       }
       for (let index = now; index < now + come - changed; index++) {
@@ -310,13 +353,14 @@ class Adoption {
     for (const { format, cells } of formats.values()) this.#do(SheetEdit.setNumberFormatOf(cells, format));
   }
 
-  findShort(): Unwritten[] {
+  findBesideNew(): Unwritten[] {
     if (this.#aboveNew.size === 0) return [];
-    const cells = [...this.#untouched.cells].map((place) => {
-      return { sheet: this.#sheet.name, place, formula: this.#sheet.getEntry(CellAddress.parse(place))?.formula ?? "" };
-    });
-    const ends = (formula: string) => [...formula.matchAll(/:\$?[A-Z]+\$?(\d+)/g)].map(([, row]) => Number(row));
-    return cells.filter(({ formula }) => ends(formula).some((row) => this.#aboveNew.has(row)));
+    const beside = referencesTo(this.#book, this.#sheet).filter(
+      ({ cells: { first, last }, isRange }) =>
+        isRange && (this.#aboveNew.has(last.row + 1) || this.#belowNew.has(first.row + 1)),
+    );
+    const found = beside.map(({ sheet, place, formula }) => ({ sheet, place, formula }));
+    return [...new Map(found.map((each) => [`${each.sheet}!${each.place}`, each])).values()];
   }
 
   #do(edit: SheetEdit): void {

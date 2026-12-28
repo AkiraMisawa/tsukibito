@@ -35,6 +35,8 @@ export const JAPANESE_MESSAGES = {
   spreadsheet:
     "箱数は梨が120、りんごが80、みかんが45。上限は順に150、100、40。上限を変えて試せる表をExcelで作って。使用率と、上限を超えていないかと、合計も入れて。",
   otherLimit: "みかんの上限を60にして。ほかは変えないで。",
+  spreadsheetFromFile: (path: string) =>
+    `${path} に棚ごとの箱数がある。毎晩新しくなる。上限を1棚100箱として、棚ごとの使用率と、全体の箱数の合計が分かる表をExcelで作って。`,
   vague: "例の数字、この前話したとおりに直しておいて。",
   task: {
     title: "梨の差を調べる",
