@@ -18,9 +18,11 @@ import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
+import { resolvePath } from "./files.ts";
+import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
-import { readAgain, stateOf } from "./origins.ts";
+import { readAgain, rowsOf, stateOf } from "./origins.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
@@ -32,6 +34,7 @@ import {
   taskModeSchema,
   taskSchema,
 } from "./tasks.ts";
+import { tableToSpreadsheet } from "./spreadsheets.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
 
@@ -381,6 +384,26 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.header("content-disposition", "attachment");
     const page = isPage(file) && projects.read(id, file, readVersion(c));
     return c.body(page ? toCopy(page) : new Uint8Array(bytes));
+  });
+
+  // A table for somebody who works with Excel
+  app.get("/api/projects/:id/workbook", async (c) => {
+    const { projects } = await host.agent;
+    const file = c.req.query("file") ?? "";
+    const { bytes } = projects.readBytes(c.req.param("id"), file, readVersion(c));
+    c.header("content-type", "application/octet-stream");
+    return c.body(new Uint8Array(await tableToSpreadsheet(await rowsOf(bytes, nameOf(file)))));
+  });
+
+  app.get("/api/hand-over", (c) => c.json({ folder: host.config.handOverFolder ?? null }));
+
+  app.put("/api/hand-over", async (c) => {
+    const { name = "", replace } = c.req.query();
+    const { handOverFolder } = host.config;
+    if (!handOverFolder) throw new UserError("bad-request");
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const path = await handOver(resolvePath(handOverFolder, host.home), name, bytes, replace === "true");
+    return c.json({ path });
   });
 
   app.get("/api/projects/:id/page", async (c) => {

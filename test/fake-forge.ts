@@ -211,13 +211,14 @@ export async function startFakeForge({
   const settings = mkdtempSync(join(tmpdir(), "tsukibito-git-"));
   onTestFinished(() => rmSync(settings, { recursive: true }));
   const signIns = join(home, "git-credentials");
-  writeFileSync(signIns, `${origin.replace("//", `//me:${TOKEN}@`)}\n`);
+  writeFileSync(signIns, `username=me\npassword=${TOKEN}\n`);
   const config = join(settings, "gitconfig");
   writeFileSync(
     config,
     [
       "[user]\n\tname = Me\n\temail = me@example.com",
-      `[credential]\n\thelper = store --file='${signIns.replaceAll("\\", "/")}'`,
+      // "store" would replace the file after every use. On Windows, whoever reads it just then finds no sign-in.
+      `[credential "${origin}"]\n\thelper = "!f() { test \\"$1\\" != get || cat '${signIns.replaceAll("\\", "/")}'; }; f"`,
       "[core]\n\tautocrlf = false",
       "",
     ].join("\n"),

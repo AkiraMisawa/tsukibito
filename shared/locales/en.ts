@@ -91,6 +91,9 @@ export const en = {
     "task-not-found": () => "This task doesn't exist any more.",
     "token-limit": (limit: string) =>
       `Stopped at the limit of ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "hand-over-folder-missing": (folder: string) =>
+      `The folder ${folder} isn't there. Connect it, or name another one in the settings.`,
+    "hand-over-failed": (reason: string) => `The file could not be put there: ${reason}`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
     "trigger-limit": (limit: string) => `Not started, because it has already run ${limit} times today.`,
     "trigger-not-found": () => "This automatic work doesn't exist any more.",
@@ -1047,6 +1050,18 @@ export const en = {
     seeSource: "See where it comes from",
     save: "Save a copy",
     copyShown: "Copy as shown",
+    handOver: {
+      title: "Hand over",
+      save: (name: string) => `Save ${name}`,
+      asPage: "Opens in every browser, with its tables",
+      asWorkbook: "For Excel, with the exact numbers",
+      put: (name: string) => `Put ${name} into the shared folder`,
+      chooseFolder: "Choose a shared folder",
+      chooseFolderHint: "In the settings, to put results where your colleagues can read them",
+      exists: (name: string) => `There is already a ${name}.`,
+      replace: "Replace it",
+      isThere: (path: string) => `It is in ${path}.`,
+    },
     delete: "Delete",
     notText: "This file can't be shown here. Save a copy to open it.",
     cut: "This is only the beginning. Save a copy to see everything.",
@@ -1404,6 +1419,10 @@ export const en = {
       mcpServers: {
         title: "MCP servers",
         help: 'Tools of other programs, in the same form as "servers" in the mcp.json of VS Code.',
+      },
+      handOverFolder: {
+        title: "Shared folder for results",
+        help: "Where `Hand over` puts the result of a project, such as a folder in the network that your colleagues can read. The experts don't write there.",
       },
       gitPath: {
         title: "Path of Git",

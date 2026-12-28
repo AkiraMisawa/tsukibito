@@ -2830,6 +2830,43 @@ footer.sending {
   color: inherit;
 }
 
+.hand-over[popover] {
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-inline;
+  width: min(24rem, calc(100vw - 32px));
+  margin: 6px 0 0;
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: inherit;
+}
+
+.hand-over > * {
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.hand-over > :is(a, button) {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.hand-over > :is(a, button):hover {
+  background: var(--bubble);
+}
+
+.hand-over small {
+  display: block;
+  color: var(--dim);
+}
+
 .newest h2 a {
   margin-left: 8px;
 }

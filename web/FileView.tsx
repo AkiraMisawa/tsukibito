@@ -11,9 +11,10 @@ import {
   restoreProjectFile,
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
-import { copy, copyShown, type ReadCells } from "./copying.ts";
+import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
 import { useOrigin } from "./fileTexts.ts";
+import { HandOver } from "./HandOver.tsx";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
@@ -234,6 +235,19 @@ export function FileView(props: Props) {
           >
             {texts.save}
           </a>
+          {!before && !writing && (
+            <HandOver
+              project={project}
+              file={file}
+              version={version}
+              toPage={
+                /\.md$/i.test(file) && shown.text !== null && !shown.cut
+                  ? () => toDocument(known?.title ?? file, copyShown(view.current!, ""))
+                  : null
+              }
+              onError={onError}
+            />
+          )}
           <DeleteButton onDelete={remove} />
         </div>
         {isShown && !isRunning && (
