@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { card, message, open, page, readyToSend, reply, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { home, restartWith, SHELL_TOOL } from "./harness.ts";
+import { home, restartWith, settle, SHELL_TOOL } from "./harness.ts";
 import { propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
@@ -88,6 +88,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   const id = await publish(forge);
   const place = `${new URL(forge.address).host}/acme/pricer`;
   const change = async (price: string) => {
+    await settle();
     writeFileSync(join(copies()[0]!, "price.txt"), price);
     const calls = [propose({ title: `Price of ${price}`, description: "As asked", branch: "round" })];
     await restartWith({ words: [`Now ${price}`], calls });

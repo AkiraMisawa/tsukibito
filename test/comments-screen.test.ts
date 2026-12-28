@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { placeOf } from "../server/repositoryAddress.ts";
 import { card, open, page, reply, send } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
-import { host, post, restartWith } from "./harness.ts";
+import { host, post, restartWith, settle } from "./harness.ts";
 import { by, byTeam, check, publish, requestOf } from "./published.ts";
 
 const LABEL = "Begin by itself with new comments";
@@ -59,6 +59,7 @@ test("a card says what beginning with comments means", { tags: ["DEV-15", "DEV-1
   expect(await card().textContent()).toContain("up to 1,234,567 tokens per day. You are still asked before a change is published.");
   await card().getByRole("button", { name: "Deny" }).click();
   await reply().getByText("I will").waitFor();
+  await settle();
 
   await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
   await restartWith({ words: ["Now I will"], calls });
