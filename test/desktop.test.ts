@@ -243,7 +243,7 @@ test("looks for another build again when it couldn't at first", { tags: ["APP-4"
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   onTestFinished(() => void server.close());
-  // Lets the time pass quickly, and keeps how long the app would have waited.
+  // Doesn't wait, but keeps how long the app would have. The test itself says when a check takes too long.
   const probe = write(
     "probe.cjs",
     `const timers = require("node:timers/promises");
@@ -255,13 +255,21 @@ test("looks for another build again when it couldn't at first", { tags: ["APP-4"
        waits.push(ms / 60_000);
        return waits.length > 3 ? new Promise(() => {}) : sleep(1);
      };
-     AbortSignal.timeout = (ms) => timeout(ms === 30_000 ? 300 : ms);
+     AbortSignal.timeout = (ms) => {
+       if (ms !== 30_000) return timeout(ms);
+       const controller = new AbortController();
+       globalThis.giveUp = () => controller.abort();
+       return controller.signal;
+     };
      require("node:module").syncBuiltinESMExports();`,
   );
+  type Probe = { waits: number[]; giveUp: () => void };
   const env = { TSUKIBITO_BUILDS: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
   const { electron } = await openDesktop({}, { env, probe });
+  await expect.poll(() => asked).toBe(3);
+  await electron.evaluate(() => (globalThis as unknown as Probe).giveUp());
   await expect.poll(() => iconMenu(electron)).toContain("Update to 99.0.0");
-  const waits = () => electron.evaluate(() => (globalThis as unknown as { waits: number[] }).waits);
+  const waits = () => electron.evaluate(() => (globalThis as unknown as Probe).waits);
   await expect.poll(waits).toEqual([1, 2, 4, 240]);
 });
 
