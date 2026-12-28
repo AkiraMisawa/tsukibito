@@ -170,6 +170,8 @@ Under **Files** is what the project keeps:
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
+You can correct a text yourself where you read it: point at a paragraph, a list or a table and press **Rewrite**, or press it above the text for all of it. That uses no tokens, and the experts go on from your version.
+
 A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
 An expert can fill a sheet from a file with data, such as a CSV that a batch writes every day. The numbers go from that file into the sheet without a model, so also a large one costs next to no tokens. Above the spreadsheet you read which file the sheet comes from, and whether it has changed since:
@@ -482,6 +484,7 @@ npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
 npm test             # Uses the real SDKs, fake models and Google Chrome. Fetches Electron from GitHub once
+npm run test:changed # Repeats the tests that the branch changes, also with a slow app and at other times
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 

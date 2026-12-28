@@ -167,7 +167,7 @@ test("changes of others come in only on request if the user prefers that", { tag
 
 test("changes wait while a reply is in progress", { tags: ["SHARE-2"] }, async () => {
   share({ "stock/EXPERT.md": profile("Stock") });
-  await restartWith({ words: Array(40).fill("a "), delayMs: 100 });
+  await restartWith({ words: ["a ", "b "], until: new Promise(() => {}) });
   await use();
   share({ "stock/EXPERT.md": profile("Warehouse") });
   const id = await createChat({ expert: "stock" });

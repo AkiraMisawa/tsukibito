@@ -170,7 +170,8 @@ test("the settings name the shared experts and say how up to date they are", { t
   const repository = setting("Repository with shared experts");
   await repository.getByRole("textbox").fill(remote);
   await repository.getByRole("textbox").press("Enter");
-  await repository.getByText(/^1 expert, up to date as of \d\d:\d\d\.$/).waitFor();
+  // A time, or a date if the day has ended since
+  await repository.getByText(/^1 expert, up to date as of [\d:/]+\.$/).waitFor();
   const roster = page.getByRole("navigation", { name: "tsukibito and the experts" });
   await roster.getByRole("heading", { name: "Shared experts" }).waitFor();
   await roster.getByRole("link", { name: "Stock keeper" }).waitFor();
@@ -334,8 +335,61 @@ test("what isn't saved stays while the file changes elsewhere", { tags: ["CONF-2
   await expect.poll(lines).toEqual([elsewhere]);
 });
 
+test("what is typed just when the file has been read again stays", { tags: ["CONF-22"] }, async () => {
+  await holdReact();
+  writeText("{}");
+  await openSettings();
+  await view("JSON").click();
+  await expect.poll(lines).toEqual(["{}"]);
+  await editor().focus();
+  await page.keyboard.press(START);
+  // Only the answer about the file arrives.
+  await page.route("**/api/settings", () => {});
+  await page.route("**/api/chats*", () => {});
+  await page.evaluate(() => Object.assign(window, { holds: true }));
+  await comeBack();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Held).held)).toBe(true);
+  await page.keyboard.type("// Mine\n");
+  await page.evaluate(() => (window as unknown as Held).goOn());
+  await expect.poll(lines).toEqual(["// Mine", "{}"]);
+});
+
+type Held = { holds: boolean; held: boolean; goOn: () => void };
+
+/**
+ * Stops React after the next change of the page, once `holds` is set, and before the effects of that
+ * change. A slow computer handles keys in between.
+ */
+async function holdReact(): Promise<void> {
+  await page.addInitScript(() => {
+    const state = window as unknown as Held;
+    const waiting: (() => void)[] = [];
+    const { postMessage } = MessagePort.prototype;
+    // React goes on in a new task by sending itself a message.
+    MessagePort.prototype.postMessage = function (this: MessagePort, ...given: [unknown]) {
+      const post = () => postMessage.apply(this, given);
+      if (state.held) waiting.push(post);
+      else post();
+    };
+    state.goOn = () => {
+      state.holds = state.held = false;
+      for (const post of waiting.splice(0)) post();
+    };
+    const onCommitFiberRoot = () => {
+      if (!state.holds) return;
+      state.held = true;
+      // It begins a new task when it has taken longer than 5 ms.
+      const end = performance.now() + 10;
+      while (performance.now() < end);
+    };
+    const hook = { supportsFiber: true, inject: () => 1, checkDCE() {}, onCommitFiberRoot };
+    Object.assign(window, { __REACT_DEVTOOLS_GLOBAL_HOOK__: hook });
+  });
+}
+
 test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "CONF-20"] }, async () => {
-  await restartWith({ words: Array(60).fill("a "), delayMs: 50 });
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words: ["a ", "b "], until: goesOn.promise });
   await open();
   await send("A long story");
   await reply().waitFor();
@@ -343,6 +397,7 @@ test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "
   await setting("Effort").getByRole("combobox").selectOption("high");
   const waiting = page.getByText(en.settings.waiting);
   await waiting.waitFor();
+  goesOn.resolve();
   await waiting.waitFor({ state: "detached" });
 
   const good = readText();

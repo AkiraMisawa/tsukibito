@@ -64,6 +64,9 @@ export default defineConfig({
     ],
     tags: specTags(specs),
     globalSetup: "test/build.ts",
+    setupFiles: "test/conditions.ts",
+    // A test that runs again must not find the functions that it has replaced.
+    restoreMocks: true,
     coverage: {
       enabled: true,
       include: ["server/**", "shared/**"],
