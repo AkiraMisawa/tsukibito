@@ -8,7 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
-- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
+- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
@@ -43,7 +43,7 @@ This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/rele
 
 - **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
-- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. The command above does the same. The app closes for it, starts again and goes on with its work.
+- **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
 - **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
@@ -302,7 +302,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request. This takes Git 2.38 or newer
 7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
 
-If an expert should begin with comments by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It begins only with comments of yours and of others who work on the repository. What strangers and programs write, comments that come with an approval, failed checks and conflicts still wait for you, and so does every change before it is published. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
+If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 

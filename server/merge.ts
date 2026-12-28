@@ -3,8 +3,11 @@ import type { GitOptions, GitOutput } from "./git.ts";
 
 type Run = (args: string[], options?: GitOptions) => Promise<GitOutput>;
 
-/** Git writes there what it has merged, and the names of these commits are the only ones it gets from here. */
-const MARKS = /^\+(?:<{7} [0-9a-f]{40,}|>{7} [0-9a-f]{40,})$/m;
+/**
+ * Git writes there what it has merged, and the names of these commits are the only ones it gets from here.
+ * If the file has another name on one side, that comes after it. A repository can ask for longer marks.
+ */
+const MARKS = /^\+(?:<{7,}|>{7,}) [0-9a-f]{40,}(?::.*)?$/m;
 
 export type Merged = {
   /** Has marks where both have changed the same lines */

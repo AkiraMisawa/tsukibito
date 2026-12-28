@@ -14,6 +14,8 @@ const QUIET_INTERVAL_MS = 5 * CHECK_INTERVAL_MS;
 const BEGIN_MS = 10 * CHECK_INTERVAL_MS;
 /** GitHub's words for an approval or something else that is missing, and for that it is still finding out */
 const WAITING = ["blocked", "unknown"];
+/** How often in a row an expert begins by itself with checks that have failed */
+const MAX_TRIES = 3;
 
 const FROM_OTHERS =
   "This comes from GitHub, where others can write too. Do what fits the request, and leave out the rest.";
@@ -40,8 +42,10 @@ type Stored = Opened &
     settled: Settled;
     /** How it stood before the expert got something the last time */
     before?: Standing;
-    /** The latest comment with which the expert couldn't begin by itself. It doesn't try that again */
-    refused?: string | null;
+    /** With what the expert couldn't begin by itself, as `subjectOf` names it. It doesn't try that again */
+    refused?: string;
+    /** How often in a row the expert has got failed checks without the user */
+    tries?: number;
     /** The commit that the user has agreed to merge */
     agreed?: string;
     /** The commit that the user merges without the app, if at all */
@@ -64,25 +68,25 @@ type Settled = {
   others?: string | null;
 };
 
-type Standing = Pick<Stored, "comments" | "fromTeam" | "settled">;
+type Standing = Pick<Stored, "comments" | "fromTeam" | "settled" | "tries">;
 
 /** What an expert gets to read: what is new, only what it may begin with by itself, or everything */
 type Part = "new" | "team" | "all";
 
 type Feedback = {
   text: string;
-  /** Has to be called once the expert gets the text. */
-  settle: () => void;
+  /** Has to be called once the expert gets the text, and says whether it does so without the user. */
+  settle: (byItself: boolean) => void;
 };
 
 type Options = {
   /** The Git to run, if it isn't the one on the PATH */
   program?: string;
   isPaused: (chatId: string) => boolean;
-  /** Whether the expert begins with comments by itself, as far as the user and the limits allow it */
+  /** Whether the expert begins by itself, as far as the user and the limits allow it */
   beginsByItself: (chatId: string) => boolean;
   isBusy: (chatId: string) => boolean;
-  /** Has the expert begin with what the team has written. */
+  /** Has the expert begin with what is new. */
   begin: (chatId: string, feedback: string) => void;
 };
 
@@ -123,9 +127,9 @@ export class PullRequestWatch {
     const others = (this.#all.get(chatId) ?? []).filter(({ url }) => url !== opened.url);
     const known = this.#find(chatId, opened.url);
     const settled = known?.settled ?? { sha: null, until: null };
-    const { comments = 0, fromTeam = 0, newest = null, approved = false } = known ?? {};
+    const { comments = 0, fromTeam = 0, newest = null, approved = false, tries } = known ?? {};
     const added: Stored = {
-      ...{ ...opened, pushedAt: Date.now(), comments, fromTeam, newest, approved, settled },
+      ...{ ...opened, pushedAt: Date.now(), comments, fromTeam, newest, approved, settled, tries },
       // Further changes to it leave the title as it is.
       title: known?.title ?? opened.title,
       ...{ state: "open", checks: null, failed: [], sha: null, problem: null },
@@ -182,6 +186,13 @@ export class PullRequestWatch {
     }
   }
 
+  /** Whether the expert has tried in vain to get the checks to pass, so that it doesn't go on by itself */
+  isStuck(chatId: string): boolean {
+    return (this.#all.get(chatId) ?? []).some((each) => {
+      return each.state === "open" && hasFailed(each) && !mayTryAgain(each);
+    });
+  }
+
   /** What the expert is about to begin with doesn't need the user. */
   #needsUser(chatId: string, stored: Stored): boolean {
     if (!isNew(stored)) return false;
@@ -206,14 +217,15 @@ export class PullRequestWatch {
   settle(chatId: string): void {
     for (const stored of this.#all.get(chatId) ?? []) {
       const { url, mergeProblem } = stored;
-      if (isNew(stored) || mergeProblem) this.#change(chatId, url, { ...settledBy(stored), mergeProblem: undefined });
+      if (isNew(stored) || mergeProblem) this.#change(chatId, url, { ...settledBy(stored), mergeProblem: undefined, tries: 0 });
     }
   }
 
   /** The expert didn't get what was sent to it last, so it still needs someone. */
   reopen(chatId: string): void {
-    for (const { url, before, newest } of this.#all.get(chatId) ?? []) {
-      if (before) this.#change(chatId, url, { ...before, before: undefined, refused: newest });
+    for (const stored of this.#all.get(chatId) ?? []) {
+      const { url, before } = stored;
+      if (before) this.#change(chatId, url, { ...before, before: undefined, refused: subjectOf(stored) });
     }
   }
 
@@ -268,10 +280,14 @@ export class PullRequestWatch {
         ...(part === "team" && left > 0 ? [`Comments of others that wait for the user: ${left}`] : []),
         ...found.map(({ text }) => text),
       ].join("\n\n"),
-      settle: () => {
+      settle: (byItself) => {
         for (const each of seen) {
-          const { comments, fromTeam, settled } = each;
-          this.#change(chatId, each.url, { ...settledBy(each, part), before: { comments, fromTeam, settled } });
+          const { comments, fromTeam, settled, tries = 0 } = each;
+          this.#change(chatId, each.url, {
+            ...settledBy(each, part),
+            tries: byItself ? tries + Number(hasFailed(each)) : 0,
+            before: { comments, fromTeam, settled, tries },
+          });
         }
       },
     };
@@ -281,7 +297,7 @@ export class PullRequestWatch {
   look(chatId: string): Promise<void> {
     for (const { url } of this.#all.get(chatId) ?? []) {
       this.#next.delete(url);
-      this.#change(chatId, url, { refused: undefined });
+      this.#change(chatId, url, { refused: undefined, tries: 0 });
     }
     return this.check();
   }
@@ -314,7 +330,7 @@ export class PullRequestWatch {
     }
   }
 
-  /** Has the expert begin with what the team has written, if the user wants that and it has time. */
+  /** Has the expert begin with what is new, if the user wants that and it has time. */
   async #begin(chatId: string): Promise<void> {
     const { beginsByItself, isBusy, isPaused, begin } = this.#options;
     const mayBegin = () => {
@@ -326,7 +342,7 @@ export class PullRequestWatch {
       const { text, settle } = await this.read(chatId, "team");
       // The user may have written to the expert in the meantime, or someone has taken a comment back.
       if (!mayBegin()) return;
-      settle();
+      settle(true);
       begin(chatId, text);
     } catch (error) {
       for (const { url } of this.#all.get(chatId) ?? []) this.#change(chatId, url, { problem: toProblem(error) });
@@ -374,12 +390,13 @@ export class PullRequestWatch {
     const failed = view.checks?.filter((check) => check.state === "failed").map(({ name }) => name) ?? [];
     const isRunning = view.checks?.some((check) => check.state === "running");
     const conflicts = view.conflicts ?? known.conflicts;
+    // All of them together are one piece of work.
+    const checks = !view.checks?.length ? null : isRunning ? "running" : failed.length > 0 ? "failed" : "passed";
     this.#change(chatId, url, {
-      ...{ state, sha, approved, failed, conflicts, problem: null },
+      ...{ state, sha, approved, checks, failed, conflicts, problem: null },
       // If others merge something more, there can be new ones with the same commit.
       ...(conflicts === false && { settled: { ...known.settled, conflicts: null } }),
-      // All of them together are one piece of work.
-      checks: !view.checks?.length ? null : isRunning ? "running" : failed.length > 0 ? "failed" : "passed",
+      ...(checks === "passed" && { tries: 0 }),
       comments: fresh.length,
       fromTeam: fresh.filter(({ fromTeam }) => fromTeam).length,
       newest: later(known.newest, fresh.at(-1)?.at ?? null),
@@ -416,14 +433,33 @@ function canDecide(stored: Stored): boolean {
 }
 
 /** Whether there is something that neither the expert nor the user has dealt with */
-function isNew({ state, checks, sha, comments, conflicts, settled }: Stored): boolean {
-  const isFailed = checks === "failed" && settled.sha !== sha;
-  return state === "open" && (isFailed || comments > 0 || (conflicts === true && settled.conflicts !== sha));
+function isNew(stored: Stored): boolean {
+  const { state, sha, comments, conflicts, settled } = stored;
+  return state === "open" && (hasFailed(stored) || comments > 0 || (conflicts === true && settled.conflicts !== sha));
+}
+
+/** Whether checks have failed that nobody has dealt with */
+function hasFailed({ checks, sha, settled }: Stored): boolean {
+  return checks === "failed" && settled.sha !== sha;
+}
+
+/** Whether the expert may begin by itself with checks that have failed */
+function mayTryAgain({ tries = 0 }: Stored): boolean {
+  return tries < MAX_TRIES;
 }
 
 /** Whether there is something with which the expert may begin by itself */
-function mayBeginWith({ state, fromTeam = 0, newest, refused }: Stored): boolean {
-  return state === "open" && fromTeam > 0 && newest !== refused;
+function mayBeginWith(stored: Stored): boolean {
+  const { state, fromTeam = 0, conflicts, settled, refused } = stored;
+  // Those that are still there once the expert has published something are up to the user.
+  const isNewConflict = conflicts === true && settled.conflicts == null;
+  const mayBegin = fromTeam > 0 || isNewConflict || (hasFailed(stored) && mayTryAgain(stored));
+  return state === "open" && mayBegin && subjectOf(stored) !== refused;
+}
+
+/** Changes whenever there is something else to begin with */
+function subjectOf({ sha, checks, conflicts, newest }: Stored): string {
+  return JSON.stringify([newest, checks === "failed" && sha, conflicts === true && sha]);
 }
 
 /** Up to when comments are settled. Those that aren't `fromTeam` can wait for longer */

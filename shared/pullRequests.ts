@@ -41,5 +41,8 @@ export type Merge = {
 /** To merge it once nothing is in the way, not to do so after all, or to leave it to the user */
 export type MergeDecision = "merge" | "undo" | "leave";
 
-/** Whether the expert begins with comments right away, or what holds it back: a stop of the user or the tokens of today */
-export type OnComments = "begins" | "paused" | "used-up";
+/**
+ * Whether the expert begins right away with what is new, or what holds it back: a stop of the user,
+ * the tokens of today, or checks that it can't get to pass
+ */
+export type OnComments = "begins" | "paused" | "used-up" | "stuck";

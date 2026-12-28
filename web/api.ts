@@ -481,7 +481,7 @@ export async function passFeedback(
   await send("POST", `/api/chats/${chatId}/feedback`, choice);
 }
 
-/** Whether the expert begins by itself with comments on its pull requests */
+/** Whether the expert begins by itself with what is new on its pull requests */
 export async function setOnComments(chatId: string, on: boolean): Promise<void> {
   await send("PUT", `/api/chats/${chatId}/on-comments`, { on });
 }

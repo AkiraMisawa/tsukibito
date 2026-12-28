@@ -111,7 +111,7 @@ test("the user checks the drafts beside the difference and sends them", { tags: 
   ]);
 });
 
-test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5", "SCREEN-18"] }, async () => {
+test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5", "SCREEN-18", "SCREEN-21"] }, async () => {
   const forge = await startFakeForge();
   await review(`${await propose(forge)} Look at the digits`);
   await tab("Reviews").click();
@@ -127,6 +127,11 @@ test("the user talks with the review agent beside the difference", { tags: ["REV
   await comment(1).getByText("Fine").waitFor();
   await reply().getByText("Added one").waitFor();
   await button("Send 3 comments to GitHub").waitFor();
+
+  const width = async () => (await page.getByRole("complementary").boundingBox())!.width;
+  const usual = await width();
+  await page.getByRole("separator", { name: "Width of the side pane" }).press("ArrowLeft");
+  await expect.poll(width).toBeCloseTo(usual + 14);
 
   // In a narrow window, the conversation comes over the difference.
   await page.setViewportSize({ width: 700, height: 700 });

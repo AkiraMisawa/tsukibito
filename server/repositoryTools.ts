@@ -123,6 +123,7 @@ function describeNews({ branches, conflicts, isPart, commit }: News): string {
           "Resolve these conflicts:",
           ...conflicts,
           "In the files, what you have stands after <<<<<<<, and what others have after =======. Keep what both sides want, and take the marks out.",
+          `A file without marks, such as a picture, is yours. git show ${commit}:<path> has the one of the others.`,
           ...(isPart ? ["Then call update_copy again: there can be more."] : []),
         ]
       : ["There are no conflicts."]),

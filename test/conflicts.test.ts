@@ -139,6 +139,36 @@ test("a copy takes in what others change elsewhere", { tags: ["DEV-18"] }, async
   expect(await forge.read(forge.pullRequests[0]!.head, "AGENTS.md")).toBe("Keep it clear\n");
 });
 
+test("conflicts in several files are all resolved before anything is published", { tags: ["DEV-18"] }, async () => {
+  // Long enough for Git to know it again under another name
+  const text = (first: string) => `${first}\n${"The same\n".repeat(20)}`;
+  await forge.commit({ "old.txt": text("one"), "logo.png": "\0one" });
+  const id = await openCopy();
+  renameSync(copy("old.txt"), copy("new.txt"));
+  writeFileSync(copy("new.txt"), text("1"));
+  writeFileSync(copy("price.txt"), "1\n");
+  writeFileSync(copy("logo.png"), "\0mine");
+  await forge.commit({ "old.txt": text("I"), "price.txt": "I\n", "logo.png": "\0theirs", "free.txt": "new\n" });
+  const answer = await use(id, UPDATE);
+  for (const path of ["new.txt", "price.txt", "logo.png"]) expect(answer).toContain(`Merge conflict in ${path}`);
+  expect(read("free.txt")).toBe("new\n");
+
+  // The marks have another form in a file with a new name.
+  expect(read("new.txt")).toMatch(/^>{7} [0-9a-f]+:old\.txt$/m);
+  expect(await use(id, ROUND)).toContain("There are still marks of a conflict in new.txt, price.txt");
+  writeFileSync(copy("new.txt"), text("1 or I"));
+  expect(await use(id, ROUND)).toContain("There are still marks of a conflict in price.txt");
+  writeFileSync(copy("price.txt"), "1 or I\n");
+  // Git can't put marks into a picture, so the expert compares both.
+  const [, theirs = ""] = /git show ([0-9a-f]{40}:)<path>/.exec(answer)!;
+  expect(read("logo.png")).toBe("\0mine");
+  expect(await inCopy("show", `${theirs}logo.png`)).toBe("\0theirs");
+  const question = await proposeChange(id);
+  expect(question.conflicts).toEqual(["logo.png", "new.txt", "price.txt"]);
+  await check(6);
+  expect((await standing(id)).pullRequest).toMatchObject({ conflicts: false });
+});
+
 test("a copy takes in what others push to its pull request", { tags: ["DEV-18"] }, async () => {
   const id = await publish(forge);
   const { head } = forge.pullRequests[0]!;

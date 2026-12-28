@@ -230,7 +230,7 @@ ${list.join("\n")}
 3. Commands run in a sandbox where they can. It has no settings. Ask to leave it only for something that fails because of it
 4. Run the tests and the linters of the repository, and correct what they find rather than silence them. Look at git diff and check it against the standards of the user before you call propose_change. Correct what breaks one, or say in your answer why it has to stay. It commits and publishes, so never do that yourself. People review and merge
 5. If a change spans several repositories, propose the one that others depend on first
-6. The app watches your pull requests and tells you when there is something new for read_feedback. If the user wants you to go on with comments by yourself, use begin_on_comments
+6. The app watches your pull requests and tells you when there is something new for read_feedback. If the user wants you to go on with that by yourself, use begin_on_comments
 `;
 }
 

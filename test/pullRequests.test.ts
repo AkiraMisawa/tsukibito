@@ -194,7 +194,7 @@ test(
     const all = pane.getByRole("button", { name: "2 pull requests 1 open" });
     await all.click();
     const list = pane.getByRole("list", { name: "2 pull requests" }).getByRole("link");
-    expect(await list.allTextContents()).toEqual([
+    await expect.poll(() => list.allTextContents()).toEqual([
       "pricer #2Double pricesChecks have passed",
       "pricer #1Round pricesis merged",
     ]);
@@ -238,7 +238,7 @@ test("the user has the expert go on with a pull request", { tags: ["DEV-11", "DE
   await card.getByText("1 check has failed: test").waitFor();
   expect(await card.getByRole("link").getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   await card.getByRole("button", { name: "Have Developer look at it" }).click();
-  await page.getByText("What is new on the pull request").click();
+  await page.getByText("What is new on the pull request", { exact: true }).click();
   await page.getByText("Expected 2, received 2.0").waitFor();
   await card.waitFor({ state: "detached" });
   await watchUntil(id, (s) => !s.running);

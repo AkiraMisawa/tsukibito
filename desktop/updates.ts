@@ -1,11 +1,18 @@
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { app, dialog, net, Notification } from "electron";
 import { readIfExists } from "../server/files.ts";
 import type { Texts } from "../shared/locales/index.ts";
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60_000;
+/**
+ * How long it waits when a check has failed, and twice as long every further time. The app often
+ * starts together with the computer, before there is a network.
+ */
+const FIRST_RETRY_MS = 60_000;
+const TIMEOUT_MS = 30_000;
 
 /**
  * Does the same as the command that README.md names for installing the app. If that fails, the reason is
@@ -48,8 +55,7 @@ export class Updates {
     const about = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
     this.#builds = process.env.TSUKIBITO_BUILDS ?? about.builds;
     if (!this.#builds) return;
-    void this.#check();
-    setInterval(() => void this.#check(), CHECK_INTERVAL_MS);
+    void this.#keepChecking();
   }
 
   /** The script waits until the app has ended, replaces it, and starts it again. */
@@ -77,10 +83,29 @@ export class Updates {
     dialog.showErrorBox(this.#texts().updateFailed, reason);
   }
 
+  async #keepChecking(): Promise<void> {
+    let retryMs = FIRST_RETRY_MS;
+    for (;;) {
+      let wait = CHECK_INTERVAL_MS;
+      try {
+        await this.#check();
+        retryMs = FIRST_RETRY_MS;
+      } catch (error) {
+        console.error("Could not look for another build", error);
+        wait = retryMs;
+        retryMs = Math.min(retryMs * 2, CHECK_INTERVAL_MS);
+      }
+      await sleep(wait);
+    }
+  }
+
   async #check(): Promise<void> {
-    // Without a connection, the next check may succeed. This knows the proxy of the computer.
-    const answer = await net.fetch(`${this.#builds}/latest.json`, { cache: "no-store" }).catch(() => null);
-    if (!answer?.ok) return;
+    // This knows the proxy of the computer.
+    const answer = await net.fetch(`${this.#builds}/latest.json`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!answer.ok) throw new Error(`${answer.status}`);
     const { version } = (await answer.json()) as { version: string };
     // Any other version counts, so that a bad one can be taken back.
     if (version === app.getVersion() || version === this.available) return;

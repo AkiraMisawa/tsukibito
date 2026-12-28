@@ -173,7 +173,7 @@ test("further files go into the pull request that is open", { tags: ["SHARE-8"] 
   expect(forge.pullRequests).toHaveLength(2);
 
   // Someone has deleted its branch, so the next file can't go there.
-  await git(["branch", "-D", second], { directory: join(home, "forge/acme/pricer.git") });
+  await forge.git("branch", "-D", second);
   expect(proposedIn(await proposeNow("stock", pear))).toEqual([pear]);
   expect(forge.pullRequests).toHaveLength(3);
 });

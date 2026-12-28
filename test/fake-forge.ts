@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished, vi } from "vitest";
 import { codeOf } from "../server/answers.ts";
+import { removeFolder } from "../server/files.ts";
 import { git, type GitOutput } from "../server/git.ts";
 import { en } from "../shared/locales/en.ts";
 import { home } from "./harness.ts";
@@ -102,7 +103,8 @@ export async function startFakeForge({
   refuses,
   files: contents = FILES,
 }: { refuses?: string; files?: Files } = {}): Promise<FakeForge> {
-  const root = join(home, "forge");
+  // Not in the folder of the app, which is deleted while an answer may still need the repository.
+  const root = mkdtempSync(join(tmpdir(), "tsukibito-forge-"));
   const repository = join(root, "acme", "pricer.git");
   const pullRequests: PullRequest[] = [];
   const opinions: Opinions = {
@@ -114,7 +116,12 @@ export async function startFakeForge({
   let ignore: (() => void) | null = null;
   let held: (() => Promise<void>) | null = null;
 
-  const server = createServer(async (req, res) => {
+  const answers = new Set<Promise<unknown>>();
+  const server = createServer((req, res) => {
+    const answer = reply(req, res).finally(() => answers.delete(answer));
+    answers.add(answer);
+  });
+  async function reply(req: IncomingMessage, res: ServerResponse) {
     if (ignore) return ignore();
     await held?.();
     const url = new URL(req.url!, "http://forge.invalid");
@@ -205,11 +212,13 @@ export async function startFakeForge({
       const mergeable = mergeable_state === "unknown" ? null : isMergeable;
       answer(200, { ...known, head: { sha }, base: { ref: base }, mergeable, mergeable_state });
     }
-  });
+  }
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  onTestFinished(() => {
+  onTestFinished(async () => {
     server.close();
     server.closeAllConnections();
+    await Promise.allSettled(answers);
+    await removeFolder(root);
   });
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
