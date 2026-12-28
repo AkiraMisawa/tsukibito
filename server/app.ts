@@ -441,6 +441,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 202);
   });
 
+  app.post("/api/chats/:id/retry", async (c) => {
+    (await host.agent).retry(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
   app.delete("/api/chats/:id/queue/:messageId", async (c) => {
     const agent = await host.agent;
     if (!agent.takeBack(c.req.param("id"), c.req.param("messageId"))) {

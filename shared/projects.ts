@@ -25,6 +25,8 @@ export type ProjectDraft = {
   /** Of questions of tsukibito, and of what it has done by itself */
   notifyManager: boolean;
   notifyRequests: NotifyRequests;
+  /** Whether a reply that a usage limit has broken off goes on by itself */
+  resumeAfterLimit: boolean;
 };
 
 /** "needed" stands for those that need the user */

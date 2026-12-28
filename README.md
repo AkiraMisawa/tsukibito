@@ -183,6 +183,8 @@ All projects share the limit of requests in progress. The top of the page shows 
 
 A request goes on only in its own project. If you refer to it elsewhere, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
 
+When the usage limit of your provider breaks off a reply, the reply goes on by itself once the limit is over, also after you have restarted the app. A Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often. The conversation shows the time of the next try, and you can try at once or give up. The settings of a project can turn this off.
+
 In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
 ## Tasks

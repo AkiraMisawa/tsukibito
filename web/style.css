@@ -1184,6 +1184,24 @@ li:nth-child(3n) .eyes {
   color: inherit;
 }
 
+/* What the user can do about it stands beside it, or below it where there is no room. */
+.notice.choice,
+.notice.choice > :last-child {
+  display: flex;
+  align-items: center;
+  gap: 0 16px;
+}
+
+.notice.choice {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.notice.choice .plain {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .entry {
   display: flex;
   flex-wrap: wrap;
