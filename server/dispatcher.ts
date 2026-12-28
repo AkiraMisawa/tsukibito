@@ -221,13 +221,15 @@ export class Dispatcher {
   /** Sends whatever can go now. */
   next(): void {
     if (this.#stopped) return;
+    // One time for all of it, or a message could come due in between and get no timer.
+    const now = Date.now();
     const passed = new Set<string>();
     for (const message of this.#outbox.all) {
       const { chatId, direct, attempts, held, resumesAt } = message;
       if (held || passed.has(chatId) || this.#active.has(chatId)) continue;
       if (this.#hooks.paused(message)) continue;
       passed.add(chatId);
-      if (resumesAt && Date.parse(resumesAt) > Date.now()) continue;
+      if (resumesAt && Date.parse(resumesAt) > now) continue;
       const urgent = direct && attempts === 0;
       if (!urgent && this.#hooks.counts(chatId) && this.#working >= this.#hooks.limit()) continue;
       const active: Active = {
@@ -243,13 +245,13 @@ export class Dispatcher {
       // The user hears of it from `onEnd`, or from `add`.
       active.delivery.catch(() => {});
     }
-    this.#setTimer();
+    this.#setTimer(now);
   }
 
-  #setTimer(): void {
+  #setTimer(now: number): void {
     clearTimeout(this.#timer);
     const waits = this.#outbox.all
-      .map(({ resumesAt }) => (resumesAt ? Date.parse(resumesAt) - Date.now() : 0))
+      .map(({ resumesAt }) => (resumesAt ? Date.parse(resumesAt) - now : 0))
       .filter((wait) => wait > 0);
     if (waits.length === 0) return;
     // A timer stands still while the computer sleeps, so look at the clock now and then.

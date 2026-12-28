@@ -90,6 +90,7 @@ export const projectChangeSchema = z.strictObject({ ...fields, instructions }).p
 /** A project as the server uses it. The paths of the folders are complete */
 export type ProjectProfile = Omit<Project, "repositories" | "state" | "problem"> & { repositories: Repository[] };
 
+/** Empty for what the user has written */
 type Source = Pick<FileVersion, "chatId" | "expert" | "restored">;
 
 /** What the app notes about a file */
@@ -296,6 +297,13 @@ export class Projects {
     const note = this.#sources(this.#folder(id))[file];
     const earlier = (note?.earlier ?? []).map((each, index) => ({ ...each, version: index + 1 }));
     return [newest(mtime, note), ...earlier.reverse()];
+  }
+
+  /** Saves what the user has corrected by hand. `updatedAt` is that of the file that they have seen. */
+  correct(id: string, file: string, text: string, updatedAt: string): void {
+    this.locate(id, file);
+    const [kind, name] = file.split("/") as [ProjectFile["kind"], string];
+    this.keep(id, { kind, name, content: { text }, replace: true, updatedAt });
   }
 
   /** Keeps something for everybody who works on the project. What it replaces stays as a version. */

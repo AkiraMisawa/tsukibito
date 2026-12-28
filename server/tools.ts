@@ -58,6 +58,11 @@ const stepsSchema = z.strictObject({
   done: z.int().min(0).describe("How many are done"),
 });
 
+/** What a conversation with tsukibito has in addition where it belongs to a project */
+export function projectTools(agent: Agent, project: ProjectProfile): Tool[] {
+  return [keepingTool(agent, project, { expert: null }), readingTool(agent, project)];
+}
+
 /** Tools of tsukibito in a conversation */
 export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
   return [
@@ -106,7 +111,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       true,
     ),
     ...knowledgeTools(agent),
-    ...(project ? [keepingTool(agent, project, { expert: null }), readingTool(agent, project)] : []),
+    ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
     ...pastTools(agent, project),
   ];

@@ -404,6 +404,32 @@ export const en = {
     save: "Save",
   },
 
+  memoryPart: {
+    share: "Sent each time",
+    shareHint:
+      "What this project adds to every conversation and request, in tokens. Of the memory that is only a list. A note itself is read when it is needed.",
+    total: "Together",
+    about: (count: string) => `about ${count}`,
+    goal: "Goal",
+    instructions: "Rules",
+    list: "List of notes and results",
+    rest: "How a project works",
+    listed: (memory: number, files: number) =>
+      `The list has the newest ${memory} notes and ${files} results. tsukibito looks for older ones when it needs them.`,
+    hint: "What everybody who works on this project should know. tsukibito and the experts write it down by themselves. A wrong note misleads all of them, so correct it here.",
+    long: "This note is too long to correct here. Read it",
+    rewrite: "Rewrite",
+    versions: "Earlier versions",
+    save: "Save",
+    tell: "What tsukibito should correct",
+    tellExample: 'Such as "The tolerance is 2 bp now" or "Forget the order of merging"',
+    tellHint: "tsukibito uses tokens for this. What you rewrite yourself uses none.",
+    send: "Send",
+    order: (text: string) => `Correct the memory of this project: ${text}`,
+    telling: "tsukibito is correcting it…",
+    open: "Open the conversation",
+  },
+
   notifications: {
     allow: "Turn on notifications",
     denied: "The browser blocks notifications from this page. Allow them in its settings.",
@@ -916,6 +942,12 @@ export const en = {
     restoreOne: (name: string) => `Restore ${name}`,
     pauseHint:
       "Nothing goes on or starts by itself. When you resume it, requests in progress go on from there.",
+    restart: "Restart tsukibito",
+    restartHint:
+      "For a conversation that gets no reply. Conversations and requests stay, and a reply in progress goes on from there.",
+    restartNow: "Restart",
+    restarting: "Restarting…",
+    restarted: "tsukibito has started again.",
     archiveHint:
       "The project is paused and leaves the list on the left. It keeps everything, and you can restore it at any time.",
     archiveTitle: "Archive",
@@ -957,6 +989,7 @@ export const en = {
     parts: {
       general: "General",
       notifications: "Notifications",
+      memory: "Memory",
       places: "Code and folders",
       usage: "Usage",
       state: "Pause and delete",

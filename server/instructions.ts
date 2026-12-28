@@ -1,11 +1,14 @@
+import { z } from "zod";
 import type { Expert } from "../shared/chat.ts";
-import type { ProjectFile } from "../shared/projects.ts";
+import type { ProjectFile, ProjectShare } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
+import type { Tool } from "./engine.ts";
 import type { ExpertProfile } from "./experts.ts";
 import { fileLines } from "./projectNews.ts";
 import type { ProjectProfile } from "./projects.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { MARK } from "./secretGuard.ts";
+import { estimateTokens } from "./tokens.ts";
 
 // These are sent with every message.
 /** How much of what a project keeps is named in its instructions */
@@ -174,6 +177,20 @@ function managerInProject(project: ProjectProfile, files: ProjectFile[]): string
 - Read what helps from the list below with read_from_project
 ${only.length > 0 ? `- Only whoever works on a request can open these folders and repositories: ${only.join(", ")}\n` : ""}
 ${listFiles(files)}`;
+}
+
+/** `tools` are those that a conversation has only because of the project. */
+export function shareOf(project: ProjectProfile, files: ProjectFile[], tools: Tool[]): ProjectShare {
+  const schemas = tools.map(({ name, description, parameters }) =>
+    JSON.stringify({ name, description, parameters: z.toJSONSchema(parameters) }),
+  );
+  const [goal, instructions, list] = [
+    project.goal,
+    project.instructions,
+    fileLines(files, MAX_LISTED).join("\n"),
+  ].map(estimateTokens) as [number, number, number];
+  const all = estimateTokens([managerInProject(project, files), ...schemas].join("\n"));
+  return { goal, instructions, list, rest: all - goal - instructions - list, listed: MAX_LISTED };
 }
 
 function projectForRequest(project: ProjectProfile, files: ProjectFile[], hasKnowledge = false): string {

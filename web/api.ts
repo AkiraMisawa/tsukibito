@@ -16,6 +16,7 @@ import type {
   Project,
   ProjectDraft,
   ProjectFile,
+  ProjectShare,
   ProjectState,
   ShownFile,
 } from "../shared/projects.ts";
@@ -322,6 +323,11 @@ export async function setProjectState(id: string, state: ProjectState): Promise<
   await send("PUT", `${projectPath(id)}/state`, { state });
 }
 
+/** Closes tsukibito's conversations in a project and has it go on with its replies. */
+export async function restartProject(id: string): Promise<void> {
+  await send("POST", `${projectPath(id)}/restart`);
+}
+
 /** Moves a conversation into a project, or out of its project with null. */
 export async function moveChat(id: string, project: string | null): Promise<void> {
   await send("PUT", `/api/chats/${id}/project`, { project });
@@ -346,6 +352,15 @@ export async function fetchProjectFile(id: string, file: string, version: number
 /** Makes an earlier version the newest one. */
 export async function restoreProjectFile(id: string, file: string, version: number): Promise<void> {
   await send("POST", `${projectPath(id)}/restore`, { file, version });
+}
+
+/** Saves a note that the user has corrected by hand. `updatedAt` is that of the one they have seen. */
+export async function correctNote(id: string, file: string, text: string, updatedAt: string): Promise<void> {
+  await send("PUT", `${projectPath(id)}/file`, { file, text, updatedAt });
+}
+
+export async function fetchProjectShare(id: string): Promise<ProjectShare> {
+  return (await request(`${projectPath(id)}/share`)).json();
 }
 
 export async function deleteProjectFile(id: string, file: string): Promise<void> {
