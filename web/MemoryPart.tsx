@@ -3,7 +3,7 @@ import { applyChatEvent, emptyChat, type ChatSummary, type ModelOption } from ".
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Project, ProjectFile, ProjectShare } from "../shared/projects.ts";
 import {
-  correctNote,
+  correctFile,
   createChat,
   deleteProjectFile,
   fetchProjectFile,
@@ -18,6 +18,7 @@ import { NoteText } from "./NoteText.tsx";
 import { chatLink, projectLink } from "./place.ts";
 import { useProjectFiles } from "./ProjectFiles.tsx";
 import { ReplyText } from "./ReplyText.tsx";
+import { Rewriting } from "./Rewriting.tsx";
 
 type Props = {
   project: Project;
@@ -111,17 +112,17 @@ type NoteProps = {
 
 /** A note that opens in place. What it says is loaded only then. */
 function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
-  const { memoryPart: texts, project: projectTexts, chats: chatTexts } = useTexts();
+  const { memoryPart: texts, project: projectTexts } = useTexts();
   const origin = useOrigin();
   const { file, title, chatId, updatedAt, version } = note;
   const [open, setOpen] = useState(false);
   /** What it says, and which state of the file that is. null if it can't be corrected here */
   const [shown, setShown] = useState<{ text: string | null; updatedAt: string }>();
-  const [draft, setDraft] = useState<string>();
+  const [writing, setWriting] = useState(false);
 
   // While the user writes, what they began with stays, so that nobody's change is lost unseen.
   useEffect(() => {
-    if (!open || draft !== undefined) return;
+    if (!open || writing) return;
     let current = true;
     fetchProjectFile(project, file, version).then(({ text, cut }) => {
       if (current) setShown({ text: cut ? null : text, updatedAt });
@@ -129,14 +130,13 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
     return () => {
       current = false;
     };
-  }, [open, project, file, updatedAt, draft === undefined]);
+  }, [open, project, file, updatedAt, writing]);
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (await run(() => correctNote(project, file, draft!, shown!.updatedAt))) {
+  async function save(text: string) {
+    if (await run(() => correctFile(project, file, text, shown!.updatedAt))) {
       await onChange();
-      setShown({ ...shown!, text: draft! });
-      setDraft(undefined);
+      setShown({ ...shown!, text });
+      setWriting(false);
     }
   }
 
@@ -150,7 +150,7 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
         <b>{title}</b> <small>{origin(note)}</small>
       </summary>
       {shown?.text === null && <a href={projectLink(project, "files", file)}>{texts.long}</a>}
-      {typeof shown?.text === "string" && draft === undefined && (
+      {typeof shown?.text === "string" && !writing && (
         <>
           <div className="message assistant">
             <NoteText
@@ -161,7 +161,7 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
             />
           </div>
           <div className="choices">
-            <button type="button" className="plain" onClick={() => setDraft(shown.text!)}>
+            <button type="button" className="plain" onClick={() => setWriting(true)}>
               {texts.rewrite}
             </button>
             {hasSource && (
@@ -178,23 +178,8 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
           </div>
         </>
       )}
-      {draft !== undefined && (
-        <form onSubmit={(event) => void save(event)}>
-          <textarea
-            autoFocus
-            aria-label={title}
-            value={draft}
-            onChange={({ target }) => setDraft(target.value)}
-          />
-          <div className="choices">
-            <button type="submit" className="main" disabled={!draft.trim()}>
-              {texts.save}
-            </button>
-            <button type="button" onClick={() => setDraft(undefined)}>
-              {chatTexts.cancel}
-            </button>
-          </div>
-        </form>
+      {writing && (
+        <Rewriting label={title} text={shown!.text!} required onSave={save} onCancel={() => setWriting(false)} />
       )}
     </details>
   );

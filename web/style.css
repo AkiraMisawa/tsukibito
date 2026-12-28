@@ -956,6 +956,63 @@ li:nth-child(3n) .eyes {
   margin-top: 0;
 }
 
+/* A paragraph, a list or a table that the user can rewrite. The button stands in the margin above it. */
+.passage {
+  position: relative;
+}
+
+.passage > * {
+  margin: 0;
+}
+
+.passage:first-child > * {
+  margin-top: 0;
+}
+
+.assistant > .passage:has(> :is(h1, h2, h3, h4)) {
+  margin-bottom: 4px;
+}
+
+.passage > button {
+  position: absolute;
+  bottom: 100%;
+  right: -4px;
+  min-height: 22px;
+  padding: 0 10px;
+  background: var(--card);
+  font-size: var(--small);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Above the first one are the buttons for the whole file. */
+.passage:first-child > button {
+  bottom: auto;
+  top: -3px;
+}
+
+.passage:hover > button,
+.passage > button:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.passage:has(> button):hover {
+  outline: 1px solid var(--rule);
+  outline-offset: 3px;
+}
+
+.rewriting textarea {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  field-sizing: content;
+}
+
 .assistant :is(ul, ol) {
   padding-left: 1.5em;
 }
