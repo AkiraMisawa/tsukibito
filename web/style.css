@@ -1323,7 +1323,6 @@ input[type="search"]:focus-visible {
 
 .grid {
   flex: none;
-  height: var(--grid-height);
   min-height: 0;
   border: 1px solid var(--rule);
   border-radius: var(--corner-small);
@@ -1365,11 +1364,12 @@ input[type="search"]:focus-visible {
   text-decoration: underline;
 }
 
-/* The line with the sum of the selected cells takes room only while there is one. */
-.grid:has(.ex-summary:not(:empty)) {
-  height: calc(var(--grid-height) + 28px);
+/* The frame of a selected cell goes 1px past the last row and column, which would bring scrollbars. */
+.ex-spacer {
+  overflow: clip;
 }
 
+/* The line with the sum of the selected cells takes room only while there is one. */
 .ex-status:has(.ex-summary:empty) {
   display: none;
 }

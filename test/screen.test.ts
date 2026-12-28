@@ -464,6 +464,28 @@ test(
   },
 );
 
+test("selected cells hide nothing of a short table", { tags: ["SCREEN-7"] }, async () => {
+  const words = "| Fruit | Boxes |\n|---|---|\n| Pear | 1,200 |\n| Plum | 7 |\n| Fig | 30 |\n";
+  await restartWith({ words: [words] });
+  await open();
+  await send("How many?");
+  const cells = reply().getByRole("gridcell");
+  await expect.poll(() => cells.allTextContents()).toHaveLength(6);
+  /** How many pixels of the cells are out of view. If there are any, scrollbars hide more. */
+  const hidden = () =>
+    reply()
+      .locator(".ex-scroller")
+      .evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]);
+
+  await cells.last().click({ force: true });
+  await reply().locator(".ex-focus").waitFor();
+  expect(await hidden()).toEqual([0, 0]);
+
+  await page.keyboard.press("Shift+ArrowUp");
+  await reply().getByText("Sum: 37").waitFor();
+  expect(await hidden()).toEqual([0, 0]);
+});
+
 test("copied cells look the same elsewhere", { tags: ["SCREEN-20"] }, async () => {
   const words = "| Name | Id | Part | Sum |\n|---|---|---|---|\n| Pear | 007 | 2.50% | $1,200 |\n| Fig | 008 | 1.16% | $30 |\n";
   await restartWith({ words: [words] });

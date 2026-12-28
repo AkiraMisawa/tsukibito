@@ -15,7 +15,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
@@ -27,7 +26,6 @@ import { formatNumber, type NumberStyle } from "./table.ts";
 /** Of the header too, in relation to the text */
 const ROW_HEIGHT = 2;
 const SCROLLBAR_PX = 12;
-const BORDERS_PX = 2;
 /** ex-grid brings its own translations. Languages without one get English */
 const WORDS: Partial<Record<Language, (id: string) => string | undefined>> = {
   ja: japaneseGridWords,
@@ -85,6 +83,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
   const shown = columns.filter(({ from = 0 }) => size.width >= from * fontSize);
   const least = shown.reduce((sum, column) => sum + column.least * fontSize, 0);
   const rowHeight = Math.round(ROW_HEIGHT * fontSize);
+  // With `viewportHeight="rows"`, a filter would make the grid too low for the menu that clears it.
   const visibleRows = Math.min(rows.length, maxRows ?? rows.length);
   const contentHeight =
     (1 + visibleRows) * rowHeight + (least > size.width ? SCROLLBAR_PX : 0);
@@ -113,15 +112,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
   });
 
   return (
-    <div
-      className="grid"
-      ref={frame}
-      style={
-        maxRows
-          ? ({ "--grid-height": `${contentHeight + BORDERS_PX}px` } as CSSProperties)
-          : { flex: 1 }
-      }
-    >
+    <div className="grid" ref={frame} style={maxRows ? undefined : { flex: 1 }}>
       {size.width > 0 && (
         <ExGrid
           source={source}
@@ -131,7 +122,7 @@ export function Grid<Row>({ label, rows, columns, maxRows }: Props<Row>) {
           headerHeight={rowHeight}
           headerDisplay="compact"
           viewportWidth="stretch"
-          viewportHeight="stretch"
+          viewportHeight={maxRows ? contentHeight : "stretch"}
           highlightHoverRow
           font={font}
           ariaLabel={label}
