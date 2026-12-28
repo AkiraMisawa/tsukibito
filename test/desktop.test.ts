@@ -193,10 +193,9 @@ test("records, and starts the library that makes text of it", { tags: ["VOICE-3"
   const model = "not really a model";
   write(`models/${SPEECH_MODEL.file}`, model);
   const microphone = write("microphone.wav", recording(voice));
-  const { electron, window } = await openDesktop(
-    { voice: { modelSource: join(home, "models") } },
-    { args: ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${microphone}`] },
-  );
+  // On a Mac, the pretended microphone can't read the file from its sandbox, and hears nothing.
+  const pretend = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${microphone}`, "--no-sandbox"];
+  const { electron, window } = await openDesktop({ voice: { modelSource: join(home, "models") } }, { args: pretend });
   const sha256 = createHash("sha256").update(model).digest("hex");
   await electron.evaluate(({ app, systemPreferences }, expected) => {
     const { createRequire } = process.getBuiltinModule("node:module");
