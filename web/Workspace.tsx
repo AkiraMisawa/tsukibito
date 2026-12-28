@@ -246,7 +246,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "new-project") {
       const from = chats.find(({ id }) => id === place.from);
       // The conversation gives the project its first name.
-      return <NewProject key={from?.id} from={from} experts={experts} onChange={reload} />;
+      return <NewProject key={from?.id} from={from} fromId={place.from} experts={experts} onChange={reload} />;
     }
     if (place.kind === "archive") {
       return <ArchivePage projects={projects} onChange={reload} onError={report} />;

@@ -17,16 +17,23 @@ export type TextProps = {
   /** The id of a list with suggestions */
   list?: string;
   onChange: (value: unknown) => Promise<void>;
+  /** Hears every change of the text as it is typed, before anything is saved. */
+  onType?: (text: string) => void;
 };
 
 /** Saves when the user leaves the field, or with Enter if it has one line. */
 export function TextControl(props: TextProps) {
-  const { label, value, format, multiline, type = "text", required, placeholder, list, onChange } = props;
+  const { label, value, format, multiline, type = "text", required, placeholder, list, onChange, onType } = props;
   const written = format.write(value);
   const [text, setText] = useState(written);
 
   // It can change elsewhere, for example in the file.
   useEffect(() => setText(written), [written]);
+
+  function edit(text: string) {
+    setText(text);
+    onType?.(text);
+  }
 
   function save() {
     if (text.trim() !== written) void onChange(text.trim() ? format.read(text) : undefined);
@@ -40,14 +47,14 @@ export function TextControl(props: TextProps) {
     onBlur: save,
   };
   if (multiline) {
-    return <textarea rows={2} {...field} onChange={(event) => setText(event.target.value)} />;
+    return <textarea rows={2} {...field} onChange={(event) => edit(event.target.value)} />;
   }
   return (
     <input
       type={type}
       list={list}
       {...field}
-      onChange={(event) => setText(event.target.value)}
+      onChange={(event) => edit(event.target.value)}
       onKeyDown={({ key, nativeEvent }) => key === "Enter" && !nativeEvent.isComposing && save()}
     />
   );

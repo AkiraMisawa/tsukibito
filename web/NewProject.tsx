@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import { createProject, moveChat, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { chatLink, projectLink } from "./place.ts";
+import { chatLink, homeLink, projectLink } from "./place.ts";
+import { EMPTY, keepTyped, readTyped, type Typed } from "./projectDraft.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
-import { TextControl, type Format } from "./TextControl.tsx";
+import { asText, TextControl } from "./TextControl.tsx";
 
 const NOTHING: ProjectDraft = {
   name: "",
@@ -33,29 +34,62 @@ type Props = {
   experts: Expert[];
   /** The conversation that moves into the project */
   from?: ChatSummary;
+  /** Its id, which is known before the conversation is */
+  fromId?: string;
   onChange: () => Promise<void>;
 };
 
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
 /** The page to create a project. What is missing here can follow in its settings. */
-export function NewProject({ from, experts, onChange }: Props) {
+export function NewProject({ from, fromId, experts, onChange }: Props) {
   const texts = useTexts().project;
-  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
+  // What the user typed here before stays until the project is created or the user cancels.
+  const [before] = useState<Typed>(() => readTyped(fromId) ?? { ...EMPTY, name: nameFrom(from?.title) });
+  const [typed, setTyped] = useState(before);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const change = async (part: Partial<ProjectDraft>) => setDraft((draft) => ({ ...draft, ...part }));
+  const done = useRef(false);
+  const change = async (part: Partial<Typed>) => setTyped((typed) => ({ ...typed, ...part }));
+
+  // Every change is kept as it happens, because a field that isn't left yet is lost with a reload.
+  useEffect(() => {
+    if (typed !== before && !done.current) keepTyped(fromId, typed);
+  }, [typed, before, fromId]);
 
   async function create() {
     setProblem(null);
     try {
       const expert = from?.request?.expert;
+      const chosen = typed.experts;
       // Whoever works on the conversation works on the project, too.
-      const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
-      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      const experts = [...new Set([...chosen, ...(expert ? [expert] : [])])];
+      const id = await createProject({
+        ...NOTHING,
+        name: typed.name.trim(),
+        goal: typed.goal.trim(),
+        instructions: typed.instructions.trim(),
+        repositories: lines(typed.repositories),
+        experts: chosen.length > 0 ? experts : [],
+      });
+      // From here on it is a project, not a draft.
+      done.current = true;
+      keepTyped(fromId, null);
       if (from) await moveChat(from.id, id);
       await onChange();
       location.hash = from ? chatLink(from.id) : projectLink(id);
     } catch (error) {
       setProblem(toProblem(error));
     }
+  }
+
+  function cancel() {
+    done.current = true;
+    keepTyped(fromId, null);
+    location.hash = fromId ? chatLink(fromId) : homeLink;
   }
 
   return (
@@ -68,8 +102,12 @@ export function NewProject({ from, experts, onChange }: Props) {
           }}
         >
           {from && <p>{texts.from(from.title)}</p>}
-          <AboutFields draft={draft} onChange={change} />
-          <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
+          <AboutFields
+            draft={typed}
+            onChange={change}
+            onType={(key, text) => void change({ [key]: text })}
+          />
+          <MemberFields chosen={typed.experts} experts={experts} onChange={change} />
           <section>
             <h2>{texts.repositories}</h2>
             <p className="small dim">
@@ -77,10 +115,11 @@ export function NewProject({ from, experts, onChange }: Props) {
             </p>
             <TextControl
               label={texts.repositories}
-              value={draft.repositories}
-              format={asLines}
+              value={typed.repositories}
+              format={asText}
               multiline
-              onChange={(lines) => change({ repositories: (lines as string[]) ?? [] })}
+              onChange={(text) => change({ repositories: (text as string) ?? "" })}
+              onType={(text) => void change({ repositories: text })}
             />
           </section>
           <section>
@@ -89,6 +128,9 @@ export function NewProject({ from, experts, onChange }: Props) {
               <button type="submit" className="main">
                 {texts.create}
               </button>
+              <button type="button" onClick={cancel}>
+                {texts.cancel}
+              </button>
             </div>
           </section>
         </form>
@@ -96,12 +138,3 @@ export function NewProject({ from, experts, onChange }: Props) {
     </main>
   );
 }
-
-const asLines: Format = {
-  write: (value) => (value as string[]).join("\n"),
-  read: (text) =>
-    text
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean),
-};

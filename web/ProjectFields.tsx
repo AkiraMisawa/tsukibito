@@ -5,15 +5,22 @@ import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { asText, TextControl } from "./TextControl.tsx";
 
-type Change = (change: Partial<ProjectDraft>) => Promise<unknown>;
-type AboutProps = { draft: ProjectDraft; onChange: Change };
+type AboutKey = "name" | "goal" | "instructions";
+type Change = (change: Partial<Pick<ProjectDraft, AboutKey | "experts">>) => Promise<unknown>;
+type AboutProps = {
+  draft: Pick<ProjectDraft, AboutKey>;
+  onChange: Change;
+  /** Hears the text of a field while it is typed, before the field is left */
+  onType?: (key: AboutKey, text: string) => void;
+};
 
 /** What a project is about */
-export function AboutFields({ draft: { name, goal, instructions }, onChange }: AboutProps) {
+export function AboutFields({ draft: { name, goal, instructions }, onChange, onType }: AboutProps) {
   const texts = useTexts().project;
-  const save = (key: "name" | "goal" | "instructions") => async (value: unknown) => {
+  const save = (key: AboutKey) => async (value: unknown) => {
     await onChange({ [key]: (value as string) ?? "" });
   };
+  const type = (key: AboutKey) => onType && ((text: string) => onType(key, text));
   return (
     <section>
       <label>
@@ -25,12 +32,20 @@ export function AboutFields({ draft: { name, goal, instructions }, onChange }: A
           required
           placeholder={texts.namePlaceholder}
           onChange={save("name")}
+          onType={type("name")}
         />
       </label>
       <label>
         <b>{texts.goal}</b>
         <small>{texts.goalHint}</small>
-        <TextControl label={texts.goal} value={goal} format={asText} multiline onChange={save("goal")} />
+        <TextControl
+          label={texts.goal}
+          value={goal}
+          format={asText}
+          multiline
+          onChange={save("goal")}
+          onType={type("goal")}
+        />
       </label>
       <label>
         <b>{texts.instructions}</b>
@@ -41,6 +56,7 @@ export function AboutFields({ draft: { name, goal, instructions }, onChange }: A
           format={asText}
           multiline
           onChange={save("instructions")}
+          onType={type("instructions")}
         />
       </label>
     </section>

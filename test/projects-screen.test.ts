@@ -797,6 +797,101 @@ test("a conversation becomes a project, and moves to another one", { tags: ["PRO
   await reply().getByText("Certainly").waitFor();
 });
 
+/** What the page that creates a project holds: its fields and the choice of the expert Stock */
+const form = () => ({
+  name: page.getByRole("textbox", { name: "Name" }),
+  goal: page.getByRole("textbox", { name: "Goal" }),
+  repositories: page.getByRole("textbox", { name: "Repositories" }),
+  stock: page.getByRole("checkbox", { name: /Stock/ }),
+});
+const REPOSITORIES = "https://github.com/acme/stock\nhttps://github.com/acme/sales";
+const typed = async () => {
+  const { name, goal, repositories, stock } = form();
+  return [await name.inputValue(), await goal.inputValue(), await repositories.inputValue(), await stock.isChecked()];
+};
+
+test(
+  "what is typed to create a project stays until it is created or cancelled",
+  { tags: ["PROJ-40"] },
+  async () => {
+    addExpert("stock", "Stock");
+    addExpert("sales", "Sales");
+    await open();
+    await person("Create a project").click();
+    const { name, goal, repositories, stock } = form();
+    await stock.check();
+    await name.fill("Move the stock");
+    await goal.fill("Empty by March");
+    // The user has not left this field, so nothing but the keys has told the page what is in it.
+    await repositories.fill(REPOSITORIES);
+    await page.reload();
+    await expect.poll(typed).toEqual(["Move the stock", "Empty by March", REPOSITORIES, true]);
+
+    // It stays while the user looks at something else.
+    await goal.fill("Empty by April");
+    await person("Sales").click();
+    await heading("Sales").waitFor();
+    await person("Create a project").click();
+    await expect.poll(typed).toEqual(["Move the stock", "Empty by April", REPOSITORIES, true]);
+
+    // And after the app has started again.
+    await restartWith({ words: ["Certainly"], calls: [] });
+    await page.reload();
+    await expect.poll(typed).toEqual(["Move the stock", "Empty by April", REPOSITORIES, true]);
+
+    // A field that is emptied stays empty.
+    await name.fill("");
+    await page.reload();
+    await expect.poll(typed).toEqual(["", "Empty by April", REPOSITORIES, true]);
+
+    // Cancelling throws it away.
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await message().waitFor();
+    expect(await get<Project[]>("/api/projects")).toEqual([]);
+    await person("Create a project").click();
+    await expect.poll(typed).toEqual(["", "", "", false]);
+
+    // So does creating the project.
+    await name.fill("Move the stock");
+    await goal.fill("Empty by March");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await heading("Move the stock").waitFor();
+    await person("Create a project").click();
+    await expect.poll(typed).toEqual(["", "", "", false]);
+    await page.reload();
+    await expect.poll(typed).toEqual(["", "", "", false]);
+  },
+);
+
+test("a conversation that becomes a project keeps its own page to create it", { tags: ["PROJ-40"] }, async () => {
+  addExpert("stock", "Stock");
+  await open();
+  await talkTo("Stock");
+  await send("Move the stock");
+  await reply().getByText("Certainly").waitFor();
+  await page.getByRole("combobox", { name: "Move to a project" }).selectOption("Create a project");
+  const { name, goal } = form();
+  await expect.poll(() => name.inputValue()).toBe("Move the stock");
+  await goal.fill("Empty by March");
+  await name.fill("Move the stock to the new warehouse");
+  await page.reload();
+  await expect.poll(typed).toEqual(["Move the stock to the new warehouse", "Empty by March", "", false]);
+
+  // Nothing of it is on the page that starts from the list.
+  await person("Create a project").click();
+  await expect.poll(typed).toEqual(["", "", "", false]);
+  await goal.fill("Something else");
+  await page.goBack();
+  await page.getByText('The conversation "Move the stock" moves into it').waitFor();
+  await expect.poll(typed).toEqual(["Move the stock to the new warehouse", "Empty by March", "", false]);
+
+  // Creating the project from it leaves the other page alone.
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await heading("Move the stock to the new warehouse").first().waitFor();
+  await person("Create a project").click();
+  await expect.poll(typed).toEqual(["", "Something else", "", false]);
+});
+
 test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, async () => {
   addExpert("stock", "Stock");
   addExpert("sales", "Sales");

@@ -96,6 +96,21 @@ test("ends without a question, and goes on with a reply at the next start", { ta
   await expect.poll(() => JSON.stringify(azure.requests)).toContain("A long story");
 });
 
+test("keeps what is typed to create a project through a restart", { tags: ["PROJ-40"] }, async () => {
+  const first = await openDesktop();
+  await first.window.getByRole("link", { name: "Create a project" }).click();
+  // The field is not left, so nothing but the keys has told the page what is in it.
+  await first.window.getByRole("textbox", { name: "Goal" }).fill("Empty by March");
+  await iconMenu(first.electron, "Quit");
+  expect(await first.ended).toBe(0);
+
+  // The same address, so the window finds what it kept.
+  const { window } = await openDesktop({ port: first.port });
+  await window.getByRole("link", { name: "Create a project" }).click();
+  const goal = window.getByRole("textbox", { name: "Goal" });
+  await expect.poll(() => goal.inputValue()).toBe("Empty by March");
+});
+
 test("ends at once when the computer shuts down", { tags: ["APP-2"] }, async () => {
   const { electron, ended } = await openDesktop();
   await electron.evaluate(({ app, powerMonitor }) => {

@@ -999,6 +999,7 @@ export const ja: Texts = {
     settingsParts: "設定の分類",
     parts: { general: "全般", notifications: "通知", memory: "覚えたこと", places: "作業場所", usage: "使用量", state: "停止と削除" },
     create: "作る",
+    cancel: "やめる",
     from: (title) => `会話「${title}」と、その中の依頼がここに移ります。`,
     newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
     remove: "プロジェクトを削除",

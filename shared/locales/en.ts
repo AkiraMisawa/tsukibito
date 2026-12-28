@@ -1058,6 +1058,7 @@ export const en = {
       state: "Pause and delete",
     },
     create: "Create",
+    cancel: "Cancel",
     from: (title: string) => `The conversation "${title}" moves into it, with its requests.`,
     newDetail: "Experts, repositories and files for one goal",
     remove: "Delete the project",
