@@ -18,6 +18,7 @@ import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
+import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
@@ -98,7 +99,7 @@ export class CopilotEngine implements Engine {
       },
       workingDirectory: workspace,
     };
-    this.#client = new CopilotClient({
+    const client = new CopilotClient({
       // Turns off all the tools and settings the SDK would load by itself. We add what we need.
       mode: "empty",
       baseDirectory: copilotDirectory(home),
@@ -106,6 +107,7 @@ export class CopilotEngine implements Engine {
       env: copilotEnv(config, home),
       requestHandler: new Door(hooks.hide),
     });
+    this.#client = withKeychain(client);
     this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
   }
 
