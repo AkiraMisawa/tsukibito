@@ -919,6 +919,10 @@ export const ja: Texts = {
     newest: (version) => `いまは版${version}`,
     compare: "前の版との違い",
     notComparable: "どちらかの版を読み取れないので、比べられません。",
+    page: {
+      error: (text) => `ページに間違いがあります: ${text}`,
+      blocked: (address) => `ページは外のものに届かないため、次のものは使えません: ${address}`,
+    },
     sheet: {
       conflict:
         "そのあいだに、別の変更が保存されました。どちらにするか選ぶまで、あなたの最後の変更は保存されません。保存済みのほうは、どちらを選んでも版の一覧に残ります。",

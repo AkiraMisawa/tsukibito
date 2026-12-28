@@ -165,7 +165,7 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown, CSV and Excel files, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
@@ -182,6 +182,8 @@ An expert can fill a sheet from a file with data, such as a CSV that a batch wri
 - **Read another file** fills it from another one, such as that of the next day.
 
 Neither needs an expert or uses tokens. Each time is a new version, and **What changed** shows the difference. The other sheets keep their formulas and what you have typed there. What you have typed in the sheet with the data is replaced, but the version before still has it. A copy of one of your files among the results can be read again in the same way.
+
+To try something out, ask for a page: a web page with buttons, sliders or charts that an expert writes for one question. It runs beside the conversation, and everything it needs is in its file. It reaches neither the app nor any other address, so it can't pass on what it shows. If a script fails, or the page needs something from outside, a line above it says so. Mark some words in it and add them to your message to have it changed. For the limits to hold, a browser has to be as new as Chrome or Edge 152. The desktop app always is.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
