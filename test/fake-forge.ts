@@ -60,6 +60,8 @@ export type FakeForge = {
   commit(files: Files, branch?: string): Promise<void>;
   /** Someone merges the last pull request into one commit, with these files as they want them. */
   merge(files?: Files): Promise<void>;
+  /** Holds back every answer. Resolves when someone asks, with what lets the answers go. */
+  hold(): Promise<() => void>;
   /** Answers nothing anymore. Resolves when someone asks. */
   fallSilent(): Promise<void>;
 };
@@ -106,9 +108,11 @@ export async function startFakeForge({
   const sentReviews: object[] = [];
   const waiting: FakeForge["waiting"] = { personally: [], asTeam: [] };
   let ignore: (() => void) | null = null;
+  let held: (() => Promise<void>) | null = null;
 
   const server = createServer(async (req, res) => {
     if (ignore) return ignore();
+    await held?.();
     const url = new URL(req.url!, "http://forge.invalid");
     const answer = (status: number, content: object) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -265,6 +269,18 @@ export async function startFakeForge({
     commit,
     propose,
     git: (...args) => git(args, { directory: repository }),
+    hold: () => {
+      const { promise, resolve: goOn } = Promise.withResolvers<void>();
+      return new Promise((resolve) => {
+        held = () => {
+          resolve(() => {
+            held = null;
+            goOn();
+          });
+          return promise;
+        };
+      });
+    },
     fallSilent: () => new Promise((resolve) => (ignore = resolve)),
     merge: async (corrections = {}) => {
       const last = pullRequests.at(-1)!;

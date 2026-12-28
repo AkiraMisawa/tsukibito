@@ -117,6 +117,21 @@ test("whoever writes to the expert lets it know what is new on GitHub", { tags: 
   expect(everything!.split("two digits").length).toBeGreaterThan(nothing!.split("two digits").length);
 });
 
+test("what an expert reads after the user has stopped it still waits", { tags: ["DEV-12"] }, async () => {
+  const id = await publish(forge);
+  forge.opinions.talk = [by("ann", "Why not two digits?", "01:00:00")];
+  await check(6);
+  await restartWith({ words: ["ok"], calls: [READ] });
+  const asked = forge.hold();
+  await post(`/api/chats/${id}/messages`, { text: "Go on", model: FIRST });
+  const goOn = await asked;
+  await post(`/api/chats/${id}/stop`, {});
+  await settle();
+  goOn();
+  await check(12);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1, needsWork: true } });
+});
+
 test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-11", "DEV-12"] }, async () => {
   const { manager, id } = await askManager();
   forge.opinions.check_runs = [PASSED];

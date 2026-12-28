@@ -165,14 +165,8 @@ export class PullRequestWatch {
     if (this.#all.has(chatId)) this.#save(chatId, []);
   }
 
-  /** What the pull requests of a request need, as they are now. The expert has it from then on. */
-  async read(chatId: string, part: Part): Promise<string> {
-    const { text, settle } = await this.#gather(chatId, part);
-    settle();
-    return text;
-  }
-
-  async #gather(chatId: string, part: Part): Promise<Feedback> {
+  /** Reads what the pull requests of a request need, as they are now. */
+  async read(chatId: string, part: Part): Promise<Feedback> {
     const open = (this.#all.get(chatId) ?? []).filter(({ state }) => state === "open");
     if (open.length === 0) throw new Error("There is no open pull request");
     const found = await Promise.all(
@@ -252,7 +246,7 @@ export class PullRequestWatch {
     };
     if (!mayBegin()) return;
     try {
-      const { text, settle } = await this.#gather(chatId, "team");
+      const { text, settle } = await this.read(chatId, "team");
       // The user may have written to the expert in the meantime, or someone has taken a comment back.
       if (!mayBegin()) return;
       settle();

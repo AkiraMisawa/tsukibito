@@ -498,9 +498,19 @@ export class Agent {
   /** Has the expert go on with what checks and people say about its pull requests. */
   async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort">): Promise<void> {
     await this.#checkModel(chatId, choice.model);
+    const { text, settle } = await this.pullRequests.read(chatId, "new");
     if (this.#isOpen(chatId)) throw new UserError("busy");
-    const text = await this.pullRequests.read(chatId, "new");
+    settle();
     await this.#dispatcher.add({ chatId, ...choice, text, feedback: true, direct: true });
+  }
+
+  /** What checks and people say, for the expert that has opened the pull requests. `again` adds what it has read before. */
+  async readFeedback(chatId: string, again: boolean): Promise<string> {
+    const asking = this.#dispatcher.current(chatId)?.id;
+    const { text, settle } = await this.pullRequests.read(chatId, again ? "all" : "new");
+    // Whoever was stopped in the meantime doesn't get it.
+    if (this.#dispatcher.current(chatId)?.id === asking) settle();
+    return text;
   }
 
   /** What to ask the user before `beginOnComments`. Throws if the request can't have pull requests. */
