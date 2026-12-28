@@ -34,6 +34,8 @@ async function fill(project: string, path: string): Promise<void> {
 test("the user reads the file of a sheet again, and keeps what they have changed", { tags: ["PROJ-39"] }, async () => {
   const given = addGivenFolder();
   const path = given("boxes.csv", BOXES);
+  // The times of the files have a year only in another one.
+  await page.clock.setFixedTime(new Date("2026-12-28T09:00:00"));
   const project = await begin(keep(FILE, "1"));
   await fill(project, path);
   await open();

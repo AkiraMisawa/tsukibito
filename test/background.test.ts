@@ -27,6 +27,11 @@ const MANAGER = "ask_expert";
 const STOCK = "Instructions for stock";
 const PRODUCT = "Instructions for product";
 const SLOW = { words: ["a", "b", "c", "d", "e"], delayMs: 300 };
+/** A reply that stays in progress until the test lets it go on */
+const held = () => {
+  const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  return { reply: { words: SLOW.words, until }, goOn };
+};
 
 const ask = (title: string, more: object = {}) => ({
   by: MANAGER,
@@ -57,7 +62,8 @@ async function idOf(title: string): Promise<string> {
 }
 
 test("a message waits for the end of the reply, and can be taken back until then", { tags: ["CHAT-11"] }, async () => {
-  await restartWith(SLOW);
+  const { reply, goOn } = held();
+  await restartWith(reply);
   const id = await createChat();
   await say(id, "One");
   await say(id, "Two");
@@ -69,6 +75,7 @@ test("a message waits for the end of the reply, and can be taken back until then
   const takeBack = (message: string) =>
     app.request(`${ORIGIN}/api/chats/${id}/queue/${message}`, { method: "DELETE" });
   expect((await takeBack(queue[0]!.id)).ok).toBe(true);
+  goOn();
   await settle();
   const { messages, queue: rest } = await see(id);
   expect(messages.map(({ text }) => text)).toEqual(["One", "abcde", "Three", "abcde"]);
@@ -99,7 +106,7 @@ test("the conversation goes on while an expert works", { tags: ["EXPERT-3", "EXP
 
 test("the user stops an expert, or has tsukibito do it", { tags: ["EXPERT-15", "REQ-2"] }, async () => {
   addExpert("stock", "Stock");
-  await restartWith({ ...SLOW, calls: [[ask("Count"), ask("Total")]] });
+  await restartWith({ ...held().reply, calls: [[ask("Count"), ask("Total")]] });
   const id = await createChat();
   await say(id, "Both");
   const [count, total] = [await idOf("Count"), await idOf("Total")];
@@ -109,8 +116,11 @@ test("the user stops an expert, or has tsukibito do it", { tags: ["EXPERT-15", "
   expect((await see(count)).messages.at(-1)!.text).not.toBe("abcde");
 
   const stop = { by: MANAGER, name: "stop_request", args: { id: total } };
-  await restartWith({ ...SLOW, calls: [stop] });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: [stop] });
   await say(id, "Stop the total");
+  await expect.poll(states).toEqual({ Count: "waiting", Total: "waiting" });
+  goOn();
   await settle();
   expect(await states()).toEqual({ Count: "waiting", Total: "waiting" });
   // Whoever has stopped it knows about it.
@@ -119,13 +129,15 @@ test("the user stops an expert, or has tsukibito do it", { tags: ["EXPERT-15", "
 
 test("a request that is stopped at once stays, and can go on", { tags: ["EXPERT-15", "REQ-2"] }, async () => {
   addExpert("stock", "Stock");
-  await restartWith({ ...SLOW, calls: [ask("Count")] });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: [ask("Count")] });
   await say(await createChat(), "Count");
   const agent = await host.agent;
   // Stops it before its conversation has begun.
   await expect.poll(() => agent.requests.all.length, { interval: 1 }).toBe(1);
   const [[id]] = agent.requests.all as [[string, unknown]];
   await agent.stopRequest(id);
+  goOn();
   await settle();
   expect(await states()).toEqual({ Count: "waiting" });
 
@@ -139,7 +151,7 @@ test("a request that is stopped at once stays, and can go on", { tags: ["EXPERT-
 });
 
 test("a message that is stopped at once stays in the conversation", { tags: ["CHAT-2"] }, async () => {
-  await restartWith(SLOW);
+  await restartWith(held().reply);
   const id = await createChat();
   const agent = await host.agent;
   const saying = say(id, "One");
@@ -206,11 +218,13 @@ test("tsukibito doesn't go on after a reply that the user has stopped", { tags: 
   addExpert("product", "Product");
   const both = [ask("Count", { follow_up: true }), ask("Total", { expert: "product", follow_up: true })];
   const calls = [both, finish, { ...finish, by: PRODUCT }];
-  await restartWith({ ...SLOW, calls });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls });
   const id = await createChat();
   await say(id, "Compare them");
   await expect.poll(async () => Object.keys(await states())).toHaveLength(2);
   await post(`/api/chats/${id}/stop`, {});
+  goOn();
   await settle();
   expect(await states()).toEqual({ Count: "done", Total: "done" });
   const { messages, queue } = await see(id);
@@ -305,8 +319,9 @@ test("long answers share the room that short ones leave", { tags: ["TOKEN-2"] },
 
 test("no more requests than allowed are in progress at once", { tags: ["REQ-2", "REQ-6"] }, async () => {
   addExpert("stock", "Stock");
+  const { reply, goOn } = held();
   await restartWith(
-    { ...SLOW, calls: [[ask("Count"), ask("Total"), ask("Rest")]] },
+    { ...reply, calls: [[ask("Count"), ask("Total"), ask("Rest")]] },
     { parallelRequests: 1 },
   );
   const id = await createChat();
@@ -321,6 +336,7 @@ test("no more requests than allowed are in progress at once", { tags: ["REQ-2", 
   expect(await see(direct)).toMatchObject({ running: true, queue: [] });
 
   await changeSetting("parallelRequests", 3);
+  goOn();
   await expect.poll(async () => Object.values(await states())).not.toContain("queued");
   await settle();
   expect(Object.values(await states())).toEqual(["waiting", "waiting", "waiting", "waiting"]);
@@ -345,7 +361,8 @@ test("a request that waits for the user makes room for the next one", { tags: ["
 test("a request that has not begun can be taken back", { tags: ["REQ-6", "EXPERT-15"] }, async () => {
   addExpert("stock", "Stock");
   const both = [ask("Count", { follow_up: true }), ask("Total", { follow_up: true })];
-  await restartWith({ ...SLOW, calls: [both, finish] }, { parallelRequests: 1 });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: [both, finish] }, { parallelRequests: 1 });
   const id = await createChat();
   await say(id, "Both");
   await expect.poll(async () => Object.values(await states()).sort()).toEqual(["queued", "working"]);
@@ -353,6 +370,7 @@ test("a request that has not begun can be taken back", { tags: ["REQ-6", "EXPERT
   const [message] = (await see(waiting.id)).queue;
   const path = `${ORIGIN}/api/chats/${waiting.id}/queue/${message!.id}`;
   expect((await app.request(path, { method: "DELETE" })).ok).toBe(true);
+  goOn();
   await settle();
   // tsukibito goes on without it.
   expect(rolesOf(await see(id)).slice(-2)).toEqual(["report", "assistant"]);
@@ -362,7 +380,7 @@ test("a request that has not begun can be taken back", { tags: ["REQ-6", "EXPERT
 test("work goes on after the app was closed", { tags: ["REQ-7", "CHAT-4"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith(
-    { ...SLOW, calls: [[ask("Count"), ask("Total")]] },
+    { ...held().reply, calls: [[ask("Count"), ask("Total")]] },
     { parallelRequests: 1 },
   );
   const id = await createChat();
@@ -404,7 +422,8 @@ function copyLive(from: string, to: string): void {
 
 test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
   addExpert("stock", "Stock");
-  await restartWith({ ...SLOW, calls: [ask("Count")] });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: [ask("Count")] });
   await say(await createChat(), "Count");
   const id = await idOf("Count");
   await watchUntil(id, (s) => s.messages.some(({ role }) => role === "assistant"));
@@ -417,6 +436,7 @@ test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
   await removeFolder(home);
   cpSync(copy, home, { recursive: true });
   azure.requests.length = 0;
+  goOn();
   await start();
   await settle();
   expect(bodies(STOCK).at(-1)).toContain("Please: Count");
@@ -428,7 +448,8 @@ test("work goes on after a crash", { tags: ["REQ-7"] }, async () => {
 
 test("the app gives up a message that was cut off five times", { tags: ["REQ-7"] }, async () => {
   addExpert("stock", "Stock");
-  await restartWith({ ...SLOW, calls: [ask("Count")] });
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: [ask("Count")] });
   const manager = await createChat();
   await say(manager, "Count");
   const id = await idOf("Count");
@@ -439,6 +460,7 @@ test("the app gives up a message that was cut off five times", { tags: ["REQ-7"]
     const path = join(outbox, name);
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), attempts: 5 }));
   }
+  goOn();
   await start();
   await settle();
   expect(await requests()).toMatchObject([{ request: { state: "waiting", problem: { code: "interrupted" } } }]);

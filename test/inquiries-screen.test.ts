@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
-import { message, open, page, person, send, tab, watchNotifications } from "./browser.ts";
+import { message, open, page, person, readyToSend, send, tab, watchNotifications } from "./browser.ts";
 import { addExpert } from "./folders.ts";
-import { azure, get, post, restartWith, settle } from "./harness.ts";
+import { azure, createChat, FIRST, get, post, restartWith, settle } from "./harness.ts";
 
 const card = () => page.getByRole("region", { name: "Decision" });
 const own = () => page.locator(".message.user").last();
@@ -62,7 +62,7 @@ test(
     await own().getByText("The day of the order").waitFor();
     expect(await own().locator("blockquote").textContent()).toBe("Which day counts?");
     await page.getByText("has an answer for you.").waitFor();
-    expect(await card().count()).toBe(0);
+    await expect.poll(() => card().count()).toBe(0);
     await settle();
     expect(azure.requests).toHaveLength(before + 1);
   },
@@ -95,13 +95,15 @@ test("the user decides several things at once", { tags: ["ASK-1", "ASK-2", "ASK-
 test("the browser tells the user of a question", { tags: ["ASK-4", "AUTO-9"] }, async () => {
   addExpert("stock", "Stock");
   const calls = [ask, inquire("Instructions for stock", DAY)];
-  await restartWith({ words: ["I ask Stock"], delayMs: 1500, calls });
+  await restartWith({ words: ["I ask Stock"], calls });
   const { told, clickLast } = await watchNotifications();
   await open();
   await page.evaluate(() => Notification.requestPermission());
-  await send("Count the stock");
-  await page.getByText("Stock is working on it.").waitFor();
   await tab("Usage").click();
+  await person("Stock").waitFor();
+  // Sent from elsewhere, so that the user is on this page before the question comes.
+  const id = await createChat();
+  await post(`/api/chats/${id}/messages`, { text: "Count the stock", model: FIRST });
   await expect.poll(told).toEqual(["Count: Needs you · Which day counts?"]);
   await clickLast();
   await card().waitFor();
@@ -199,7 +201,34 @@ test("the user replies to an answer, or to a part of it", { tags: ["ASK-5", "ASK
   await page.getByRole("button", { name: "Send it to tsukibito" }).click();
   await page.getByText("Goes to tsukibito").waitFor();
   await message().fill("Tell the shop");
+  await readyToSend();
   await message().press("Enter");
   await own().getByText("Tell the shop").waitFor();
   expect(await own().locator("blockquote").textContent()).toBe("StockIt is 16 boxes");
+});
+
+test("a reply that the user has begun stays when the one before arrives", { tags: ["ASK-5"] }, async () => {
+  const conclusion = { by: "Instructions for stock", name: "finish_request", args: { conclusion: "16" } };
+  await begin(ask, conclusion);
+  await page.getByText("is finished.").waitFor();
+  await settle();
+  const arrives = Promise.withResolvers<void>();
+  await page.route("**/replies", async (route) => {
+    await arrives.promise;
+    await route.continue();
+  });
+  const begins = async () => {
+    await page.getByText("is finished.").hover();
+    await page.getByRole("button", { name: "Reply to Stock" }).first().click();
+  };
+  await begins();
+  await message().fill("And the rest?");
+  await message().press("Enter");
+  await begins();
+  await page.getByRole("button", { name: "Send it to tsukibito" }).click();
+  arrives.resolve();
+  await page.getByText("has an answer for you.").waitFor();
+  await message().fill("Tell the shop");
+  await readyToSend();
+  expect(await page.getByText("Goes to tsukibito").count()).toBe(1);
 });
