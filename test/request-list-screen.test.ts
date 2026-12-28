@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import { open, page, person, send } from "./browser.ts";
+import { ahead } from "./conditions.ts";
 import { addExpert } from "./folders.ts";
 import { FIRST, get, post, put, restartWith, settle, watchUntil } from "./harness.ts";
 
@@ -51,7 +52,8 @@ test(
     expect(await titles()).toEqual(["Sell", "Count"]);
     await row("Sell").getByText("Sales Shall I sell the pears, too?").waitFor();
     await row("Count").getByText("Stock It is 16").waitFor();
-    await row("Count").getByText("now", { exact: true }).waitFor();
+    // Copilot dates the result.
+    if (ahead === 0) await row("Count").getByText("now", { exact: true }).waitFor();
     await row("Count").getByRole("img", { name: "Not opened yet" }).waitFor();
 
     const box = pane().getByRole("searchbox", { name: "Search the requests" });
@@ -136,12 +138,13 @@ test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
 
   const { id } = await find("Sell");
   await put(`/api/chats/${id}/tidied`, { tidied: true });
-  // Long enough for the page to ask again while it goes on
-  await restartWith({ words: ["Sold ", "them all"], delayMs: 2500 });
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words: ["Sold ", "them all"], until: goesOn.promise });
   await post(`/api/chats/${id}/messages`, { text: "Sell them all", model: FIRST });
   const refused = await put(`/api/chats/${id}/tidied`, { tidied: true });
   expect((await refused.json()).error.code).toBe("busy");
   await group("Working 1").waitFor();
+  goesOn.resolve();
   await watchUntil(id, (s) => !s.running);
   await row("Sell").getByText("Sold them all").waitFor();
   expect((await put("/api/chats/none/tidied", { tidied: true })).status).toBe(404);

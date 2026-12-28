@@ -28,8 +28,8 @@ if (TEST_CONDITION && !(TEST_CONDITION in CONDITIONS)) throw new Error(`Unknown:
 export const condition: Condition = CONDITIONS[TEST_CONDITION as keyof typeof CONDITIONS] ?? {};
 
 /**
- * How far the clock is ahead. The real time goes on for other processes, such as Copilot, so a test
- * that compares their times with the clock has to be left out: `test.skipIf(ahead !== 0)`.
+ * How far the clock is ahead. The real time goes on for other processes, such as Copilot. What
+ * compares their times with the clock can be checked only while this is 0.
  */
 export let ahead = 0;
 
