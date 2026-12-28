@@ -47,7 +47,13 @@ const [folder] = await packager({
   prune: false,
   // Macs with Apple chips start nothing without a signature. This one names nobody, so with the hardened
   // runtime no program in the app could load its own libraries, not even Electron.
-  osxSign: { identity: "-", identityValidation: false, optionsForFile: () => ({ hardenedRuntime: false }) },
+  osxSign: {
+    identity: "-",
+    identityValidation: false,
+    optionsForFile: () => ({ hardenedRuntime: false }),
+    // The keychain gives Copilot's sign-in only to programs with the signature of GitHub.
+    ignore: "/node_modules/@github/",
+  },
 });
 
 // Windows and macOS have the same tar, which writes zip files too.
