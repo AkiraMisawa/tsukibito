@@ -7,6 +7,7 @@ import type { PricedUsage } from "../shared/usage.ts";
 import { changeSetting, fetchModels, fetchUsage, setTaskMode, toProblem } from "./api.ts";
 import { ArchivePage } from "./ArchivePage.tsx";
 import { thisMonth } from "./dates.ts";
+import { Edge } from "./Edge.tsx";
 import { ExpertSettings } from "./ExpertSettings.tsx";
 import { shortcut, shortcutName } from "./keys.ts";
 import { KnowledgePage } from "./KnowledgePage.tsx";
@@ -392,6 +393,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           usage={usage}
           onNavigate={roster.uncover}
         />
+        {roster.isOpen && <Edge of="roster" />}
         <div className="stage" onClickCapture={roster.covers ? uncover : undefined}>
           <header>
             <button

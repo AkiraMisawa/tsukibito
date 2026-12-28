@@ -17,6 +17,8 @@ export type Outgoing = {
   quote?: Quote;
   /** Whether that is a question on a card, which the text answers */
   answers?: boolean;
+  /** Whether the text is feedback on pull requests instead of what someone has said */
+  feedback?: boolean;
   attachments?: Attachment[];
   /** What came out of requests to experts. The model gets it before `text` */
   results?: RequestResult[];

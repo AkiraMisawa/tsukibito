@@ -8,6 +8,8 @@ import type { SavedFile } from "../shared/projects.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
+/** Feedback on a pull request: the user has passed it on, or the expert begins with it by itself */
+const FEEDBACK = /^<from-app kind="(feedback|comments)">\n([^]*?)\n<\/from-app>$/;
 /** What the user replies to, a question on a card that the message answers, or what the user has allowed */
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
@@ -26,6 +28,11 @@ export function resume(sent: string, again: boolean): string {
 You were interrupted before you had finished. Check what is already done, then go on. If the user had not answered a question, ask it again. The last message was:
 ${escape(sent)}
 </from-app>`;
+}
+
+/** Has an expert go on with what checks and people say about its pull requests. */
+export function withFeedback(text: string, automatic: boolean): string {
+  return `<from-app kind="${automatic ? "comments" : "feedback"}">\n${escape(text)}\n</from-app>`;
 }
 
 /** Fewer characters are not worth the question for them */
@@ -99,11 +106,14 @@ type Report = {
   open: { id: string; title: string; asks: boolean }[];
   /** What others have done in the project */
   changes: ProjectChanges;
+  /** What is new on pull requests, for the expert that has opened them */
+  feedback?: string[];
 };
 
 /** Puts what the model has to know before a message. */
-export function withReport(text: string, { results, open, changes }: Report): string {
-  const news = describeChanges(changes);
+export function withReport(text: string, { results, open, changes, feedback = [] }: Report): string {
+  const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
+  const news = [...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
   const answers = results.map(({ id, title, state, text, problem, kept, files, replies = [] }) => {
     const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
@@ -169,7 +179,10 @@ function inQuotes(text: string): string {
 export function toMessage(id: string, sent: string, names: string[] = []): Message {
   const [frame = "", kind, content = ""] = FROM_APP.exec(sent) ?? [];
   if (kind === "resume") return { id, role: "resume", text: "" };
-  const said = toReply(sent.slice(frame.length));
+  const rest = sent.slice(frame.length);
+  const [isFeedback, began, feedback = ""] = FEEDBACK.exec(rest) ?? [];
+  if (isFeedback) return { id, role: "feedback", text: feedback, ...(began === "comments" && { automatic: true }) };
+  const said = toReply(rest);
   const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, content = ""]) => {
     const about = { id: id!, title: title!, state: state as RequestResult["state"] };
     const [before] = REPLIES.exec(content)!;
@@ -210,5 +223,5 @@ function toResult(result: RequestResult): RequestResult {
 
 /** Whether a message was sent to the model, in contrast to what it answered */
 export function isIncoming({ role }: Message): boolean {
-  return role === "user" || role === "report" || role === "resume";
+  return role === "user" || role === "report" || role === "resume" || role === "feedback";
 }
