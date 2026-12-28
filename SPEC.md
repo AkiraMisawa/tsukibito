@@ -339,7 +339,7 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.
 - **JUDGE-2** tsukibito answers by itself when no expert is in charge.
 - **JUDGE-3** tsukibito splits a request that spans several experts.
-- **JUDGE-4** An expert writes down what took work to find out and what only people know, so that the next request is answered without looking or asking again.
+- **JUDGE-4** An expert writes down, in the user's language, what took work to find out and what only people know, so that the next request is answered without looking or asking again.
 - **JUDGE-5** An expert picks the skill that fits the request and follows it.
 - **JUDGE-6** An expert leaves a conclusion when the work is done, and asks instead when it cannot go on without the user.
 - **JUDGE-7** An expert does not write secrets into its knowledge.

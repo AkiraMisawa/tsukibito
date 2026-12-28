@@ -31,7 +31,7 @@ Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 2. Check what may be out of date against its source
 3. Often there is nothing to note. Keep in knowledge/ only what the next request would have to work out or ask again: where a figure comes from, what depends on what, what only people know, corrections
    - Leave out figures that change, even as an example, what one look into a file shows, what you knew before, what you couldn't find out, what happened here, and secrets
-   - One file per thing (item, file, process), in the user's language, named like stock-gap.md. Rather add to one that fits
+   - In the user's language, one file per thing (item, file, process), named like stock-gap.md. Rather add to one that fits
    - Start with the kind of thing, links to related ones, the source and the date you checked it
    - For code, give repository, path, function and commit
    - Link it in knowledge/index.md with a line on what it holds
