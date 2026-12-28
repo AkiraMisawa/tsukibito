@@ -86,9 +86,16 @@ export class Updates {
   async #keepChecking(): Promise<void> {
     let retryMs = FIRST_RETRY_MS;
     for (;;) {
-      const succeeded = await this.#check().then(() => true, () => false);
-      await sleep(succeeded ? CHECK_INTERVAL_MS : retryMs);
-      retryMs = succeeded ? FIRST_RETRY_MS : Math.min(retryMs * 2, CHECK_INTERVAL_MS);
+      let wait = CHECK_INTERVAL_MS;
+      try {
+        await this.#check();
+        retryMs = FIRST_RETRY_MS;
+      } catch (error) {
+        console.error("Could not look for another build", error);
+        wait = retryMs;
+        retryMs = Math.min(retryMs * 2, CHECK_INTERVAL_MS);
+      }
+      await sleep(wait);
     }
   }
 
