@@ -53,6 +53,8 @@ async function publish(forge: FakeForge): Promise<string> {
     calls: [{ name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } }],
   });
   await say(id);
+  // The app looks at it at once. That look mustn't find a part of what a test does next.
+  await check();
   return id;
 }
 
@@ -92,7 +94,8 @@ test("the app says how a pull request stands until it is merged", { tags: ["DEV-
   expect(await standing(id)).toEqual({
     state: "done",
     pullRequest: {
-      ...{ url, repository: "pricer", number: 1, state: "open", checks: null, failed: [] },
+      ...{ url, repository: "pricer", number: 1, title: "Round prices" },
+      ...{ state: "open", checks: null, failed: [] },
       ...{ comments: 0, approved: false, needsWork: false, problem: null },
     },
   });
@@ -181,6 +184,66 @@ test("what checks and reviewers find needs the user once", { tags: ["DEV-12"] },
     pullRequest: { checks: "failed", comments: 0 },
   });
 });
+
+test(
+  "the pull requests of a request are one click away",
+  { tags: ["PROJ-24", "PROJ-26", "PROJ-28"] },
+  async () => {
+    const forge = await startFakeForge();
+    const id = await publish(forge);
+    const { id: project } = await (await post("/api/projects", { name: "Rounding" })).json();
+    await put(`/api/chats/${id}/project`, { project });
+    await post(`/api/chats/${id}/finish`, {});
+    await put(`/api/chats/${id}/tidied`, { tidied: true });
+    await open();
+    await page.getByRole("link", { name: "Rounding" }).click();
+    const pane = page.getByRole("complementary", { name: "Requests, tasks and files" });
+    const group = (name: string) => pane.getByRole("heading", { name, exact: true });
+    await group("Put away 1").waitFor();
+
+    // It needs the user again, until the user says otherwise.
+    forge.opinions.check_runs = [FAILED];
+    await check(6);
+    await group("Needs you 1").waitFor();
+    await pane.getByText("Developer Pull request 1: 1 check has failed: test").waitFor();
+    await put(`/api/chats/${id}/tidied`, { tidied: true });
+    await group("Put away 1").waitFor();
+
+    // What comes after the merge has a pull request of its own.
+    await forge.merge();
+    await check(12);
+    writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+    const change = { title: "Double prices", description: "Too low", branch: "double" };
+    await restartWith({
+      words: ["Published"],
+      calls: [
+        { name: "propose_change", args: { repository: "pricer", ...ANSWERS, ...change } },
+        { name: "finish_request", args: { conclusion: "Two changes" } },
+      ],
+    });
+    forge.opinions.check_runs = [PASSED];
+    await say(id);
+    await check(24);
+    await group("To look at 1").waitFor();
+    const link = pane.getByRole("link", { name: "pricer #2" });
+    expect(await link.getAttribute("href")).toBe(forge.pullRequests[1]!.html_url);
+    // Those that are merged are only counted at first.
+    expect(await pane.getByRole("link", { name: "pricer #1" }).count()).toBe(0);
+    await pane.getByRole("button", { name: "1 merged" }).click();
+    await pane.getByRole("link", { name: "pricer #1 Round prices is merged" }).waitFor();
+
+    await pane.getByRole("link", { name: "Developer Two changes" }).click();
+    const all = pane.getByRole("button", { name: "2 pull requests 1 open" });
+    await all.click();
+    const list = pane.getByRole("list", { name: "2 pull requests" }).getByRole("link");
+    expect(await list.allTextContents()).toEqual([
+      "pricer #2Double pricesChecks have passed",
+      "pricer #1Round pricesis merged",
+    ]);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => list.count()).toBe(0);
+  },
+);
 
 test("the app says why it can't look at a pull request", { tags: ["DEV-11"] }, async () => {
   const forge = await startFakeForge();

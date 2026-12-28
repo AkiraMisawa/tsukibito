@@ -32,7 +32,7 @@ test("a result opens from its card beside the conversation", { tags: ["PROJ-22"]
   const cards = (place: ReturnType<typeof talk>) => place.locator(".file-card").allInnerTexts();
   const all = ["count.csv\nVersion 1", "Pears\nreport.md · Version 2"];
   await expect.poll(() => cards(talk())).toEqual(all);
-  await pane().getByRole("link", { name: "Count" }).click();
+  await pane().locator(".request > a", { hasText: "Count" }).click();
   await pane().getByText("Please count").waitFor();
   // The first report isn't worth a card of its own, because the same reply has replaced it.
   await expect.poll(() => cards(pane())).toEqual(all);
@@ -76,7 +76,7 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
     keep("odd.txt", "Text", again),
   );
   write(`projects/${project}/files/odd.txt`, "\0");
-  await pane().getByRole("link", { name: "Count" }).click();
+  await pane().locator(".request > a", { hasText: "Count" }).click();
   await pane().getByRole("textbox", { name: "Message" }).fill(again);
   await pane().getByRole("button", { name: "Send" }).click();
   await pane().getByRole("link", { name: "report.md · Version 1 · now at version 2" }).waitFor();

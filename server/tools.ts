@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ChatSummary } from "../shared/chat.ts";
 import { defineGraph } from "../shared/graph.ts";
+import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
 import { isIncoming } from "./appMessages.ts";
@@ -45,6 +46,16 @@ const askSchema = z.strictObject({
 
 const askInProjectSchema = askSchema.extend({
   expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
+});
+
+const stepsSchema = z.strictObject({
+  steps: z
+    .array(z.string().min(1))
+    .min(2)
+    .max(7)
+    .optional()
+    .describe("All of them, a few words each, in the user's language. Only when they are new or have changed"),
+  done: z.int().min(0).describe("How many are done"),
 });
 
 /** What a conversation with tsukibito has in addition where it belongs to a project */
@@ -159,6 +170,15 @@ export function requestTools(
   });
   return [
     tool(
+      "show_steps",
+      "Show the user the steps of the current request and how far you are",
+      stepsSchema,
+      ({ steps, done }, { chatId }) => {
+        agent.showSteps(chatId, done, steps);
+        return "Shown";
+      },
+    ),
+    tool(
       "finish_request",
       "Mark the current request as done and leave a conclusion for the list of requests",
       task?.asker ? result : (result.omit({ reply: true }) as typeof result),
@@ -244,9 +264,10 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
           .sort((a, b) => Number(isNear(b)) - Number(isNear(a)))
           .slice(0, MAX_FOUND)
           .map(({ id, title, project, updatedAt, excerpt, request }) => {
-            const { expert, state, conclusion } = request ?? {};
+            const { expert, state, steps, conclusion } = request ?? {};
             const place = project && names.get(project);
-            return { id, expert, title, project: place, updatedAt, state, conclusion, excerpt };
+            const step = state !== "done" && steps ? currentStep(steps) : undefined;
+            return { id, expert, title, project: place, updatedAt, state, step, conclusion, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },

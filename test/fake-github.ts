@@ -1,8 +1,11 @@
 import { once } from "node:events";
+import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { onTestFinished, vi } from "vitest";
-import { write } from "./folders.ts";
+import { writeText } from "../server/files.ts";
+import { home } from "./harness.ts";
 import { answerMcp } from "./mcp-answers.ts";
 
 /** Settings with an address of GitHub that doesn't exist, so that made-up accounts stay on this computer */
@@ -19,7 +22,10 @@ export function signInAs(...logins: string[]): void {
     storeTokenPlaintext: true,
     copilotTokens: Object.fromEntries(tokens),
   };
-  write("copilot/config.json", JSON.stringify(content));
+  const directory = join(home, "copilot");
+  mkdirSync(directory, { recursive: true });
+  // Copilot may be reading it, and an empty file breaks off its reply.
+  writeText(join(directory, "config.json"), JSON.stringify(content));
 }
 
 const MODEL = {

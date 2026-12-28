@@ -23,6 +23,8 @@ export type Call = {
 export type FakeOptions = {
   words: string[];
   delayMs?: number;
+  /** What the words after the first one wait for, so that no test depends on how long something takes */
+  until?: Promise<void>;
   port?: number;
   /** Tools to call one by one before replying. Those in a list are called at the same time. */
   calls?: (Call | Call[])[];
@@ -43,7 +45,7 @@ export const ALLOWED = JSON.stringify({ allow: true, reason: "You have asked for
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
 export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
-  const { delayMs = 0, port = 0, judge = () => ALLOWED } = options;
+  const { delayMs = 0, until, port = 0, judge = () => ALLOWED } = options;
   const requests: Request[] = [];
   const judged: FakeModel["judged"] = [];
   const calls = (options.calls ?? []).map((call) => [call].flat());
@@ -125,6 +127,7 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
       if (res.destroyed) return;
       send("response.output_text.delta", { ...place, delta });
       await sleep(delayMs);
+      await until;
     }
     send("response.output_text.done", { ...place, text });
     send("response.output_item.done", { output_index: 0, item });
