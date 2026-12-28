@@ -72,6 +72,7 @@ const askedSchema = z.strictObject({ kind: z.enum(askedKinds), target: z.string(
 const saidSchema = z.strictObject({
   text: z.string().trim(),
   quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
+  parts: z.array(z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() })).optional(),
   files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
 });
 /** What the agent answers with */

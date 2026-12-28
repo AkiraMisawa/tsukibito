@@ -1,7 +1,7 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
-import type { Inquiry, Quote, Reply } from "./inquiries.ts";
+import type { FilePart, Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
@@ -25,6 +25,7 @@ export type Message = {
   automatic?: boolean;
   /** What a message of the user replies to */
   quote?: Quote;
+  parts?: FilePart[];
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
@@ -122,7 +123,12 @@ export type Question =
   /** To run it with all the rights of the user */
   | { kind: "command"; command: string }
   /** To let the commands in the sandbox connect to it */
-  | { kind: "network"; site: string }
+  | {
+      kind: "network";
+      site: string;
+      /** The latest ones, newest last. One of them wants to connect */
+      commands: string[];
+    }
   /** To have reviews look at something from now on */
   | {
       kind: "standard";

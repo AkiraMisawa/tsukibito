@@ -9,11 +9,11 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { lostOf } from "../shared/workbook.ts";
 import { fetchFileVersions, fetchSpreadsheet, saveSpreadsheet, toProblem } from "./api.ts";
-import { gridCopies } from "./copying.ts";
+import { gridCopies, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { Origins } from "./Origins.tsx";
-import { copySheet } from "./sheetCopying.ts";
+import { copySheet, readCells } from "./sheetCopying.ts";
 import { SheetSaver } from "./sheetSaver.ts";
 
 type Props = {
@@ -27,6 +27,7 @@ type Props = {
   hasOrigins: boolean;
   /** The times of what the user has saved for as long as the file is open. More is added here */
   own: Set<string>;
+  onSelect: (read: ReadCells) => void;
   /** Loads the list of the files again. */
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -63,7 +64,8 @@ const PARTS: Partial<Record<NotCarriedKind, Part>> = {
 const isWritable = (file: string) => file.split("/").length === 2;
 
 /** A spreadsheet to work with. What the user changes is saved at once. */
-export default function SheetView({ project, file, earlier, updatedAt, hasOrigins, own, onChange, onError }: Props) {
+export default function SheetView(props: Props) {
+  const { project, file, earlier, updatedAt, hasOrigins, own, onSelect, onChange, onError } = props;
   const allTexts = useTexts();
   const texts = allTexts.project.sheet;
   const isJapanese = useLanguage() === "ja";
@@ -134,6 +136,9 @@ export default function SheetView({ project, file, earlier, updatedAt, hasOrigin
     };
   });
 
+  // When the sheet goes away, so does its selection.
+  useEffect(() => () => onSelect(null), []);
+
   useLayoutEffect(() => {
     if (opened) gridCopies.set(frame.current!, () => copySheet(sheet.current!.workbook.shown));
   });
@@ -197,6 +202,9 @@ export default function SheetView({ project, file, earlier, updatedAt, hasOrigin
           viewportWidth="stretch"
           viewportHeight="stretch"
           onEditingChanged={setEditing}
+          onSelectionChanged={({ ranges, isEmpty }) =>
+            onSelect(isEmpty ? null : () => readCells(sheet.current!.workbook.shown, ranges))
+          }
           onWorkbookChanged={(changed) => {
             if (editable) {
               saver.change(changed);

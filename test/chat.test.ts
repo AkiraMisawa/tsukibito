@@ -19,7 +19,7 @@ import { JudgedSteps } from "../server/judgedSteps.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
-import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
+import { type Question, type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
 import type { Step } from "../shared/permissions.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -276,9 +276,47 @@ test("what the judge decides too late doesn't count", { tags: ["CHAT-13", "SAFE-
   const verdict = chat.review({ kind: "page", url: "https://a.invalid/" }, givenUp.signal);
   givenUp.abort();
   const step: Step = { kind: "page", site: "a.invalid", url: "https://a.invalid/" };
-  decided.resolve({ allowed: true, reason: "It helps.", step });
+  decided.resolve({ decision: "allow", reason: "It helps.", step });
   expect(await verdict).toMatchObject({ allowed: false });
   expect(chat.state).toMatchObject({ approvals: [], judged: { passed: 0 } });
+});
+
+test("the judge decides once about the same connection of a command", { tags: ["DEV-6", "SAFE-27"] }, async () => {
+  const asked: Question[] = [];
+  const decide = async (question: Question): Promise<Judgement> => {
+    asked.push(question);
+    const step = question as Step;
+    const isKnown = step.kind === "network" && step.site === "registry.invalid";
+    return { decision: isKnown ? "allow" : "stop", reason: "It gets the packages.", step };
+  };
+  const judged = new JudgedSteps(join(home, "passed.json"));
+  const access = { directory: home, writable: [], folders: [], workspace: home };
+  const chat = openStub({}, { access, judged, judge: { active: true, decide } as unknown as Judge });
+  const run = (command: string) => chat.review({ kind: "command", command, sandboxed: true });
+  const connect = (site: string) => chat.review({ kind: "network", site });
+  const stop = { allowed: false, reason: expect.stringContaining("It gets the packages.") };
+
+  for (const command of ["one", "two", "three", "npm ci"]) await run(command);
+  const all = await Promise.all([connect("registry.invalid"), connect("registry.invalid"), connect("a.invalid")]);
+  expect(all).toEqual([{ allowed: true }, { allowed: true }, stop]);
+  // A command that tries again doesn't bring the question to the user.
+  for (let count = 0; count < 5; count++) expect(await connect("a.invalid")).toEqual(stop);
+  const commands = ["two", "three", "npm ci"];
+  expect(asked).toEqual([
+    { kind: "network", site: "registry.invalid", commands },
+    { kind: "network", site: "a.invalid", commands },
+  ]);
+
+  // Another command could send something to the same site.
+  await run("node send.js");
+  expect(await connect("registry.invalid")).toEqual({ allowed: true });
+  expect(asked).toHaveLength(3);
+
+  // What the user allows holds for all connections.
+  judged.allow(chat.id, chat.state.judged.open.map(({ id }) => id));
+  await chat.send("Go on", "gpt-5");
+  for (let count = 0; count < 2; count++) expect(await connect("a.invalid")).toEqual({ allowed: true });
+  expect(asked).toHaveLength(3);
 });
 
 test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {

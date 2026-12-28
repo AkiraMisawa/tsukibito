@@ -202,7 +202,7 @@ function Tell({ project, models, usualEffort, onError }: TellProps) {
     setText("");
     try {
       const id = await createChat(model, undefined, project.id);
-      await sendMessage(id, texts.order(order), model, closestEffort(project.managerEffort ?? usualEffort, efforts), []);
+      await sendMessage(id, { text: texts.order(order) }, model, closestEffort(project.managerEffort ?? usualEffort, efforts), []);
       setChatId(id);
     } catch (error) {
       setText(order);

@@ -8,7 +8,7 @@ export type AllowedKind = (typeof allowedKinds)[number];
 export type Target = { kind: AllowedKind; target: string };
 
 /** Something that a model can judge in place of the user */
-export type Step = Extract<Question, { kind: "page" | "tool" }>;
+export type Step = Extract<Question, { kind: "page" | "tool" | "command" | "network" }>;
 
 /** A step that the judge has decided about, and why */
 export type Judged = {
@@ -74,6 +74,22 @@ export function toSite(text: string): string | null {
   const rest = written.slice(below.length);
   const host = URL.parse(rest.includes("://") ? rest : `https://${rest}`)?.hostname ?? "";
   return SITE.test(below + host) ? below + host : null;
+}
+
+/** What a step is about in one line, and what else belongs to it */
+export function describeStep(step: Step): { subject: string; content?: string } {
+  switch (step.kind) {
+    case "page":
+      return { subject: step.url };
+    case "tool":
+      return { subject: `${step.server} / ${step.tool}`, content: step.input };
+    case "command": {
+      const [subject = "", ...rest] = step.command.split("\n");
+      return { subject, ...(rest.length > 0 && { content: step.command }) };
+    }
+    case "network":
+      return { subject: step.site, content: step.commands.join("\n") };
+  }
 }
 
 /** Whether the user wants to be asked about this each time */

@@ -1035,31 +1035,38 @@ li:nth-child(3n) .eyes {
   margin-bottom: 4px;
 }
 
-.passage > button {
+.passage > .passage-tools {
   position: absolute;
   bottom: 100%;
   right: -4px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  /* Whoever marks several paragraphs doesn't mean the buttons between them. */
+  user-select: none;
+}
+
+.passage-tools button {
   min-height: 22px;
   padding: 0 10px;
   background: var(--card);
   font-size: var(--small);
-  opacity: 0;
-  pointer-events: none;
 }
 
 /* Above the first one are the buttons for the whole file. */
-.passage:first-child > button {
+.passage:first-child > .passage-tools {
   bottom: auto;
   top: -3px;
 }
 
-.passage:hover > button,
-.passage > button:focus-visible {
+.passage:hover > .passage-tools,
+.passage-tools:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
 }
 
-.passage:has(> button):hover {
+.passage:has(> .passage-tools):hover {
   outline: 1px solid var(--rule);
   outline-offset: 3px;
 }
@@ -1419,13 +1426,18 @@ blockquote b {
   overflow: auto;
 }
 
-.reply-bar p {
+.receiver {
   grid-column: 1 / -1;
 }
 
-.reply-bar .plain {
+.reply-bar .plain,
+.receiver .plain {
   align-self: start;
   min-height: 0;
+}
+
+.receiver .plain {
+  text-decoration: underline;
 }
 
 .quote-button {
@@ -1638,9 +1650,14 @@ input::placeholder {
 .files {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   width: 100%;
   padding: 2px 4px 0;
+}
+
+.files:empty {
+  display: none;
 }
 
 .file {
@@ -1660,6 +1677,51 @@ input::placeholder {
   border: 0;
   background: none;
   color: var(--dim);
+}
+
+/* A part of a file for the message, or what the message field offers to add */
+.part {
+  min-height: 28px;
+  max-width: min(24rem, 100%);
+}
+
+.part-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offer {
+  gap: 4px;
+  border: 1px dashed var(--edge);
+  background: none;
+  color: var(--dim);
+}
+
+.offer b {
+  font-weight: inherit;
+}
+
+.offer:hover {
+  border-style: solid;
+  color: var(--ink);
+}
+
+/* The marked words that the message field offers. The browser forgets them once the user writes. */
+::highlight(offered) {
+  background: color-mix(in srgb, var(--link) 18%, transparent);
+}
+
+.offer-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.offer-bar:not(:has(button)) {
+  display: none;
 }
 
 .message .file {
