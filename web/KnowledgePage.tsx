@@ -3,6 +3,7 @@ import type { Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { fetchNote, fetchNotes } from "./api.ts";
 import { formatMoment, toMinute } from "./dates.ts";
+import { Edge } from "./Edge.tsx";
 import type { Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
@@ -73,6 +74,7 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
       </main>
       {file && paneOpen && (
         <aside className="panel" aria-label={file}>
+          <Edge of="file" />
           <header>
             <p className="path">{file}</p>
             <a className="icon" href={expertLink(id, "knowledge")} aria-label={texts.close}>

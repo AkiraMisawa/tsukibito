@@ -11,6 +11,8 @@
   color-scheme: light dark;
   --small: 0.857rem;
   --control: 2rem;
+  /* What the mouse takes to change the width of a pane */
+  --grip: 8px;
   /* The line at the top, with the names and the tabs */
   --bar: 3rem;
   --corner: 4px;
@@ -69,6 +71,7 @@
 @media (pointer: coarse) {
   :root {
     --control: max(2rem, 44px);
+    --grip: 16px;
   }
 }
 
@@ -248,7 +251,7 @@ button.icon.main {
 
 .roster {
   display: flex;
-  flex: 0 0 17.5rem;
+  flex: 0 0 clamp(14rem, var(--roster-width, 17.5rem), min(32rem, 100% - 41rem));
   flex-direction: column;
   padding: 0 8px 8px;
   border-right: 1px solid var(--rule);
@@ -429,6 +432,46 @@ button.icon.main {
 
 .foot .dim {
   font-size: var(--small);
+}
+
+/*
+ * What the user drags. web/Edge.tsx sets the variables --roster-width, --pane-width and --file-width.
+ * It lies over the line and a little of what is beside it, but leaves the scroll bar on its left free.
+ */
+.edge {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  width: var(--grip);
+  margin: 0 calc(2px - var(--grip)) 0 -2px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.panel > .edge {
+  position: absolute;
+  inset: 0 auto 0 -2px;
+  margin: 0;
+}
+
+.edge::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 1px;
+  width: 2px;
+}
+
+.edge:is(:hover, :active, :focus-visible)::after {
+  background: var(--link);
+}
+
+/* The mouse often only passes by. */
+.edge:hover:not(:active)::after {
+  transition: background-color 0.1s 0.2s;
+}
+
+.edge:focus-visible {
+  outline: none;
 }
 
 .stage {
@@ -768,6 +811,25 @@ li:nth-child(3n) .eyes {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.topic {
+  container-type: inline-size;
+}
+
+/* It can be this narrow in a large window, too. */
+@container (max-width: 28rem) {
+  .topic > div {
+    flex-wrap: wrap;
+  }
+
+  .topic p {
+    flex: 1 0 60%;
+  }
+
+  .topic .load {
+    flex-basis: 100%;
+  }
 }
 
 .steps {
@@ -2093,9 +2155,15 @@ footer.sending {
   margin: 0 16px;
 }
 
+/* The page beside it needs some room, too. */
+.with-panel > .panel {
+  flex: 0 0 clamp(20rem, var(--width), 100% - 22rem);
+}
+
 .panel {
+  --width: var(--file-width, 36rem);
+  position: relative;
   display: flex;
-  flex: 0 0 36rem;
   flex-direction: column;
   min-width: 0;
   border-left: 1px solid var(--rule);
@@ -2130,7 +2198,7 @@ footer.sending {
 }
 
 .panel.pane {
-  flex: 0 0 clamp(24rem, 38%, 34rem);
+  --width: var(--pane-width, clamp(24rem, 38%, 34rem));
 }
 
 .pane[hidden] {
@@ -2139,7 +2207,7 @@ footer.sending {
 
 /* A file can be as wide as a table */
 .panel.pane.reading {
-  flex-basis: 50%;
+  --width: var(--file-width, 50%);
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
@@ -2157,6 +2225,10 @@ footer.sending {
   z-index: 4;
   width: 100%;
   border-left: 0;
+}
+
+.whole > .edge {
+  display: none;
 }
 
 .panel.pane > header {
@@ -3137,10 +3209,11 @@ mark {
 
 /* The calendar needs the whole width, so the task lies over it. */
 .panel.pane.over {
+  --width: var(--pane-width, 440px);
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 4;
-  width: min(440px, 100%);
+  width: min(max(20rem, var(--width)), 100%);
   box-shadow: -12px 0 32px rgb(0 0 0 / 0.16);
 }
 
@@ -4341,19 +4414,20 @@ i.automatic {
   }
 
   .panel {
+    --width: var(--file-width, 580px);
     position: absolute;
     inset: 0 0 0 auto;
     z-index: 4;
-    width: min(580px, 100%);
+    width: min(max(20rem, var(--width)), 100%);
     box-shadow: -12px 0 32px rgb(0 0 0 / 0.16);
   }
 
   .panel.pane {
-    width: min(480px, 100%);
+    --width: var(--pane-width, 480px);
   }
 
   .panel.pane.reading {
-    width: min(720px, 100%);
+    --width: var(--file-width, 720px);
   }
 
   .panel.pane.whole {
@@ -4384,8 +4458,14 @@ i.automatic {
 
 @media (max-width: 820px) {
   /* It is that wide already. */
-  button.widen {
+  button.widen,
+  .edge {
     display: none;
+  }
+
+  .panel {
+    --pane-width: initial;
+    --file-width: initial;
   }
 
   .roster {
@@ -4433,14 +4513,6 @@ i.automatic {
 
   .secrets li time {
     grid-column: 1 / -1;
-  }
-
-  .topic > div {
-    flex-wrap: wrap;
-  }
-
-  .topic p {
-    flex: 1 0 60%;
   }
 
   .settings-page > nav {
