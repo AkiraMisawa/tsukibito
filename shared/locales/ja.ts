@@ -56,6 +56,7 @@ export const ja: Texts = {
     "origin-secret": (path) => `${path} は、秘密の情報を入れておくためのファイルなので、読みません`,
     "origin-sheet-missing": (sheet) =>
       `シート「${sheet}」はもうありません。ファイルから読むには、シートの名前を元に戻してください`,
+    "sheet-not-found": (sheet) => `シート「${sheet}」はありません。`,
     "origin-too-large": (path) => `${path} は大きすぎます。ファイルから1枚のシートに入れられるのは、30万セルまでです`,
     "message-sent": () => "このメッセージはもう送られています",
     "no-pull-request": () =>
@@ -1115,6 +1116,14 @@ export const ja: Texts = {
       `GitHub Copilotが消費量を報告しなかった返答や要約が${count}件あります。その分は金額に入っていないため、実際はもっと高いかもしれません。`,
     coveredByPlan: (dollars) => `ほかに、Claudeのプランに含まれる分があります。APIの料金なら${dollars}です。`,
     hint: "金額は米ドルです。GitHub Copilotは、プランに含まれる分も1 AIクレジットを0.01ドルとして数えます。Claudeは、プランに含まれる分を0ドル、それ以外をAPIの料金からの目安として数えます。トークンには、やり取りのたびに送り直す分も入ります。",
+  },
+
+  figure: {
+    failed: (title, reason) => `「${title}」を表示できません: ${reason}`,
+    savedAt: (time) => `、${time}`,
+    newer: (files) => `文章は、${files} の今の内容より前に書かれています。`,
+    renew: "文章も直してもらう",
+    request: (files) => `${files} の数字が変わりました。文書の文章も、今の数字に合わせてください。`,
   },
 
   graph: {

@@ -1,3 +1,4 @@
+import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
   ChatEvent,
@@ -368,6 +369,12 @@ export async function fetchFileVersions(id: string, file: string): Promise<FileV
 
 export async function fetchProjectFile(id: string, file: string, version: number): Promise<ShownFile> {
   return (await request(filePath(id, "file", file, version))).json();
+}
+
+/** What a report draws. `at` is when an earlier version of the report was written */
+export async function fetchFigure(id: string, from: string, address: string, at: string | null): Promise<FigureData> {
+  const query = new URLSearchParams({ from, address, ...(at && { at }) });
+  return (await request(`${projectPath(id)}/figure?${query}`)).json();
 }
 
 /** What a file or its sheets were taken from, and whether that has changed since */

@@ -81,13 +81,41 @@ function fieldOf(sheet: Sheet, address: CellAddress): string {
     const { text } = constant!;
     return meansMore(text) ? `'${text}` : text;
   }
-  if (constant!.kind !== "number") return constant!.toString();
-  const { number } = constant!;
+  return constant!.kind === "number" ? numberOf(sheet, address, constant!.number) : constant!.toString();
+}
+
+/** With all its digits, and a date like 2026-12-28 */
+function numberOf(sheet: Sheet, address: CellAddress, number: number): string {
   if (!sheet.getNumberFormat(address).isDate || (number >= 1 && number < FIRST_SAFE_DAY)) return String(number);
   const seconds = Math.round((number - DAYS_TO_1970) * 86_400);
   const [day, time] = new Date(seconds * 1000).toISOString().slice(0, 19).split("T");
   if (number < 1) return time!;
   return time === "00:00:00" ? day! : `${day} ${time}`;
+}
+
+/** What the cells of a sheet come to, by row: as they show it, or `exact` with all digits */
+export function resultsOf(sheet: Sheet, exact: boolean): string[][] {
+  const rows: string[][] = [];
+  for (const address of sheet.valueAddresses) {
+    const value = sheet.getValue(address)!;
+    const { text, cannotShow } = sheet.getDisplay(address);
+    const row = (rows[address.row] ??= []);
+    if (exact && value.kind === "number") row[address.column] = numberOf(sheet, address, value.number);
+    else row[address.column] = cannotShow ? "####" : text;
+  }
+  // All as long as the longest, with texts for the cells that are empty
+  const width = rows.reduce((longest, row) => Math.max(longest, row.length), 0);
+  return Array.from(rows, (row = []) => Array.from({ length: width }, (_, column) => row[column] ?? ""));
+}
+
+/** How each column of a sheet shows its numbers, in the code of spreadsheets, if all of them are shown the same way */
+export function formatsOf(sheet: Sheet): (string | undefined)[] {
+  const codes: Set<string>[] = [];
+  for (const address of sheet.valueAddresses) {
+    if (sheet.getValue(address)!.kind !== "number") continue;
+    (codes[address.column] ??= new Set()).add(sheet.getNumberFormat(address).code);
+  }
+  return Array.from(codes, (all = new Set()) => (all.size === 1 ? [...all][0] : undefined));
 }
 
 /** What to type into a cell so that it holds a field, and nothing gets lost, such as the zeros of 00118 */

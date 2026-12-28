@@ -59,6 +59,7 @@ export const en = {
     "origin-secret": (path: string) => `${path} usually holds secrets, so the app doesn't read it.`,
     "origin-sheet-missing": (sheet: string) =>
       `There is no sheet "${sheet}" any more. Give one this name again to fill it from the file.`,
+    "sheet-not-found": (sheet: string) => `There is no sheet "${sheet}".`,
     "origin-too-large": (path: string) => `${path} is too large. A sheet can take up to 300,000 cells from a file.`,
     "message-sent": () => "This message is on its way already.",
     "no-pull-request": () =>
@@ -1180,6 +1181,14 @@ export const en = {
       `Replies and summaries whose cost GitHub Copilot has not reported: ${count}. The real cost can be higher.`,
     coveredByPlan: (dollars: string) => `Your Claude plan covered more, worth ${dollars} at API prices.`,
     hint: "In US dollars. One AI credit of GitHub Copilot counts as 0.01 dollars, also while your plan covers it. What a Claude plan covers counts as nothing, and other use of Claude is an estimate. Tokens include what is sent again with every message.",
+  },
+
+  figure: {
+    failed: (title: string, reason: string) => `Could not show "${title}": ${reason}`,
+    savedAt: (time: string) => `, ${time}`,
+    newer: (files: string) => `The text is older than what it shows from ${files}.`,
+    renew: "Have the text updated",
+    request: (files: string) => `The numbers in ${files} have changed. Bring the text of the report in line with them.`,
   },
 
   graph: {

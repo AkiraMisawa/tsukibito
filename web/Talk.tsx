@@ -47,7 +47,7 @@ import { Made } from "./Made.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PartList } from "./PartList.tsx";
-import { toFilePart, type Offer, type Part } from "./parts.ts";
+import { toFilePart, type AddPart, type Offer, type Part } from "./parts.ts";
 import { REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
@@ -98,7 +98,7 @@ export type TalkProps = {
   /** What the user could add to a message from beside the conversation */
   offer?: Offer;
   /** Gets what adds something to the next message. */
-  addRef?: Ref<(part: Part) => void>;
+  addRef?: Ref<AddPart>;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -132,17 +132,17 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** How often the user has said what the message is about, and goes on in the text */
-  const [aims, aim] = useReducer((count: number) => count + 1, 0);
+  /** Set anew whenever the user has said what the message is about, and goes on in the text */
+  const [aim, setAim] = useState<{ proposal?: string } | null>(null);
 
   function reply(said: Said) {
     change({ said, direct: true });
-    aim();
+    setAim({});
   }
 
-  function addPart(part: Part) {
+  function addPart(part: Part, proposal?: string) {
     add(part);
-    aim();
+    setAim({ proposal });
   }
   useImperativeHandle(props.addRef, () => addPart, [place]);
 
@@ -400,7 +400,7 @@ export function Talk(props: TalkProps) {
       direct={about.direct}
       onChange={(direct) => {
         change({ direct });
-        aim();
+        setAim({});
       }}
     />
   );
@@ -575,7 +575,8 @@ export function Talk(props: TalkProps) {
             running={chat.running}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}
-            focusOn={aims}
+            focusOn={aim}
+            proposal={aim?.proposal}
             about={
               <PartList parts={about.parts} offer={props.offer} onAdd={addPart} onRemove={takeOut}>
                 {!about.said && receiverLine}

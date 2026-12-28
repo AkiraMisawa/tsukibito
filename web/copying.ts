@@ -49,6 +49,7 @@ const STYLES: Record<string, string> = {
   th: HEADER,
   td: CELL,
   a: "color:#1d4fb8",
+  figcaption: "font-weight:bold;margin:0 0 3pt",
   strong: "",
   em: "",
   br: "",
@@ -72,7 +73,10 @@ export const MOST_SELECTED = 20;
 /** The grids on the screen. They draw only the rows in view, so they say themselves what they have. */
 export const gridCopies = new WeakMap<Element, () => Copied>();
 
-/** What an element shows. Buttons and pictures are left out. `text` is for where there is no HTML. */
+/** The charts on the screen as pictures. Set by `drawPictures` right before they are copied */
+export const pictures = new WeakMap<Element, { address: string; width: number; height: number }>();
+
+/** What an element shows. Buttons are left out. `text` is for where there is no HTML. */
 export function copyShown(shown: Element, text: string): Copied {
   const only = shown.children.length === 1 && gridCopies.get(shown.firstElementChild!);
   if (only) return only();
@@ -83,6 +87,8 @@ export function copyShown(shown: Element, text: string): Copied {
 function write(node: Node): string {
   if (node instanceof Text) return escape(node.data);
   if (!(node instanceof HTMLElement)) return "";
+  const picture = pictures.get(node);
+  if (picture) return `<p><img src="${picture.address}" width="${picture.width}" height="${picture.height}"></p>`;
   const grid = gridCopies.get(node);
   if (grid) return fragment(grid().html);
   const tag = node.localName;
