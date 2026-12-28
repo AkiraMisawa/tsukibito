@@ -330,7 +330,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A short one shows all of its rows, also while cells are selected. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
-- **SCREEN-10** Every page fits a narrow screen.
+- **SCREEN-10** Every page fits a narrow screen. No button or field covers what stands below it.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 - **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
 - **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
