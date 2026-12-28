@@ -31,7 +31,9 @@ beforeEach(async () => {
   page = await browser.newPage();
   page.setDefaultTimeout(PATIENCE_MS);
   errors = [];
-  page.on("pageerror", ({ stack, message }) => errors.push(stack ?? message));
+  // The screen itself reports the mistakes of a page that runs in it.
+  const inPage = /\/api\/projects\/[^/]+\/page\?/;
+  page.on("pageerror", ({ stack, message }) => inPage.test(stack ?? "") || errors.push(stack ?? message));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   page.on("dialog", (dialog) => dialog.accept());
   if (ahead !== 0) await page.addInitScript(`(${shiftClock})(() => ${ahead})`);

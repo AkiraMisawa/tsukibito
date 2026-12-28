@@ -7,6 +7,7 @@ import {
   fetchFileVersions,
   fetchProjectFile,
   projectCopyLink,
+  projectPageLink,
   restoreProjectFile,
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
@@ -16,6 +17,7 @@ import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
+import { PageView } from "./PageView.tsx";
 import type { Offer, Part } from "./parts.ts";
 import type { Passage } from "./passages.ts";
 import { RewrittenContext, withRewriting } from "./PassageView.tsx";
@@ -157,6 +159,8 @@ export function FileView(props: Props) {
   const source = chats.find(({ id }) => id === about.chatId);
   const linkTo = (other: string) => projectLink(project, "files", other);
   const isSheet = /\.xlsx$/i.test(file);
+  /** Whether a web page runs. To compare or to rewrite it, its text is shown */
+  const isRunning = /\.html?$/i.test(file) && shown.text !== null && !before && writing !== "all";
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
   const content = (
@@ -232,7 +236,7 @@ export function FileView(props: Props) {
           </a>
           <DeleteButton onDelete={remove} />
         </div>
-        {isShown && (
+        {isShown && !isRunning && (
           <CopyButton
             label={texts.copyShown}
             copy={() => copy(copyShown(view.current!, (!before && shown.text) || view.current!.innerText))}
@@ -252,9 +256,9 @@ export function FileView(props: Props) {
         <Origins project={project} file={file} onRead={onChange} />
       )}
       {about.mayMiss && <p className="notice">{texts.origin.mayMiss(list(about.mayMiss))}</p>}
-      {(shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
+      {!isRunning && (shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
       {!isShown && <p>{texts.notText}</p>}
-      <div className={isSheet && !before ? "sheet-view" : "assistant"} ref={view}>
+      <div className={isRunning || (isSheet && !before) ? "filling" : "assistant"} ref={view}>
         {isSheet ? (
           <Suspense>
             {before ? (
@@ -274,6 +278,13 @@ export function FileView(props: Props) {
               />
             )}
           </Suspense>
+        ) : isRunning ? (
+          <PageView
+            key={`${version} ${about.updatedAt}`}
+            address={projectPageLink(project, file, version)}
+            title={known?.title ?? file}
+            onSelect={select}
+          />
         ) : (
           shown.text !== null &&
           (writing === "all" ? (

@@ -77,5 +77,6 @@ export function GoneFile({ file }: { file: string }) {
 function pictureOf(file: string): string {
   if (/\.md$/i.test(file)) return "M8 9h22M8 15h30M8 20h26M8 41h30M8 46h18M8 35l7-5 6 3 8-7 9 4";
   if (/\.[ct]sv$/i.test(file)) return "M6 10h36v34H6zM6 18h36M6 26h36M6 35h36M18 10v34M30 10v34";
+  if (/\.html?$/i.test(file)) return "M5 10h38v34H5zM5 18h38M9 14h1M14 14h1M12 25h13v12H12zM30 25h8M30 31h8M30 37h5";
   return "M11 6h18l9 9v33H11zM29 6v9h9";
 }
