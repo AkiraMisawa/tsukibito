@@ -25,7 +25,7 @@ import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./ha
 const STOCK = "Instructions for stock";
 
 /** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 const ask = (title: string, expert = "stock"): Call => ({
   by: "ask_expert",
@@ -75,7 +75,7 @@ test(
     await heading("Move the stock").waitFor();
     expect(await readProject()).toMatchObject({ goal: "Empty by March", experts: ["stock"] });
 
-    await pane().getByText("No requests yet").waitFor();
+    await pane().getByText("No threads yet").waitFor();
     await page.getByText('What comes first for "Empty by March"?').waitFor();
     await send("How many are there?");
     await page.getByRole("main").getByRole("region", { name: "Question" }).waitFor();
@@ -182,7 +182,7 @@ test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
   await goTo("Move the stock");
   await send("How many are there?");
   await pane().getByRole("heading", { name: "To look at 1" }).waitFor();
-  await pane().getByText("tsukibito It is 16").waitFor();
+  await pane().getByText("It is 16").waitFor();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText("Sixteen boxes").waitFor();
   await pane().getByPlaceholder("Ask tsukibito").waitFor();
@@ -846,7 +846,7 @@ test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, 
   await pane().getByRole("button", { name: "Save" }).click();
   await pane().getByRole("button", { name: "Run now" }).click();
   await pane().getByRole("link", { name: /Needs you/ }).waitFor();
-  await pane().getByRole("link", { name: "Requests" }).click();
+  await pane().getByRole("link", { name: "Threads" }).click();
   await pane().getByRole("link", { name: "Morning count" }).waitFor();
 
   // The page for all automatic work says where it belongs, and a change keeps it there.

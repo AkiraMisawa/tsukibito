@@ -7,7 +7,7 @@ const STOCK = "Instructions for stock";
 
 export const talk = () => page.getByRole("main");
 /** What stands beside the conversation */
-export const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+export const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 export const versions = () => pane().getByRole("combobox", { name: "Versions" });
 export const keep = (name: string, content: string, by = STOCK): Call => ({
   by,

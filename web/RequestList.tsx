@@ -2,13 +2,15 @@ import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectFile } from "../shared/projects.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { tidyRequest } from "./api.ts";
+import { Crew } from "./Crew.tsx";
 import { formatAge, formatMoment, MINUTE_MS } from "./dates.ts";
 import { Face } from "./Face.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { describeStanding, MadeParts } from "./Made.tsx";
-import { usePeople, workerOn } from "./people.ts";
+import { crewOf, usePeople } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { describeStep, groupOf, GROUPS, refusedMerge, stateOf, type Group } from "./requests.ts";
+import { describeStep, groupOf, GROUPS, refusedMerge, stateOf, threadsOf, type Group } from "./requests.ts";
+import { StateMark } from "./State.tsx";
 import { useNow } from "./useNow.ts";
 
 /** How many are shown at first of those that need nobody */
@@ -42,19 +44,21 @@ type Props = {
   onError: (error: unknown) => void;
 };
 
-/** The requests of a project: what each one needs, how it stands and what it has made */
+/** The threads of a project: what each one needs, how it stands, who works on it and what it has made */
 export function RequestList(props: Props) {
   const { project, chats, files = [], talkId, view, onViewChange, onChange, onError } = props;
   const texts = useTexts();
   const { list } = texts.project;
   const people = usePeople();
   const now = useNow();
-  const requests = chats.filter(({ request }) => request);
+  const requests = threadsOf(chats);
   const others = chats.filter(({ id, request }) => !request && id !== talkId);
   const results = files.filter(({ kind }) => kind === "files");
-  const madeBy = Map.groupBy(results, ({ chatId }) => chatId);
-  const nameOf = ({ request }: ChatSummary) => people(workerOn(request)).name;
-  const workers = [...new Set(requests.map(nameOf))].toSorted();
+  /** The thread of each conversation that is a part of one */
+  const threads = new Map(requests.flatMap(({ id, request: { parts = [] } }) => parts.map((part) => [part.id, id])));
+  const madeBy = Map.groupBy(results, ({ chatId }) => threads.get(chatId!) ?? chatId);
+  const namesOf = ({ request }: ChatSummary) => crewOf(request!, people).map(({ name }) => name);
+  const workers = [...new Set(requests.flatMap(namesOf))].toSorted();
   const words = wordsOf(view.words);
   // Their last request can be gone by now.
   const worker = workers.includes(view.worker) ? view.worker : "";
@@ -69,9 +73,10 @@ export function RequestList(props: Props) {
       }),
       ...(madeBy.get(id) ?? []).map(({ title }) => title),
     ];
-    const text = [title, nameOf(chat), describeStep(chat, project, texts), conclusion, ...made].join("\n");
+    const names = namesOf(chat);
+    const text = [title, ...names, describeStep(chat, project, texts), conclusion, ...made].join("\n");
     const target = normalize(text);
-    return (!worker || nameOf(chat) === worker) && words.every((word) => target.includes(word));
+    return (!worker || names.includes(worker)) && words.every((word) => target.includes(word));
   }
 
   const groups = Map.groupBy(requests.filter(isWanted), ({ request }) => groupOf(request!));
@@ -175,10 +180,11 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
   const { id, title, updatedAt } = chat;
   const request = chat.request!;
   const { state, since, tidied, unopened, pullRequests } = request;
+  const people = usePeople();
+  const crew = crewOf(request, people);
   const texts = useTexts();
   const { list } = texts.project;
   const language = useLanguage();
-  const { name, shape } = usePeople()(workerOn(request));
   const begun = state === "working" ? since : undefined;
   const age = formatAge(begun ?? updatedAt, now, language);
   const isNew = now - Date.parse(begun ?? updatedAt) < MINUTE_MS;
@@ -186,7 +192,7 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
   return (
     <li className={tidied ? "request tidied" : "request"}>
       <a href={chatLink(id)}>
-        <Face shape={shape} state={state} />
+        <StateMark state={state} />
         <span>
           <span className="ago" title={formatMoment(begun ?? updatedAt, language)}>
             {unopened && <i className="dot" role="img" aria-label={list.unopened} />}
@@ -194,7 +200,7 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
           </span>
           <b>{title}</b>
           <small className={request.problem || refusedMerge(request) ? "alert" : undefined}>
-            <i>{name}</i> {describeStep(chat, project, texts)}
+            {describeStep(chat, project, texts)}
           </small>
         </span>
       </a>
@@ -205,7 +211,10 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
           </svg>
         </button>
       )}
-      <MadeParts project={project.id} files={files} pullRequests={pullRequests} />
+      <div className="below">
+        <Crew crew={crew} />
+        <MadeParts project={project.id} files={files} pullRequests={pullRequests} />
+      </div>
     </li>
   );
 }

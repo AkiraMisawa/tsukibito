@@ -83,9 +83,15 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return choice(levels, texts.effort.standard, (level) => texts.effort.levels[level as Effort]);
       }
       case "permissions.mode":
-        return explained(texts.permissions.modes);
+        return explainedChoice(texts.permissions.modes);
+      case "sandbox.homeFolder":
+        return explainedChoice(texts.permissions.homeFolder);
+      case "sandbox.open":
+        return text(asLines, { multiline: true, placeholder: "~/data" });
+      case "sandbox.closed":
+        return text(asLines, { multiline: true, placeholder: "~/private" });
       case "voice.transcribe":
-        return explained(texts.voice.places, "ask");
+        return explainedChoice(texts.voice.places, "ask");
       case "voice.modelSource":
         return text(asText, { placeholder: view.defaultModelSource });
       case "instructions":
@@ -153,8 +159,8 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     return <a href={settingsFileLink(key)}>{texts.settings.editJson}</a>;
   }
 
-  /** Shows what each option means. `none` is the default if it is none of those in the file. */
-  function explained(options: Record<string, { name: string; about: string }>, none?: string) {
+  /** For options that need more than a name. `none` is the one that holds without any in the file. */
+  function explainedChoice(options: Record<string, { name: string; about: string }>, none?: string) {
     return (
       <div className="modes" role="radiogroup" aria-label={title}>
         {Object.entries(options).map(([option, { name, about }]) => (
@@ -166,7 +172,7 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
             />
             <span>
               <b>{name}</b>
-              <span>{about}</span>
+              <span>{withCode(about)}</span>
             </span>
           </label>
         ))}
@@ -223,6 +229,15 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
 type AzureModel = NonNullable<NonNullable<ConfigFile["azure"]>["models"]>[number];
 
 const asNumber: Format = { write: (value) => String(value ?? ""), read: Number };
+
+/** Without a line, it is reset. */
+const asLines: Format = {
+  write: (value) => ((value ?? []) as string[]).join("\n"),
+  read: (text) => {
+    const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+    return lines.length > 0 ? lines : undefined;
+  },
+};
 
 /** One model per line: "id" or "id = deployment". What else is set for a model stays. */
 const asModels = (current: AzureModel[]): Format => ({

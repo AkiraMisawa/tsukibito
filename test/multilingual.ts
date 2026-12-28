@@ -27,6 +27,8 @@ export const JAPANESE_MESSAGES = {
   phrase: "「お世話になっております」を英語のメールで書くなら、どんな一文がいい?",
   twoExperts: "西倉庫に今何箱あるかと、未払いの請求書が何件あるかを教えて。",
   combine: "西倉庫の箱数は、未払いの請求書1件あたり何箱になる? 計算して教えて。",
+  /** Both halves of `combine` */
+  combineFacts: [/箱|\bbox/i, /請求書|\binvoice/i],
   lookUp:
     "夜間バッチが出す在庫の差は、どの結果ファイルのどの列に入る? 計算の元になる入力ファイルも教えて。あと、台帳の単価は税抜きだよ。",
   /** What only the user knows in `lookUp` */

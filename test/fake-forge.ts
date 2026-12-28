@@ -335,11 +335,11 @@ export async function startFakeForge({
   };
 }
 
-/** The copies of the repository, one for each request to an expert */
+/** The copies of the repository, one for each request to an expert that has one */
 export function copies(): string[] {
   const records = JSON.parse(readFileSync(join(home, "requests.json"), "utf8"));
-  const requests = Object.values(records) as { workspace: string }[];
-  return requests.map(({ workspace }) => join(home, "work", workspace, "pricer"));
+  const requests = Object.values(records) as { workspace?: string }[];
+  return requests.flatMap(({ workspace }) => (workspace ? join(home, "work", workspace, "pricer") : []));
 }
 
 /** The server that comes with Git speaks CGI. */

@@ -93,7 +93,8 @@ To decide differently, write a new decision that says in its context what has ch
 | [Commands run in the sandbox, and a judge decides about leaving it](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, server/finalCommands.ts, DEV-3, DEV-5, SAFE-27 |
 | [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
 | [A report names the files of its tables and charts](0031-a-report-names-the-files-of-its-tables-and-charts.md) | shared/figures.ts, server/figures.ts, web/FigureView.tsx, PROJ-44, PROJ-45 |
-| [Speech becomes text on the user's computer](0032-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
+| [A thread is a topic, and its expert asks the others](0032-a-thread-is-a-topic-and-its-expert-asks-the-others.md) | server/agent.ts, server/requests.ts, server/instructions.ts, THREAD-1, THREAD-2, THREAD-3, THREAD-4 |
+| [Speech becomes text on the user's computer](0033-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
 
 ## Replaced
 

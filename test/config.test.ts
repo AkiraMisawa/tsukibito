@@ -33,6 +33,7 @@ describe("config", () => {
       reviewTokensPerDay: 500_000,
       commentTokensPerDay: 2_000_000,
       permissions: { mode: "auto" },
+      sandbox: { homeFolder: "programs", open: [], closed: [] },
       sharing: { autoUpdate: true },
       mcpServers: {},
       prices: {},

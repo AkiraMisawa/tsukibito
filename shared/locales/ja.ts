@@ -838,6 +838,8 @@ export const ja: Texts = {
   },
 
   chats: {
+    asked: (name) => `${name}に聞きました`,
+    partOf: "手伝い先:",
     delete: "削除",
     deleteWarning: "消すと元に戻せません",
     confirmDelete: "消す",
@@ -881,7 +883,7 @@ export const ja: Texts = {
       updatedAt: "更新",
       tokens: "トークン",
     },
-    origins: { user: "自分", automatic: "自動実行" },
+    origins: { user: "自分", automatic: "自動実行", expert: "ほかの専門家" },
   },
 
   home: {
@@ -974,8 +976,8 @@ export const ja: Texts = {
         [working > 0 && `${working}件が作業中`, queued > 0 && `${queued}件が順番待ち`]
           .filter(Boolean)
           .join("、"),
-      idle: "動いている依頼はありません",
-      none: "まだ依頼がありません",
+      idle: "動いているスレッドはありません",
+      none: "まだスレッドがありません",
       paused: "一時停止中",
     },
     load: {
@@ -986,16 +988,17 @@ export const ja: Texts = {
     greeting: (goal) => `「${goal}」のために、何から始めますか。頼みごとはいくつ続けて送っても大丈夫です。`,
     ask: (name) => `${name}について頼む`,
 
-    pane: "依頼とタスクと資料",
-    views: { requests: "依頼", tasks: "タスク", files: "資料", triggers: "自動実行", settings: "設定" },
+    pane: "スレッドとタスクと資料",
+    views: { requests: "スレッド", tasks: "タスク", files: "資料", triggers: "自動実行", settings: "設定" },
     back: "戻る",
     backToTalk: "会話に戻る",
-    noRequests: "まだ依頼がありません。会話から頼むと、ここに並びます。",
+    noRequests: "まだスレッドがありません。会話から頼むと、話題ごとにここに並びます。",
+    crew: { lead: "担当", helps: "手伝い" },
     list: {
-      find: "依頼を探す",
+      find: "スレッドを探す",
       worker: "専門家で絞る",
       everybody: "すべての専門家",
-      nothing: "当てはまる依頼はありません。",
+      nothing: "当てはまるスレッドはありません。",
       look: "見てほしい",
       tidied: "片付いた",
       hints: { waiting: "答えると、続きが進みます", look: "結果が出て、あなたの番です" },
@@ -1004,7 +1007,7 @@ export const ja: Texts = {
       step: (name, number, count) => `${name}（${number}/${count}）`,
       awaitsReply: "返事を待っています",
       stopped: "止めました。続きを頼むと再開します",
-      queued: "ほかの依頼が終わりしだい始めます",
+      queued: "ほかのスレッドが終わりしだい始めます",
       limited: "使用量の上限が戻りしだい続けます",
       paused: "プロジェクトを再開すると続きを始めます",
       tidy: (title) => `「${title}」を片付ける`,
@@ -1261,6 +1264,17 @@ export const ja: Texts = {
         about: "「これからも許可」にしたものだけ進めて、ほかは必ず確認します。判定役は使いません。",
       },
     },
+    homeFolder: {
+      programs: {
+        name: "プログラムだけ",
+        about: "ホームフォルダーの中では、プログラムと、その起動に必要なフォルダーだけを読めます。ほかはすべて隠します。",
+      },
+      all: {
+        name: "鍵とサインインの場所以外のすべて",
+        about:
+          "ホームフォルダー全体を読めます。隠すのは、`.ssh`、`.aws`、`.npmrc` などの鍵とサインインの場所、ブラウザーのプロファイル、メール、このアプリのデータだけです。コマンドが失敗しにくくなりますが、専門家が私的なファイルを誤って読むことがあります。",
+      },
+    },
     list: "これからも許可したもの",
     none: "まだありません。確認のカードで「これからも許可」を選ぶと、ここに入ります。",
     tools: (server) => `${server} の読むだけのツール`,
@@ -1470,6 +1484,18 @@ export const ja: Texts = {
       "permissions.model": {
         title: "判定役のモデル",
         help: "「自動」のときに使います。小さいモデルは速く、トークンも少しで済みますが、小さすぎると、通してはいけないものを通すことがあります。",
+      },
+      "sandbox.homeFolder": {
+        title: "コマンドが読める範囲",
+        help: "専門家のコマンドはサンドボックスの中で動きます。ホームフォルダーのうち、確認なしで読める範囲を選びます。レビューエージェントは、どちらを選んでもプログラムだけを読めます。",
+      },
+      "sandbox.open": {
+        title: "いつも読めるもの",
+        help: "コマンドがいつも読めるフォルダーとファイルです。1行に1つ書きます。社内レジストリ用の `~/.npmrc` のようなサインインの場所は、ここに書いたときだけ読めます。",
+      },
+      "sandbox.closed": {
+        title: "絶対に読ませないもの",
+        help: "コマンドも専門家も読めないフォルダーとファイルです。1行に1つ書きます。ほかの設定で読めるようになっていても、こちらを優先します。",
       },
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",

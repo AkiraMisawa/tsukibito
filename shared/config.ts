@@ -27,6 +27,9 @@ const shownIn = (group: SettingGroup) => ({ group });
 
 const time = (usual: string) => z.string().regex(TIME_PATTERN).default(usual);
 
+/** A whole path. "~" is the home folder of the user */
+const place = z.string().regex(/^(~$|~?[\\/]|[A-Za-z]:[\\/])/, "Write the whole path, such as ~/data");
+
 const mcpServerSchema = z.union([
   z.strictObject({
     type: z.enum(["stdio", "local"]).default("stdio"),
@@ -170,6 +173,18 @@ export const configSchema = z.strictObject({
       mode: z.enum(["auto", "allowlist"]).default("auto"),
       /** The model that decides. When omitted, Claude Haiku or the one of the conversation */
       model: z.string().min(1).optional(),
+    })
+    .prefault({})
+    .meta(shownIn("permissions")),
+  /** What commands of experts can read without a question */
+  sandbox: z
+    .strictObject({
+      /** Only programs, or all but the places of keys and sign-ins */
+      homeFolder: z.enum(["programs", "all"]).default("programs"),
+      /** Folders and files that they can always read */
+      open: z.array(place).default([]),
+      /** Those that neither they nor experts read, whatever else opens them */
+      closed: z.array(place).default([]),
     })
     .prefault({})
     .meta(shownIn("permissions")),
