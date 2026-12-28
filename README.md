@@ -159,10 +159,12 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown and CSV, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown, CSV and Excel files, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
+
+A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 

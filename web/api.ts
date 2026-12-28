@@ -371,8 +371,34 @@ export async function deleteProjectFile(id: string, file: string): Promise<void>
 export const projectCopyLink = (id: string, file: string, version: number) =>
   filePath(id, "copy", file, version);
 
+/** A spreadsheet, and when it was saved. Without a version, the newest one */
+export async function fetchSpreadsheet(
+  id: string,
+  file: string,
+  version: number | null,
+): Promise<{ bytes: Blob; updatedAt: string }> {
+  const response = await request(filePath(id, "copy", file, version));
+  return { bytes: await response.blob(), updatedAt: JSON.parse(response.headers.get("etag")!) };
+}
+
+/**
+ * Saves a spreadsheet that the user has changed. Fails if it is not the one of `updatedAt` any more.
+ * `goesOn` adds no version if the newest one is the user's, too.
+ */
+export async function saveSpreadsheet(
+  id: string,
+  file: string,
+  bytes: Blob,
+  updatedAt: string,
+  goesOn: boolean,
+): Promise<FileVersion> {
+  const query = new URLSearchParams({ file, updatedAt, goesOn: String(goesOn) });
+  const path = `${projectPath(id)}/spreadsheet?${query}`;
+  return (await request(path, { method: "PUT", body: bytes })).json();
+}
+
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number) =>
+const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number | null) =>
   `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */

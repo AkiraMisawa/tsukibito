@@ -857,7 +857,36 @@ export const en = {
     version: (version: number) => `Version ${version}`,
     newest: (version: number) => `now at version ${version}`,
     compare: "What changed",
-    notComparable: "The version before isn't text, so they can't be compared.",
+    notComparable: "One of the two versions can't be read, so they can't be compared.",
+    sheet: {
+      conflict:
+        "Somebody else has saved this file meanwhile. Your last changes are not saved until you choose. What is saved stays in the list of versions either way.",
+      keepMine: "Save mine as the newest version",
+      takeTheirs: "Drop my last changes and show what is saved",
+      saveAgain: "Save again",
+      lost: (parts: string, editable: boolean) =>
+        `This can't be shown here: ${parts}.${editable ? " If you change something, the new version is without it. The one before keeps it." : ""}`,
+      parts: {
+        charts: "charts and pictures",
+        pivots: "pivot tables",
+        names: "some names and tables that formulas use",
+        links: "links to other places",
+        rules: "some filters, rules or protections",
+        comments: "some comments",
+        macros: "macros",
+        formulas: "the calculation of some formulas, whose cells keep their last result",
+        look: "details of the look",
+      },
+      same: "Only the look has changed, not what is in the cells.",
+      columns: { sheet: "Sheet", place: "Place", before: "Before", after: "Now" },
+      places: {
+        cell: (place: string) => place,
+        row: (place: string) => `Row ${place}`,
+        column: (place: string) => `Column ${place}`,
+        sheet: () => "Whole sheet",
+      },
+      none: "(nothing)",
+    },
     earlier: (version: number, newest: number) =>
       `This is version ${version}. The newest one is version ${newest}.`,
     bringBack: "Bring this version back",
