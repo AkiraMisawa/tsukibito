@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
+import { card, message, open, page, readyToSend, reply, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { home, restartWith, SHELL_TOOL } from "./harness.ts";
+import { propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -80,4 +81,38 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   expect(await link.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
   await page.reload();
   await link.waitFor();
+});
+
+test("the user lets changes to a repository out for good", { tags: ["DEV-15", "DEV-17"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  const place = `${new URL(forge.address).host}/acme/pricer`;
+  const change = async (price: string) => {
+    writeFileSync(join(copies()[0]!, "price.txt"), price);
+    const calls = [propose({ title: `Price of ${price}`, description: "As asked", branch: "round" })];
+    await restartWith({ words: [`Now ${price}`], calls });
+  };
+  await change("2");
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  const line = page.locator(".on-comments");
+  await line.getByText("It still asks before it publishes.").waitFor();
+  await ask("Two");
+  await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
+  await button("Always allow").click();
+  await reply().getByText("Now 2").waitFor();
+  await line.getByText("It publishes without asking, as you have allowed.").waitFor();
+  expect(await page.getByText("Published without asking you").count()).toBe(0);
+
+  await change("3");
+  await page.reload();
+  await ask("Three");
+  await reply().getByText("Now 3").waitFor();
+  const published = page.locator(".published").filter({ hasText: "Price of 3" });
+  const more = published.getByText("Published without asking you, as you have allowed for this repository");
+  await more.waitFor();
+  expect(await published.getByText("1 broken").isVisible()).toBe(false);
+  await more.click();
+  await published.getByText("The price is not the job of this file.").waitFor();
 });

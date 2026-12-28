@@ -18,6 +18,7 @@ import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
+import type { Allowed, Target } from "../shared/permissions.ts";
 import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
@@ -28,7 +29,9 @@ import {
   changeSetting,
   createChat,
   FIRST,
+  get,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
@@ -92,6 +95,13 @@ async function talk(id: string, decision: Decision | ((question: Approval) => De
     await post(`/api/chats/${id}/approvals/${question.id}`, { decision: answer });
   }
 }
+
+const takeBack = (target: Target) =>
+  app.request(`${ORIGIN}/api/permissions`, {
+    method: "DELETE",
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify(target),
+  });
 
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
@@ -224,6 +234,75 @@ test("a change becomes a pull request once the user allows it", { tags: ["DEV-7"
   );
   expect(forge.pullRequests).toHaveLength(1);
   expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
+});
+
+const placeIn = ({ address }: FakeForge) => `${new URL(address).host}/acme/pricer`;
+const allowPlace = (forge: FakeForge) => post("/api/permissions", [{ kind: "repository", target: placeIn(forge) }]);
+
+/** Changes a file and has the expert propose that. */
+async function publish(id: string, file: string, { call = propose(), answer = "deny" }: { call?: Call; answer?: Decision } = {}) {
+  writeFileSync(file, `${randomUUID()}\n`);
+  await restartWith({ words: ["ok"], calls: [call] });
+  const { questions, state } = await talk(id, answer);
+  return { questions, change: state.messages.findLast(({ role }) => role === "change")?.change };
+}
+
+test("changes to a repository go out without a question if the user allows that for good", { tags: ["DEV-7", "DEV-17", "SAFE-16"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const first = await publish(id, copy("price.txt"), { answer: "always" });
+  expect(first.questions).toMatchObject([{ kind: "change", repository: "pricer", place: placeIn(forge) }]);
+  // The user has seen it.
+  expect(first.change).toMatchObject({ opened: true });
+  expect(first.change).not.toHaveProperty("unasked");
+  expect(await get<Allowed[]>("/api/permissions")).toMatchObject([{ kind: "repository", target: placeIn(forge), uses: 1 }]);
+
+  const second = await publish(id, copy("price.txt"));
+  expect(second.questions).toEqual([]);
+  expect(lastBody()).toContain("The user wasn't asked");
+  const checks = expect.arrayContaining([expect.objectContaining({ verdict: "broken" })]);
+  expect(second.change).toMatchObject({ opened: true, unasked: { structure: ANSWERS.structure, checks } });
+  expect(forge.pullRequests).toHaveLength(1);
+});
+
+test("that holds in every conversation, and for no other repository", { tags: ["DEV-17"] }, async () => {
+  const forge = await startFakeForge();
+  await allowPlace(forge);
+  const other = join(home, "tools.git");
+  await git(["clone", "--quiet", "--bare", forge.address, other]);
+  addExpert("dev", "Developer", `repositories: [${forge.address}, ${other}]\n`);
+  await restartWith({ words: ["ok"], calls: [OPEN, { name: "open_repository", args: { repository: "tools" } }] });
+  const id = await createChat({ expert: "dev" });
+  await talk(id);
+  expect((await publish(id, copy("price.txt"))).questions).toEqual([]);
+  expect(forge.pullRequests).toHaveLength(1);
+  const elsewhere = await publish(id, copy("..", "tools", "price.txt"), { call: propose({ repository: "tools" }) });
+  expect(elsewhere.questions).toMatchObject([{ kind: "change", repository: "tools" }]);
+});
+
+test("what is secret or has no answer to the standards stays here all the same", { tags: ["DEV-13", "DEV-17", "SAFE-14", "SAFE-17"] }, async () => {
+  const forge = await startFakeForge();
+  await allowPlace(forge);
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  await publish(id, copy("price.txt"), { call: propose({ structure: undefined }) });
+  expect(lastBody()).toContain("Nothing was taken");
+  await publish(id, copy("server.key"));
+  expect(lastBody()).toContain("The app has not done this");
+  rmSync(copy("server.key"));
+  await takeBack({ kind: "repository", target: placeIn(forge) });
+  expect((await publish(id, copy("price.txt"))).questions).toHaveLength(1);
+  expect(forge.pullRequests).toEqual([]);
+});
+
+test("every address of a repository is the same for a permission", { tags: ["DEV-17"] }, async () => {
+  await post("/api/permissions", [{ kind: "repository", target: "git.example.com/acme/pricer" }]);
+  const agent = await host.agent;
+  const same = ["https://git.example.com/acme/pricer.git", "git@git.example.com:Acme/Pricer.git", "ssh://git@git.example.com:22/acme/pricer/"];
+  expect(same.map((address) => agent.mayPublish(address))).toEqual([true, true, true]);
+  const others = ["https://git.example.com/acme/pricer-2", "https://example.com/acme/pricer", "https://git.example.com:8443/acme/pricer", "/srv/git.example.com/acme/pricer"];
+  expect(others.map((address) => agent.mayPublish(address))).toEqual([false, false, false, false]);
 });
 
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {

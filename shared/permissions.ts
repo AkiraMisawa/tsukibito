@@ -1,10 +1,10 @@
 import type { Question } from "./chat.ts";
 
-/** What the user can allow for good: a site, or the tools of an MCP server that only read */
-export const allowedKinds = ["site", "tools"] as const;
+/** What the user can allow for good: a site, the tools of an MCP server that only read, or changes to a repository */
+export const allowedKinds = ["site", "tools", "repository"] as const;
 export type AllowedKind = (typeof allowedKinds)[number];
 
-/** `target` is a site, all sites below one such as "*.example.com", or the name of a server */
+/** `target` is a site, all sites below one such as "*.example.com", the name of a server, or the place of a repository */
 export type Target = { kind: AllowedKind; target: string };
 
 /** Something that a model can judge in place of the user */
@@ -88,11 +88,12 @@ export function mustAsk(asked: readonly AlwaysAsked[], question: Question): bool
 export const toolTarget = ({ server, tool }: { server: string; tool: string }) => `${server}/${tool}`;
 
 /**
- * What the user can allow for good so that a question doesn't come again. null for what has
- * consequences, which is asked in each conversation or each time.
+ * What the user can allow for good so that a question doesn't come again. null for what is asked in
+ * each conversation or each time.
  */
 export function targetOf(question: Question): Target | null {
   if (question.kind === "page" && SITE.test(question.site)) return { kind: "site", target: question.site };
   if (question.kind === "tool" && question.readOnly) return { kind: "tools", target: question.server };
+  if (question.kind === "change") return { kind: "repository", target: question.place };
   return null;
 }

@@ -67,7 +67,7 @@ import { ProjectNews } from "./projectNews.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
-import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
+import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { Standards } from "./standards.ts";
@@ -529,7 +529,7 @@ export class Agent {
     const { expert, title, workspace } = this.requests.get(id) ?? {};
     if (expert === undefined || !workspace) throw new Error("No such request, or it can't change code");
     const { name = expert } = this.experts.list().find(({ id }) => id === expert) ?? {};
-    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
+    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens(), asksBefore: this.#asksBefore(id) };
   }
 
   /** Whether the expert begins with comments on the pull requests of a request by itself, also with those that wait */
@@ -538,6 +538,16 @@ export class Agent {
     if (!record) throw new UserError("chat-not-found", undefined, 404);
     this.requests.set(id, { ...record, onComments: on || undefined });
     if (on) void this.pullRequests.look(id);
+  }
+
+  /** Whether changes to a repository leave the computer without a question */
+  mayPublish(address: string): boolean {
+    return this.permissions.allows({ kind: "repository", target: placeOf(address) });
+  }
+
+  /** Whether the user is asked before the expert adds something to the pull requests of a request */
+  #asksBefore(id: string): boolean {
+    return !this.pullRequests.repositoriesOf(id).every((address) => this.mayPublish(address));
   }
 
   /** undefined if the user begins with them */
@@ -1385,6 +1395,7 @@ export class Agent {
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       onComments: this.#onComments(id),
+      asksBefore: this.#asksBefore(id),
       review: this.reviews.standing(id),
     };
   }

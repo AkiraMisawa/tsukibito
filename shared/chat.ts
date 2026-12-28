@@ -64,6 +64,8 @@ export type PublishedChange = {
   url: string | null;
   /** Whether the pull request exists */
   opened: boolean;
+  /** Set if the user wasn't asked, because they have allowed that for good. What they would have seen */
+  unasked?: { structure: string; checks: Check[] };
 };
 
 /** An attachment on its way from the UI to the server */
@@ -114,6 +116,8 @@ export type Question =
       title?: string;
       /** How many tokens all such work may use per day */
       tokensPerDay: number;
+      /** Whether the user is asked before a change is published */
+      asksBefore: boolean;
     }
   /** To run it with all the rights of the user */
   | { kind: "command"; command: string }
@@ -133,7 +137,10 @@ export type Question =
   /** To publish a change to a repository */
   | {
       kind: "change";
+      /** Its name */
       repository: string;
+      /** The server and the path, whatever the address looks like */
+      place: string;
       title: string;
       description: string;
       branch: string;
@@ -313,6 +320,8 @@ export type ExpertRequest = {
   pullRequests: PullRequest[];
   /** Set if the expert begins by itself with comments on them */
   onComments?: OnComments;
+  /** Whether the user is asked before the expert adds something to them */
+  asksBefore: boolean;
   /** Set if it is a review of a pull request, which the review agent does */
   review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */

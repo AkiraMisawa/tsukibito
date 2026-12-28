@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-governs: [server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16]
+replacedBy: 0029-the-user-can-have-changes-to-a-repository-published-unasked.md
 ---
 
 # The app decides what needs a question, not the SDKs

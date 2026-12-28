@@ -521,6 +521,7 @@ export function Talk(props: TalkProps) {
         {request?.pullRequests.some(({ state }) => state === "open") && (
           <CommentsSwitch
             state={request.onComments}
+            asksBefore={request.asksBefore}
             onChange={(on) => void setOnComments(chatId!, on).then(onChange).catch(report)}
           />
         )}

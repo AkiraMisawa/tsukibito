@@ -45,7 +45,7 @@ export function ChangedFile({ file, open }: { file: FileChange; open: boolean })
 /** What was published, in the conversation */
 export function ChangeLine({ title, change }: { title: string; change: PublishedChange }) {
   const texts = useTexts().change;
-  const { repository, branch, url, opened } = change;
+  const { repository, branch, url, opened, unasked } = change;
   return (
     <div className="published">
       <p>{title}</p>
@@ -56,6 +56,12 @@ export function ChangeLine({ title, change }: { title: string; change: Published
         </a>
       ) : (
         <p className="dim">{texts.onlyBranch}</p>
+      )}
+      {unasked && (
+        <details>
+          <summary>{texts.unasked}</summary>
+          <Findings {...unasked} />
+        </details>
       )}
     </div>
   );

@@ -44,6 +44,7 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await post("/api/permissions", [
     { kind: "site", target: "wiki.invalid" },
     { kind: "tools", target: "shop" },
+    { kind: "repository", target: "git.invalid/acme/pricer" },
   ]);
   // One was last used long ago.
   await host.stop();
@@ -59,6 +60,9 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await entry("wiki.invalid").getByText("Not used yet").waitFor();
   await entry("Tools of shop that only read").getByText(/^Used 4 times, last /).waitFor();
   expect(await permissions().getByText("Do you still need it?").count()).toBe(1);
+  await entry("Pull requests to git.invalid/acme/pricer").waitFor();
+  await button("Take back git.invalid/acme/pricer").click();
+  await entry("git.invalid/acme/pricer").getByText("Taken back", { exact: true }).waitFor();
 
   await button("Take back wiki.invalid").click();
   await entry("wiki.invalid").getByText("Taken back", { exact: true }).waitFor();

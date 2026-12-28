@@ -5,7 +5,7 @@ import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from
 import { shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
-import type { Repository } from "./repositoryAddress.ts";
+import { placeOf, type Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
 import { tool } from "./tool.ts";
 
@@ -71,24 +71,26 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
 
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
-        const about = { repository: name, title, description, branch, base, again };
+        const { address } = repository;
+        const about = { repository: name, place: placeOf(address), title, description, branch, base, again };
         const findings = { structure: structure!, checks };
+        const unasked = agent.mayPublish(address);
         if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) }))) {
           return "The user declined. Ask what to change";
         }
         const message = `${title}\n\n${description}`;
         const answer = await copies.publish(workspace, repository, { tree, branch, message });
-        const published = { repository: name, branch };
+        const published = { repository: name, branch, ...(unasked && { unasked: findings }) };
+        const note = unasked ? " The user wasn't asked, because they allow that for this repository" : "";
         try {
-          const { address } = repository;
           const draft = { address, branch, base, title, description };
           const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
           agent.pullRequests.add(chatId, { address, repository: name, number, title, url });
-          return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
+          return report(`Published. Pull request: ${url}${note}`, title, { ...published, url, opened: true });
         } catch (error) {
           const url = addressIn(answer);
           const next = url ? `The user can open it at ${url}` : "The user has to open it";
-          const text = `Published the branch ${branch}, but without a pull request: ${(error as Error).message}. ${next}`;
+          const text = `Published the branch ${branch}, but without a pull request: ${(error as Error).message}. ${next}${note}`;
           return report(text, title, { ...published, url, opened: false });
         }
       },

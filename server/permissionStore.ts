@@ -54,7 +54,12 @@ export class PermissionStore {
     return this.#saved.always ?? [];
   }
 
-  /** Whether the user has allowed this for good. Counts it as a use. */
+  /** Whether the user has allowed this for good */
+  allows(target: Target): boolean {
+    return this.always.some((one) => covers(one, target));
+  }
+
+  /** The same. Counts it as a use. */
   use(target: Target): boolean {
     const rule = this.always.find((one) => covers(one, target));
     if (!rule) return false;

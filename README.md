@@ -296,11 +296,11 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 
 1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
 2. It changes files in the copy and runs commands, such as the tests, without asking you
-3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
+3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. With **Always allow**, it no longer asks for changes to this repository, and the conversation shows afterwards what the expert says about the architecture and your standards. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
 5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail or someone comments, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
 
-If an expert should begin with comments by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It begins only with comments of yours and of others who work on the repository. What strangers and programs write, comments that come with an approval, and failed checks still wait for you, and so does every change before it is published. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
+If an expert should begin with comments by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It begins only with comments of yours and of others who work on the repository. What strangers and programs write, comments that come with an approval, and failed checks still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 
@@ -403,7 +403,8 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
 | Sites that commands in the sandbox connect to | | Yes | Yes |
-| Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
+| Changes to a repository, as pull requests | Yes, for one repository | | Yes |
+| Commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 

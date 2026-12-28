@@ -1,6 +1,7 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { placeOf } from "../server/repositoryAddress.ts";
 import type { ChatState, ChatSummary, Message } from "../shared/chat.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
@@ -266,6 +267,24 @@ test("what an expert changes by itself is published only if the user agrees", { 
   expect((await begun(id)).map(({ text }) => text.includes("Or three"))).toEqual([false, true]);
 });
 
+test("where the user always allows changes, it answers comments without them", { tags: ["DEV-15", "DEV-17"] }, async () => {
+  const id = await publish(forge);
+  const { head } = forge.pullRequests[0]!;
+  expect((await requestOf(id)).asksBefore).toBe(true);
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  expect((await requestOf(id)).asksBefore).toBe(false);
+  await switchOver(id);
+  const change = { title: "Two", description: "As asked", branch: "round" };
+  const finish = { name: "finish_request", args: { conclusion: "It is two now" } };
+  await restartWith({ words: ["Done"], calls: [propose(change), finish] });
+  writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+  forge.opinions.talk = [byTeam("ann", "Make it two", "01:00:00")];
+  await check(6);
+  await settle();
+  expect(await forge.read(head, "price.txt")).toBe("2\n");
+  expect(await standing(id)).toMatchObject({ state: "done", pullRequest: { comments: 0, needsWork: false } });
+});
+
 test("the expert and tsukibito can switch it on if the user agrees", { tags: ["DEV-15"] }, async () => {
   const { manager, id } = await askManager();
   const state = async () => (await requestOf(id)).onComments;
@@ -273,7 +292,7 @@ test("the expert and tsukibito can switch it on if the user agrees", { tags: ["D
   await restartWith({ words: ["ok"], calls: [choice(true)] });
   await post(`/api/chats/${id}/messages`, { text: "Begin by yourself", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  const question = { kind: "comments", name: "Developer", title: "Round prices", tokensPerDay: 2_000_000 };
+  const question = { kind: "comments", name: "Developer", title: "Round prices", tokensPerDay: 2_000_000, asksBefore: true };
   expect(approvals).toMatchObject([question]);
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
   await settle();

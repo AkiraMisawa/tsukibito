@@ -42,6 +42,12 @@ export function webPlace(address: string): WebPlace | null {
     : { origin: `https://${hostname}`, path };
 }
 
+/** Such as github.com/acme/pricer, for HTTPS as well as for SSH. Without a server, the address itself */
+export function placeOf(address: string): string {
+  const { origin, path } = webPlace(address) ?? {};
+  return origin ? `${new URL(origin).host}/${path}`.toLowerCase() : address;
+}
+
 /** Whether two addresses, such as for HTTPS and for SSH, lead to the same repository on a server */
 export function isSameOnWeb(one: string, other: string): boolean {
   const [place, otherPlace] = [one, other].map((address) => {

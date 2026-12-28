@@ -127,6 +127,11 @@ export class PullRequestWatch {
     });
   }
 
+  /** The addresses of the repositories that they are for */
+  repositoriesOf(chatId: string): string[] {
+    return (this.#all.get(chatId) ?? []).map(({ address }) => address);
+  }
+
   needWork(chatId: string): boolean {
     return (this.#all.get(chatId) ?? []).some((each) => this.#needsUser(chatId, each));
   }
