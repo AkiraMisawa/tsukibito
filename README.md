@@ -368,12 +368,13 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 Press the microphone in the message field, speak, and press Enter. The text appears where the cursor is, and you send it yourself. Esc throws the recording away. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other.
 
-The first time, the app asks whether to switch voice input on. It then fetches the model [Qwen3-ASR](https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf) (1.3 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about as long as you spoke, and 1.4 GB of memory while the model is in use. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
+The first time, the app asks whether to switch voice input on. It then fetches the model [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (1.7 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about a third as long as you spoke, and 1.7 GB of memory while the model is in use. The text leaves out what people say while they think. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
 
 The **glossary** makes technical terms come out right, also in the middle of Japanese:
 
-- The app finds the terms that are frequent in the knowledge of your experts and in the memory of your projects. This takes no model and no tokens. The most important 100 go along with each recording.
-- What the model still gets wrong can be learned: when you replace a word of the text, the app offers to remember it, and puts it right from then on. Below the message you see which words were put right, and can take that back.
+- The app finds the terms that are frequent in the knowledge of your experts and in the memory of your projects. This takes no model and no tokens.
+- A term that comes out in katakana is written as in the glossary if it sounds the same. Azure OpenAI also gets the most important 100 terms as hints.
+- What is still wrong can be learned, such as an abbreviation that is read as a word: when you replace a word of the text, the app offers to remember it, and puts it right from then on. Below the message you see which words were put right, and can take that back.
 - **Settings > Voice input** lists all terms. You can add your own there and remove any of them. They are kept in `~/.tsukibito/glossary.json`.
 
 Everything about it can be written in the settings file, too:
