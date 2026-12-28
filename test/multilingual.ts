@@ -113,3 +113,25 @@ export const JAPANESE_CHANGE = {
   after: "残りは12箱です。",
   shown: "残りは<del>4</del><ins>12</ins>箱です。",
 };
+
+/** How people say and write the terms of a quant in the middle of Japanese */
+export const JAPANESE_SPEECH = {
+  /** "Why did the vega of the PLA break the limit? Look at the version, too." */
+  heard: "PLAでスマイルのベガが基準を外れたのはなぜですか。バージョンも見て。",
+  right: "PLAでスマイルのVegaが基準を外れたのはなぜですか。バージョンも見て。",
+  vega: "ベガ",
+  smile: "スマイル",
+  limit: "基準",
+  /** Sounds like VaR, and is a part of the word for "version" */
+  bar: "バー",
+  notes: "スマイルのVegaとExpected Shortfallは、PLAのたびにswaptionごとに見る。結果は /data/PLA_result.csv にある。",
+  sabr: "セーバー",
+  /** "Recalibrate SABR." */
+  calibrate: "セーバーのキャリブレーションをやり直して。",
+  calibrated: "SABRのキャリブレーションをやり直して。",
+  /** The right and a wrong way to write the month in which a future ends */
+  month: "限月",
+  wrongMonth: "現月",
+  /** "Compare by month." */
+  byMonth: (month: string) => `${month}ごとに比べて。`,
+};

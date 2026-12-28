@@ -499,6 +499,8 @@ export function Talk(props: TalkProps) {
             place={chatId ?? JSON.stringify([expertId, project?.id, draft])}
             placeholder={placeholder()}
             initialText={draft}
+            expert={expertId ?? undefined}
+            project={project?.id}
             running={chat.running}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}

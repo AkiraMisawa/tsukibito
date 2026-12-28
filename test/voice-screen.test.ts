@@ -1,0 +1,239 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, expect, test, vi } from "vitest";
+import { configPath } from "../server/config.ts";
+import type { Term } from "../shared/glossary.ts";
+import type { SpeechView } from "../shared/speech.ts";
+import { message, microphone, open, page, reply } from "./browser.ts";
+import { addExpert, write } from "./folders.ts";
+import { azure, changeSetting, get, home, post } from "./harness.ts";
+import { JAPANESE_SPEECH } from "./multilingual.ts";
+import { PATIENCE_MS } from "./patience.ts";
+import { fakeSpeechModel, hintsGiven, recording, startFakeHub, voice } from "./speech.ts";
+
+// Voice input on the screen, with a real recording from a pretended microphone.
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const press = () => button("Speak").click();
+const question = () => page.getByRole("region", { name: "Switch on voice input?" });
+const recordingBar = () => page.getByRole("group", { name: "Recording" });
+const text = () => message().inputValue();
+const voiceSettings = () => page.getByRole("region", { name: "Voice input", exact: true });
+const glossary = () => page.getByRole("region", { name: "Glossary", exact: true });
+const settingsFile = () => JSON.parse(readFileSync(configPath(home), "utf8"));
+const modelState = async () => (await get<SpeechView>("/api/speech")).model.state;
+const terms = () => get<Term[]>("/api/glossary");
+
+beforeEach(async () => {
+  writeFileSync(microphone, recording(voice));
+  await page.context().grantPermissions(["microphone"]);
+});
+
+/** Opens the screen with voice input switched on. */
+async function openReady(hears: string) {
+  const { url } = await startFakeHub(fakeSpeechModel({ hears }));
+  await changeSetting("voice", { transcribe: "here", modelSource: url });
+  await post("/api/speech/model", {});
+  await vi.waitFor(async () => expect(await modelState()).toBe("ready"), PATIENCE_MS);
+  await open();
+}
+
+/** Speaks until the volume shows that something has been recorded. */
+async function speak() {
+  await press();
+  await recordingBar().locator("time", { hasText: "0:01" }).waitFor();
+  await button("Make text").click();
+}
+
+test("the microphone asks first, and is ready once the model is there", { tags: ["VOICE-1", "VOICE-2", "VOICE-3"] }, async () => {
+  const release = Promise.withResolvers<void>();
+  const { url } = await startFakeHub(fakeSpeechModel({ hears: "is the PLA red?" }), { until: release.promise });
+  await changeSetting("voice.modelSource", url);
+  await open();
+  await press();
+  await question().getByText(url.replace("http://", "")).waitFor();
+  await button("Later").click();
+  await question().waitFor({ state: "detached" });
+  expect(settingsFile().voice.transcribe).toBeUndefined();
+
+  await press();
+  await button("Switch on").click();
+  await page.getByRole("progressbar", { name: "Fetching the model" }).waitFor();
+  expect(settingsFile().voice.transcribe).toBe("here");
+  // Nobody has to wait for it.
+  await message().fill("Hello");
+  await message().press("Enter");
+  await reply().filter({ hasText: "Certainly" }).waitFor();
+  release.resolve();
+  await page.getByText("Voice input is ready.").waitFor();
+
+  await message().fill("Why ?");
+  await message().press("ArrowLeft");
+  await speak();
+  await expect.poll(text).toBe("Why is the PLA red??");
+  // Typing goes on right behind it, and only the user sends it.
+  await page.keyboard.type(" So");
+  expect(await text()).toBe("Why is the PLA red? So?");
+  expect(azure.requests).toHaveLength(1);
+});
+
+test("fetching the model can be stopped on the screen", { tags: ["VOICE-3"] }, async () => {
+  const { url } = await startFakeHub(fakeSpeechModel({ hears: "" }), { until: new Promise(() => {}) });
+  await changeSetting("voice", { transcribe: "here", modelSource: url });
+  await open();
+  await press();
+  await button("Fetch").click();
+  await button("Stop").click();
+  await page.getByRole("progressbar").waitFor({ state: "detached" });
+  expect(await modelState()).toBe("none");
+});
+
+test("the screen says why there is no model", { tags: ["VOICE-3", "VOICE-12"] }, async () => {
+  const { url } = await startFakeHub(fakeSpeechModel({ hears: "" }), { breaks: true });
+  await changeSetting("voice.modelSource", url);
+  await open();
+  await message().fill("Typed");
+  await press();
+  await button("Switch on").click();
+  await page.getByRole("alert").filter({ hasText: "The model" }).waitFor();
+  expect(await text()).toBe("Typed");
+});
+
+test("the user can do without the microphone", { tags: ["VOICE-2"] }, async () => {
+  await open();
+  await press();
+  await button("No microphone").click();
+  await page.getByText("There is no microphone any more.").waitFor();
+  expect(await button("Speak").count()).toBe(0);
+  expect(settingsFile().voice).toEqual({ transcribe: "off" });
+
+  // The settings bring it back.
+  await page.getByText("There is no microphone any more.").getByRole("link").click();
+  await page.getByRole("radio", { name: "Ask when I press the microphone" }).click();
+  await expect.poll(() => settingsFile().voice?.transcribe).toBeUndefined();
+  await page.goBack();
+  await button("Speak").waitFor();
+});
+
+test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOICE-1"] }, async () => {
+  await openReady("Right.");
+  await message().fill("Typed. ");
+  await press();
+  await recordingBar().waitFor();
+  await page.keyboard.press("Escape");
+  await recordingBar().waitFor({ state: "detached" });
+  expect(await text()).toBe("Typed. ");
+  expect(hintsGiven()).toEqual([]);
+
+  await press();
+  await recordingBar().locator("time", { hasText: "0:01" }).waitFor();
+  await page.keyboard.press("Enter");
+  await expect.poll(text).toBe("Typed. Right.");
+  expect(azure.requests).toEqual([]);
+});
+
+test("a recording ends by itself and is not kept", { tags: ["VOICE-7"] }, async () => {
+  await openReady("That was long.");
+  await page.clock.install();
+  await press();
+  await recordingBar().locator("i").nth(20).waitFor({ state: "attached" });
+  await page.clock.fastForward("04:50");
+  expect(await recordingBar().count()).toBe(1);
+  await page.clock.fastForward("00:10");
+  await expect.poll(text).toBe("That was long.");
+  expect(readdirSync(join(home, "speech")).filter((name) => !name.includes(".gguf"))).toEqual([]);
+});
+
+test("silence gives no text but the reason", { tags: ["VOICE-6"] }, async () => {
+  await openReady("PLA RTPL SABR");
+  writeFileSync(microphone, recording(() => 0));
+  await message().fill("Typed");
+  await speak();
+  await page.getByText("No voice was heard").waitFor();
+  expect(await text()).toBe("Typed");
+  expect(hintsGiven()).toEqual([]);
+  // It is gone once the user goes on.
+  await message().fill("Typed more");
+  await page.getByText("No voice was heard").waitFor({ state: "detached" });
+});
+
+test("the screen says why the microphone can't be used", { tags: ["VOICE-12"] }, async () => {
+  await page.context().clearPermissions();
+  await openReady("");
+  await message().fill("Typed");
+  await press();
+  await page.getByRole("alert").getByText("may not use the microphone").waitFor();
+  expect(await text()).toBe("Typed");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException("Requested device not found", "NotFoundError");
+    };
+  });
+  await press();
+  await page.getByRole("alert").getByText("Requested device not found").waitFor();
+});
+
+test("the user sees what was put right, takes it back and teaches it", { tags: ["VOICE-8", "VOICE-9", "VOICE-10"] }, async () => {
+  addExpert("pla", "PLA watch");
+  write("experts/pla/knowledge/smile.md", `${JAPANESE_SPEECH.notes}\n`.repeat(2));
+  await post("/api/glossary", { write: "Vega", heard: [JAPANESE_SPEECH.vega], origin: "own" });
+  await openReady(JAPANESE_SPEECH.heard);
+  await speak();
+  await expect.poll(text).toBe(JAPANESE_SPEECH.right);
+  await page.getByText(`${JAPANESE_SPEECH.vega} → Vega`).waitFor();
+  await page.getByText("Written as in the glossary: PLA").waitFor();
+  expect(hintsGiven()[0]).toEqual(expect.arrayContaining(["Vega", "PLA", "Expected Shortfall"]));
+  await button("Take back").click();
+  await expect.poll(text).toBe(JAPANESE_SPEECH.heard);
+
+  const smile = JAPANESE_SPEECH.smile;
+  await message().fill((await text()).replace(smile, "smile"));
+  const offer = page.getByText(`Write "smile" instead of "${smile}" from now on?`);
+  await offer.waitFor();
+  await button("Don't remember").click();
+  await offer.waitFor({ state: "detached" });
+  // The user goes on writing and corrects something else after that.
+  await message().press("End");
+  await page.keyboard.type(" Thanks.");
+  const limit = JAPANESE_SPEECH.limit;
+  await message().fill((await text()).replace(limit, "limit"));
+  await page.getByText(`Write "limit" instead of "${limit}" from now on?`).waitFor();
+  await button("Remember").click();
+  await page.getByText('The glossary will write "limit" from now on.').waitFor();
+  expect(await terms()).toContainEqual({ write: "limit", heard: [limit], origin: "learned", sources: [] });
+});
+
+test("the settings have the model and the glossary", { tags: ["VOICE-3", "VOICE-4", "VOICE-11"] }, async () => {
+  addExpert("pla", "PLA watch");
+  write("experts/pla/knowledge/smile.md", `${JAPANESE_SPEECH.notes}\n`.repeat(2));
+  const { url } = await startFakeHub(fakeSpeechModel({ hears: "" }));
+  await changeSetting("voice.modelSource", url);
+  await open();
+  await press();
+  await question().getByRole("link").click();
+  await voiceSettings().getByRole("radio", { name: "On this computer" }).click();
+  await voiceSettings().getByRole("button", { name: /^Fetch the model/ }).click();
+  await voiceSettings().getByText("The model is on this computer").waitFor();
+  await button("Delete the model").click();
+  await voiceSettings().getByRole("button", { name: /^Fetch the model/ }).waitFor();
+  expect(existsSync(join(home, "speech"))).toBe(false);
+
+  const row = (term: string) => glossary().getByRole("row").filter({ hasText: term });
+  await row("Expected Shortfall").getByText("PLA watch").waitFor();
+  await page.getByLabel("Term", { exact: true }).fill("SABR");
+  await page.getByLabel("Mistake to put right").fill(JAPANESE_SPEECH.sabr);
+  await button("Add").click();
+  await row("SABR").getByText(JAPANESE_SPEECH.sabr).waitFor();
+  await page.getByLabel("Term", { exact: true }).fill("SABR");
+  await button("Add").click();
+  await glossary().getByRole("alert").waitFor();
+
+  await button("Remove Vega").click();
+  await row("Vega").waitFor({ state: "detached" });
+  expect((await terms()).map(({ write }) => write)).not.toContain("Vega");
+  await button("Undo").click();
+  await row("Vega").waitFor();
+  // Neither is there a notice left, nor does the term count as the user's own.
+  await button("Undo").waitFor({ state: "detached" });
+  expect((await terms()).find(({ write }) => write === "Vega")).toMatchObject({ origin: "found" });
+});

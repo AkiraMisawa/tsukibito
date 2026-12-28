@@ -80,23 +80,11 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return choice(levels, texts.effort.standard, (level) => texts.effort.levels[level as Effort]);
       }
       case "permissions.mode":
-        return (
-          <div className="modes" role="radiogroup" aria-label={title}>
-            {Object.entries(texts.permissions.modes).map(([mode, { name, about }]) => (
-              <label key={mode}>
-                <input
-                  type="radio"
-                  checked={mode === (value ?? schema.default)}
-                  onChange={() => void change(mode)}
-                />
-                <span>
-                  <b>{name}</b>
-                  <span>{about}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        );
+        return explained(texts.permissions.modes);
+      case "voice.transcribe":
+        return explained(texts.voice.places, "ask");
+      case "voice.modelSource":
+        return text(asText, { placeholder: view.defaultModelSource });
       case "instructions":
         return text(asText, { multiline: true });
       case "appearance.fontSize":
@@ -160,6 +148,27 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     if (schema.type === "string") return text(asText);
     // Lists and maps are easier to write as text than to click together.
     return <a href={settingsFileLink(key)}>{texts.settings.editJson}</a>;
+  }
+
+  /** Shows what each option means. `none` is the default if it is none of those in the file. */
+  function explained(options: Record<string, { name: string; about: string }>, none?: string) {
+    return (
+      <div className="modes" role="radiogroup" aria-label={title}>
+        {Object.entries(options).map(([option, { name, about }]) => (
+          <label key={option}>
+            <input
+              type="radio"
+              checked={option === (value ?? schema.default ?? none)}
+              onChange={() => void change(option === none ? undefined : option)}
+            />
+            <span>
+              <b>{name}</b>
+              <span>{about}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    );
   }
 
   /** `none` is the name of the default if it is none of the options. */

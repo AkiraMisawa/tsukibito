@@ -9,6 +9,8 @@ import {
 import { isEnter } from "./enter.ts";
 import { useTexts } from "./language.ts";
 import { useDraft } from "./useDraft.ts";
+import { useVoice } from "./useVoice.ts";
+import { VoiceBar, VoiceButton, VoiceNotes, VoicePlace } from "./Voice.tsx";
 
 type Props = {
   /** What the message is for. Each keeps its own until it is sent */
@@ -16,6 +18,9 @@ type Props = {
   /** Says who will get the message */
   placeholder: string;
   initialText?: string;
+  /** Ids of the expert and the project that it is about */
+  expert?: string;
+  project?: string;
   running: boolean;
   disabled: boolean;
   onSend: (text: string, files: File[]) => Promise<boolean>;
@@ -27,21 +32,25 @@ type Props = {
 };
 
 export function Composer(props: Props) {
-  const { place, placeholder, initialText = "", running, disabled, onSend, onStop, focusOn, children } = props;
+  const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
+  const { onSend, onStop, focusOn, children } = props;
   const texts = useTexts().composer;
-  const { draft, change, drop } = useDraft(place, initialText);
+  const { draft, change: update, drop } = useDraft(place, initialText);
   const { text, files } = draft;
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
-  const canSend = !disabled && !sending && hasContent;
+  const onText = (change: (text: string) => string) => update(({ text }) => ({ text: change(text) }));
+  const voice = useVoice({ area, text, onText, expert, project });
+  const isSpeaking = voice.phase === "recording" || voice.phase === "working";
+  const canSend = !disabled && !sending && !isSpeaking && hasContent;
 
   function attach(list: FileList) {
     // A FileList changes with the next choice, so copy it first.
     const added = [...list];
-    change(({ files }) => ({ files: [...files, ...added] }));
+    update(({ files }) => ({ files: [...files, ...added] }));
   }
 
   // Files can be dropped anywhere. By default the browser would leave the page to open them.
@@ -84,19 +93,26 @@ export function Composer(props: Props) {
   function onKeyDown(event: KeyboardEvent) {
     if (!isEnter(event)) return;
     event.preventDefault();
-    void submit();
+    if (voice.phase === "recording") void voice.finish();
+    else void submit();
   }
 
   return (
     <form
       ref={form}
       className="composer"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || voice.phase !== "recording") return;
+        event.stopPropagation();
+        voice.discard();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
       <div className="entry">
+        <VoiceBar voice={voice} />
         {files.length > 0 && (
           <ul className="files">
             {files.map((file, index) => (
@@ -105,7 +121,7 @@ export function Composer(props: Props) {
                 <button
                   type="button"
                   aria-label={texts.detach(file.name)}
-                  onClick={() => change(({ files }) => ({ files: files.filter((other) => other !== file) }))}
+                  onClick={() => update(({ files }) => ({ files: files.filter((other) => other !== file) }))}
                 >
                   ×
                 </button>
@@ -140,10 +156,14 @@ export function Composer(props: Props) {
           value={text}
           placeholder={placeholder}
           aria-label={texts.label}
-          onChange={({ target }) => change(() => ({ text: target.value }))}
+          onChange={({ target }) => {
+            voice.dropNote();
+            update(() => ({ text: target.value }));
+          }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        <VoiceButton voice={voice} disabled={sending} />
         {running && (
           <button
             type="button"
@@ -167,7 +187,11 @@ export function Composer(props: Props) {
           </button>
         )}
       </div>
-      <div className="choices">{children}</div>
+      <VoiceNotes voice={voice} />
+      <div className="choices">
+        {children}
+        <VoicePlace voice={voice} />
+      </div>
     </form>
   );
 }

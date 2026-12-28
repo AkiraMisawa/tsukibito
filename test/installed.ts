@@ -53,6 +53,12 @@ await step("updates from its menu", async () => {
     app.getLoginItemSettings({ args: ["--hidden"] }),
   );
   assert(openAtLogin, "It must start at login");
+  const refusal = await electron.evaluate(({ app }) => {
+    const { createRequire } = globalThis.process.getBuiltinModule("node:module");
+    const { TranscribeModel } = createRequire(`${app.getAppPath()}/`)("transcribe-cpp");
+    return TranscribeModel.load(app.getPath("exe")).catch(({ name }: Error) => name);
+  });
+  assert.equal(refusal, "ModelLoadError", "The library for speech must run");
   const update = `Update to ${NEXT}`;
   await until(async () => (await iconMenu(electron)).includes(update));
   // Something else, such as a virus scanner, may still read a file when the app has ended.

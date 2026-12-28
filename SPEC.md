@@ -33,6 +33,21 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **FILE-1** Images, PDFs, and text files reach the model in a form it can read, including Shift_JIS text.
 - **FILE-2** A file that cannot be read or is too large is refused with the reason.
 
+## Voice input
+
+- **VOICE-1** The microphone in the message field records what the user says. When they have finished, the text appears where the cursor is. It is never sent by itself. Esc throws the recording away.
+- **VOICE-2** Until the user has decided about voice input, the microphone asks: switch it on, decide later, or have no microphone. The settings and the settings file offer the same choices.
+- **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself, and shows how far it is. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending.
+- **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. The settings show whether the model is there, and can delete it.
+- **VOICE-5** The settings can have Azure OpenAI turn speech into text instead.
+- **VOICE-6** A recording without a voice doesn't become text, because a model would make some up from the glossary. The user hears why nothing came.
+- **VOICE-7** A recording is never saved. It ends by itself after 5 minutes and becomes text.
+- **VOICE-8** Technical terms come out as the glossary writes them. It has the terms from the knowledge of the experts and the memory of the projects, which the app finds without a model, and those that the user has added. At most 100 go along with a recording: first the user's own, then those of the expert or the project of the conversation, then the most frequent ones. Nothing that looks like a secret is among them.
+- **VOICE-9** The screen names the words that were put right and those that are written as in the glossary. What was put right can be taken back.
+- **VOICE-10** When the user replaces a word of the text by another one, the app offers to remember that. From then on it puts the word right.
+- **VOICE-11** The settings list the glossary with the origin of each term. The user can add terms and remove all of them, also those from the knowledge, and can undo that.
+- **VOICE-12** When the microphone can't be used or a recording can't become text, the screen shows the reason, and what the user typed stays.
+
 ## Models and settings
 
 - **CONF-1** The models of Azure OpenAI, GitHub Copilot and Claude are listed together. The default model comes first, then the others in this order.
@@ -118,11 +133,11 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Personal repository
 
-- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings, own experts and standards on each of their computers. The repository can be empty at first.
+- **OWN-1** Naming a Git repository of their own in the settings is all it takes for a user to have the same settings, own experts, standards and glossary on each of their computers. The repository can be empty at first.
 - **OWN-2** On a computer that is new to the repository, what the repository has counts. What the computer had instead is put aside, and the settings say where. Experts that only the computer has are added.
-- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings, the own experts and the standards is saved: projects and conversations stay on the computer.
+- **OWN-3** Changes are saved by themselves within a few minutes, with their history, and get to the other computers. That also goes on while experts work, but what other computers saved never comes in while a reply is in progress. Nothing but the settings, the own experts, the standards and the glossary is saved: projects and conversations stay on the computer.
 - **OWN-4** The app saves to the branch `tsukibito` and never changes the main branch, except for an empty repository. It opens a pull request with what the main branch doesn't have, so that the user only has to merge it. What is saved until then goes into the same one. The settings lead to it, or to the page that shows the difference if the app can't open one. What is changed on the main branch comes in, too.
-- **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history.
+- **OWN-5** If two computers have changed the same lines, the one that updates last counts. The other version stays in the history. The glossary keeps what both have added.
 - **OWN-6** The user can keep an expert on this computer only. An expert that is a Git repository itself isn't saved either.
 - **OWN-7** Nothing is saved to a repository that everybody can read. Settings with a password or a key in them are not saved until it is moved into an environment variable. The settings page says so.
 - **OWN-8** When the repository can't be reached or takes no changes, everything stays on this computer, the settings say why, and the app tries again. It never waits for the server when it ends.

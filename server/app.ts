@@ -10,6 +10,7 @@ import { allowedKinds } from "../shared/permissions.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
+import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
@@ -18,6 +19,7 @@ import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
+import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readAgain, stateOf } from "./origins.ts";
@@ -222,6 +224,50 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { harmless } = await readBody(c, z.strictObject({ harmless: z.boolean() }));
     const { secrets } = await host.agent;
     if (!secrets.setHarmless(c.req.param("id"), harmless)) throw new UserError("secret-not-found", undefined, 404);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/speech", (c) => c.json(host.speech.view()));
+
+  app.post("/api/speech/model", (c) => {
+    host.speech.fetchModel();
+    return c.json(host.speech.view(), 202);
+  });
+
+  app.delete("/api/speech/model", async (c) => {
+    await host.speech.deleteModel();
+    return c.json(host.speech.view());
+  });
+
+  // The user has begun to speak.
+  app.post("/api/speech/begin", (c) => {
+    host.speech.prepare();
+    return c.body(null, 204);
+  });
+
+  app.post("/api/speech", async (c) => {
+    const recording = new Uint8Array(await c.req.arrayBuffer());
+    const terms = host.glossary.list(await host.read((agent) => agent.termTexts()));
+    const { expert, project } = c.req.query();
+    const heard = await host.speech.transcribe(recording, pickHints(terms, { expert, project }));
+    if (!heard) return c.json(null);
+    const { text, fixed } = putRight(heard, terms);
+    const written = wordsIn(heard, terms.map(({ write }) => write));
+    return c.json({ text, heard, fixed, terms: written } satisfies Spoken);
+  });
+
+  app.get("/api/glossary", async (c) => {
+    return c.json(host.glossary.list(await host.read((agent) => agent.termTexts())));
+  });
+
+  app.post("/api/glossary", async (c) => {
+    host.glossary.add(await readBody(c, termSchema));
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/glossary", async (c) => {
+    const { write } = await readBody(c, z.strictObject({ write: z.string().min(1) }));
+    host.glossary.remove(write, await host.read((agent) => agent.termTexts()));
     return c.body(null, 204);
   });
 

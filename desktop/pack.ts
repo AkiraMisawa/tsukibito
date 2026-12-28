@@ -9,9 +9,10 @@ import { icns, ico } from "./picture.ts";
 const [platform = process.platform, arch = process.arch] = process.argv.slice(2);
 /**
  * `BUILDS_URL` is where users get the builds. Without it, the app doesn't look for newer ones.
- * `EXPERTS_URL` is the repository with the experts that users have from the start.
+ * `EXPERTS_URL` is the repository with the experts that users have from the start. `MODELS_URL` is the
+ * mirror of Hugging Face that has the model for voice input.
  */
-const { VERSION, BUILDS_URL, EXPERTS_URL } = process.env;
+const { VERSION, BUILDS_URL, EXPERTS_URL, MODELS_URL } = process.env;
 
 const out = "out";
 const work = join(out, "work");
@@ -28,7 +29,7 @@ run(process.platform === "win32" ? ["cmd.exe", "/c", ...install] : install, sour
 rmSync(join(source, "node_modules", "@anthropic-ai"), { recursive: true });
 const about = JSON.parse(readFileSync("package.json", "utf8"));
 const version = VERSION?.replace(/^v/, "") ?? about.version;
-const build = { ...about, version, builds: BUILDS_URL, experts: EXPERTS_URL };
+const build = { ...about, version, builds: BUILDS_URL, experts: EXPERTS_URL, models: MODELS_URL };
 writeFileSync(join(source, "package.json"), JSON.stringify(build));
 
 const icon = join(work, "icon");
@@ -42,6 +43,8 @@ const [folder] = await packager({
   icon,
   name: "tsukibito",
   appBundleId: "tsukibito",
+  // macOS shows this when it asks whether the app may use the microphone.
+  extendInfo: { NSMicrophoneUsageDescription: "tsukibito turns what you say into text for your message." },
   // The programs inside of the packages can't start from an archive.
   asar: false,
   prune: false,

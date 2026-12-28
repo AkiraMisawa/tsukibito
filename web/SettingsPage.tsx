@@ -16,11 +16,12 @@ import {
 } from "./api.ts";
 import { useTexts } from "./language.ts";
 import { PermissionSettings } from "./PermissionSettings.tsx";
-import { PERMISSIONS, SECRETS } from "./place.ts";
+import { PERMISSIONS, SECRETS, VOICE } from "./place.ts";
 import { RepositoryState } from "./RepositoryState.tsx";
 import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
+import { VoiceSettings } from "./VoiceSettings.tsx";
 
 /** The parts of the page. The last one isn't in the settings file. */
 type Part = SettingGroup | typeof SECRETS;
@@ -58,11 +59,12 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     const { title, help } = texts.settings.items[key];
     return matches(key, texts.settings.groups[group], title, help);
   });
-  const { permissions, secrets } = texts;
+  const { permissions, secrets, voice } = texts;
   const groups: Part[] = [...new Set(settings.map(({ group }) => group))];
   const parts = groups.toSpliced(groups.indexOf(PERMISSIONS) + 1, 0, SECRETS).filter((part) => {
     if (found.some(({ group }) => group === part)) return true;
     if (part === SECRETS) return matches(secrets.title, secrets.intro, ...secrets.rules.flat());
+    if (part === VOICE) return matches(voice.glossary, voice.glossaryHint);
     if (part !== PERMISSIONS) return false;
     return matches(permissions.title, permissions.intro, permissions.ahead, permissions.passed, permissions.hint);
   });
@@ -157,6 +159,13 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
                   onChange={async (value) => onChange(await changeSetting(setting.path, value))}
                 />
               ));
+            if (part === VOICE) {
+              return (
+                <VoiceSettings key={part} isAim={aim === part} values={values.voice} onError={report}>
+                  {items}
+                </VoiceSettings>
+              );
+            }
             if (part === PERMISSIONS) {
               return (
                 <PermissionSettings key={part} isAim={aim === part} onError={report}>

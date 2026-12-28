@@ -44,12 +44,14 @@ const JSON_VIEW = "json";
 /** Parts of the settings page. Those with the secrets aren't in the file. */
 export const PERMISSIONS = "permissions";
 export const SECRETS = "secrets";
+export const VOICE = "voice";
 
 export const homeLink = "#";
 export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const settingsLink = `#${SETTINGS}`;
 export const permissionsLink = `#${SETTINGS}/${PERMISSIONS}`;
 export const secretsLink = `#${SETTINGS}/${SECRETS}`;
+export const voiceLink = `#${SETTINGS}/${VOICE}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;
 export const newProjectLink = (from?: string) => `#${[NEW_PROJECT, ...(from ? [from] : [])].join("/")}`;

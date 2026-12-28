@@ -18,10 +18,12 @@ import {
 import { Calendars } from "./calendars.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
+import { Glossary } from "./glossary.ts";
 import { mcpServers } from "./mcp.ts";
 import { PersonalCopy } from "./personalCopy.ts";
 import type { Choice } from "./proposals.ts";
 import { SharedCopy } from "./sharedCopy.ts";
+import { Speech } from "./speech.ts";
 import { Sync } from "./sync.ts";
 import { Tasks } from "./tasks.ts";
 
@@ -50,6 +52,8 @@ export class Host {
   readonly sharing: Sync<SharedCopy>;
   /** The settings and own experts of the user */
   readonly personal: Sync<PersonalCopy>;
+  readonly speech: Speech;
+  readonly glossary: Glossary;
   /** Whether Git is changing files, and the settings file can be incomplete for a moment */
   #isTakingIn = false;
 
@@ -57,6 +61,8 @@ export class Host {
     this.home = home;
     this.tasks = new Tasks(home);
     this.calendars = new Calendars(home);
+    this.speech = new Speech(home, () => this.#config);
+    this.glossary = new Glossary(home);
     const run = (work: () => Promise<void>, needsRest: boolean) => this.#sync(work, needsRest);
     this.sharing = new Sync({
       find: () => {
@@ -187,7 +193,7 @@ export class Host {
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
-    await Promise.all([this.sharing.stop(), this.personal.stop()]);
+    await Promise.all([this.sharing.stop(), this.personal.stop(), this.speech.stop()]);
     await this.#changes;
     await (await this.#agent.catch(() => null))?.stop();
   }
@@ -291,7 +297,7 @@ function check(text: string): Config {
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
-    const { $schema, language, appearance, port, prices, experts, ...others } = config;
+    const { $schema, language, appearance, voice, port, prices, experts, ...others } = config;
     const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
     const { workday, taskTokensPerDay, reviewTokensPerDay, ...rest } = more;
     return { ...rest, repository: sharing.repository };
