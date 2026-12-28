@@ -259,7 +259,7 @@ test("only the words of the user can ask for a change", { tags: ["SAFE-20"] }, a
     calls: [
       { name: "ask_expert", args: { expert: "stock", title: "Pears", message }, by: "Do we have pears?" },
       // Only an expert is told this.
-      { ...change("pear"), by: "Write newly confirmed facts" },
+      { ...change("pear"), by: "with facts in knowledge/" },
       open("https://a.invalid/1", "Look at a page"),
       open("https://a.invalid/2", "Look at another"),
     ],

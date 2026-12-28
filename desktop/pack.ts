@@ -45,8 +45,9 @@ const [folder] = await packager({
   // The programs inside of the packages can't start from an archive.
   asar: false,
   prune: false,
-  // Macs with Apple chips start nothing without a signature. This one names nobody.
-  osxSign: { identity: "-", identityValidation: false },
+  // Macs with Apple chips start nothing without a signature. This one names nobody, so with the hardened
+  // runtime no program in the app could load its own libraries, not even Electron.
+  osxSign: { identity: "-", identityValidation: false, optionsForFile: () => ({ hardenedRuntime: false }) },
 });
 
 // Windows and macOS have the same tar, which writes zip files too.

@@ -117,6 +117,8 @@ export async function talkIn(
 ): Promise<Outcome> {
   const chat = await agent.create(model, { expert, project });
   const approvals = allowWriting(chat);
+  // Another conversation may have ended before it got its answers.
+  answered.results = [];
   const send = async (message: string) => {
     const results = answered.results.splice(0);
     answered.followUp = false;
