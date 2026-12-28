@@ -89,13 +89,15 @@ type PullRequestLinkProps = { pullRequest: PullRequest; withTitle?: boolean };
 
 function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProps) {
   const texts = useTexts();
-  const { url, repository, number, title, state } = pullRequest;
+  const { url, repository, number, title, state, checks, conflicts, needsWork } = pullRequest;
+  const isBlocked = state === "open" && (checks === "failed" || conflicts);
+  const look = isBlocked ? "alert" : needsWork ? "needy" : undefined;
   return (
     <a className="made-item" href={url} target="_blank" rel="noreferrer" title={title}>
       <BranchIcon merged={state === "merged"} />
       <b>{texts.review.name(repository, number)}</b>
       {withTitle && title && <span>{title}</span>}
-      <small>{describeStanding(pullRequest, texts)}</small>
+      <small className={look}>{describeStanding(pullRequest, texts)}</small>
     </a>
   );
 }

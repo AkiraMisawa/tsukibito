@@ -8,7 +8,8 @@ import { useLanguage, useTexts } from "./language.ts";
 import { MadeParts } from "./Made.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { describeStep, groupOf, GROUPS, stateOf, type Group } from "./requests.ts";
+import { describeStanding } from "./PullRequestLine.tsx";
+import { describeStep, groupOf, GROUPS, refusedMerge, stateOf, type Group } from "./requests.ts";
 import { useNow } from "./useNow.ts";
 
 /** How many are shown at first of those that need nobody */
@@ -64,7 +65,9 @@ export function RequestList(props: Props) {
     const { id, title, request } = chat;
     const { conclusion, pullRequests } = request!;
     const made = [
-      ...pullRequests.map(({ repository, number, title }) => `${repository} #${number} ${title ?? ""}`),
+      ...pullRequests.map((each) => {
+        return `${each.repository} #${each.number} ${each.title ?? ""} ${describeStanding(each, texts)}`;
+      }),
       ...(madeBy.get(id) ?? []).map(({ title }) => title),
     ];
     const text = [title, nameOf(chat), describeStep(chat, project, texts), conclusion, ...made].join("\n");
@@ -191,7 +194,7 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
             {begun && !isNew ? list.begun(age) : age}
           </span>
           <b>{title}</b>
-          <small className={request.problem || pullRequests.some(({ needsWork }) => needsWork) ? "alert" : undefined}>
+          <small className={request.problem || refusedMerge(request) ? "alert" : undefined}>
             <i>{name}</i> {describeStep(chat, project, texts)}
           </small>
         </span>

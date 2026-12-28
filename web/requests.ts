@@ -107,9 +107,10 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   }
   const review = describeReview(request, texts);
   if (review) return review;
-  if (state === "done") return conclusion || gist;
-  const needy = pullRequests.find(needsLook);
-  if (needy) return describePullRequest(needy, texts);
+  const refused = refusedMerge(request);
+  if (refused) return describePullRequest(refused, texts);
+  // What a pull request needs stands beside its number.
+  if (state === "done" || pullRequests.some(({ needsWork }) => needsWork)) return conclusion || gist;
   return stopped ? list.stopped : gist || list.awaitsReply;
 }
 
@@ -132,6 +133,11 @@ export function describePullRequest(pullRequest: PullRequest, texts: Texts): str
   const { number, needsWork, merge } = pullRequest;
   const news = !needsWork && merge.problem ? explain(texts, merge.problem) : describeStanding(pullRequest, texts);
   return `${texts.pullRequest.name(number)}: ${news}`;
+}
+
+/** The pull request that the app was to merge and didn't */
+export function refusedMerge({ pullRequests }: ExpertRequest): PullRequest | undefined {
+  return pullRequests.find(({ needsWork, merge }) => !needsWork && merge.problem);
 }
 
 /** Whether the user has to know what has come of it */

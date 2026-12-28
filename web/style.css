@@ -2527,6 +2527,10 @@ footer.sending {
   white-space: nowrap;
 }
 
+.made-item .needy {
+  color: var(--wait);
+}
+
 .made-list {
   flex-basis: 100%;
 }

@@ -214,13 +214,27 @@ test(
     forge.opinions.check_runs = [FAILED];
     await check(6);
     await group("Needs you 1").waitFor();
-    await pane.getByText("Developer Pull request 1: 1 check has failed: test").waitFor();
+    await pane.getByRole("link", { name: "Developer Published" }).waitFor();
+    const first = pane.getByRole("link", { name: "pricer #1" });
+    expect(await first.locator(".alert").textContent()).toBe("1 check has failed: test");
+    const box = pane.getByRole("searchbox", { name: "Search the requests" });
+    await box.fill("failed");
+    await first.waitFor();
+    await box.fill("conflicts");
+    await first.waitFor({ state: "detached" });
+    await box.fill("");
+    // A comment needs the user, but nothing is wrong.
+    forge.opinions.check_runs = [PASSED];
+    forge.opinions.talk = [by("bob", "Why?", "06:00:00")];
+    await check(12);
+    await first.locator(".needy", { hasText: "Checks have passed · 1 new comment" }).waitFor();
     await put(`/api/chats/${id}/tidied`, { tidied: true });
     await group("Put away 1").waitFor();
 
     // What comes after the merge has a pull request of its own.
+    forge.opinions.talk = [];
     await forge.merge();
-    await check(12);
+    await check(18);
     writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
     const change = { title: "Double prices", description: "Too low", branch: "double" };
     await restartWith({
@@ -476,6 +490,8 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   opinions.mergeable_state = "dirty";
   await check(1);
   await card.getByRole("heading", { name: "pricer #1 conflicts with what others have merged" }).waitFor();
+  const made = page.locator(".request").getByRole("link", { name: "pricer #1" });
+  await made.locator(".alert", { hasText: "Has conflicts" }).waitFor();
   const resolve = card.getByRole("link", { name: "Resolve it on GitHub" });
   expect(await resolve.textContent()).toContain("Recommended");
   expect(await resolve.getAttribute("href")).toBe(forge.pullRequests[0]!.html_url);
