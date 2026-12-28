@@ -210,15 +210,21 @@ test("the user reads the file of a sheet again, or another one", { tags: ["PROJ-
   expect(await read({ sheet, path })).toEqual(refusal(400, "origin-sheet-missing", sheet));
 });
 
-test("formulas beside new rows are named with the version", { tags: ["PROJ-39"] }, async () => {
+test("reading a sheet again leaves the others alone and names formulas beside new rows", { tags: ["PROJ-39"] }, async () => {
   const given = addGivenFolder();
   const path = given("boxes.csv", BOXES);
-  const text = `=== Sum ===\nAll,=SUM(Data!B2:B6)\n=== Data: ${path} ===`;
-  const { bytes, origins } = await writeSpreadsheet(text, undefined, none);
-  const { read, versions } = await begin({ name: "boxes.xlsx", content: { bytes }, origins });
-  given("boxes.csv", `${BOXES}\nNew,10`);
+  const limits = given("limits.csv", "Shelf,Limit\nWest,9");
+  const text = `=== Sum ===\nAll,=SUM(Data!B2:B6)\n=== Data: ${path} ===\n=== Limits: ${limits} ===`;
+  const { bytes, origins: from } = await writeSpreadsheet(text, undefined, none);
+  const { origins, read, results, versions } = await begin({ name: "boxes.xlsx", content: { bytes }, origins: from });
+  given("boxes.csv", `${BOXES}\n=1+1,10`);
+  given("limits.csv", "Shelf,Limit\nWest,8");
   await read({ sheet: "Data", path });
   expect(await versions()).toMatchObject([{ mayMiss: ["Sum!B1"] }, {}]);
+  expect(await results()).toMatch(/Top,3\n=1\+1,10\n[^]*West,9$/);
+  const [first, second] = await origins();
+  expect(first).toMatchObject({ sheet: "Limits", modifiedAt: "2026-12-01T01:00:00.000Z" });
+  expect(second).toMatchObject({ sheet: "Data", modifiedAt: "2026-12-01T02:00:00.000Z" });
 });
 
 test("a copy is read again until somebody writes something else into it", { tags: ["PROJ-39"] }, async () => {
