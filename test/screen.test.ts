@@ -521,6 +521,23 @@ test("code has the colours of its language and can be copied", { tags: ["SCREEN-
   await reply().getByRole("button", { name: "Copied" }).waitFor({ state: "detached" });
 });
 
+test("code has all of its colours on a slow computer, too", { tags: ["SCREEN-17"] }, async () => {
+  const line = "std::vector<int> pears{1, 2};";
+  await restartWith({ words: [`\`\`\`cpp\n${line}\n\`\`\``] });
+  // Every look at the clock takes a second.
+  await page.addInitScript(() => {
+    const { now } = Date;
+    let looks = 0;
+    Date.now = () => now() + 1000 * looks++;
+  });
+  await open();
+  await send("How do I count?");
+  const code = reply().locator("pre");
+  await code.locator("span span").first().waitFor();
+  expect(await code.textContent()).toBe(line);
+  expect(await code.locator("span span").count()).toBeGreaterThan(5);
+});
+
 test("a table waits for its font, and keeps its numbers readable", { tags: ["SCREEN-7"] }, async () => {
   const numbers = ["$98,765,432.10", "$12,345,678.90"];
   const row = `| ${numbers.join(" | ")} |\n`;

@@ -14,8 +14,11 @@ function delayEnds(): void {
   let late: SessionEvent | undefined;
   vi.spyOn(CopilotSession.prototype, "on").mockImplementation(function (
     this: CopilotSession,
-    listener: (event: SessionEvent) => void,
+    ...given: [(event: SessionEvent) => void] | [type: SessionEvent["type"], listener: () => void]
   ) {
+    // Who listens to one type of event only isn't concerned.
+    if (given.length === 2) return on.apply(this, given as unknown as Parameters<typeof on>);
+    const [listener] = given;
     return on.call(this, (event: SessionEvent) => {
       if (event.type === "session.idle" && event.data.aborted) late = event;
       else listener(event);
