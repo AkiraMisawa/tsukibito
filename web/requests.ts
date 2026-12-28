@@ -29,9 +29,15 @@ export function needsUser(chat: ChatSummary): boolean {
   return stateOf(chat) === "waiting";
 }
 
-/** Why a request hasn't begun yet, or doesn't go on */
-export function describeWait(name: string, project: Project | undefined, { home }: Texts): string {
-  return project && project.state !== "active" ? home.paused(name) : home.queued(name);
+/** Why a request hasn't begun yet, or doesn't go on. `limited` means that a usage limit holds it back. */
+export function describeWait(
+  name: string,
+  project: Project | undefined,
+  limited: boolean,
+  { home }: Texts,
+): string {
+  if (project && project.state !== "active") return home.paused(name);
+  return limited ? home.limited(name) : home.queued(name);
 }
 
 /** How a request stands, in one sentence */
@@ -53,7 +59,8 @@ export function describeProgress(
     return texts.home.workingAt(name, step, number, count);
   }
   if (state === "queued") {
-    return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
+    const project = projects.find(({ id }) => id === chat.project);
+    return describeWait(name, project, chat.resumesAt !== undefined, texts);
   }
   if (state === "done") return review ?? conclusion;
   if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
@@ -74,7 +81,8 @@ export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest
 }
 
 /** The same as `describeProgress`, but in words that go after a name, and with what the expert does */
-export function describeStep(request: ExpertRequest, project: Project | undefined, texts: Texts): string {
+export function describeStep(chat: ChatSummary, project: Project | undefined, texts: Texts): string {
+  const request = chat.request!;
   const { state, problem, approvals, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
   const { list } = texts.project;
   if (problem) return explain(texts, problem);
@@ -84,7 +92,10 @@ export function describeStep(request: ExpertRequest, project: Project | undefine
     const { name, number, count } = currentStep(steps);
     return list.step(name, number, count);
   }
-  if (state === "queued") return project && project.state !== "active" ? list.paused : list.queued;
+  if (state === "queued") {
+    if (project && project.state !== "active") return list.paused;
+    return chat.resumesAt ? list.limited : list.queued;
+  }
   const review = describeReview(request, texts);
   if (review) return review;
   if (state === "done") return conclusion || gist;

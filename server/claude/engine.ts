@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { globSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
-import type { ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerStatus, ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { efforts, type Effort } from "../../shared/effort.ts";
 import { CLAUDE } from "../../shared/models.ts";
@@ -11,8 +11,9 @@ import { toProblem, UserError } from "../errors.ts";
 import { isInside } from "../permissions.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { isSignedIn } from "./account.ts";
+import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
-import { toAction, withFullPaths } from "./permissions.ts";
+import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
 import { beforeCommands, hasSandbox, sandboxOptions } from "./sandbox.ts";
 import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
 import { ClaudeSession } from "./session.ts";
@@ -75,6 +76,7 @@ export class ClaudeEngine implements Engine {
   readonly #env: NodeJS.ProcessEnv;
   /** Path of a script */
   readonly #beforeCommands: string;
+  #door?: Promise<Door>;
   #hasSandbox?: Promise<boolean>;
   #options?: Promise<ModelOption[]>;
 
@@ -88,11 +90,16 @@ export class ClaudeEngine implements Engine {
     this.#beforeCommands = join(this.#directory, "before-commands.sh");
     writeFileSync(this.#beforeCommands, beforeCommands());
     this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
+    // A proxy can't reach the door.
+    const direct = [this.#env.NO_PROXY ?? this.#env.no_proxy, "127.0.0.1"].filter(Boolean).join(",");
+    Object.assign(this.#env, { NO_PROXY: direct, no_proxy: direct });
   }
 
   async start(): Promise<void> {}
 
-  async stop(): Promise<void> {}
+  async stop(): Promise<void> {
+    (await this.#door)?.close();
+  }
 
   async models(): Promise<Models> {
     if (!this.#config.claude.enabled) return { options: [], problems: [] };
@@ -149,10 +156,11 @@ export class ClaudeEngine implements Engine {
         if (!this.#config.claude.enabled) throw new UserError("claude-off");
         const sdk = await loadSdk();
         const own = ownServer(sdk, id, role.tools, (callId, log) => logs.set(callId, log));
-        const options = await this.#sessionOptions(id, role);
+        const options = await this.#sessionOptions(id, role, () => query.mcpServerStatus());
         const mcpServers = { ...toSdkServers(role.mcpServers), ...own };
         const chosen = { model, ...(effort && { effort: effort as Options["effort"] }) };
-        return sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
+        const query = sdk.query({ prompt: messages, options: { ...options, ...chosen, mcpServers } });
+        return query;
       },
       save: (event) => {
         if (!isSaved(event)) return;
@@ -162,7 +170,12 @@ export class ClaudeEngine implements Engine {
     });
   }
 
-  async #sessionOptions(id: string, role: Role): Promise<Options> {
+  /** `readServers` asks Claude Code what the MCP servers say about their tools. */
+  async #sessionOptions(
+    id: string,
+    role: Role,
+    readServers: () => Promise<McpServerStatus[]>,
+  ): Promise<Options> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const cwd = directory ?? this.#workspace;
     const hasServers = Object.keys(mcpServers).length > 0;
@@ -170,11 +183,12 @@ export class ClaudeEngine implements Engine {
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
     const sandboxed = workspace !== null && (await (this.#hasSandbox ??= hasSandbox()));
     const saved = this.#findConversation(sdkId(id));
+    const common = await this.#commonOptions(id);
 
     return {
       cwd,
       ...(saved ? { resume: sdkId(id) } : { sessionId: sdkId(id) }),
-      ...this.#commonOptions(),
+      ...common,
       includePartialMessages: true,
       // Otherwise a message could contain commands for Claude Code.
       verbatimPrompts: true,
@@ -197,7 +211,7 @@ export class ClaudeEngine implements Engine {
       ...(sandboxed && {
         sandbox: sandboxOptions(workspace, cwd),
         env: {
-          ...this.#env,
+          ...common.env,
           CLAUDE_ENV_FILE: this.#beforeCommands,
           // Holds the output of commands. On macOS, many programs fail if the sandbox hides it.
           CLAUDE_CODE_TMPDIR: join(workspace.directory, ".tmp"),
@@ -220,11 +234,13 @@ export class ClaudeEngine implements Engine {
           },
         ],
       },
-      canUseTool: async (tool, given, { mcpServer }) => {
+      canUseTool: async (tool, given, { mcpServer, signal }) => {
         const input = withFullPaths(tool, given, cwd);
-        const action = toAction(tool, input, mcpServer?.name, sandboxed);
+        const action = mcpServer
+          ? toToolAction(tool, input, mcpServer.name, await readServers())
+          : toAction(tool, input, sandboxed);
         const isResult = action.kind === "read" && this.#isResult(id, action.path);
-        const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action);
+        const verdict = isResult ? { allowed: true as const } : await this.#hooks.review(id, action, signal);
         return verdict.allowed
           ? { behavior: "allow", updatedInput: input }
           : { behavior: "deny", message: verdict.reason };
@@ -232,9 +248,10 @@ export class ClaudeEngine implements Engine {
     };
   }
 
-  #commonOptions(): Options {
+  async #commonOptions(id: string): Promise<Options> {
+    const door = await (this.#door ??= Door.open(this.#hooks.hide, this.#config.claude.baseUrl));
     return {
-      env: this.#env,
+      env: { ...this.#env, ANTHROPIC_BASE_URL: door.addressFor(id) },
       // Uses nothing from the Claude Code of the user or from files in the folder of an expert.
       settingSources: [],
       strictMcpConfig: true,
@@ -270,11 +287,12 @@ export class ClaudeEngine implements Engine {
     const { apiKeyEnv } = this.#config.claude;
     if (apiKeyEnv && !this.#env.ANTHROPIC_API_KEY) throw new UserError("claude-key-missing", apiKeyEnv);
     const { query } = await loadSdk();
+    const common = await this.#commonOptions("models");
     const nothing = new Promise<never>(() => {});
     const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
       yield await nothing;
     })();
-    const process = query({ prompt, options: { ...this.#commonOptions(), cwd: this.#workspace, tools: [] } });
+    const process = query({ prompt, options: { ...common, cwd: this.#workspace, tools: [] } });
     try {
       const { account, models } = await process.initializationResult();
       if (!isSignedIn(account)) throw new UserError("claude-needs-sign-in");

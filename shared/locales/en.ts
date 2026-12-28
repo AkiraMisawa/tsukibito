@@ -52,6 +52,8 @@ export const en = {
     "project-not-found": () => "This project doesn't exist.",
     "expert-not-in-project": (name: string) => `${name} doesn't work on this project. Add them in its settings.`,
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
+    "note-changed": (file: string) =>
+      `${file} has changed in the meantime. Look at it again, and then correct it.`,
     "message-sent": () => "This message is on its way already.",
     "no-pull-request": () =>
       "Give the address of a pull request, such as https://github.com/owner/name/pull/12",
@@ -66,6 +68,9 @@ export const en = {
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
     "standard-not-found": () => "This standard doesn't exist any more.",
+    "secret-not-found": () => "This entry isn't in the list any more.",
+    "site-invalid": (site: string) =>
+      `"${site}" is no site. Write it as wiki.example.com, or as *.example.com for all sites below one.`,
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
@@ -95,6 +100,8 @@ export const en = {
       `The repository doesn't take the changes. The app tries again by itself.\n${reason}`,
     "not-proposed": (reason: string) =>
       `The shared repository doesn't take the files, so nothing was shared.\n${reason}`,
+    "file-has-secret": (path: string) =>
+      `Nothing was shared, because there seems to be a password or a key in ${path}.`,
     "proposal-merged": () =>
       "The last pull request of this expert was merged. Update the shared experts in the settings first, so that its files are here.",
     "sharing-off": () => "The shared experts are not on this computer yet. Update them in the settings.",
@@ -174,6 +181,13 @@ export const en = {
     allowPage: (site: string) => `Allow ${site} in this conversation`,
     allowTool: (tool: string) => `Allow ${tool} in this conversation`,
     allowWrite: "Allow writing knowledge and skills in this conversation",
+    always: "Always allow",
+    alwaysPage: (site: string) =>
+      `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
+    alwaysTool: (server: string) =>
+      `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
+    neverTool: (server: string) =>
+      `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     deny: "Deny",
   },
 
@@ -405,6 +419,21 @@ export const en = {
     count: (count: number, all: number) => `${count} of the latest ${all} would notify you.`,
     sent: "Notifies you",
     held: "Only in the list",
+  },
+
+  projectUsage: {
+    /** What its own conversations have cost in this month, and all of the project */
+    manager: (own: string, all: string) => `Its conversations took ${own} of ${all} in this month.`,
+    made: "What came out of this month",
+    requests: "Requests done",
+    pullRequests: "Pull requests",
+    results: "Results",
+    kinds: "Tokens",
+    cached: "From the cache",
+    fresh: "Not from the cache",
+    answers: "Written by the model",
+    kindsHint: "With each message, the conversation is sent again. What comes from the cache is much cheaper.",
+    conversations: "By conversation",
   },
 
   states: { queued: "In line", working: "Working", waiting: "Needs you", done: "Done" },
@@ -673,6 +702,10 @@ export const en = {
       `${expert} is at step ${number} of ${count}: ${step}.`,
     queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     paused: (expert: string) => `${expert} goes on when the project does.`,
+    limited: (expert: string) => `${expert} waits for the end of a usage limit, and then goes on.`,
+    resumesAt: (time: string) => `A usage limit is reached. The next try is at ${time}.`,
+    retry: "Try now",
+    giveUp: "Give up",
     noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
     earlier: "Earlier conversations",
     earlierRequests: "Recent requests",
@@ -705,6 +738,11 @@ export const en = {
     folderPlaceholder: "The whole path",
     folderMissing: "Not allowed yet",
     allowFolder: (path: string) => `Allow reading ${path}`,
+    uses: "What it uses",
+    usesHint:
+      "Its file names these. The expert asks before it uses one that you haven't allowed. What you allow here holds for the other experts, too. Tools that can change something still ask.",
+    useAllowed: "Allowed",
+    allowUses: (count: number) => (count === 1 ? "Allow the chosen one" : `Allow the chosen ${count}`),
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
@@ -728,6 +766,8 @@ export const en = {
     needed: "The others can't use the expert without this file.",
     isProposed: "The pull request already has this.",
     personal: (found: string) => `This looks personal: ${found}`,
+    hasSecret: "There seems to be a password or a key in it, so it can't be shared.",
+    noSecret: "Not a secret?",
     propose: (count: number) =>
       count === 1 ? "Open a pull request with 1 file" : `Open a pull request with ${count} files`,
     add: (count: number) =>
@@ -787,6 +827,7 @@ export const en = {
       awaitsReply: "Waits for your reply",
       stopped: "Stopped. It goes on when you write to it.",
       queued: "Begins as soon as another request has ended",
+      limited: "Goes on once a usage limit is over",
       paused: "Goes on when the project does",
       tidy: (title: string) => `Put "${title}" away`,
       reopen: (title: string) => `Get "${title}" back`,
@@ -822,7 +863,36 @@ export const en = {
     version: (version: number) => `Version ${version}`,
     newest: (version: number) => `now at version ${version}`,
     compare: "What changed",
-    notComparable: "The version before isn't text, so they can't be compared.",
+    notComparable: "One of the two versions can't be read, so they can't be compared.",
+    sheet: {
+      conflict:
+        "Somebody else has saved this file meanwhile. Your last changes are not saved until you choose. What is saved stays in the list of versions either way.",
+      keepMine: "Save mine as the newest version",
+      takeTheirs: "Drop my last changes and show what is saved",
+      saveAgain: "Save again",
+      lost: (parts: string, editable: boolean) =>
+        `This can't be shown here: ${parts}.${editable ? " If you change something, the new version is without it. The one before keeps it." : ""}`,
+      parts: {
+        charts: "charts and pictures",
+        pivots: "pivot tables",
+        names: "some names and tables that formulas use",
+        links: "links to other places",
+        rules: "some filters, rules or protections",
+        comments: "some comments",
+        macros: "macros",
+        formulas: "the calculation of some formulas, whose cells keep their last result",
+        look: "details of the look",
+      },
+      same: "Only the look has changed, not what is in the cells.",
+      columns: { sheet: "Sheet", place: "Place", before: "Before", after: "Now" },
+      places: {
+        cell: (place: string) => place,
+        row: (place: string) => `Row ${place}`,
+        column: (place: string) => `Column ${place}`,
+        sheet: () => "Whole sheet",
+      },
+      none: "(nothing)",
+    },
     earlier: (version: number, newest: number) =>
       `This is version ${version}. The newest one is version ${newest}.`,
     bringBack: "Bring this version back",
@@ -873,6 +943,10 @@ export const en = {
       modelLabel: "Model of tsukibito",
       effortLabel: "Effort of tsukibito",
     },
+    resumeAfterLimit: {
+      name: "Go on when a usage limit is over",
+      hint: "A reply that a limit breaks off then goes on by itself. Your Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often.",
+    },
     requestModel: {
       name: "Requests",
       hint: "For experts and automatic work. An expert with a model or an effort of its own keeps it.",
@@ -884,6 +958,7 @@ export const en = {
       general: "General",
       notifications: "Notifications",
       places: "Code and folders",
+      usage: "Usage",
       state: "Pause and delete",
     },
     create: "Create",
@@ -936,6 +1011,7 @@ export const en = {
       yourTokens: "Tokens (you)",
       automaticTokens: "Tokens (automatic)",
       unreported: "Replies of unknown cost",
+      cached: "Cached",
     },
     atLeast: (cost: string) => `${cost}+`,
     deletedChat: "Deleted conversation",
@@ -957,6 +1033,65 @@ export const en = {
 
   table: "Table",
 
+  permissions: {
+    title: "Permissions",
+    intro:
+      "Experts and tsukibito ask you before they open a page or use a tool, unless it is on this list. The list stays the same when the app or a model is updated.",
+    list: "Always allowed",
+    none: 'Nothing yet. When you are asked, you can choose "Always allow".',
+    tools: (server: string) => `Tools of ${server} that only read`,
+    used: (count: number, last: string) => (count === 1 ? `Used once, ${last}` : `Used ${count} times, last ${last}`),
+    unused: "Not used yet",
+    old: "Not used for over 3 months. Do you still need it?",
+    remove: "Take back",
+    removeOf: (target: string) => `Take back ${target}`,
+    removed: "Taken back, so you are asked again",
+    undo: "Undo",
+    undoOf: (target: string) => `Allow ${target} again`,
+    ahead: "Allow a site ahead",
+    placeholder: "wiki.example.com or *.example.com",
+    allow: "Allow",
+    hint: "You are always asked about pull requests, commands outside of the sandbox, new experts and automatic work. Tools that can change something, and what experts write down, can be allowed for one conversation.",
+  },
+  secrets: {
+    /** What people call them, for finding them in a message */
+    words: "password|passcode|passphrase",
+    title: "Secrets",
+    intro: "The app keeps passwords, keys and tokens back by itself, always and for every model.",
+    rules: [
+      ["Not opened", "Files such as `.env` and private keys stay closed, also in the folders of experts."],
+      [
+        "Hidden",
+        "In your messages, in files and in the results of tools and commands, the model gets `[hidden secret]` in their place. A password that looks like any other word can slip through.",
+      ],
+      [
+        "Not sent",
+        "Addresses of pages, the input of tools, pull requests, shared experts, knowledge and automatic work can't contain them. You aren't asked.",
+      ],
+      [
+        "Used by name",
+        "Write `${env:NAME}` where an MCP server needs one. The app hands it over, and the model never sees it.",
+      ],
+    ] as [title: string, text: string][],
+    list: "Kept back so far",
+    none: "Nothing yet.",
+    kinds: {
+      password: "Password",
+      key: "Key",
+      token: "Token",
+      variable: "Value of a variable",
+      file: "File",
+    },
+    how: { hidden: "hidden", unread: "not opened", stopped: "not sent" },
+    describe: (kind: string, how: string) => `${kind} ${how}`,
+    harmless: "No secret, so it passes now",
+    mark: "Not a secret",
+    undo: "Undo",
+    all: (count: number) => `Show all ${count}`,
+    hint: "The list never holds the secret itself. Only you can say that something is none, and only here.",
+    /** Below a conversation */
+    kept: (count: number) => (count === 1 ? "1 secret kept back" : `${count} secrets kept back`),
+  },
   settings: {
     views: { label: "Ways to edit", page: "Page", json: "JSON" },
     search: "Search settings",

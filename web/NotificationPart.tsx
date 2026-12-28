@@ -8,6 +8,7 @@ import { AllowNotifications } from "./AllowNotifications.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink } from "./place.ts";
 import { Row } from "./Row.tsx";
+import { Switch } from "./Switch.tsx";
 
 /** How many conversations show what the choice means */
 const MAX_EXAMPLES = 6;
@@ -31,26 +32,21 @@ export function NotificationPart({ project, chats, onChange }: Props) {
     .slice(0, MAX_EXAMPLES);
   const count = examples.filter((chat) => wantsNews(chat, project)).length;
 
-  const toggle = (key: "notify" | "notifyManager", label: string, disabled = false) => (
-    <button
-      type="button"
-      className="switch"
-      role="switch"
-      aria-label={label}
-      aria-checked={project[key]}
-      disabled={disabled}
-      onClick={() => void onChange({ [key]: !project[key] })}
-    />
-  );
-
   return (
     <>
       <section>
         <p className="small dim">{texts.hint}</p>
         <AllowNotifications />
-        <Row name={texts.all}>{toggle("notify", texts.all)}</Row>
+        <Row name={texts.all}>
+          <Switch label={texts.all} on={notify} onChange={(notify) => void onChange({ notify })} />
+        </Row>
         <Row name={texts.manager} hint={texts.managerHint}>
-          {toggle("notifyManager", texts.manager, !notify)}
+          <Switch
+            label={texts.manager}
+            on={project.notifyManager}
+            disabled={!notify}
+            onChange={(notifyManager) => void onChange({ notifyManager })}
+          />
         </Row>
         <Row name={texts.requests} hint={texts.requestsHint}>
           <select

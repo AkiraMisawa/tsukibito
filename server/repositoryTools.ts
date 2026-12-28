@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
+import { shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { Repository } from "./repositoryAddress.ts";
@@ -64,6 +65,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         const repository = find(name);
         const { base, branch: before, files, tree } = await copies.change(workspace, repository);
         if (files.length === 0) return "Failed: Nothing has changed";
+        await agent.secrets.checkLeaving(chatId, name, [title, description], files);
         const checks = withAnswers(checksFor(repository), standards);
         requireAnswers(structure, checks);
 
@@ -71,7 +73,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         const again = before !== null;
         const about = { repository: name, title, description, branch, base, again };
         const findings = { structure: structure!, checks };
-        if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files }))) {
+        if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) }))) {
           return "The user declined. Ask what to change";
         }
         const message = `${title}\n\n${description}`;

@@ -22,6 +22,7 @@ const NOTHING: ProjectDraft = {
   notify: true,
   notifyManager: true,
   notifyRequests: "all",
+  resumeAfterLimit: true,
 };
 
 /** Longer than this, a title is a question rather than a name. */

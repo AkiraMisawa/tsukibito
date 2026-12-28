@@ -14,7 +14,7 @@ What it can do:
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
-- Use internal and external tools through MCP servers. It asks before it runs them
+- Use internal and external tools through MCP servers. It asks before it runs them, as [Permissions](#permissions) describes
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
@@ -102,6 +102,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `folders` | Names of folders it needs, such as code and result files. See below | Only its own folder |
 | `repositories` | Addresses of the Git repositories whose code it may change. See "Changing code" | None |
 | `mcpServers` | MCP servers it uses | All of them |
+| `sites` | Sites it opens, such as `wiki.example.com` or `*.example.com`. That alone allows nothing. See "Permissions" | None |
 | `model` | Recommended model, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
 | `effort` | Recommended effort, which is how much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
 
@@ -158,10 +159,12 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown and CSV, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown, CSV and Excel files, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
+
+A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project.
 
@@ -178,9 +181,11 @@ projects/
 
 Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.
 
-All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects.
+All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects. The settings of a project show its months in detail: what each conversation has cost, how much came from the cache, and what came out of it.
 
 A request goes on only in its own project. If you refer to it elsewhere, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
+
+When the usage limit of your provider breaks off a reply, the reply goes on by itself once the limit is over, also after you have restarted the app. A Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often. The conversation shows the time of the next try, and you can try at once or give up. The settings of a project can turn this off.
 
 In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
 
@@ -364,6 +369,37 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
 
+## Permissions
+
+Before an expert or tsukibito opens a page or runs a tool, it asks you. You can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app:
+
+| What | Always | In a conversation | Each time |
+| --- | --- | --- | --- |
+| Pages, by site | Yes | Yes | Yes |
+| Tools of an MCP server that says they only read | Yes, all of them at once | Yes | Yes |
+| Other tools of MCP servers | | Yes | Yes |
+| Writing down knowledge and skills | | Yes | Yes |
+| Sites that commands in the sandbox connect to | | Yes | Yes |
+| Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
+
+**Settings > Permissions** lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+
+A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
+
+An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
+
+## Passwords, keys and tokens
+
+The app keeps them back by itself, for every model, and nothing turns that off.
+
+- **Not opened**: `.env`, private keys and other files that are there for secrets, also in the folders of experts
+- **Hidden**: in your messages and files and in the results of tools and commands, the model gets `[hidden secret]` in their place. The app knows the usual forms of keys and tokens, words such as `password` with a value behind them, and the values of environment variables with such names
+- **Not sent**: addresses of pages, the input of tools, pull requests, shared experts, knowledge and automatic work can't contain them
+
+**Settings > Secrets** lists what was kept back, without the secret itself. If something is none, say so there. The experts can't.
+
+It has limits. A password that looks like any other word gets through where nothing around it calls it one. Pictures and PDFs are not searched. The conversations that the SDKs keep on this computer have the original. Your own files in `~/.tsukibito/experts` go to your own repository as they are.
+
 ## Settings
 
 The page **Settings** explains every setting. The tab **JSON** next to it shows the same settings as a file, `~/.tsukibito/config.json`, which you can also open in VS Code or any other editor:
@@ -411,7 +447,7 @@ Write them in `mcpServers` in the file, in the same form as `servers` in the `mc
 
 The app trusts the certificates that are installed on the computer, so charts and pull requests also work with servers that have a certificate of the company.
 
-Behind a proxy, set `NODE_USE_ENV_PROXY=1` in addition to `HTTPS_PROXY`, so that the app can read the data of charts and your calendars. This needs Node.js 22.21 or later.
+Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reached without it.
 
 ### Where things are kept
 

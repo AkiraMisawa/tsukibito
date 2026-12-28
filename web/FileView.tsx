@@ -17,6 +17,8 @@ import { chatLink, projectLink } from "./place.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
+const SheetView = lazy(() => import("./SheetView.tsx"));
+const SheetDifference = lazy(() => import("./SheetDifference.tsx"));
 
 type Props = {
   project: string;
@@ -49,6 +51,8 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const [chosen, setChosen] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** When the user has saved something here, for spreadsheets */
+  const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
 
   // Reads it again when it has changed.
@@ -100,6 +104,8 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
   const about = versions.find((each) => each.version === version)!;
   const source = chats.find(({ id }) => id === about.chatId);
   const linkTo = (other: string) => projectLink(project, "files", other);
+  const isSheet = /\.xlsx$/i.test(file);
+  const isShown = isSheet || shown.text !== null;
   const content = <Content file={file} text={shown.text ?? ""} cut={shown.cut} linkTo={linkTo} />;
 
   return (
@@ -124,7 +130,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           ) : (
             <small>{origin(about)}</small>
           )}
-          {version > 1 && shown.text !== null && (
+          {version > 1 && isShown && (
             <button
               type="button"
               className="plain"
@@ -164,10 +170,10 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
             </button>
           )}
         </div>
-        {shown.text !== null && (
+        {isShown && (
           <CopyButton
             label={texts.copyShown}
-            copy={() => copy(copyShown(view.current!, before ? view.current!.innerText : shown.text!))}
+            copy={() => copy(copyShown(view.current!, (!before && shown.text) || view.current!.innerText))}
             onError={onError}
           />
         )}
@@ -181,9 +187,28 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
         )}
       </div>
       {(shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
-      {shown.text === null && <p>{texts.notText}</p>}
-      <div className="assistant" ref={view}>
-        {shown.text !== null &&
+      {!isShown && <p>{texts.notText}</p>}
+      <div className={isSheet && !before ? "sheet-view" : "assistant"} ref={view}>
+        {isSheet ? (
+          <Suspense>
+            {before ? (
+              <SheetDifference project={project} file={file} version={version} updatedAt={about.updatedAt} />
+            ) : (
+              <SheetView
+                key={version === newest.version ? "newest" : version}
+                project={project}
+                file={file}
+                earlier={version === newest.version ? null : version}
+                updatedAt={about.updatedAt}
+                own={own}
+                // If this fails once, the list looks again soon.
+                onSaved={() => void onChange().catch(() => {})}
+                onError={onError}
+              />
+            )}
+          </Suspense>
+        ) : (
+          shown.text !== null &&
           (before === null ? (
             content
           ) : before.text === null ? (
@@ -192,7 +217,8 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
             <Suspense fallback={content}>
               <FileDifference file={file} before={before.text} after={shown.text} linkTo={linkTo} />
             </Suspense>
-          ))}
+          ))
+        )}
       </div>
     </>
   );

@@ -33,7 +33,6 @@ const TOOLS: [common: string, own: string, translate?: (args: Input) => Input][]
   ["glob", "Glob"],
   ["web_fetch", "WebFetch", ({ url }) => ({ url, prompt: "Sum it up" })],
   ["tool_search_tool", "ToolSearch", ({ query }) => ({ query })],
-  ["shop-stock", "mcp__shop__stock"],
 ];
 
 /**
@@ -64,6 +63,13 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
         type: "error",
         error: { type: "invalid_request_error", message: "out of order" },
       });
+    }
+
+    if (isReply && options.limited?.(content)) {
+      // Otherwise Claude Code tries ten times by itself, for some minutes.
+      res.setHeader("x-should-retry", "false");
+      const error = { type: "rate_limit_error", message: "Limit reached" };
+      return answer(429, { type: "error", error });
     }
 
     if (!body.model.startsWith("claude-")) {
@@ -132,7 +138,8 @@ function withReading(calls: Call[]): Call[][] {
 }
 
 function ownName(name: string): string {
-  return TOOLS.find(([common]) => common === name)?.[1] ?? `mcp__tsukibito__${name}`;
+  const own = TOOLS.find(([common]) => common === name)?.[1];
+  return own ?? (name.startsWith("shop-") ? name.replace("shop-", "mcp__shop__") : `mcp__tsukibito__${name}`);
 }
 
 function ownInput(name: string, args: Input): Input {

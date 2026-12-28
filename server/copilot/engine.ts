@@ -16,8 +16,11 @@ import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
 import { CopilotAccounts } from "./accounts.ts";
+import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
+import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
+import { PendingPermissions } from "./pendingPermissions.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
@@ -59,6 +62,9 @@ export class CopilotEngine implements Engine {
   #hasSandbox?: Promise<boolean>;
   /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
   readonly #answers = new Map<string, Promise<Verdict>>();
+  /** Whether the tools in use only read, by the id of the call */
+  readonly #readOnly = new Map<string, PromiseWithResolvers<boolean>>();
+  readonly #pending = new PendingPermissions();
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
 
@@ -82,27 +88,31 @@ export class CopilotEngine implements Engine {
       largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
         if (isPartOfCommand(request)) return { kind: "approve-once" };
-        const action = toAction(request, await (this.#hasSandbox ??= hasSandbox(this.#client)));
-        if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
-          return { kind: "approve-once" };
-        }
-        const verdict =
-          action.kind === "command" && !action.sandboxed
-            ? await this.#reviewOnce(request.toolCallId!, () => hooks.review(sessionId, action))
-            : await hooks.review(sessionId, action);
-        return verdict.allowed
-          ? { kind: "approve-once" }
-          : { kind: "reject", feedback: verdict.reason };
+        return this.#pending.ask(sessionId, request, async (givenUp) => {
+          const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
+          // The SDK says it when a call begins, which it reports apart from its question.
+          const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
+          const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
+          if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
+            return { allowed: true };
+          }
+          const review = () => hooks.review(sessionId, action, givenUp);
+          return action.kind === "command" && !action.sandboxed
+            ? this.#reviewOnce(request.toolCallId!, review)
+            : review();
+        });
       },
       workingDirectory: workspace,
     };
-    this.#client = new CopilotClient({
+    const client = new CopilotClient({
       // Turns off all the tools and settings the SDK would load by itself. We add what we need.
       mode: "empty",
       baseDirectory: copilotDirectory(home),
       workingDirectory: workspace,
       env: copilotEnv(config, home),
+      requestHandler: new Door(hooks.hide),
     });
+    this.#client = withKeychain(client);
     this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
   }
 
@@ -167,28 +177,52 @@ export class CopilotEngine implements Engine {
   }
 
   #open(session: CopilotSession): Promise<Session> {
+    session.on("tool.execution_start", ({ data: { toolCallId, readOnly = false } }) =>
+      this.#isReadOnly(toolCallId).resolve(readOnly),
+    );
+    session.on("tool.execution_complete", ({ data }) => void this.#readOnly.delete(data.toolCallId));
     return openSession(session, {
       readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
       checkModel: (model) => this.#checkModel(model),
+      onGivenUp: (callId) => this.#pending.giveUp(session.sessionId, callId),
     });
+  }
+
+  #isReadOnly(callId: string): PromiseWithResolvers<boolean> {
+    const known = this.#readOnly.get(callId) ?? Promise.withResolvers<boolean>();
+    this.#readOnly.set(callId, known);
+    return known;
   }
 
   async #sessionConfig(role: Role): Promise<ResumeSessionConfig> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
-    const config = {
+    const hasServers = Object.keys(mcpServers).length > 0;
+    const availableTools =
+      directory === null
+        ? [...COMMON_TOOLS, ...(hasServers ? RESULT_TOOLS : [])]
+        : [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])];
+    const known = new Set([
+      ...availableTools.map((name) => name.replace("builtin:", "")),
+      ...tools.map(({ name }) => name),
+    ]);
+    const config: ResumeSessionConfig = {
       ...this.#commonConfig,
       systemMessage: systemMessage(instructions, extraInstructions),
       tools: tools.map(toSdkTool),
       mcpServers,
+      availableTools,
+      hooks: {
+        // Otherwise the SDK would run a tool without a question if its MCP server says that it only reads.
+        onPreToolUse: ({ toolName }) => {
+          if (known.has(toolName)) return;
+          const permissionDecisionReason = "The user decides about tools of MCP servers.";
+          return { permissionDecision: "ask", permissionDecisionReason };
+        },
+      },
     };
-    if (directory === null) {
-      const hasServers = Object.keys(mcpServers).length > 0;
-      const availableTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
-      return { ...config, availableTools };
-    }
+    if (directory === null) return config;
     return {
       ...config,
-      availableTools: [...EXPERT_TOOLS, ...(workspace ? COMMAND_TOOLS : [])],
       ...(workspace && (await (this.#hasSandbox ??= hasSandbox(this.#client))) && { sandboxConfig: sandboxConfig(workspace) }),
       enableSkills: true,
       skillDirectories: [join(directory, "skills")],

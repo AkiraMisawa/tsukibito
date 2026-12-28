@@ -67,7 +67,7 @@ export function RequestList(props: Props) {
       ...pullRequests.map(({ repository, number, title }) => `${repository} #${number} ${title ?? ""}`),
       ...(madeBy.get(id) ?? []).map(({ title }) => title),
     ];
-    const text = [title, nameOf(chat), describeStep(request!, project, texts), conclusion, ...made].join("\n");
+    const text = [title, nameOf(chat), describeStep(chat, project, texts), conclusion, ...made].join("\n");
     const target = normalize(text);
     return (!worker || nameOf(chat) === worker) && words.every((word) => target.includes(word));
   }
@@ -192,7 +192,7 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
           </span>
           <b>{title}</b>
           <small className={request.problem || pullRequests.some(({ needsWork }) => needsWork) ? "alert" : undefined}>
-            <i>{name}</i> {describeStep(request, project, texts)}
+            <i>{name}</i> {describeStep(chat, project, texts)}
           </small>
         </span>
       </a>

@@ -9,10 +9,12 @@ import {
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import { targetOf } from "../shared/permissions.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { judge, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
+import type { SecretGuard } from "./secretGuard.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
@@ -23,6 +25,7 @@ type Listener = (event: ChatEvent) => void;
 type Options = {
   access: Access;
   permissions: PermissionStore;
+  secrets: SecretGuard;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -58,7 +61,11 @@ export class Chat {
   constructor(session: Session, options: Options) {
     this.#session = session;
     const { complete } = options;
-    this.#state = { ...session.state, messages: session.state.messages.map(complete) };
+    this.#state = {
+      ...session.state,
+      messages: session.state.messages.map(complete),
+      kept: options.secrets.list(session.id).length,
+    };
     this.#options = options;
     session.on((event) =>
       this.#publish(event.type === "message" ? { ...event, message: complete(event.message) } : event),
@@ -125,48 +132,79 @@ export class Chat {
     }
   }
 
-  /** Shows the messages that wait for their turn. */
-  showQueue(messages: Message[]): void {
-    if (isDeepStrictEqual(messages, this.#state.queue)) return;
-    this.#publish({ type: "queue", messages });
+  /** Shows the messages that wait for their turn, and when a usage limit lets the reply go on. */
+  showQueue(messages: Message[], resumesAt: string | null): void {
+    const { queue, resumesAt: shown } = this.#state;
+    if (resumesAt === shown && isDeepStrictEqual(messages, queue)) return;
+    this.#publish({ type: "queue", messages, resumesAt });
   }
 
-  /** Called before the agent uses a tool. Waits for the user's answer if one is needed. */
-  async review(action: Action): Promise<Verdict> {
-    const verdict = await this.#check(action);
+  /** Called when a secret was kept from the model, or from others. */
+  showKept(): void {
+    this.#publish({ type: "kept", count: this.#options.secrets.list(this.id).length });
+  }
+
+  /**
+   * Called before the agent uses a tool. Waits for the user's answer if one is needed, or until the
+   * agent waits no longer.
+   */
+  async review(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
+    const verdict = await this.#check(action, givenUp);
     if (!this.#stopping) return verdict;
     // Until the agent has stopped, it would go on with whatever it hears, also with a refusal.
     await this.#stopping.catch(() => {});
     return verdict.allowed ? { allowed: false, reason: STOPPED } : verdict;
   }
 
-  async #check(action: Action): Promise<Verdict> {
+  async #check(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
     const judgement = judge(action, this.#options.access);
     if (judgement.kind === "deny") return { allowed: false, reason: judgement.reason };
     try {
-      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question));
+      await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
+      const allowed = judgement.kind === "allow" || (await this.confirm(judgement.question, givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
   }
 
-  /** Asks the user and returns whether they agree. Throws if the conversation closes before that. */
-  async confirm(question: Question): Promise<boolean> {
+  /** Asks the user and returns whether they agree. Throws if that ends before they have answered. */
+  async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
+    const { permissions, secrets } = this.#options;
+    await secrets.checkQuestion(this.id, question);
     if (this.#closing) throw new Error(CLOSED);
-    const { permissions } = this.#options;
-    const scope = scopeOf(question);
-    if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
+    if (this.#stopping) throw new Error(STOPPED);
+    givenUp?.throwIfAborted();
+    if (this.#isAllowed(question)) return true;
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     this.#publish({ type: "asked", approval: { id, ...question } });
+    givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
+    const scope = scopeOf(question);
+    const target = targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
+    if (target && decision === "always") {
+      permissions.allow(target);
+      permissions.use(target);
+    }
+    for (const { id, ...other } of this.#state.approvals) {
+      if (this.#isAllowed(other)) this.answer(id, "once");
+    }
     return decision !== "deny";
+  }
+
+  /** Whether the user has agreed to more than one such question. Counts as a use. */
+  #isAllowed(question: Question): boolean {
+    const { permissions } = this.#options;
+    const scope = scopeOf(question);
+    if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
+    const target = targetOf(question);
+    return target !== null && permissions.use(target);
   }
 
   /** Passes on the user's answer. Returns false if nothing is waiting for it. */
@@ -177,6 +215,15 @@ export class Chat {
     this.#publish({ type: "answered", id });
     answer.resolve(decision);
     return true;
+  }
+
+  /** Takes back a question whose answer would have no effect any more. */
+  #withdraw(id: string, reason: Error): void {
+    const answer = this.#waiting.get(id);
+    if (!answer) return;
+    this.#waiting.delete(id);
+    this.#publish({ type: "answered", id });
+    answer.reject(reason);
   }
 
   async stop(): Promise<void> {

@@ -39,6 +39,10 @@
   --alert: light-dark(#b8321a, #ff8a6e);
   --own: light-dark(#257de0, #338ced);
   --auto: light-dark(#00b894, #00a888);
+  /* Kinds of tokens */
+  --cached: #2f9fb3;
+  --fresh: #8a63d2;
+  --answers: #c9771f;
   --plus: light-dark(#e3f5e9, #1c3a29);
   --minus: light-dark(#fdebe8, #47251f);
   --manager: light-dark(#3b4754, #6f7d8c);
@@ -127,7 +131,7 @@ small {
 
 /* Buttons. ex-grid styles its own. */
 
-:where(button:not(.ex-grid *, .ex-chart *)),
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)),
 .button {
   display: inline-flex;
   align-items: center;
@@ -144,12 +148,12 @@ small {
   cursor: pointer;
 }
 
-:where(button:not(.ex-grid *, .ex-chart *)):hover,
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)):hover,
 .button:hover {
   background: var(--bubble);
 }
 
-:where(button:not(.ex-grid *, .ex-chart *)):disabled {
+:where(button:not(.ex-grid *, .ex-sheet *, .ex-chart *)):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -1093,6 +1097,10 @@ li:nth-child(3n) .eyes {
   margin-top: 12px;
 }
 
+.approval .choices + p {
+  margin-top: 8px;
+}
+
 .content {
   max-height: 14rem;
   margin: 8px 0 0;
@@ -1224,6 +1232,24 @@ li:nth-child(3n) .eyes {
   color: inherit;
 }
 
+/* What the user can do about it stands beside it, or below it where there is no room. */
+.notice.choice,
+.notice.choice > :last-child {
+  display: flex;
+  align-items: center;
+  gap: 0 16px;
+}
+
+.notice.choice {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.notice.choice .plain {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .entry {
   display: flex;
   flex-wrap: wrap;
@@ -1312,11 +1338,16 @@ input::placeholder {
   gap: 4px;
 }
 
+.kept,
 .usage {
   margin-left: auto;
 }
 
-:where(select:not(.ex-grid *, .ex-chart *)) {
+.kept + .usage {
+  margin-left: 0;
+}
+
+:where(select:not(.ex-grid *, .ex-sheet *, .ex-chart *)) {
   max-width: 100%;
   field-sizing: content;
   min-height: 1.7rem;
@@ -1329,7 +1360,7 @@ input::placeholder {
   cursor: pointer;
 }
 
-:where(select:not(.ex-grid *, .ex-chart *)):hover {
+:where(select:not(.ex-grid *, .ex-sheet *, .ex-chart *)):hover {
   background: var(--bubble);
 }
 
@@ -1362,7 +1393,6 @@ input[type="search"]:focus-visible {
 
 .grid {
   flex: none;
-  height: var(--grid-height);
   min-height: 0;
   border: 1px solid var(--rule);
   border-radius: var(--corner-small);
@@ -1370,7 +1400,7 @@ input[type="search"]:focus-visible {
   isolation: isolate;
 }
 
-.ex-grid {
+:is(.ex-grid, .ex-sheet) {
   --ex-background: var(--card);
   --ex-color: var(--ink);
   --ex-header-background: var(--side);
@@ -1386,7 +1416,7 @@ input[type="search"]:focus-visible {
 }
 
 /* Its menus have the colour of the headers, which would look switched off. */
-.ex-grid .ex-popover {
+:is(.ex-grid, .ex-sheet) .ex-popover {
   color: var(--ink);
 }
 
@@ -1404,16 +1434,17 @@ input[type="search"]:focus-visible {
   text-decoration: underline;
 }
 
-/* The line with the sum of the selected cells takes room only while there is one. */
-.grid:has(.ex-summary:not(:empty)) {
-  height: calc(var(--grid-height) + 28px);
+/* The frame of a selected cell goes 1px past the last row and column, which would bring scrollbars. */
+.ex-spacer {
+  overflow: clip;
 }
 
+/* The line with the sum of the selected cells takes room only while there is one. */
 .ex-status:has(.ex-summary:empty) {
   display: none;
 }
 
-.grid-command {
+:is(.grid-command, .sheet-frame .ex-popover > [role="menuitem"]) {
   display: block;
   width: 100%;
   min-height: 1.9rem;
@@ -1425,7 +1456,7 @@ input[type="search"]:focus-visible {
   text-align: left;
 }
 
-.grid-command:is(:hover, :focus) {
+:is(.grid-command, .sheet-frame .ex-popover > [role="menuitem"]):is(:hover, :focus) {
   background: var(--bubble);
 }
 
@@ -2386,6 +2417,47 @@ footer.sending {
   text-decoration: none;
 }
 
+/* A spreadsheet has scrollbars of its own, so it takes the room that is there. */
+.pane > .scroll:has(> .sheet-view) {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 20rem;
+  margin: 0 -16px -16px;
+}
+
+.sheet-view > :not(.sheet-frame) {
+  margin: 8px 16px;
+}
+
+.sheet-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  /* There is no room for it at the edges, and the cell with the focus has one. */
+  --ex-grid-focus-outline: none;
+}
+
+.sheet-frame :is(.ex-popover, .ex-edit-dialog, .ex-completion, .ex-sheet-tab-menu) {
+  --ex-grid-focus-outline: 1px solid var(--edge);
+}
+
+.ex-sheet-notice:not(:empty) {
+  padding: 4px 16px;
+  font-size: var(--small);
+}
+
+/* The cells are always white, because their colours are made for that. */
+.sheet-frame .ex-selection {
+  --ex-focus-outline: #1d4fb8;
+  --ex-selection-outline: #1d4fb8;
+}
+
 /* What differs between two versions */
 
 .pane .scroll > .assistant > .content {
@@ -3294,10 +3366,18 @@ i.meeting {
   margin: 0 0 20px;
 }
 
+.settings .spending {
+  margin: 0;
+}
+
 .spending select {
   margin-left: -4px;
   color: var(--dim);
   font-size: var(--small);
+}
+
+.settings .spending select {
+  margin: 0 0 4px;
 }
 
 .total {
@@ -3305,6 +3385,49 @@ i.meeting {
   font-weight: 600;
   line-height: 1.3;
   white-space: nowrap;
+}
+
+.made {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  margin: 0;
+}
+
+.made dt {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.made dd {
+  margin: 0;
+  font-size: 1.714rem;
+  font-weight: 600;
+}
+
+.kinds {
+  display: flex;
+  gap: 2px;
+  height: 1.2rem;
+  margin-bottom: 6px;
+}
+
+/* A small part next to a large one is still there. */
+.kinds i {
+  min-width: 2px;
+  border-radius: 1px;
+}
+
+i.cached {
+  background: var(--cached);
+}
+
+i.fresh {
+  background: var(--fresh);
+}
+
+i.answers {
+  background: var(--answers);
 }
 
 .bars {
@@ -3320,6 +3443,12 @@ i.meeting {
   gap: 0 14px;
   margin-bottom: 4px;
   font-size: var(--small);
+}
+
+ul.legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .legend h2 {
@@ -3616,7 +3745,7 @@ i.automatic {
   font-size: 1rem;
 }
 
-.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label) {
+.settings :is(label, section > div):not(.choices, .choice, .days label, .check, .row, .row label, .spending, .grid, .kinds) {
   display: grid;
   justify-items: start;
   gap: 4px;
@@ -3714,6 +3843,89 @@ i.automatic {
 
 .accounts > button {
   justify-self: start;
+}
+
+.record {
+  display: grid;
+  gap: 8px;
+}
+
+.record dl {
+  display: grid;
+  gap: 6px;
+}
+
+.record dl > div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+}
+
+.record dt {
+  font-weight: 600;
+}
+
+.record h3 {
+  margin-top: 8px;
+}
+
+.record ul {
+  display: grid;
+}
+
+.record li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.record li time {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.record li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record li a {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record > button {
+  justify-self: start;
+}
+
+.record form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.record form label {
+  display: grid;
+  flex: 0 1 22rem;
+  gap: 4px;
+}
+
+.uses li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  border-top: 1px solid var(--rule);
 }
 
 .card {
@@ -3850,6 +4062,18 @@ i.automatic {
 
   .settings-page {
     display: block;
+  }
+
+  .secrets dl > div {
+    grid-template-columns: 1fr;
+  }
+
+  .secrets li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .secrets li time {
+    grid-column: 1 / -1;
   }
 
   .topic > div {

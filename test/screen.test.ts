@@ -464,6 +464,28 @@ test(
   },
 );
 
+test("selected cells hide nothing of a short table", { tags: ["SCREEN-7"] }, async () => {
+  const words = "| Fruit | Boxes |\n|---|---|\n| Pear | 1,200 |\n| Plum | 7 |\n| Fig | 30 |\n";
+  await restartWith({ words: [words] });
+  await open();
+  await send("How many?");
+  const cells = reply().getByRole("gridcell");
+  await expect.poll(() => cells.allTextContents()).toHaveLength(6);
+  /** How many pixels of the cells are out of view. If there are any, scrollbars hide more. */
+  const hidden = () =>
+    reply()
+      .locator(".ex-scroller")
+      .evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]);
+
+  await cells.last().click({ force: true });
+  await reply().locator(".ex-focus").waitFor();
+  expect(await hidden()).toEqual([0, 0]);
+
+  await page.keyboard.press("Shift+ArrowUp");
+  await reply().getByText("Sum: 37").waitFor();
+  expect(await hidden()).toEqual([0, 0]);
+});
+
 test("copied cells look the same elsewhere", { tags: ["SCREEN-20"] }, async () => {
   const words = "| Name | Id | Part | Sum |\n|---|---|---|---|\n| Pear | 007 | 2.50% | $1,200 |\n| Fig | 008 | 1.16% | $30 |\n";
   await restartWith({ words: [words] });
@@ -519,6 +541,23 @@ test("code has the colours of its language and can be copied", { tags: ["SCREEN-
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied.replaceAll("\r\n", "\n")).toBe(commands);
   await reply().getByRole("button", { name: "Copied" }).waitFor({ state: "detached" });
+});
+
+test("code has all of its colours on a slow computer, too", { tags: ["SCREEN-17"] }, async () => {
+  const line = "std::vector<int> pears{1, 2};";
+  await restartWith({ words: [`\`\`\`cpp\n${line}\n\`\`\``] });
+  // Every look at the clock takes a second.
+  await page.addInitScript(() => {
+    const { now } = Date;
+    let looks = 0;
+    Date.now = () => now() + 1000 * looks++;
+  });
+  await open();
+  await send("How do I count?");
+  const code = reply().locator("pre");
+  await code.locator("span span").first().waitFor();
+  expect(await code.textContent()).toBe(line);
+  expect(await code.locator("span span").count()).toBeGreaterThan(5);
 });
 
 test("a table waits for its font, and keeps its numbers readable", { tags: ["SCREEN-7"] }, async () => {

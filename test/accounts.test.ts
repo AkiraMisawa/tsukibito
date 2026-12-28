@@ -1,11 +1,14 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync } from "node:fs";
+import { chmodSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import type { CopilotClient } from "@github/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { CopilotAccounts } from "../server/copilot/accounts.ts";
 import { Agent } from "../server/agent.ts";
+import { parseConfig } from "../server/config.ts";
+import { CopilotAccounts } from "../server/copilot/accounts.ts";
+import { CopilotEngine } from "../server/copilot/engine.ts";
+import type { EngineHooks } from "../server/engine.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import { write } from "./folders.ts";
 import {
@@ -76,6 +79,22 @@ test("lists the accounts and switches to one that can be used", { tags: ["CONF-1
   });
 });
 
+test("lets Copilot use the keychain", { tags: ["CONF-25"] }, async () => {
+  // Stands in for the program of the SDK, and ends at once.
+  const told = join(home, "told");
+  const script = `require("fs").writeFileSync(${JSON.stringify(told)}, String(process.env.COPILOT_DISABLE_KEYTAR))`;
+  vi.stubEnv("COPILOT_CLI_PATH", write("runtime.js", script));
+  const disabled = async () => {
+    const engine = new CopilotEngine(parseConfig("{}"), home, {} as EngineHooks, () => {});
+    await expect(engine.start()).rejects.toThrow();
+    return readFileSync(told, "utf8");
+  };
+  // The tests keep out of the keychain of whoever runs them.
+  expect(await disabled()).toBe("1");
+  vi.stubEnv("COPILOT_DISABLE_KEYTAR", undefined);
+  expect(await disabled()).toBe("undefined");
+});
+
 test("ends a sign-in, and says so if it can't be kept", { tags: ["CONF-10"] }, async () => {
   const signIn = async (result: object) => {
     const onSignedIn = vi.fn();
@@ -138,13 +157,14 @@ test(
     signInAs("two", "one");
     const onSignedIn = starting.mock.lastCall![2].onSignedIn!;
     onSignedIn();
-    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
-    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
     const askedAs = async () => {
       await get("/api/models");
       return requests.at(-1)?.token;
     };
-    await expect.poll(askedAs, { timeout: 5000 }).toBe("token of two");
+    await expect.poll(askedAs, { timeout: 10_000 }).toBe("token of two");
+    // The change ends the streams, perhaps before they tell of the end of the reply.
+    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
+    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
   },
 );
 

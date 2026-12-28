@@ -15,14 +15,25 @@ import {
   updateSharedExperts,
 } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { PermissionSettings } from "./PermissionSettings.tsx";
+import { PERMISSIONS, SECRETS } from "./place.ts";
 import { RepositoryState } from "./RepositoryState.tsx";
+import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 
-type Props = { view: SettingsView; onChange: (view: SettingsView) => void };
+/** The parts of the page. The last two aren't in the settings file. */
+type Part = SettingGroup | typeof PERMISSIONS | typeof SECRETS;
+
+type Props = {
+  view: SettingsView;
+  /** The part to go to */
+  setting?: string;
+  onChange: (view: SettingsView) => void;
+};
 
 /** All settings, made from their definition. Every change is saved at once. */
-export function SettingsPage({ view, onChange }: Props) {
+export function SettingsPage({ view, setting: aim, onChange }: Props) {
   const texts = useTexts();
   const { schema, values, azureKey, defaultSharedRepository } = view;
   const [models, setModels] = useState<Models | null>(null);
@@ -39,12 +50,22 @@ export function SettingsPage({ view, onChange }: Props) {
 
   const settings = useMemo(() => listSettings(schema), [schema]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (...parts: string[]) => {
+    const text = parts.join("\n").toLowerCase();
+    return words.every((word) => text.includes(word));
+  };
   const found = settings.filter(({ key, group }) => {
     const { title, help } = texts.settings.items[key];
-    const text = [key, texts.settings.groups[group], title, help].join("\n").toLowerCase();
-    return words.every((word) => text.includes(word));
+    return matches(key, texts.settings.groups[group], title, help);
   });
-  const groups = [...new Set(found.map(({ group }) => group))];
+  const { permissions, secrets } = texts;
+  const others: Part[] = [];
+  if (matches(permissions.title, permissions.intro, permissions.ahead, permissions.hint)) others.push(PERMISSIONS);
+  if (matches(secrets.title, secrets.intro, ...secrets.rules.flat())) others.push(SECRETS);
+  const groups: Part[] = [...new Set(found.map(({ group }) => group))];
+  const place = groups.indexOf("experts") + 1 || groups.length;
+  const parts = groups.toSpliced(place, 0, ...others);
+  const names = { ...texts.settings.groups, [PERMISSIONS]: permissions.title, [SECRETS]: secrets.title };
 
   const shared = values.sharing?.repository ?? defaultSharedRepository;
   const notes: Partial<Record<SettingKey, ReactNode>> = {
@@ -92,16 +113,16 @@ export function SettingsPage({ view, onChange }: Props) {
     "claude.enabled": values.claude?.enabled && models && <ClaudeState models={models} />,
   };
 
-  const show = (group: SettingGroup) =>
-    list.current?.querySelector(`[data-group="${group}"]`)?.scrollIntoView();
+  const show = (part: Part) =>
+    list.current?.querySelector(`[data-group="${part}"]`)?.scrollIntoView();
 
   return (
     <main>
       <div className="column wide settings-page">
         <nav aria-label={texts.settings.parts}>
-          {groups.map((group) => (
-            <button key={group} type="button" className="plain" onClick={() => show(group)}>
-              {texts.settings.groups[group]}
+          {parts.map((part) => (
+            <button key={part} type="button" className="plain" onClick={() => show(part)}>
+              {names[part]}
             </button>
           ))}
         </nav>
@@ -119,26 +140,32 @@ export function SettingsPage({ view, onChange }: Props) {
               {explain(texts, problem)}
             </p>
           )}
-          {groups.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
-          {groups.map((group) => (
-            <section key={group} data-group={group}>
-              <h2>{texts.settings.groups[group]}</h2>
-              {group === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
-              {found
-                .filter((setting) => setting.group === group)
-                .map((setting) => (
-                  <SettingItem
-                    key={setting.key}
-                    setting={setting}
-                    value={valueOf(setting, values)}
-                    view={view}
-                    models={models?.options ?? []}
-                    note={notes[setting.key]}
-                    onChange={async (value) => onChange(await changeSetting(setting.path, value))}
-                  />
-                ))}
-            </section>
-          ))}
+          {parts.length === 0 && <p className="dim">{texts.settings.notFound}</p>}
+          {parts.map((part) =>
+            part === PERMISSIONS ? (
+              <PermissionSettings key={part} isAim={aim === part} onError={report} />
+            ) : part === SECRETS ? (
+              <SecretSettings key={part} isAim={aim === part} onError={report} />
+            ) : (
+              <section key={part} data-group={part}>
+                <h2>{names[part]}</h2>
+                {part === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
+                {found
+                  .filter((setting) => setting.group === part)
+                  .map((setting) => (
+                    <SettingItem
+                      key={setting.key}
+                      setting={setting}
+                      value={valueOf(setting, values)}
+                      view={view}
+                      models={models?.options ?? []}
+                      note={notes[setting.key]}
+                      onChange={async (value) => onChange(await changeSetting(setting.path, value))}
+                    />
+                  ))}
+              </section>
+            ),
+          )}
         </div>
       </div>
     </main>

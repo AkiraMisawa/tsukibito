@@ -29,6 +29,8 @@ export class ClaudeEvents {
   /** The finished parts of the texts in it */
   #texts: string[] = [];
   #failure: AssistantMessage["error"];
+  /** When the usage limit of the plan is over, in seconds. Set once it has refused a request */
+  #resetsAt?: number;
 
   constructor(options: Options) {
     this.#options = options;
@@ -49,6 +51,11 @@ export class ClaudeEvents {
           const { tools, logs } = this.#options;
           return tools.finished(block.tool_use_id, logs.get(block.tool_use_id));
         });
+      }
+      case "rate_limit_event": {
+        const { status, resetsAt } = message.rate_limit_info;
+        this.#resetsAt = status === "rejected" ? resetsAt : undefined;
+        return [];
       }
       case "result":
         return this.#result(message);
@@ -111,7 +118,11 @@ export class ClaudeEvents {
       this.#report(this.#unreported(shortName(model), usage)),
     );
     const stopped = result.terminal_reason?.startsWith("aborted_");
-    if (result.is_error && !stopped) events.push({ type: "failed", error: this.#reason(result) });
+    if (result.is_error && !stopped) {
+      const until = this.#resetsAt && new Date(this.#resetsAt * 1000).toISOString();
+      const limit = this.#failure === "rate_limit" ? { limit: { ...(until && { until }) } } : {};
+      events.push({ type: "failed", error: this.#reason(result), ...limit });
+    }
     this.#failure = undefined;
     return [...events, { type: "finished" }];
   }

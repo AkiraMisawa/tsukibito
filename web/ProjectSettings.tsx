@@ -2,17 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
+import type { PricedUsage } from "../shared/usage.ts";
 import { changeProject, deleteProject, setProjectState, toProblem } from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { EntryList } from "./EntryList.tsx";
-import { useTexts } from "./language.ts";
+import { useLanguage, useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotificationPart } from "./NotificationPart.tsx";
 import { homeLink, pageLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { Row, type RowProps } from "./Row.tsx";
+import { Switch } from "./Switch.tsx";
+import { UsagePart } from "./UsagePart.tsx";
+import { formatSpent, spent } from "./usageTable.ts";
 
-const PARTS = ["general", "notifications", "places", "state"] as const;
+const PARTS = ["general", "notifications", "places", "usage", "state"] as const;
 
 type Props = {
   project: Project;
@@ -22,12 +26,17 @@ type Props = {
   models: ModelOption[];
   /** All conversations of the project */
   chats: ChatSummary[];
+  /** What the project has used in this month */
+  usage: PricedUsage[];
   onChange: () => Promise<void>;
 };
 
 /** What the user has said about a project. Every change is saved at once. */
-export function ProjectSettings({ project, part: wanted, experts, models, chats, onChange }: Props) {
-  const texts = useTexts().project;
+export function ProjectSettings(props: Props) {
+  const { project, part: wanted, experts, models, chats, usage, onChange } = props;
+  const allTexts = useTexts();
+  const texts = allTexts.project;
+  const language = useLanguage();
   const [problem, setProblem] = useState<Problem | null>(null);
   /** What the user has changed, until the project comes back with it */
   const [unsaved, setUnsaved] = useState<Partial<ProjectDraft>>({});
@@ -36,6 +45,11 @@ export function ProjectSettings({ project, part: wanted, experts, models, chats,
   const part = PARTS.find((each) => each === wanted) ?? PARTS[0];
   const draft = { ...project, ...unsaved };
   const nav = useRef<HTMLElement>(null);
+  // Where no expert fits, tsukibito also does requests, with the model for those.
+  const talks = new Set(chats.filter(({ request }) => !request).map(({ id }) => id));
+  const [talked, all] = [usage.filter(({ chatId }) => talks.has(chatId)), usage].map((records) =>
+    formatSpent(spent(records), allTexts, language),
+  );
 
   // On a narrow screen the parts stand in one row, which can be longer than the screen.
   useEffect(() => {
@@ -72,6 +86,10 @@ export function ProjectSettings({ project, part: wanted, experts, models, chats,
 
   function renderPart() {
     if (part === "state") return <StatePart project={project} run={run} />;
+    if (part === "usage") {
+      const report = (error: unknown) => setProblem(toProblem(error));
+      return <UsagePart project={project} chats={chats} experts={experts} onError={report} />;
+    }
     if (project.problem) return <PageProblem problem={project.problem} />;
     if (part === "notifications") {
       return <NotificationPart project={draft} chats={chats} onChange={change} />;
@@ -116,6 +134,9 @@ export function ProjectSettings({ project, part: wanted, experts, models, chats,
             onModel={(managerModel) => void change({ managerModel })}
             onEffort={(managerEffort) => void change({ managerEffort })}
           />
+          {usage.length > 0 && (
+            <p className="small dim">{allTexts.projectUsage.manager(talked!, all!)}</p>
+          )}
           <ModelRow
             {...texts.requestModel}
             models={models}
@@ -124,6 +145,13 @@ export function ProjectSettings({ project, part: wanted, experts, models, chats,
             onModel={(model) => void change({ model })}
             onEffort={(effort) => void change({ effort })}
           />
+          <Row {...texts.resumeAfterLimit}>
+            <Switch
+              label={texts.resumeAfterLimit.name}
+              on={draft.resumeAfterLimit}
+              onChange={(resumeAfterLimit) => void change({ resumeAfterLimit })}
+            />
+          </Row>
         </section>
         <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
       </>

@@ -21,6 +21,7 @@ import {
   finishRequest,
   moveChat,
   sendMessage,
+  retryChat,
   stopChat,
   takeBackMessage,
   toProblem,
@@ -28,6 +29,7 @@ import {
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
+import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
@@ -42,6 +44,7 @@ import {
   newProjectLink,
   pageLink,
   projectLink,
+  secretsLink,
   settingsLink,
   tasksLink,
 } from "./place.ts";
@@ -245,7 +248,7 @@ export function Talk(props: TalkProps) {
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
   const working = chat.running && chat.approvals.length === 0;
-  const error = problem ? explain(texts, problem) : chat.error;
+  const error = problem ? explain(texts, problem) : chat.resumesAt ? null : chat.error;
   const requestError = request?.problem ? explain(texts, request.problem) : null;
   const missing = expert?.folders.filter(({ path }) => !path).map(({ name }) => name) ?? [];
   const notices: { text: string; link?: ReactNode; error?: boolean }[] = [
@@ -312,7 +315,11 @@ export function Talk(props: TalkProps) {
           renderResult={renderResult}
           renderFile={renderFile}
           queue={chat.queue}
-          queueNote={chat.running ? texts.chats.afterReply : describeWait(person.name, project, texts)}
+          queueNote={
+            chat.running
+              ? texts.chats.afterReply
+              : describeWait(person.name, project, chat.resumesAt !== null, texts)
+          }
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           questions={approvals.length}
@@ -353,6 +360,19 @@ export function Talk(props: TalkProps) {
             {text} {link}
           </p>
         ))}
+        {chatId && chat.resumesAt && project?.state !== "paused" && (
+          <p className="notice choice">
+            <span>{texts.home.resumesAt(formatMoment(chat.resumesAt, language))}</span>
+            <span>
+              <button type="button" className="plain" onClick={() => void retryChat(chatId).catch(report)}>
+                {texts.home.retry}
+              </button>
+              <button type="button" className="plain" onClick={() => void stopChat(chatId).catch(report)}>
+                {texts.home.giveUp}
+              </button>
+            </span>
+          </p>
+        )}
         {request && <Made pullRequests={request.pullRequests} />}
         {request?.pullRequests.filter(({ needsWork }) => needsWork).map((each) => (
           <PullRequestLine
@@ -376,6 +396,11 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {chat.kept > 0 && (
+              <a className="kept" href={secretsLink}>
+                {texts.secrets.kept(chat.kept)}
+              </a>
+            )}
             {chat.usage.input > 0 && <UsageLine usage={chat.usage} />}
           </Composer>
         )}

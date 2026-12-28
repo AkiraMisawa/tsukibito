@@ -100,8 +100,12 @@ function toChatEvent(event: SessionEvent, hasCredits: boolean): ChatEvent | null
       };
       return { type: "used", usage };
     }
-    case "session.error":
-      return { type: "failed", error: event.data.message };
+    case "session.error": {
+      const { errorType, errorCode, message } = event.data;
+      // Other codes of a quota mean that the account can't be charged at all.
+      const isLimit = errorType === "rate_limit" || errorCode?.endsWith("quota_exceeded");
+      return { type: "failed", error: message, ...(isLimit && { limit: {} }) };
+    }
     case "session.idle":
       return { type: "finished" };
     default:

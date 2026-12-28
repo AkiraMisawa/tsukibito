@@ -7,8 +7,16 @@ export function isPartOfCommand(request: PermissionRequest): boolean {
   return request.kind === "url" && "fullCommandText" in request;
 }
 
-/** `hasSandbox` tells whether commands run in a sandbox unless they ask to leave it. */
-export function toAction(request: PermissionRequest, hasSandbox = false): Action {
+/**
+ * `hasSandbox` tells whether commands run in a sandbox unless they ask to leave it. `servers` are the
+ * names of the MCP servers, and `readOnly` is what one says about the tool.
+ */
+export function toAction(
+  request: PermissionRequest,
+  hasSandbox = false,
+  servers: string[] = [],
+  readOnly = false,
+): Action {
   switch (request.kind) {
     case "shell": {
       const sandboxed = hasSandbox && !request.requestSandboxBypass;
@@ -16,12 +24,15 @@ export function toAction(request: PermissionRequest, hasSandbox = false): Action
     }
     case "url":
       return { kind: "page", url: request.url };
-    case "mcp": {
-      const { serverName: server, toolName, args } = request;
-      // The name arrives as "<server>-<tool>".
-      const prefix = `${server}-`;
-      const tool = toolName.startsWith(prefix) ? toolName.slice(prefix.length) : toolName;
-      return { kind: "tool", server, tool, input: args ?? {} };
+    // Our own hook asks about the tools of MCP servers, which are called "<server>-<tool>".
+    case "hook": {
+      const { toolName, toolArgs } = request;
+      const [server] = servers
+        .filter((name) => toolName.startsWith(`${name}-`))
+        .sort((a, b) => b.length - a.length);
+      if (server === undefined) return { kind: "other" };
+      const tool = toolName.slice(server.length + 1);
+      return { kind: "tool", server, tool, input: toolArgs ?? {}, readOnly };
     }
     case "read":
       return { kind: "read", path: request.path };

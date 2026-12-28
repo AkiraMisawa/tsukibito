@@ -25,6 +25,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 - **CHAT-10** While tsukibito or an expert uses a tool, the conversation says which one.
 - **CHAT-11** A message can be sent while a reply is in progress. It goes out after the reply, and can be taken back until then. What the user types while a message is being sent stays.
+- **CHAT-12** When a usage limit of the provider breaks off a reply, it goes on by itself once the limit is over, also after a restart: at the time that a Claude plan names, and otherwise after a minute and then at growing intervals. The conversation shows the time. The user can try at once or give up, and a new message also tries at once, with the model that is chosen for it. The settings of a project can turn this off. Then the reply ends with the reason.
+- **CHAT-13** A question leaves the screen when the agent waits for its answer no longer.
 
 ## Attachments
 
@@ -56,6 +58,8 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-21** Whoever edits the settings file gets names completed, mistakes marked and explanations in their language, in the app and in VS Code. The app can open the file there.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
 - **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
+- **CONF-24** Requests to models and everything else that the app loads go through the proxy that `HTTPS_PROXY` names, except to this computer and to what `NO_PROXY` names.
+- **CONF-25** The sign-in to GitHub is kept in the keychain of the computer, whether it was made on the settings page or with `npm run login`.
 
 ## Claude
 
@@ -69,9 +73,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Safety
 
-- **SAFE-1** A web page is opened only after the user allows it.
-- **SAFE-2** An MCP tool runs only after the user allows it.
-- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between.
+- **SAFE-1** A web page is opened only after the user allows it, or has allowed its site for good.
+- **SAFE-2** An MCP tool runs only after the user allows it, or has allowed those tools of its server for good that say they only read. Until then it asks about these, too.
+- **SAFE-3** Permission for a whole conversation covers only the same site, tool, or kind of writing, and only that conversation. It lasts as long as the conversation, also when the app is closed or updated in between. It answers questions that wait already, too.
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
 - **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, those of its project, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
@@ -80,6 +84,13 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after the user allows its address, and again when that leads to another site.
 - **SAFE-11** An address that names nothing the app knows is refused, and never leads to another file.
+- **SAFE-12** Files that usually hold nothing but secrets, such as `.env` and private keys, are not opened for a model, in no folder and not through links.
+- **SAFE-13** Before anything goes to a model, the app hides what looks like a password, key or token in it, and the values of environment variables that hold secrets. That covers the messages and files of the user, and results and mistakes of tools and commands. A file is not saved with the mark in place of the secret.
+- **SAFE-14** What looks like a secret doesn't leave in the address of a page, in the input of an MCP tool, in a pull request or with a shared expert, and isn't written into knowledge or automatic work. The model is told why, and the user isn't asked.
+- **SAFE-15** The settings list what was kept back and where, without the secret itself, and a conversation says how many there are. Only there can the user say that something is no secret, and take that back.
+- **SAFE-16** The user can allow a site for good, or all tools of an MCP server that say they only read. That holds for tsukibito, every expert, project and automatic work, and stays when the app is closed or updated. Nothing else can be allowed for good, and the question says so for a tool that may change something.
+- **SAFE-17** The settings list what is allowed for good, since when, and how often and when it was last used, and mark what hasn't been used for 3 months. There the user takes it back, which holds from the next question on, and allows a site ahead, or all sites below one, such as `*.example.com`.
+- **SAFE-18** `EXPERT.md` can name the sites and MCP servers that an expert uses. That alone allows nothing. The page of the expert shows which of them the user hasn't allowed yet, and allows those that they choose at once.
 
 ## Experts
 
@@ -202,6 +213,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-28** What a request has made is one click away in the list: its files, and its pull requests with their repository, title and state. The pull requests also stand above its input.
 - **PROJ-29** A button copies what is open beside the conversation as it is shown, with headings, tables and the marks of a comparison. Pasted into a mail, it looks like that.
 - **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
+- **PROJ-34** To correct something in the memory or the files, a model sends only the text to replace and the new one, not the whole file. If the old text isn't there exactly once, nothing changes, and the model hears why.
+- **PROJ-35** An Excel file of a project opens beside the conversation as a spreadsheet that calculates. The user changes it there as in Excel, also with the same keys, such as ⌘B for bold. That is saved by itself: as one version for as long as the file stays open. Nothing overwrites what somebody else has saved meanwhile until the user has chosen between the two. An earlier version is only shown. Above the spreadsheet stands what of the file can't be shown, calculated or kept.
+- **PROJ-36** A model writes a spreadsheet as CSV with formulas, which can say how their results are shown, and the app makes the Excel file. If it changes one, only the cells that differ change. The rest keeps its look, and formulas follow the rows and columns that move. A formula that the app can't calculate, such as one that reads another file, keeps its last result, and the model hears of it. The model hears which cells have an error and which formulas end above a new row, and nothing is saved while a formula can't be read. It reads every spreadsheet with its results or with its formulas.
+- **PROJ-37** The comparison of two versions of a spreadsheet lists the cells, rows and columns that somebody has changed, not the formulas that only follow them.
 
 ## Tasks
 
@@ -278,6 +293,7 @@ What the user has to do. No model is involved in any of it.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 - **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
+- **USAGE-5** The settings of a project show what it has used in a month: the cost, how many of the tokens came from the cache, each conversation, and how many requests, pull requests and results came out of it. Below the model for tsukibito stands how much of this month is its conversations.
 
 ## Screen
 
@@ -287,7 +303,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
-- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A table without numbers or with links stays as it is.
+- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A short one shows all of its rows, also while cells are selected. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
@@ -327,3 +343,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
 - **JUDGE-12** An expert names the steps of work that takes several, and goes through them.
+- **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.

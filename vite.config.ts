@@ -13,7 +13,7 @@ const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
 /** The tests of what works the same with every engine. They run once with each. */
 const SHARED_TESTS =
-  "test/{background,chat,development,effort,experts,graphs,projects,requests,review-requests,reviews,safety,standards,steps,task-help,tokens,triggers,usage}.test.ts";
+  "test/{background,chat,development,effort,experts,graphs,limits,projects,requests,review-requests,reviews,safety,secrets,standards,steps,task-help,tokens,triggers,usage}.test.ts";
 const CLAUDE_TESTS = "test/claude.test.ts";
 
 export default defineConfig({
@@ -46,6 +46,8 @@ export default defineConfig({
   },
   test: {
     root: ".",
+    // Made-up accounts must not get into the keychain of whoever runs the tests, nor theirs into the tests.
+    env: { COPILOT_DISABLE_KEYTAR: "1" },
     projects: [
       {
         extends: true,
