@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
+import { allowedKinds } from "../shared/permissions.ts";
 import { nameOf, projectStates, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
@@ -60,7 +61,8 @@ const savingSchema = z.strictObject({
   updatedAt: z.iso.datetime(),
   goesOn: z.stringbool().default(false),
 });
-const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "deny"]) });
+const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "always", "deny"]) });
+const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
 const messageSchema = z
   .strictObject({
     text: z.string().trim(),
@@ -177,6 +179,19 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/accounts/:id", async (c) => {
     await host.signOut(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/permissions", async (c) => c.json((await host.agent).permissions.always));
+
+  app.post("/api/permissions", async (c) => {
+    const { permissions } = await host.agent;
+    for (const target of await readBody(c, z.array(targetSchema))) permissions.allow(target);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/permissions", async (c) => {
+    (await host.agent).permissions.takeBack(await readBody(c, targetSchema));
     return c.body(null, 204);
   });
 

@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from "node:path";
+import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import { expandHome, readIfExists } from "../files.ts";
 import type { Action } from "../permissions.ts";
 
@@ -30,14 +31,19 @@ export function withFullPaths(tool: string, input: Input, directory: string): In
   }
 }
 
+/** A tool of an MCP server, by the name that Claude Code gives it */
+export function toToolAction(name: string, input: Input, server: string, status?: McpServerStatus[]): Action {
+  const tool = name.slice(`mcp__${server}__`.length);
+  const { tools = [] } = status?.find((one) => one.name === server) ?? {};
+  const { annotations } = tools.find((one) => one.name === tool) ?? {};
+  return { kind: "tool", server, tool, input, readOnly: annotations?.readOnly ?? false };
+}
+
 /**
- * Takes the input from `withFullPaths`. `server` is set for tools of an MCP server, and `hasSandbox`
- * tells whether commands run in one unless they ask to leave it.
+ * Takes the input from `withFullPaths`. `hasSandbox` tells whether commands run in one unless they
+ * ask to leave it.
  */
-export function toAction(tool: string, input: Input, server?: string, hasSandbox = false): Action {
-  if (server !== undefined) {
-    return { kind: "tool", server, tool: tool.slice(`mcp__${server}__`.length), input };
-  }
+export function toAction(tool: string, input: Input, hasSandbox = false): Action {
   switch (tool) {
     case "Bash":
     case "PowerShell": {

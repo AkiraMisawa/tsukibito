@@ -1049,6 +1049,10 @@ li:nth-child(3n) .eyes {
   margin-top: 12px;
 }
 
+.approval .choices + p {
+  margin-top: 8px;
+}
+
 .content {
   max-height: 14rem;
   margin: 8px 0 0;
@@ -3475,34 +3479,34 @@ i.automatic {
   justify-self: start;
 }
 
-.secrets {
+.record {
   display: grid;
   gap: 8px;
 }
 
-.secrets dl {
+.record dl {
   display: grid;
   gap: 6px;
 }
 
-.secrets dl > div {
+.record dl > div {
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr);
 }
 
-.secrets dt {
+.record dt {
   font-weight: 600;
 }
 
-.secrets h3 {
+.record h3 {
   margin-top: 8px;
 }
 
-.secrets ul {
+.record ul {
   display: grid;
 }
 
-.secrets li {
+.record li {
   display: grid;
   grid-template-columns: 6rem minmax(0, 1fr) auto;
   align-items: center;
@@ -3511,12 +3515,12 @@ i.automatic {
   border-top: 1px solid var(--rule);
 }
 
-.secrets li time {
+.record li time {
   color: var(--dim);
   font-size: var(--small);
 }
 
-.secrets li > div {
+.record li > div {
   display: flex;
   flex-wrap: wrap;
   gap: 0 12px;
@@ -3525,15 +3529,37 @@ i.automatic {
   overflow-wrap: anywhere;
 }
 
-.secrets li a {
+.record li a {
   overflow: hidden;
   max-width: 100%;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.secrets > button {
+.record > button {
   justify-self: start;
+}
+
+.record form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.record form label {
+  display: grid;
+  flex: 0 1 22rem;
+  gap: 4px;
+}
+
+.uses li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  border-top: 1px solid var(--rule);
 }
 
 .card {

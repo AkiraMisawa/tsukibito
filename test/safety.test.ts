@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { type Action, judge } from "../server/permissions.ts";
+import type { Decision } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
+import type { Allowed } from "../shared/permissions.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { startFakeAzure } from "./fake-azure.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
@@ -40,7 +42,6 @@ const REFUSED = /The user declined/g;
 
 type Body = { tools: { name: string }[]; input: { content?: { text?: string }[] }[] };
 
-type Decision = "once" | "session" | "deny";
 
 /** Sends a message and answers every question the same way. Returns the questions. */
 async function talk(id: string, decision: Decision, text = "Go ahead"): Promise<string[]> {
@@ -285,6 +286,80 @@ test("permission for a conversation lasts until it is deleted", { tags: ["SAFE-3
   expect(saved()).toEqual({ conversations: { [id]: ["page:a.invalid"] } });
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
   expect(saved()).toEqual({ conversations: {} });
+});
+
+const always = () => get<Allowed[]>("/api/permissions");
+const allow = (kind: string, target: string) => post("/api/permissions", [{ kind, target }]);
+const takeBack = (kind: string, target: string) =>
+  app.request(`${ORIGIN}/api/permissions`, {
+    method: "DELETE",
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify({ kind, target }),
+  });
+
+test("a site that is allowed for good is not asked about anywhere", { tags: ["SAFE-1", "SAFE-16"] }, async () => {
+  addExpert("stock", "Stock");
+  const open = (by: string, url: string) => ({ by, name: "web_fetch", args: { url } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      open("Go first", "https://a.invalid/1"),
+      open("Go second", "https://a.invalid/2"),
+      open("Go third", "https://a.invalid/3"),
+      open("Go third", "https://sub.a.invalid/"),
+    ],
+  });
+  expect(await talk(await createChat(), "always", "Go first")).toHaveLength(1);
+  expect(await talk(await createChat({ expert: "stock" }), "deny", "Go second")).toHaveLength(0);
+  await host.stop();
+  await start();
+  expect(await talk(await createChat(), "deny", "Go third")).toHaveLength(1);
+
+  // The words of the saved file have to mean the same in every later version.
+  const { conversations, always } = JSON.parse(readFileSync(join(home, "permissions.json"), "utf8"));
+  expect(conversations).toEqual({});
+  const moment = expect.stringMatching(/^\d{4}-.*Z$/);
+  expect(always).toEqual([{ kind: "site", target: "a.invalid", since: moment, uses: 3, last: moment }]);
+});
+
+test("only tools that say they read can be allowed for good", { tags: ["SAFE-2", "SAFE-16"] }, async () => {
+  const shop = {
+    command: process.execPath,
+    args: [join(import.meta.dirname, "fake-mcp.mjs")],
+    env: { READ_ONLY: "1", OTHERS: "2" },
+  };
+  const ask = (by: string, tool: string) => ({ by, name: `shop-${tool}`, args: { item: "pear" } });
+  const calls = ["Go first", "Go second"].flatMap((by) => [
+    { by, name: "tool_search_tool", args: { pattern: "shop", query: "stock" } },
+    ask(by, "stock"),
+    ask(by, "other0"),
+  ]);
+  await restartWith({ words: ["ok"], calls }, { mcpServers: { shop } });
+  expect(await talk(await createChat(), "always", "Go first")).toHaveLength(2);
+  expect(await always()).toMatchObject([{ kind: "tools", target: "shop", uses: 1 }]);
+  expect(await talk(await createChat(), "deny", "Go second")).toHaveLength(1);
+  expect(await always()).toMatchObject([{ uses: 2 }]);
+});
+
+test("what is allowed for good can be taken back and allowed ahead", { tags: ["SAFE-17"] }, async () => {
+  const calls = ["one", "two"].map((name) => ({ by: `Go ${name}`, name: "web_fetch", args: { url: `https://${name}.a.invalid/` } }));
+  await restartWith({ words: ["ok"], calls });
+  for (const site of ["*.a.invalid", " https://Wiki.b.invalid/page?x=1 ", "*.a.invalid"]) await allow("site", site);
+  expect((await always()).map(({ target }) => target)).toEqual(["*.a.invalid", "wiki.b.invalid"]);
+  for (const site of ["*.invalid", "*", "not a site", "a.*.invalid"]) {
+    const response = await allow("site", site);
+    expect([response.status, (await response.json()).error.code]).toEqual([400, "site-invalid"]);
+  }
+  expect(await talk(await createChat(), "deny", "Go one")).toHaveLength(0);
+  await takeBack("site", "*.a.invalid");
+  expect(await always()).toMatchObject([{ target: "wiki.b.invalid" }]);
+  expect(await talk(await createChat(), "deny", "Go two")).toHaveLength(1);
+});
+
+test("a site that can't be named isn't allowed for good", { tags: ["SAFE-16"] }, async () => {
+  await restartWith({ words: ["ok"], calls: [{ name: "web_fetch", args: { url: "http://[::1]:1/" } }] });
+  expect(await talk(await createChat(), "always")).toHaveLength(1);
+  expect(await always()).toEqual([]);
 });
 
 test("images in a reply cannot be loaded from the internet", { tags: ["SAFE-9"] }, async () => {

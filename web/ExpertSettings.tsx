@@ -4,6 +4,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import { taskModes, type TaskMode } from "../shared/tasks.ts";
 import { toProblem } from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
+import { ExpertUses } from "./ExpertUses.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { ShareExpert } from "./ShareExpert.tsx";
@@ -25,7 +26,7 @@ export function ExpertSettings(props: Props) {
   const { expert, models, isSaved, taskMode, onChange, onTaskModeChange } = props;
   const texts = useTexts();
   const [failure, setFailure] = useState<Problem | null>(null);
-  const { id, shared, description, usual, recommended, chosen, onlyHere, folders, problem } = expert;
+  const { id, shared, description, usual, recommended, chosen, onlyHere, folders, uses, problem } = expert;
 
   async function run(change: Promise<void>) {
     setFailure(null);
@@ -97,6 +98,13 @@ export function ExpertSettings(props: Props) {
               />
             ))}
           </section>
+        )}
+        {uses.length > 0 && (
+          <ExpertUses
+            key={`uses-${id}`}
+            uses={uses}
+            onError={(error) => setFailure(error ? toProblem(error) : null)}
+          />
         )}
         {!problem && !onlyHere && (
           <ShareExpert

@@ -1,6 +1,7 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
+import type { Target } from "./permissions.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
@@ -70,6 +71,8 @@ export type Question =
       tool: string;
       /** The arguments as JSON */
       input: string;
+      /** Whether the server says that it changes nothing */
+      readOnly: boolean;
     }
   | {
       kind: "write";
@@ -137,8 +140,8 @@ export type FileChange = {
 /** A question that is waiting for the user */
 export type Approval = Question & { id: string };
 
-/** Allow once, allow the same thing for the rest of the conversation, or deny */
-export type Decision = "once" | "session" | "deny";
+/** Allow once, for the rest of the conversation or for good, or deny */
+export type Decision = "once" | "session" | "always" | "deny";
 
 /** The tool being run. `server` is set for tools of an MCP server */
 export type Activity = { tool: string; server?: string };
@@ -228,6 +231,8 @@ export type Expert = {
   /** Whether the user keeps it out of their personal repository */
   onlyHere: boolean;
   folders: ExpertFolder[];
+  /** The sites and MCP servers that its EXPERT.md names */
+  uses: Target[];
   /** Why the expert can't be used */
   problem: Problem | null;
 };

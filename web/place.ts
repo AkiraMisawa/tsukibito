@@ -41,11 +41,14 @@ const NEW_PROJECT = "new-project";
 const TASKS = "tasks";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
+/** Parts of the settings that aren't in the file */
+export const PERMISSIONS = "permissions";
 export const SECRETS = "secrets";
 
 export const homeLink = "#";
 export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const settingsLink = `#${SETTINGS}`;
+export const permissionsLink = `#${SETTINGS}/${PERMISSIONS}`;
 export const secretsLink = `#${SETTINGS}/${SECRETS}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;

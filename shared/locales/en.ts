@@ -69,6 +69,8 @@ export const en = {
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
     "standard-not-found": () => "This standard doesn't exist any more.",
     "secret-not-found": () => "This entry isn't in the list any more.",
+    "site-invalid": (site: string) =>
+      `"${site}" is no site. Write it as wiki.example.com, or as *.example.com for all sites below one.`,
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
@@ -179,6 +181,13 @@ export const en = {
     allowPage: (site: string) => `Allow ${site} in this conversation`,
     allowTool: (tool: string) => `Allow ${tool} in this conversation`,
     allowWrite: "Allow writing knowledge and skills in this conversation",
+    always: "Always allow",
+    alwaysPage: (site: string) =>
+      `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
+    alwaysTool: (server: string) =>
+      `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
+    neverTool: (server: string) =>
+      `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     deny: "Deny",
   },
 
@@ -721,6 +730,11 @@ export const en = {
     folderPlaceholder: "The whole path",
     folderMissing: "Not allowed yet",
     allowFolder: (path: string) => `Allow reading ${path}`,
+    uses: "What it uses",
+    usesHint:
+      "Its file names these. The expert asks before it uses one that you haven't allowed. What you allow here holds for the other experts, too. Tools that can change something still ask.",
+    useAllowed: "Allowed",
+    allowUses: (count: number) => (count === 1 ? "Allow the chosen one" : `Allow the chosen ${count}`),
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
     sameModel: "Same as who asks",
     usualEffort: "As in the settings",
@@ -979,6 +993,26 @@ export const en = {
 
   table: "Table",
 
+  permissions: {
+    title: "Permissions",
+    intro:
+      "Experts and tsukibito ask you before they open a page or use a tool, unless it is on this list. The list stays the same when the app or a model is updated.",
+    list: "Always allowed",
+    none: 'Nothing yet. When you are asked, you can choose "Always allow".',
+    tools: (server: string) => `Tools of ${server} that only read`,
+    used: (count: number, last: string) => (count === 1 ? `Used once, ${last}` : `Used ${count} times, last ${last}`),
+    unused: "Not used yet",
+    old: "Not used for over 3 months. Do you still need it?",
+    remove: "Take back",
+    removeOf: (target: string) => `Take back ${target}`,
+    removed: "Taken back, so you are asked again",
+    undo: "Undo",
+    undoOf: (target: string) => `Allow ${target} again`,
+    ahead: "Allow a site ahead",
+    placeholder: "wiki.example.com or *.example.com",
+    allow: "Allow",
+    hint: "You are always asked about pull requests, commands outside of the sandbox, new experts and automatic work. Tools that can change something, and what experts write down, can be allowed for one conversation.",
+  },
   secrets: {
     /** What people call them, for finding them in a message */
     words: "password|passcode|passphrase",
