@@ -87,8 +87,8 @@ test("the user decides several things at once", { tags: ["ASK-1", "ASK-2", "ASK-
   expect(await radio(/For a month/).isChecked()).toBe(true);
   await other.fill("Two weeks");
   await press("Decide all 2 like this");
-  await own().getByText("→ The day of the payment").waitFor();
-  await own().getByText("→ Two weeks").waitFor();
+  await own().getByText("1. The day of the payment 2. Two weeks").waitFor();
+  await own().locator("blockquote").getByText("2. How long does the old way stay?").waitFor();
   await expect.poll(() => card().count()).toBe(0);
 });
 

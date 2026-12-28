@@ -71,9 +71,9 @@ test(
     const inquiry = (await find(id)).inquiry!.id;
     expect((await decide(id, ["The day of the trade", "West, and the cellar"], inquiry)).status).toBe(202);
     await settle();
-    const text =
-      "Which day counts?\n→ The day of the trade\n\nWhich shelves shall I count again?\n→ West, and the cellar";
-    expect((await messages(id)).at(-2)).toMatchObject({ role: "user", text });
+    const text = "1. The day of the trade\n2. West, and the cellar";
+    const quote = { text: "1. Which day counts?\n2. Which shelves shall I count again?" };
+    expect((await messages(id)).at(-2)).toMatchObject({ role: "user", text, quote });
     expect((await find(id)).inquiry).toBeUndefined();
 
     const late = await decide(id, ["a", "b"], inquiry);

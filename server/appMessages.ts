@@ -43,11 +43,11 @@ export function withQuote(text: string, quote: Quote | undefined, answers = fals
   return `<${tag}${from}>\n${escape(quote.text)}\n</${tag}>\n${text}`;
 }
 
-/** What the user has decided, as a message to who has asked */
+/** What the user has decided, as a message to who has asked. Its text has only what the user chose or wrote. */
 export function describeAnswers(questions: InquiryQuestion[], answers: string[]): Reply {
-  const [first, ...others] = questions.map(({ question }) => question);
-  if (others.length === 0) return { text: answers[0]!, quote: { text: first! } };
-  return { text: questions.map(({ question }, index) => `${question}\n→ ${answers[index]}`).join("\n\n") };
+  const list = (texts: string[]) =>
+    texts.length === 1 ? texts[0]! : texts.map((text, index) => `${index + 1}. ${text}`).join("\n");
+  return { text: list(answers), quote: { text: list(questions.map(({ question }) => question)) } };
 }
 
 /** What tsukibito gets when it has asked an expert */
