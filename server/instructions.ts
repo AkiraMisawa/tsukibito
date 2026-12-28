@@ -13,8 +13,8 @@ import { estimateTokens } from "./tokens.ts";
 // These are sent with every message.
 /** How much of what a project keeps is named in its instructions */
 const MAX_LISTED = { memory: 40, files: 10 };
-/** Characters of the index of an expert's knowledge */
-const MAX_INDEX_LENGTH = 8000;
+/** Characters of the index of an expert's knowledge: what is sent at most, and when to make room */
+const INDEX_LENGTH = { most: 8000, tidy: 6400 };
 
 const MANNERS = `- Reply in the language the user writes in. Lead with the conclusion and keep it short
 - Say so when you don't know, and mark guesses as guesses
@@ -25,17 +25,17 @@ const READING_RULE = `Do independent reads in one go. In large files, find the p
 const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it, with ask_for_decision if you can offer choices`;
 
-const KNOWLEDGE_RULES = `# How to work
-Your folder is the current directory. knowledge/ holds confirmed facts and skills/ holds procedures.
-1. Read the knowledge that the index below points to. Use a skill if one fits. Look for similar past requests with find_requests and reuse what helps
-2. If knowledge may be out of date, check it against its source before you rely on it
-3. Write newly confirmed facts and corrections to knowledge/, in the user's language
-   - One file per thing (an item, a file, a process, an input and so on), named with lowercase letters, digits and hyphens
-   - Start with what kind of thing it is, links to related things, the source and the date it was confirmed. Put mappings between many things in a table
-   - For links to code, give the repository, path, function name and the commit you checked
-   - Add a link with one line of explanation to knowledge/index.md
-   - Leave out guesses, the story of this request, and secrets such as passwords
-4. When you find a procedure worth repeating, write it to skills/<name>/SKILL.md. Start with name and description (when to use it) between --- lines, and link to knowledge/ for facts
+const knowledgeRules = (directory: string) => `# How to work
+Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
+1. Read what the index below points to. Use a skill if one fits. Reuse what helps from similar requests (find_requests)
+2. Check what may be out of date against its source
+3. Often there is nothing to note. Keep in knowledge/ only what the next request would have to work out or ask again: where a figure comes from, what depends on what, what only people know, corrections
+   - Leave out figures that change, even as an example, what one look into a file shows, what you knew before, what you couldn't find out, what happened here, and secrets
+   - In the user's language, one file per thing (item, file, process), named like stock-gap.md. Rather add to one that fits
+   - Start with the kind of thing, links to related ones, the source and the date you checked it
+   - For code, give repository, path, function and commit
+   - Link it in knowledge/index.md with a line on what it holds
+4. Write skills/<name>/SKILL.md only for a procedure the user explained or that took several attempts. Start with name and description (when to use it) between --- lines. Facts stay in knowledge/
 5. ${READING_RULE}
 6. ${STEPS_RULE}
 7. ${FINISHING_RULE}`;
@@ -51,22 +51,22 @@ export function managerInstructions(
   const list = available.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`);
   const whenNoneFits = project
     ? "If no expert fits, use ask_expert without naming one: you then do the work yourself in the background, where you can open files."
-    : "If no expert fits, do the work yourself, with the help of find_knowledge and find_requests.";
+    : "If no expert fits, do the work yourself, with find_knowledge and find_requests.";
   return `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
 ${MANNERS}
 - When you notice something the user is likely to need next, mention it in a sentence
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer without asking an expert when a sentence, its knowledge (say when that was confirmed) or the conclusion of a past request is enough.
+Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
 ${list.join("\n") || "There are none yet."}
 
-When an expert should start by itself, at set times or once files such as the results of a batch are complete, set it up with save_trigger.
+If an expert should start by itself, at set times or once files such as batch results are complete, set it up with save_trigger.
 
-Create experts with save_expert.
-- When the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
-- If there are documents to read, ask the new expert with ask_expert to read them and write down the knowledge
-- When you finish work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert${project ? `\n\n${managerInProject(project, files)}` : ""}`;
+Create experts with save_expert. Search for it and save_trigger by name.
+- If the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
+- If there are documents to read, ask the new expert to read them and write down the knowledge
+- After work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert${project ? `\n\n${managerInProject(project, files)}` : ""}`;
 }
 
 type RequestPlace = {
@@ -116,7 +116,7 @@ Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
 ${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
-${KNOWLEDGE_RULES}
+${knowledgeRules(expert.directory)}
 
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
 ${repositories.length > 0 ? codeRules(repositories) : ""}
@@ -126,13 +126,16 @@ ${project ? `\n${projectForRequest(project, files, true)}\n` : ""}${task ? `\n${
 ${describeIndex(expert.index)}`;
 }
 
+const MAKE_ROOM = "When you add to it, make room first: move lines that belong together to a file of their own and link that, and take out what is out of date or evident";
+
 function describeIndex(index: string): string {
-  if (index.length <= MAX_INDEX_LENGTH) return index || "Nothing yet.";
-  const end = index.lastIndexOf("\n", MAX_INDEX_LENGTH);
-  const shown = index.slice(0, end > 0 ? end : MAX_INDEX_LENGTH);
+  if (index.length <= INDEX_LENGTH.tidy) return index || "Nothing yet.";
+  if (index.length <= INDEX_LENGTH.most) return `${index}\n(The index is almost too long to be shown whole. ${MAKE_ROOM})`;
+  const end = index.lastIndexOf("\n", INDEX_LENGTH.most);
+  const shown = index.slice(0, end > 0 ? end : INDEX_LENGTH.most);
   const left = index.slice(shown.length).trim().split("\n").length;
   return `${shown}
-(Lines left out here because the index is long: ${left}. Look for them in the file if nothing above fits. When you add to it, move lines that belong together to a file of their own and link that)`;
+(Lines left out here because the index is long: ${left}. Look for them in the file if nothing above fits. ${MAKE_ROOM})`;
 }
 
 function describeTask({ asker }: Task): string {

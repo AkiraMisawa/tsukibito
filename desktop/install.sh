@@ -21,7 +21,8 @@ unzip -q "$work/tsukibito.zip" -d "$work"
 
 if [ -e "$program" ]; then
   echo "Waiting until tsukibito has closed"
-  "$program" --quit
+  # An app that can't start has nothing to close.
+  "$program" --quit || true
   while pgrep -f "^$app/" >/dev/null; do sleep 0.2; done
   mv "$app" "$work/old.app"
 fi

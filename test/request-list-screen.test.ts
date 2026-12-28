@@ -99,6 +99,7 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await post("/api/projects", { name: "Move the stock" });
   await open();
   await person("Move the stock").click();
+  await page.getByText("What comes first for").waitFor();
   await send("Compare the lists");
   await row("Compare").getByText("Stock Compare the totals (2/3)").waitFor();
   await page.getByText("Stock is at step 2 of 3: Compare the totals.").waitFor();
