@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { addExpert, write } from "./folders.ts";
-import { azure, createChat, FIRST, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
+import { azure, createChat, FIRST, home, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
 
 type Body = { instructions: string; tools: object[]; input: { role?: string }[] };
 
@@ -35,7 +35,8 @@ test.for([
     const { instructions, tools, input } = azure.requests[0]!.body as unknown as Body;
     // Claude Code explains its sandbox and the computer here.
     const more = input.filter(({ role }) => role === "system");
-    const size = instructions.length + JSON.stringify([tools, more]).length;
+    // The folder of the tests has a longer path on a Mac.
+    const size = instructions.replaceAll(home, "~").length + JSON.stringify([tools, more]).length;
     expect(size).toBeLessThan(limit);
   },
 );

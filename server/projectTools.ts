@@ -22,11 +22,7 @@ const keepSchema = z.strictObject({
       "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. Empty to delete the file",
     ),
   replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
-  part: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("To correct a file: the exact text in it that content replaces"),
+  part: z.string().optional().describe("To correct a file: the exact text in it that content replaces"),
 });
 
 const copySchema = keepSchema.extend({
@@ -82,6 +78,8 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
       return save({ ...keeping, content: { path } });
     }
     if (content === undefined) throw new Error("Give the content");
+    // Not in the schema, because the SDK of Copilot would add it to the description.
+    if (part === "") throw new Error("part is empty. Give the text to replace, or leave part out");
     refuseMark(content);
     if (isSpreadsheet(name) && (content || part)) return saveSpreadsheet(keeping, content, part);
     if (part) {

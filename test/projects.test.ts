@@ -225,6 +225,7 @@ test("a part of a file is replaced without sending the rest", { tags: ["PROJ-34"
       correct("boxes", "bags"),
       correct("6 boxes", "7 boxes"),
       keep(MANAGER, { kind: "files", name: "gone.md", part: "4", content: "5" }),
+      correct("", ""),
     ],
   });
   const project = await addProject();
@@ -234,6 +235,7 @@ test("a part of a file is replaced without sending the rest", { tags: ["PROJ-34"
   expect(sentTo(MANAGER)[4]).toContain("more than once");
   expect(sentTo(MANAGER)[5]).toContain("not in the file");
   expect(sentTo(MANAGER)[6]).toContain("gone.md");
+  expect(sentTo(MANAGER)[7]).toContain("part is empty");
   expect(await files(project)).toHaveLength(1);
 
   // A file from Windows keeps the ends of its lines, and one in another encoding stays as it is.
