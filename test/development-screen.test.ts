@@ -112,7 +112,8 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   const published = page.locator(".published").filter({ hasText: "Price of 3" });
   const more = published.getByText("Published without asking you, as you have allowed for this repository");
   await more.waitFor();
-  expect(await published.getByText("1 broken").isVisible()).toBe(false);
+  expect(await more.textContent()).toContain("1 broken");
+  expect(await published.getByText("The price is not the job of this file.").isVisible()).toBe(false);
   await more.click();
   await published.getByText("The price is not the job of this file.").waitFor();
 });

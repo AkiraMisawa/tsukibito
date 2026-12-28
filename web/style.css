@@ -1538,8 +1538,15 @@ blockquote b {
   background: var(--card);
 }
 
-.published .button {
+.published .button,
+.published > details {
   margin-top: 8px;
+}
+
+.published .findings {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 /* Input */

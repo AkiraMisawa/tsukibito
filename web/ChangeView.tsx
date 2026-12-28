@@ -44,8 +44,10 @@ export function ChangedFile({ file, open }: { file: FileChange; open: boolean })
 
 /** What was published, in the conversation */
 export function ChangeLine({ title, change }: { title: string; change: PublishedChange }) {
-  const texts = useTexts().change;
+  const allTexts = useTexts();
+  const texts = allTexts.change;
   const { repository, branch, url, opened, unasked } = change;
+  const broken = unasked?.checks.filter(({ verdict }) => verdict === "broken").length ?? 0;
   return (
     <div className="published">
       <p>{title}</p>
@@ -59,7 +61,10 @@ export function ChangeLine({ title, change }: { title: string; change: Published
       )}
       {unasked && (
         <details>
-          <summary>{texts.unasked}</summary>
+          <summary>
+            {texts.unasked}
+            {broken > 0 && <strong className="alert"> {allTexts.review.verdicts.broken(broken)}</strong>}
+          </summary>
           <Findings {...unasked} />
         </details>
       )}
