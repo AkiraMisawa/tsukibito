@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { Chat } from "../server/chat.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -155,11 +157,14 @@ test("takes the newest file when it is run at once", { tags: ["AUTO-5"] }, async
   expect(messages[0]!.text).toBe(`Count the apples\n\n${file("1226")}`);
 });
 
+/** Has the model go on and on. Each time counts 105 tokens. */
+function restartWithoutEnd(): Promise<void> {
+  const view = { name: "view", args: { path: join(home, "experts", "stock", "EXPERT.md") } };
+  return restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
+}
+
 test("stops a run at its limit and doesn't start more than allowed per day", { tags: ["AUTO-3", "AUTO-6", "USAGE-1"] }, async () => {
-  const path = join(home, "experts", "stock", "EXPERT.md");
-  const view = { name: "view", args: { path } };
-  await restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
-  // Every reply counts 105 tokens.
+  await restartWithoutEnd();
   await post("/api/triggers", draft({ maxTokens: 1000, maxRunsPerDay: 1 }));
   await check(afternoon(1));
   const [run] = await ended(1);
@@ -190,13 +195,30 @@ test("stops a run at its limit and doesn't start more than allowed per day", { t
 });
 
 test("stops as soon as a run has used exactly its limit", { tags: ["AUTO-3"] }, async () => {
-  const view = { name: "view", args: { path: join(home, "experts", "stock", "EXPERT.md") } };
-  await restartWith({ words: ["Yes"], calls: Array.from({ length: 30 }, () => view) });
-  // Every reply counts 105 tokens.
+  await restartWithoutEnd();
   await post("/api/triggers", draft({ maxTokens: 1050 }));
   await check(afternoon(1));
   await ended(1);
   expect(azure.requests).toHaveLength(10);
+});
+
+test("a run that has reached its limit doesn't end the app if it can't be stopped", { tags: ["AUTO-3"] }, async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  onTestFinished(() => void process.off("unhandledRejection", unhandled));
+  const { stop } = Chat.prototype;
+  const stopping = vi.spyOn(Chat.prototype, "stop").mockImplementation(async function (this: Chat) {
+    await stop.call(this);
+    throw new Error("Connection closed");
+  });
+  onTestFinished(() => stopping.mockRestore());
+  await restartWithoutEnd();
+  await post("/api/triggers", draft({ maxTokens: 1000 }));
+  await check(afternoon(1));
+  await ended(1);
+  await setImmediate();
+  expect(stopping).toHaveBeenCalled();
+  expect(unhandled).not.toHaveBeenCalled();
 });
 
 /** What the model was sent about the automatic work */

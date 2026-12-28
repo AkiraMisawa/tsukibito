@@ -13,6 +13,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
@@ -921,10 +922,16 @@ export class Agent {
       const kind = this.reviews.has(id) ? "reviews" : "tasks";
       const limit = this.#daily[kind].usedUp();
       const code = kind === "reviews" ? "review-limit" : "task-limit";
-      if (limit !== null) void this.#dispatcher.interrupt(id, { code, detail: String(limit) });
+      if (limit !== null) this.#cutOff(id, { code, detail: String(limit) });
     } else if (state.usage.input + state.usage.output >= maxTokens) {
-      void this.#dispatcher.interrupt(id, { code: "token-limit", detail: String(maxTokens) });
+      this.#cutOff(id, { code: "token-limit", detail: String(maxTokens) });
     }
+  }
+
+  /** Stops a reply that has used up its tokens. */
+  #cutOff(id: string, problem: Problem): void {
+    // If that fails and the reply goes on, its next use of tokens leads here again.
+    this.#dispatcher.interrupt(id, problem).catch(() => {});
   }
 
   /** An expert can get its first repository after a request has begun. */
