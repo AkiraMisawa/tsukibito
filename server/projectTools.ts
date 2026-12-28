@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import type { Agent } from "./agent.ts";
-import type { Tool, ToolCall } from "./engine.ts";
+import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { fileLines } from "./projectNews.ts";
-import type { ProjectProfile } from "./projects.ts";
+import type { Keeping, ProjectProfile } from "./projects.ts";
 import { tool } from "./tool.ts";
 import { normalize, wordsOf } from "./words.ts";
 
@@ -38,21 +38,28 @@ type Keeper = {
 export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, directory }: Keeper): Tool {
   const { projects } = agent;
 
-  async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<string> {
+  function save(keeping: Keeping): ToolOutput {
+    const saved = projects.keep(id, keeping);
+    const text = `Saved as ${saved.file}`;
+    // The log lets ToolEvents show a result in the conversation. The memory is not for the user.
+    return keeping.kind === "files" ? { text, log: JSON.stringify(saved) } : text;
+  }
+
+  async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<ToolOutput> {
     const { kind, name, content, copy, replace = false } = input;
     const keeping = { kind, name, replace, chatId, expert };
     if (copy) {
       const path = resolve(directory!, copy);
       await agent.checkReading(chatId, path);
-      return `Saved as ${projects.keep(id, { ...keeping, content: { path } })}`;
+      return save({ ...keeping, content: { path } });
     }
     if (content === undefined) throw new Error("Give the content");
-    if (content) return `Saved as ${projects.keep(id, { ...keeping, content: { text: content } })}`;
+    if (content) return save({ ...keeping, content: { text: content } });
     projects.remove(id, `${kind}/${name}`);
     return "Deleted";
   }
 
-  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<string> {
+  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<ToolOutput> {
     const answer = await change(input, chatId);
     agent.noteOwnChange(chatId, `${input.kind}/${input.name}`);
     return answer;

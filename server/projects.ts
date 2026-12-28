@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -15,10 +16,12 @@ import { z } from "zod";
 import { efforts } from "../shared/effort.ts";
 import {
   notifyRequests,
+  type FileVersion,
   type Project,
   type ProjectDraft,
   type ProjectFile,
   type ProjectState,
+  type SavedFile,
 } from "../shared/projects.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
@@ -39,6 +42,8 @@ const PROFILE = "PROJECT.md";
 const KINDS = ["memory", "files"] as const;
 /** Who wrote what. It is not in the files, because they can have any format */
 const SOURCES = ".sources.json";
+/** What was replaced, in one folder per file. The names are the numbers of the versions */
+const VERSIONS = ".versions";
 /** Not in the profile, because it says nothing about the project itself */
 const STATE = ".state.json";
 
@@ -83,7 +88,13 @@ export const projectChangeSchema = z.strictObject({ ...fields, instructions }).p
 /** A project as the server uses it. The paths of the folders are complete */
 export type ProjectProfile = Omit<Project, "repositories" | "state" | "problem"> & { repositories: Repository[] };
 
-type Source = { chatId: string; expert: string | null };
+type Source = Pick<FileVersion, "chatId" | "expert" | "restored">;
+
+/** What the app notes about a file */
+type FileNote = Source & {
+  /** What it was before, from the first version on */
+  earlier?: (Source & Pick<FileVersion, "updatedAt">)[];
+};
 
 /** What to keep in a project */
 export type Keeping = Source & {
@@ -229,52 +240,83 @@ export class Projects {
           const stat = statSync(path, { throwIfNoEntry: false });
           if (!stat?.isFile()) return [];
           const file = `${kind}/${name}`;
-          const title = kind === "memory" ? titleOf(file, readFileSync(path, "utf8")) : name;
-          return [{ file, kind, title, updatedAt: stat.mtime.toISOString(), ...sources[file] }];
+          const title = /\.md$/i.test(name) ? titleOf(file, readFileSync(path, "utf8")) : name;
+          return [{ file, kind, title, ...newest(stat.mtime, sources[file]) }];
         });
     });
     return files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  /** The place of one of the files above */
-  locate(id: string, file: string): string {
+  /** The place of one of the files above, or of one of its versions */
+  locate(id: string, file: string, version?: number): string {
     const directory = this.#folder(id);
     const place = join(directory, file);
     const isKept = KINDS.some((kind) => isInside(place, join(directory, kind)));
     if (!isKept || !statSync(place, { throwIfNoEntry: false })?.isFile()) {
       throw new UserError("note-not-found", file, 404);
     }
-    return place;
+    const { earlier = [] } = this.#sources(directory)[file] ?? {};
+    if (version === undefined || version === earlier.length + 1) return place;
+    if (!earlier[version - 1]) throw new UserError("note-not-found", `${file} (${version})`, 404);
+    return join(directory, VERSIONS, file, String(version));
   }
 
   /** null for a file that isn't text */
-  read(id: string, file: string): string | null {
-    return decodeText(readFileSync(this.locate(id, file)));
+  read(id: string, file: string, version?: number): string | null {
+    return decodeText(readFileSync(this.locate(id, file, version)));
   }
 
-  /** Keeps something for everybody who works on the project. Returns the file. */
-  keep(id: string, { kind, name, content, replace, chatId, expert }: Keeping): string {
+  /** All versions of a file, newest first */
+  versions(id: string, file: string): FileVersion[] {
+    const { mtime } = statSync(this.locate(id, file));
+    const note = this.#sources(this.#folder(id))[file];
+    const earlier = (note?.earlier ?? []).map((each, index) => ({ ...each, version: index + 1 }));
+    return [newest(mtime, note), ...earlier.reverse()];
+  }
+
+  /** Keeps something for everybody who works on the project. What it replaces stays as a version. */
+  keep(id: string, { kind, name, content, replace, ...source }: Keeping): SavedFile {
     checkName(name, kind);
     const directory = this.#folder(id);
     const file = `${kind}/${name}`;
     const target = join(directory, kind, name);
+    const former = statSync(target, { throwIfNoEntry: false });
     // Another request may have written it since this one began.
-    if (!replace && statSync(target, { throwIfNoEntry: false })) {
+    if (!replace && former) {
       throw new Error(`${file} exists. Read it first, then set replace or choose another name`);
     }
     mkdirSync(join(directory, kind), { recursive: true });
-    if ("text" in content) writeText(target, content.text);
-    else {
-      copyFileSync(content.path, `${target}.tmp`);
-      renameSync(`${target}.tmp`, target);
+    const next = `${target}.tmp`;
+    if ("text" in content) writeFileSync(next, content.text);
+    else copyFileSync(content.path, next);
+
+    const sources = this.#sources(directory);
+    const { earlier = [], ...formerSource } = sources[file] ?? {};
+    // The same content again is no new version.
+    if (former && !readFileSync(target).equals(readFileSync(next))) {
+      earlier.push({ ...formerSource, updatedAt: former.mtime.toISOString() });
+      const folder = join(directory, VERSIONS, file);
+      mkdirSync(folder, { recursive: true });
+      copyFileSync(target, join(folder, String(earlier.length)));
     }
-    this.#saveSources(directory, { ...this.#sources(directory), [file]: { chatId, expert } });
-    return file;
+    // Before the file itself, so that a crash in between loses nothing.
+    const note = { ...source, ...(earlier.length > 0 && { earlier }) };
+    this.#saveSources(directory, { ...sources, [file]: note });
+    renameSync(next, target);
+    return { file, version: earlier.length + 1 };
+  }
+
+  /** Brings an earlier version back for the user, as the newest one. */
+  restore(id: string, file: string, version: number): void {
+    const path = this.locate(id, file, version);
+    const [kind, name] = file.split("/") as [ProjectFile["kind"], string];
+    this.keep(id, { kind, name, content: { path }, replace: true, restored: version });
   }
 
   remove(id: string, file: string): void {
     rmSync(this.locate(id, file));
     const directory = this.#folder(id);
+    rmSync(join(directory, VERSIONS, file), { recursive: true, force: true });
     const { [file]: _, ...others } = this.#sources(directory);
     this.#saveSources(directory, others);
   }
@@ -314,17 +356,21 @@ export class Projects {
     writeText(join(directory, PROFILE), withFrontMatter(Object.fromEntries(chosen), instructions));
   }
 
-  #sources(directory: string): Record<string, Source> {
+  #sources(directory: string): Record<string, FileNote> {
     return JSON.parse(readIfExists(join(directory, SOURCES)) ?? "{}");
   }
 
-  #saveSources(directory: string, sources: Record<string, Source>): void {
+  #saveSources(directory: string, sources: Record<string, FileNote>): void {
     writeJson(join(directory, SOURCES), sources);
   }
 
   #saveChats(): void {
     writeJson(this.#chatsPath, Object.fromEntries(this.#chats));
   }
+}
+
+function newest(changedAt: Date, { earlier = [], ...source }: FileNote = {}): FileVersion {
+  return { ...source, version: earlier.length + 1, updatedAt: changedAt.toISOString() };
 }
 
 function parseHeader(header: string): unknown {

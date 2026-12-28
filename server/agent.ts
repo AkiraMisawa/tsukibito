@@ -700,10 +700,15 @@ export class Agent {
     if (!chatId || (told && !done)) return;
     this.requests.set(id, { ...record, told: true, reportTo: done ? undefined : chatId });
     const state = done ? "done" : problem ? "failed" : "waiting";
-    const answer = this.#chats.get(id)?.state.messages.findLast(({ role }) => role === "assistant");
+    const messages = this.#chats.get(id)?.state.messages ?? [];
+    const answer = messages.findLast(({ role }) => role === "assistant");
     const text = (state !== "failed" && answer?.text) || "";
+    const all = messages.flatMap(({ saved }) => saved ?? []);
+    // The last version of each
+    const files = all.filter(({ file }, at) => at === all.findLastIndex((other) => other.file === file));
     const results = this.#dispatcher.held(chatId)?.results ?? [];
-    this.#dispatcher.hold(chatId, [...results, { id, title, state, text, problem }]);
+    const more = files.length > 0 ? { files } : {};
+    this.#dispatcher.hold(chatId, [...results, { id, title, state, text, problem, ...more }]);
     if (followUp) this.#followUp(chatId, followUp);
   }
 

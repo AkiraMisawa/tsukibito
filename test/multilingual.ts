@@ -83,3 +83,10 @@ export const JAPANESE_REQUESTS = [
   { name: "an end of a period", text: "1/20までの価格をください", reading: { due: null } },
 ];
 export const JAPANESE_MEETING = "倉庫の打ち合わせ";
+
+/** A number in a sentence without spaces changes. */
+export const JAPANESE_CHANGE = {
+  before: "残りは4箱です。",
+  after: "残りは12箱です。",
+  shown: "残りは<del>4</del><ins>12</ins>箱です。",
+};

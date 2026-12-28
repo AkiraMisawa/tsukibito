@@ -2,11 +2,12 @@
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { SavedFile } from "../shared/projects.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
 const ANSWER =
-  /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?>\n([^]*?)\n<\/answer>/g;
+  /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?>\n([^]*?)\n<\/answer>/g;
 
 /** Has the model go on with a reply that was cut off when the app was closed or the project paused */
 export function resume(sent: string): string {
@@ -70,9 +71,10 @@ type Report = {
 export function withReport(text: string, { results, open, changes }: Report): string {
   const news = describeChanges(changes);
   if (results.length === 0 && news.length === 0) return text;
-  const answers = results.map(({ id, title, state, text, problem, kept }) => {
+  const answers = results.map(({ id, title, state, text, problem, kept, files }) => {
     const name = escape(title).replaceAll('"', "'");
-    const head = `<answer request="${id}" state="${state}" title="${name}"${kept ? ` kept="${kept}"` : ""}>`;
+    const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
+    const head = `<answer request="${id}" state="${state}" title="${name}"${more.join("")}>`;
     return `${head}\n${escape(problem ? JSON.stringify(problem) : text)}\n</answer>`;
   });
   const others = open.map(({ id, title }) => `${escape(title)} (${id})`);
@@ -87,6 +89,21 @@ export function withReport(text: string, { results, open, changes }: Report): st
     "</from-app>",
     ...(text ? [text] : []),
   ].join("\n");
+}
+
+/** No name of a file contains one of these. */
+const BETWEEN_FILES = "|";
+const BEFORE_VERSION = ":";
+
+function listSaved(files: SavedFile[]): string {
+  return files.map(({ file, version }) => file + BEFORE_VERSION + version).join(BETWEEN_FILES);
+}
+
+function readSaved(list: string): SavedFile[] {
+  return list.split(BETWEEN_FILES).map((each) => {
+    const [file = "", version] = each.split(BEFORE_VERSION);
+    return { file, version: Number(version) };
+  });
 }
 
 function describeChanges({ changed, deleted }: ProjectChanges): string[] {
@@ -113,9 +130,10 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
   const [frame = "", kind, content = ""] = FROM_APP.exec(sent) ?? [];
   if (kind === "resume") return { id, role: "resume", text: "" };
   const text = sent.slice(frame.length);
-  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, text]) => {
+  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, text]) => {
     const about = { id: id!, title: title!, state: state as RequestResult["state"] };
-    return toResult({ ...about, text: text!, ...(kept && { kept }) });
+    const more = { ...(kept && { kept }), ...(files && { files: readSaved(files) }) };
+    return toResult({ ...about, text: text!, ...more });
   });
   return {
     id,

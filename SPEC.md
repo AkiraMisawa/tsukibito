@@ -192,6 +192,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-19** An open conversation of a project hears with its next message what others have changed in the memory and the files.
 - **PROJ-20** tsukibito continues an earlier request only in the project that it belongs to. Elsewhere it makes a new one, so that no rules or answers get from one project into another unnoticed.
 - **PROJ-21** The settings of a project have parts, each with an address of its own. The user adds and removes repositories and folders one by one in one of them, and what the server refuses stays in its field.
+- **PROJ-22** A result that is saved in a project is a card under the reply that saved it, and under the answer of the request in the conversation of the project. A click opens it beside the conversation, where it can take the whole width.
+- **PROJ-23** What replaces something in the memory or the files is a new version, whoever wrote it. The user can look at every earlier one, sees who wrote it, when, and what it changed, and can bring one back as the newest. Deleting something deletes all its versions.
 - **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
 
 ## Tasks
