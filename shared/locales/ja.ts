@@ -200,7 +200,17 @@ export const ja: Texts = {
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
     doubt: (reason) => `判定役が止めた理由: ${reason}`,
     noJudgement: "判定役から答えがなかったので、確認します。",
+    eachTime: "必ず聞くように設定されています。設定で変えられます。",
     deny: "断る",
+  },
+
+  stopped: {
+    label: "判定役が止めたこと",
+    title: "判定役がこれを止めました",
+    allow: "今回だけ許可して続ける",
+    allowChosen: (count) => `選んだ${count}件を今回だけ許可して続ける`,
+    close: "閉じる",
+    goAhead: () => "これを許可します。このとおりに実行して、続けてください。",
   },
 
   inquiry: {
@@ -1095,7 +1105,7 @@ export const ja: Texts = {
       auto: {
         name: "自動",
         about:
-          "「これからも許可」にしたものは、そのまま進めます。ほかのページとツールは、判定役のモデルが見て、依頼に必要なら進めます。何かを変更できるツールは、依頼にはっきり書いてあるときだけです。迷ったら確認します。",
+          "「これからも許可」にしたものは、そのまま進めます。ほかのページとツールは、判定役のモデルが見て、依頼に必要なら進めます。何かを変更できるツールは、依頼にはっきり書いてあるときだけです。判定役が止めたことは実行しません。付き人や専門家は理由を聞いて別のやり方を探します。必要なら、返事の下で許可できます。",
       },
       allowlist: {
         name: "許可したものだけ",
@@ -1117,13 +1127,25 @@ export const ja: Texts = {
     placeholder: "wiki.example.com か *.example.com",
     allow: "許可",
     hint: "プルリクエスト、サンドボックスの外でのコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらの設定でも確認します。",
-    passed: "判定役が通したもの",
-    passedHint: "判定役が読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ判定します。使ったトークンは、使用量の画面に入ります。",
-    nonePassed: "まだありません。",
-    allPassed: (count) => `${count}件すべてを表示`,
+    ask: "必ず聞く",
+    askHint: "ここにあるものは、ほかで許可していても、自動モードでも、毎回確認します。",
+    askAbout: "必ず聞くツール",
+    changes: (server) => `${server}: 「読むだけ」と示していないツールすべて`,
+    choose: "ツールを選ぶ",
+    addAsk: "必ず聞く",
+    askOf: (tool) => `${tool} は必ず聞く`,
+    removeAskOf: (tool) => `${tool} を必ず聞くのをやめる`,
+    noServer: "このMCPサーバーは、もう設定にありません。",
+    judged: "判定役が決めたこと",
+    stopped: "止めました",
+    allowedLater: "止めましたが、あとで許可されました",
+    judgedHint: "判定役が読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ判定します。使ったトークンは、使用量の画面に入ります。",
+    noneJudged: "まだありません。",
+    allJudged: (count) => `${count}件すべてを表示`,
     allowAlways: "これからも許可",
     allowAlwaysOf: (target) => `${target} をこれからも許可`,
-    passedHere: (count) => `判定役が${count}件通しました`,
+    judgedHere: (passed, stopped) =>
+      `判定役: ${[passed && `${passed}件を通過`, stopped && `${stopped}件を停止`].filter(Boolean).join("、")}`,
   },
   secrets: {
     /** What people call them, for finding them in a message */

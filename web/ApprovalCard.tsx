@@ -10,9 +10,10 @@ type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
 export function ApprovalCard({ approval, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
-  const { subject, allowAll, always } = present(approval, texts);
-  const canLast = targetOf(approval) !== null;
-  const { doubt } = approval;
+  const { doubt, eachTime } = approval;
+  const { subject, ...lasting } = present(approval, texts);
+  const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
+  const canLast = !eachTime && targetOf(approval) !== null;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>

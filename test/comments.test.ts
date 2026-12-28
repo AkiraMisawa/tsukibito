@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { ChatState, ChatSummary, Message } from "../shared/chat.ts";
@@ -11,6 +11,7 @@ import {
   createChat,
   FIRST,
   get,
+  home,
   host,
   ORIGIN,
   post,
@@ -122,6 +123,8 @@ test("what an expert reads after the user has stopped it still waits", { tags: [
   forge.opinions.talk = [by("ann", "Why not two digits?", "01:00:00")];
   await check(6);
   await restartWith({ words: ["ok"], calls: [READ] });
+  // The app looks at it when it starts. After that, only the expert asks.
+  await check();
   const asked = forge.hold();
   await post(`/api/chats/${id}/messages`, { text: "Go on", model: FIRST });
   const goOn = await asked;
@@ -333,7 +336,7 @@ test("the answer also goes to tsukibito, without a reply of its own", { tags: ["
   await check(12);
   expect(await begun(id)).toHaveLength(2);
   expect((await requestOf(id)).problem).toBeUndefined();
-  expect((await get<ChatSummary[]>("/api/chats")).map(({ id }) => id)).toEqual([id]);
+  expect(readdirSync(join(home, "outbox"))).toEqual([]);
 });
 
 test("the user takes back what the expert would begin with", { tags: ["DEV-12", "DEV-16"] }, async () => {
@@ -368,13 +371,11 @@ test("comments aren't the words of the user", { tags: ["DEV-15", "SAFE-20"] }, a
   await switchOver(id);
   forge.opinions.talk = [byTeam("ann", "Use two digits", "01:00:00")];
   await check(6);
-  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  expect(approvals).toMatchObject([{ kind: "page", doubt: "Nobody has asked for it" }]);
+  await settle();
+  expect(await requestOf(id)).toMatchObject({ stoppedSteps: [{ reason: "Nobody has asked for it" }] });
   expect(azure.judged).toHaveLength(1);
   expect(azure.judged[0]!.text).toContain("userWrote");
   expect(azure.judged[0]!.text).not.toContain("two digits");
-  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
-  await settle();
 });
 
 test("comments share a number of tokens per day", { tags: ["DEV-16"] }, async () => {
