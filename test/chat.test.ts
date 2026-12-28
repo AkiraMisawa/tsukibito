@@ -10,6 +10,7 @@ import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
+import { SecretGuard } from "../server/secretGuard.ts";
 import { type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -235,6 +236,7 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
   const chat = new Chat(session, {
     access,
     permissions,
+    secrets: new SecretGuard(home, host.config, () => {}),
     basis: null,
     complete: (message) => message,
     onEvent: () => {},
@@ -274,6 +276,7 @@ test("a site that a command may reach once is asked for again later", { tags: ["
     const chat = new Chat(session, {
       access,
       permissions,
+      secrets: new SecretGuard(home, host.config, () => {}),
       basis: null,
       complete: (message) => message,
       onEvent: (event, chat) => {

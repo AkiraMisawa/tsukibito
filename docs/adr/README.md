@@ -86,6 +86,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Tasks live in the app, and the plan needs no model](0020-tasks-live-in-the-app-and-the-plan-needs-no-model.md) | shared/plan.ts, shared/readMessage.ts, server/tasks.ts, server/calendars.ts, TASK-2, TASK-5, TASK-8, TASK-15 |
 | [tsukibito gets only a part of a long answer](0021-tsukibito-gets-only-a-part-of-a-long-answer.md) | server/appMessages.ts, server/chatStore.ts, TOKEN-2 |
 | [The app takes no review or change that skips a standard](0022-the-app-takes-no-review-or-change-that-skips-a-standard.md) | server/standards.ts, server/answers.ts, REVIEW-11, REVIEW-12, DEV-13 |
+| [Secrets are hidden in the requests to the models](0023-secrets-are-hidden-in-the-requests-to-the-models.md) | server/secretGuard.ts, server/claude/door.ts, server/copilot/door.ts, SAFE-13 |
 
 ## Replaced
 

@@ -31,7 +31,7 @@ export type Place =
   | { kind: "project"; id: string; view: ProjectView; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }
-  /** The page, or the file with the place of a setting in it */
+  /** The page or the file, with the place in it to go to */
   | { kind: "settings"; json: boolean; setting?: string }
   | { kind: "chat"; id: string };
 
@@ -41,10 +41,12 @@ const NEW_PROJECT = "new-project";
 const TASKS = "tasks";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
+export const SECRETS = "secrets";
 
 export const homeLink = "#";
 export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const settingsLink = `#${SETTINGS}`;
+export const secretsLink = `#${SETTINGS}/${SECRETS}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;
 export const newProjectLink = (from?: string) => `#${[NEW_PROJECT, ...(from ? [from] : [])].join("/")}`;
@@ -74,7 +76,10 @@ function readPlace(): Place {
   const page = PAGES.find((page) => page === hash);
   if (page) return { kind: page };
   const [kind, ...parts] = hash.split("/");
-  if (kind === SETTINGS) return { kind, json: parts[0] === JSON_VIEW, setting: parts[1] };
+  if (kind === SETTINGS) {
+    const json = parts[0] === JSON_VIEW;
+    return { kind, json, setting: parts[json ? 1 : 0] };
+  }
   if (kind === NEW_PROJECT) return { kind, from: parts[0] };
   if (kind === TASKS) {
     return { kind, view: TASK_VIEWS.find((each) => each === parts[0]) ?? "list", task: parts[1] };

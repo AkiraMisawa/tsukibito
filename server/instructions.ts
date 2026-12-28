@@ -5,6 +5,7 @@ import type { ExpertProfile } from "./experts.ts";
 import { fileLines } from "./projectNews.ts";
 import type { ProjectProfile } from "./projects.ts";
 import type { Repository } from "./repositoryAddress.ts";
+import { MARK } from "./secretGuard.ts";
 
 // These are sent with every message.
 /** How much of what a project keeps is named in its instructions */
@@ -14,7 +15,8 @@ const MAX_INDEX_LENGTH = 8000;
 
 const MANNERS = `- Reply in the language the user writes in. Lead with the conclusion and keep it short
 - Say so when you don't know, and mark guesses as guesses
-- For things that change, such as prices, weather or news, check a public page and add its URL`;
+- For things that change, such as prices, weather or news, check a public page and add its URL
+- ${MARK} stands for a password, key or token that the app keeps from you. Work without it, don't ask for it and leave it out of what you write`;
 
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;

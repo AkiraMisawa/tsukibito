@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Config, ConfigFile } from "../shared/config.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { FileChange } from "../shared/chat.ts";
 import type { Unshared } from "../shared/sharing.ts";
 import { Agent } from "./agent.ts";
 import { personalRepository, sharedExperts } from "./config.ts";
@@ -156,20 +157,22 @@ export class Host {
 
   /** What an expert has and the others don't. null as long as that isn't known */
   async compareExpert(id: string): Promise<Unshared | null> {
-    const { experts } = await this.#agent;
+    const { experts, secrets } = await this.#agent;
     const { copy } = this.sharing;
-    return copy?.updatedAt ? copy.proposals.compare(experts.place(id)) : null;
+    if (!copy?.updatedAt) return null;
+    return copy.proposals.compare(experts.place(id), (file) => secrets.holdsSecret(file, null, file.path));
   }
 
   /** Opens a pull request with files of an expert, because the user asked for it. */
   async proposeExpert(id: string, choice: Choice): Promise<void> {
-    const { experts } = await this.#agent;
+    const { experts, secrets } = await this.#agent;
     const { name } = experts.get(id);
+    const hasSecret = (file: FileChange) => secrets.holdsSecret(file, null, file.path);
     // The others may have merged the last files. They should be here before more are compared.
     if (this.#config.sharing.autoUpdate) await this.sharing.update();
     await this.sharing.use(async (copy, signal) => {
       if (!copy?.updatedAt) throw new UserError("sharing-off");
-      await copy.proposals.propose(experts.place(id), name, choice, { signal });
+      await copy.proposals.propose(experts.place(id), name, choice, hasSecret, { signal });
     });
   }
 
