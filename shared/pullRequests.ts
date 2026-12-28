@@ -17,11 +17,16 @@ export type PullRequest = {
   comments: number;
   /** Whether a reviewer agrees, and nobody asks for changes */
   approved: boolean;
+  /** Whether it conflicts with what others have merged */
+  conflicts: boolean;
   /** Whether the user should decide what happens next */
   needsWork: boolean;
   /** Why the app could not look at it */
   problem: Problem | null;
 };
 
-/** Whether the expert begins with comments right away, or what holds it back: a stop of the user or the tokens of today */
-export type OnComments = "begins" | "paused" | "used-up";
+/**
+ * Whether the expert begins right away with what is new, or what holds it back: a stop of the user,
+ * the tokens of today, or checks that it can't get to pass
+ */
+export type OnComments = "begins" | "paused" | "used-up" | "stuck";

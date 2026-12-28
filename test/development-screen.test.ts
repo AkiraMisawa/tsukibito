@@ -1,11 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { placeOf } from "../server/repositoryAddress.ts";
 import { card, message, open, page, readyToSend, reply, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { home, restartWith, settle, SHELL_TOOL } from "./harness.ts";
-import { propose, publish } from "./published.ts";
+import { FIRST, home, post, restartWith, settle, SHELL_TOOL } from "./harness.ts";
+import { check, propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -97,7 +98,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   await open();
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   const line = page.locator(".on-comments");
-  await line.getByText("It still asks before it publishes.").waitFor();
+  await line.getByText("It asks before it publishes.").waitFor();
   await ask("Two");
   await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
   expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
@@ -117,4 +118,56 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   expect(await published.getByText("The price is not the job of this file.").isVisible()).toBe(false);
   await more.click();
   await published.getByText("The price is not the job of this file.").waitFor();
+});
+
+test("the user has conflicts resolved, and sees which files had some", { tags: ["DEV-11", "DEV-12", "DEV-18"] }, async () => {
+  const forge = await startFakeForge();
+  await publish(forge);
+  const others = Object.fromEntries(["a", "b", "c", "d"].map((name) => [`${name}.txt`, `in ${name}\n`]));
+  await forge.commit({ ...others, "price.txt": "one\ntwo\n3\n" });
+  await check(6);
+  await restartWith({ words: ["Resolved"], calls: [{ name: "update_copy", args: { repository: "pricer" } }] });
+  await open();
+  await page.getByRole("navigation").getByRole("link", { name: "Developer" }).click();
+  const line = page.locator(".pull-request");
+  await line.getByText("Has conflicts").waitFor();
+  await line.getByRole("button", { name: "Have Developer look at it" }).click();
+  await page.locator(".message.assistant").getByText("Resolved").waitFor();
+  await line.waitFor({ state: "detached" });
+
+  const [copy] = copies() as [string];
+  writeFileSync(join(copy, "price.txt"), "1\n3\n");
+  for (const name of ["e", "f", "g"]) writeFileSync(join(copy, `${name}.txt`), `in ${name}\n`);
+  const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
+  await ask("Publish it");
+  await card().getByText("Both sides had changed the same place in price.txt").waitFor();
+  await card().getByText("takes in what others have merged into main").waitFor();
+  // What others have changed isn't part of it. Only the file with the conflict begins open.
+  const files = card().locator(".changed-files details");
+  expect(await files.locator("summary .path").allTextContents()).toEqual(["e.txt", "f.txt", "g.txt", "price.txt"]);
+  expect(await card().locator(".changed-files details[open] .path").allTextContents()).toEqual(["price.txt"]);
+  await button("Allow").click();
+  await page.locator(".published").getByText("Take in main").waitFor();
+  expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
+});
+
+test("where the user always allows changes, they still see which files had conflicts", { tags: ["DEV-17", "DEV-18"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  await forge.commit({ "price.txt": "one\ntwo\n3\n" });
+  await restartWith({ words: ["Resolved"], calls: [{ name: "update_copy", args: { repository: "pricer" } }] });
+  await post(`/api/chats/${id}/messages`, { text: "Take in main", model: FIRST });
+  await settle();
+
+  writeFileSync(join(copies()[0]!, "price.txt"), "1\n3\n");
+  const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  await ask("Publish it");
+  const published = page.locator(".published").filter({ hasText: "Take in main" });
+  await published.getByText("Both sides had changed the same place in price.txt. Check how that is resolved.").waitFor();
+  expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
 });

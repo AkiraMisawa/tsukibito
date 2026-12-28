@@ -26,7 +26,7 @@ export type RequestRecord = {
   trigger?: string;
   /** Set if the review agent began by itself */
   automatic?: boolean;
-  /** Whether the expert begins by itself with comments on its pull requests */
+  /** Whether the expert begins by itself with what is new on its pull requests */
   onComments?: boolean;
   /** Names the folder with its copies of repositories, if the expert has any */
   workspace?: string;

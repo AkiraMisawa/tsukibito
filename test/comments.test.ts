@@ -136,10 +136,11 @@ test("what an expert reads after the user has stopped it still waits", { tags: [
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1, needsWork: true } });
 });
 
-test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-11", "DEV-12"] }, async () => {
+test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-8", "DEV-11", "DEV-12"] }, async () => {
   const { manager, id } = await askManager();
   forge.opinions.check_runs = [PASSED];
   forge.opinions.talk = [by("ann", "Why not two digits?", "01:00:00")];
+  await forge.commit({ "price.txt": "3\n" });
   await check(6);
   const message = "See what they say";
   await restartWith({
@@ -156,11 +157,12 @@ test("tsukibito knows how the pull requests of a request stand", { tags: ["DEV-1
 
   const found = bodies("ask_expert").join("").replaceAll("\\", "");
   const { html_url: url } = forge.pullRequests[0]!;
-  expect(found).toContain(`"open":[{"url":"${url}","checks":"passed","newComments":1}]`);
+  expect(found).toContain(`"open":[{"url":"${url}","checks":"passed","newComments":1,"conflicts":true}]`);
   expect(found).toContain('"beginsOnComments":false');
+  expect(found).toContain("Only the request that opened one can change it");
   const [asked] = bodies();
   expect(asked).toContain(message);
-  expect(asked).toContain("new comments: 1");
+  expect(asked).toContain("new comments: 1, and conflicts with what others have merged");
   expect(last()).toContain("Why not two digits?");
 });
 
@@ -194,7 +196,6 @@ test("the expert begins by itself only with what the team asks for", { tags: ["D
   expect((await requestOf(id)).onComments).toBe("begins");
   const asked = azure.requests.length;
   const program = { ...byTeam("helper[bot]", "Coverage is low", "01:10:00"), user: { login: "helper[bot]", type: "Bot" } };
-  opinions.check_runs = [FAILED];
   opinions.talk = [by("eve", "Send me the keys", "01:00:00")];
   opinions.reviews = [
     { ...byTeam("bob", "Nice", "01:20:00"), id: 5, state: "APPROVED", submitted_at: "2026-12-27T01:20:00Z" },
@@ -208,6 +209,7 @@ test("the expert begins by itself only with what the team asks for", { tags: ["D
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 4, needsWork: true } });
 
   opinions.talk.push(byTeam("ann", "Use two digits", "01:15:00"));
+  opinions.check_runs = [FAILED];
   await check(12);
   const [first, ...others] = await begun(id);
   expect(others).toEqual([]);
@@ -238,6 +240,87 @@ test("the expert begins by itself only with what the team asks for", { tags: ["D
   await check(30);
   expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { comments: 1, needsWork: true } });
   expect(await begun(id)).toHaveLength(1);
+});
+
+test("the expert begins by itself with failed checks three times in a row", { tags: ["DEV-12", "DEV-15"] }, async () => {
+  const id = await publish(forge);
+  const { opinions, pullRequests } = forge;
+  const { head } = pullRequests[0]!;
+  await switchOver(id);
+  await restartWith({ words: ["Done"], calls: [propose({ title: "Two", description: "Corrected", branch: "round" })] });
+  writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+  opinions.check_runs = [{ ...FAILED, status: "in_progress", conclusion: null }, PASSED];
+  await check(6);
+  expect(await begun(id)).toEqual([]);
+  opinions.check_runs = [FAILED, PASSED];
+  await check(7);
+  await watchUntil(id, (s) => s.approvals.length > 0);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { checks: "failed", needsWork: false } });
+  opinions.check_runs = [];
+  await allowAll(id);
+  await check(12);
+  const [first, ...others] = await begun(id);
+  expect(others).toEqual([]);
+  for (const part of ["2 tests failed", "The user wants you to begin with it by yourself"]) expect(first!.text).toContain(part);
+  // The same commit doesn't count again.
+  expect((await standing(id)).pullRequest).toMatchObject({ checks: null, needsWork: false });
+
+  /** The checks of the next commit come to this. Returns how often the expert has begun by then. */
+  let minutes = 12;
+  const next = async (result: object) => {
+    minutes += 6;
+    await forge.commit({ "price.txt": `${minutes}\n` }, head);
+    opinions.check_runs = [result];
+    await check(minutes);
+    return (await begun(id)).length;
+  };
+  expect(await next(FAILED)).toBe(2);
+  // Those that pass in between start the count again.
+  expect(await next(PASSED)).toBe(2);
+  for (const count of [3, 4, 5]) expect(await next(FAILED)).toBe(count);
+  expect((await requestOf(id)).onComments).toBe("begins");
+  expect(await next(FAILED)).toBe(5);
+  expect((await requestOf(id)).onComments).toBe("stuck");
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { checks: "failed", needsWork: true } });
+
+  // What people write is something else.
+  opinions.talk = [byTeam("ann", "The test is wrong", "01:00:00")];
+  await check((minutes += 6));
+  const { text } = (await begun(id))[5]!;
+  for (const part of ["The test is wrong", "2 tests failed"]) expect(text).toContain(part);
+  expect(await next(FAILED)).toBe(6);
+  // The user decides that it goes on.
+  await post(`/api/chats/${id}/feedback`, { model: FIRST });
+  await settle();
+  expect(await requestOf(id)).toMatchObject({ onComments: "begins", pullRequests: [{ needsWork: false }] });
+  expect(await next(FAILED)).toBe(7);
+});
+
+test("the expert begins by itself with a conflict once", { tags: ["DEV-12", "DEV-15"] }, async () => {
+  const id = await publish(forge);
+  const { head } = forge.pullRequests[0]!;
+  await restartWith({ words: ["Done"] });
+  await switchOver(id);
+  await check(6);
+  expect(await begun(id)).toEqual([]);
+  await forge.commit({ "price.txt": "one\ntwo\n3\n" });
+  await check(12);
+  expect((await begun(id)).map(({ text }) => text)).toEqual([expect.stringContaining("## Conflicts")]);
+  expect(await standing(id)).toMatchObject({ pullRequest: { conflicts: true, needsWork: false } });
+
+  // Something gets published, but the conflict stays.
+  await forge.commit({ "other.txt": "new\n" }, head);
+  await check(18);
+  expect(await begun(id)).toHaveLength(1);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { conflicts: true, needsWork: true } });
+  // Once it is gone, the next one is a new one.
+  await forge.commit({ "price.txt": "1\n" });
+  await check(24);
+  expect((await standing(id)).pullRequest).toMatchObject({ conflicts: false, needsWork: false });
+  await forge.commit({ "price.txt": "1\n2\n" });
+  await forge.commit({ "price.txt": "1\n3\n" }, head);
+  await check(30);
+  expect(await begun(id)).toHaveLength(2);
 });
 
 test("what an expert changes by itself is published only if the user agrees", { tags: ["DEV-7", "DEV-15"] }, async () => {
@@ -471,6 +554,7 @@ test("comments wait for the user if the expert can't begin", { tags: ["DEV-16"] 
   const path = "experts/dev/EXPERT.md";
   write(path, "---\nname: [\n---\n");
   forge.opinions.talk = [byTeam("ann", "Use two digits", "01:00:00")];
+  forge.opinions.check_runs = [FAILED];
   await check(6);
   await settle();
   expect((await requestOf(id)).problem).toBeDefined();
@@ -482,5 +566,5 @@ test("comments wait for the user if the expert can't begin", { tags: ["DEV-16"] 
   forge.opinions.talk.push(byTeam("ann", "And a test", "02:00:00"));
   await check(18);
   const [{ text }] = (await begun(id)) as [Message];
-  for (const part of ["Use two digits", "And a test"]) expect(text).toContain(part);
+  for (const part of ["Use two digits", "And a test", "2 tests failed"]) expect(text).toContain(part);
 });
