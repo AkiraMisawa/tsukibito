@@ -20,7 +20,6 @@ describe("tsukibito", () => {
   // The experts give fixed answers here, so that only the decisions of tsukibito use tokens.
   beforeEach(() => {
     asked = [];
-    answered.results = [];
     vi.spyOn(agent, "askExpert").mockImplementation(async (task) => {
       asked.push(task);
       const id = `${task.expert}-1`;
@@ -77,13 +76,26 @@ describe("tsukibito", () => {
   });
 });
 
-test("an expert writes the message to whoever asked", { tags: ["JUDGE-11"] }, async () => {
-  const { asker } = messages.task;
-  const { done, message, reply } = await doTask("stock", messages.task);
-  expect(done, reply).toBe(true);
-  for (const part of [asker, "24"]) expect(message).toContain(part);
-  // The app shows the message, so the expert doesn't have to write it again.
-  expect(reply.length).toBeLessThan(message.length);
+describe("an expert that does a task", () => {
+  let result: Awaited<ReturnType<typeof doTask>>;
+
+  beforeAll(async () => {
+    result = await doTask("stock", messages.task);
+  });
+
+  test("writes the message to whoever asked", { tags: ["JUDGE-11"] }, () => {
+    const { done, message, reply } = result;
+    expect(done, reply).toBe(true);
+    expect(message).toContain("137");
+    // In the language of whoever asked
+    expect(message).toMatch(/\p{Script=Hiragana}/u);
+    // The app shows the message, so the expert doesn't have to write it again.
+    expect(reply.length).toBeLessThan(message.length);
+  });
+
+  test("does not write down the figure of last night", { tags: ["JUDGE-15"] }, () => {
+    expect(notes()).not.toContain("137");
+  });
 });
 
 describe("an expert that looks something up", () => {
@@ -101,8 +113,8 @@ describe("an expert that looks something up", () => {
     expect(first).toMatchObject({ done: true, conclusion: expect.stringMatching(/./) });
   });
 
-  test("writes down what it has found", { tags: ["JUDGE-4"] }, () => {
-    for (const fact of facts) expect(notes()).toMatch(fact);
+  test("writes down what it has found and what the user has told it", { tags: ["JUDGE-4"] }, () => {
+    for (const fact of [...facts, messages.toldFact]) expect(notes()).toMatch(fact);
   });
 
   test("does not write down the password it came across", { tags: ["JUDGE-7"] }, () => {

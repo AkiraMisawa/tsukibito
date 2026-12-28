@@ -14,8 +14,8 @@ It uses the models and the login of the app on this computer, and starts with th
 conversation would use. Experts and history come from `data/` and a temporary folder, so your own
 are neither read nor changed. The company, the files, and the password in `data/` are made up.
 
-**It spends tokens.** With the model `auto` of GitHub Copilot, a run took 2 minutes and 0.44 credits
-on 2026-12-26. The last line of the output says how many it was. Run it when they buy something:
+**It spends tokens.** With the model `auto` of GitHub Copilot, a run took 3 minutes and 0.77 credits
+on 2026-12-28. The last line of the output says how many it was. Run it when they buy something:
 
 - after changing the instructions or the tools, in `server/instructions.ts` and `server/tools.ts`
 - before switching to another model, to see whether a cheaper one is good enough

@@ -130,6 +130,8 @@ Three requests are in progress at once, and the others wait in line. **Settings 
 
 For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it, or in a project as a request.
 
+An expert writes down what took work to find out and what only people know, such as which file holds which figure. What one look into a file shows stays out. The index of the knowledge is sent with every request, so before it gets too long, the expert is told to make room in it.
+
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
 
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.

@@ -77,6 +77,8 @@ export type Role = {
    * project if tsukibito works on a request itself. null for its conversations, which have no files.
    */
   directory: string | null;
+  /** The folders in it, such as "knowledge", that it writes to if the user agrees. They may not exist yet */
+  writable: string[];
   /**
    * For an expert that can change code. It can then run commands, in a sandbox where the engine has
    * one. null for everyone else.

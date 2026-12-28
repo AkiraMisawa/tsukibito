@@ -20,6 +20,7 @@ import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
+import { makeFolderFor } from "./newFolder.ts";
 import { PendingPermissions } from "./pendingPermissions.ts";
 import { isPartOfCommand, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
@@ -212,9 +213,10 @@ export class CopilotEngine implements Engine {
       mcpServers,
       availableTools,
       hooks: {
-        // Otherwise the SDK would run a tool without a question if its MCP server says that it only reads.
-        onPreToolUse: ({ toolName }) => {
+        onPreToolUse: ({ toolName, toolArgs }) => {
+          if (toolName === "create") makeFolderFor(toolArgs, role);
           if (known.has(toolName)) return;
+          // Otherwise the SDK would run a tool without a question if its MCP server says that it only reads.
           const permissionDecisionReason = "The user decides about tools of MCP servers.";
           return { permissionDecision: "ask", permissionDecisionReason };
         },

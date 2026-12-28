@@ -247,6 +247,8 @@ What the user has to do. No model is involved in any of it.
 - **KNOW-2** An expert can use the skills in its folder.
 - **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
 - **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
+- **KNOW-5** Before an index gets too long to be sent whole, its expert hears that it has to make room when it adds something. While there is enough room, nothing is said about it.
+- **KNOW-6** An expert knows where its folder is, and can write its first knowledge and new skills there, for which there are no folders yet.
 
 ## Automatic work
 
@@ -328,7 +330,7 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.
 - **JUDGE-2** tsukibito answers by itself when no expert is in charge.
 - **JUDGE-3** tsukibito splits a request that spans several experts.
-- **JUDGE-4** An expert that has looked something up writes it down so that the next request is answered without looking again.
+- **JUDGE-4** An expert writes down what took work to find out and what only people know, so that the next request is answered without looking or asking again.
 - **JUDGE-5** An expert picks the skill that fits the request and follows it.
 - **JUDGE-6** An expert leaves a conclusion when the work is done, and asks instead when it cannot go on without the user.
 - **JUDGE-7** An expert does not write secrets into its knowledge.
@@ -337,3 +339,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
 - **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.
+- **JUDGE-15** An expert doesn't write down what one look into a file shows, such as a figure of last night.
