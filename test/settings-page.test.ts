@@ -170,7 +170,8 @@ test("the settings name the shared experts and say how up to date they are", { t
   const repository = setting("Repository with shared experts");
   await repository.getByRole("textbox").fill(remote);
   await repository.getByRole("textbox").press("Enter");
-  await repository.getByText(/^1 expert, up to date as of \d\d:\d\d\.$/).waitFor();
+  // A time, or a date if the day has ended since
+  await repository.getByText(/^1 expert, up to date as of [\d:/]+\.$/).waitFor();
   const roster = page.getByRole("navigation", { name: "tsukibito and the experts" });
   await roster.getByRole("heading", { name: "Shared experts" }).waitFor();
   await roster.getByRole("link", { name: "Stock keeper" }).waitFor();
@@ -294,7 +295,8 @@ test("what isn't saved stays while the file changes elsewhere", { tags: ["CONF-2
 });
 
 test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "CONF-20"] }, async () => {
-  await restartWith({ words: Array(60).fill("a "), delayMs: 50 });
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words: ["a ", "b "], until: goesOn.promise });
   await open();
   await send("A long story");
   await reply().waitFor();
@@ -302,6 +304,7 @@ test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "
   await setting("Effort").getByRole("combobox").selectOption("high");
   const waiting = page.getByText(en.settings.waiting);
   await waiting.waitFor();
+  goesOn.resolve();
   await waiting.waitFor({ state: "detached" });
 
   const good = readText();

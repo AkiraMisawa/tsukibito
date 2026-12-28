@@ -207,17 +207,19 @@ const pause = async (paused: boolean) => {
 };
 
 test("a pause holds back what is in line, but not the user", { tags: ["AUTO-4", "REQ-7"] }, async () => {
-  const slow = { words: ["a", "b", "c"], delayMs: 300 };
-  await restartWith(slow, { parallelRequests: 1 });
+  const words = ["a", "b", "c"];
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words, until: goesOn.promise }, { parallelRequests: 1 });
   await post("/api/triggers", draft());
   const manual = await createChat({ expert: "stock" });
   await post(`/api/chats/${manual}/messages`, { text: "By hand", model: FIRST });
   await check(afternoon(1));
   expect(await runs()).toMatchObject([{ request: { state: "queued" } }]);
   await pause(true);
+  goesOn.resolve();
   await settle();
   expect(await runs()).toMatchObject([{ request: { state: "queued" } }]);
-  await restartWith(slow, { parallelRequests: 1 });
+  await restartWith({ words }, { parallelRequests: 1 });
   await settle();
   expect(sent()).toHaveLength(0);
 
@@ -239,13 +241,15 @@ test("a pause holds back what is in line, but not the user", { tags: ["AUTO-4", 
 });
 
 test("a pause breaks off what is in progress, which goes on afterwards", { tags: ["AUTO-4"] }, async () => {
-  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 300 });
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words: ["a", "b", "c", "d", "e"], until: goesOn.promise });
   await post("/api/triggers", draft());
   await check(afternoon(1));
   const [run] = await runs();
   await watchUntil(run!.id, ({ messages }) => messages.some(({ role }) => role === "assistant"));
   await post(`/api/chats/${run!.id}/messages`, { text: "And the pears", model: FIRST });
   await pause(true);
+  goesOn.resolve();
   await settle();
   const texts = async () => (await watchUntil(run!.id, () => true)).messages.map(({ text }) => text);
   // What the user has written in the meantime is not automatic.

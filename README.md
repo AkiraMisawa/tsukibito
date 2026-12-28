@@ -436,6 +436,7 @@ npm run dev:server   # The server. Restarts on changes
 npm run dev:web      # The UI at http://localhost:5173
 npm run typecheck
 npm test             # Uses the real SDKs, fake models and Google Chrome. Fetches Electron from GitHub once
+npm run test:changed # Repeats the tests that the branch changes, also with a slow app and at other times
 npm run eval         # Checks the decisions of a real model. Uses your account and spends tokens
 ```
 

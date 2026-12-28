@@ -46,15 +46,14 @@ test(
   { tags: ["CHAT-2", "CHAT-9", "REQ-2"] },
   async () => {
     addExpert("stock", "Stock");
-    const words = Array.from({ length: 200 }, (_, word) => `${word} `);
-    await restartWith({ words, delayMs: 50 });
+    await restartWith({ words: ["One two ", "three"], until: new Promise(() => {}) });
     await open();
     await talkTo("Stock");
     await send("Count");
-    await reply().getByText("3 4").waitFor();
+    await reply().getByText("One two").waitFor();
     await button("Stop").click();
     await button("Send").waitFor();
-    expect(await reply().textContent()).not.toContain("199");
+    expect(await reply().textContent()).not.toContain("three");
 
     const topic = page.locator(".topic");
     await topic.getByText("Needs you").waitFor();
@@ -432,7 +431,7 @@ test(
     // Four replies to 100 tokens each
     expect(await page.locator(".usage").textContent()).toBe("420 tokens · first");
     await talkTo("tsukibito");
-    expect(await progress.count()).toBe(0);
+    await expect.poll(() => progress.count()).toBe(0);
   },
 );
 
@@ -451,7 +450,8 @@ test(
       { name: "finish_request", args: { conclusion: "It is three" }, by },
     ];
     const words = ["Three ", "boxes ", "and ", "a ", "bag"];
-    await restartWith({ words, delayMs: 400, calls }, { parallelRequests: 1 });
+    const goesOn = Promise.withResolvers<void>();
+    await restartWith({ words, until: goesOn.promise, calls }, { parallelRequests: 1 });
     const { told, clickLast } = await watchNotifications();
     await open();
     await page.evaluate(() => Notification.requestPermission());
@@ -466,6 +466,7 @@ test(
     await bags.getByText("Goes out after this reply").waitFor();
     await bags.getByRole("button", { name: "Take back" }).click();
     await expect.poll(() => bags.count()).toBe(0);
+    goesOn.resolve();
     await expect.poll(() => unsent.count()).toBe(0);
     await page.locator(".message.user", { hasText: "Thanks" }).waitFor();
     expect(await page.getByText("And the bags").count()).toBe(0);
@@ -476,11 +477,14 @@ test(
     expect(await told()).toEqual([]);
 
     await tab("Usage").click();
-    await restartWith({ words: ["Four"], delayMs: 3000, calls: [count("Plums")] });
+    const ends = Promise.withResolvers<void>();
+    await restartWith({ words: ["Four"], until: ends.promise, calls: [count("Plums")] });
     await talkTo("tsukibito");
     await send("Count the plums");
     await page.getByRole("main").getByText("Plums").first().waitFor();
     await tab("Usage").click();
+    await message().waitFor({ state: "detached" });
+    ends.resolve();
     await expect.poll(told).toEqual(["Plums: Needs you"]);
     await clickLast();
     await page.getByText("needs a reply.").waitFor();
@@ -513,7 +517,7 @@ test("what is typed while a message is being sent stays", { tags: ["CHAT-11"] },
 });
 
 test("a conversation says that it goes on after the app was closed", { tags: ["REQ-7"] }, async () => {
-  await restartWith({ words: ["a", "b", "c", "d", "e"], delayMs: 1000 });
+  await restartWith({ words: ["a", "b"], until: new Promise(() => {}) });
   await open();
   await send("Count");
   await reply().waitFor();

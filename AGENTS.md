@@ -42,6 +42,15 @@ Run `npm run typecheck` and `npm test` before you commit. The tests use the real
 
 `npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.
 
+### Stable tests
+
+A test that fails now and then is a defect, of the test or of the app. Correct the cause. Don't run it again until it passes, and add no retry and no longer timeout.
+
+- After an action, wait for what you check, with `expect.poll()` or `waitFor()`. Reading once is too early on a slow computer: the page before is still there for a moment, and the screen shows a change before it is saved.
+- If something has to happen during a reply, hold the reply with `until`. `delayMs` only makes it likely.
+- If the day or the time matters, set the clock.
+- Run `npm run test:changed` before you open a pull request. It repeats the tests that your branch changes, also with a slow app, with a quick model and at other times. The checks of a pull request do the same on every system.
+
 ## Pull requests
 
 - A pull request that changes what the user sees shows it in its description: a short GIF or screenshots of every new feature in use. Take new ones when a later commit changes the screens again. A pull request that doesn't change the screens needs no pictures.

@@ -40,7 +40,7 @@ const TOOLS: [common: string, own: string, translate?: (args: Input) => Input][]
  * fake Azure OpenAI and records the requests in the same form, so that a test fits both.
  */
 export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> {
-  const { words, delayMs = 0 } = options;
+  const { words, delayMs = 0, until } = options;
   const requests: FakeModel["requests"] = [];
   const calls = (options.calls ?? []).map((call) => [call].flat()).flatMap(withReading);
 
@@ -102,6 +102,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
         if (res.destroyed) return;
         send("content_block_delta", { index: 0, delta: { type: "text_delta", text } });
         await sleep(delayMs);
+        await until;
       }
       send("content_block_stop", { index: 0 });
     }

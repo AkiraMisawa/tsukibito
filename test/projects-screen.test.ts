@@ -17,6 +17,7 @@ import {
   talkTo,
   watchNotifications,
 } from "./browser.ts";
+import { ahead } from "./conditions.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./harness.ts";
@@ -609,7 +610,8 @@ test("the user hears of a project what they want to hear", { tags: ["AUTO-9", "P
   await expect.poll(file).not.toContain("notify");
 });
 
-test("the user sees what a project has used, and what for", { tags: ["USAGE-5"] }, async () => {
+// Copilot dates the requests that ended in this month.
+test.skipIf(ahead !== 0)("the user sees what a project has used, and what for", { tags: ["USAGE-5"] }, async () => {
   addExpert("stock", "Stock");
   const calls = [
     { ...ask("Count"), by: "Count the stock" },

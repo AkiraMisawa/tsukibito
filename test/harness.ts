@@ -11,6 +11,7 @@ import { configPath } from "../server/config.ts";
 import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
+import { condition } from "./conditions.ts";
 import { startFakeAzure, type FakeModel, type FakeOptions } from "./fake-azure.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 
@@ -47,7 +48,8 @@ export async function start(more: object = {}) {
   app = createApp(host, inject("webRoot"));
 }
 
-const startFake = WITH_CLAUDE ? startFakeClaude : startFakeAzure;
+const startFake = (options: FakeOptions) =>
+  (WITH_CLAUDE ? startFakeClaude : startFakeAzure)(condition.quickModel ? { ...options, delayMs: 0 } : options);
 
 beforeEach(async () => {
   vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
