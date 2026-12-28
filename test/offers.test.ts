@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { JudgedSteps } from "../server/judgedSteps.ts";
-import { Offers, placesAbove } from "../server/offers.ts";
+import { Offers } from "../server/offers.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
+import { placesAbove } from "../server/sites.ts";
 
 let folder: string;
 let judged: JudgedSteps;
@@ -56,8 +57,12 @@ test("where something was stopped or refused, nothing is offered", { tags: ["SAF
   const site = "d.example.com";
   judged.add({ chatId: "old", step: { kind: "page", url: `https://${site}/`, site }, reason: "No", stopped: "open" });
   expect(offers().list().map(({ target }) => target)).toEqual(["*.example.org"]);
+  expect(offers().look("chat", "a.example.org")).toBe(true);
+  expect(offers().of("chat")).toBeDefined();
   permissions.add("another", "refused:page:d.example.org");
   expect(offers().list()).toEqual([]);
+  // Also what a conversation has already suggested
+  expect(offers().of("chat")).toBeUndefined();
 });
 
 test("no more is offered than the sites need", { tags: ["SAFE-29"] }, () => {
@@ -77,6 +82,8 @@ test("a conversation suggests a place once, until the user goes on", { tags: ["S
   expect(offers().look("first", "a.risk.example.com")).toBe(false);
   expect(offers().look("second", "a.risk.example.com")).toBe(false);
   expect(offers().of("first")).toMatchObject({ target: "*.risk.example.com", pages: 21 });
+  read(1, "d.risk.example.com");
+  expect(offers().of("first")).toMatchObject({ target: "*.risk.example.com", pages: 22 });
   expect(offers().answer("first", "declined")).toBe(true);
   expect(offers().answer("first", "allowed")).toBe(false);
   expect(permissions.always).toEqual([]);

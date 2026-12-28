@@ -1,39 +1,15 @@
-import { getDomain } from "tldts";
 import { covers, type Offer } from "../shared/permissions.ts";
 import { refusedSites } from "./chat.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
 import type { PermissionStore } from "./permissionStore.ts";
+import { placesAbove } from "./sites.ts";
 
 /** What makes it worth a question to the user: so many different sites, and so many pages in all */
 const LEAST = { sites: 3, pages: 20 };
 
-/** Services where each customer has a site. The public list of such places doesn't have these. */
-const SHARED = new Set([
-  "atlassian.net",
-  "force.com",
-  "notion.site",
-  "salesforce.com",
-  "service-now.com",
-  "sharepoint.com",
-  "slack.com",
-  "zendesk.com",
-]);
-
-/**
- * How a site can be allowed together with others of the same owner, those with the fewest others
- * first: "*.b.example.com" and "*.example.com" for a.b.example.com, but not "*.co.jp" for example.co.jp.
- */
-export function placesAbove(site: string): string[] {
-  const owner = getDomain(site, { allowPrivateDomains: true });
-  if (!owner || SHARED.has(owner)) return [];
-  const names = site.split(".");
-  const more = names.length - owner.split(".").length;
-  return names.slice(0, more).map((_, index) => `*.${names.slice(index + 1).join(".")}`);
-}
-
 /** `over` means that the conversation went on, so that it doesn't show any more */
-type Saved = Offer & { chatId: string; over?: boolean };
+type Saved = Pick<Offer, "target" | "answer"> & { chatId: string; over?: boolean };
 
 /**
  * Suggests to allow several sites together, so that the automatic mode checks less and the list of
@@ -83,22 +59,28 @@ export class Offers {
 
   /** Called when a page of `site` was opened for a conversation. Returns whether that suggests something now. */
   look(chatId: string, site: string): boolean {
-    if (this.of(chatId)) return false;
+    if (this.#open(chatId)) return false;
     const offer = this.list().find(
       ({ target }) =>
         isBelow(site, target) &&
         !this.#made.some((made) => made.target === target || (made.answer === "declined" && isBelow(made.target, target))),
     );
-    if (offer) this.#save([...this.#made, { ...offer, chatId }]);
+    if (offer) this.#save([...this.#made, { target: offer.target, chatId }]);
     return !!offer;
   }
 
-  /** What a conversation suggests, or what the user has answered to that */
+  /**
+   * What a conversation suggests, as long as there is still a reason for it, or what the user has
+   * answered to that
+   */
   of(chatId: string): Offer | undefined {
-    const made = this.#made.find((one) => one.chatId === chatId && !one.over);
-    if (!made) return undefined;
-    const { target, sites, pages, answer } = made;
-    return { target, sites, pages, answer };
+    const made = this.#open(chatId);
+    if (made?.answer) return { target: made.target, sites: [], pages: 0, answer: made.answer };
+    return made && this.list().find(({ target }) => target === made.target);
+  }
+
+  #open(chatId: string): Saved | undefined {
+    return this.#made.find((one) => one.chatId === chatId && !one.over);
   }
 
   /** Returns false if the conversation suggests nothing any more. */
@@ -112,7 +94,7 @@ export class Offers {
 
   /** The user goes on with the conversation. Returns whether it had suggested something. */
   leave(chatId: string): boolean {
-    const hasOne = !!this.of(chatId);
+    const hasOne = !!this.#open(chatId);
     if (hasOne) this.#change(chatId, { over: true });
     return hasOne;
   }

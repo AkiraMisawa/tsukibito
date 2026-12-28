@@ -188,7 +188,7 @@ test("a conversation suggests once to allow sites together", { tags: ["SAFE-1", 
   const suggested = { target: "*.corp.invalid", sites: ["a.corp.invalid", "b.corp.invalid", "c.corp.invalid"], pages: 20 };
   expect(await offer()).toEqual(suggested);
   expect((await post(`/api/chats/${id}/offer`, { answer: "allowed" })).status).toBe(204);
-  expect(await offer()).toEqual({ ...suggested, answer: "allowed" });
+  expect(await offer()).toMatchObject({ target: "*.corp.invalid", answer: "allowed" });
   expect((await post(`/api/chats/${id}/offer`, { answer: "declined" })).status).toBe(409);
 
   await talk(id, "Go on");

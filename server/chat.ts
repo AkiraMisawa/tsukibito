@@ -15,10 +15,11 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import type { Judge } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
-import { placesAbove, type Offers } from "./offers.ts";
+import type { Offers } from "./offers.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
 import type { SecretGuard } from "./secretGuard.ts";
+import { placesAbove } from "./sites.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
@@ -316,7 +317,7 @@ export class Chat {
       if (scope && question.kind === "tool" && question.readOnly) this.#judged.add(scope);
     }
     judged.add({ chatId: this.id, step, reason, stopped: decision === "stop" ? "open" : undefined });
-    if (question.kind === "page" && !this.#automatic) this.#options.onOpened(question.site);
+    if (question.kind === "page" && decision === "allow" && !this.#automatic) this.#options.onOpened(question.site);
     this.showJudged();
     return decision === "stop" ? { kind: "stop", reason } : { kind: "pass" };
   }
