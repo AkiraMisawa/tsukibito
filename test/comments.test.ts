@@ -369,13 +369,11 @@ test("comments aren't the words of the user", { tags: ["DEV-15", "SAFE-20"] }, a
   await switchOver(id);
   forge.opinions.talk = [byTeam("ann", "Use two digits", "01:00:00")];
   await check(6);
-  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  expect(approvals).toMatchObject([{ kind: "page", doubt: "Nobody has asked for it" }]);
+  await settle();
+  expect(await requestOf(id)).toMatchObject({ stoppedSteps: [{ reason: "Nobody has asked for it" }] });
   expect(azure.judged).toHaveLength(1);
   expect(azure.judged[0]!.text).toContain("userWrote");
   expect(azure.judged[0]!.text).not.toContain("two digits");
-  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
-  await settle();
 });
 
 test("comments share a number of tokens per day", { tags: ["DEV-16"] }, async () => {
