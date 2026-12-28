@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
 import { message, open, page, person, send, tab, watchNotifications } from "./browser.ts";
 import { addExpert } from "./folders.ts";
-import { azure, post, restartWith, settle } from "./harness.ts";
+import { azure, get, post, restartWith, settle } from "./harness.ts";
 
 const card = () => page.getByRole("region", { name: "Decision" });
 const own = () => page.locator(".message.user").last();
@@ -153,6 +154,26 @@ test("the user asks back, or closes the question", { tags: ["ASK-3", "ASK-4", "A
   expect(await card().getByRole("link").count()).toBe(0);
   await press("Close without an answer");
   await expect.poll(() => card().count()).toBe(0);
+});
+
+test("a reply to an expert is there only once when the answer arrives", { tags: ["ASK-6"] }, async () => {
+  const conclusion = { by: "Instructions for stock", name: "finish_request", args: { conclusion: "16" } };
+  await begin(ask, conclusion);
+  await page.getByText("is finished.").waitFor();
+  await settle();
+  // The screen hears of the answer before it loads the list again. Here, the list stays as it is until then.
+  const chats = await get<ChatSummary[]>("/api/chats");
+  const { request } = chats.find(({ request }) => request)!;
+  const sent = [{ text: "And the rest?" }];
+  request!.replies = { chatId: request!.askedBy!.chatId, sent, at: new Date().toISOString() };
+  await page.route("**/api/chats?q=", (route) => route.fulfill({ json: chats }));
+  await own().getByText("And the rest?").waitFor();
+  await page.getByText("is finished.").hover();
+  await page.getByRole("button", { name: "Reply to Stock" }).click();
+  await message().fill("And the rest?");
+  await message().press("Enter");
+  await page.getByText("has an answer for you.").waitFor();
+  expect(await page.locator(".message.user", { hasText: "And the rest?" }).count()).toBe(1);
 });
 
 test("the user replies to an answer, or to a part of it", { tags: ["ASK-5", "ASK-6"] }, async () => {

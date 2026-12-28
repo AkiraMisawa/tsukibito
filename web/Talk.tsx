@@ -274,7 +274,16 @@ export function Talk(props: TalkProps) {
     ),
   ];
   /** What experts are still to answer that the user has told them here */
-  const unanswered = chats.filter(({ request }) => chatId && request?.replies?.chatId === chatId);
+  const unanswered = chats.filter(({ id, request }) => {
+    const { replies } = request ?? {};
+    return chatId && replies?.chatId === chatId && !hasAnswered(id, replies.at);
+  });
+
+  /** The answer arrives here before the list of conversations, which loads now and then, knows of it. */
+  function hasAnswered(id: string, at: string): boolean {
+    const results = chat.queue.flatMap(({ results = [] }) => results);
+    return results.some((result) => result.id === id && result.replies && result.at! >= at);
+  }
 
   function renderInquiry({ inquiry, request, from }: (typeof inquiries)[number]) {
     const asker = request ?? chatId!;
