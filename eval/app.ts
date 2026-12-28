@@ -93,7 +93,8 @@ export const answered: { results: RequestResult[]; followUp: boolean } = { resul
 export const talk = (expert: string | undefined, ...messages: string[]): Promise<Outcome> =>
   talkIn(undefined, expert, ...messages);
 
-export const addProject = (name: string): string => agent.projects.add(projectSchema.parse({ name }));
+export const addProject = (name: string, ...folders: string[]): string =>
+  agent.projects.add(projectSchema.parse({ name, folders }));
 
 /** Talks to an expert in a project. */
 export async function talkIn(

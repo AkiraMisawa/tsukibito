@@ -18,6 +18,7 @@ export class SheetSaver {
   #document!: WorkbookDocument;
   #unsaved: WorkbookDocument | null = null;
   #saving = false;
+  #lastSaving: Promise<void> | undefined;
 
   constructor(send: Send) {
     this.#send = send;
@@ -43,7 +44,13 @@ export class SheetSaver {
 
   /** Also tries again what could not be saved. */
   save(): void {
-    if (!this.#saving) void this.#saveAll();
+    if (!this.#saving) this.#lastSaving = this.#saveAll();
+  }
+
+  /** Waits for what is being saved. Returns whether everything is. */
+  async settle(): Promise<boolean> {
+    await this.#lastSaving;
+    return !this.isBusy;
   }
 
   forget(): void {

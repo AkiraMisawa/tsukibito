@@ -2,10 +2,17 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
+import { originOf, readTable } from "./origins.ts";
 import { fileLines } from "./projectNews.ts";
 import type { Keeping, ProjectProfile } from "./projects.ts";
 import { refuseMark } from "./secretGuard.ts";
-import { correctSpreadsheet, isSpreadsheet, readSpreadsheet, writeSpreadsheet } from "./spreadsheets.ts";
+import {
+  correctSpreadsheet,
+  isSpreadsheet,
+  readSpreadsheet,
+  writeSpreadsheet,
+  type Sources,
+} from "./spreadsheets.ts";
 import { tool } from "./tool.ts";
 import { normalize, wordsOf } from "./words.ts";
 
@@ -21,12 +28,17 @@ const keepSchema = z.strictObject({
     .describe(
       "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. Empty to delete the file",
     ),
-  replace: z.boolean().optional().describe("Whether to replace a file of this name. Read it first"),
+  replace: z.boolean().optional().describe("To replace a file of this name. Read it first"),
   part: z.string().optional().describe("To correct a file: the exact text in it that content replaces"),
 });
 
 const copySchema = keepSchema.extend({
-  copy: z.string().optional().describe("Path of a file to copy, instead of content"),
+  copy: z
+    .string()
+    .optional()
+    .describe(
+      "Path of a file to copy, instead of content. For a sheet with the rows of a CSV, content has only === Data: path ===. Formulas name its whole columns: Data!B:B",
+    ),
 });
 
 type Keeper = {
@@ -54,34 +66,43 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
   async function saveSpreadsheet(
     keeping: Omit<Keeping, "content">,
     content: string,
+    read: Sources["read"],
     part?: string,
   ): Promise<ToolOutput> {
     const file = `${keeping.kind}/${keeping.name}`;
     const exists = projects.files(id).some((each) => each.file === file);
     if (!part && !(keeping.replace && exists)) {
-      const { bytes, notes } = await writeSpreadsheet(content);
-      return save({ ...keeping, content: { bytes } }, notes);
+      const { bytes, notes, origins } = await writeSpreadsheet(content, undefined, { origins: [], read });
+      return save({ ...keeping, content: { bytes }, origins }, notes);
     }
     const former = projects.readBytes(id, file);
-    const { bytes, notes } = part
-      ? await correctSpreadsheet(former.bytes, part, content)
-      : await writeSpreadsheet(content, former.bytes);
-    return save({ ...keeping, content: { bytes }, replace: true, updatedAt: former.updatedAt }, notes);
+    const sources = { origins: projects.sheetOrigins(id, file), read };
+    const { bytes, notes, origins } = part
+      ? await correctSpreadsheet(former.bytes, part, content, sources)
+      : await writeSpreadsheet(content, former.bytes, sources);
+    const { updatedAt } = former;
+    return save({ ...keeping, content: { bytes }, origins, replace: true, updatedAt }, notes);
   }
 
   async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<ToolOutput> {
     const { kind, name, content, copy, part, replace = false } = input;
     const keeping = { kind, name, replace, chatId, expert };
-    if (copy) {
-      const path = resolve(directory!, copy);
+    const find = async (place: string) => {
+      const path = resolve(directory ?? "", place);
       await agent.checkReading(chatId, path);
-      return save({ ...keeping, content: { path } });
+      return path;
+    };
+    if (copy) {
+      const origin = await originOf(await find(copy));
+      return save({ ...keeping, content: { path: origin.path }, origins: [origin] });
     }
     if (content === undefined) throw new Error("Give the content");
     // Not in the schema, because the SDK of Copilot would add it to the description.
     if (part === "") throw new Error("part is empty. Give the text to replace, or leave part out");
     refuseMark(content);
-    if (isSpreadsheet(name) && (content || part)) return saveSpreadsheet(keeping, content, part);
+    if (isSpreadsheet(name) && (content || part)) {
+      return saveSpreadsheet(keeping, content, async (place) => readTable(await find(place)), part);
+    }
     if (part) {
       const text = projects.replacePart(id, `${kind}/${name}`, part, content);
       return save({ ...keeping, content: { text }, replace: true });
@@ -126,7 +147,7 @@ export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = 
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
       const text = isSpreadsheet(file)
-        ? await readSpreadsheet(projects.readBytes(id, file).bytes, formulas)
+        ? await readSpreadsheet(projects.readBytes(id, file).bytes, formulas, projects.sheetOrigins(id, file))
         : projects.read(id, file);
       if (text === null) return "This file isn't text";
       return text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;

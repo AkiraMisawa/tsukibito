@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { allowedKinds } from "../shared/permissions.ts";
-import { nameOf, projectStates, type ShownFile } from "../shared/projects.ts";
+import { nameOf, projectStates, type OriginState, type ShownFile } from "../shared/projects.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { TaskView } from "../shared/tasks.ts";
@@ -20,6 +20,7 @@ import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import type { Host } from "./host.ts";
 import { listNotes, readNote } from "./notes.ts";
+import { readAgain, stateOf } from "./origins.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
@@ -60,6 +61,10 @@ const savingSchema = z.strictObject({
   file: z.string().regex(/^files\/[^/\\]+\.xlsx$/i),
   updatedAt: z.iso.datetime(),
   goesOn: z.stringbool().default(false),
+});
+const readingSchema = z.strictObject({
+  file: z.string().min(1),
+  origins: z.array(z.strictObject({ sheet: z.string().optional(), path: z.string().trim().min(1) })).min(1),
 });
 const answerSchema = z.strictObject({ decision: z.enum(["once", "session", "always", "deny"]) });
 const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
@@ -286,8 +291,20 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { file, updatedAt, goesOn } = query.data;
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const keeping = { kind: "files", name: nameOf(file), content: { bytes }, replace: true } as const;
-    projects.keep(c.req.param("id"), { ...keeping, updatedAt, goesOn });
-    return c.json(projects.versions(c.req.param("id"), file)[0]!);
+    const id = c.req.param("id");
+    projects.keep(id, { ...keeping, updatedAt, goesOn, origins: projects.sheetOrigins(id, file) });
+    return c.json(projects.versions(id, file)[0]!);
+  });
+
+  app.get("/api/projects/:id/origins", async (c) => {
+    const { projects } = await host.agent;
+    const { origins = [] } = projects.versions(c.req.param("id"), c.req.query("file") ?? "")[0]!;
+    return c.json((await Promise.all(origins.map(stateOf))) satisfies OriginState[]);
+  });
+
+  app.post("/api/projects/:id/read-again", async (c) => {
+    const { file, origins } = await readBody(c, readingSchema);
+    return c.json({ changed: await readAgain((await host.agent).projects, c.req.param("id"), file, origins) });
   });
 
   app.get("/api/projects/:id/copy", async (c) => {

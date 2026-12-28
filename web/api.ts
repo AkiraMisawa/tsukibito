@@ -13,6 +13,8 @@ import type { Allowed, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
+  Origin,
+  OriginState,
   Project,
   ProjectDraft,
   ProjectFile,
@@ -343,6 +345,20 @@ export async function fetchProjectFile(id: string, file: string, version: number
   return (await request(filePath(id, "file", file, version))).json();
 }
 
+/** What a file or its sheets were taken from, and whether that has changed since */
+export async function fetchOrigins(id: string, file: string): Promise<OriginState[]> {
+  return (await request(filePath(id, "origins", file))).json();
+}
+
+/** Reads files again, as a new version. Returns false if they hold what is there already. */
+export async function readOrigins(
+  id: string,
+  file: string,
+  origins: Pick<Origin, "sheet" | "path">[],
+): Promise<boolean> {
+  return (await (await send("POST", `${projectPath(id)}/read-again`, { file, origins })).json()).changed;
+}
+
 /** Makes an earlier version the newest one. */
 export async function restoreProjectFile(id: string, file: string, version: number): Promise<void> {
   await send("POST", `${projectPath(id)}/restore`, { file, version });
@@ -383,7 +399,7 @@ export async function saveSpreadsheet(
 }
 
 const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-const filePath = (id: string, way: "file" | "copy" | "versions", file: string, version?: number | null) =>
+const filePath = (id: string, way: "file" | "copy" | "versions" | "origins", file: string, version?: number | null) =>
   `${projectPath(id)}/${way}?${new URLSearchParams({ file, ...(version && { version: `${version}` }) })}`;
 
 /** With a query, only the conversations that contain its words. */

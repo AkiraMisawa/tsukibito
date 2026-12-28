@@ -19,7 +19,7 @@ test.for([
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 15_500 : 12_900],
   ["tsukibito in a project", { project: "move" }, 12_500],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 19_000 : 16_000],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 19_000 : 16_100],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 37_000 : 21_000],
 ] as const)(
   "what %s is sent every time stays small",
