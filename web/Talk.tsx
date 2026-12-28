@@ -14,6 +14,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
+import type { PullRequest } from "../shared/pullRequests.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   allowStopped,
@@ -21,6 +22,7 @@ import {
   answerInquiry,
   closeInquiry,
   createChat,
+  decideMerge,
   deleteChat,
   finishRequest,
   leaveStopped,
@@ -41,9 +43,11 @@ import { Composer } from "./Composer.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
+import { FixCard } from "./FixCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
+import { MergeCard } from "./MergeCard.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { PartList } from "./PartList.tsx";
@@ -62,7 +66,6 @@ import {
   tasksLink,
 } from "./place.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
-import { PullRequestLine } from "./PullRequestLine.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
@@ -224,11 +227,6 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  /** Has the expert go on with what checks and people say about its pull requests. */
-  async function fixPullRequest(): Promise<void> {
-    if (await act(() => passFeedback(chatId!, model!, effort))) chooseUsual();
-  }
-
   /** What was chosen counts for the message that has just been sent. The conversation keeps it. */
   function chooseUsual() {
     setPicked(null);
@@ -359,6 +357,91 @@ export function Talk(props: TalkProps) {
     );
   }
 
+  /** The requests whose pull requests the user can decide about. In a paused project the app leaves them alone. */
+  const free = [...(summary ? [summary] : []), ...askedHere].filter(({ request, inquiry }) => {
+    const isFree = request && ["waiting", "done"].includes(request.state) && request.approvals.length === 0;
+    return isFree && !inquiry && (!project || project.state === "active");
+  });
+  const fixes = free
+    .map((asked) => ({ asked, needy: asked.request!.pullRequests.filter(({ needsWork }) => needsWork) }))
+    .filter(({ needy }) => needy.length > 0);
+  /** Pull requests that the user can have merged now, or has */
+  const merges: { pullRequest: PullRequest; asked: ChatSummary }[] = free.flatMap((asked) =>
+    asked
+      .request!.pullRequests.filter(({ needsWork }) => !needsWork)
+      .filter(({ merge }) => merge.commit || (merge.done && asked.id !== chatId))
+      .map((pullRequest) => ({ pullRequest, asked })),
+  );
+
+  const offers = merges.filter(({ pullRequest: { merge } }) => merge.commit && !merge.waitsFor);
+
+  function renderMerge({ pullRequest, asked }: (typeof merges)[number]) {
+    const { url, repository, number, merge } = pullRequest;
+    const from = people(workerOn(asked.request));
+    if (merge.done) {
+      return <p className="event">{texts.merge.done(texts.review.name(repository, number))}</p>;
+    }
+    return (
+      <Line person={from}>
+        <MergeCard
+          pullRequest={pullRequest}
+          work={workOf(asked)}
+          ready={asked.id !== chatId || model !== undefined}
+          onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
+          onAnswer={(question, answer) => void tell(asked, question, answer)}
+        />
+      </Line>
+    );
+  }
+
+  function renderFix({ needy, asked }: (typeof fixes)[number]) {
+    const from = people(workerOn(asked.request));
+    return (
+      <Line person={from}>
+        <FixCard
+          pullRequests={needy}
+          name={from.name}
+          work={workOf(asked)}
+          ready={asked.id !== chatId || model !== undefined}
+          onFix={() => void fixPullRequests(asked)}
+          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onLeave={() => void act(() => leave(asked.id, needy))}
+        />
+      </Line>
+    );
+  }
+
+  /** Where the work of a request is, if it isn't on the screen */
+  function workOf({ id }: ChatSummary): string | undefined {
+    return id === chatId ? undefined : chatLink(id);
+  }
+
+  /** Answers a card about pull requests in the user's own words. */
+  function tell({ id, request }: ChatSummary, question: string, text: string): Promise<boolean> {
+    const said = { text: question, name: people(workerOn(request)).name, request: id };
+    const answer = { text, quote: toQuote(said, true) };
+    return id === chatId ? send(answer, []) : act(() => replyTo(id, chatId!, answer, []));
+  }
+
+  /** Has the expert go on with what checks and people say about its pull requests. */
+  async function fixPullRequests({ id }: ChatSummary): Promise<void> {
+    if (id !== chatId) await act(() => passFeedback(id, { from: chatId! }));
+    else if (await act(() => passFeedback(id, { model: model!, effort }))) chooseUsual();
+  }
+
+  async function leave(id: string, pullRequests: PullRequest[]): Promise<void> {
+    for (const { url, merge } of pullRequests) await decideMerge(id, url, merge.commit!, "leave");
+  }
+
+  /** Below the last result of the request that it comes from */
+  function placeOf(asked: ChatSummary): Pick<Placed, "after" | "at"> {
+    const has = ({ results = [] }: Message) => results.some(({ id }) => id === asked.id);
+    const held = chat.queue.findLast(has)?.results?.findLast(({ id }) => id === asked.id);
+    const index = held ? -1 : chat.messages.findLastIndex(has);
+    if (index < 0) return { at: held?.at ?? asked.updatedAt };
+    return { after: chat.messages.slice(0, index).filter(({ role }) => role === "user").length, at: "" };
+  }
+
   const placed: Placed[] = [
     ...inquiries.map((asked) => {
       const { id, after, askedAt } = asked.inquiry;
@@ -368,6 +451,16 @@ export function Talk(props: TalkProps) {
       id: asked.id,
       at: asked.request!.replies!.at,
       content: renderUnanswered(asked),
+    })),
+    ...fixes.map(({ needy, asked }) => ({
+      id: needy[0]!.url,
+      ...placeOf(asked),
+      content: renderFix({ needy, asked }),
+    })),
+    ...merges.map(({ pullRequest, asked }) => ({
+      id: pullRequest.url,
+      ...placeOf(asked),
+      content: renderMerge({ pullRequest, asked }),
     })),
   ];
 
@@ -482,7 +575,7 @@ export function Talk(props: TalkProps) {
           onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
-          questions={approvals.length + inquiries.length + stops.length}
+          questions={approvals.length + inquiries.length + fixes.length + offers.length + stops.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
             <Line
@@ -546,14 +639,6 @@ export function Talk(props: TalkProps) {
           </p>
         )}
         {request && <Made pullRequests={request.pullRequests} />}
-        {request?.pullRequests.filter(({ needsWork }) => needsWork).map((each) => (
-          <PullRequestLine
-            key={each.url}
-            pullRequest={each}
-            name={person.name}
-            onFix={!model || chat.running || (project && project.state !== "active") ? undefined : fixPullRequest}
-          />
-        ))}
         {request?.pullRequests.some(({ state }) => state === "open") && (
           <CommentsSwitch
             state={request.onComments}

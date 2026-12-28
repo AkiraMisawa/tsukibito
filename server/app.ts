@@ -87,8 +87,10 @@ const modelSchema = z.strictObject({
   effort: z.enum(efforts).nullable().default(null),
 });
 const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
-/** What the user says to an expert in the conversation of tsukibito that `from` names */
-const replySchema = saidSchema.extend({ from: z.string().min(1) }).refine(hasContent);
+/** The conversation of tsukibito in which the user has dealt with a request */
+const fromSchema = z.strictObject({ from: z.string().min(1) });
+/** What the user says to an expert there */
+const replySchema = saidSchema.extend(fromSchema.shape).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
@@ -107,6 +109,12 @@ const correctionSchema = z.strictObject({
   file: z.string().regex(/^(memory|files)\/[^/\\]+$/),
   text: z.string().regex(/\S/),
   updatedAt: z.string(),
+});
+
+const mergeSchema = z.strictObject({
+  url: z.string(),
+  sha: z.string(),
+  decision: z.enum(["merge", "undo", "leave"]),
 });
 
 /** A comment that the user writes on a line of a pull request */
@@ -605,7 +613,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.post("/api/chats/:id/feedback", async (c) => {
-    const choice = await readBody(c, modelSchema);
+    const choice = await readBody(c, z.union([modelSchema, fromSchema]));
     await (await host.agent).passFeedback(c.req.param("id"), choice);
     return c.body(null, 202);
   });
@@ -713,6 +721,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.delete("/api/chats/:id/inquiry/:inquiryId", async (c) => {
     (await host.agent).dismiss(c.req.param("id"), c.req.param("inquiryId"));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/merge", async (c) => {
+    const { url, sha, decision } = await readBody(c, mergeSchema);
+    (await host.agent).decideMerge(c.req.param("id"), url, sha, decision);
     return c.body(null, 204);
   });
 

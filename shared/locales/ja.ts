@@ -10,6 +10,7 @@ export const ja: Texts = {
     "attachment-unreadable": (name) =>
       `${name} は読めない形式です。画像、PDF、文章のファイルを添付できます`,
     "attachments-too-large": () => "添付が多すぎます。合わせて30MBまでです",
+    "merge-changed": () => "マージを決めたあとに新しいコミットが入ったため、まだマージしていません",
     "approval-over": () => "この確認はもう終わっています",
     "account-unavailable": () => "このアカウントは今使えません。ログインし直してください",
     "api-key-missing": (variable) =>
@@ -271,7 +272,7 @@ export const ja: Texts = {
     comments: (count) => `新しいコメント${count}件`,
     approved: "承認済み",
     conflicts: "競合あり",
-    fix: (expert) => `${expert}に対応してもらう`,
+    fix: (expert) => `${expert}に直してもらう`,
     problem: (reason) => `状況を確認できませんでした: ${reason}`,
     feedback: "プルリクエストに新しく出た問題や指摘",
     began: "プルリクエストに新しい問題や指摘が出たので、自動で始めました",
@@ -281,6 +282,36 @@ export const ja: Texts = {
       paused: "自動実行を止めている間は始めません。",
       "used-up": "今日のトークンを使い切ったので、続きは明日始めます。",
       stuck: "何度か直してもチェックが通らないので、あなたを待っています。",
+    },
+  },
+
+  fix: {
+    label: "対応が必要",
+    ask: (names) => `${names.join("と")} をどうしますか？`,
+    conflicts: "ほかの人がマージした変更を手元に取り込み、競合を解消してテストします。",
+    failed: "失敗したチェックのログを読んで直します。",
+    comments: "新しいコメントを読んで対応します。",
+    result: "直した内容は、同じプルリクエストに入ります。",
+    leave: "閉じて、自分で対応する",
+  },
+
+  merge: {
+    label: "マージ",
+    ask: (name) => `${name} をマージしますか？`,
+    now: "スカッシュでマージする",
+    later: "チェックが通ったらスカッシュでマージする",
+    passed: "チェックはすべて成功しています。コミットは1つにまとまります。",
+    unchecked: "コミットは1つにまとまります。チェックは見つかりませんでした。",
+    byItself: "戻ってくる必要はありません。それまでに何か変わったら、もう一度聞きます。",
+    look: "先にGitHubで見る",
+    lookEffect: "見ている間も、このカードは残ります。",
+    leave: "閉じて、自分でマージする",
+    undo: "マージをやめる",
+    planned: "マージ予定",
+    done: (name) => `${name} をマージしました。`,
+    waitsFor: {
+      checks: (name) => `チェックがすべて通ったら、${name} をマージします。`,
+      approval: (name) => `だれかの承認などでGitHubが許可したら、${name} をマージします。`,
     },
   },
 

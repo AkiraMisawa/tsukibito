@@ -376,6 +376,34 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   expect(await tooWide()).toBeLessThanOrEqual(0);
 });
 
+test("no button or field in the settings of a project covers what is below", { tags: ["SCREEN-10"] }, async () => {
+  addExpert("stock", "Stock");
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("textbox", { name: "Goal" }).waitFor();
+  const parts = page.getByRole("navigation", { name: "Parts of the settings" }).getByRole("link");
+  const names = await parts.allTextContents();
+  /** The names of those that reach over the end of their row or their section */
+  const covering = () =>
+    page.locator("main :is(section, .row)").evaluateAll((all) =>
+      all.flatMap((around) => {
+        const end = around.getBoundingClientRect().bottom + 1;
+        const inside = [...around.querySelectorAll("button, select, input, textarea")];
+        return inside.filter((e) => e.getBoundingClientRect().bottom > end).map((e) => e.ariaLabel ?? e.textContent);
+      }),
+    );
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of names) {
+      await settingsPart(name).click();
+      await expect.poll(() => settingsPart(name).getAttribute("aria-current")).toBe("page");
+      await expect.poll(covering, { message: `${name}, ${width} wide` }).toEqual([]);
+    }
+  }
+});
+
 test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });

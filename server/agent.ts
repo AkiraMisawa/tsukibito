@@ -13,11 +13,11 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { FilePart, Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
+import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import type { ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
-import type { OnComments } from "../shared/pullRequests.ts";
+import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
@@ -400,7 +400,7 @@ export class Agent {
   async #reviewUnasked(url: string): Promise<void> {
     const message = { text: url, maxTokens: "shared" as const };
     const chatId = this.reviews.chatOf(url);
-    if (chatId) return void this.#dispatcher.add({ chatId, ...message }).catch(() => {});
+    if (chatId) return void this.#dispatch({ chatId, ...message }).catch(() => {});
     const { model, effort } = await this.#choose(null);
     const found = await this.reviews.find(url, this.#knownRepositories());
     this.#beginReview(found, { chatId: this.#engine.newId(model), model, effort, ...message });
@@ -488,7 +488,7 @@ export class Agent {
   /** Sends a message from the user. While a reply is in progress, it waits for its turn. */
   async send(chatId: string, message: UserMessage): Promise<void> {
     await this.#checkModel(chatId, message.model);
-    await this.#dispatcher.add({ chatId, ...message, direct: true });
+    await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   async #checkModel(chatId: string, model: string): Promise<void> {
@@ -500,25 +500,40 @@ export class Agent {
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
   async reply(id: string, { from, ...message }: ReplyFrom): Promise<void> {
+    this.#answerIn(from, id, { text: message.text, quote: message.quote, parts: message.parts });
+    await this.#dispatch({ chatId: id, ...message, direct: true });
+  }
+
+  /** Has the conversation of tsukibito in which the user has dealt with a request show how it goes on. */
+  #answerIn(from: string, id: string, said?: Reply): void {
     const record = this.requests.get(id);
     if (!record || this.requests.get(from) || this.projects.of(from) !== this.projects.of(id)) {
       throw new UserError("chat-not-found", undefined, 404);
     }
-    const { text, quote, parts } = message;
     const known = record.replies?.chatId === from ? record.replies : undefined;
     const { sent = [], at = new Date().toISOString() } = known ?? {};
-    const replies = { chatId: from, sent: [...sent, { text, quote, parts }], at };
+    const replies = { chatId: from, sent: said ? [...sent, said] : sent, at };
     this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
-    await this.#dispatcher.add({ chatId: id, ...message, direct: true });
   }
 
-  /** Has the expert go on with what checks and people say about its pull requests. */
-  async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort">): Promise<void> {
-    await this.#checkModel(chatId, choice.model);
+  /** `sha` is the commit that the user was shown. No tool gets here: only the user has a pull request merged. */
+  decideMerge(id: string, url: string, sha: string, decision: MergeDecision): void {
+    if (this.#isOpen(id)) throw new UserError("busy");
+    this.pullRequests.decide(id, url, sha, decision);
+  }
+
+  /**
+   * Has the expert go on with what checks and people say about its pull requests. In a conversation
+   * of tsukibito, `from`, that takes no model of its own.
+   */
+  async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort"> | { from: string }): Promise<void> {
+    if ("model" in choice) await this.#checkModel(chatId, choice.model);
     const { text, settle } = await this.pullRequests.read(chatId, "new");
     if (this.#isOpen(chatId)) throw new UserError("busy");
+    if ("from" in choice) this.#answerIn(choice.from, chatId);
     settle(false);
-    await this.#dispatcher.add({ chatId, ...choice, text, feedback: true, direct: true });
+    const chosen = "model" in choice ? choice : {};
+    await this.#dispatch({ chatId, ...chosen, text, feedback: true, direct: true });
   }
 
   /** What checks and people say, for the expert that has opened the pull requests. `again` adds what it has read before. */
@@ -560,7 +575,7 @@ export class Agent {
     const { askedBy, askerGone } = record;
     if (askedBy && !askerGone) this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, told: undefined });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
+    void this.#dispatch({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
   }
 
   /** Shows the user a card with questions, also in the conversation that a request was made in. */
@@ -584,7 +599,7 @@ export class Agent {
     const message = { ...describeAnswers(inquiry.questions, answers), answers: true };
     this.inquiries.close(chatId);
     if (from) await this.reply(chatId, { ...message, from });
-    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+    else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   /** Takes a question away that the user doesn't want to answer. */
@@ -601,7 +616,7 @@ export class Agent {
     this.#chats.get(chatId)?.showJudged();
     const message = describeGoAhead(steps, text);
     if (from) await this.reply(chatId, { ...message, from });
-    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+    else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
   /** The user doesn't want what the judge has stopped. */
@@ -673,7 +688,7 @@ export class Agent {
       ...{ reportTo: origin.chatId, followUp, told: undefined, done: false, problem: undefined },
     });
     // What goes wrong from here on is part of the result.
-    void this.#dispatcher.add({ chatId: id, text: task.message, model, effort }).catch(() => {});
+    void this.#dispatch({ chatId: id, text: task.message, model, effort }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
   }
 
@@ -933,7 +948,7 @@ export class Agent {
     const { chatId } = message;
     this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
     // If it can't begin, the request says why.
-    void this.#dispatcher.add(message).catch(() => {});
+    void this.#dispatch(message).catch(() => {});
     return chatId;
   }
 
@@ -1150,6 +1165,12 @@ export class Agent {
   #filesFor(chatId: string): ProjectFile[] {
     const project = this.projects.of(chatId);
     return project === undefined ? [] : this.projects.files(project);
+  }
+
+  /** Whoever goes on may change what the user has agreed to merge. */
+  #dispatch(message: Parameters<Dispatcher["add"]>[0]): Promise<void> {
+    this.pullRequests.hold(message.chatId);
+    return this.#dispatcher.add(message);
   }
 
   /** Whether the expert works on a request, or will */

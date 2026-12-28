@@ -11,6 +11,7 @@ export const en = {
     "attachment-unreadable": (name: string) =>
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
+    "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -294,6 +295,38 @@ export const en = {
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
+    },
+  },
+
+  fix: {
+    label: "Needs work",
+    ask: (names: string[]) => `What should happen with ${names.join(" and ")}?`,
+    conflicts: "Takes in what others have merged, resolves the conflicts and tests the result.",
+    failed: "Gets the logs of the failed checks.",
+    comments: "Gets the new comments.",
+    result: "What it changes goes into the same pull request.",
+    leave: "Close, I take care of it myself",
+  },
+
+  merge: {
+    label: "Merge",
+    ask: (name: string) => `Merge ${name}?`,
+    now: "Merge by squash",
+    later: "Merge by squash once the checks have passed",
+    passed: "All checks have passed. Its commits become one.",
+    unchecked: "Its commits become one. The app sees no checks for it.",
+    byItself: "You don't have to come back. If something changes until then, I ask again.",
+    look: "Look at it on GitHub first",
+    lookEffect: "The question stays here meanwhile.",
+    leave: "Close, I merge it myself",
+    undo: "Don't merge it",
+    planned: "will be merged",
+    done: (name: string) => `The app has merged ${name}.`,
+    waitsFor: {
+      checks: (name: string) => `${name} will be merged as soon as its checks have passed.`,
+      approval: (name: string) => {
+        return `${name} will be merged as soon as GitHub allows it, for example once someone has approved it.`;
+      },
     },
   },
 

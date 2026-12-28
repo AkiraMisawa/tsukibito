@@ -24,6 +24,7 @@ import type {
   ProjectState,
   ShownFile,
 } from "../shared/projects.ts";
+import type { MergeDecision } from "../shared/pullRequests.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
@@ -500,9 +501,15 @@ export async function createChat(
   return id;
 }
 
-/** Gives the expert what checks and people say about its pull requests. */
-export async function passFeedback(chatId: string, model: string, effort: Effort | null): Promise<void> {
-  await send("POST", `/api/chats/${chatId}/feedback`, { model, effort });
+/**
+ * Gives the expert what checks and people say about its pull requests. `from` is the conversation of
+ * tsukibito in which the user has decided that, if it isn't the one of the request.
+ */
+export async function passFeedback(
+  chatId: string,
+  choice: { model: string; effort: Effort | null } | { from: string },
+): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/feedback`, choice);
 }
 
 /** Whether the expert begins by itself with what is new on its pull requests */
@@ -553,6 +560,11 @@ export async function answerInquiry(
   from?: string,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from });
+}
+
+/** `sha` is the commit that the user has seen. */
+export async function decideMerge(chatId: string, url: string, sha: string, decision: MergeDecision): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/merge`, { url, sha, decision });
 }
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {
