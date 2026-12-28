@@ -4,6 +4,7 @@ import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { originOf, readTable } from "./origins.ts";
+import { isPage, limitsOf } from "./pages.ts";
 import { fileLines } from "./projectNews.ts";
 import type { Keeping, ProjectProfile } from "./projects.ts";
 import { refuseMark } from "./secretGuard.ts";
@@ -26,7 +27,7 @@ const keepSchema = z.strictObject({
     .string()
     .optional()
     .describe(
-      "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. Empty to delete the file",
+      "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. For a page to try something out, .html with everything in it. Empty to delete the file",
     ),
   replace: z.boolean().optional().describe("To replace a file of this name. Read it first"),
   part: z.string().optional().describe("To correct a file: the exact text in it that content replaces"),
@@ -57,7 +58,8 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
 
   function save(keeping: Keeping, notes: string[] = []): ToolOutput {
     const saved = projects.keep(id, keeping);
-    const text = [`Saved as ${saved.file}`, ...notes].join("\n");
+    const limits = isPage(saved.file) ? limitsOf(projects.read(id, saved.file) ?? "") : [];
+    const text = [`Saved as ${saved.file}`, ...notes, ...limits].join("\n");
     // The log lets ToolEvents show a result in the conversation. The memory is not for the user.
     return keeping.kind === "files" ? { text, log: JSON.stringify(saved) } : text;
   }

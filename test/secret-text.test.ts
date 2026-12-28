@@ -123,19 +123,20 @@ test("the list says nothing about the secret and stays short", { tags: ["SAFE-15
   write("other/config.json", "{}");
   const open = () => new SecretGuard(folder, loadConfig(folder), () => {});
   const guard = open();
-  await guard.hide("first", '"password=abc12345"');
-  await guard.hide("first", '"password=abc12345"');
+  // A hash that is kept instead never has these letters.
+  await guard.hide("first", '"password=xyz12345"');
+  await guard.hide("first", '"password=xyz12345"');
   const [first] = guard.list() as [KeptSecret];
   expect(guard.list()).toHaveLength(1);
   expect(guard.setHarmless(first.id, true)).toBe(true);
   expect(guard.setHarmless("unknown", true)).toBe(false);
-  await Promise.all(Array.from({ length: 205 }, (_, n) => guard.hide(`chat${n}`, `"password=abcd${1000 + n}"`)));
-  expect(readFileSync(join(folder, "secrets.json"), "utf8")).not.toMatch(/abc12345|abcd1\d{3}/);
+  await Promise.all(Array.from({ length: 205 }, (_, n) => guard.hide(`chat${n}`, `"password=wxyz${1000 + n}"`)));
+  expect(readFileSync(join(folder, "secrets.json"), "utf8")).not.toMatch(/xyz12345|wxyz1\d{3}/);
 
   const again = open();
   expect(again.list()).toHaveLength(201);
   expect(again.list("chat204")).toHaveLength(1);
-  expect(await again.hide("second", '"password=abc12345"')).toBe('"password=abc12345"');
+  expect(await again.hide("second", '"password=xyz12345"')).toBe('"password=xyz12345"');
   again.forget("chat204");
   again.forget("first");
   expect(again.list("chat204")).toEqual([]);
