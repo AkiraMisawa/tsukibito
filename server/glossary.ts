@@ -74,7 +74,7 @@ export class Glossary {
     // One mistake can't stand for two terms.
     const others = terms
       .filter((term) => term !== known)
-      .map((term) => ({ ...term, heard: term.heard.filter((one) => !heard.includes(one)) }));
+      .map((term) => ({ ...term, heard: term.heard.filter((one) => !heard.some((other) => isSame(one, other))) }));
     const entry = { write, heard: unique([...(known?.heard ?? []), ...heard]), learned: known?.learned ?? origin === "learned" };
     this.#write({
       terms: origin === "found" ? terms : [...others, entry],
@@ -131,15 +131,18 @@ export function pickHints(terms: Term[], about: { expert?: string; project?: str
   return hints.slice(0, MOST_HINTS).map(({ write }) => write);
 }
 
-/** Puts right what the glossary knows to be misheard, and writes terms that are there in katakana its way. */
+/**
+ * Puts right what the glossary knows to be misheard, also at the beginning of a sentence, and writes terms
+ * that are there in katakana its way.
+ */
 export function putRight(heard: string, terms: Term[]): { text: string; fixed: Fix[] } {
-  const taught = terms.flatMap(({ write, heard }) => heard.map((one) => [one, write] as const));
+  const taught = terms.flatMap(({ write, heard }) => heard.map((one) => [one.toLowerCase(), write] as const));
   const known = new Map([...findBySound(heard, terms.map(({ write }) => write)), ...taught]);
   if (known.size === 0) return { text: heard, fixed: [] };
   const fixed = new Map<string, Fix>();
-  const text = heard.replace(anyOf([...known.keys()]), (from) => {
-    const to = known.get(from)!;
-    fixed.set(from, { from, to });
+  const text = heard.replace(anyOf([...known.keys()], "giu"), (from) => {
+    const to = known.get(from.toLowerCase()) ?? from;
+    if (to !== from) fixed.set(from, { from, to });
     return to;
   });
   return { text, fixed: [...fixed.values()] };
@@ -151,7 +154,7 @@ export function wordsIn(text: string, words: string[]): string[] {
 }
 
 /** Finds whole words. Japanese has no spaces, so only letters of the same kind make a word longer. */
-function anyOf(words: string[]): RegExp {
+function anyOf(words: string[], flags = "gu"): RegExp {
   const patterns = words
     .toSorted((a, b) => b.length - a.length)
     .map((word) => {
@@ -159,7 +162,7 @@ function anyOf(words: string[]): RegExp {
       const text = word.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
       return `${first ? `(?<!${first.source})` : ""}${text}${last ? `(?!${last.source})` : ""}`;
     });
-  return new RegExp(patterns.join("|"), "gu");
+  return new RegExp(patterns.join("|"), flags);
 }
 
 /** The second one is what makes a sound longer in katakana. It belongs to no script. */

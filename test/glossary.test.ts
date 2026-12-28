@@ -114,6 +114,20 @@ test("terms can be added, corrected and removed", { tags: ["VOICE-8", "VOICE-11"
   expect(JSON.parse(file()).ignored).toEqual(["SWAPTION"]);
 });
 
+test("a mistake is put right wherever it is in a sentence", { tags: ["VOICE-10"] }, async () => {
+  await useAzure({ text: "Saber and the swap shun book: SABER is off, a sabers model isn't. Swaption" });
+  await add("SABR", ["saber"], "learned");
+  await add("swaption", ["Swap shun"]);
+  expect(await say()).toMatchObject({
+    text: "SABR and the swaption book: SABR is off, a sabers model isn't. Swaption",
+    fixed: [{ from: "Saber", to: "SABR" }, { from: "swap shun", to: "swaption" }, { from: "SABER", to: "SABR" }],
+  });
+  // What is right already isn't put right.
+  await useAzure({ text: "SABR" });
+  await add("SABR", ["sabr"], "learned");
+  expect(await say()).toMatchObject({ text: "SABR", fixed: [], terms: ["SABR"] });
+});
+
 test("a mistake in the file of the glossary is named", { tags: ["VOICE-12"] }, async () => {
   write("glossary.json", '{ "terms": [{ "wirte": "PLA" }] }');
   expect(await get("/api/glossary")).toMatchObject({ error: { code: "glossary-invalid", detail: expect.stringContaining("wirte") } });
@@ -198,7 +212,13 @@ test("a word that takes the place of another one is a correction", { tags: ["VOI
   for (const after of ["Fit it", "Fit it again", "Fit", "", "Do that first, then fit", "Fit it (all)"]) {
     expect(find("Fit it", after), after).toEqual([]);
   }
-  expect(find("the short fall", "the Expected Shortfall")).toEqual([]);
+  // A term came out as several words. If they aren't like it, the user says it in another way.
+  for (const [pieces, term] of [["swap shun", "swaption"], ["say bur", "SABR"], ["short fall", "Expected Shortfall"]]) {
+    expect(find(`Check the ${pieces} again.`, `Check the ${term} again.`)).toEqual([{ heard: pieces, write: term }]);
+  }
+  for (const [words, other] of [["value at risk", "VaR"], ["the big one", "portfolio"]]) {
+    expect(find(`Check ${words} again.`, `Check ${other} again.`), words).toEqual([]);
+  }
   // This word was typed.
   expect(find("Fit saver again", "Fit SABR again", "again")).toEqual([]);
 });

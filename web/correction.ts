@@ -5,6 +5,8 @@ const WORDS = /[\p{Script=Latin}\p{Mark}\d&-]+|[\p{Script=Katakana}\u30fc]+|\p{S
 /** Hiragana mostly joins the words of a sentence, so it isn't what a term is made of. */
 const LETTER = String.raw`[\p{Script=Latin}\p{Script=Katakana}\p{Script=Han}\p{Mark}\d&\u30fc\-]`;
 const TERM = new RegExp(`^${LETTER}{2,}$`, "u");
+/** A term that isn't understood can come out as several words, such as "swap shun". */
+const PIECES = new RegExp(`^${LETTER}+(?: ${LETTER}+){1,2}$`, "u");
 /** Names such as "Expected Shortfall" can have several words. */
 const FIRST_TERM = new RegExp(String.raw`^(\p{Lu}${LETTER}*(?: \p{Lu}${LETTER}*)+|${LETTER}{2,})`, "u");
 const LONGEST = 24;
@@ -18,14 +20,21 @@ export function findCorrections(before: string, after: string, spoken: string): 
   const found: Correction[] = [];
   for (const { start, old, text } of compare(split(before), split(after))) {
     const heard = old.trim();
-    if (start < from || start + heard.length > from + spoken.length || !TERM.test(heard)) continue;
+    if (start < from || start + heard.length > from + spoken.length) continue;
     const write = FIRST_TERM.exec(text.trim())?.[0];
-    if (write && write.length <= LONGEST && write !== heard) found.push({ heard, write });
+    if (!write || write.length > LONGEST || write === heard) continue;
+    if (TERM.test(heard) || (PIECES.test(heard) && isSimilar(heard, write))) found.push({ heard, write });
   }
   return found;
 }
 
 const split = (text: string) => text.match(WORDS) ?? [];
+
+/** Whether at least half of the letters are the same. Otherwise the user says it in another way. */
+function isSimilar(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((text) => [...text.toLowerCase().replaceAll(" ", "")]) as [string[], string[]];
+  return 2 * countSame(a, b)[0]![0]! >= Math.max(a.length, b.length);
+}
 
 type Change = {
   /** Where it is in the old text */
@@ -34,9 +43,8 @@ type Change = {
   text: string;
 };
 
-/** Finds what is different between two texts, given as their words. */
-function compare(before: string[], after: string[]): Change[] {
-  // How many words are the same at most from there on, for each pair of places
+/** How many parts are the same at most from there on, for each pair of places */
+function countSame(before: string[], after: string[]): Uint16Array[] {
   const same = Array.from({ length: before.length + 1 }, () => new Uint16Array(after.length + 1));
   for (let i = before.length - 1; i >= 0; i--) {
     for (let j = after.length - 1; j >= 0; j--) {
@@ -44,7 +52,12 @@ function compare(before: string[], after: string[]): Change[] {
         before[i] === after[j] ? same[i + 1]![j + 1]! + 1 : Math.max(same[i + 1]![j]!, same[i]![j + 1]!);
     }
   }
+  return same;
+}
 
+/** Finds what is different between two texts, given as their words. */
+function compare(before: string[], after: string[]): Change[] {
+  const same = countSame(before, after);
   const changes: Change[] = [];
   let [i, j, at] = [0, 0, 0];
   /** The space since the last change. Changes with nothing else between them are one. */
