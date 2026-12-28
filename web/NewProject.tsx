@@ -4,26 +4,10 @@ import type { Problem } from "../shared/problems.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import { createProject, moveChat, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { chatLink, projectLink } from "./place.ts";
+import { chatLink, homeLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { TextControl, type Format } from "./TextControl.tsx";
-
-const NOTHING: ProjectDraft = {
-  name: "",
-  goal: "",
-  instructions: "",
-  experts: [],
-  repositories: [],
-  folders: [],
-  model: null,
-  effort: null,
-  managerModel: null,
-  managerEffort: null,
-  notify: true,
-  notifyManager: true,
-  notifyRequests: "all",
-  resumeAfterLimit: true,
-};
+import { useProjectDraft } from "./useProjectDraft.ts";
 
 /** Longer than this, a title is a question rather than a name. */
 const MAX_NAME = 60;
@@ -38,10 +22,24 @@ type Props = {
 
 /** The page to create a project. What is missing here can follow in its settings. */
 export function NewProject({ from, experts, onChange }: Props) {
-  const texts = useTexts().project;
-  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
+  const { project: texts, chats } = useTexts();
+  // What is typed stays while the user looks at another page.
+  const { draft, change: keep, clear } = useProjectDraft(from?.id, nameFrom(from?.title));
   const [problem, setProblem] = useState<Problem | null>(null);
-  const change = async (part: Partial<ProjectDraft>) => setDraft((draft) => ({ ...draft, ...part }));
+  const change = async (part: Partial<ProjectDraft>) => keep(part);
+  /** What is typed isn't trimmed yet, if the user left the field without a click. */
+  const tidy = ({ name, goal, instructions, repositories, ...rest }: ProjectDraft): ProjectDraft => ({
+    ...rest,
+    name: name.trim(),
+    goal: goal.trim(),
+    instructions: instructions.trim(),
+    repositories: asLines.read(asLines.write(repositories)) as string[],
+  });
+
+  function cancel() {
+    location.hash = from ? chatLink(from.id) : homeLink;
+    clear();
+  }
 
   async function create() {
     setProblem(null);
@@ -49,10 +47,11 @@ export function NewProject({ from, experts, onChange }: Props) {
       const expert = from?.request?.expert;
       // Whoever works on the conversation works on the project, too.
       const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
-      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      const id = await createProject({ ...tidy(draft), experts: draft.experts.length > 0 ? experts : [] });
       if (from) await moveChat(from.id, id);
       await onChange();
       location.hash = from ? chatLink(from.id) : projectLink(id);
+      clear();
     } catch (error) {
       setProblem(toProblem(error));
     }
@@ -68,7 +67,7 @@ export function NewProject({ from, experts, onChange }: Props) {
           }}
         >
           {from && <p>{texts.from(from.title)}</p>}
-          <AboutFields draft={draft} onChange={change} />
+          <AboutFields draft={draft} onChange={change} onType={keep} />
           <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
           <section>
             <h2>{texts.repositories}</h2>
@@ -80,6 +79,7 @@ export function NewProject({ from, experts, onChange }: Props) {
               value={draft.repositories}
               format={asLines}
               multiline
+              onType={(text) => keep({ repositories: splitLines(text) })}
               onChange={(lines) => change({ repositories: (lines as string[]) ?? [] })}
             />
           </section>
@@ -89,6 +89,9 @@ export function NewProject({ from, experts, onChange }: Props) {
               <button type="submit" className="main">
                 {texts.create}
               </button>
+              <button type="button" onClick={cancel}>
+                {chats.cancel}
+              </button>
             </div>
           </section>
         </form>
@@ -97,11 +100,12 @@ export function NewProject({ from, experts, onChange }: Props) {
   );
 }
 
+const splitLines = (text: string) => text.split("\n");
+
 const asLines: Format = {
   write: (value) => (value as string[]).join("\n"),
   read: (text) =>
-    text
-      .split("\n")
+    splitLines(text)
       .map((line) => line.trim())
       .filter(Boolean),
 };

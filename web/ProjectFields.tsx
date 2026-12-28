@@ -6,14 +6,21 @@ import { useTexts } from "./language.ts";
 import { asText, TextControl } from "./TextControl.tsx";
 
 type Change = (change: Partial<ProjectDraft>) => Promise<unknown>;
-type AboutProps = { draft: ProjectDraft; onChange: Change };
+type AboutProps = {
+  draft: ProjectDraft;
+  onChange: Change;
+  /** Hears the text of a field while it is typed */
+  onType?: (change: Partial<ProjectDraft>) => void;
+};
 
 /** What a project is about */
-export function AboutFields({ draft: { name, goal, instructions }, onChange }: AboutProps) {
+export function AboutFields({ draft: { name, goal, instructions }, onChange, onType }: AboutProps) {
   const texts = useTexts().project;
   const save = (key: "name" | "goal" | "instructions") => async (value: unknown) => {
     await onChange({ [key]: (value as string) ?? "" });
   };
+  const typing = (key: "name" | "goal" | "instructions") =>
+    onType && ((text: string) => onType({ [key]: text }));
   return (
     <section>
       <label>
@@ -24,13 +31,21 @@ export function AboutFields({ draft: { name, goal, instructions }, onChange }: A
           format={asText}
           required
           placeholder={texts.namePlaceholder}
+          onType={typing("name")}
           onChange={save("name")}
         />
       </label>
       <label>
         <b>{texts.goal}</b>
         <small>{texts.goalHint}</small>
-        <TextControl label={texts.goal} value={goal} format={asText} multiline onChange={save("goal")} />
+        <TextControl
+          label={texts.goal}
+          value={goal}
+          format={asText}
+          multiline
+          onType={typing("goal")}
+          onChange={save("goal")}
+        />
       </label>
       <label>
         <b>{texts.instructions}</b>
@@ -40,6 +55,7 @@ export function AboutFields({ draft: { name, goal, instructions }, onChange }: A
           value={instructions}
           format={asText}
           multiline
+          onType={typing("instructions")}
           onChange={save("instructions")}
         />
       </label>

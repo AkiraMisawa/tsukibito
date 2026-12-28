@@ -16,12 +16,14 @@ export type TextProps = {
   placeholder?: string;
   /** The id of a list with suggestions */
   list?: string;
+  /** Hears every keystroke, for a form that keeps what is typed before it is saved */
+  onType?: (text: string) => void;
   onChange: (value: unknown) => Promise<void>;
 };
 
 /** Saves when the user leaves the field, or with Enter if it has one line. */
 export function TextControl(props: TextProps) {
-  const { label, value, format, multiline, type = "text", required, placeholder, list, onChange } = props;
+  const { label, value, format, multiline, type = "text", required, placeholder, list, onType, onChange } = props;
   const written = format.write(value);
   const [text, setText] = useState(written);
 
@@ -32,6 +34,11 @@ export function TextControl(props: TextProps) {
     if (text.trim() !== written) void onChange(text.trim() ? format.read(text) : undefined);
   }
 
+  const edit = (text: string) => {
+    setText(text);
+    onType?.(text);
+  };
+
   const field = {
     "aria-label": label,
     value: text,
@@ -40,14 +47,14 @@ export function TextControl(props: TextProps) {
     onBlur: save,
   };
   if (multiline) {
-    return <textarea rows={2} {...field} onChange={(event) => setText(event.target.value)} />;
+    return <textarea rows={2} {...field} onChange={(event) => edit(event.target.value)} />;
   }
   return (
     <input
       type={type}
       list={list}
       {...field}
-      onChange={(event) => setText(event.target.value)}
+      onChange={(event) => edit(event.target.value)}
       onKeyDown={({ key, nativeEvent }) => key === "Enter" && !nativeEvent.isComposing && save()}
     />
   );
