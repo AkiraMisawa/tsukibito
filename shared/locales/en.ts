@@ -279,8 +279,8 @@ export const en = {
     feedback: "What is new on the pull request",
     began: "Began by itself with what is new on the pull request",
     onComments: {
-      label: "Begin by itself with what is new on the pull request",
-      begins: "Failed checks, conflicts, and comments of people who work on the repository. It still asks before it publishes.",
+      label: "Go on with the pull request by itself",
+      begins: "With failed checks, conflicts and comments of the team. It asks before it publishes.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",

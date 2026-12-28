@@ -4,7 +4,7 @@ import { startFakeForge } from "./fake-forge.ts";
 import { host, put, restartWith, settle } from "./harness.ts";
 import { by, byTeam, check, FAILED, publish, requestOf } from "./published.ts";
 
-const LABEL = "Begin by itself with what is new on the pull request";
+const LABEL = "Go on with the pull request by itself";
 const onOff = () => page.getByRole("switch", { name: LABEL });
 const line = () => page.locator(".on-comments");
 
@@ -16,7 +16,7 @@ test("the user has the expert begin by itself above the input", { tags: ["DEV-12
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   await onOff().waitFor();
   expect(await onOff().getAttribute("aria-checked")).toBe("false");
-  await line().getByText("It still asks before it publishes.").waitFor();
+  await line().getByText("It asks before it publishes.").waitFor();
   await onOff().click();
   await page.getByRole("switch", { name: LABEL, checked: true }).waitFor();
   expect((await requestOf(id)).onComments).toBe("begins");
@@ -53,7 +53,7 @@ test("the request says why the expert doesn't go on with failed checks", { tags:
   await put(`/api/chats/${id}/on-comments`, { on: true });
   await open();
   await page.evaluate((id) => (location.hash = `#${id}`), id);
-  await line().getByText("Failed checks, conflicts, and comments of people who work on the repository.").waitFor();
+  await line().getByText("With failed checks, conflicts and comments of the team.").waitFor();
   forge.opinions.check_runs = [FAILED];
   for (const attempt of [1, 2, 3, 4]) {
     await check(attempt * 6);
