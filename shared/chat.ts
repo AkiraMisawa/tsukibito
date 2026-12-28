@@ -30,6 +30,8 @@ export type Message = {
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
   requestId?: string;
+  /** What an expert was asked to do. `text` is only its title */
+  order?: string;
   /** What came out of requests to experts since the message before */
   results?: RequestResult[];
   graph?: Graph;
@@ -317,6 +319,12 @@ export type ExpertRequest = {
   /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
+  /** Set if it is a part of a thread that someone else is in charge of. The id of the request to them */
+  helps?: string;
+  /** Its parts, oldest first. Not set if nobody helps */
+  parts?: RequestPart[];
+  /** Whether only those who help are at work, or will be */
+  waitsForParts?: boolean;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
   /** Set if the review agent began by itself */
@@ -352,6 +360,9 @@ export type ExpertRequest = {
   /** What the user has said to the expert in a conversation of tsukibito, until it has answered */
   replies?: PendingReplies;
 };
+
+/** What someone else does for whoever is in charge of a request. It is a request of its own */
+export type RequestPart = Pick<ExpertRequest, "expert" | "approvals"> & { id: string };
 
 export type PendingReplies = {
   /** The conversation that shows them */

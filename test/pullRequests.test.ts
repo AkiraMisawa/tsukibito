@@ -140,7 +140,7 @@ test(
     await put(`/api/chats/${id}/tidied`, { tidied: true });
     await open();
     await page.getByRole("link", { name: "Rounding" }).click();
-    const pane = page.getByRole("complementary", { name: "Requests, tasks and files" });
+    const pane = page.getByRole("complementary", { name: "Threads, tasks and files" });
     const group = (name: string) => pane.getByRole("heading", { name, exact: true });
     await group("Put away 1").waitFor();
 
@@ -148,10 +148,10 @@ test(
     forge.opinions.check_runs = [FAILED];
     await check(6);
     await group("Needs you 1").waitFor();
-    await pane.getByRole("link", { name: "Developer Published" }).waitFor();
+    await pane.getByRole("link", { name: "Published" }).waitFor();
     const first = pane.getByRole("link", { name: "pricer #1" });
     expect(await first.locator(".alert").textContent()).toBe("1 check has failed: test");
-    const box = pane.getByRole("searchbox", { name: "Search the requests" });
+    const box = pane.getByRole("searchbox", { name: "Search the threads" });
     await box.fill("failed");
     await first.waitFor();
     await box.fill("conflicts");
@@ -190,7 +190,7 @@ test(
     await pane.getByRole("button", { name: "1 merged" }).click();
     await pane.getByRole("link", { name: "pricer #1 Round prices is merged" }).waitFor();
 
-    await pane.getByRole("link", { name: "Developer Two changes" }).click();
+    await pane.getByRole("link", { name: "Two changes" }).click();
     const all = pane.getByRole("button", { name: "2 pull requests 1 open" });
     await all.click();
     const list = pane.getByRole("list", { name: "2 pull requests" }).getByRole("link");
@@ -497,7 +497,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await card.getByRole("button", { name: /^Merge by squash/ }).click();
   await card.getByText("Not on a Sunday").waitFor();
   expect(await look.textContent()).toContain("Recommended");
-  const pane = page.getByRole("complementary", { name: "Requests, tasks and files" });
+  const pane = page.getByRole("complementary", { name: "Threads, tasks and files" });
   await pane.getByText(/Pull request 1: .*Not on a Sunday/).waitFor();
   opinions.forbids = null;
   await card.getByRole("link", { name: "See the work of this expert" }).click();

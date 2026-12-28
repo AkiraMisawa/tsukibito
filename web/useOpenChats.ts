@@ -30,7 +30,8 @@ export function useOpenChats(
     !!id && (id === started || talks.some((talk) => talk.id === id));
   const before = last[project.id];
   const request = chats.find(({ id }) => id === named)?.request;
-  const asker = request?.askedBy?.chatId;
+  const thread = chats.find(({ id }) => id === request?.helps)?.request ?? request;
+  const asker = thread?.askedBy?.chatId;
 
   function findTalk(): string | null {
     if (named && !request) return named;

@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type {
   ChatEvent,
   ChatSummary,
+  Expert,
   ExpertRequest,
   Message,
   ModelChoice,
@@ -94,6 +95,8 @@ const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 const ANSWERS_LENGTH = 4000;
 /** The same where tsukibito goes on because of the answers */
 const NEEDED_ANSWERS_LENGTH = 12_000;
+/** How often whoever is in charge of a request can ask others until the user writes again */
+const MAX_HELP = 5;
 /** What stops an expert who has used enough tokens */
 const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit", "comment-limit"]);
 
@@ -240,12 +243,15 @@ export class Agent {
       isPaused: (chatId) => this.projects.isPaused(chatId),
       // It may go on with something else even if it can't get the checks to pass.
       beginsByItself: (chatId) => ["begins", "stuck"].some((each) => each === this.#onComments(chatId)),
-      isBusy: (chatId) => this.#isOpen(chatId),
+      isBusy: (chatId) => this.#isInProgress(chatId),
       begin: (chatId, feedback) => this.#beginWithFeedback(chatId, feedback),
     });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
-      isRunning: (chatId) => this.#dispatcher.messages(chatId).some(isAutomatic),
+      isRunning: (chatId) => {
+        const all = this.requests.withHelpers(chatId);
+        return all.some((id) => this.#dispatcher.messages(id).some(isAutomatic));
+      },
       isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
     const { requests, triggers, usage, reviews } = this;
@@ -254,7 +260,8 @@ export class Agent {
       tasks: new DailyTokens({
         ...{ triggers, usage, limit: tokensPerDay.tasks },
         includes: ({ chatId, onComments }) => {
-          return !onComments && !requests.get(chatId)?.trigger && !reviews.has(chatId);
+          const { trigger } = requests.get(requests.threadOf(chatId) ?? chatId) ?? {};
+          return !onComments && !trigger && !reviews.has(chatId);
         },
       }),
       reviews: new DailyTokens({
@@ -461,11 +468,11 @@ export class Agent {
   tidyRequest(id: string, tidied: boolean): void {
     const record = this.requests.get(id);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
-    if (this.#isOpen(id)) throw new UserError("busy");
+    if (this.#isInProgress(id)) throw new UserError("busy");
     this.requests.set(id, { ...record, tidied: tidied || undefined, unread: undefined, unopened: undefined });
     if (!tidied) return;
     this.inquiries.close(id);
-    this.pullRequests.settle(id);
+    for (const each of this.requests.withHelpers(id)) this.pullRequests.settle(each);
   }
 
   /** Whoever works on a request says which steps it takes, or else keeps to those from before. */
@@ -483,6 +490,9 @@ export class Agent {
   finishRequest(id: string, conclusion?: string, reply?: string): void {
     const record = this.requests.get(id);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
+    if (conclusion === undefined && this.requests.helpersOf(id).some((each) => this.#isOpen(each))) {
+      throw new UserError("busy");
+    }
     if (conclusion === undefined) this.requests.set(id, { ...record, done: true });
     else {
       const steps = record.steps && { ...record.steps, done: record.steps.names.length };
@@ -516,16 +526,18 @@ export class Agent {
     await this.#dispatch({ chatId: id, ...message, direct: true });
   }
 
-  /** Has the conversation of tsukibito in which the user has dealt with a request show how it goes on. */
+  /** Has the conversation in which the user has dealt with a request show how it goes on. */
   #answerIn(from: string, id: string, said?: Reply): void {
     const record = this.requests.get(id);
-    if (!record || this.requests.get(from) || this.projects.of(from) !== this.projects.of(id)) {
+    const isElsewhere = this.requests.get(from) && this.requests.threadOf(id) !== from;
+    if (!record || isElsewhere || this.projects.of(from) !== this.projects.of(id)) {
       throw new UserError("chat-not-found", undefined, 404);
     }
     const known = record.replies?.chatId === from ? record.replies : undefined;
     const { sent = [], at = new Date().toISOString() } = known ?? {};
     const replies = { chatId: from, sent: said ? [...sent, said] : sent, at };
-    this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
+    // The user goes on with it, so nobody else has to.
+    this.requests.set(id, { ...record, replies, reportTo: from, followUp: undefined, told: undefined });
   }
 
   /** `sha` is the commit that the user was shown. No tool gets here: only the user has a pull request merged. */
@@ -559,33 +571,41 @@ export class Agent {
 
   /** What to ask the user before `beginOnComments`. Throws if the request can't have pull requests. */
   askAboutComments(id: string): Question {
-    const { expert, title, workspace } = this.requests.get(id) ?? {};
-    if (expert === undefined || !workspace) throw new Error("No such request, or it can't change code");
+    const { expert, title } = this.requests.get(id) ?? {};
+    const canChangeCode = this.requests.withHelpers(id).some((each) => this.requests.get(each)?.workspace);
+    if (expert === undefined || !canChangeCode) throw new Error("No such request, or it can't change code");
     const { name = expert } = this.experts.list().find(({ id }) => id === expert) ?? {};
     return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
   }
 
-  /** Whether the expert begins by itself with what is new on the pull requests of a request, also with what waits */
+  /**
+   * Whether experts begin by themselves with what is new on the pull requests of a request, also with
+   * what waits. It counts for the whole thread.
+   */
   beginOnComments(id: string, on: boolean): void {
-    const record = this.requests.get(id);
+    const thread = this.requests.threadOf(id) ?? id;
+    const record = this.requests.get(thread);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
-    this.requests.set(id, { ...record, onComments: on || undefined });
-    if (on) void this.pullRequests.look(id);
+    this.requests.set(thread, { ...record, onComments: on || undefined });
+    if (on) for (const each of this.requests.withHelpers(thread)) void this.pullRequests.look(each);
   }
 
   /** undefined if the user decides when the expert goes on */
   #onComments(id: string): OnComments | undefined {
-    if (!this.requests.get(id)?.onComments) return undefined;
+    if (!this.requests.get(this.requests.threadOf(id) ?? id)?.onComments) return undefined;
     if (this.triggers.paused) return "paused";
     if (!this.#daily.comments.mayStart()) return "used-up";
-    return this.pullRequests.isStuck(id) ? "stuck" : "begins";
+    return this.requests.withHelpers(id).some((each) => this.pullRequests.isStuck(each)) ? "stuck" : "begins";
   }
 
   /** The answer also goes to the conversation that asked for the request, which knows only of the one before. */
   #beginWithFeedback(chatId: string, text: string): void {
     const record = this.requests.get(chatId)!;
     const { askedBy, askerGone } = record;
-    if (askedBy && !askerGone) this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, told: undefined });
+    if (askedBy && !askerGone) {
+      // Whoever has asked doesn't go on because of it.
+      this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, followUp: undefined, told: undefined });
+    }
     // If it can't begin, the request says why.
     void this.#dispatch({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
   }
@@ -640,7 +660,17 @@ export class Agent {
   async stopReply(chatId: string): Promise<void> {
     const held = this.#dispatcher.waiting(chatId).find(({ resumesAt }) => resumesAt);
     if (held) this.takeBack(chatId, held.id);
-    else await this.#dispatcher.interrupt(chatId);
+    else await this.#interrupt(chatId);
+  }
+
+  /** Ends the reply in progress and the work of those who help with it. */
+  async #interrupt(chatId: string): Promise<void> {
+    const helpers = this.requests.helpersOf(chatId).filter((id) => this.#isOpen(id));
+    for (const id of helpers) this.requests.set(id, { ...this.requests.get(id)!, followUp: undefined });
+    const isWaiting = helpers.length > 0 && !this.#isOpen(chatId);
+    await this.#dispatcher.interrupt(chatId);
+    await Promise.all(helpers.map((id) => this.stopRequest(id)));
+    if (isWaiting) this.#settle(chatId, { stopped: true });
   }
 
   /** Goes on with a reply although the usage limit may not be over. */
@@ -670,11 +700,14 @@ export class Agent {
     return found;
   }
 
-  /** Asks an expert on behalf of tsukibito, which hears of the result later. */
+  /** Asks an expert on behalf of tsukibito, or of whoever is in charge of a request. They hear of the result later. */
   async askExpert(task: ExpertTask, origin: RequestOrigin): Promise<string> {
     const { expert = null, title } = task;
     const asker = this.#chats.get(origin.chatId)!.state;
     const project = this.projects.of(origin.chatId);
+    const current = this.#dispatcher.current(origin.chatId);
+    const helps = this.requests.get(origin.chatId) !== undefined;
+    if (helps) this.#checkHelp(expert, origin);
     if (project === undefined && expert === null) throw new Error("Name an expert");
     if (project !== undefined && !this.projects.includes(project, expert)) {
       throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
@@ -684,6 +717,7 @@ export class Agent {
       throw new Error(`There is no request ${task.request} ${expert ? `to "${expert}"` : "without an expert"}`);
     }
     if (known) this.#checkProject(task.request!, project);
+    if (known) this.#checkThread(task.request!, helps ? origin.chatId : undefined);
     const usual = this.#usualFor(expert, project);
     const model = known ? undefined : (usual.model ?? (await this.#inherited(asker.model!, project)));
     const id = task.request ?? this.#engine.newId(model!);
@@ -692,16 +726,47 @@ export class Agent {
       : await this.#closestEffort(task.effort ?? usual.effort, model!);
     const askedAt = new Date().toISOString();
     const record = this.requests.get(id) ?? { expert, title, askedBy: origin, askedAt, done: false };
-    const followUp = task.follow_up ? this.#dispatcher.current(origin.chatId)?.id : undefined;
+    const { maxTokens, byHand } = current ?? {};
+    const limits = helps ? { maxTokens, byHand } : undefined;
+    const followUp = task.follow_up || helps ? current?.id : undefined;
     this.#dropResult(id);
     if (!known && project !== undefined) this.projects.addChat(id, project);
     this.requests.set(id, {
       ...record,
-      ...{ reportTo: origin.chatId, followUp, told: undefined, done: false, problem: undefined },
+      ...{ reportTo: origin.chatId, followUp, limits, told: undefined, done: false, problem: undefined },
     });
     // What goes wrong from here on is part of the result.
-    void this.#dispatch({ chatId: id, text: task.message, model, effort }).catch(() => {});
+    void this.#dispatch({ chatId: id, text: task.message, model, effort, ...limits }).catch(() => {});
     return describeAsked(id, this.#dispatcher.isActive(id));
+  }
+
+  /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
+  #checkHelp(expert: string | null, { chatId, callId }: RequestOrigin): void {
+    if (this.requests.threadOf(chatId)) throw new Error("Only whoever is in charge of the request can ask others");
+    if (expert === null) throw new Error("Name an expert");
+    if (expert === this.requests.get(chatId)!.expert) throw new Error("That is your own field, so do it yourself");
+    const current = this.#dispatcher.current(chatId);
+    if (current?.feedback && isAutomatic(current)) {
+      throw new Error("The user hasn't asked for this, so you can't. Say in your answer what you need");
+    }
+    const { messages } = this.#chats.get(chatId)!.state;
+    const last = messages.findLastIndex(({ role, automatic }) => role === "user" || (role === "feedback" && !automatic));
+    const asked = messages.slice(last + 1).filter(({ role }) => role === "request");
+    // Several calls can come at once.
+    if (asked.findIndex(({ id }) => id === callId) >= MAX_HELP) {
+      throw new Error(`You can ask others only ${MAX_HELP} times until the user writes again. Go on with what you have`);
+    }
+  }
+
+  /** Whoever helps answers in the thread, so nobody else can have them go on. Throws what to do instead. */
+  #checkThread(request: string, thread: string | undefined): void {
+    const own = this.requests.threadOf(request);
+    if (own === thread) return;
+    throw new Error(
+      own === undefined
+        ? `Request ${request} is not a part of this one. Make a new request without its id`
+        : `Request ${request} is a part of request ${own}. Continue that one`,
+    );
   }
 
   /**
@@ -734,7 +799,7 @@ export class Agent {
   async leaveTask(id: string): Promise<void> {
     const { help } = this.#tasks.get(id);
     if (!help || !this.requests.get(help.request)) return;
-    if (this.#isOpen(help.request)) await this.stopRequest(help.request);
+    if (this.#isInProgress(help.request)) await this.stopRequest(help.request);
     const record = this.requests.get(help.request)!;
     this.requests.set(help.request, { ...record, done: true, problem: undefined, unread: undefined });
     if (help.minutes === undefined) this.#tasks.takeBack(id);
@@ -744,9 +809,8 @@ export class Agent {
   async stopRequest(id: string): Promise<void> {
     if (!this.requests.get(id)) throw new Error("No such request");
     this.inquiries.close(id);
-    if (!this.#dispatcher.isActive(id)) return void this.takeBack(id);
-    this.#dispatcher.cancel(id);
-    await this.#dispatcher.interrupt(id);
+    this.takeBack(id);
+    await this.#interrupt(id);
   }
 
   /** Lets the commands of a conversation start what is usual for a repository. Returns what still doesn't. */
@@ -837,7 +901,7 @@ export class Agent {
   async move(id: string, project: string | null): Promise<void> {
     if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
     const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
-    const moved = [id, ...asked];
+    const moved = [id, ...asked, ...asked.flatMap((each) => this.requests.helpersOf(each))];
     for (const each of project === null ? [] : moved) {
       const { expert = null } = this.requests.get(each) ?? {};
       if (expert !== null && !this.projects.includes(project!, expert)) {
@@ -892,10 +956,13 @@ export class Agent {
 
   /** Deletes a conversation for good, including what is saved. */
   async delete(id: string): Promise<void> {
+    // Whoever has asked for it goes on without it.
+    if (this.requests.threadOf(id)) await this.stopRequest(id);
     await this.#closing.get(id);
     while (this.#dropResult(id));
     this.#wentOn.delete(id);
     this.#dispatcher.forget(id);
+    for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
     await chat?.close();
@@ -1032,34 +1099,47 @@ export class Agent {
   /** Called when a conversation has no reply in progress any more. */
   #ended({ id, chatId, direct, feedback, arrived }: Outgoing, { problem, stopped }: Ending): void {
     if (feedback && !arrived) this.pullRequests.reopen(chatId);
-    const record = this.requests.get(chatId);
-    if (!record) {
-      if (stopped) return this.#dropFollowUp(id);
-      if (!direct) this.#wentOn.set(chatId, { at: new Date().toISOString(), problem });
-      return this.#followUp(chatId, id);
+    if (stopped) this.#dropFollowUp(id);
+    else this.#followUp(chatId, id);
+    if (!this.requests.get(chatId)) {
+      if (!stopped && !direct) this.#wentOn.set(chatId, { at: new Date().toISOString(), problem });
+      return;
     }
     // As long as more messages wait for the expert, it isn't at the end.
     if (this.#isOpen(chatId)) return;
+    if (!stopped && !problem && this.#isInProgress(chatId)) return this.#keepGist(chatId);
+    this.#settle(chatId, { problem, stopped });
+  }
+
+  #keepGist(id: string): void {
+    const chat = this.#chats.get(id);
+    if (chat) this.requests.set(id, { ...this.requests.get(id)!, gist: gistOf(chat.state.messages) });
+  }
+
+  /** Called when nobody works on a request any more. */
+  #settle(id: string, { problem, stopped }: Ending): void {
+    this.#keepGist(id);
+    const record = this.requests.get(id)!;
     const { done, askedBy } = record;
-    const chat = this.#chats.get(chatId);
-    const opened = !!chat?.watched;
-    const seen = opened || (askedBy && this.#chats.get(askedBy.chatId)?.watched);
-    this.requests.set(chatId, {
+    const opened = !!this.#chats.get(id)?.watched;
+    // What comes of a part is news only for whoever has asked for it.
+    const isPart = this.requests.threadOf(id) !== undefined;
+    const seen = opened || isPart || (askedBy && this.#chats.get(askedBy.chatId)?.watched);
+    this.requests.set(id, {
       ...record,
       // Whoever has finished doesn't need more tokens.
       problem: done && LIMITS.has(problem?.code) ? undefined : problem,
       unread: (!stopped && !seen) || undefined,
-      unopened: (!stopped && !opened) || undefined,
+      unopened: (!stopped && !opened && !isPart) || undefined,
       stopped: stopped || undefined,
-      gist: chat && gistOf(chat.state.messages),
     });
-    if (stopped) this.#giveUp(chatId);
-    if (!stopped || record.replies) this.#report(chatId);
+    if (stopped) this.#giveUp(id);
+    if (!stopped || record.replies) this.#report(id);
   }
 
   /**
-   * Shows the result of a request in the conversation of tsukibito, which gets it with the next
-   * message. That costs no reply.
+   * Shows the result of a request in the conversation that has asked for it, which gets it with the
+   * next message. That costs no reply.
    */
   #report(id: string): void {
     const record = this.requests.get(id)!;
@@ -1103,15 +1183,18 @@ export class Agent {
     return false;
   }
 
-  /** Lets tsukibito go on without a request that the user or tsukibito has stopped. */
+  /** Lets whoever has asked go on without a request that the user or tsukibito has stopped. */
   #giveUp(id: string): void {
     const record = this.requests.get(id)!;
     const { reportTo, followUp } = record;
     this.requests.set(id, { ...record, followUp: undefined });
-    if (reportTo && followUp) this.#followUp(reportTo, followUp);
+    if (!reportTo || !followUp) return;
+    this.#followUp(reportTo, followUp);
+    // Without any answer, whoever is in charge has nothing to go on with.
+    if (this.requests.get(reportTo) && !this.#isInProgress(reportTo)) this.#settle(reportTo, { stopped: true });
   }
 
-  /** What tsukibito wanted to do next was part of the reply that the user has stopped. */
+  /** What the asker wanted to do next was part of the reply that the user has stopped. */
   #dropFollowUp(message: string): void {
     for (const [id, record] of this.requests.all) {
       if (record.followUp === message) this.requests.set(id, { ...record, followUp: undefined });
@@ -1119,16 +1202,19 @@ export class Agent {
   }
 
   /**
-   * Has tsukibito go on once every result that it needs for that is there. `followUp` is the message
-   * that it was answering when it asked for them.
+   * Has whoever has asked go on once every result that they need for that is there. `followUp` is the
+   * message that they were answering when they asked.
    */
   #followUp(chatId: string, followUp: string): void {
     // Until its reply is complete, it can ask more experts.
     if (this.#dispatcher.messages(chatId).some(({ id }) => id === followUp)) return;
     const asked = this.requests.all.filter(([, record]) => record.followUp === followUp);
-    if (asked.some(([, { done, problem }]) => !done && !problem)) return;
+    // Whoever is in charge of a thread also takes a question for an answer.
+    const isThread = this.requests.get(chatId) !== undefined;
+    if (asked.some(([id, { done, problem }]) => !done && !problem && !(isThread && !this.#isOpen(id)))) return;
     const results = this.#dispatcher.held(chatId)?.results ?? [];
-    if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
+    const [needed] = asked.filter(([each]) => results.some(({ id }) => id === each));
+    if (needed) this.#dispatcher.release(chatId, needed[1].limits);
   }
 
   #compose(message: Outgoing): string {
@@ -1166,6 +1252,9 @@ export class Agent {
     const request = this.requests.get(id);
     if (!request) return { user: written, passedOn: [] };
     const { askedBy, trigger } = request;
+    const thread = this.requests.threadOf(id);
+    // What whoever is in charge has written isn't from the user.
+    const above = thread === undefined ? undefined : await this.#orderOf(thread);
     // The user has set it up or agreed to it.
     const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
     // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
@@ -1174,11 +1263,11 @@ export class Agent {
     const direct = isSaid ? [current.text] : [];
     return {
       user: [
-        ...(askedBy ? await this.#incoming(askedBy.chatId) : []),
+        ...(above ? above.user : askedBy ? await this.#incoming(askedBy.chatId) : []),
         ...(setUp ? [setUp] : []),
         ...direct,
       ],
-      passedOn: written.filter((text) => !direct.includes(text)),
+      passedOn: [...(above?.passedOn ?? []), ...written.filter((text) => !direct.includes(text))],
     };
   }
 
@@ -1207,7 +1296,12 @@ export class Agent {
 
   /** Whether the expert works on a request, or will */
   #isOpen(id: string): boolean {
-    return this.#dispatcher.messages(id).length > 0;
+    return this.#dispatcher.messages(id).some(({ held }) => !held);
+  }
+
+  /** Whether anybody works on a request, or will */
+  #isInProgress(id: string): boolean {
+    return this.requests.withHelpers(id).some((each) => this.#isOpen(each));
   }
 
   #showQueue(chatId: string): void {
@@ -1277,6 +1371,7 @@ export class Agent {
     { id, model, automatic }: { id: string; model: string; automatic: boolean },
   ): void {
     const { maxTokens, feedback } = this.#dispatcher.current(id) ?? {};
+    const thread = this.requests.threadOf(id) ?? id;
     const onComments = automatic && feedback;
     this.usage.add({
       ...usage,
@@ -1290,14 +1385,13 @@ export class Agent {
       automatic,
       ...(onComments && { onComments }),
     });
-    const { usage: total } = this.#chats.get(id)?.state ?? {};
-    if (maxTokens === undefined || !total) return;
+    if (maxTokens === undefined) return;
     if (maxTokens === "shared") {
       const kind = onComments ? "comments" : this.reviews.has(id) ? "reviews" : "tasks";
       const limit = this.#daily[kind].usedUp();
       const code = ({ comments: "comment-limit", reviews: "review-limit", tasks: "task-limit" } as const)[kind];
       if (limit !== null) this.#cutOff(id, { code, detail: String(limit) });
-    } else if (total.input + total.output >= maxTokens) {
+    } else if (this.usage.total(this.requests.withHelpers(thread)) >= maxTokens) {
       this.#cutOff(id, { code: "token-limit", detail: String(maxTokens) });
     }
   }
@@ -1332,9 +1426,7 @@ export class Agent {
     const files = this.#filesFor(chatId);
     if (!request) {
       const hasCode = this.#knownRepositories().length > 0;
-      const experts = this.experts
-        .list()
-        .filter(({ id }) => !project?.experts.length || project.experts.includes(id));
+      const experts = this.#expertsOf(project);
       return {
         role: {
           directory: null,
@@ -1362,7 +1454,14 @@ export class Agent {
     const allowed = Object.entries(this.#mcpServers).filter(
       ([name]) => expert?.mcpServers?.includes(name) ?? true,
     );
-    const place = { expert, repositories, project, task: this.#tasks.ofRequest(chatId) };
+    const thread = this.requests.threadOf(chatId);
+    const asker = thread === undefined ? undefined : this.requests.get(thread)!.expert;
+    const place = {
+      ...{ expert, repositories, project, task: this.#tasks.ofRequest(chatId) },
+      // Whoever helps can't ask others, or nobody would see what a question costs.
+      others: project && thread === undefined ? this.#expertsOf(project).filter(({ id }) => id !== expert?.id) : [],
+      asker: asker === undefined ? undefined : this.#nameOf(asker),
+    };
     return {
       role: {
         directory,
@@ -1389,6 +1488,17 @@ export class Agent {
       basis: { folders, project },
       files,
     };
+  }
+
+  /** Those that can be asked in a project, or outside of any */
+  #expertsOf(project?: ProjectProfile): Expert[] {
+    const experts = this.experts.list().filter(({ problem }) => !problem);
+    return project?.experts.length ? experts.filter(({ id }) => project.experts.includes(id)) : experts;
+  }
+
+  /** What agents call an expert, or tsukibito */
+  #nameOf(expert: string | null): string {
+    return this.experts.list().find(({ id }) => id === expert)?.name ?? expert ?? "tsukibito";
   }
 
   /**
@@ -1456,15 +1566,24 @@ export class Agent {
     const { expert, askedBy, trigger, automatic, conclusion, problem, unread, unopened, tidied, stopped, replies } =
       record;
     const { approvals = [], activity, messages } = this.#chats.get(id)?.state ?? {};
-    const since = this.#dispatcher.since(id);
+    const own = this.#dispatcher.since(id);
+    const helpers = this.requests.helpersOf(id);
+    const [since] = [id, ...helpers].flatMap((each) => this.#dispatcher.since(each) ?? []).sort();
+    const isInProgress = this.#isInProgress(id);
     return {
       ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals },
-      ...{ unread, unopened, tidied, stopped, since, replies },
-      ...(since && { activity: activity ?? undefined }),
-      gist: since ? gistOf(messages ?? []) : record.gist,
+      ...{ unread, unopened, tidied, stopped, since, replies, helps: this.requests.threadOf(id) },
+      parts: helpers.length === 0 ? undefined : helpers.map((id) => ({
+        id,
+        expert: this.requests.get(id)!.expert,
+        approvals: this.#chats.get(id)?.state.approvals ?? [],
+      })),
+      waitsForParts: (isInProgress && !this.#isOpen(id)) || undefined,
+      ...(own && { activity: activity ?? undefined }),
+      gist: own ? gistOf(messages ?? []) : record.gist,
       steps: record.steps,
-      stoppedSteps: this.#isOpen(id) ? undefined : this.judged.of(id).open,
-      problem: this.#isOpen(id) ? undefined : problem,
+      stoppedSteps: isInProgress ? undefined : this.judged.of(id).open,
+      problem: isInProgress ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       onComments: this.#onComments(id),
       review: this.reviews.standing(id),
@@ -1473,11 +1592,17 @@ export class Agent {
 
   #stateOf(id: string, { done, tidied }: RequestRecord): ExpertRequest["state"] {
     if (this.inquiries.of(id)) return "waiting";
-    if (this.#dispatcher.isActive(id)) {
-      return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
-    }
-    if (this.#isOpen(id)) return "queued";
-    return (done || tidied) && !this.pullRequests.needWork(id) ? "done" : "waiting";
+    const states = this.requests.withHelpers(id).map((each) => this.#stateOfWork(each));
+    const state = (["waiting", "working", "queued"] as const).find((each) => states.includes(each));
+    if (state) return state;
+    const needsWork = this.requests.withHelpers(id).some((each) => this.pullRequests.needWork(each));
+    return (done || tidied) && !needsWork ? "done" : "waiting";
+  }
+
+  /** "waiting" if whoever works on a request needs a permission. undefined if nobody does */
+  #stateOfWork(id: string): "waiting" | "working" | "queued" | undefined {
+    if (!this.#dispatcher.isActive(id)) return this.#isOpen(id) ? "queued" : undefined;
+    return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
   }
 
   /** Each open conversation runs its own MCP servers, so the unused ones are closed. */

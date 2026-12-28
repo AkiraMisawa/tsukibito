@@ -1,0 +1,100 @@
+import { expect, test } from "vitest";
+import { open, page, person, send } from "./browser.ts";
+import type { Call, FakeOptions } from "./fake-azure.ts";
+import { addExpert } from "./folders.ts";
+import { post, restartWith } from "./harness.ts";
+
+const STOCK = "Instructions for stock";
+const SALES = "Instructions for sales";
+
+/** What stands beside the conversation */
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
+const row = (title: string) => pane().locator(".request", { has: page.getByText(title, { exact: true }) });
+const titles = () => pane().locator(".request b:first-of-type").allTextContents();
+/** What whoever is in charge has asked someone else */
+const asked = () => pane().locator(".call");
+/** Who works on what is shown */
+const crew = async (where: ReturnType<typeof pane>) => ({
+  lead: await where.getByTitle("In charge").allTextContents(),
+  helpers: await where.getByTitle("Helps").allTextContents(),
+});
+
+const ask = (by: string, expert: string, title: string, message: string): Call => ({
+  by,
+  name: "ask_expert",
+  args: { expert, title, message },
+});
+const topic = [
+  ask("Like the manager of an entertainer", "stock", "Missing pears", "Find out why pears are missing"),
+  ask(STOCK, "sales", "Pears sold", "How many pears were sold?"),
+];
+
+/** Asks for a topic that stock is in charge of, and for which stock needs sales */
+async function begin(options: Partial<FakeOptions>): Promise<void> {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  await restartWith({ words: ["ok"], calls: topic, ...options });
+  await post("/api/projects", { name: "Move the stock" });
+  await open();
+  await person("Move the stock").click();
+  await page.getByText("What comes first for").waitFor();
+  await send("Why are pears missing?");
+}
+
+test(
+  "a thread shows who works on it, and what they have asked each other",
+  { tags: ["THREAD-2", "THREAD-5", "PROJ-25", "PROJ-27"] },
+  async () => {
+    const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+    const finish = (by: string, conclusion: string): Call => ({ by, name: "finish_request", args: { conclusion } });
+    const calls = [...topic, finish(SALES, "Seven"), finish('state=\\"done\\"', "All were sold")];
+    await begin({ words: ["Seven ", "were sold"], calls, until });
+    await expect.poll(() => crew(row("Missing pears"))).toEqual({ lead: ["Stock"], helpers: ["Sales"] });
+    await pane().getByRole("heading", { name: "Working 1" }).waitFor();
+    expect(await titles()).toEqual(["Missing pears"]);
+    // Whoever helps finds the thread, too.
+    await pane().getByRole("combobox", { name: "Whose threads to show" }).selectOption("Sales");
+    expect(await titles()).toEqual(["Missing pears"]);
+
+    await row("Missing pears").getByRole("link").first().click();
+    await asked().getByText("Asked Sales Pears sold").waitFor();
+    await asked().getByText("How many pears were sold?").waitFor();
+    await asked().getByText("Sales is working on it.").waitFor();
+    expect(await crew(pane())).toEqual({ lead: ["Stock"], helpers: ["Sales"] });
+
+    goOn();
+    await asked().getByText("Seven were sold").waitFor();
+    // The part says whose question it answers.
+    await asked().getByRole("link", { name: "Pears sold" }).click();
+    await pane().getByText("Helps with Missing pears").waitFor();
+    await pane().locator(".line", { hasText: "How many pears were sold?" }).getByText("Stock", { exact: true }).waitFor();
+    await pane().getByRole("link", { name: "Missing pears" }).click();
+    await pane().getByRole("link", { name: "Back" }).click();
+    await row("Missing pears").getByText("All were sold").waitFor();
+    expect(await titles()).toEqual(["Missing pears"]);
+  },
+);
+
+test("the permission of the one who helps is given in the thread, or beside it", { tags: ["THREAD-4"] }, async () => {
+  const visit = { by: SALES, name: "draw_graph", args: { title: "Sales", url: "https://example.com/sales.csv" } };
+  await begin({ calls: [...topic, visit] });
+  await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
+  const question = page.getByRole("region", { name: "Question" });
+  await page.getByRole("main").getByRole("region", { name: "Question" }).getByText("example.com").first().waitFor();
+  await expect.poll(() => question.count()).toBe(1);
+  // It moves to the thread once that is open.
+  await row("Missing pears").getByRole("link").first().click();
+  await pane().getByRole("region", { name: "Question" }).waitFor();
+  await expect.poll(() => question.count()).toBe(1);
+  await question.getByRole("button", { name: "Deny" }).click();
+  await expect.poll(() => question.count()).toBe(0);
+});
+
+test("a message about what someone else has made goes to whoever is in charge", { tags: ["PROJ-41", "THREAD-4"] }, async () => {
+  const save = { kind: "files", name: "count.csv", content: "Shelf,Pears\nWest,7\n" };
+  const conclude = { by: SALES, name: "finish_request", args: { conclusion: "Seven" } };
+  await begin({ words: ["ok"], calls: [...topic, { by: SALES, name: "save_to_project", args: save }, conclude] });
+  await pane().getByRole("link", { name: "count.csv" }).first().click();
+  await page.getByTitle("Add to message").click();
+  await page.getByText("Goes straight to Stock.").waitFor();
+});

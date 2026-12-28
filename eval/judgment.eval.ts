@@ -64,6 +64,17 @@ describe("tsukibito", () => {
     expect(reply).toMatch(/177/);
   });
 
+  test("in a project, leaves a topic of two experts to one of them", { tags: ["JUDGE-19"] }, async () => {
+    await talkIn(addProject("Fruit"), undefined, messages.combine);
+    expect(asked).toHaveLength(1);
+    for (const fact of messages.combineFacts) expect(asked[0]!.message).toMatch(fact);
+  });
+
+  test("an expert in charge asks for what is not in its field", { tags: ["JUDGE-19"] }, async () => {
+    await talkIn(addProject("Fruit"), "stock", messages.combine);
+    expect(asked.map(({ expert }) => expert)).toEqual(["billing"]);
+  });
+
   test("continues the request that opened a pull request", { tags: ["JUDGE-18"] }, async () => {
     await talk(undefined, messages.change, messages.conflict);
     expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["dev", undefined], ["dev", "dev-1"]]);

@@ -6,7 +6,7 @@ import { azure, createChat, FIRST, get, post, restartWith, settle } from "./harn
 
 const card = () => page.getByRole("region", { name: "Decision" });
 const own = () => page.locator(".message.user").last();
-const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 const press = (name: string) => card().getByRole("button", { name, exact: true }).click();
 
 const option = (label: string, effect: string, recommended?: true) => ({ label, effect, recommended });
@@ -52,7 +52,7 @@ test(
     await card().getByRole("heading", { name: "Which day counts?" }).waitFor();
     await card().getByText("Why The others do so already.").waitFor();
     expect(await card().getByRole("button", { name: "The day of the trade" }).textContent()).toContain("Recommended");
-    await pane().getByText("Stock Which day counts?").waitFor();
+    await pane().getByText("Which day counts?").waitFor();
     await settle();
 
     const other = card().getByRole("textbox", { name: 'Another answer to "Which day counts?"' });
