@@ -182,6 +182,8 @@ export const ja: Texts = {
       `「これからも許可」にすると、${server} の読むだけのツールは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     neverTool: (server) =>
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
+    doubt: (reason) => `判定役が止めた理由: ${reason}`,
+    noJudgement: "判定役から答えがなかったので、確認します。",
     deny: "断る",
   },
 
@@ -767,7 +769,7 @@ export const ja: Texts = {
     allowFolder: (path) => `${path} を読むことを許可`,
     uses: "使うもの",
     usesHint:
-      "この専門家のファイルに書いてあるものです。許可していないものは、使う前に確認します。ここで許可すると、ほかの専門家も確認なしで使えます。何かを変更できるツールは、これまでどおり確認します。",
+      "この専門家のファイルに書いてあるものです。ここで許可すると、ほかの専門家も、確認も判定もなしで使えます。何かを変更できるツールは含みません。",
     useAllowed: "許可済み",
     allowUses: (count) => `選んだ${count}件を許可`,
     foldersMissing: (names) => `この専門家がまだ読めないフォルダーがあります: ${names}`,
@@ -1043,7 +1045,18 @@ export const ja: Texts = {
   permissions: {
     title: "許可",
     intro:
-      "付き人と専門家は、ページを開く前やツールを使う前に確認します。この一覧にあるものだけは確認しません。アプリやモデルを更新しても、一覧はそのままです。",
+      "付き人と専門家が何を確認してから進めるかは、アプリが決めます。アプリやモデルを更新しても、決まりは変わりません。",
+    modes: {
+      auto: {
+        name: "自動",
+        about:
+          "「これからも許可」にしたものは、そのまま進めます。ほかのページとツールは、判定役のモデルが見て、依頼に必要なら進めます。何かを変更できるツールは、依頼にはっきり書いてあるときだけです。迷ったら確認します。",
+      },
+      allowlist: {
+        name: "許可したものだけ",
+        about: "「これからも許可」にしたものだけ進めて、ほかは必ず確認します。判定役は使いません。",
+      },
+    },
     list: "これからも許可したもの",
     none: "まだありません。確認のカードで「これからも許可」を選ぶと、ここに入ります。",
     tools: (server) => `${server} の読むだけのツール`,
@@ -1052,13 +1065,20 @@ export const ja: Texts = {
     old: "3か月より長く使っていません。まだ必要ですか?",
     remove: "取り消す",
     removeOf: (target) => `${target} の許可を取り消す`,
-    removed: "取り消したので、次から確認します",
+    removed: "取り消しました",
     undo: "元に戻す",
     undoOf: (target) => `${target} をもう一度許可`,
     ahead: "サイトを先に許可する",
     placeholder: "wiki.example.com か *.example.com",
     allow: "許可",
-    hint: "プルリクエスト、サンドボックスの外でのコマンド、新しい専門家、自動で始まる仕事は、いつも確認します。何かを変更できるツールと、専門家が書き残す内容は、1つの会話の間だけ許可できます。",
+    hint: "プルリクエスト、サンドボックスの外でのコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらの設定でも確認します。",
+    passed: "判定役が通したもの",
+    passedHint: "判定役が読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ判定します。使ったトークンは、使用量の画面に入ります。",
+    nonePassed: "まだありません。",
+    allPassed: (count) => `${count}件すべてを表示`,
+    allowAlways: "これからも許可",
+    allowAlwaysOf: (target) => `${target} をこれからも許可`,
+    passedHere: (count) => `判定役が${count}件通しました`,
   },
   secrets: {
     /** What people call them, for finding them in a message */
@@ -1111,6 +1131,7 @@ export const ja: Texts = {
       azure: "Azure OpenAI",
       claude: "Claude",
       experts: "専門家",
+      permissions: "許可",
       tasks: "タスク",
       tools: "外部ツール",
       app: "アプリ",
@@ -1204,6 +1225,11 @@ export const ja: Texts = {
         title: "レビューの自動実行に使えるトークン（1日）",
         help: "レビューエージェントが自動で始めるレビューに、1日に使えるトークンの数です。使い切ると、続きは次の日に始めます。自動で始めるかどうかは、レビューの画面で決めます。",
       },
+      "permissions.mode": { title: "確認のしかた", help: "ページとツールについて、いつ確認するかを決めます。" },
+      "permissions.model": {
+        title: "判定役のモデル",
+        help: "「自動」のときに使います。小さくて速いモデルにすると、待ち時間とトークンが減ります。",
+      },
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
         help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",
@@ -1233,6 +1259,7 @@ export const ja: Texts = {
 
     languageAuto: "ブラウザに合わせる",
     defaultModelAuto: "おまかせ",
+    judgeModelAuto: "会話と同じモデル",
     notSet: "未設定",
     missingFonts: (names) => `このPCにないフォントです: ${names}。代わりに次の候補で表示しています。`,
     azureModelsHint:

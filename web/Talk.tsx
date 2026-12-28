@@ -49,6 +49,7 @@ import {
   newProjectLink,
   pageLink,
   projectLink,
+  permissionsLink,
   secretsLink,
   settingsLink,
   tasksLink,
@@ -506,6 +507,11 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {chat.passed > 0 && (
+              <a className="kept" href={permissionsLink}>
+                {texts.permissions.passedHere(chat.passed)}
+              </a>
+            )}
             {chat.kept > 0 && (
               <a className="kept" href={secretsLink}>
                 {texts.secrets.kept(chat.kept)}

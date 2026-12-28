@@ -7,6 +7,15 @@ export type AllowedKind = (typeof allowedKinds)[number];
 /** `target` is a site, all sites below one such as "*.example.com", or the name of a server */
 export type Target = { kind: AllowedKind; target: string };
 
+/** Something that a model can judge in place of the user */
+export type Step = Extract<Question, { kind: "page" | "tool" }>;
+
+/** A step that went ahead because the judge found that the user wants it */
+export type Passed = { id: string; at: string; chatId: string; step: Step; reason: string };
+
+/** The same as the settings show it. `title` is the one of the conversation, or null if it is gone */
+export type ShownPassed = Passed & { title: string | null };
+
 /** Something that is not asked any more, for any expert or project */
 export type Allowed = Target & {
   since: string;

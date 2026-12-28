@@ -31,13 +31,13 @@ export type Access = {
   workspace: string | null;
 };
 
-type Judgement =
+type Ruling =
   | { kind: "allow" }
   | { kind: "deny"; reason: string }
   | { kind: "ask"; question: Question };
 
 /** Decides whether the agent may do something, may not, or has to ask the user. */
-export function judge(action: Action, { directory, writable, folders, workspace }: Access): Judgement {
+export function applyRules(action: Action, { directory, writable, folders, workspace }: Access): Ruling {
   switch (action.kind) {
     case "page": {
       const site = URL.parse(action.url)?.hostname;

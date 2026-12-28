@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { type Action, judge } from "../server/permissions.ts";
+import { type Action, applyRules } from "../server/permissions.ts";
 import type { Decision } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import type { Allowed } from "../shared/permissions.ts";
@@ -242,7 +242,7 @@ test("an answer cannot be changed afterwards", { tags: ["SAFE-4"] }, async () =>
 });
 
 test("what no rule allows is refused without a question", { tags: ["SAFE-1", "SAFE-5"] }, () => {
-  const ask = (action: Action) => judge(action, { directory: null, writable: [], folders: [], workspace: null }).kind;
+  const ask = (action: Action) => applyRules(action, { directory: null, writable: [], folders: [], workspace: null }).kind;
   expect(ask({ kind: "other" })).toBe("deny");
   expect(ask({ kind: "write", paths: ["a.md"], content: "" })).toBe("deny");
   expect(ask({ kind: "page", url: "not an address" })).toBe("deny");
@@ -317,7 +317,7 @@ test("a site that is allowed for good is not asked about anywhere", { tags: ["SA
 
   // The words of the saved file have to mean the same in every later version.
   const { conversations, always } = JSON.parse(readFileSync(join(home, "permissions.json"), "utf8"));
-  expect(conversations).toEqual({});
+  expect(Object.values(conversations)).toEqual([["refused:page:sub.a.invalid"]]);
   const moment = expect.stringMatching(/^\d{4}-.*Z$/);
   expect(always).toEqual([{ kind: "site", target: "a.invalid", since: moment, uses: 3, last: moment }]);
 });

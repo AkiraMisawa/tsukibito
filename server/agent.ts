@@ -14,6 +14,7 @@ import type {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
+import type { ShownPassed } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
@@ -46,8 +47,10 @@ import {
   reviewInstructions,
   shareOf,
 } from "./instructions.ts";
+import { Judge, type Order } from "./judge.ts";
 import { mcpServers } from "./mcp.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
+import { PassedSteps } from "./passedSteps.ts";
 import type { Access } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
@@ -103,6 +106,7 @@ type AgentOptions = {
   choices: ExpertChoices;
   /** How many requests may be in progress at once */
   parallelRequests: () => number;
+  permissions: () => Config["permissions"];
   tasks: Tasks;
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number };
@@ -152,6 +156,8 @@ export class Agent {
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
   readonly permissions: PermissionStore;
+  readonly passed: PassedSteps;
+  readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
@@ -173,7 +179,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, tasks, tokensPerDay }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay }: AgentOptions,
   ) {
     this.#home = home;
     this.#config = config;
@@ -186,6 +192,7 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
+    this.passed = new PassedSteps(join(home, "passed.json"));
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
@@ -245,6 +252,14 @@ export class Agent {
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
     this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
+    this.judge = new Judge({
+      settings: permissions,
+      ask: (prompt) => this.#engine.ask(prompt),
+      closestEffort: (wanted, model) => this.#closestEffort(wanted, model),
+      withoutSecrets: (text) => this.secrets.withoutSecrets(text),
+      orderOf: (chatId) => this.#orderOf(chatId),
+      count: (id, model, used) => this.#count(used, { id, model, automatic: this.#chats.get(id)?.automatic ?? false }),
+    });
     this.accounts = copilot.accounts;
     this.history = new History(this.#engine);
     this.#sweeper = setInterval(() => void this.#closeUnused(), SWEEP_INTERVAL_MS);
@@ -277,9 +292,19 @@ export class Agent {
 
   /** What was kept from the models and from others, newest first */
   async keptSecrets(): Promise<ShownSecret[]> {
-    const chats = await this.chats();
-    const titles = new Map(chats.map(({ id, title }) => [id, this.secrets.withoutSecrets(title)]));
+    const titles = await this.#titles();
     return this.secrets.list().map((kept) => ({ ...kept, title: titles.get(kept.chatId ?? "") ?? null }));
+  }
+
+  /** What went ahead because the judge let it pass, newest first */
+  async passedSteps(): Promise<ShownPassed[]> {
+    const titles = await this.#titles();
+    return this.passed.list().map((passed) => ({ ...passed, title: titles.get(passed.chatId) ?? null }));
+  }
+
+  async #titles(): Promise<Map<string, string>> {
+    const chats = await this.chats();
+    return new Map(chats.map(({ id, title }) => [id, this.secrets.withoutSecrets(title)]));
   }
 
   /** Newest first. With a query, only conversations that contain its words. */
@@ -718,6 +743,7 @@ export class Agent {
     this.graphs.delete(id);
     this.answers.delete(id);
     this.permissions.forget(id);
+    this.passed.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined, replies: undefined });
@@ -954,6 +980,35 @@ export class Agent {
     return results ? { ...message, results } : message;
   }
 
+  /** What a conversation is for. Only what surely comes from the user counts as their words. */
+  async #orderOf(id: string): Promise<Order> {
+    const written = await this.#incoming(id);
+    const request = this.requests.get(id);
+    if (!request) return { user: written, passedOn: [] };
+    const { askedBy, trigger } = request;
+    // The user has set it up or agreed to it.
+    const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
+    // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
+    const current = this.#dispatcher.current(id);
+    const direct = current?.direct && current.text ? [current.text] : [];
+    return {
+      user: [
+        ...(askedBy ? await this.#incoming(askedBy.chatId) : []),
+        ...(setUp ? [setUp] : []),
+        ...direct,
+      ],
+      passedOn: written.filter((text) => !direct.includes(text)),
+    };
+  }
+
+  /** The messages that the agent of a conversation has got, without the reports of the app */
+  async #incoming(id: string): Promise<string[]> {
+    // The user may have deleted it.
+    const read = () => this.#engine.read(id).catch(() => []);
+    const messages = this.#chats.get(id)?.state.messages ?? (await read());
+    return messages.flatMap(({ role, text }) => (role === "user" && text ? text : []));
+  }
+
   /** What is kept in the project of a conversation */
   #filesFor(chatId: string): ProjectFile[] {
     const project = this.projects.of(chatId);
@@ -1010,9 +1065,11 @@ export class Agent {
       ...opening,
       permissions: this.permissions,
       secrets: this.secrets,
+      passed: this.passed,
+      judge: this.judge,
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
-        if (event.type === "used") this.#count(event, chat);
+        if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
         this.#dispatcher.notice(chat, event);
       },
@@ -1025,13 +1082,13 @@ export class Agent {
 
   #count(
     { usage: { models, ...usage }, plan }: Extract<ChatEvent, { type: "used" }>,
-    { id, state, automatic }: Chat,
+    { id, model, automatic }: { id: string; model: string; automatic: boolean },
   ): void {
     this.usage.add({
       ...usage,
       // Azure OpenAI reports the name of the deployment, and "auto" what Copilot chose.
-      model: azureModelId(state.model!) ?? models[0]!,
-      provider: providerOf(state.model!),
+      model: azureModelId(model) ?? models[0]!,
+      provider: providerOf(model),
       plan,
       chatId: id,
       expert: this.requests.get(id)?.expert ?? null,
@@ -1039,13 +1096,14 @@ export class Agent {
       automatic,
     });
     const { maxTokens } = this.#dispatcher.current(id) ?? {};
-    if (maxTokens === undefined) return;
+    const { usage: total } = this.#chats.get(id)?.state ?? {};
+    if (maxTokens === undefined || !total) return;
     if (maxTokens === "shared") {
       const kind = this.reviews.has(id) ? "reviews" : "tasks";
       const limit = this.#daily[kind].usedUp();
       const code = kind === "reviews" ? "review-limit" : "task-limit";
       if (limit !== null) this.#cutOff(id, { code, detail: String(limit) });
-    } else if (state.usage.input + state.usage.output >= maxTokens) {
+    } else if (total.input + total.output >= maxTokens) {
       this.#cutOff(id, { code: "token-limit", detail: String(maxTokens) });
     }
   }
