@@ -25,6 +25,8 @@ export type FakeOptions = {
   calls?: (Call | Call[])[];
   /** Refuses the requests that contain this text. */
   refuse?: string;
+  /** Whether a usage limit refuses a request, by its content */
+  limited?: (content: string) => boolean;
 };
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */
@@ -40,6 +42,12 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     if (options.refuse && JSON.stringify(body).includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
+      return;
+    }
+
+    if (options.limited?.(JSON.stringify(body))) {
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "0" });
+      res.end(JSON.stringify({ error: { code: "too_many_requests", message: "Limit reached" } }));
       return;
     }
 

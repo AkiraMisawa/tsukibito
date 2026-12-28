@@ -609,6 +609,38 @@ test("the user hears of a project what they want to hear", { tags: ["AUTO-9", "P
   await expect.poll(file).not.toContain("notify");
 });
 
+test("the conversation says when it goes on after a usage limit", { tags: ["CHAT-12"] }, async () => {
+  addExpert("stock", "Stock");
+  let isOver = false;
+  // Only the expert reaches it.
+  const limited = (content: string) => !isOver && content.includes(STOCK);
+  await restartWith({ words: ["Certainly"], calls: [ask("Count"), ask("Sum")], limited });
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await send("Count the stock");
+  const waits = "Stock waits for the end of a usage limit, and then goes on.";
+  await expect.poll(() => page.getByText(waits).count()).toBe(2);
+  await pane().getByRole("link", { name: "Count" }).click();
+  await pane().getByText(/A usage limit is reached. The next try is at \d\d:\d\d/).waitFor();
+  expect(await page.getByRole("alert").count()).toBe(0);
+  isOver = true;
+  await pane().getByRole("button", { name: "Try now" }).click();
+  await pane().getByText("Certainly").waitFor();
+  expect(await pane().getByText("A usage limit is reached").count()).toBe(0);
+
+  await pane().getByRole("link", { name: "Back" }).click();
+  await pane().getByRole("link", { name: "Sum" }).click();
+  await pane().getByRole("button", { name: "Give up" }).click();
+  await pane().getByRole("alert").getByText(/limit reached/i).waitFor();
+
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  const goesOn = page.getByRole("switch", { name: "Go on when a usage limit is over" });
+  expect(await goesOn.getAttribute("aria-checked")).toBe("true");
+  await goesOn.click();
+  await expect.poll(async () => (await readProject()).resumeAfterLimit).toBe(false);
+});
+
 test("the user sees what a project has used, and what for", { tags: ["USAGE-5"] }, async () => {
   addExpert("stock", "Stock");
   const calls = [

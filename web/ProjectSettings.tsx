@@ -12,6 +12,7 @@ import { NotificationPart } from "./NotificationPart.tsx";
 import { homeLink, pageLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { Row, type RowProps } from "./Row.tsx";
+import { Switch } from "./Switch.tsx";
 import { UsagePart } from "./UsagePart.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 
@@ -144,6 +145,13 @@ export function ProjectSettings(props: Props) {
             onModel={(model) => void change({ model })}
             onEffort={(effort) => void change({ effort })}
           />
+          <Row {...texts.resumeAfterLimit}>
+            <Switch
+              label={texts.resumeAfterLimit.name}
+              on={draft.resumeAfterLimit}
+              onChange={(resumeAfterLimit) => void change({ resumeAfterLimit })}
+            />
+          </Row>
         </section>
         <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
       </>
