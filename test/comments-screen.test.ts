@@ -62,7 +62,7 @@ test("the request says why the expert doesn't go on with failed checks", { tags:
   }
   await line().getByText("Checks still fail after several attempts, so it waits for you.").waitFor();
   await expect.poll(() => reply().getByText("Corrected").count()).toBe(3);
-  await page.locator(".pull-request").getByRole("button", { name: "Have Developer look at it" }).waitFor();
+  await page.getByRole("region", { name: "Needs work" }).getByRole("button", { name: "Have Developer look at it" }).waitFor();
 });
 
 test("a card says what beginning with comments means", { tags: ["DEV-15"] }, async () => {
