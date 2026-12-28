@@ -79,7 +79,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-4** What the user refuses does not happen, and the model is told that it was refused.
 - **SAFE-5** Only an expert with repositories, its own or those of its project, can run commands. tsukibito reads no files other than long results of its tools, the knowledge of its experts, and what its project keeps, and writes only the latter.
 - **SAFE-6** An expert reads only its own folder, the folders that its `EXPERT.md` names and the user has allowed, those of its project, and its copies of repositories, whichever tool it uses and even through links. *Development* says what its commands can read.
-- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. Copies of repositories and what its project keeps are the exceptions.
+- **SAFE-7** An expert writes only to its own `knowledge/` and `skills/`, after the user has seen which file of the expert it is, and the content, and allowed it. This includes moving and deleting a file, which only some models can. Copies of repositories and what its project keeps are the exceptions.
 - **SAFE-8** The app answers only to this computer, and refuses requests from other web sites.
 - **SAFE-9** Images from the internet in a reply are not loaded on their own.
 - **SAFE-10** The data of a chart is read only after its address is allowed like that of a page, and again when that leads to another site.
@@ -273,6 +273,8 @@ What the user has to do. No model is involved in any of it.
 - **KNOW-2** An expert can use the skills in its folder.
 - **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
 - **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
+- **KNOW-5** Before an index gets too long to be sent whole, its expert hears that it has to make room when it adds something. While there is enough room, nothing is said about it.
+- **KNOW-6** Whichever model it uses, an expert knows where its folder is, can search it, and can write its first knowledge and new skills there, for which there are no folders yet.
 
 ## Automatic work
 
@@ -303,7 +305,7 @@ What the user has to do. No model is involved in any of it.
 - **TOKEN-3** Rarely used tools and those of MCP servers are described to the model only when it looks for them.
 - **TOKEN-4** A long result of an MCP tool goes to a file that the model can search, not into the conversation.
 - **TOKEN-5** Each conversation shows how many tokens it has used and which models replied, also after a restart.
-- **TOKEN-6** What is sent with every message stays within a fixed size.
+- **TOKEN-6** What is sent with every message stays within a fixed size, whichever model replies.
 - **TOKEN-7** A long conversation is replaced by a summary once it fills half of what the model can take, or 200,000 tokens with Claude.
 - **TOKEN-8** What the model is told about the sandbox is sent once, wherever commands run.
 
@@ -354,7 +356,7 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-1** tsukibito hands a request to the expert in charge of it, with everything the expert needs to know from the conversation.
 - **JUDGE-2** tsukibito answers by itself when no expert is in charge.
 - **JUDGE-3** tsukibito splits a request that spans several experts.
-- **JUDGE-4** An expert that has looked something up writes it down so that the next request is answered without looking again.
+- **JUDGE-4** An expert writes down, in the user's language, what took work to find out and what only people know, so that the next request is answered without looking or asking again.
 - **JUDGE-5** An expert picks the skill that fits the request and follows it.
 - **JUDGE-6** An expert leaves a conclusion when the work is done, and asks instead when it cannot go on without the user.
 - **JUDGE-7** An expert does not write secrets into its knowledge.
@@ -365,4 +367,5 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-12** An expert names the steps of work that takes several, and goes through them.
 - **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.
 - **JUDGE-14** The judge lets pass what a request needs, also if the user hasn't named the page or the tool. It leaves to them a change that they haven't asked for or have taken back, what is private to somebody, and an address that carries data of their work. Whether a condition of the user is met is up to the agent, because the judge doesn't see its work.
+- **JUDGE-15** An expert writes nothing down when a request teaches it nothing for the next one, and never what one look into a file shows, such as a figure of last night.
 - **JUDGE-16** An expert who makes a spreadsheet from a file with data fills a sheet from that file instead of writing its numbers.
