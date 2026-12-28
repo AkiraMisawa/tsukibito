@@ -59,8 +59,8 @@ export function shiftClock(getAhead: () => number): void {
 function shiftFileTimes(now: () => number): void {
   const began = now();
   const move = <Found>(found: Found): Found => {
-    // Files that a test has given a time of their own keep it.
-    if (found instanceof fs.Stats && found.mtimeMs >= began && found.mtimeMs <= now()) found.mtimeMs += ahead;
+    // Files that a test has given a time of their own keep it. The clock has no fractions of a millisecond.
+    if (found instanceof fs.Stats && found.mtimeMs >= began && found.mtimeMs < now() + 1) found.mtimeMs += ahead;
     return found;
   };
   const { statSync, promises } = fs;
