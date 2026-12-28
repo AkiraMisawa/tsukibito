@@ -1,8 +1,7 @@
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
-import { GroupFace } from "./Face.tsx";
+import { ProjectIcon } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { usePeople } from "./people.ts";
 import { projectLink } from "./place.ts";
 
 type Props = {
@@ -14,12 +13,11 @@ type Props = {
 export function ProjectHeader({ project, inSettings }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.project;
-  const people = usePeople();
-  const { id, name, goal, experts, problem } = project;
+  const { id, name, goal, problem } = project;
 
   return (
     <>
-      <GroupFace shapes={experts.map((expert) => people(expert).shape!)} />
+      <ProjectIcon />
       <div className="who">
         <h1>{name}</h1>
         <p className={problem ? "alert" : "dim"}>

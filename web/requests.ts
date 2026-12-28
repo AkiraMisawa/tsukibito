@@ -1,4 +1,4 @@
-import type { Activity, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
@@ -30,8 +30,24 @@ export function isOpen(chat: ChatSummary): boolean {
   return (stateOf(chat) ?? "done") !== "done" || !!chat.request?.unread;
 }
 
+/** Those who help with a request are up to whoever is in charge of it. */
 export function needsUser(chat: ChatSummary): boolean {
-  return stateOf(chat) === "waiting";
+  return stateOf(chat) === "waiting" && !chat.request?.helps;
+}
+
+/** What whoever works on a request needs a permission for, and those who help */
+export function approvalsOf({ approvals, parts = [] }: ExpertRequest): Approval[] {
+  return [...approvals, ...parts.flatMap(({ approvals }) => approvals)];
+}
+
+/** The requests without their parts. What the parts have made stands with them. */
+export function threadsOf(chats: ChatSummary[]): (ChatSummary & { request: ExpertRequest })[] {
+  const byId = new Map(chats.map(({ id, request }) => [id, request]));
+  return chats.flatMap(({ request, ...chat }) => {
+    if (!request || request.helps) return [];
+    const parts = request.parts?.flatMap(({ id }) => byId.get(id)?.pullRequests ?? []) ?? [];
+    return { ...chat, request: { ...request, pullRequests: [...request.pullRequests, ...parts] } };
+  });
 }
 
 /** Why a request hasn't begun yet, or doesn't go on. `limited` means that a usage limit holds it back. */
@@ -58,7 +74,7 @@ export function describeProgress(
   const question = firstQuestion(chat);
   if (question) return texts.home.asks(name, question);
   if (!request) return "";
-  const { state, approvals, pullRequests, steps, conclusion = "" } = request;
+  const { state, pullRequests, steps, conclusion = "" } = request;
   const review = describeReview(request, texts);
   if (state === "working") {
     if (!steps) return texts.home.working(name);
@@ -70,7 +86,8 @@ export function describeProgress(
     return describeWait(name, project, chat.resumesAt !== undefined, texts);
   }
   if (state === "done") return review ?? conclusion;
-  if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
+  const [approval] = approvalsOf(request);
+  if (approval) return texts.home.asks(name, ask(approval, texts));
   if (review) return review;
   const needy = pullRequests.find(needsLook);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
@@ -90,10 +107,11 @@ export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest
 /** The same as `describeProgress`, but in words that go after a name, and with what the expert does */
 export function describeStep(chat: ChatSummary, project: Project | undefined, texts: Texts): string {
   const request = chat.request!;
-  const { state, problem, approvals, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
+  const { state, problem, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
   const { list } = texts.project;
   if (problem) return explain(texts, problem);
-  if (approvals[0]) return ask(approvals[0], texts);
+  const [approval] = approvalsOf(request);
+  if (approval) return ask(approval, texts);
   const question = firstQuestion(chat);
   if (question) return question;
   if (state === "working") {

@@ -802,6 +802,8 @@ export const en = {
   },
 
   chats: {
+    asked: (name: string) => `Asked ${name}`,
+    partOf: "Helps with",
     delete: "Delete",
     deleteWarning: "This can't be undone.",
     confirmDelete: "Delete",
@@ -845,7 +847,7 @@ export const en = {
       updatedAt: "Updated",
       tokens: "Tokens",
     },
-    origins: { user: "You", automatic: "Automatic" },
+    origins: { user: "You", automatic: "Automatic", expert: "Another expert" },
   },
 
   home: {
@@ -950,7 +952,7 @@ export const en = {
           .filter(Boolean)
           .join(", "),
       idle: "Nothing is in progress",
-      none: "No requests yet",
+      none: "No threads yet",
       paused: "Paused",
     },
     load: {
@@ -961,9 +963,9 @@ export const en = {
     greeting: (goal: string) => `What comes first for "${goal}"? You can ask for several things, one after the other.`,
     ask: (name: string) => `Ask about ${name}`,
 
-    pane: "Requests, tasks and files",
+    pane: "Threads, tasks and files",
     views: {
-      requests: "Requests",
+      requests: "Threads",
       tasks: "Tasks",
       files: "Files",
       triggers: "Automatic work",
@@ -971,13 +973,15 @@ export const en = {
     },
     back: "Back",
     backToTalk: "Back to the conversation",
-    noRequests: "No requests yet. What you ask for in the conversation appears here.",
-    /** The list of requests */
+    noRequests: "No threads yet. Each topic that you ask about in the conversation appears here.",
+    /** Who works on a thread */
+    crew: { lead: "In charge", helps: "Helps" },
+    /** The list of threads */
     list: {
-      find: "Search the requests",
-      worker: "Whose requests to show",
+      find: "Search the threads",
+      worker: "Whose threads to show",
       everybody: "All experts",
-      nothing: "No request fits.",
+      nothing: "No thread fits.",
       look: "To look at",
       tidied: "Put away",
       hints: { waiting: "They go on once you answer", look: "There is something for you" },
@@ -986,7 +990,7 @@ export const en = {
       step: (name: string, number: number, count: number) => `${name} (${number}/${count})`,
       awaitsReply: "Waits for your reply",
       stopped: "Stopped. It goes on when you write to it.",
-      queued: "Begins as soon as another request has ended",
+      queued: "Begins as soon as another thread has ended",
       limited: "Goes on once a usage limit is over",
       paused: "Goes on when the project does",
       tidy: (title: string) => `Put "${title}" away`,
