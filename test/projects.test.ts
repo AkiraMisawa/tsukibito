@@ -213,6 +213,86 @@ test("what one writes down reaches all others in the project", { tags: ["PROJ-5"
   expect(left).toEqual([expect.objectContaining({ title: "At most 9 boxes", expert: "sales" })]);
 });
 
+test("a part of a file is replaced without sending the rest", { tags: ["PROJ-34"] }, async () => {
+  const report = { kind: "files", name: "report.md" };
+  const correct = (part: string, content: string) => keep(MANAGER, { ...report, part, content });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, { ...report, content: "# Count\n\n4 boxes\n\nRed pears\nin 2 boxes\n" }),
+      correct("4 boxes", "5 boxes, $& and $1"),
+      correct("\n\nRed pears", ""),
+      correct("boxes", "bags"),
+      correct("6 boxes", "7 boxes"),
+      keep(MANAGER, { kind: "files", name: "gone.md", part: "4", content: "5" }),
+      correct("", ""),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project }));
+  const text = "# Count\n\n5 boxes, $& and $1\nin 2 boxes\n";
+  expect(await shown(project, "files/report.md")).toEqual({ text, cut: false });
+  expect(sentTo(MANAGER)[4]).toContain("more than once");
+  expect(sentTo(MANAGER)[5]).toContain("not in the file");
+  expect(sentTo(MANAGER)[6]).toContain("gone.md");
+  expect(sentTo(MANAGER)[7]).toContain("part is empty");
+  expect(await files(project)).toHaveLength(1);
+
+  // A file from Windows keeps the ends of its lines, and one in another encoding stays as it is.
+  const folder = join(home, "projects", project, "files");
+  writeFileSync(join(folder, "report.md"), "One\r\ntwo\r\n");
+  writeFileSync(join(folder, "old.csv"), Buffer.from([0x82, 0xa0, 0x2c, 0x34]));
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      correct("One\ntwo", "One\nand\ntwo"),
+      keep(MANAGER, { kind: "files", name: "old.csv", part: "4", content: "5" }),
+    ],
+  });
+  await say(await createChat({ project }));
+  expect((await shown(project, "files/report.md")).text).toBe("One\r\nand\r\ntwo\r\n");
+  expect(sentTo(MANAGER)[2]).toContain("another encoding");
+  expect((await shown(project, "files/old.csv")).text).toContain(",4");
+});
+
+test("everybody on a project writes and reads spreadsheets as text", { tags: ["PROJ-36"] }, async () => {
+  addExpert("stock", "Stock");
+  const pears = { kind: "files", name: "pears.xlsx" };
+  const content = "Shelf,Boxes\nWest,4\nTotal,=SUM(B2:B2)";
+  const read = (by: string, more = {}) => ({ by, name: "read_from_project", args: { file: "files/pears.xlsx", ...more } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      keep(MANAGER, { ...pears, content: "West,=SUM(" }),
+      keep(MANAGER, { ...pears, content }),
+      keep(MANAGER, { ...pears, content: "Something else" }),
+      read(MANAGER),
+      ask("stock", "Count"),
+      read(STOCK, { formulas: true }),
+      keep(STOCK, { ...pears, part: "Total,=SUM(B2:B2)", content: "East,5\nTotal,=SUM(B2:B3)/0" }),
+      keep(STOCK, { ...pears, part: "/0", content: "" }),
+      read(STOCK),
+      keep(STOCK, { ...pears, content: content.replace("4", "7"), replace: true }),
+      keep(STOCK, { kind: "files", name: "none.xlsx", part: "4", content: "5" }),
+    ],
+  });
+  const project = await addProject();
+  await say(await createChat({ project }));
+  const [, unreadable, first, taken, results] = sentTo(MANAGER);
+  expect(unreadable).toContain("Failed: Sheet1!B1");
+  expect(first).toContain("Saved as files/pears.xlsx");
+  expect(taken).toContain("exists. Read it first");
+  expect(results).toContain("Shelf,Boxes\\nWest,4\\nTotal,4");
+  const [, formulas, broken, , added] = sentTo(STOCK);
+  expect(formulas).toContain("Total,=SUM(B2:B2)");
+  expect(broken).toContain("Sheet1!B4 is #DIV/0!");
+  expect(added).toContain("East,5\\nTotal,9");
+  expect(sentTo(STOCK)[6]).toContain("none.xlsx doesn't exist any more");
+  expect(await files(project)).toEqual([
+    expect.objectContaining({ file: "files/pears.xlsx", title: "pears.xlsx", version: 4, expert: "stock" }),
+  ]);
+});
+
 test("files don't push the memory out of the list, and tsukibito finds what is too old for it", { tags: ["PROJ-5"] }, async () => {
   addExpert("stock", "Stock");
   const project = await addProject();

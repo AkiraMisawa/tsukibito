@@ -207,6 +207,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-23** What replaces something in the memory or the files is a new version, whoever wrote it. The user can look at every earlier one, sees who wrote it, when, and what it changed, and can bring one back as the newest. Deleting something deletes all its versions.
 - **PROJ-29** A button copies what is open beside the conversation as it is shown, with headings, tables and the marks of a comparison. Pasted into a mail, it looks like that.
 - **PROJ-30** For each project the user chooses which notifications (**AUTO-9**) come: those of tsukibito, and those of the requests, of which they can keep only the ones that need them. Without a choice, all come. The settings show what the choice means for the latest conversations.
+- **PROJ-34** To correct something in the memory or the files, a model sends only the text to replace and the new one, not the whole file. If the old text isn't there exactly once, nothing changes, and the model hears why.
+- **PROJ-35** An Excel file of a project opens beside the conversation as a spreadsheet that calculates. The user changes it there as in Excel, also with the same keys, such as ⌘B for bold. That is saved by itself: as one version for as long as the file stays open. Nothing overwrites what somebody else has saved meanwhile until the user has chosen between the two. An earlier version is only shown. Above the spreadsheet stands what of the file can't be shown, calculated or kept.
+- **PROJ-36** A model writes a spreadsheet as CSV with formulas, which can say how their results are shown, and the app makes the Excel file. If it changes one, only the cells that differ change. The rest keeps its look, and formulas follow the rows and columns that move. A formula that the app can't calculate, such as one that reads another file, keeps its last result, and the model hears of it. The model hears which cells have an error and which formulas end above a new row, and nothing is saved while a formula can't be read. It reads every spreadsheet with its results or with its formulas.
+- **PROJ-37** The comparison of two versions of a spreadsheet lists the cells, rows and columns that somebody has changed, not the formulas that only follow them.
 
 ## Tasks
 
@@ -332,3 +336,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
+- **JUDGE-13** An expert makes a table in which the user wants to try other numbers a spreadsheet with formulas, and later changes only what it is asked to.

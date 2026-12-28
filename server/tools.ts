@@ -165,7 +165,9 @@ export function requestTools(
     ...(workspace ? repositoryTools(agent, repositories, workspace) : []),
     // An expert knows where its own knowledge is.
     ...(expert ? [] : knowledgeTools(agent)),
-    ...(project ? [keepingTool(agent, project, { expert: id, directory })] : []),
+    ...(project
+      ? [keepingTool(agent, project, { expert: id, directory }), readingTool(agent, project, true)]
+      : []),
     graphTool(agent),
     ...pastTools(agent, project, id),
   ];

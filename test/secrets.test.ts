@@ -180,6 +180,24 @@ test("a file isn't saved with the mark in place of the secret", { tags: ["SAFE-1
   expect(readFileSync(path, "utf8")).toBe(`password: ${PASSWORD}\nOpen from ten\n`);
 });
 
+test("nor is a file of a project, such as a spreadsheet", { tags: ["SAFE-13", "PROJ-34"] }, async () => {
+  write("projects/move/PROJECT.md", "---\nname: Move the stock\n---\n");
+  const path = write("projects/move/files/shop.md", `password: ${PASSWORD}\nOpen from nine\n`);
+  const save = (args: object): Call => ({ name: "save_to_project", args: { kind: "files", ...args } });
+  await restartWith({
+    words: ["ok"],
+    calls: [
+      save({ name: "shop.md", content: `password: ${MARK}\nOpen from ten\n`, replace: true }),
+      save({ name: "shop.xlsx", content: `Password,Open\n${MARK},10\n` }),
+      save({ name: "shop.md", part: "from nine", content: "from ten" }),
+    ],
+  });
+  await talk(await createChat({ project: "move" }));
+  expect(lastBody().match(/Change only the lines around it/g)).toHaveLength(2);
+  expect(existsSync(path.replace(".md", ".xlsx"))).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(`password: ${PASSWORD}\nOpen from ten\n`);
+});
+
 test("secrets don't leave in a pull request", { tags: ["SAFE-14"] }, async () => {
   const forge = await startFakeForge();
   addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
