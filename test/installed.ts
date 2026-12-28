@@ -63,6 +63,7 @@ await step("ends when a script asks for it", async () => {
 await step("updates from its menu", async () => {
   const electron = await launch(home, { env: { TSUKIBITO_BUILDS: builds }, program });
   const process = electron.process();
+  process.stderr!.on("data", (text) => console.error(`The app says: ${text}`));
   const { openAtLogin } = await electron.evaluate(({ app }) =>
     app.getLoginItemSettings({ args: ["--hidden"] }),
   );
