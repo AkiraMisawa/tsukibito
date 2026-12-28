@@ -33,6 +33,12 @@ const LANGUAGES = {
   matlab: () => import("@shikijs/langs/matlab"),
 };
 
+/**
+ * By default, Shiki leaves the rest of a line without colours after half a second. The first line of a
+ * language can take longer on a slow computer, because the patterns are built then.
+ */
+const LIMITS = { tokenizeTimeLimit: 0, tokenizeMaxLineLength: 5000 };
+
 const highlighter = createHighlighterCore({
   themes: [createCssVariablesTheme({ name: THEME, variablePrefix: "--code-" })],
   engine: createJavaScriptRegexEngine(),
@@ -56,7 +62,7 @@ async function prepare(language: string): Promise<Colour | null> {
   await loadLanguage(grammars);
   // The last one is the language itself. It needs those before it.
   const { name } = grammars.at(-1)!;
-  return (code) => codeToTokens(code, { lang: name, theme: THEME }).tokens;
+  return (code) => codeToTokens(code, { lang: name, theme: THEME, ...LIMITS }).tokens;
 }
 
 /** Code with the colours that the style sheet has for its parts */
