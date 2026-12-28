@@ -498,7 +498,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await send("What is a pear?");
   await settle();
   const lines = page.locator(".inquiry, .message.user");
-  expect((await lines.allTextContents()).at(-1)).toBe("What is a pear?");
+  await expect.poll(async () => (await lines.allTextContents()).at(-1)).toBe("What is a pear?");
 
   await card.getByRole("button", { name: /^Merge by squash/ }).click();
   await card.getByText("Not on a Sunday").waitFor();
@@ -509,7 +509,7 @@ test("the user has a pull request merged with one press", { tags: ["DEV-14"] }, 
   await card.getByRole("link", { name: "See the work of this expert" }).click();
   // Beside the conversation, the card stands only with the request.
   await pane.getByRole("region", { name: "Merge" }).waitFor();
-  expect(await card.count()).toBe(1);
+  await expect.poll(() => card.count()).toBe(1);
   await card.getByRole("button", { name: /^Merge by squash/ }).click();
   await pane.getByRole("link", { name: "pricer #1 is merged" }).waitFor();
   await pane.getByRole("link", { name: "Back", exact: true }).click();
