@@ -1,7 +1,8 @@
 import { z } from "zod";
-import type { ChatEvent, Question } from "../shared/chat.ts";
+import type { ChatEvent, Models, Question } from "../shared/chat.ts";
 import type { Config } from "../shared/config.ts";
 import type { Effort } from "../shared/effort.ts";
+import { providerOf } from "../shared/models.ts";
 import type { Step } from "../shared/permissions.ts";
 import type { Engine } from "./engine.ts";
 
@@ -21,6 +22,9 @@ const OTHERS_ROOM = 2000;
 /** Longer steps are left to the user, because the judge wouldn't see all of them. */
 const STEP_ROOM = 2000;
 const TIMEOUT_MS = 30_000;
+
+/** Small models that judged all of eval/steps.ts rightly, unlike the one that Copilot's "auto" chose */
+const TRIED_MODELS = ["claude-haiku-5.5", "claude/haiku"];
 
 const answerSchema = z.object({ allow: z.boolean(), reason: z.string().trim().min(1) });
 
@@ -44,6 +48,7 @@ type Used = Extract<ChatEvent, { type: "used" }>;
 
 type Options = {
   settings: () => Config["permissions"];
+  models: () => Promise<Models>;
   ask: Engine["ask"];
   /** The level of effort of a model that comes closest to this one */
   closestEffort: (wanted: Effort, model: string) => Promise<Effort | null>;
@@ -68,12 +73,12 @@ export class Judge {
 
   /** Returns null for what is up to the user. Gives up when `signal` is aborted. */
   async decide(question: Question, { id, model }: Asking, signal: AbortSignal): Promise<Judgement | null> {
-    const { settings, orderOf, count } = this.#options;
+    const { orderOf, count } = this.#options;
     if (!isStep(question)) return null;
     const order = await orderOf(id);
     if (!isClear(question, order)) return null;
-    const chosen = settings().model ?? model;
     try {
+      const chosen = await this.modelFor(model);
       const { judgement, used } = await this.ask(question, order, chosen, signal);
       for (const event of used) count(id, chosen, event);
       return judgement;
@@ -81,6 +86,16 @@ export class Judge {
       if (!signal.aborted) console.error("Nobody has judged a step", error);
       return NO_ANSWER;
     }
+  }
+
+  /** Without a choice in the settings, the words of the user stay with the supplier of the conversation. */
+  async modelFor(model: string): Promise<string> {
+    const { settings, models } = this.#options;
+    const chosen = settings().model;
+    if (chosen) return chosen;
+    const { options } = await models();
+    const isOffered = (tried: string) => options.some(({ id }) => id === tried);
+    return TRIED_MODELS.find((tried) => providerOf(tried) === providerOf(model) && isOffered(tried)) ?? model;
   }
 
   /** Throws if the model gives no answer in time. */

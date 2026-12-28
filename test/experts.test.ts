@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
-import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { ChatState, ChatSummary, Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { write } from "./folders.ts";
 import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, settle, watchUntil } from "./harness.ts";
@@ -102,7 +102,7 @@ test("lets tsukibito ask an expert, who uses its knowledge and adds to it", { ta
   expect(JSON.stringify(sentTo(MANAGER).at(-1)!.body)).toContain('state=\\\"done\\\"');
 });
 
-test("gives an expert the beginning of a long index", { tags: ["KNOW-1", "TOKEN-6"] }, async () => {
+test("gives an expert the beginning of a long index, and has it make room in time", { tags: ["KNOW-1", "KNOW-5", "TOKEN-6"] }, async () => {
   addStockExpert();
   const talk = async () => {
     const id = await createChat({ expert: "stock" });
@@ -111,8 +111,19 @@ test("gives an expert the beginning of a long index", { tags: ["KNOW-1", "TOKEN-
     return JSON.stringify(azure.requests.at(-1)!.body);
   };
   const lines = Array.from({ length: 300 }, (_, i) => `- [shelf ${i}](${i}.md): what is on shelf ${i}`);
+  const room = "make room first";
+  // About 5,900 and 7,000 characters
+  for (const [count, isFull] of [[140, false], [165, true]] as const) {
+    writeExpert("stock/knowledge/index.md", lines.slice(0, count).join("\n"));
+    const whole = await talk();
+    expect(whole).toContain(lines[count - 1]);
+    expect(whole).not.toContain("left out here");
+    expect(whole.includes(room)).toBe(isFull);
+  }
+
   writeExpert("stock/knowledge/index.md", lines.join("\n"));
   const sent = await talk();
+  expect(sent).toContain(room);
   const named = lines.filter((line) => sent.includes(line));
   expect(named).toEqual(lines.slice(0, named.length));
   expect(named.join("\n").length).toBeGreaterThan(7500);
@@ -122,6 +133,27 @@ test("gives an expert the beginning of a long index", { tags: ["KNOW-1", "TOKEN-
   // One line can be too long, too.
   writeExpert("stock/knowledge/index.md", "x".repeat(9000));
   expect(await talk()).toMatch(/[^x]x{8000}\\n.*index is long: 1\./);
+});
+
+test("an expert knows its folder, and can write its first knowledge and a new skill", { tags: ["KNOW-6", "SAFE-7"] }, async () => {
+  writeExpert("stock/EXPERT.md", "---\nname: Stock keeper\ndescription: Checks the stock\n---\n");
+  const folder = join(home, "experts", "stock");
+  const files = ["knowledge/index.md", "skills/count/SKILL.md"].map((file) => join(folder, file));
+  const outside = join(home, "experts", "orders", "note.md");
+  const create = (path: string) => ({ name: "create", args: { path, file_text: "Count by the box" } });
+  await restartWith({ words: ["Noted"], calls: [...files, outside].map(create) });
+  const id = await createChat({ expert: "stock" });
+  await post(`/api/chats/${id}/messages`, { text: "Note it", model: FIRST });
+  for (const file of files) {
+    const isAsked = ({ approvals: [asked] }: ChatState) => asked?.kind === "write" && file.endsWith(asked.files[0]!);
+    const { approvals } = await watchUntil(id, isAsked);
+    expect(existsSync(file)).toBe(false);
+    await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  }
+  await watchUntil(id, (s) => !s.running);
+  for (const file of files) expect(readFileSync(file, "utf8")).toContain("Count by the box");
+  expect(existsSync(dirname(outside))).toBe(false);
+  expect(JSON.stringify(azure.requests[0]!.body)).toContain(JSON.stringify(`Your folder is ${folder},`).slice(1, -1));
 });
 
 test("lets tsukibito look into the knowledge of all experts, but not outside of it", { tags: ["KNOW-3", "SAFE-5"] }, async () => {

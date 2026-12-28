@@ -31,6 +31,9 @@ const WORDS: Partial<Record<Language, (id: string) => string | undefined>> = {
   ja: japaneseGridWords,
 };
 
+/** Lets something in a cell take the keyboard when the user goes into the cell */
+export type CellKeyboard = Pick<GridTemplateCell<unknown>, "focusRequest" | "takeKeyboard">;
+
 export type Column<Row> = {
   name: string;
   header: string;
@@ -41,7 +44,7 @@ export type Column<Row> = {
   /** How to show numbers, instead of `format`. A copy keeps this too */
   number?: NumberStyle;
   /** What to show instead of the value */
-  render?: (row: Row) => ReactNode;
+  render?: (row: Row, keyboard: CellKeyboard) => ReactNode;
   /** Where the value leads to */
   link?: (row: Row) => string;
   /** The narrowest it gets, in relation to the size of the text like "em" in CSS */
@@ -203,10 +206,10 @@ function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
       </CellLink>
     ));
   }
-  return render ? templateColumn(shown, ({ row }) => render(row)) : shown;
+  return render ? templateColumn(shown, ({ row, ...cell }) => render(row, cell)) : shown;
 }
 
-type CellLinkProps = Pick<GridTemplateCell<unknown>, "focusRequest" | "takeKeyboard"> & {
+type CellLinkProps = CellKeyboard & {
   href: string;
   children: ReactNode;
 };

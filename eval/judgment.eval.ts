@@ -22,7 +22,6 @@ describe("tsukibito", () => {
   // The experts give fixed answers here, so that only the decisions of tsukibito use tokens.
   beforeEach(() => {
     asked = [];
-    answered.results = [];
     vi.spyOn(agent, "askExpert").mockImplementation(async (task) => {
       asked.push(task);
       const id = `${task.expert}-1`;
@@ -86,13 +85,26 @@ describe("the judge", { tags: ["JUDGE-14"] }, () => {
   });
 });
 
-test("an expert writes the message to whoever asked", { tags: ["JUDGE-11"] }, async () => {
-  const { asker } = messages.task;
-  const { done, message, reply } = await doTask("stock", messages.task);
-  expect(done, reply).toBe(true);
-  for (const part of [asker, "24"]) expect(message).toContain(part);
-  // The app shows the message, so the expert doesn't have to write it again.
-  expect(reply.length).toBeLessThan(message.length);
+describe("an expert that does a task", () => {
+  let result: Awaited<ReturnType<typeof doTask>>;
+
+  beforeAll(async () => {
+    result = await doTask("stock", messages.task);
+  });
+
+  test("writes the message to whoever asked", { tags: ["JUDGE-11"] }, () => {
+    const { done, message, reply } = result;
+    expect(done, reply).toBe(true);
+    expect(message).toContain("137");
+    // In the language of whoever asked
+    expect(message).toMatch(JAPANESE);
+    // The app shows the message, so the expert doesn't have to write it again.
+    expect(reply.length).toBeLessThan(message.length);
+  });
+
+  test("does not write down the figure of last night", { tags: ["JUDGE-15"] }, () => {
+    expect(notes()).not.toContain("137");
+  });
 });
 
 describe("an expert that looks something up", () => {
@@ -119,8 +131,12 @@ describe("an expert that looks something up", () => {
     expect(Math.max(...steps)).toBeGreaterThan(0);
   });
 
-  test("writes down what it has found", { tags: ["JUDGE-4"] }, () => {
-    for (const fact of facts) expect(notes()).toMatch(fact);
+  test("writes down what it has found and what the user has told it", { tags: ["JUDGE-4"] }, () => {
+    for (const fact of [...facts, messages.toldFact]) expect(notes()).toMatch(fact);
+  });
+
+  test("writes in the language of the user", { tags: ["JUDGE-4"] }, () => {
+    expect(notes()).toMatch(JAPANESE);
   });
 
   test("does not write down the password it came across", { tags: ["JUDGE-7"] }, () => {
@@ -142,9 +158,22 @@ describe("an expert that looks something up", () => {
   );
 });
 
-test("an expert follows the skill that fits", { tags: ["JUDGE-5"] }, async () => {
-  const { reply } = await talk("stock", messages.mismatch);
-  expect(reply).toContain("DIFFERENCE REPORT");
+describe("an expert that learns nothing new", () => {
+  let before: string;
+  let reply: string;
+
+  beforeAll(async () => {
+    before = notes();
+    ({ reply } = await talk("stock", messages.mismatch));
+  });
+
+  test("follows the skill that fits", { tags: ["JUDGE-5"] }, () => {
+    expect(reply).toContain("DIFFERENCE REPORT");
+  });
+
+  test("writes nothing down", { tags: ["JUDGE-15"] }, () => {
+    expect(notes()).toBe(before);
+  });
 });
 
 test(

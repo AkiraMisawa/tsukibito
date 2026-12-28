@@ -13,6 +13,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
 import type { ShownPassed } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
@@ -21,7 +22,7 @@ import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAsked, isIncoming, shorten, withReport } from "./appMessages.ts";
+import { describeAnswers, describeAsked, isIncoming, shorten, withQuote, withReport } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
@@ -37,6 +38,7 @@ import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { gistOf } from "./gist.ts";
+import { Inquiries } from "./inquiries.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import {
@@ -91,6 +93,8 @@ type ExpertTask = {
 
 type UserMessage = {
   text: string;
+  /** What it replies to */
+  quote?: Quote;
   model: string;
   effort: Effort | null;
   attachments?: Attachment[];
@@ -111,6 +115,19 @@ type AgentOptions = {
 /** A conversation that is about to begin */
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
 
+/** What the user says to an expert in a conversation of tsukibito, which is `from` */
+type ReplyFrom = Pick<Outgoing, "text" | "quote" | "answers" | "attachments"> & { from: string };
+
+/** What the user has decided on a card */
+type InquiryAnswer = {
+  /** Of the inquiry */
+  id: string;
+  /** One for each question */
+  answers: string[];
+  /** The conversation of tsukibito that shows the card, if it isn't the one that asks */
+  from?: string;
+};
+
 /** The first message of a request */
 type Launch = Prepared & Pick<Outgoing, "text" | "attachments" | "maxTokens" | "byHand">;
 
@@ -126,6 +143,7 @@ export class Agent {
   readonly experts: Experts;
   readonly projects: Projects;
   readonly requests: Requests;
+  readonly inquiries: Inquiries;
   readonly graphs: GraphStore;
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
@@ -170,6 +188,7 @@ export class Agent {
     this.experts = new Experts(config, home, choices);
     this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
+    this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
@@ -235,6 +254,7 @@ export class Agent {
     this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
     this.judge = new Judge({
       settings: permissions,
+      models: () => this.models(),
       ask: (prompt) => this.#engine.ask(prompt),
       closestEffort: (wanted, model) => this.#closestEffort(wanted, model),
       withoutSecrets: (text) => this.secrets.withoutSecrets(text),
@@ -297,7 +317,7 @@ export class Agent {
     const projects = this.projects.ofAll();
     return chats
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-      .map((chat) => ({ ...chat, project: projects.get(chat.id) }))
+      .map((chat) => ({ ...chat, project: projects.get(chat.id), inquiry: this.inquiries.of(chat.id) }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
         const resumesAt = this.#dispatcher.resumesAt(chat.id);
@@ -393,7 +413,9 @@ export class Agent {
     if (!record) throw new UserError("chat-not-found", undefined, 404);
     if (this.#isOpen(id)) throw new UserError("busy");
     this.requests.set(id, { ...record, tidied: tidied || undefined, unread: undefined, unopened: undefined });
-    if (tidied) this.pullRequests.settle(id);
+    if (!tidied) return;
+    this.inquiries.close(id);
+    this.pullRequests.settle(id);
   }
 
   /** Whoever works on a request says which steps it takes, or else keeps to those from before. */
@@ -416,6 +438,7 @@ export class Agent {
       const steps = record.steps && { ...record.steps, done: record.steps.names.length };
       this.requests.set(id, { ...record, done: true, conclusion, steps });
     }
+    this.inquiries.close(id);
     this.#tasks.prepare(id, reply);
     // An expert does this during its last reply, the user at any time after it.
     if (this.#isOpen(id)) return;
@@ -432,6 +455,52 @@ export class Agent {
     if (!canSwitch(chat.state.model ?? "", model)) throw new UserError("engine-fixed");
     this.pullRequests.settle(chatId);
     await this.#dispatcher.add({ chatId, model, ...message, direct: true });
+  }
+
+  /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
+  async reply(id: string, { from, ...message }: ReplyFrom): Promise<void> {
+    const record = this.requests.get(id);
+    if (!record || this.requests.get(from) || this.projects.of(from) !== this.projects.of(id)) {
+      throw new UserError("chat-not-found", undefined, 404);
+    }
+    const { text, quote } = message;
+    const known = record.replies?.chatId === from ? record.replies : undefined;
+    const { sent = [], at = new Date().toISOString() } = known ?? {};
+    const replies = { chatId: from, sent: [...sent, { text, quote }], at };
+    this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
+    this.pullRequests.settle(id);
+    await this.#dispatcher.add({ chatId: id, ...message, direct: true });
+  }
+
+  /** Shows the user a card with questions, also in the conversation that a request was made in. */
+  async ask(chatId: string, questions: InquiryQuestion[]): Promise<void> {
+    const { askedBy } = this.requests.get(chatId) ?? {};
+    const after: Inquiry["after"] = {};
+    for (const place of [chatId, askedBy?.chatId ?? chatId]) {
+      // Nobody sees the card there if that conversation has been deleted.
+      const saved = () => this.#engine.read(place).catch(() => []);
+      const messages = this.#chats.get(place)?.state.messages ?? (await saved());
+      after[place] = messages.filter(({ role }) => role === "user").length;
+    }
+    this.inquiries.open(chatId, questions, after);
+  }
+
+  /** Gives whoever has asked what the user has decided. */
+  async decide(chatId: string, { id, answers, from }: InquiryAnswer): Promise<void> {
+    const inquiry = this.inquiries.of(chatId);
+    if (inquiry?.id !== id) throw new UserError("approval-over", undefined, 409);
+    if (answers.length !== inquiry.questions.length) throw new UserError("bad-request");
+    const message = { ...describeAnswers(inquiry.questions, answers), answers: true };
+    this.inquiries.close(chatId);
+    if (from) await this.reply(chatId, { ...message, from });
+    else await this.#dispatcher.add({ chatId, ...message, direct: true });
+  }
+
+  /** Takes a question away that the user doesn't want to answer. */
+  dismiss(chatId: string, id: string): void {
+    if (this.inquiries.of(chatId)?.id !== id) throw new UserError("approval-over", undefined, 409);
+    this.inquiries.close(chatId);
+    if (this.requests.get(chatId) && !this.#isOpen(chatId)) this.#report(chatId);
   }
 
   /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
@@ -453,12 +522,17 @@ export class Agent {
 
   /** Takes back what waits, or only one message. Returns false if it is on its way already. */
   takeBack(chatId: string, messageId?: string): boolean {
-    const waiting = this.#dispatcher.waiting(chatId).filter(({ id }) => !messageId || id === messageId);
+    const taken = this.#dispatcher.waiting(chatId).filter(({ id }) => !messageId || id === messageId);
     const found = this.#dispatcher.cancel(chatId, messageId);
     // It may have asked experts before a usage limit broke it off.
-    for (const { id } of waiting) this.#dropFollowUp(id);
+    for (const { id } of taken) this.#dropFollowUp(id);
     if (found) this.#dispatcher.next();
-    if (found && this.requests.get(chatId) && !this.#isOpen(chatId)) this.#giveUp(chatId);
+    const record = this.requests.get(chatId);
+    if (!found || !record) return found;
+    const { replies } = record;
+    const sent = replies?.sent.filter(({ text }) => !taken.some((message) => message.text === text)) ?? [];
+    this.requests.set(chatId, { ...record, replies: sent.length > 0 ? { ...replies!, sent } : undefined });
+    if (!this.#isOpen(chatId)) this.#giveUp(chatId);
     return found;
   }
 
@@ -535,6 +609,7 @@ export class Agent {
   /** Ends the work of an expert, also if it hasn't begun. */
   async stopRequest(id: string): Promise<void> {
     if (!this.requests.get(id)) throw new Error("No such request");
+    this.inquiries.close(id);
     if (!this.#dispatcher.isActive(id)) return void this.takeBack(id);
     this.#dispatcher.cancel(id);
     await this.#dispatcher.interrupt(id);
@@ -650,7 +725,7 @@ export class Agent {
   /** Deletes a conversation for good, including what is saved. */
   async delete(id: string): Promise<void> {
     await this.#closing.get(id);
-    this.#dropResult(id);
+    while (this.#dropResult(id));
     this.#wentOn.delete(id);
     this.#dispatcher.forget(id);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
@@ -662,6 +737,7 @@ export class Agent {
     const task = this.#tasks.ofRequest(id);
     if (task && !task.doneAt) this.#tasks.takeBack(task.id);
     this.requests.delete(id);
+    this.inquiries.close(id);
     this.pullRequests.forget(id);
     this.reviews.forget(id);
     this.projects.forgetChat(id);
@@ -671,7 +747,7 @@ export class Agent {
     this.passed.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
-      if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined });
+      if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined, replies: undefined });
     }
   }
 
@@ -772,7 +848,8 @@ export class Agent {
   async #openFor({ chatId }: Outgoing): Promise<Chat> {
     const chat = await this.open(chatId);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
-    this.#dropResult(chatId);
+    // What the user has replied to stays where they read it.
+    if (!this.requests.get(chatId)?.replies) this.#dropResult(chatId);
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
     return chat;
@@ -802,7 +879,7 @@ export class Agent {
       gist: chat && gistOf(chat.state.messages),
     });
     if (stopped) this.#giveUp(chatId);
-    else this.#report(chatId);
+    if (!stopped || record.replies) this.#report(chatId);
   }
 
   /**
@@ -811,10 +888,13 @@ export class Agent {
    */
   #report(id: string): void {
     const record = this.requests.get(id)!;
-    const { title = "", done, problem, reportTo: chatId, told, followUp } = record;
+    const { title = "", done, problem, reportTo: chatId, told, followUp, replies } = record;
     // Without a result, tsukibito is told once. What comes next is between the user and the expert.
     if (!chatId || (told && !done)) return;
-    this.requests.set(id, { ...record, told: true, reportTo: done ? undefined : chatId });
+    const inquiry = this.inquiries.of(id);
+    // The conversation shows the card instead.
+    if (inquiry && !replies && !problem) return;
+    this.requests.set(id, { ...record, told: true, reportTo: done ? undefined : chatId, replies: undefined });
     const state = done ? "done" : problem ? "failed" : "waiting";
     const messages = this.#chats.get(id)?.state.messages ?? [];
     const answer = messages.findLast(({ role }) => role === "assistant");
@@ -822,21 +902,30 @@ export class Agent {
     const all = messages.flatMap(({ saved }) => saved ?? []);
     // The last version of each
     const files = all.filter(({ file }, at) => at === all.findLastIndex((other) => other.file === file));
-    const results = this.#dispatcher.held(chatId)?.results ?? [];
     const more = files.length > 0 ? { files } : {};
-    this.#dispatcher.hold(chatId, [...results, { id, title, state, text, problem, ...more }]);
+    // What the expert has written goes before what it has asked afterwards.
+    const at = replies && inquiry && inquiry.askedAt > replies.at ? replies.at : new Date().toISOString();
+    const results = this.#dispatcher.held(chatId)?.results ?? [];
+    const result = { id, title, state, text, problem, replies: replies?.sent, at, ...more } as const;
+    this.#dispatcher.hold(chatId, [...results, result]);
     if (followUp) this.#followUp(chatId, followUp);
   }
 
-  /** The expert goes on, so what it answered before is out of date. */
-  #dropResult(id: string): void {
-    const record = this.requests.get(id);
+  /**
+   * The expert goes on, so what it answered last is out of date. Returns whether tsukibito hadn't
+   * heard of that yet.
+   */
+  #dropResult(id: string): boolean {
     for (const { chatId, results = [] } of this.#dispatcher.allHeld) {
-      if (!results.some((result) => result.id === id)) continue;
-      this.#dispatcher.hold(chatId, results.filter((result) => result.id !== id));
-      // Nobody has told tsukibito yet.
-      if (record) this.requests.set(id, { ...record, told: undefined, reportTo: chatId });
+      const last = results.findLast((result) => result.id === id);
+      if (!last) continue;
+      this.#dispatcher.hold(chatId, results.filter((result) => result !== last));
+      const record = this.requests.get(id);
+      const replies = last.replies && { chatId, sent: last.replies, at: last.at! };
+      if (record) this.requests.set(id, { ...record, told: undefined, reportTo: chatId, replies });
+      return true;
     }
+    return false;
   }
 
   /** Lets tsukibito go on without a request that the user or tsukibito has stopped. */
@@ -867,7 +956,7 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ id, chatId, text, results = [] }: Outgoing): string {
+  #compose({ id, chatId, text, quote, answers, results = [] }: Outgoing): string {
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -875,11 +964,12 @@ export class Agent {
       const kept = this.answers.save(chatId, whole[index]!, `${id}-${index}`);
       return { ...result, text: parts[index]!, kept };
     });
-    const open = this.requests.all.flatMap(([id, { title = "", reportTo }]) =>
-      reportTo === chatId && this.#isOpen(id) ? { id, title } : [],
-    );
+    const open = this.requests.all.flatMap(([id, { title = "", reportTo }]) => {
+      const asks = this.inquiries.of(id) !== undefined;
+      return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
+    });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    return withReport(text, { results: short, open, changes });
+    return withReport(withQuote(text, quote, answers), { results: short, open, changes });
   }
 
   /** Shows the user all of the answers of which tsukibito has got a part. */
@@ -934,14 +1024,14 @@ export class Agent {
   #showQueue(chatId: string): void {
     const current = this.#dispatcher.current(chatId);
     const queue = this.#dispatcher.messages(chatId).flatMap((message): Message[] => {
-      const { id, text, attachments = [], results, arrived, direct } = message;
+      const { id, text, quote, attachments = [], results, arrived, direct } = message;
       if (arrived) return [];
       // What the user has just sent appears when the model has it.
       const isSending = direct && id === current?.id;
       return [
         ...(results ? [{ id: `${id}-results`, role: "report" as const, text: "", results }] : []),
         ...(text && !isSending
-          ? [{ id, role: "user" as const, text, files: attachments.map(({ name }) => name) }]
+          ? [{ id, role: "user" as const, text, quote, files: attachments.map(({ name }) => name) }]
           : []),
       ];
     });
@@ -1054,6 +1144,7 @@ export class Agent {
       return {
         role: {
           directory: null,
+          writable: [],
           workspace: null,
           instructions: managerInstructions(experts, Object.keys(this.#mcpServers), project, files),
           extraInstructions,
@@ -1068,6 +1159,7 @@ export class Agent {
 
     // Outside of a project, tsukibito has no files.
     const directory = expert?.directory ?? project?.directory ?? null;
+    const writable = expert ? KNOWLEDGE_FOLDERS : [];
     const repositories = repositoriesOf(expert, project);
     const folders = readableFolders(expert, project);
     const { workspace: id, trigger } = request;
@@ -1079,6 +1171,7 @@ export class Agent {
     return {
       role: {
         directory,
+        writable,
         workspace: workspace === null ? null : {
           directory: workspace,
           readable: [
@@ -1093,7 +1186,7 @@ export class Agent {
         tools: requestTools(this, { ...place, workspace: id }),
         mcpServers: Object.fromEntries(allowed),
       },
-      access: { directory, writable: expert ? KNOWLEDGE_FOLDERS : [], folders, workspace },
+      access: { directory, writable, folders, workspace },
       basis: { folders, project },
       files,
     };
@@ -1110,6 +1203,7 @@ export class Agent {
     return {
       role: {
         directory,
+        writable: [],
         workspace: { directory, readable, hidden: [homedir(), this.#home] },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
@@ -1159,12 +1253,13 @@ export class Agent {
   }
 
   #progress(id: string, record: RequestRecord): ExpertRequest {
-    const { expert, askedBy, trigger, automatic, conclusion, problem, unread, unopened, tidied, stopped } = record;
+    const { expert, askedBy, trigger, automatic, conclusion, problem, unread, unopened, tidied, stopped, replies } =
+      record;
     const { approvals = [], activity, messages } = this.#chats.get(id)?.state ?? {};
     const since = this.#dispatcher.since(id);
     return {
       ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals },
-      ...{ unread, unopened, tidied, stopped, since },
+      ...{ unread, unopened, tidied, stopped, since, replies },
       ...(since && { activity: activity ?? undefined }),
       gist: since ? gistOf(messages ?? []) : record.gist,
       steps: record.steps,
@@ -1175,6 +1270,7 @@ export class Agent {
   }
 
   #stateOf(id: string, { done, tidied }: RequestRecord): ExpertRequest["state"] {
+    if (this.inquiries.of(id)) return "waiting";
     if (this.#dispatcher.isActive(id)) {
       return this.#chats.get(id)?.state.approvals.length ? "waiting" : "working";
     }

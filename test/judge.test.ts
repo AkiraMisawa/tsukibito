@@ -2,7 +2,9 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatState, ChatSummary, Decision } from "../shared/chat.ts";
 import { parseConfig } from "../server/config.ts";
+import { Judge } from "../server/judge.ts";
 import { localDay } from "../shared/days.ts";
+import { providerOf } from "../shared/models.ts";
 import type { ShownPassed } from "../shared/permissions.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { ALLOWED, type FakeOptions } from "./fake-azure.ts";
@@ -79,12 +81,13 @@ test("the usual mode is the automatic one", { tags: ["SAFE-19"] }, () => {
   expect(parseConfig("{}").permissions).toEqual({ mode: "auto" });
 });
 
-test("what the judge lets pass goes ahead without a question", { tags: ["SAFE-1", "SAFE-2", "SAFE-19", "SAFE-21"] }, async () => {
+test("what the judge lets pass goes ahead without a question", { tags: ["SAFE-1", "SAFE-2", "SAFE-19", "SAFE-21", "SAFE-23"] }, async () => {
   await restart({ calls: [open("https://a.invalid/guide"), find, look("pear"), look("apple"), change("pear")] });
   const id = await createChat();
   expect(await talk(id, "Order a pear, the guide says how")).toEqual({ approvals: [], passed: 3 });
 
-  const order = { model: FIRST_NAME, userWrote: ["Order a pear, the guide says how"], passedOn: [] };
+  const model = WITH_CLAUDE ? "claude-haiku-5-5" : FIRST_NAME;
+  const order = { model, userWrote: ["Order a pear, the guide says how"], passedOn: [] };
   expect(judged()).toEqual([
     { ...order, step: { opens: "https://a.invalid/guide" } },
     // A tool that only reads is judged once in a conversation.
@@ -138,7 +141,7 @@ test("only the words of the user can ask for a change", { tags: ["SAFE-20"] }, a
     calls: [
       { name: "ask_expert", args: { expert: "stock", title: "Pears", message }, by: "Do we have pears?" },
       // Only an expert is told this.
-      { ...change("pear"), by: "Write newly confirmed facts" },
+      { ...change("pear"), by: "with facts in knowledge/" },
       open("https://a.invalid/1", "Look at a page"),
       open("https://a.invalid/2", "Look at another"),
     ],
@@ -159,6 +162,39 @@ test("only the words of the user can ask for a change", { tags: ["SAFE-20"] }, a
   expect(judged().slice(1)).toMatchObject([
     { userWrote: ["Do we have pears?", "Look at a page"], passedOn: [message] },
     { userWrote: ["Do we have pears?", "Look at another"], passedOn: [message, "Look at a page"] },
+  ]);
+});
+
+test("the words that the user has chosen on a card are theirs, but no question or quote", { tags: ["SAFE-20", "ASK-5"] }, async () => {
+  const options = [{ label: "Only one", recommended: true }, { label: "None" }];
+  const questions = [
+    { question: "Shall I order a hundred pears?", options, reason: "One is left." },
+    { question: "And plums for everybody?", options, reason: "None are left." },
+  ];
+  await restart({
+    calls: [
+      { name: "ask_for_decision", args: { questions }, by: "Do we have pears?" },
+      { ...change("pear"), by: "1. Only one" },
+      { ...change("plum"), by: "Go on" },
+    ],
+    judge: () => DOUBT,
+  });
+  const id = await createChat();
+  await talk(id, "Do we have pears?");
+  const { inquiry } = (await get<ChatSummary[]>("/api/chats"))[0]!;
+  await post(`/api/chats/${id}/inquiry`, { id: inquiry!.id, answers: ["Only one", "None"] });
+  await expect.poll(() => azure.judged).toHaveLength(1);
+  const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await watchUntil(id, (s) => !s.running);
+
+  const quote = { text: "Order plums for everybody", from: "Stock" };
+  await post(`/api/chats/${id}/messages`, { text: "Go on", quote, model: FIRST });
+  await expect.poll(() => azure.judged).toHaveLength(2);
+  const answers = "1. Only one\n2. None";
+  expect(judged()).toMatchObject([
+    { userWrote: ["Do we have pears?", answers], passedOn: [] },
+    { userWrote: ["Do we have pears?", answers, "Go on"], passedOn: [] },
   ]);
 });
 
@@ -244,6 +280,31 @@ test("the judge can be another model, and what it uses is counted", { tags: ["SA
   const used = records.map(({ chatId, model, input }) => ({ chatId, model, input }));
   expect(used).toHaveLength(2);
   expect(used).toContainEqual({ chatId: id, model: WITH_CLAUDE ? SECOND_NAME : "gpt-4.1", input: 100 });
+});
+
+test("without a choice, the judge is a small model that was tried", { tags: ["SAFE-23"] }, async () => {
+  const offered = ["auto", "gpt-5.5", "claude-haiku-5.5", "azure/gpt-5", "claude/opus", "claude/haiku"];
+  const judgeOf = async (model: string, ids: string[], chosen?: string) => {
+    const asked: string[] = [];
+    const judge = new Judge({
+      settings: () => ({ mode: "auto", model: chosen }),
+      models: async () => ({ options: ids.map((id) => ({ id, name: id, provider: providerOf(id), efforts: [] })), problems: [] }),
+      ask: async (prompt) => (asked.push(prompt.model), { text: ALLOWED, used: [] }),
+      closestEffort: async () => null,
+      withoutSecrets: (text) => text,
+      orderOf: async () => ({ user: ["Look around"], passedOn: [] }),
+      count: () => {},
+    });
+    const page = { kind: "page", url: "https://a.invalid/", site: "a.invalid" } as const;
+    expect(await judge.decide(page, { id: "a", model }, new AbortController().signal)).toMatchObject({ allowed: true });
+    return asked;
+  };
+  expect(await judgeOf("auto", offered)).toEqual(["claude-haiku-5.5"]);
+  expect(await judgeOf("claude/opus", offered)).toEqual(["claude/haiku"]);
+  // It doesn't go to a supplier that the conversation doesn't use.
+  expect(await judgeOf("azure/gpt-5", offered)).toEqual(["azure/gpt-5"]);
+  expect(await judgeOf("auto", ["auto", "claude/haiku"])).toEqual(["auto"]);
+  expect(await judgeOf("auto", offered, "gpt-5.5")).toEqual(["gpt-5.5"]);
 });
 
 test("stopping a reply stops the judge, too", { tags: ["CHAT-2", "SAFE-19"] }, async () => {

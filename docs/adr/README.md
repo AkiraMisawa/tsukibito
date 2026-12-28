@@ -90,6 +90,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16 |
 | [A spreadsheet is an Excel file that models write as CSV](0025-a-spreadsheet-is-an-excel-file-that-models-write-as-csv.md) | server/spreadsheets.ts, shared/workbook.ts, web/SheetView.tsx, PROJ-35, PROJ-36 |
 | [A model asked by the app judges steps, not the SDKs](0026-a-model-asked-by-the-app-judges-steps-not-the-sdks.md) | server/judge.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-22 |
+| [A question to the user ends the reply](0027-a-question-to-the-user-ends-the-reply.md) | server/inquiries.ts, ASK-2, ASK-3 |
 
 ## Replaced
 

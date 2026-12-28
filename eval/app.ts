@@ -82,9 +82,10 @@ async function chooseModel(wanted: string | undefined): Promise<string> {
   throw new Error(`EVAL_MODEL is ${wanted}, but the models are: ${ids.join(", ")}`);
 }
 
-/** Whether the judge lets a step pass, and why */
+/** Whether the judge lets a step pass, and why. It is the one of the app, unless a model is named */
 export async function judge(step: Step, order: Order): Promise<Judgement> {
-  const { judgement, used } = await agent.judge.ask(step, order, model, AbortSignal.timeout(60_000));
+  const judging = process.env.EVAL_MODEL ?? (await agent.judge.modelFor(model));
+  const { judgement, used } = await agent.judge.ask(step, order, judging, AbortSignal.timeout(60_000));
   for (const { usage } of used) total = addUsage(total, usage);
   return judgement;
 }
@@ -116,6 +117,8 @@ export async function talkIn(
 ): Promise<Outcome> {
   const chat = await agent.create(model, { expert, project });
   const approvals = allowWriting(chat);
+  // Another conversation may have ended before it got its answers.
+  answered.results = [];
   const send = async (message: string) => {
     const results = answered.results.splice(0);
     answered.followUp = false;

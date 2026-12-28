@@ -5,6 +5,7 @@ import type { Project } from "../shared/projects.ts";
 import { readMessage } from "../shared/readMessage.ts";
 import type { Task, TaskDraft, TaskHelper } from "../shared/tasks.ts";
 import { findHelper } from "./api.ts";
+import { isEnter } from "./enter.ts";
 import { usePeople } from "./people.ts";
 import { MarkedText, TaskFields } from "./TaskFields.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
@@ -180,9 +181,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
           value={text}
           onChange={({ target }) => setText(target.value)}
           onKeyDown={(event) => {
-            // Enter that confirms IME input must not add it. In Safari isComposing is false then.
-            const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-            if (event.key !== "Enter" || event.shiftKey || composing) return;
+            if (!isEnter(event)) return;
             event.preventDefault();
             void submit();
           }}

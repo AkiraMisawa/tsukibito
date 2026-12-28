@@ -8,12 +8,20 @@ const UNUSED_BLOCKS = [
   "view",
   "edit",
   "grep",
+  "rg",
+  "tool_use_guidelines",
   // Asks for frequent progress updates, and to go ahead without asking
   "user_updates_spec",
+  "preamble_messages",
   "solution_persistence",
+  "autonomy_and_persistence",
+  // About code: to write in ASCII, for example, while an expert writes in the user's language
+  "editing_constraints",
+  "exploration_and_reading_files",
   // About features we don't use
   "system_notifications",
   "session_context",
+  "subagent_usage",
 ];
 const UNUSED = new RegExp(`<(${UNUSED_BLOCKS.join("|")})>.*?</\\1>\\s*`, "gs");
 /** Repeats the descriptions of the tools for commands, except for the part about safety */

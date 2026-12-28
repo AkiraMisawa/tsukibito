@@ -1,10 +1,22 @@
-import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  Fragment,
+  lazy,
+  memo,
+  Suspense,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import type { Message, RequestResult } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { usePeople, type Person } from "./people.ts";
+import { QuoteButton } from "./QuoteButton.tsx";
+import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
@@ -37,15 +49,27 @@ type Props = {
   onTakeBack: (message: Message) => void;
   /** Changes when the user sends a message */
   sent: number;
+  /** Cards and replies, each at the place where it came */
+  placed: Placed[];
   /** How many questions to the user there are */
   questions: number;
-  /** The questions, which come last */
+  /** The questions that have to be answered first, which come last */
   children: ReactNode;
+};
+
+/** Something in the conversation that is no message of it */
+export type Placed = {
+  id: string;
+  /** How many messages the user had sent before it. Not set if it is new */
+  after?: number;
+  /** ISO 8601 */
+  at: string;
+  content: ReactNode;
 };
 
 export function Messages(props: Props) {
   const { inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent } = props;
+  const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const people = usePeople();
   const texts = useTexts().chats;
@@ -53,6 +77,7 @@ export function Messages(props: Props) {
   const content = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
+  const asked = useRef(0);
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
@@ -77,8 +102,10 @@ export function Messages(props: Props) {
 
   // The user reads a long question from its start, and scrolls to the buttons at its end.
   useLayoutEffect(() => {
-    const question = content.current!.querySelector(".approval");
-    if (!question || !following.current) return;
+    const isNew = questions > asked.current;
+    asked.current = questions;
+    const question = [...content.current!.querySelectorAll(".approval")].at(-1);
+    if (!isNew || !question || !following.current) return;
     scrollToEnd();
     const element = scroller.current!;
     const start = question.getBoundingClientRect().top - element.getBoundingClientRect().top;
@@ -115,8 +142,9 @@ export function Messages(props: Props) {
     if (results) {
       return (
         <Fragment key={id}>
-          {results.map((result) => (
-            <Fragment key={result.id}>{renderResult(result)}</Fragment>
+          {/* The same expert can have answered again after a reply of the user. */}
+          {results.map((result, at) => (
+            <Fragment key={at}>{renderResult(result)}</Fragment>
           ))}
           {role === "user" && <OwnMessage message={message} />}
         </Fragment>
@@ -151,7 +179,12 @@ export function Messages(props: Props) {
       );
     }
     return (
-      <Line key={message.id} person={person} goesOn={speaks(messages[index - 1])}>
+      <Line
+        key={message.id}
+        person={person}
+        goesOn={speaks(messages[index - 1])}
+        said={message.role === "assistant" ? message.text : undefined}
+      >
         {message.role === "request" ? (
           renderRequest(message)
         ) : message.saved ? (
@@ -164,18 +197,36 @@ export function Messages(props: Props) {
   };
 
   const unsent = queue.filter(({ results }) => !results);
+  const own = messages.filter(({ role }) => role === "user").map(({ id }) => id);
+  /** What came between two messages of the user. Without a second one it is new. */
+  const placedAt = (id: string) => placed.filter(({ after }) => after === own.indexOf(id));
+  const news = [
+    ...queue.flatMap(({ id, results = [] }) =>
+      results.map((result, at) => ({
+        id: `${id}-${at}`,
+        at: result.at ?? "",
+        content: renderResult(result),
+      })),
+    ),
+    ...placed.filter(({ after }) => after === undefined || after >= own.length),
+  ].toSorted((a, b) => a.at.localeCompare(b.at));
   const Frame = inPane ? "div" : "main";
   return (
     <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
       <div className="column" aria-live="polite" ref={content}>
-        {messages.map(renderMessage)}
+        {messages.map((message, index) => (
+          <Fragment key={message.id}>
+            {message.role === "user" && placedAt(message.id).map(renderPlaced)}
+            {renderMessage(message, index)}
+          </Fragment>
+        ))}
         {activity && (
           <div className="line activity">
             <Face shape={person.shape} state="working" />
             <p className="dim">{activity}…</p>
           </div>
         )}
-        {queue.filter(({ results }) => results).map(renderMessage)}
+        {news.map(renderPlaced)}
         {children}
         {unsent.map((message) => (
           <div key={message.id} className="unsent">
@@ -189,6 +240,7 @@ export function Messages(props: Props) {
           </div>
         ))}
       </div>
+      <QuoteButton within={content} />
     </Frame>
   );
 }
@@ -202,6 +254,10 @@ function isSavedAgain(messages: Message[], index: number): boolean {
   return rest.some(({ saved }) => saved?.file === file);
 }
 
+function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
+  return <Fragment key={id}>{content}</Fragment>;
+}
+
 /** Whether a message shows the face of who replies, so that the next one can go on without it */
 export function speaks(message: Message | undefined): boolean {
   return message !== undefined && !["user", "report", "resume"].includes(message.role);
@@ -211,25 +267,54 @@ type LineProps = {
   person: Person;
   /** Whether the same person has just spoken. The face and the name are then left out */
   goesOn?: boolean;
+  /** The words that the user can reply to */
+  said?: string;
+  /** The request that they belong to, if they stand in a conversation of tsukibito */
+  request?: string;
   children: ReactNode;
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, said, request, children }: LineProps) {
+  const reply = useContext(ReplyContext);
+  const texts = useTexts().replies;
+  const about: Omit<Said, "text"> = { name, request: request ?? null };
   return (
-    <div className="line">
+    <div className="line" data-said={said === undefined ? undefined : JSON.stringify(about)}>
       {goesOn ? <span /> : <Face shape={shape} />}
       <div>
-        {!goesOn && <p className="name">{name}</p>}
+        {!goesOn && (
+          <p className="name">
+            {name}
+            {reply && said !== undefined && (
+              <button
+                type="button"
+                className="plain reply"
+                aria-label={texts.replyTo(name)}
+                onClick={() => reply({ ...about, text: said })}
+              >
+                {texts.reply}
+              </button>
+            )}
+          </p>
+        )}
         {children}
       </div>
     </div>
   );
 }
 
-function OwnMessage({ message: { files, text } }: { message: Message }) {
+type OwnProps = { message: Pick<Message, "files" | "text" | "quote"> };
+
+export function OwnMessage({ message: { files, text, quote } }: OwnProps) {
   return (
     <div className="message user">
+      {quote && (
+        <blockquote>
+          {quote.from && <b>{quote.from}</b>}
+          {quote.text}
+        </blockquote>
+      )}
       {files?.map((name, index) => (
         <span key={index} className="file">
           {name}
