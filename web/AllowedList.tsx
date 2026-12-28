@@ -6,7 +6,7 @@ import { formatDay, formatMoment } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { PermissionRow } from "./PermissionRow.tsx";
 
-const idOf = ({ kind, target }: Target) => `${kind}:${target}`;
+const idOf = ({ kind, target, repository = "" }: Target) => `${kind}:${repository}:${target}`;
 
 export type AllowedLists = {
   current: Allowed[];
@@ -36,8 +36,8 @@ export function AllowedList({ current, unused, offers, onAdd, onError }: Props) 
   const [problem, setProblem] = useState<Problem | null>(null);
   const { everywhere = [], ...repositories } = Object.groupBy(current, (entry) => repositoryOf(entry) ?? "everywhere");
 
-  async function allow({ kind, target }: Target) {
-    await allowForGood([{ kind, target }]);
+  async function allow({ kind, target, repository }: Target) {
+    await allowForGood([{ kind, target, repository }]);
     setRemoved([]);
     await onAdd();
   }
@@ -64,17 +64,20 @@ export function AllowedList({ current, unused, offers, onAdd, onError }: Props) 
     }
   }
 
-  const nameOf = ({ kind, target }: Target) => (kind === "site" ? <code>{target}</code> : texts[kind](target));
+  const nameOf = ({ kind, target }: Target) =>
+    kind === "tools" || kind === "repository" ? texts[kind](target) : <code>{target}</code>;
 
   function describe(entry: Allowed) {
-    const { target, since, uses, last } = entry;
+    const { kind, target, since, uses, last } = entry;
     const isRemoved = removed.includes(idOf(entry));
     const day = formatDay(since, language);
+    const usage = last ? texts.used(day, uses, formatMoment(last, language)) : texts.unused(day);
+    const reach = kind === "folder" || kind === "connection" || kind === "command" ? texts.reach[kind] : [];
     return (
       <PermissionRow
         key={idOf(entry)}
         name={nameOf(entry)}
-        about={isRemoved ? texts.removed : last ? texts.used(day, uses, formatMoment(last, language)) : texts.unused(day)}
+        about={isRemoved ? texts.removed : [reach, usage].flat().join(" · ")}
         isRemoved={isRemoved}
         action={isRemoved ? texts.undo : texts.remove}
         label={(isRemoved ? texts.undoOf : texts.removeOf)(target)}

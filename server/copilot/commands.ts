@@ -4,7 +4,7 @@ import type { CommandRun } from "../engine.ts";
 /** What the SDK adds when it takes the sandbox for the cause. The model gives up because of it. */
 const SDK_NOTE = /\n?<this failure may be caused by the active sandbox policy[^>]*>/;
 const NOTE =
-  "<The sandbox may have stopped this. Find out what was missing, and look for a way that stays inside it. If there is none, say in your answer what is missing>";
+  "<The sandbox may have stopped this. Find out what was missing, and look for a way that stays inside it. If there is none, use ask_for_access if you have it, or say in your answer what is missing>";
 
 type AfterTool = NonNullable<SessionHooks["onPostToolUse"]>;
 

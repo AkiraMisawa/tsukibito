@@ -1,0 +1,98 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { expect, onTestFinished, test } from "vitest";
+import type { Allowed } from "../shared/permissions.ts";
+import { card, message, open, page, person, readyToSend, reply, talkTo } from "./browser.ts";
+import { copies, startFakeForge } from "./fake-forge.ts";
+import { addExpert } from "./folders.ts";
+import { get, restartWith } from "./harness.ts";
+
+const button = (name: string) => card().getByRole("button", { name, exact: true });
+const wish = (by: string, kind: string, target: string, reason: string) => ({
+  by,
+  name: "ask_for_access",
+  args: { repository: "pricer", kind, target, reason },
+});
+
+async function ask(text: string): Promise<void> {
+  await message().fill(text);
+  await readyToSend();
+  await message().press("Enter");
+}
+
+test("the user answers what an expert asks for and takes it back", { tags: ["DEV-22", "DEV-24", "DEV-25"] }, async () => {
+  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const calendars = join(folder, "calendars");
+  mkdirSync(calendars);
+  const forge = await startFakeForge();
+  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
+  const calls = [
+    { by: "First step", name: "open_repository", args: { repository: "pricer" } },
+    wish("Second step", "folder", calendars, "The tests read the holidays there."),
+    wish("Third step", "command", "npm run test:screen", "The tests start a server."),
+    wish("Fourth step", "command", "git push", "It has to get out."),
+    wish("Fifth step", "command", "npm run test:screen", "The tests start a server."),
+  ];
+  await restartWith({ words: ["Fine"], calls });
+  await open();
+  await talkTo("Developer");
+  await ask("First step");
+  await button("Allow").click();
+  await reply().waitFor();
+
+  await ask("Second step");
+  await card().getByRole("heading", { name: "May the expert read this folder?" }).waitFor();
+  await card().getByText(calendars).waitFor();
+  await card().getByText("Reason in the words of the expert").waitFor();
+  await card().getByText("The tests read the holidays there.").waitFor();
+  expect(await card().getByRole("button").allTextContents()).toEqual([
+    "Allow for this request",
+    "Always allow in this repository",
+    "Deny",
+  ]);
+  await button("Allow for this request").click();
+  const opened = page.locator(".opened");
+  await opened.getByText("(allowed by you)").waitFor();
+  expect(await opened.textContent()).toContain(`Commands can read ${calendars}`);
+  expect(await get<Allowed[]>("/api/permissions")).toEqual([]);
+  await reply().nth(1).waitFor();
+
+  await ask("Third step");
+  await card().getByRole("heading", { name: "May I run this command outside of the sandbox?" }).waitFor();
+  // The folder of the copy says nothing to the user.
+  expect(await card().locator("pre").textContent()).toBe("npm run test:screen");
+  expect(await card().textContent()).not.toContain(basename(join(copies()[0]!, "..")));
+  await card().getByText(/^"Always" holds only for exactly this command in .*\/acme\/pricer/).waitFor();
+  await button("Always allow in this repository").click();
+  await opened.nth(1).getByText("Can run outside of the sandbox: npm run test:screen (allowed by you)").waitFor();
+  await reply().nth(2).waitFor();
+
+  await ask("Fourth step");
+  await card().getByText("You are asked about this each time").waitFor();
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  await button("Deny").click();
+  await reply().nth(3).waitFor();
+
+  await page.locator('[href="#settings"]').click();
+  await page.getByRole("button", { name: "Permissions", exact: true }).click();
+  const list = page.locator("details").filter({ has: page.locator("summary").getByText(/\/acme\/pricer$/) });
+  await list.locator("summary").click();
+  const entry = list.getByRole("listitem").filter({ hasText: "npm run test:screen" });
+  await entry.getByText(/^Runs outside of the sandbox · Since .*, used once/).waitFor();
+  await list.getByRole("button", { name: "Take back npm run test:screen" }).click();
+  await entry.getByText("Taken back", { exact: true }).waitFor();
+  expect(await get<Allowed[]>("/api/permissions")).toEqual([]);
+  await list.getByRole("button", { name: "Allow npm run test:screen again" }).click();
+  await entry.getByText("Taken back", { exact: true }).waitFor({ state: "hidden" });
+  expect(await get<Allowed[]>("/api/permissions")).toMatchObject([
+    { kind: "command", repository: expect.stringMatching(/\/acme\/pricer$/) },
+  ]);
+  await list.getByRole("button", { name: "Take back npm run test:screen" }).click();
+  await entry.getByText("Taken back", { exact: true }).waitFor();
+
+  await person("Developer").click();
+  await ask("Fifth step");
+  await card().getByRole("heading", { name: "May I run this command outside of the sandbox?" }).waitFor();
+});

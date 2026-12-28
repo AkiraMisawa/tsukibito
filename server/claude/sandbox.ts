@@ -25,7 +25,7 @@ export async function hasSandbox(): Promise<boolean> {
 
 /** `cwd` is the folder of the expert. */
 export function sandboxOptions(workspace: Workspace, cwd: string) {
-  const { directory, readable, programs, hidden, closed } = workspace;
+  const { directory, readable, opened, hidden, closed } = workspace;
   const usual = programFolders().flatMap((folder) => without(closed, folder));
   return {
     enabled: true,
@@ -38,7 +38,7 @@ export function sandboxOptions(workspace: Workspace, cwd: string) {
       // Otherwise commands could write there without asking.
       denyWrite: [cwd],
       denyRead: [...hidden, ...closed],
-      allowRead: [directory, ...readable, ...programs, ...usual],
+      allowRead: [directory, ...readable, ...opened, ...usual],
     },
     // Without `network`, it asks for every site, and nothing on this computer can be reached.
     credentials: {

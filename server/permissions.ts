@@ -90,7 +90,7 @@ export function applyRules(action: Action, { directory, writable, folders, close
     }
     case "network": {
       if (!workspace) break;
-      if (!isThisComputer(action.site)) return { kind: "ask", question: { ...action, commands: [] } };
+      if (!isLocal(action.site)) return { kind: "ask", question: { ...action, commands: [] } };
       const reason = "Commands in the sandbox can't reach servers on this computer.";
       return { kind: "deny", reason };
     }
@@ -105,7 +105,7 @@ function isInCopy(path: string, workspace: string): boolean {
 }
 
 /** One of these servers is the app itself, where a command could answer its own questions. */
-function isThisComputer(site: string): boolean {
+export function isLocal(site: string): boolean {
   return /^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[?::1?\]?)\.?$/i.test(site);
 }
 

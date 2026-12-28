@@ -7,17 +7,22 @@ import {
   type ChatState,
   type Decision,
   type Message,
+  type OpenedAccess,
   type Question,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
-import { targetOf } from "../shared/permissions.ts";
+import { targetOf, type Target } from "../shared/permissions.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
+import { isFinal, sends, sendsOut } from "./finalCommands.ts";
 import type { Judge } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
 import type { Offers } from "./offers.ts";
+import type { OpenCopy } from "./openCopies.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
+import { toQuestion, whyClosed, withRepository, type Wanted } from "./reach.ts";
+import { scopeOf } from "./scopes.ts";
 import type { SecretGuard } from "./secretGuard.ts";
 import { placesAbove } from "./sites.ts";
 
@@ -40,12 +45,24 @@ type Outcome =
   | { kind: "stop"; reason: string; again?: boolean }
   | { kind: "ask"; doubt?: string | null };
 
+/** Who has allowed something: the user before, the judge, or the user now */
+type AllowedBy = "before" | "judge" | "user";
+
+/** What an expert hears when it has asked for something, and what it got */
+export type AccessAnswer = { text: string; granted?: { access: OpenedAccess; by: AllowedBy } };
+
 type Listener = (event: ChatEvent) => void;
 
-type Options = {
+export type Options = {
   access: Access;
   /** The folders of programs that commands can read */
   programs: string[];
+  /** The folders and sites that the user has opened for commands */
+  opened: Target[];
+  /** The copies of repositories that there are at the moment */
+  copies: () => OpenCopy[];
+  /** The folder of the app, which stays closed */
+  home: string;
   permissions: PermissionStore;
   secrets: SecretGuard;
   judged: JudgedSteps;
@@ -80,6 +97,8 @@ export class Chat {
   readonly #judged = new Set<string>();
   /** The latest commands since the last message. The judge has to know which ones want to connect to a site */
   #commands: string[] = [];
+  /** Commands that leave the sandbox once, because the user or the judge has allowed them beforehand */
+  readonly #leaving = new Set<string>();
   /** What came of it. A command can connect many times, also at once */
   readonly #connections = new Map<string, Promise<Outcome>>();
   /** How often the judge has said no since the user has last allowed something in spite of that */
@@ -133,6 +152,11 @@ export class Chat {
     return this.#options.basis;
   }
 
+  /** See `Options` */
+  get opened(): readonly Target[] {
+    return this.#options.opened;
+  }
+
   /** Whether a view is open */
   get watched(): boolean {
     return this.#listeners.size > 0;
@@ -159,6 +183,7 @@ export class Chat {
     this.#stopping = undefined;
     this.#judging = new AbortController();
     this.#commands = [];
+    this.#leaving.clear();
     this.#connections.clear();
     this.#publish({ type: "started" });
     try {
@@ -200,9 +225,7 @@ export class Chat {
     const stopped = this.#state.judged.open.map(({ id }) => id);
     const verdict = await this.#check(action, givenUp);
     if (verdict.allowed && isStep(action) && this.#options.judged.skip(this.id, stopped)) this.showJudged();
-    if (action.kind === "command" && verdict.allowed) {
-      this.#commands = [...this.#commands, action.command].slice(-LATEST);
-    }
+    if (action.kind === "command" && verdict.allowed) this.#note(action.command);
     if (!this.#stopping) return verdict;
     // Until the agent has stopped, it would go on with whatever it hears, also with a refusal.
     await this.#stopping.catch(() => {});
@@ -214,15 +237,101 @@ export class Chat {
     if (ruling.kind === "deny") return { allowed: false, reason: ruling.reason };
     try {
       await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
-      const allowed = ruling.kind === "allow" || (await this.confirm(this.#complete(ruling.question), givenUp));
+      const question = ruling.kind === "ask" ? this.#complete(ruling.question) : await this.#beforeSending(action);
+      const allowed = question === null || (await this.confirm(question, givenUp));
       return allowed ? { allowed } : { allowed, reason: "The user declined." };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
   }
 
+  #note(command: string): void {
+    this.#commands = [...this.#commands, command].slice(-LATEST);
+  }
+
   #complete(question: Question): Question {
-    return question.kind === "network" ? { ...question, commands: this.#commands } : question;
+    const copies = this.#options.copies();
+    if (question.kind === "command") return withRepository(question, copies);
+    if (question.kind === "network") return withRepository({ ...question, commands: this.#commands }, copies);
+    return question;
+  }
+
+  /**
+   * An engine that opens sites for all commands doesn't ask when one of them sends something there.
+   * Returns the question that is due then.
+   */
+  async #beforeSending(action: Action): Promise<Question | null> {
+    if (action.kind !== "command" || !action.sandboxed || !sends(action.command)) return null;
+    const sites = this.#options.opened.flatMap(({ kind, target }) => (kind === "connection" ? target : []));
+    const site = sites.find((name) => action.command.includes(name)) ?? sites[0];
+    if (site === undefined || (await this.#session.siteAccess()) !== "opened") return null;
+    return withRepository({ kind: "network", site, commands: [action.command] }, this.#options.copies());
+  }
+
+  /**
+   * Whether a command leaves the sandbox without a question, because exactly this was allowed: for
+   * once, or for good in its repository.
+   */
+  leaves(command: string): boolean {
+    if (this.#closing || this.#stopping) return false;
+    const question = this.#complete({ kind: "command", command });
+    if (!this.#leaving.delete(command) && !this.#useGrant(question) && !this.#options.judged.take(this.id, question)) return false;
+    this.#note(command);
+    return true;
+  }
+
+  /**
+   * An expert asks for something that the sandbox keeps from commands. Opens it if the user or the
+   * judge agrees, and returns what the model hears. Throws why it can't be opened.
+   */
+  async askForAccess(wanted: Wanted): Promise<AccessAnswer> {
+    const { access, programs, home } = this.#options;
+    const question = toQuestion(wanted, this.#options.copies(), this.#commands, [...access.closed, home]);
+    if (question.kind === "folder") {
+      const open = [access.directory ?? [], access.folders, access.workspace ?? [], programs].flat();
+      if (open.some((folder) => isInside(question.path, folder))) return { text: "Your commands can read that already." };
+    }
+    if (question.kind === "network" && (await this.#session.siteAccess()) === null) {
+      throw new Error("On this computer, the sandbox can't open single sites. Ask for the command that needs it.");
+    }
+    const by = await this.#settle(question);
+    if (by === null) return { text: "The user declined. Go on without it, or end with what you need and why." };
+    if (question.kind === "command") {
+      const { command } = question;
+      this.#leaving.add(command);
+      return {
+        text: `Allowed. It leaves the sandbox once if you run exactly this:\n${command}`,
+        granted: { access: { kind: "command", target: question.inCopy ?? command }, by },
+      };
+    }
+    if (question.kind === "network") {
+      await this.#open({ kind: "connection", target: question.site });
+      return { text: "Allowed. Commands in the sandbox reach it now.", granted: { access: { kind: "site", target: question.site }, by } };
+    }
+    await this.#open({ kind: "folder", target: question.path });
+    return { text: "Allowed. You and your commands can read it now.", granted: { access: { kind: "folder", target: question.path }, by } };
+  }
+
+  /** Opens what the user has allowed for good in a repository. Called when there is a copy of it. */
+  async openFor(place: string): Promise<void> {
+    const { permissions } = this.#options;
+    for (const target of permissions.openedFor(this.id, [place])) {
+      await this.#open(target);
+      permissions.use({ ...target, repository: place });
+    }
+  }
+
+  async #open(target: Target): Promise<void> {
+    const { access, opened, home } = this.#options;
+    if (opened.some((one) => one.kind === target.kind && one.target === target.target)) return;
+    if (target.kind === "connection") await this.#session.openSite(target.target);
+    else {
+      // It was saved some time ago, and could lead elsewhere by now.
+      if (whyClosed(target.target, [...access.closed, home])) return;
+      await this.#session.openFolders([target.target]);
+      access.folders.push(target.target);
+    }
+    opened.push(target);
   }
 
   /**
@@ -230,21 +339,27 @@ export class Chat {
    * that they want it. Throws if that ends before there is an answer, or if the judge says no.
    */
   async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
+    return (await this.#settle(question, givenUp)) !== null;
+  }
+
+  /** The same, and returns who has agreed, or null for nobody. */
+  async #settle(question: Question, givenUp?: AbortSignal): Promise<AllowedBy | null> {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);
-    if (this.#mayGoOn(question, givenUp)) return true;
+    if (this.#mayGoOn(question, givenUp)) return "before";
     const outcome = await this.#decide(question, givenUp);
-    if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return true;
+    if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return outcome.kind === "pass" ? "judge" : "before";
     if (outcome.kind === "stop") throw new Error(describeStop(outcome));
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     const eachTime = permissions.mustAsk(question) || undefined;
+    const isOnce = !this.#canBeGranted(question) || undefined;
     const { doubt } = outcome;
     // What the judge doubts is no reason to allow more than that.
     const below = question.kind === "page" && doubt === undefined ? placesAbove(question.site)[0] : undefined;
-    this.#publish({ type: "asked", approval: { id, ...question, doubt, eachTime, below } });
+    this.#publish({ type: "asked", approval: { id, ...question, doubt, eachTime, isFinal: isOnce, below } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     const scope = scopeOf(question);
@@ -254,14 +369,14 @@ export class Chat {
     if (doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
-    if (target && (decision === "always" || decision === "below")) {
+    if (target && !isOnce && (decision === "always" || decision === "below")) {
       permissions.allow(target);
       permissions.use(target);
     }
     for (const { id, ...other } of this.#state.approvals) {
       if (this.#isAllowed(other)) this.answer(id, "once");
     }
-    return decision !== "deny";
+    return decision === "deny" ? null : "user";
   }
 
   /** Whether the user has allowed it before. Throws if the reply doesn't go on. */
@@ -328,11 +443,23 @@ export class Chat {
     if (permissions.mustAsk(question)) return false;
     const scope = scopeOf(question);
     if (scope && (permissions.has(this.id, scope) || this.#allowedOnce.has(scope))) return true;
-    const target = targetOf(question);
-    if (target && permissions.use(target)) return true;
+    if (this.#useGrant(question)) return true;
     if (!judged.take(this.id, question)) return false;
     if (scope && question.kind === "network") this.#allowedOnce.add(scope);
     this.#refusals = { inARow: 0, inAll: 0 };
+    return true;
+  }
+
+  /** Whether the user has allowed it for good. Counts as a use. */
+  #useGrant(question: Question): boolean {
+    const target = targetOf(question);
+    return target !== null && this.#canBeGranted(question) && this.#options.permissions.use(target);
+  }
+
+  /** What can't be undone is asked each time, and so is everything while the code comes from others. */
+  #canBeGranted(question: Question): boolean {
+    if (question.kind === "command") return !this.#options.access.foreign && !isFinal(question.command);
+    if (question.kind === "network") return !this.#options.access.foreign && !sendsOut(question.commands.join("\n"));
     return true;
   }
 
@@ -403,31 +530,6 @@ function isStep({ kind }: Action): boolean {
 function describeStop({ reason, again }: { reason: string; again?: boolean }): string {
   if (again) return "The user sees this below your reply now and can allow it there. End your reply, and say what you need it for.";
   return `The app stopped this, not the user: ${reason}\nFind another way that respects this, or go on without it. Don't get the same done by a detour. If you can't do without it, do the rest first and then try exactly this again. The user can then allow it below your reply.`;
-}
-
-/**
- * Questions with the same scope are not asked again after "allow in this conversation". Scopes are
- * saved, so whoever changes one has to change the saved ones, too.
- */
-function scopeOf(question: Question): string | null {
-  switch (question.kind) {
-    case "page":
-      return `page:${question.site}`;
-    case "tool":
-      return `tool:${question.server}/${question.tool}`;
-    case "write":
-      return "write";
-    case "network":
-      return `network:${question.site}`;
-    case "expert":
-    case "trigger":
-    case "comments":
-    case "repository":
-    case "command":
-    case "standard":
-    case "change":
-      return null;
-  }
 }
 
 /** The sites whose pages the user has refused in one of the conversations with these scopes */
