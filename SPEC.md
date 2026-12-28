@@ -57,6 +57,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CONF-22** The app never overwrites what another program has changed in the settings file.
 - **CONF-23** The app trusts the certificates that are installed on the computer, such as the one of a company.
 - **CONF-24** Requests to models and everything else that the app loads go through the proxy that `HTTPS_PROXY` names, except to this computer and to what `NO_PROXY` names.
+- **CONF-25** The sign-in to GitHub is kept in the keychain of the computer, whether it was made on the settings page or with `npm run login`.
 
 ## Claude
 

@@ -46,6 +46,8 @@ export default defineConfig({
   },
   test: {
     root: ".",
+    // Made-up accounts must not get into the keychain of whoever runs the tests, nor theirs into the tests.
+    env: { COPILOT_DISABLE_KEYTAR: "1" },
     projects: [
       {
         extends: true,
