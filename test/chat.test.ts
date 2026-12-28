@@ -315,6 +315,21 @@ test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { ta
   await expect.poll(() => answers).toEqual([{ kind: "no-result" }, { kind: "no-result" }]);
 });
 
+test("a conversation also closes if its agent doesn't answer any more", { tags: ["PROJ-31"] }, async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const close = vi.fn(async () => {});
+  const chat = openStub({ stop: () => new Promise(() => {}), close });
+  await chat.send("Count", FIRST);
+  const closed = chat.close();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  await closed;
+  expect(close).toHaveBeenCalled();
+  expect(chat.state.running).toBe(false);
+});
+
 test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, async () => {
   const stopped = Promise.withResolvers<void>();
   const chat = openStub({ stop: () => stopped.promise });

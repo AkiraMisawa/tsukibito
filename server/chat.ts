@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
   applyChatEvent,
@@ -20,6 +21,8 @@ import type { SecretGuard } from "./secretGuard.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
+/** How long an agent has to stop when its conversation closes. One that hangs never does. */
+const STOP_LIMIT_MS = 5000;
 const STOPPED = "The work was stopped.";
 /** Stands before the scope of what the user has refused in a conversation. It is saved. */
 const REFUSED = "refused:";
@@ -284,7 +287,7 @@ export class Chat {
     // Not the same as a refusal: if the work goes on after a restart, the question comes again.
     for (const answer of this.#waiting.values()) answer.reject(new Error(CLOSED));
     this.#waiting.clear();
-    await this.#stopping;
+    await Promise.race([this.#stopping, sleep(STOP_LIMIT_MS, undefined, { ref: false })]);
     await this.#session.close();
     // The session can't report the end any more, so tell those who wait for the reply.
     if (this.#state.running) this.#publish({ type: "finished" });

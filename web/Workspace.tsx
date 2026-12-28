@@ -336,6 +336,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           part={place.kind === "project" ? place.file : undefined}
           experts={experts}
           models={models?.options ?? []}
+          usualEffort={settings?.values?.defaultEffort ?? null}
           chats={chats.filter((chat) => chat.project === project.id)}
           usage={usage.filter((record) => record.project === project.id)}
           onChange={reload}

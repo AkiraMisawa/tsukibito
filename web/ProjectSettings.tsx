@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
+import type { Effort } from "../shared/effort.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { Project, ProjectDraft, ProjectState } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
-import { changeProject, deleteProject, setProjectState, toProblem } from "./api.ts";
+import {
+  changeProject,
+  deleteProject,
+  restartProject,
+  setProjectState,
+  toProblem,
+} from "./api.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { MemoryPart } from "./MemoryPart.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotificationPart } from "./NotificationPart.tsx";
 import { homeLink, pageLink, projectLink } from "./place.ts";
@@ -16,7 +24,7 @@ import { Switch } from "./Switch.tsx";
 import { UsagePart } from "./UsagePart.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 
-const PARTS = ["general", "notifications", "places", "usage", "state"] as const;
+const PARTS = ["general", "notifications", "memory", "places", "usage", "state"] as const;
 
 type Props = {
   project: Project;
@@ -24,6 +32,8 @@ type Props = {
   part?: string;
   experts: Expert[];
   models: ModelOption[];
+  /** The effort in the settings of the app */
+  usualEffort: Effort | null;
   /** All conversations of the project */
   chats: ChatSummary[];
   /** What the project has used in this month */
@@ -33,7 +43,7 @@ type Props = {
 
 /** What the user has said about a project. Every change is saved at once. */
 export function ProjectSettings(props: Props) {
-  const { project, part: wanted, experts, models, chats, usage, onChange } = props;
+  const { project, part: wanted, experts, models, usualEffort, chats, usage, onChange } = props;
   const allTexts = useTexts();
   const texts = allTexts.project;
   const language = useLanguage();
@@ -93,6 +103,10 @@ export function ProjectSettings(props: Props) {
     if (project.problem) return <PageProblem problem={project.problem} />;
     if (part === "notifications") {
       return <NotificationPart project={draft} chats={chats} onChange={change} />;
+    }
+    if (part === "memory") {
+      const report = (error: unknown) => setProblem(toProblem(error));
+      return <MemoryPart {...{ project, models, usualEffort, chats, run }} onError={report} />;
     }
     if (part === "places") {
       return (
@@ -222,6 +236,12 @@ type StateProps = { project: Project; run: (work: () => Promise<void>) => Promis
 function StatePart({ project: { id, state, directory }, run }: StateProps) {
   const { project: texts, chats: chatTexts } = useTexts();
   const [deleting, setDeleting] = useState(false);
+  const [restart, setRestart] = useState<"none" | "running" | "done">("none");
+
+  async function startAnew() {
+    setRestart("running");
+    setRestart((await run(() => restartProject(id))) ? "done" : "none");
+  }
 
   const setState = (state: ProjectState) =>
     void run(async () => {
@@ -250,6 +270,18 @@ function StatePart({ project: { id, state, directory }, run }: StateProps) {
               </button>
             )}
           </Row>
+        )}
+        {state === "active" && (
+          <Row name={texts.restart} hint={texts.restartHint}>
+            <button type="button" disabled={restart === "running"} onClick={() => void startAnew()}>
+              {texts.restartNow}
+            </button>
+          </Row>
+        )}
+        {restart !== "none" && (
+          <p className="small" role="status">
+            {restart === "running" ? texts.restarting : texts.restarted}
+          </p>
         )}
         <Row name={texts.archive} hint={texts.archiveHint}>
           {state === "archived" ? (
