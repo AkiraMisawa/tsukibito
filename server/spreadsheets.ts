@@ -79,7 +79,7 @@ export async function correctSpreadsheet(former: Uint8Array, part: string, conte
   const from = text.indexOf(old);
   const untouched: Untouched = new Map();
   const parts = { text, from, oldEnd: from + old.length, end: from + next.length };
-  for (const { name, fields } of parse(text, book).sheets) {
+  for (const { name, fields } of sheetsIn(text, book)) {
     const now = wanted.sheets.find((sheet) => sheet.name === name);
     if (now) untouched.set(name, untouchedOf(fields, now.fields, parts));
   }
@@ -156,11 +156,12 @@ function joinSheets({ sheets }: Workbook, texts: string[]): string {
   return texts.map((text, index) => `=== ${sheets[index]!.name} ===\n${text}`).join("\n");
 }
 
-type Parsed = { book: Workbook; formatted: Formatted; sheets: { name: string; fields: Field[] }[] };
+type SheetFields = { name: string; fields: Field[] };
+type Parsed = { book: Workbook; formatted: Formatted; sheets: SheetFields[] };
 
 /** Reads what a model has written. Throws what is wrong with the formulas. */
 function parse(text: string, former?: Workbook): Parsed {
-  const sheets = sheetsIn(text, former).map(({ name, from, to }) => ({ name, fields: fieldsIn(text, from, to) }));
+  const sheets = sheetsIn(text, former);
   const book = new Workbook(WRITTEN, sheets.map(({ name }) => name));
   setToday(book);
   const formatted: Formatted = new Map();
@@ -202,16 +203,17 @@ function unreadIn(sheet?: Sheet): Map<string, Entry> {
   return new Map(entries.filter(({ unread }) => unread).map((entry) => [entry.formula!, entry]));
 }
 
-/** Where each sheet begins and ends. Its heading can be left out if there is only one. */
-function sheetsIn(text: string, former?: Workbook): { name: string; from: number; to: number }[] {
+/** The heading of a sheet can be left out if there is only one. */
+function sheetsIn(text: string, former?: Workbook): SheetFields[] {
   const names = former?.sheets.map(({ name }) => name) ?? [FIRST_SHEET];
   const headings = [...text.matchAll(HEADING)];
-  if (headings.length === 0 && names.length === 1) return [{ name: names[0]!, from: 0, to: text.length }];
+  if (headings.length === 0 && names.length === 1) return [{ name: names[0]!, fields: fieldsIn(text, 0, text.length) }];
   if (headings.length === 0 || text.slice(0, headings[0]!.index).trim()) {
     throw new Error(`Write === Name === above each sheet. There is ${names.join(", ")}`);
   }
   return headings.map(({ 0: heading, 1: name, index }, position) => {
-    return { name: name!, from: index + heading.length, to: headings[position + 1]?.index ?? text.length };
+    const end = headings[position + 1]?.index ?? text.length;
+    return { name: name!, fields: fieldsIn(text, index + heading.length, end) };
   });
 }
 
