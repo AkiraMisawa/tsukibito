@@ -2,7 +2,7 @@
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
 import type { FilePart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
-import type { Step } from "../shared/permissions.ts";
+import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
@@ -69,9 +69,10 @@ export function describeAnswers(questions: InquiryQuestion[], answers: string[])
 
 /** Has the work go on with what the user has allowed after it was stopped. `text` is for the model, too. */
 export function describeGoAhead(steps: Step[], text: string): Reply {
-  const lines = steps.map((step) =>
-    step.kind === "page" ? step.url : `${step.server} / ${step.tool}\n${step.input}`,
-  );
+  const lines = steps.map((step) => {
+    const { subject, content } = describeStep(step);
+    return step.kind === "command" || !content ? (content ?? subject) : `${subject}\n${content}`;
+  });
   return { text, quote: { text: lines.join("\n"), allowed: true } };
 }
 

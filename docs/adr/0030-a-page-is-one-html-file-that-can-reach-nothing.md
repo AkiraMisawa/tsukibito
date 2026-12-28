@@ -1,6 +1,6 @@
 ---
 date: 2026-12-28
-governs: [server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-27]
+governs: [server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28]
 ---
 
 # A page is one HTML file that can reach nothing

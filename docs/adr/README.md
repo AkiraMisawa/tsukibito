@@ -76,7 +76,6 @@ To decide differently, write a new decision that says in its context what has ch
 | [A conversation stays with the SDK it began with](0010-a-conversation-stays-with-the-sdk-it-began-with.md) | server/engine.ts, server/engines.ts, test/boundary.test.ts, CLAUDE-4 |
 | [Shared files say what an expert needs, settings say where](0011-shared-files-say-what-an-expert-needs-settings-say-where.md) | server/experts.ts, shared/config.ts, CONF-13, SAFE-6, EXPERT-13, EXPERT-14 |
 | [Shared experts are a Git repository that each app copies](0012-shared-experts-are-a-git-repository-that-each-app-copies.md) | server/sharedCopy.ts, SHARE-1, SHARE-2, SHARE-3, SHARE-5 |
-| [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, DEV-3, DEV-5 |
 | [The app does not trust the copy of a repository](0014-the-app-does-not-trust-the-copy-of-a-repository.md) | server/repositories.ts, DEV-1, DEV-7, DEV-10 |
 | [Experts work in the background and answer the user directly](0015-experts-work-in-the-background-and-answer-the-user-directly.md) | server/agent.ts, server/dispatcher.ts, EXPERT-3, EXPERT-16, REQ-6, REQ-7 |
 | [The screen lists projects above the experts](0016-the-screen-lists-projects-above-the-experts.md) | web/Roster.tsx, web/place.ts, web/ProjectPage.tsx, REQ-5, PROJ-2, PROJ-10 |
@@ -91,9 +90,11 @@ To decide differently, write a new decision that says in its context what has ch
 | [A spreadsheet is an Excel file that models write as CSV](0025-a-spreadsheet-is-an-excel-file-that-models-write-as-csv.md) | server/spreadsheets.ts, shared/workbook.ts, web/SheetView.tsx, PROJ-35, PROJ-36 |
 | [A question to the user ends the reply](0027-a-question-to-the-user-ends-the-reply.md) | server/inquiries.ts, ASK-2, ASK-3 |
 | [What the judge stops goes back to the agent](0028-what-the-judge-stops-goes-back-to-the-agent.md) | server/judge.ts, server/judgedSteps.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-24, SAFE-25 |
-| [A page is one HTML file that can reach nothing](0029-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-27 |
+| [Commands run in the sandbox, and a judge decides about leaving it](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md) | server/claude/sandbox.ts, server/copilot/sandbox.ts, server/finalCommands.ts, DEV-3, DEV-5, SAFE-27 |
+| [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
 
 ## Replaced
 
 - [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md), by [0016-the-screen-lists-projects-above-the-experts.md](0016-the-screen-lists-projects-above-the-experts.md)
+- [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md), by [0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md)
 - [A model asked by the app judges steps, not the SDKs](0026-a-model-asked-by-the-app-judges-steps-not-the-sdks.md), by [0028-what-the-judge-stops-goes-back-to-the-agent.md](0028-what-the-judge-stops-goes-back-to-the-agent.md)

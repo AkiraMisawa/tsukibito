@@ -71,13 +71,9 @@ export class JudgedSteps {
     return true;
   }
 
-  /** Whether the user has allowed a step with the same site or tool that hasn't come again */
+  /** Whether the user has allowed a step with the same site or tool, or a command, that hasn't come again */
   awaits(chatId: string, question: Question): boolean {
-    return this.#allowed(chatId).some(({ step }) =>
-      step.kind === "page"
-        ? question.kind === "page" && step.site === question.site
-        : question.kind === "tool" && step.server === question.server && step.tool === question.tool,
-    );
+    return this.#allowed(chatId).some(({ step }) => isAlike(step, question));
   }
 
   #allowed(chatId: string): Judged[] {
@@ -104,12 +100,23 @@ export class JudgedSteps {
   }
 }
 
+function isAlike(step: Step, question: Question): boolean {
+  switch (step.kind) {
+    case "page":
+    case "network":
+      return question.kind === step.kind && question.site === step.site;
+    case "tool":
+      return question.kind === "tool" && question.server === step.server && question.tool === step.tool;
+    case "command":
+      return question.kind === "command";
+  }
+}
+
 function isSame(step: Step, question: Question): boolean {
-  if (step.kind === "page") return question.kind === "page" && step.url === question.url;
-  return (
-    question.kind === "tool" &&
-    step.server === question.server &&
-    step.tool === question.tool &&
-    step.input === question.input
-  );
+  if (!isAlike(step, question)) return false;
+  if (step.kind === "page") return question.kind === "page" && question.url === step.url;
+  if (step.kind === "tool") return question.kind === "tool" && question.input === step.input;
+  if (step.kind === "command") return question.kind === "command" && question.command === step.command;
+  // The user allows a site for all commands of the conversation.
+  return true;
 }

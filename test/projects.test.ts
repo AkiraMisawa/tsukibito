@@ -514,7 +514,7 @@ test("the user saves and deletes what a project keeps", { tags: ["PROJ-6"] }, as
   expect((await files(project)).map(({ title }) => title).sort()).toEqual(["long.txt", "picture.png"]);
 });
 
-test("a page takes its limits along, and the model hears of them", { tags: ["PROJ-42", "SAFE-27"] }, async () => {
+test("a page takes its limits along, and the model hears of them", { tags: ["PROJ-42", "SAFE-28"] }, async () => {
   addExpert("stock", "Stock");
   const page = (name: string, content: string, more = {}) => keep(STOCK, { kind: "files", name, content, ...more });
   const chart = '<title>Boxes</title><script src="https://pears.invalid/chart.js"></script><script>draw()</script>';

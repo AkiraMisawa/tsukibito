@@ -90,7 +90,7 @@ test("a page runs beside the conversation", { tags: ["PROJ-42"] }, async () => {
   await inPage().getByText("28 boxes fit").waitFor();
 });
 
-test("a page reaches neither the app nor anything else", { tags: ["SAFE-27"] }, async () => {
+test("a page reaches neither the app nor anything else", { tags: ["SAFE-28"] }, async () => {
   const reached: string[] = [];
   const outside = createServer(({ url }, response) => {
     reached.push(url!);
