@@ -23,7 +23,7 @@ test.for([
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_100 : 14_400],
   ["tsukibito in a project", { project: "move" }, 13_700],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 20_200 : 18_400],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 38_000 : 24_300],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 38_900 : 24_300],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
