@@ -198,7 +198,7 @@ test("the user sees why they are asked, and what went ahead by itself", { tags: 
   await expect.poll(async () => (await permissions().boundingBox())!.y).toBeLessThan(300);
   // The record is closed, because nobody has to look after it.
   expect(await entry("shop / other0").isVisible()).toBe(false);
-  await permissions().getByText("What the automatic mode checked last 8").click();
+  await permissions().getByText("What the automatic mode checked 8").click();
   const wiki = permissions().getByRole("listitem").filter({ hasText: "https://wiki.invalid/" });
   await entry("shop / other0").getByText('"item": "pears"').waitFor();
   await entry("shop / other0").getByText("You have asked for it").waitFor();

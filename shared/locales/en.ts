@@ -1300,7 +1300,7 @@ export const en = {
     noServer: "The settings have no such MCP server any more.",
     record: "Record",
     recordHint: "Open it only if you want to know. There is nothing to look after.",
-    judged: "What the automatic mode checked last",
+    judged: "What the automatic mode checked",
     skipped: "Skipped",
     judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
