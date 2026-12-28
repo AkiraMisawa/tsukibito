@@ -25,6 +25,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-9** A deleted conversation is gone from the list, the search, and the disk.
 - **CHAT-10** While tsukibito or an expert uses a tool, the conversation says which one.
 - **CHAT-11** A message can be sent while a reply is in progress. It goes out after the reply, and can be taken back until then. What the user types while a message is being sent stays.
+- **CHAT-12** When a usage limit of the provider breaks off a reply, it goes on by itself once the limit is over, also after a restart: at the time that a Claude plan names, and otherwise after a minute and then at growing intervals. The conversation shows the time. The user can try at once or give up, and a new message also tries at once, with the model that is chosen for it. The settings of a project can turn this off. Then the reply ends with the reason.
 - **CHAT-13** A question leaves the screen when the agent waits for its answer no longer.
 
 ## Attachments

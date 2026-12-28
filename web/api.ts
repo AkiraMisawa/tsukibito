@@ -448,6 +448,11 @@ export async function answerApproval(
   await send("POST", `/api/chats/${chatId}/approvals/${approvalId}`, { decision });
 }
 
+/** Goes on with a reply although a usage limit may not be over yet. */
+export async function retryChat(chatId: string): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/retry`);
+}
+
 export async function stopChat(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/stop`);
 }

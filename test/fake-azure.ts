@@ -32,6 +32,8 @@ export type FakeOptions = {
   judge?: (text: string) => string;
   /** How long it thinks */
   judgeDelayMs?: number;
+  /** Whether a usage limit refuses a request, by its content */
+  limited?: (content: string) => boolean;
 };
 
 /** Whether a request is a question to the judge */
@@ -58,6 +60,12 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     if (options.refuse && whole.includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
+      return;
+    }
+
+    if (options.limited?.(JSON.stringify(body))) {
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "0" });
+      res.end(JSON.stringify({ error: { code: "too_many_requests", message: "Limit reached" } }));
       return;
     }
 

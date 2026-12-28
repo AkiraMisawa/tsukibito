@@ -144,10 +144,11 @@ export class Chat {
     }
   }
 
-  /** Shows the messages that wait for their turn. */
-  showQueue(messages: Message[]): void {
-    if (isDeepStrictEqual(messages, this.#state.queue)) return;
-    this.#publish({ type: "queue", messages });
+  /** Shows the messages that wait for their turn, and when a usage limit lets the reply go on. */
+  showQueue(messages: Message[], resumesAt: string | null): void {
+    const { queue, resumesAt: shown } = this.#state;
+    if (resumesAt === shown && isDeepStrictEqual(messages, queue)) return;
+    this.#publish({ type: "queue", messages, resumesAt });
   }
 
   /** Called when a secret was kept from the model, or from others. */

@@ -30,6 +30,10 @@ export type Outgoing = {
   attempts: number;
   /** Whether the conversation has it */
   arrived?: boolean;
+  /** Set while a usage limit holds it back (ISO 8601) */
+  resumesAt?: string;
+  /** How often in a row a usage limit has refused it */
+  refusals?: number;
 };
 
 /** Whether the work started by itself, so that it has a limit */

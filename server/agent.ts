@@ -209,6 +209,7 @@ export class Agent {
       limit: parallelRequests,
       counts: (chatId) => this.requests.get(chatId) !== undefined,
       paused: (message) => this.projects.isPaused(message.chatId) || this.#isStopped(message),
+      resumes: ({ chatId }) => this.#mayResume(chatId),
       open: (message) => this.#openFor(message),
       compose: (message) => this.#compose(message),
       onQueue: (chatId) => this.#showQueue(chatId),
@@ -292,12 +293,14 @@ export class Agent {
       .map((chat) => ({ ...chat, project: projects.get(chat.id) }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
+        const resumesAt = this.#dispatcher.resumesAt(chat.id);
         if (!record) {
           const { approvals = [] } = this.#chats.get(chat.id)?.state ?? {};
           const questions = approvals.length > 0 ? approvals : undefined;
-          return { ...chat, questions, wentOn: this.#wentOn.get(chat.id) };
+          return { ...chat, questions, resumesAt, wentOn: this.#wentOn.get(chat.id) };
         }
-        return { ...chat, title: record.title ?? chat.title, request: this.#progress(chat.id, record) };
+        const request = this.#progress(chat.id, record);
+        return { ...chat, title: record.title ?? chat.title, resumesAt, request };
       });
   }
 
@@ -397,14 +400,30 @@ export class Agent {
     await this.#dispatcher.add({ chatId, model, ...message, direct: true });
   }
 
-  /** Ends the reply in progress. Messages that wait for it go next. */
+  /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
   async stopReply(chatId: string): Promise<void> {
-    await this.#dispatcher.interrupt(chatId);
+    const held = this.#dispatcher.waiting(chatId).find(({ resumesAt }) => resumesAt);
+    if (held) this.takeBack(chatId, held.id);
+    else await this.#dispatcher.interrupt(chatId);
+  }
+
+  /** Goes on with a reply although the usage limit may not be over. */
+  retry(chatId: string): void {
+    this.#dispatcher.retry(chatId);
+  }
+
+  #mayResume(chatId: string): boolean {
+    const project = this.projects.of(chatId);
+    return this.projects.list().find(({ id }) => id === project)?.resumeAfterLimit ?? true;
   }
 
   /** Takes back what waits, or only one message. Returns false if it is on its way already. */
   takeBack(chatId: string, messageId?: string): boolean {
+    const waiting = this.#dispatcher.waiting(chatId).filter(({ id }) => !messageId || id === messageId);
     const found = this.#dispatcher.cancel(chatId, messageId);
+    // It may have asked experts before a usage limit broke it off.
+    for (const { id } of waiting) this.#dropFollowUp(id);
+    if (found) this.#dispatcher.next();
     if (found && this.requests.get(chatId) && !this.#isOpen(chatId)) this.#giveUp(chatId);
     return found;
   }
@@ -868,7 +887,7 @@ export class Agent {
           : []),
       ];
     });
-    this.#chats.get(chatId)?.showQueue(queue);
+    this.#chats.get(chatId)?.showQueue(queue, this.#dispatcher.resumesAt(chatId) ?? null);
   }
 
   async #resume(id: string): Promise<Chat | undefined> {
