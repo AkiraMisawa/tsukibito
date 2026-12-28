@@ -106,7 +106,7 @@ export type Question =
     }
   /** To download it and work with it */
   | { kind: "repository"; address: string }
-  /** To begin with comments on the pull requests of a request without being asked */
+  /** To begin with what is new on the pull requests of a request without being asked */
   | {
       kind: "comments";
       /** Of the expert. null for tsukibito */
@@ -147,6 +147,10 @@ export type Question =
       base: string;
       /** Whether it adds to what was published before */
       again: boolean;
+      /** Whether it also takes in what others have on `base` by now. `files` is then all that the pull request changes */
+      takesIn: boolean;
+      /** The files in which the expert has resolved conflicts for it */
+      conflicts: string[];
       /** Markdown. What the change does to the architecture */
       structure: string;
       /** The answers to the standards for the repository */
@@ -317,7 +321,7 @@ export type ExpertRequest = {
   steps?: Steps;
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
-  /** Set if the expert begins by itself with comments on them */
+  /** Set if the expert begins by itself with what is new on them */
   onComments?: OnComments;
   /** Set if it is a review of a pull request, which the review agent does */
   review?: ReviewStanding;

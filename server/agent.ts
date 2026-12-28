@@ -226,9 +226,10 @@ export class Agent {
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
       isPaused: (chatId) => this.projects.isPaused(chatId),
-      beginsByItself: (chatId) => this.#onComments(chatId) === "begins",
+      // It may go on with something else even if it can't get the checks to pass.
+      beginsByItself: (chatId) => ["begins", "stuck"].some((each) => each === this.#onComments(chatId)),
       isBusy: (chatId) => this.#isOpen(chatId),
-      begin: (chatId, feedback) => this.#beginWithComments(chatId, feedback),
+      begin: (chatId, feedback) => this.#beginWithFeedback(chatId, feedback),
     });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
@@ -516,16 +517,16 @@ export class Agent {
     await this.#checkModel(chatId, choice.model);
     const { text, settle } = await this.pullRequests.read(chatId, "new");
     if (this.#isOpen(chatId)) throw new UserError("busy");
-    settle();
+    settle(false);
     await this.#dispatcher.add({ chatId, ...choice, text, feedback: true, direct: true });
   }
 
   /** What checks and people say, for the expert that has opened the pull requests. `again` adds what it has read before. */
   async readFeedback(chatId: string, again: boolean): Promise<string> {
-    const asking = this.#dispatcher.current(chatId)?.id;
+    const asking = this.#dispatcher.current(chatId);
     const { text, settle } = await this.pullRequests.read(chatId, again ? "all" : "new");
     // Whoever was stopped in the meantime doesn't get it.
-    if (this.#dispatcher.current(chatId)?.id === asking) settle();
+    if (asking && this.#dispatcher.current(chatId)?.id === asking.id) settle(isAutomatic(asking));
     return text;
   }
 
@@ -537,7 +538,7 @@ export class Agent {
     return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
   }
 
-  /** Whether the expert begins with comments on the pull requests of a request by itself, also with those that wait */
+  /** Whether the expert begins by itself with what is new on the pull requests of a request, also with what waits */
   beginOnComments(id: string, on: boolean): void {
     const record = this.requests.get(id);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
@@ -545,15 +546,16 @@ export class Agent {
     if (on) void this.pullRequests.look(id);
   }
 
-  /** undefined if the user begins with them */
+  /** undefined if the user decides when the expert goes on */
   #onComments(id: string): OnComments | undefined {
     if (!this.requests.get(id)?.onComments) return undefined;
     if (this.triggers.paused) return "paused";
-    return this.#daily.comments.mayStart() ? "begins" : "used-up";
+    if (!this.#daily.comments.mayStart()) return "used-up";
+    return this.pullRequests.isStuck(id) ? "stuck" : "begins";
   }
 
   /** The answer also goes to the conversation that asked for the request, which knows only of the one before. */
-  #beginWithComments(chatId: string, text: string): void {
+  #beginWithFeedback(chatId: string, text: string): void {
     const record = this.requests.get(chatId)!;
     const { askedBy, askerGone } = record;
     if (askedBy && !askerGone) this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, told: undefined });

@@ -40,7 +40,7 @@ Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 6. ${STEPS_RULE}
 7. ${FINISHING_RULE}`;
 
-const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. When there is feedback, have the expert go on in the same request: it can read that itself. If it should do that by itself, use begin_on_comments.`;
+const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. Only the request that opened one can change it. So whatever the user wants about it, such as to act on feedback or to resolve conflicts, continue that request: its expert can read what others say itself. If it should do that by itself, use begin_on_comments.`;
 
 /**
  * Instructions for tsukibito itself, which manages the experts. `files` are those of the project, and
@@ -230,7 +230,7 @@ ${list.join("\n")}
 3. Commands run in a sandbox where they can. Nobody can change its policy, so don't end the work at a denial: do what the app adds to the output, or find another way inside the sandbox, such as a folder in the copy. Ask to leave it only for something that fails because of it
 4. Run the tests and the linters of the repository, and correct what they find rather than silence them. Look at git diff and check it against the standards of the user before you call propose_change. Correct what breaks one, or say in your answer why it has to stay. It commits and publishes, so never do that yourself. People review and merge
 5. If a change spans several repositories, propose the one that others depend on first
-6. The app watches your pull requests and tells you when there is something new for read_feedback. If the user wants you to go on with comments by yourself, use begin_on_comments
+6. The app watches your pull requests and tells you when there is something new for read_feedback. If the user wants you to go on with that by yourself, use begin_on_comments
 `;
 }
 
