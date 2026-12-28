@@ -37,7 +37,7 @@ import {
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
-import { JAPANESE_TEXT } from "./multilingual.ts";
+import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 
 const MANAGER = "ask_expert";
 const STOCK = "Instructions for stock";
@@ -952,8 +952,8 @@ test("the user corrects the memory of a project by hand", { tags: ["PROJ-33"] },
   expect((await note()).title).toBe("At most 7 boxes");
   expect((await correct({ file, text: " \n", updatedAt: (await note()).updatedAt })).status).toBe(400);
 
-  // Results and what is outside of the memory can't be changed this way.
-  const others = ["files/count.csv", "memory/../files/count.csv", "PROJECT.md", "memory/../PROJECT.md"];
+  // What belongs to neither the memory nor the files can't be changed this way.
+  const others = ["memory/../files/count.csv", "PROJECT.md", "memory/../PROJECT.md", "files/../PROJECT.md"];
   for (const other of [...others, "memory/none.md"]) {
     const updatedAt = statSync(join(home, folder, other), { throwIfNoEntry: false })?.mtime.toISOString() ?? seen;
     const { status } = await correct({ file: other, text: "9", updatedAt });
@@ -962,6 +962,25 @@ test("the user corrects the memory of a project by hand", { tags: ["PROJ-33"] },
   expect((await shown(project, "files/count.csv")).text).toBe("5\n");
   expect((await projects())[0]).toMatchObject({ name: "Move the stock", problem: null });
   expect(azure.requests).toEqual([]);
+});
+
+test("the user rewrites a result by hand", { tags: ["PROJ-40"] }, async () => {
+  const project = await addProject();
+  const rewrite = async (name: string, former: string | Buffer, text: string) => {
+    const file = `files/${name}`;
+    const path = write(`projects/${project}/${file}`, former);
+    const { updatedAt } = (await files(project)).find((each) => each.file === file)!;
+    const { status } = await put(`/api/projects/${project}/file`, { file, text, updatedAt });
+    return { status, now: readFileSync(path) };
+  };
+
+  expect(await rewrite("a.md", "# Four\n", "# Five\n")).toEqual({ status: 204, now: Buffer.from("# Five\n") });
+  // A field for text has no line ends as on Windows, and no mark for Excel.
+  expect((await rewrite("b.csv", "\uFEFFa,b\r\n1,2\r\n", "a,b\n1,3\n")).now.toString()).toBe("\uFEFFa,b\r\n1,3\r\n");
+  const japanese = await rewrite("c.csv", JAPANESE_TEXT_IN_SHIFT_JIS, `${JAPANESE_TEXT},1`);
+  expect(japanese.now.toString()).toBe(`\uFEFF${JAPANESE_TEXT},1`);
+  const picture = Buffer.from([0, 1, 2, 255]);
+  expect(await rewrite("d.xlsx", picture, "a,b")).toEqual({ status: 400, now: picture });
 });
 
 test("the user sees how many tokens a project adds to each conversation", { tags: ["PROJ-32"] }, async () => {

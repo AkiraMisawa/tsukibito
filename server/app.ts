@@ -79,7 +79,7 @@ const messageSchema = z
 
 /** `updatedAt` is that of the file that the user has corrected. */
 const correctionSchema = z.strictObject({
-  file: z.string().regex(/^memory\/[^/\\]+$/),
+  file: z.string().regex(/^(memory|files)\/[^/\\]+$/),
   text: z.string().regex(/\S/),
   updatedAt: z.string(),
 });

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import { message, page, paste } from "./browser.ts";
 import { write } from "./folders.ts";
+import { home } from "./harness.ts";
 import { begin, keep, pane, talk, versions } from "./results.ts";
 
 const REPORT = `# Pears
@@ -117,6 +119,63 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   await pane().getByText("One of the two versions can't be read").waitFor();
   await compare.click();
   await pane().getByText("Text", { exact: true }).waitFor();
+});
+
+test("the user rewrites a paragraph or a whole text where they read it", { tags: ["PROJ-40"] }, async () => {
+  const project = await begin(keep("report.md", REPORT), keep("count.csv", "Shelf,Boxes\nWest,4\n"));
+  const saved = (name: string) => readFileSync(join(home, "projects", project, "files", name), "utf8");
+  const field = pane().getByRole("textbox", { name: /Pears|Plums/ });
+  const button = (name: string) => pane().getByRole("button", { name, exact: true });
+  const rewrite = async (passage: string) => {
+    const place = pane().locator(".passage", { hasText: passage });
+    await place.hover();
+    await place.getByRole("button", { name: "Rewrite" }).click();
+  };
+  await talk().getByRole("link", { name: "Pears" }).click();
+
+  await rewrite("There are 4 boxes left.");
+  expect(await field.inputValue()).toBe("There are 4 boxes left.");
+  // Only one at a time
+  expect(await pane().locator(".passage").getByRole("button", { name: "Rewrite" }).count()).toBe(0);
+  await field.fill("There are **5** boxes left.");
+  await button("Save").click();
+  await pane().locator("strong", { hasText: "5" }).waitFor();
+  await expect.poll(() => versions().inputValue()).toBe("2");
+  expect(saved("report.md")).toBe(REPORT.replace("4 boxes left", "**5** boxes left"));
+
+  // Without anything, it is gone.
+  await rewrite("Count them again:");
+  await field.fill("");
+  await button("Save").click();
+  await expect.poll(() => versions().inputValue()).toBe("3");
+  const table = "| Shelf | Boxes |\n|---|---|\n| West | 4 |\n";
+  expect(saved("report.md")).toBe(`# Pears\n\nThere are **5** boxes left.\n\n${table}\n`);
+  await rewrite("Pears");
+  await button("Cancel").click();
+  await pane().getByRole("heading", { name: "Pears", level: 1 }).waitFor();
+
+  // The expert saves something meanwhile. What the user has written stays in the field.
+  await button("Rewrite").first().click();
+  await field.fill("# Apples");
+  write(`projects/${project}/files/report.md`, "# Plums");
+  // The page has seen it already.
+  await pane().getByRole("heading", { name: "Plums", level: 2 }).waitFor();
+  await button("Save").click();
+  await page.getByRole("alert").getByText("has changed").waitFor();
+  expect(await field.inputValue()).toBe("# Apples");
+  expect(saved("report.md")).toBe("# Plums");
+  await button("Cancel").click();
+  await pane().getByRole("heading", { name: "Plums", level: 1 }).waitFor();
+
+  await pane().getByRole("link", { name: "Back" }).click();
+  await pane().getByRole("link", { name: "count.csv" }).click();
+  await button("Rewrite").click();
+  await pane().getByRole("textbox", { name: "count.csv" }).fill("Shelf,Boxes\nWest,6\n");
+  await button("Save").click();
+  await pane().getByRole("gridcell", { name: "6" }).waitFor();
+  await versions().selectOption("1");
+  await pane().getByRole("gridcell", { name: "4" }).waitFor();
+  expect(await button("Rewrite").count()).toBe(0);
 });
 
 test("what is open is copied as it is shown", { tags: ["PROJ-29"] }, async () => {
