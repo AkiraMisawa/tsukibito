@@ -1555,6 +1555,10 @@ blockquote b {
   margin-top: 8px;
 }
 
+.published > .notice {
+  margin: 8px 0 0;
+}
+
 .published .findings {
   margin-bottom: 0;
   padding-bottom: 0;

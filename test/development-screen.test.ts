@@ -104,7 +104,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
   await button("Always allow").click();
   await reply().getByText("Now 2").waitFor();
-  await line.getByText("It publishes without asking, as you have allowed.").waitFor();
+  await line.getByText("It publishes without asking.").waitFor();
   expect(await page.getByText("Published without asking you").count()).toBe(0);
 
   await change("3");
