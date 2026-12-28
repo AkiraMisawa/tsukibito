@@ -15,7 +15,7 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import type { Judge, Judgement } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
-import { applyRules, type Access, type Action, type Verdict } from "./permissions.ts";
+import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
 import type { SecretGuard } from "./secretGuard.ts";
 
@@ -33,6 +33,8 @@ type Listener = (event: ChatEvent) => void;
 
 type Options = {
   access: Access;
+  /** The folders of programs that commands can read */
+  programs: string[];
   permissions: PermissionStore;
   secrets: SecretGuard;
   judged: JudgedSteps;
@@ -283,6 +285,15 @@ export class Chat {
     if (!judged.take(this.id, question)) return false;
     this.#refusals = { inARow: 0, inAll: 0 };
     return true;
+  }
+
+  /** Lets commands read the folders of programs. Returns those that they couldn't read before. */
+  async openPrograms(folders: string[]): Promise<string[]> {
+    const { programs } = this.#options;
+    const added = folders.filter((folder) => !programs.some((open) => isInside(folder, open)));
+    if (added.length > 0) await this.#session.openFolders(added);
+    programs.push(...added);
+    return added;
   }
 
   /** Passes on the user's answer. Returns false if nothing is waiting for it. */

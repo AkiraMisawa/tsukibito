@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import { programFolders, searchPath, secretVariables, type Workspace } from "../sandbox.ts";
+import { CACHES, programFolders, searchPath, secretVariables, type Workspace } from "../sandbox.ts";
 
 const run = promisify(execFile);
 
@@ -27,18 +27,17 @@ export async function hasSandbox(): Promise<boolean> {
  */
 export function beforeCommands(env: NodeJS.ProcessEnv = process.env): string {
   const path = searchPath(env).join(":").replaceAll("'", "'\\''");
+  const caches = Object.entries(CACHES).map(([name, folder]) => `${name}="$TMPDIR/${folder}"`);
   return `if [ -n "$SANDBOX_RUNTIME" ]; then
   export PATH='${path}':"$PATH"
-  export npm_config_cache="$TMPDIR/npm" XDG_CACHE_HOME="$TMPDIR/cache" PIP_CACHE_DIR="$TMPDIR/pip"
-  export GOCACHE="$TMPDIR/go-build" GOMODCACHE="$TMPDIR/go-mod"
-  export NUGET_PACKAGES="$TMPDIR/nuget" DOTNET_CLI_HOME="$TMPDIR/dotnet"
+  export ${caches.join(" ")}
 fi
 `;
 }
 
 /** `cwd` is the folder of the expert. */
-export function sandboxOptions(workspace: Workspace, cwd: string): NonNullable<Options["sandbox"]> {
-  const { directory, readable, hidden } = workspace;
+export function sandboxOptions(workspace: Workspace, cwd: string) {
+  const { directory, readable, programs, hidden } = workspace;
   return {
     enabled: true,
     // Fails rather than running commands without it.
@@ -50,12 +49,12 @@ export function sandboxOptions(workspace: Workspace, cwd: string): NonNullable<O
       // Otherwise commands could write there without asking.
       denyWrite: [cwd],
       denyRead: hidden,
-      allowRead: [directory, ...readable, ...programFolders()],
+      allowRead: [directory, ...readable, ...programs, ...programFolders()],
     },
     // Without `network`, it asks for every site, and nothing on this computer can be reached.
     credentials: {
       preset: "standard",
       envVars: secretVariables().map((name) => ({ name, mode: "deny" as const })),
     },
-  };
+  } satisfies Options["sandbox"];
 }

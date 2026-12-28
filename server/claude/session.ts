@@ -27,6 +27,8 @@ type Options = {
   /** Starts Claude Code, which goes on with the conversation and answers the messages. */
   start: (messages: AsyncIterable<SDKUserMessage>, model: string, effort: Effort | null) => Promise<Query>;
   save: (event: ChatEvent) => void;
+  /** Without a process, it is enough for the next one. */
+  openFolders: (folders: string[], query: Query | undefined) => Promise<void>;
 };
 
 /** A conversation with Claude. Its process starts with the first message, because it takes memory. */
@@ -81,6 +83,10 @@ export class ClaudeSession implements Session {
       parent_tool_use_id: null,
       message: { role: "user", content: toContent(text, attachments) },
     } satisfies SDKUserMessage);
+  }
+
+  openFolders(folders: string[]): Promise<void> {
+    return this.#options.openFolders(folders, this.#process?.query);
   }
 
   async stop(): Promise<void> {

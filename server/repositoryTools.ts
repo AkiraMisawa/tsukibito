@@ -34,12 +34,14 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           changed: [""],
         });
         const toRead = [...rules, ...reviews.map(({ path }) => path)];
+        const problems = await agent.openPrograms(chatId, directory);
         return [
           `Folder: ${directory}`,
           `Branch: ${base}`,
           ...(toRead.length > 0 ? [`Read first, and keep to it: ${toRead.join(", ")}`] : []),
           ...(documents.length > 0 ? [`Design and guidelines: ${documents.join(", ")}`] : []),
           ...(linters.length > 0 ? [`Settings of linters and the like, to run before propose_change: ${linters.join(", ")}`] : []),
+          ...(problems.length > 0 ? [`When tried in a sandbox, these didn't start:\n${problems.join("\n")}`] : []),
           `# Standards of the user\nKeep to them from the start. propose_change needs an answer to every line.\n${listChecks(checksFor(repository))}`,
         ].join("\n");
       },

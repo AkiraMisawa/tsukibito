@@ -159,6 +159,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-11** Until a pull request is merged or closed, the app looks at it regularly, without a model: every minute while checks run, otherwise every five minutes. The conversation and the lists say how it stands.
 - **DEV-12** When checks fail or someone comments, the request needs the user, who can have the expert go on. The expert then gets the logs of the failed checks and the comments as a file.
 - **DEV-13** With the copy, an expert gets the standards for this repository (**REVIEW-11**) and learns which rules, design documents and linters it has. The user is shown a change only once the expert has said what it does to the architecture, and has answered every line of the standards with a reason. The answers stand above the files, what is broken first. They don't go into the pull request.
+- **DEV-19** Before an expert works in a copy, the app starts the programs that are usual for its files, such as npm for a `package.json`, in a sandbox like that of the commands, without a model. What such a program needs of the home folder, commands can then read: only the folder that the program was installed in, and neither settings nor other repositories. The expert learns which of them still don't start.
+- **DEV-20** When a command fails because the sandbox hides a part of a program, the app opens it in the same way and has the expert run the command again. Only programs that the user could start by their name lead there, never what a command says. When the sandbox stops something else, the expert is told to look for another way inside it rather than to give up.
 
 ## Reviews
 

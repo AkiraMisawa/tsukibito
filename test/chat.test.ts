@@ -239,12 +239,14 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     on: () => {},
     switchTo: async () => {},
     send: async () => {},
+    openFolders: async () => {},
     stop: async () => {},
     close: async () => {},
     ...change,
   };
   return new Chat(session, {
     access: { directory: home, writable: [], folders: [], workspace: null },
+    programs: [],
     permissions: new PermissionStore(join(home, "permissions.json")),
     secrets: new SecretGuard(home, host.config, () => {}),
     judged: new JudgedSteps(join(home, "passed.json")),
