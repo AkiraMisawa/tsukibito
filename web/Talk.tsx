@@ -172,7 +172,8 @@ export function Talk(props: TalkProps) {
       said.request && direct
         ? await act(() => replyTo(said.request!, chatId!, { text, quote }, files))
         : await send(text, files, quote);
-    if (isSent) setReplying(null);
+    // The user may have begun the next reply meanwhile.
+    if (isSent) setReplying((current) => (current === replying ? null : current));
     return isSent;
   }
 

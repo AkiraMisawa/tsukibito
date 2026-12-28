@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { message, page, paste } from "./browser.ts";
+import { clickPart, message, page, paste } from "./browser.ts";
 import { write } from "./folders.ts";
 import { azure, home, put } from "./harness.ts";
 import { begin, keep, pane, talk, versions } from "./results.ts";
@@ -337,7 +337,7 @@ See [the list](https://example.com/a?b&c).
   await pane().getByRole("link", { name: "count.csv" }).click();
   await pane().getByRole("gridcell", { name: "1200" }).waitFor();
   // As the user has sorted it
-  await pane().getByRole("button", { name: "Column menu" }).last().click({ force: true });
+  await clickPart(pane().getByRole("button", { name: "Column menu" }).last());
   await page.getByRole("menuitem", { name: "Sort descending" }).click();
   expect((await copy()).text).toBe("Shelf\tBoxes\nEast\t1200\nWest\t4\n");
   await compare();
