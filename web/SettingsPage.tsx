@@ -64,7 +64,8 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     if (found.some(({ group }) => group === part)) return true;
     if (part === SECRETS) return matches(secrets.title, secrets.intro, ...secrets.rules.flat());
     if (part !== PERMISSIONS) return false;
-    return matches(permissions.title, permissions.intro, permissions.ahead, permissions.passed, permissions.hint);
+    const { title, intro, ahead, ask, judged, hint } = permissions;
+    return matches(title, intro, ahead, ask, judged, hint);
   });
   const names = { ...texts.settings.groups, [SECRETS]: secrets.title };
 
@@ -159,7 +160,12 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
               ));
             if (part === PERMISSIONS) {
               return (
-                <PermissionSettings key={part} isAim={aim === part} onError={report}>
+                <PermissionSettings
+                  key={part}
+                  servers={Object.keys(values.mcpServers ?? {})}
+                  isAim={aim === part}
+                  onError={report}
+                >
                   {items}
                 </PermissionSettings>
               );

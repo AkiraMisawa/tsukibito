@@ -199,7 +199,20 @@ export const en = {
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
     noJudgement: "The judge gave no answer, so this is up to you.",
+    eachTime: "You want to be asked about this each time. The settings change that.",
     deny: "Deny",
+  },
+
+  /** What the judge has stopped */
+  stopped: {
+    label: "Stopped by the judge",
+    title: "The judge stopped this",
+    allow: "Allow once and go on",
+    allowChosen: (count: number) => `Allow the chosen ${count === 1 ? "one" : count} once and go on`,
+    close: "Close",
+    /** What the user says with it */
+    goAhead: (count: number): string =>
+      count === 1 ? "I allow this. Do exactly that, and go on." : "I allow these. Do exactly that, and go on.",
   },
 
   /** Questions with choices */
@@ -1137,7 +1150,7 @@ export const en = {
       auto: {
         name: "Automatic",
         about:
-          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages and tools and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that. If in doubt, you are asked.",
+          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages and tools and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
       },
       allowlist: {
         name: "Only what I allow",
@@ -1159,14 +1172,26 @@ export const en = {
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
     hint: "In both modes, you are asked about pull requests, commands outside of the sandbox, new experts and automatic work, and about what experts write down.",
-    passed: "What the judge let pass",
-    passedHint: "It reads what you have written and the step, but no results. For a tool that only reads, it decides once in a conversation. What it uses is on the usage page.",
-    nonePassed: "Nothing yet.",
-    allPassed: (count: number) => `Show all ${count}`,
+    ask: "Always ask",
+    askHint: "You are asked about these each time, whatever else is allowed, and also in the automatic mode.",
+    askAbout: "Ask about",
+    changes: (server: string) => `${server}: all tools that don't say they only read`,
+    choose: "Choose a tool",
+    addAsk: "Always ask",
+    askOf: (tool: string) => `Always ask about ${tool}`,
+    removeAskOf: (tool: string) => `No longer always ask about ${tool}`,
+    noServer: "The settings have no such MCP server any more.",
+    judged: "What the judge decided",
+    stopped: "Stopped",
+    allowedLater: "Stopped, then allowed by you",
+    judgedHint: "It reads what you have written and the step, but no results. For a tool that only reads, it decides once in a conversation. What it uses is on the usage page.",
+    noneJudged: "Nothing yet.",
+    allJudged: (count: number) => `Show all ${count}`,
     allowAlways: "Always allow",
     allowAlwaysOf: (target: string) => `Always allow ${target}`,
     /** Below a conversation */
-    passedHere: (count: number) => `Judge: ${count} passed`,
+    judgedHere: (passed: number, stopped: number) =>
+      `Judge: ${[passed && `${passed} passed`, stopped && `${stopped} stopped`].filter(Boolean).join(", ")}`,
   },
   secrets: {
     /** What people call them, for finding them in a message */

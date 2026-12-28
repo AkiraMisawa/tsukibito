@@ -2,7 +2,7 @@
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { Inquiry, Quote, Reply } from "./inquiries.ts";
-import type { Target } from "./permissions.ts";
+import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
@@ -150,6 +150,8 @@ export type Approval = Question & {
   id: string;
   /** Why the judge has left it to the user. null if it gave no answer, and not set if it wasn't asked */
   doubt?: string | null;
+  /** Whether the user wants to be asked each time, so that they can only allow it once */
+  eachTime?: boolean;
 };
 
 /** Allow once, for the rest of the conversation or for good, or deny */
@@ -193,8 +195,8 @@ export type ChatState = {
   error: string | null;
   /** How many secrets the app has kept from the model or from others */
   kept: number;
-  /** How many steps went ahead because the judge found that the user wants them */
-  passed: number;
+  /** What the judge has decided in it */
+  judged: JudgedHere;
   /** When the reply goes on that a usage limit has broken off (ISO 8601) */
   resumesAt: string | null;
 };
@@ -214,7 +216,7 @@ export type ChatEvent =
   | { type: "used"; usage: Usage; plan?: boolean }
   | { type: "failed"; error: string; limit?: UsageLimit }
   | { type: "kept"; count: number }
-  | { type: "passed"; count: number }
+  | { type: "judged"; judged: JudgedHere }
   | { type: "finished" };
 
 /** Why a provider refuses a request that it would answer later */
@@ -300,6 +302,8 @@ export type ExpertRequest = {
   review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */
   approvals: Approval[];
+  /** What the judge has stopped in the last reply. Not set while the expert is at work */
+  stoppedSteps?: StoppedStep[];
   /** What the user has said to the expert in a conversation of tsukibito, until it has answered */
   replies?: PendingReplies;
 };
@@ -367,7 +371,7 @@ export const emptyChat: ChatState = {
   brokenServers: {},
   error: null,
   kept: 0,
-  passed: 0,
+  judged: { passed: 0, stopped: 0, open: [] },
   resumesAt: null,
 };
 
@@ -404,8 +408,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, error: event.error };
     case "kept":
       return { ...state, kept: event.count };
-    case "passed":
-      return { ...state, passed: event.count };
+    case "judged":
+      return { ...state, judged: event.judged };
     case "finished":
       return { ...state, running: false, activity: null };
   }
