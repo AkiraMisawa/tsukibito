@@ -157,13 +157,14 @@ test(
     signInAs("two", "one");
     const onSignedIn = starting.mock.lastCall![2].onSignedIn!;
     onSignedIn();
-    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
-    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
     const askedAs = async () => {
       await get("/api/models");
       return requests.at(-1)?.token;
     };
-    await expect.poll(askedAs, { timeout: 5000 }).toBe("token of two");
+    await expect.poll(askedAs, { timeout: 10_000 }).toBe("token of two");
+    // The change ends the streams, perhaps before they tell of the end of the reply.
+    const { messages, error } = await watchUntil(id, (s) => !s.running && s.messages.length > 1);
+    expect([messages.at(-1)!.text, error]).toEqual([words.join(""), null]);
   },
 );
 

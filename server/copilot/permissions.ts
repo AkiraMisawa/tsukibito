@@ -9,9 +9,14 @@ export function isPartOfCommand(request: PermissionRequest): boolean {
 
 /**
  * `hasSandbox` tells whether commands run in a sandbox unless they ask to leave it. `servers` are the
- * names of the MCP servers.
+ * names of the MCP servers, and `readOnly` is what one says about the tool.
  */
-export function toAction(request: PermissionRequest, hasSandbox = false, servers: string[] = []): Action {
+export function toAction(
+  request: PermissionRequest,
+  hasSandbox = false,
+  servers: string[] = [],
+  readOnly = false,
+): Action {
   switch (request.kind) {
     case "shell": {
       const sandboxed = hasSandbox && !request.requestSandboxBypass;
@@ -26,7 +31,8 @@ export function toAction(request: PermissionRequest, hasSandbox = false, servers
         .filter((name) => toolName.startsWith(`${name}-`))
         .sort((a, b) => b.length - a.length);
       if (server === undefined) return { kind: "other" };
-      return { kind: "tool", server, tool: toolName.slice(server.length + 1), input: toolArgs ?? {} };
+      const tool = toolName.slice(server.length + 1);
+      return { kind: "tool", server, tool, input: toolArgs ?? {}, readOnly };
     }
     case "read":
       return { kind: "read", path: request.path };

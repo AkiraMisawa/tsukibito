@@ -9,6 +9,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Note } from "../shared/notes.ts";
+import type { Allowed, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -50,7 +51,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   throw new RequestError(body?.error ?? { code: "unexpected", detail: `HTTP ${response.status}` });
 }
 
-function send(method: "POST" | "PUT" | "PATCH", path: string, body: unknown = {}): Promise<Response> {
+function send(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown = {}): Promise<Response> {
   return request(path, {
     method,
     headers: { "content-type": "application/json" },
@@ -83,6 +84,19 @@ export async function fetchPersonal(): Promise<Personal | null> {
 
 export async function updatePersonal(): Promise<Personal | null> {
   return (await send("POST", "/api/personal/update")).json();
+}
+
+/** What the user has allowed for good */
+export async function fetchPermissions(): Promise<Allowed[]> {
+  return (await request("/api/permissions")).json();
+}
+
+export async function allowForGood(targets: Target[]): Promise<void> {
+  await send("POST", "/api/permissions", targets.map(({ kind, target }) => ({ kind, target })));
+}
+
+export async function takeBack({ kind, target }: Target): Promise<void> {
+  await send("DELETE", "/api/permissions", { kind, target });
 }
 
 /** What was kept from the models and from others, newest first */

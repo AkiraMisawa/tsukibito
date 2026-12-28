@@ -5,7 +5,8 @@ import type { Question } from "../shared/chat.ts";
 /** Something the model wants to do with a tool that is not ours */
 export type Action =
   | { kind: "page"; url: string }
-  | { kind: "tool"; server: string; tool: string; input: unknown }
+  /** `readOnly` is what the server says about the tool */
+  | { kind: "tool"; server: string; tool: string; input: unknown; readOnly: boolean }
   | { kind: "read"; path: string }
   /** `content` is the new file, or the difference to the current one */
   | { kind: "write"; paths: string[]; content: string }

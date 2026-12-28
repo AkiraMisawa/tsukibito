@@ -1,5 +1,6 @@
 import type { Approval, Decision, Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
+import { targetOf } from "../shared/permissions.ts";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { describeTrigger } from "./triggerTexts.ts";
@@ -9,7 +10,8 @@ type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
 export function ApprovalCard({ approval, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
-  const { subject, allowAll } = present(approval, texts);
+  const { subject, allowAll, always } = present(approval, texts);
+  const canLast = targetOf(approval) !== null;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
@@ -24,10 +26,16 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
             {allowAll}
           </button>
         )}
+        {canLast && (
+          <button type="button" onClick={() => onAnswer("always")}>
+            {texts.always}
+          </button>
+        )}
         <button type="button" onClick={() => onAnswer("deny")}>
           {texts.deny}
         </button>
       </div>
+      {always && <p className="dim small">{always}</p>}
     </section>
   );
 }
@@ -63,15 +71,25 @@ type Presentation = {
   subject?: string;
   /** Label for allowing the same thing in the whole conversation, where that is possible */
   allowAll?: string;
+  /** What allowing it for good would mean, or why that isn't possible */
+  always?: string;
 };
 
 function present(question: Question, texts: Texts["approval"]): Presentation {
   switch (question.kind) {
     case "page":
-      return { subject: question.url, allowAll: texts.allowPage(question.site) };
+      return {
+        subject: question.url,
+        allowAll: texts.allowPage(question.site),
+        always: targetOf(question) ? texts.alwaysPage(question.site) : undefined,
+      };
     case "tool": {
-      const { server, tool } = question;
-      return { subject: `${server} / ${tool}`, allowAll: texts.allowTool(tool) };
+      const { server, tool, readOnly } = question;
+      return {
+        subject: `${server} / ${tool}`,
+        allowAll: texts.allowTool(tool),
+        always: readOnly ? texts.alwaysTool(server) : texts.neverTool(server),
+      };
     }
     case "write":
       return { subject: question.files.join(", "), allowAll: texts.allowWrite };

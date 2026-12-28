@@ -62,6 +62,8 @@ export class CopilotEngine implements Engine {
   #hasSandbox?: Promise<boolean>;
   /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
   readonly #answers = new Map<string, Promise<Verdict>>();
+  /** Whether the tools in use only read, by the id of the call */
+  readonly #readOnly = new Map<string, PromiseWithResolvers<boolean>>();
   readonly #pending = new PendingPermissions();
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
@@ -86,12 +88,14 @@ export class CopilotEngine implements Engine {
       largeOutput: { outputDirectory: results },
       onPermissionRequest: async (request, { sessionId }) => {
         if (isPartOfCommand(request)) return { kind: "approve-once" };
-        const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
-        const action = toAction(request, sandboxed, Object.keys(config.mcpServers));
-        if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
-          return { kind: "approve-once" };
-        }
-        return this.#pending.ask(sessionId, request, (givenUp) => {
+        return this.#pending.ask(sessionId, request, async (givenUp) => {
+          const sandboxed = await (this.#hasSandbox ??= hasSandbox(this.#client));
+          // The SDK says it when a call begins, which it reports apart from its question.
+          const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
+          const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
+          if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
+            return { allowed: true };
+          }
           const review = () => hooks.review(sessionId, action, givenUp);
           return action.kind === "command" && !action.sandboxed
             ? this.#reviewOnce(request.toolCallId!, review)
@@ -173,11 +177,21 @@ export class CopilotEngine implements Engine {
   }
 
   #open(session: CopilotSession): Promise<Session> {
+    session.on("tool.execution_start", ({ data: { toolCallId, readOnly = false } }) =>
+      this.#isReadOnly(toolCallId).resolve(readOnly),
+    );
+    session.on("tool.execution_complete", ({ data }) => void this.#readOnly.delete(data.toolCallId));
     return openSession(session, {
       readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
       checkModel: (model) => this.#checkModel(model),
       onGivenUp: (callId) => this.#pending.giveUp(session.sessionId, callId),
     });
+  }
+
+  #isReadOnly(callId: string): PromiseWithResolvers<boolean> {
+    const known = this.#readOnly.get(callId) ?? Promise.withResolvers<boolean>();
+    this.#readOnly.set(callId, known);
+    return known;
   }
 
   async #sessionConfig(role: Role): Promise<ResumeSessionConfig> {

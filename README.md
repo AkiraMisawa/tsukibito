@@ -14,7 +14,7 @@ What it can do:
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
-- Use internal and external tools through MCP servers. It asks before it runs them
+- Use internal and external tools through MCP servers. It asks before it runs them, as [Permissions](#permissions) describes
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
@@ -102,6 +102,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | `folders` | Names of folders it needs, such as code and result files. See below | Only its own folder |
 | `repositories` | Addresses of the Git repositories whose code it may change. See "Changing code" | None |
 | `mcpServers` | MCP servers it uses | All of them |
+| `sites` | Sites it opens, such as `wiki.example.com` or `*.example.com`. That alone allows nothing. See "Permissions" | None |
 | `model` | Recommended model, such as `azure/gpt-5` or `claude/opus` | The one of the conversation that asks |
 | `effort` | Recommended effort, which is how much the model thinks: `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` | `defaultEffort` in the settings |
 
@@ -363,6 +364,25 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 - Start a new conversation for a new topic. Everything said before is sent again with every message
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before
+
+## Permissions
+
+Before an expert or tsukibito opens a page or runs a tool, it asks you. You can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app:
+
+| What | Always | In a conversation | Each time |
+| --- | --- | --- | --- |
+| Pages, by site | Yes | Yes | Yes |
+| Tools of an MCP server that says they only read | Yes, all of them at once | Yes | Yes |
+| Other tools of MCP servers | | Yes | Yes |
+| Writing down knowledge and skills | | Yes | Yes |
+| Sites that commands in the sandbox connect to | | Yes | Yes |
+| Pull requests, commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
+
+**Settings > Permissions** lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+
+A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
+
+An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
 ## Passwords, keys and tokens
 
