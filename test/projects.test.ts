@@ -949,18 +949,22 @@ test("the user sees how many tokens a project adds to each conversation", { tags
 
 test("tsukibito starts anew in a project, and goes on with its reply", { tags: ["PROJ-31"] }, async () => {
   addExpert("stock", "Stock");
-  await restartWith({ words: ["a", "b", "c", "d"], delayMs: 150 });
+  const words = ["a", "b", "c", "d"];
+  await restartWith({ words });
   const project = await addProject();
-  const talk = await createChat({ project });
-  const request = await createChat({ project, expert: "stock" });
   const idle = await createChat({ project });
   await say(idle);
+  const goesOn = Promise.withResolvers<void>();
+  await restartWith({ words, until: goesOn.promise });
+  const talk = await createChat({ project });
+  const request = await createChat({ project, expert: "stock" });
   for (const id of [talk, request]) await post(`/api/chats/${id}/messages`, { text: "Slowly", model: FIRST });
   const isWriting = ({ messages }: ChatState) => messages.at(-1)?.role === "assistant";
   await Promise.all([talk, request].map((id) => watchUntil(id, isWriting)));
   const before = await host.agent.then((agent) => agent.open(idle));
 
   expect((await post(`/api/projects/${project}/restart`, {})).status).toBe(204);
+  goesOn.resolve();
   await settle();
   const [own, asked] = await Promise.all([talk, request].map((id) => watchUntil(id, (s) => !s.running)));
   expect(own!.messages.map(({ role }) => role)).toContain("resume");
