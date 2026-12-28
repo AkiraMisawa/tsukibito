@@ -409,7 +409,9 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
     const { questions } = await runInCopy(["greet | cat", "greet", `cat "${own}/settings.json"`], "deny");
     const [first, second] = outputs().slice(-3);
     const all = lastBody();
-    expect(all).toContain(`The sandbox hid ${join(own, "node", "lib", "node_modules", "greet")} from this command`);
+    // Where Node.js is in the home folder, too, that was opened as well.
+    const [, hidden] = /The sandbox hid (.*?) from this command/.exec(all) ?? [];
+    expect(hidden).toContain(join(own, "node", "lib", "node_modules", "greet"));
     expect(first).not.toContain("This is greet");
     expect(second).toContain("This is greet");
     expect(all).not.toContain("TOP SECRET");
