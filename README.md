@@ -16,7 +16,7 @@ What it can do:
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. It asks before it runs them
 - Open public web pages for current information. It asks before it opens them. Internal pages can't be opened
-- Sort, filter and add up tables of numbers in replies, and copy them to Excel. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
+- Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
 - Turn messages into tasks and plan them between the meetings of your calendar, without a model. Experts do the tasks in their field and write the reply for you to check and send
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
@@ -158,8 +158,10 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps:
 
-- **Results**: files that the experts have made for you or for each other. The page shows text, Markdown and CSV, and saves a copy of anything else.
+- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The page shows text, Markdown and CSV, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
+
+When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project.
 
@@ -171,6 +173,7 @@ projects/
     PROJECT.md              what you have said about it
     memory/limits.md        notes, one file per thing
     files/count.csv         results
+    .versions/              what was there before
 ```
 
 Under **Automatic work** are the requests that start by themselves in this project, at set times or when a batch has written its results. Set them up there, or ask for one in the conversation.

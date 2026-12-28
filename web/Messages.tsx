@@ -1,5 +1,6 @@
 import { Fragment, lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Message, RequestResult } from "../shared/chat.ts";
+import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
@@ -27,6 +28,8 @@ type Props = {
   renderRequest: (message: Message) => ReactNode;
   /** Shows what an expert has answered */
   renderResult: (result: RequestResult) => ReactNode;
+  /** Shows a result where it was saved */
+  renderFile: (saved: SavedFile) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
   queue: Message[];
   /** Why the messages wait */
@@ -41,8 +44,9 @@ type Props = {
 };
 
 export function Messages(props: Props) {
-  const { inPane, messages, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, queue, queueNote, onTakeBack, sent } = props;
+  const { inPane, person, running, activity, opening, questions, children } = props;
+  const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent } = props;
+  const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const people = usePeople();
   const texts = useTexts().chats;
   const scroller = useRef<HTMLDivElement>(null);
@@ -63,7 +67,7 @@ export function Messages(props: Props) {
     lastTop.current = element.scrollTop;
   }
 
-  useEffect(follow, [messages, queue, activity]);
+  useEffect(follow, [props.messages, queue, activity]);
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
@@ -150,6 +154,8 @@ export function Messages(props: Props) {
       <Line key={message.id} person={person} goesOn={speaks(messages[index - 1])}>
         {message.role === "request" ? (
           renderRequest(message)
+        ) : message.saved ? (
+          renderFile(message.saved)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}
@@ -185,6 +191,15 @@ export function Messages(props: Props) {
       </div>
     </Frame>
   );
+}
+
+/** Whether the same result is saved once more in the same reply. Only the last one counts then */
+function isSavedAgain(messages: Message[], index: number): boolean {
+  const file = messages[index]!.saved?.file;
+  if (file === undefined) return false;
+  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report"].includes(role));
+  const rest = messages.slice(index + 1, next === -1 ? undefined : next);
+  return rest.some(({ saved }) => saved?.file === file);
 }
 
 /** Whether a message shows the face of who replies, so that the next one can go on without it */

@@ -55,13 +55,26 @@ export type ProjectFile = {
   kind: "memory" | "files";
   /** The first heading of something in the memory, or else the name of the file */
   title: string;
+} & FileVersion;
+
+/** One of the contents that a file has had */
+export type FileVersion = {
+  /** Counted from 1. In a list of files, it is the newest one */
+  version: number;
   /** ISO 8601 */
   updatedAt: string;
   /** The conversation that wrote it. Not set if the user has put it there */
   chatId?: string;
   /** Who wrote it there: the id of the expert, or null for tsukibito */
   expert?: string | null;
+  /** The earlier version that the user has brought back as this one */
+  restored?: number;
 };
+
+export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);
+
+/** What a conversation has saved in its project */
+export type SavedFile = Pick<ProjectFile, "file" | "version">;
 
 /** A file of a project as the screen shows it */
 export type ShownFile = {
