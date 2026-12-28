@@ -22,3 +22,6 @@ export type PullRequest = {
   /** Why the app could not look at it */
   problem: Problem | null;
 };
+
+/** Whether the expert begins with comments right away, or what holds it back: a stop of the user or the tokens of today */
+export type OnComments = "begins" | "paused" | "used-up";

@@ -17,12 +17,21 @@ import type { Inquiry, InquiryQuestion, Quote } from "../shared/inquiries.ts";
 import type { ShownPassed } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
+import type { OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
-import { describeAnswers, describeAsked, isIncoming, shorten, withQuote, withReport } from "./appMessages.ts";
+import {
+  describeAnswers,
+  describeAsked,
+  isIncoming,
+  shorten,
+  withFeedback,
+  withQuote,
+  withReport,
+} from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Chat } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
@@ -78,7 +87,7 @@ const ANSWERS_LENGTH = 4000;
 /** The same where tsukibito goes on because of the answers */
 const NEEDED_ANSWERS_LENGTH = 12_000;
 /** What stops an expert who has used enough tokens */
-const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit"]);
+const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit", "comment-limit"]);
 
 type ExpertTask = {
   /** Without one, tsukibito does it itself in the background. Only in a project */
@@ -109,7 +118,7 @@ type AgentOptions = {
   permissions: () => Config["permissions"];
   tasks: Tasks;
   /** How much the work that begins by itself may use per day */
-  tokensPerDay: { tasks: () => number; reviews: () => number };
+  tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
 };
 
 /** A conversation that is about to begin */
@@ -166,7 +175,8 @@ export class Agent {
   readonly #mcpServers: Config["mcpServers"];
   readonly #dispatcher: Dispatcher;
   readonly #tasks: Tasks;
-  readonly #daily: { tasks: DailyTokens; reviews: DailyTokens };
+  readonly #daily: { tasks: DailyTokens; reviews: DailyTokens; comments: DailyTokens };
+  readonly #commentTokens: () => number;
   readonly #chats = new Map<string, Chat>();
   readonly #news = new WeakMap<Chat, ProjectNews>();
   /** Of conversations with tsukibito. Only for notifications, so a restart may lose it */
@@ -201,6 +211,9 @@ export class Agent {
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
       isPaused: (chatId) => this.projects.isPaused(chatId),
+      beginsByItself: (chatId) => this.#onComments(chatId) === "begins",
+      isBusy: (chatId) => this.#isOpen(chatId),
+      begin: (chatId, feedback) => this.#beginWithComments(chatId, feedback),
     });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
@@ -208,16 +221,24 @@ export class Agent {
       isPaused: (project) => this.projects.has(project) && this.projects.stateOf(project) !== "active",
     });
     const { requests, triggers, usage, reviews } = this;
+    // Without its conversation, nobody knows if a run was a task or a review. Then it counts for both, to be safe.
     this.#daily = {
       tasks: new DailyTokens({
-        ...{ requests, triggers, usage, limit: tokensPerDay.tasks },
-        includes: (chatId) => !requests.get(chatId)?.trigger && !reviews.has(chatId),
+        ...{ triggers, usage, limit: tokensPerDay.tasks },
+        includes: ({ chatId, onComments }) => {
+          return !onComments && !requests.get(chatId)?.trigger && !reviews.has(chatId);
+        },
       }),
       reviews: new DailyTokens({
-        ...{ requests, triggers, usage, limit: tokensPerDay.reviews },
-        includes: (chatId) => reviews.has(chatId),
+        ...{ triggers, usage, limit: tokensPerDay.reviews },
+        includes: ({ chatId, onComments }) => !onComments && (!requests.get(chatId) || reviews.has(chatId)),
+      }),
+      comments: new DailyTokens({
+        ...{ triggers, usage, limit: tokensPerDay.comments },
+        includes: ({ onComments = false }) => onComments,
       }),
     };
+    this.#commentTokens = tokensPerDay.comments;
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
       repositories: () => [...this.#knownRepositories().map(({ address }) => address), ...reviews.repositories],
@@ -448,13 +469,16 @@ export class Agent {
   }
 
   /** Sends a message from the user. While a reply is in progress, it waits for its turn. */
-  async send(chatId: string, { model, ...message }: UserMessage): Promise<void> {
+  async send(chatId: string, message: UserMessage): Promise<void> {
+    await this.#checkModel(chatId, message.model);
+    await this.#dispatcher.add({ chatId, ...message, direct: true });
+  }
+
+  async #checkModel(chatId: string, model: string): Promise<void> {
     const chat = await this.open(chatId);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     // Only conversations of Copilot can lack a model.
     if (!canSwitch(chat.state.model ?? "", model)) throw new UserError("engine-fixed");
-    this.pullRequests.settle(chatId);
-    await this.#dispatcher.add({ chatId, model, ...message, direct: true });
   }
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
@@ -468,8 +492,47 @@ export class Agent {
     const { sent = [], at = new Date().toISOString() } = known ?? {};
     const replies = { chatId: from, sent: [...sent, { text, quote }], at };
     this.requests.set(id, { ...record, replies, reportTo: from, told: undefined });
-    this.pullRequests.settle(id);
     await this.#dispatcher.add({ chatId: id, ...message, direct: true });
+  }
+
+  /** Has the expert go on with what checks and people say about its pull requests. */
+  async passFeedback(chatId: string, choice: Pick<UserMessage, "model" | "effort">): Promise<void> {
+    await this.#checkModel(chatId, choice.model);
+    if (this.#isOpen(chatId)) throw new UserError("busy");
+    const text = await this.pullRequests.read(chatId, "new");
+    await this.#dispatcher.add({ chatId, ...choice, text, feedback: true, direct: true });
+  }
+
+  /** What to ask the user before `beginOnComments`. Throws if the request can't have pull requests. */
+  askAboutComments(id: string): Question {
+    const { expert, title, workspace } = this.requests.get(id) ?? {};
+    if (expert === undefined || !workspace) throw new Error("No such request, or it can't change code");
+    const { name = expert } = this.experts.list().find(({ id }) => id === expert) ?? {};
+    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
+  }
+
+  /** Whether the expert begins with comments on the pull requests of a request by itself, also with those that wait */
+  beginOnComments(id: string, on: boolean): void {
+    const record = this.requests.get(id);
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
+    this.requests.set(id, { ...record, onComments: on || undefined });
+    if (on) void this.pullRequests.look(id);
+  }
+
+  /** undefined if the user begins with them */
+  #onComments(id: string): OnComments | undefined {
+    if (!this.requests.get(id)?.onComments) return undefined;
+    if (this.triggers.paused) return "paused";
+    return this.#daily.comments.mayStart() ? "begins" : "used-up";
+  }
+
+  /** The answer also goes to the conversation that asked for the request, which knows only of the one before. */
+  #beginWithComments(chatId: string, text: string): void {
+    const record = this.requests.get(chatId)!;
+    const { askedBy, askerGone } = record;
+    if (askedBy && !askerGone) this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, told: undefined });
+    // If it can't begin, the request says why.
+    void this.#dispatcher.add({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
   }
 
   /** Shows the user a card with questions, also in the conversation that a request was made in. */
@@ -526,6 +589,7 @@ export class Agent {
     const found = this.#dispatcher.cancel(chatId, messageId);
     // It may have asked experts before a usage limit broke it off.
     for (const { id } of taken) this.#dropFollowUp(id);
+    if (taken.some(({ feedback }) => feedback)) this.pullRequests.reopen(chatId);
     if (found) this.#dispatcher.next();
     const record = this.requests.get(chatId);
     if (!found || !record) return found;
@@ -747,7 +811,10 @@ export class Agent {
     this.passed.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
-      if (record.reportTo === id) this.requests.set(each, { ...record, reportTo: undefined, replies: undefined });
+      if (record.askedBy?.chatId === id) this.requests.set(each, { ...record, askerGone: true });
+      if (record.reportTo === id) {
+        this.requests.set(each, { ...this.requests.get(each)!, reportTo: undefined, replies: undefined });
+      }
     }
   }
 
@@ -856,7 +923,8 @@ export class Agent {
   }
 
   /** Called when a conversation has no reply in progress any more. */
-  #ended({ id, chatId, direct }: Outgoing, { problem, stopped }: Ending): void {
+  #ended({ id, chatId, direct, feedback, arrived }: Outgoing, { problem, stopped }: Ending): void {
+    if (feedback && !arrived) this.pullRequests.reopen(chatId);
     const record = this.requests.get(chatId);
     if (!record) {
       if (stopped) return this.#dropFollowUp(id);
@@ -956,7 +1024,8 @@ export class Agent {
     if (results.some(({ id }) => asked.some(([each]) => each === id))) this.#dispatcher.release(chatId);
   }
 
-  #compose({ id, chatId, text, quote, answers, results = [] }: Outgoing): string {
+  #compose(message: Outgoing): string {
+    const { id, chatId, text, quote, answers, feedback, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -969,7 +1038,10 @@ export class Agent {
       return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
     });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    return withReport(withQuote(text, quote, answers), { results: short, open, changes });
+    const composed = feedback ? withFeedback(text, isAutomatic(message)) : withQuote(text, quote, answers);
+    // Feedback has all of it already.
+    const news = feedback ? [] : this.pullRequests.news(chatId);
+    return withReport(composed, { results: short, open, changes, feedback: news });
   }
 
   /** Shows the user all of the answers of which tsukibito has got a part. */
@@ -991,7 +1063,7 @@ export class Agent {
     const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
     // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
     const current = this.#dispatcher.current(id);
-    const direct = current?.direct && current.text ? [current.text] : [];
+    const direct = current?.direct && current.text && !current.feedback ? [current.text] : [];
     return {
       user: [
         ...(askedBy ? await this.#incoming(askedBy.chatId) : []),
@@ -1024,10 +1096,11 @@ export class Agent {
   #showQueue(chatId: string): void {
     const current = this.#dispatcher.current(chatId);
     const queue = this.#dispatcher.messages(chatId).flatMap((message): Message[] => {
-      const { id, text, quote, attachments = [], results, arrived, direct } = message;
+      const { id, text, quote, feedback, attachments = [], results, arrived, direct } = message;
       if (arrived) return [];
       // What the user has just sent appears when the model has it.
       const isSending = direct && id === current?.id;
+      if (feedback) return isSending ? [] : [{ id, role: "feedback", text, automatic: isAutomatic(message) }];
       return [
         ...(results ? [{ id: `${id}-results`, role: "report" as const, text: "", results }] : []),
         ...(text && !isSending
@@ -1085,6 +1158,8 @@ export class Agent {
     { usage: { models, ...usage }, plan }: Extract<ChatEvent, { type: "used" }>,
     { id, model, automatic }: { id: string; model: string; automatic: boolean },
   ): void {
+    const { maxTokens, feedback } = this.#dispatcher.current(id) ?? {};
+    const onComments = automatic && feedback;
     this.usage.add({
       ...usage,
       // Azure OpenAI reports the name of the deployment, and "auto" what Copilot chose.
@@ -1095,14 +1170,14 @@ export class Agent {
       expert: this.requests.get(id)?.expert ?? null,
       project: this.projects.of(id),
       automatic,
+      ...(onComments && { onComments }),
     });
-    const { maxTokens } = this.#dispatcher.current(id) ?? {};
     const { usage: total } = this.#chats.get(id)?.state ?? {};
     if (maxTokens === undefined || !total) return;
     if (maxTokens === "shared") {
-      const kind = this.reviews.has(id) ? "reviews" : "tasks";
+      const kind = onComments ? "comments" : this.reviews.has(id) ? "reviews" : "tasks";
       const limit = this.#daily[kind].usedUp();
-      const code = kind === "reviews" ? "review-limit" : "task-limit";
+      const code = ({ comments: "comment-limit", reviews: "review-limit", tasks: "task-limit" } as const)[kind];
       if (limit !== null) this.#cutOff(id, { code, detail: String(limit) });
     } else if (total.input + total.output >= maxTokens) {
       this.#cutOff(id, { code: "token-limit", detail: String(maxTokens) });
@@ -1138,6 +1213,7 @@ export class Agent {
     const { expert, project } = this.#basisOf(chatId, request);
     const files = this.#filesFor(chatId);
     if (!request) {
+      const hasCode = this.#knownRepositories().length > 0;
       const experts = this.experts
         .list()
         .filter(({ id }) => !project?.experts.length || project.experts.includes(id));
@@ -1146,9 +1222,9 @@ export class Agent {
           directory: null,
           writable: [],
           workspace: null,
-          instructions: managerInstructions(experts, Object.keys(this.#mcpServers), project, files),
+          instructions: managerInstructions(experts, Object.keys(this.#mcpServers), { hasCode, project, files }),
           extraInstructions,
-          tools: managerTools(this, project),
+          tools: managerTools(this, hasCode, project),
           mcpServers: this.#mcpServers,
         },
         access: { directory: null, writable: [], folders: [], workspace: null },
@@ -1265,6 +1341,7 @@ export class Agent {
       steps: record.steps,
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
+      onComments: this.#onComments(id),
       review: this.reviews.standing(id),
     };
   }

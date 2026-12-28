@@ -43,7 +43,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
 }
 
 /** The question in one sentence */
-export function ask(question: Question, { approval: texts }: Texts): string {
+export function ask(question: Question, { approval: texts, manager }: Texts): string {
   switch (question.kind) {
     case "page":
       return texts.page;
@@ -55,6 +55,8 @@ export function ask(question: Question, { approval: texts }: Texts): string {
       return texts.expert(question.name);
     case "trigger":
       return texts.trigger(question.name);
+    case "comments":
+      return texts.comments(question.name ?? manager);
     case "repository":
       return texts.repository;
     case "command":
@@ -99,6 +101,8 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
       return {};
     case "trigger":
       return { subject: question.trigger.title };
+    case "comments":
+      return { subject: question.title };
     case "repository":
       return { subject: question.address };
     case "command":
@@ -122,6 +126,8 @@ function Content({ question }: { question: Question }) {
       return null;
     case "tool":
       return <pre className="content">{question.input}</pre>;
+    case "comments":
+      return <p className="notice">{texts.approval.commentsLimits(question.tokensPerDay)}</p>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
     case "command":

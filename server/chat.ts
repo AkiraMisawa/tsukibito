@@ -318,6 +318,7 @@ function scopeOf(question: Question): string | null {
       return `network:${question.site}`;
     case "expert":
     case "trigger":
+    case "comments":
     case "repository":
     case "command":
     case "standard":

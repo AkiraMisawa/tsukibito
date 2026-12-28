@@ -83,6 +83,6 @@ export function withCost(record: UsageRecord, prices: Config["prices"]): PricedU
   return { ...record, cost: cost / PRICE_UNIT };
 }
 
-function keyOf({ day, chatId, model, provider, plan, automatic }: UsageRecord): string {
-  return JSON.stringify([day, chatId, model, provider, plan, automatic]);
+function keyOf({ day, chatId, model, provider, plan, automatic, onComments }: UsageRecord): string {
+  return JSON.stringify([day, chatId, model, provider, plan, automatic, onComments]);
 }

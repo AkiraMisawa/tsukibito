@@ -3553,6 +3553,18 @@ i.meeting {
   display: block;
 }
 
+.on-comments {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: var(--small);
+}
+
+.on-comments .switch {
+  flex: none;
+}
+
 .pause {
   display: flex;
   flex-wrap: wrap;
