@@ -66,6 +66,13 @@ test("a term in katakana is written as in the glossary", { tags: ["VOICE-15"] },
   for (const [term, word] of Object.entries(said)) expect(findBySound(word, terms), term).toEqual(new Map([[word, term]]));
   for (const [word, right] of Object.entries(together)) expect(findBySound(word, terms)).toEqual(new Map([[word, right]]));
   for (const word of others) expect(findBySound(word, terms), word).toEqual(new Map());
+
+  // Nobody can tell from its letters how an abbreviation sounds, but from a mistake that was taught.
+  const { sabr, likeSabr, unlikeSabr } = JAPANESE_SPEECH;
+  expect(findBySound(sabr, ["SABR"])).toEqual(new Map());
+  const taught = [[sabr, "SABR"], ["saver", "SABR"]] as const;
+  for (const word of likeSabr) expect(findBySound(word, ["SABR"], [...taught]), word).toEqual(new Map([[word, "SABR"]]));
+  expect(findBySound(`${unlikeSabr} savior`, ["SABR"], [...taught])).toEqual(new Map());
 });
 
 test("the glossary has the terms of experts and projects", { tags: ["VOICE-8", "VOICE-11"] }, async () => {
@@ -126,6 +133,11 @@ test("a mistake is put right wherever it is in a sentence", { tags: ["VOICE-10"]
   await useAzure({ text: "SABR" });
   await add("SABR", ["sabr"], "learned");
   expect(await say()).toMatchObject({ text: "SABR", fixed: [], terms: ["SABR"] });
+  // In katakana, it can also come out a little differently.
+  const { sabr, likeSabr: [like] } = JAPANESE_SPEECH;
+  await useAzure({ text: like! });
+  await add("SABR", [sabr], "learned");
+  expect(await say()).toMatchObject({ text: "SABR", fixed: [{ from: like, to: "SABR" }] });
 });
 
 test("a mistake in the file of the glossary is named", { tags: ["VOICE-12"] }, async () => {

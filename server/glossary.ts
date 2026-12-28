@@ -137,7 +137,7 @@ export function pickHints(terms: Term[], about: { expert?: string; project?: str
  */
 export function putRight(heard: string, terms: Term[]): { text: string; fixed: Fix[] } {
   const taught = terms.flatMap(({ write, heard }) => heard.map((one) => [one.toLowerCase(), write] as const));
-  const known = new Map([...findBySound(heard, terms.map(({ write }) => write)), ...taught]);
+  const known = new Map([...findBySound(heard, terms.map(({ write }) => write), taught), ...taught]);
   if (known.size === 0) return { text: heard, fixed: [] };
   const fixed = new Map<string, Fix>();
   const text = heard.replace(anyOf([...known.keys()], "giu"), (from) => {

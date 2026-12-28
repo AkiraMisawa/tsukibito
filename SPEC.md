@@ -49,7 +49,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **VOICE-12** When the microphone can't be used or a recording can't become text, the screen shows the reason, and what the user typed stays.
 - **VOICE-13** While recording, the screen names the microphone, and the user can choose another one, which then stays. An iPhone or iPad nearby is used only if the user has chosen it or there is no other microphone. The sound isn't filtered as it is for calls, because that takes away parts of words.
 - **VOICE-14** The user speaks the language that the app is shown in, or the one in the settings, and may mix in English words. The model is told which one it is, because it might translate such a sentence otherwise. It is also asked to leave out what people say while they think.
-- **VOICE-15** When a term of the glossary comes out in katakana, the app writes it as in the glossary. It compares the sounds, without a model, and leaves abbreviations and doubtful words as they are.
+- **VOICE-15** When a term of the glossary comes out in katakana, the app writes it as in the glossary. It compares the sounds, without a model, also with those of the mistakes in katakana that it has learned. It leaves doubtful words as they are, and abbreviations until a mistake was learned.
 
 ## Models and settings
 

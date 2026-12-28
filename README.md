@@ -380,8 +380,8 @@ The first time, the app asks whether to switch voice input on. It then fetches t
 The **glossary** makes technical terms come out right, also in the middle of Japanese:
 
 - The app finds the terms that are frequent in the knowledge of your experts and in the memory of your projects. This takes no model and no tokens.
-- A term that comes out in katakana is written as in the glossary if it sounds the same. Azure OpenAI also gets the most important 100 terms as hints.
-- What is still wrong can be learned, such as *saber* for SABR or *swap shun* for swaption: when you replace it in the text, the app offers to remember it, and puts it right from then on. A term can have several such mistakes, in every language that you speak. Below the message you see which words were put right, and can take that back.
+- A term that comes out in katakana is written as in the glossary if it sounds the same or nearly so. Azure OpenAI also gets the most important 100 terms as hints.
+- What is still wrong can be learned, such as *saber* for SABR or *swap shun* for swaption: when you replace it in the text, the app offers to remember it, and puts it right from then on. A term can have several such mistakes, in every language that you speak. In katakana, one is enough for all that sound nearly the same. Below the message you see which words were put right, and can take that back.
 - **Settings > Voice input** lists all terms. You can add your own there and remove any of them. They are kept in `~/.tsukibito/glossary.json`.
 
 Everything about it can be written in the settings file, too:

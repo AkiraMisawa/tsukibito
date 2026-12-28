@@ -134,6 +134,9 @@ export const JAPANESE_SPEECH = {
   bar: "バー",
   notes: "スマイルのVegaとExpected Shortfallは、PLAのたびにswaptionごとに見る。結果は /data/PLA_result.csv にある。",
   sabr: "セーバー",
+  /** The same word, heard a little differently, and another one: "cyber" */
+  likeSabr: ["セイバー", "セイヴァー"],
+  unlikeSabr: "サイバー",
   /** "Recalibrate SABR." */
   calibrate: "セーバーのキャリブレーションをやり直して。",
   calibrated: "SABRのキャリブレーションをやり直して。",

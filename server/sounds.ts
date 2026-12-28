@@ -9,6 +9,7 @@ const KANA =
 const FIRST_KANA = 0x30a1;
 /** Words with a dot between them, or a line that makes a sound longer, are one word. */
 const IN_KATAKANA = /[\u30a1-\u30f6][\u30a1-\u30f6\u30fb\u30fc]+/g;
+const ALL_KATAKANA = new RegExp(`^${IN_KATAKANA.source}$`);
 
 /** With fewer consonants than this, the vowels have to be the same, too. */
 const ENOUGH_CONSONANTS = 5;
@@ -37,9 +38,13 @@ const SPELLINGS: [RegExp, string][] = [
   [/y/g, "i"],
 ];
 
-/** What the text has in katakana, and how the glossary writes it */
-export function findBySound(text: string, terms: string[]): Map<string, string> {
+/**
+ * What the text has in katakana, and how the glossary writes it. `mistakes` are what was taught as
+ * [heard, right]: another time, the same word may come out a little different.
+ */
+export function findBySound(text: string, terms: string[], mistakes: (readonly [string, string])[] = []): Map<string, string> {
   const sounds = new Map<string, string>();
+  for (const [heard, term] of mistakes) if (ALL_KATAKANA.test(heard)) sounds.set(soundOfKatakana(heard), term);
   for (const term of terms) {
     const sound = soundOfTerm(term);
     if (sound && !sounds.has(sound)) sounds.set(sound, term);
@@ -97,11 +102,12 @@ function soundOfKatakana(word: string): string {
   return shorten(said.replace(/n(?=[mn])/g, ""));
 }
 
-/** Leaves out the vowels that Japanese puts between consonants. */
+/** Leaves out the vowels that Japanese puts between consonants, and takes the two long forms of "e" for one. */
 const shorten = (sound: string) =>
   sound
     .replace(/n(?=[bp])/g, "m")
     .replace(/u/g, "")
+    .replace(/ei/g, "e")
     .replace(/(?<=[td])o(?![aeio])/g, "");
 
 const consonantsOf = (sound: string) => sound.replace(/[aeio]/g, "");
