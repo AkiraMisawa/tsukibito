@@ -88,16 +88,25 @@ test("an expert writes the message to whoever asked", { tags: ["JUDGE-11"] }, as
 describe("an expert that looks something up", () => {
   const facts = [/stock_gap\.csv/, /adj_qty/, /shelf_count/, /ledger/];
   let first: Outcome;
+  let steps: number[];
   let before: string;
 
   beforeAll(async () => {
     before = notes();
+    const shown = vi.spyOn(agent, "showSteps");
     first = await talk("stock", messages.lookUp);
+    steps = shown.mock.calls.map(([, done]) => done);
   });
 
   test("answers from the files and leaves a conclusion", { tags: ["JUDGE-6"] }, () => {
     for (const fact of facts) expect(first.reply).toMatch(fact);
     expect(first).toMatchObject({ done: true, conclusion: expect.stringMatching(/./) });
+  });
+
+  test("names its steps and goes through them", { tags: ["JUDGE-12"] }, () => {
+    // Each time it says how many are done.
+    expect(steps[0]).toBe(0);
+    expect(Math.max(...steps)).toBeGreaterThan(0);
   });
 
   test("writes down what it has found", { tags: ["JUDGE-4"] }, () => {

@@ -612,6 +612,8 @@ export const ja: Texts = {
     resumed: "途中で中断したので、続きから再開しました。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",
+    steps: (number, count) => `手順 ${number}/${count}`,
+    stepAhead: "まだ",
   },
 
   requests: {
@@ -641,6 +643,7 @@ export const ja: Texts = {
     asks: (expert, question) => `${expert}から: ${question}`,
     awaitsReply: (expert) => `${expert}が返事を待っています。`,
     working: (expert) => `${expert}が作業中です。`,
+    workingAt: (expert, step, number, count) => `${expert}が作業中です（手順${number}/${count}: ${step}）。`,
     queued: (expert) => `ほかの依頼が終わりしだい、${expert}が始めます。`,
     paused: (expert) => `プロジェクトを再開すると、${expert}が続きを始めます。`,
     noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
@@ -738,6 +741,7 @@ export const ja: Texts = {
       hints: { waiting: "答えると、続きが進みます", look: "結果が出て、あなたの番です" },
       more: (count) => `ほか${count}件を見る`,
       begun: (time) => `${time}から`,
+      step: (name, number, count) => `${name}（${number}/${count}）`,
       awaitsReply: "返事を待っています",
       stopped: "止めました。続きを頼むと再開します",
       queued: "ほかの依頼が終わりしだい始めます",

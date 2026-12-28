@@ -168,6 +168,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
+- **REQ-8** Work that takes several steps shows them: all of them above its conversation, with those that are done, and the current one wherever the app says that the work is in progress. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done, and when such a request goes on, they are gone.
 
 ## Projects
 
@@ -195,7 +196,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-22** A result that is saved in a project is a card under the reply that saved it, and under the answer of the request in the conversation of the project. A click opens it beside the conversation, where it can take the whole width.
 - **PROJ-23** What replaces something in the memory or the files is a new version, whoever wrote it. The user can look at every earlier one, sees who wrote it, when, and what it changed, and can bring one back as the newest. Deleting something deletes all its versions.
 - **PROJ-24** The list of requests begins with those that need the user. Next come results that the user hasn't opened and pull requests that are open, then what is in progress, and what has ended last.
-- **PROJ-25** Each request in the list says in one line how it stands: what it asks, what the expert has written last, or its conclusion. It also says how long ago that was, or since when the expert is at work. No model is asked for that line.
+- **PROJ-25** Each request in the list says in one line how it stands: what it asks, which step (**REQ-8**) it is at or else what the expert has written last, or its conclusion. It also says how long ago that was, or since when the expert is at work. No model is asked for that line.
 - **PROJ-26** The user puts a request away, which folds it at the end of the list and takes it off what needs the user. It comes back when the user wants it, when it goes on, or when its pull request needs work.
 - **PROJ-27** The list can be searched, also for pull requests and files, and shows the requests of one expert only if the user wants. The latest results stand above it.
 - **PROJ-28** What a request has made is one click away in the list: its files, and its pull requests with their repository, title and state. The pull requests also stand above its input.
@@ -323,3 +324,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-9** tsukibito answers from the knowledge of an expert when that is enough, without asking the expert.
 - **JUDGE-10** tsukibito has the answers of experts sent to it at once only if it has something to do with them.
 - **JUDGE-11** An expert that does a task of the user writes the message to whoever asked, with the result, in the language of their message.
+- **JUDGE-12** An expert names the steps of work that takes several, and goes through them.

@@ -46,7 +46,7 @@ import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
-import { GOING_ON, Requests, type RequestRecord } from "./requests.ts";
+import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { Standards } from "./standards.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
@@ -350,11 +350,26 @@ export class Agent {
     if (tidied) this.pullRequests.settle(id);
   }
 
-  /** `reply` is for whoever has given the user the task that the request is about. */
+  /** Whoever works on a request says which steps it takes, or else keeps to those from before. */
+  showSteps(id: string, done: number, names = this.requests.get(id)?.steps?.names): void {
+    const record = this.requests.get(id);
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
+    if (!names) throw new Error("Name the steps first");
+    this.requests.set(id, { ...record, steps: { names, done: Math.min(done, names.length) } });
+  }
+
+  /**
+   * Without a conclusion, the user ends it, whatever is left to do. `reply` is for whoever has given
+   * the user the task that the request is about.
+   */
   finishRequest(id: string, conclusion?: string, reply?: string): void {
     const record = this.requests.get(id);
     if (!record) throw new UserError("chat-not-found", undefined, 404);
-    this.requests.set(id, { ...record, done: true, conclusion: conclusion ?? record.conclusion });
+    if (conclusion === undefined) this.requests.set(id, { ...record, done: true });
+    else {
+      const steps = record.steps && { ...record.steps, done: record.steps.names.length };
+      this.requests.set(id, { ...record, done: true, conclusion, steps });
+    }
     this.#tasks.prepare(id, reply);
     // An expert does this during its last reply, the user at any time after it.
     if (this.#isOpen(id)) return;
@@ -676,7 +691,7 @@ export class Agent {
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     this.#dropResult(chatId);
     const record = this.requests.get(chatId);
-    if (record) this.requests.set(chatId, { ...record, ...GOING_ON });
+    if (record) this.requests.set(chatId, goOn(record));
     return chat;
   }
 
@@ -1030,6 +1045,7 @@ export class Agent {
       ...{ unread, unopened, tidied, stopped, since },
       ...(since && { activity: activity ?? undefined }),
       gist: since ? gistOf(messages ?? []) : record.gist,
+      steps: record.steps,
       problem: this.#isOpen(id) ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       review: this.reviews.standing(id),

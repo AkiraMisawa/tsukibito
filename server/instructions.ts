@@ -17,6 +17,7 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 - For things that change, such as prices, weather or news, check a public page and add its URL`;
 
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
+const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it`;
 
 const KNOWLEDGE_RULES = `# How to work
@@ -31,7 +32,8 @@ Your folder is the current directory. knowledge/ holds confirmed facts and skill
    - Leave out guesses, the story of this request, and secrets such as passwords
 4. When you find a procedure worth repeating, write it to skills/<name>/SKILL.md. Start with name and description (when to use it) between --- lines, and link to knowledge/ for facts
 5. ${READING_RULE}
-6. ${FINISHING_RULE}`;
+6. ${STEPS_RULE}
+7. ${FINISHING_RULE}`;
 
 /** Instructions for tsukibito itself, which manages the experts. `files` are those of the project. */
 export function managerInstructions(
@@ -90,7 +92,8 @@ ${timeZone()}
 # How to work
 1. Look for what is known already with find_knowledge, which searches what the experts wrote down, and find_requests
 2. ${READING_RULE}
-3. ${FINISHING_RULE}
+3. ${STEPS_RULE}
+4. ${FINISHING_RULE}
 
 ${repositories.length > 0 ? codeRules(repositories) : ""}
 ${project ? projectForRequest(project, files) : ""}`;

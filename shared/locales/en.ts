@@ -636,6 +636,8 @@ export const en = {
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
+    steps: (number: number, count: number) => `Step ${number}/${count}`,
+    stepAhead: "Not begun",
   },
 
   requests: {
@@ -667,6 +669,8 @@ export const en = {
     asks: (expert: string, question: string) => `${expert} asks: ${question}`,
     awaitsReply: (expert: string) => `${expert} is waiting for your reply.`,
     working: (expert: string) => `${expert} is working on it.`,
+    workingAt: (expert: string, step: string, number: number, count: number) =>
+      `${expert} is at step ${number} of ${count}: ${step}.`,
     queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     paused: (expert: string) => `${expert} goes on when the project does.`,
     noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
@@ -779,6 +783,7 @@ export const en = {
       hints: { waiting: "They go on once you answer", look: "There is something for you" },
       more: (count: number) => `Show ${count} more`,
       begun: (time: string) => `began ${time}`,
+      step: (name: string, number: number, count: number) => `${name} (${number}/${count})`,
       awaitsReply: "Waits for your reply",
       stopped: "Stopped. It goes on when you write to it.",
       queued: "Begins as soon as another request has ended",

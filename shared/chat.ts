@@ -5,6 +5,7 @@ import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
+import type { Steps } from "./steps.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -261,6 +262,8 @@ export type ExpertRequest = {
   activity?: Activity;
   /** One line of what the expert has written last */
   gist?: string;
+  /** Not set if it is short, or if the expert hasn't named them */
+  steps?: Steps;
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
   /** Set if it is a review of a pull request, which the review agent does */

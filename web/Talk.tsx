@@ -51,6 +51,7 @@ import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
+import { StepList } from "./StepList.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -453,6 +454,7 @@ function TopicLine(props: TopicProps) {
           </>
         )}
       </div>
+      {request?.steps && <StepList steps={request.steps} state={request.state} />}
     </div>
   );
 }

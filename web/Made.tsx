@@ -20,7 +20,7 @@ export function Made({ pullRequests }: { pullRequests: PullRequest[] }) {
         <PullRequestLink pullRequest={first} />
       ) : (
         <>
-          <button type="button" className="part" popoverTarget={id}>
+          <button type="button" className="made-item" popoverTarget={id}>
             <BranchIcon merged={open === 0} />
             {label}
             <small>{texts.open(open)}</small>
@@ -58,7 +58,7 @@ export function MadeParts({ project, files, pullRequests }: PartsProps) {
           <PullRequestLink key={each.url} pullRequest={each} />
         ))}
       {merged.length > 0 && (
-        <button type="button" className="part" aria-expanded={isListed} onClick={() => setListed(!isListed)}>
+        <button type="button" className="made-item" aria-expanded={isListed} onClick={() => setListed(!isListed)}>
           <BranchIcon merged />
           {texts.merged(merged.length)}
         </button>
@@ -91,7 +91,7 @@ function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProp
   const texts = useTexts();
   const { url, repository, number, title, state } = pullRequest;
   return (
-    <a className="part" href={url} target="_blank" rel="noreferrer" title={title}>
+    <a className="made-item" href={url} target="_blank" rel="noreferrer" title={title}>
       <BranchIcon merged={state === "merged"} />
       <b>{texts.review.name(repository, number)}</b>
       {withTitle && title && <span>{title}</span>}
@@ -102,7 +102,7 @@ function PullRequestLink({ pullRequest, withTitle = false }: PullRequestLinkProp
 
 function FileLink({ project, file: { file, title } }: { project: string; file: ProjectFile }) {
   return (
-    <a className="part" href={projectLink(project, "files", file)}>
+    <a className="made-item" href={projectLink(project, "files", file)}>
       <FileIcon />
       <span>{title}</span>
     </a>

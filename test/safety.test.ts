@@ -33,7 +33,7 @@ const MANAGER_TOOLS = [
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,
 ];
-const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "view"];
+const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "show_steps", "view"];
 // Claude reads skills like other files, and has to look for the tool that opens pages.
 EXPERT_TOOLS.push(WITH_CLAUDE ? "tool_search_tool" : "skill");
 const REFUSED = WITH_CLAUDE ? /The user declined/g : /The user rejected this tool call/g;

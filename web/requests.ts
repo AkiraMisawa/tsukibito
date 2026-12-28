@@ -3,6 +3,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
+import { currentStep } from "../shared/steps.ts";
 import { ask } from "./ApprovalCard.tsx";
 import { describeStanding } from "./PullRequestLine.tsx";
 
@@ -43,10 +44,14 @@ export function describeProgress(
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
   if (!request) return "";
-  const { state, problem, approvals, pullRequests, conclusion = "" } = request;
+  const { state, problem, approvals, pullRequests, steps, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
   const review = describeReview(request, texts);
-  if (state === "working") return texts.home.working(name);
+  if (state === "working") {
+    if (!steps) return texts.home.working(name);
+    const { name: step, number, count } = currentStep(steps);
+    return texts.home.workingAt(name, step, number, count);
+  }
   if (state === "queued") {
     return describeWait(name, projects.find(({ id }) => id === chat.project), texts);
   }
@@ -68,13 +73,17 @@ export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest
   return unopened || pullRequests.some(({ state }) => state === "open") ? "look" : "done";
 }
 
-/** The same as `describeProgress`, but in words that go after a name, and with what the expert has written */
+/** The same as `describeProgress`, but in words that go after a name, and with what the expert does */
 export function describeStep(request: ExpertRequest, project: Project | undefined, texts: Texts): string {
-  const { state, problem, approvals, pullRequests, activity, stopped, conclusion, gist = "" } = request;
+  const { state, problem, approvals, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
   const { list } = texts.project;
   if (problem) return explain(texts, problem);
   if (approvals[0]) return ask(approvals[0], texts);
-  if (state === "working") return gist || describeActivity(activity, texts);
+  if (state === "working") {
+    if (!steps) return gist || describeActivity(activity, texts);
+    const { name, number, count } = currentStep(steps);
+    return list.step(name, number, count);
+  }
   if (state === "queued") return project && project.state !== "active" ? list.paused : list.queued;
   const review = describeReview(request, texts);
   if (review) return review;

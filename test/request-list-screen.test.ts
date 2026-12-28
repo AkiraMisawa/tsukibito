@@ -78,6 +78,44 @@ test(
   },
 );
 
+test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, async () => {
+  addExpert("stock", "Stock");
+  const by = "Instructions for stock";
+  const names = ["Read the lists", "Compare the totals", "Write it down"];
+  const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  await restartWith({
+    words: ["I read. ", "Which list counts?"],
+    calls: [
+      [ask("Compare", "stock")],
+      [
+        { by, name: "show_steps", args: { steps: names, done: 1 } },
+        { by, name: "find_requests", args: { words: "lists" } },
+      ],
+    ],
+    until,
+  });
+  await post("/api/projects", { name: "Move the stock" });
+  await open();
+  await person("Move the stock").click();
+  await send("Compare the lists");
+  await row("Compare").getByText("Stock Compare the totals (2/3)").waitFor();
+  await page.getByText("Stock is at step 2 of 3: Compare the totals.").waitFor();
+
+  await row("Compare").getByRole("link").click();
+  const steps = pane().locator(".steps");
+  const marks = () => steps.getByRole("img").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
+  await steps.getByText("Step 2/3").waitFor();
+  expect(await steps.getByRole("listitem").allTextContents()).toEqual(names);
+  expect(await marks()).toEqual(["Done", "Working", "Not begun"]);
+  goOn();
+  await expect.poll(marks).toEqual(["Done", "Needs you", "Not begun"]);
+
+  // When the user ends it, nothing says that the rest was done.
+  await pane().getByRole("button", { name: "Mark as done" }).click();
+  await expect.poll(() => steps.getAttribute("open")).toBeNull();
+  await steps.getByText("Step 2/3 Compare the totals").waitFor();
+});
+
 test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
   await fill();
   await group("Needs you 1").waitFor();
