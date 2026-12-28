@@ -22,12 +22,12 @@ const MAX_LISTED = { memory: 60, files: 30 };
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
-  name: z.string().describe("File name, such as tolerance.md or gaps.xlsx. In the memory always .md"),
+  name: z.string().describe("Such as tolerance.md or gaps.xlsx. In the memory always .md"),
   content: z
     .string()
     .optional()
     .describe(
-      "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. For a page to try something out, .html with everything in it. Empty to delete the file",
+      "The whole file, in the user's language. Begin Markdown with a heading. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. A page to try things out is .html with everything in it. Empty to delete the file",
     ),
   replace: z.boolean().optional().describe("To replace a file of this name. Read it first"),
   part: z.string().optional().describe("To correct a file: the exact text in it that content replaces"),
@@ -120,7 +120,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
     return answer;
   }
 
-  const description = "Keep something in the memory or the files of this project";
+  const description = "Keep something in the memory or files of this project";
   return directory
     ? tool("save_to_project", description, copySchema, keep)
     : tool("save_to_project", description, keepSchema, keep);
@@ -132,7 +132,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
 export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = false): Tool {
   return tool(
     "read_from_project",
-    "Read from the memory or the files of this project, also spreadsheets. Without a file, lists what there is now",
+    "Read the memory or files of this project, also spreadsheets. Without a file, lists what there is",
     z.strictObject({
       file: z.string().optional().describe("Such as memory/tolerance.md"),
       words: z.string().optional().describe("Lists only what contains all of them, separated by spaces"),
