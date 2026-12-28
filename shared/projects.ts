@@ -96,6 +96,18 @@ export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/")
 /** What a conversation has saved in its project */
 export type SavedFile = Pick<ProjectFile, "file" | "version">;
 
+/** About how many tokens a project adds to each conversation and request */
+export type ProjectShare = {
+  goal: number;
+  instructions: number;
+  /** The list of what it keeps. The files themselves are read when they are needed */
+  list: number;
+  /** What the project is and how to keep something in it, with the tools for that */
+  rest: number;
+  /** How many of the newest are in the list */
+  listed: Record<ProjectFile["kind"], number>;
+};
+
 /** A file of a project as the screen shows it */
 export type ShownFile = {
   /** null if it isn't text */

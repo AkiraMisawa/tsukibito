@@ -47,6 +47,11 @@ const askInProjectSchema = askSchema.extend({
   expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
 });
 
+/** What a conversation with tsukibito has in addition where it belongs to a project */
+export function projectTools(agent: Agent, project: ProjectProfile): Tool[] {
+  return [keepingTool(agent, project, { expert: null }), readingTool(agent, project)];
+}
+
 /** Tools of tsukibito in a conversation */
 export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
   return [
@@ -95,7 +100,7 @@ export function managerTools(agent: Agent, project?: ProjectProfile): Tool[] {
       true,
     ),
     ...knowledgeTools(agent),
-    ...(project ? [keepingTool(agent, project, { expert: null }), readingTool(agent, project)] : []),
+    ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
     ...pastTools(agent, project),
   ];

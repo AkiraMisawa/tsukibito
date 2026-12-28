@@ -173,7 +173,7 @@ An expert can fill a sheet from a file with data, such as a CSV that a batch wri
 
 Neither needs an expert or uses tokens. Each time is a new version, and **What changed** shows the difference. The other sheets keep their formulas and what you have typed there. What you have typed in the sheet with the data is replaced, but the version before still has it. A copy of one of your files among the results can be read again in the same way.
 
-They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project.
+They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
 A project is a folder in `~/.tsukibito/projects`, which you can also edit by hand:
 
@@ -194,7 +194,7 @@ A request goes on only in its own project. If you refer to it elsewhere, tsukibi
 
 When the usage limit of your provider breaks off a reply, the reply goes on by itself once the limit is over, also after you have restarted the app. A Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often. The conversation shows the time of the next try, and you can try at once or give up. The settings of a project can turn this off.
 
-In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories.
+In the settings of a project you can pause it: what is in progress breaks off, nothing starts by itself, and everything goes on from there when you resume it. What automatic work has missed in the meantime is not made up for. When a project is done, archive it: it then leaves the list on the left, keeps everything, and can be restored. Deleting a project deletes its conversations, its memory and its results, but none of your own folders and repositories. If a conversation gets no reply any more, **Restart** in the same place starts tsukibito anew in this project. The conversations stay, and a reply in progress goes on.
 
 ## Tasks
 

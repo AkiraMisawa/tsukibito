@@ -1,14 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
+import { estimateTokens } from "../server/tokens.ts";
 import { localDay } from "../shared/days.ts";
-import type { ChatSummary } from "../shared/chat.ts";
+import type { ChatState, ChatSummary } from "../shared/chat.ts";
 import type {
   FileVersion,
   Project,
   ProjectDraft,
   ProjectFile,
+  ProjectShare,
   ProjectState,
   ShownFile,
 } from "../shared/projects.ts";
@@ -47,6 +49,8 @@ const ask = (expert: string, title: string): Call => ({
   args: { expert, title, message: `Please: ${title}` },
 });
 const keep = (by: string, args: object): Call => ({ by, name: "save_to_project", args });
+
+type Body = { instructions: string; tools: object[] };
 
 /** Creates a project and returns its id. */
 async function addProject(draft: Partial<ProjectDraft> = {}): Promise<string> {
@@ -920,6 +924,99 @@ test("a conversation moves into a project and out of it", { tags: ["PROJ-17", "P
   expect((await move(talk, "nowhere")).status).toBe(404);
   expect((await move("nobody", project)).status).toBe(404);
   expect(await places()).toEqual([null, null, null]);
+});
+
+test("the user corrects the memory of a project by hand", { tags: ["PROJ-33"] }, async () => {
+  const project = await addProject();
+  const folder = `projects/${project}`;
+  write(`${folder}/memory/limit.md`, "# At most 5 boxes\n");
+  write(`${folder}/files/count.csv`, "5\n");
+  const note = async () => (await files(project)).find(({ file }) => file === "memory/limit.md")!;
+  const correct = (change: object) => put(`/api/projects/${project}/file`, change);
+
+  const { file, updatedAt } = await note();
+  expect((await correct({ file, text: "# At most 9 boxes\n", updatedAt })).status).toBe(204);
+  expect(await note()).toMatchObject({ title: "At most 9 boxes" });
+  expect((await shown(project, file)).text).toBe("# At most 9 boxes\n");
+  const query = new URLSearchParams({ file });
+  const versions = await get<FileVersion[]>(`/api/projects/${project}/versions?${query}`);
+  expect(versions).toMatchObject([{ version: 2 }, { version: 1, updatedAt }]);
+
+  // An expert writes while the user does.
+  const seen = (await note()).updatedAt;
+  write(`${folder}/${file}`, "# At most 7 boxes\n");
+  utimesSync(join(home, folder, file), new Date(), new Date(Date.parse(seen) + 1000));
+  const late = await correct({ file, text: "# At most 3 boxes\n", updatedAt: seen });
+  expect(late.status).toBe(409);
+  expect(await late.json()).toEqual({ error: { code: "note-changed", detail: file } });
+  expect((await note()).title).toBe("At most 7 boxes");
+  expect((await correct({ file, text: " \n", updatedAt: (await note()).updatedAt })).status).toBe(400);
+
+  // Results and what is outside of the memory can't be changed this way.
+  const others = ["files/count.csv", "memory/../files/count.csv", "PROJECT.md", "memory/../PROJECT.md"];
+  for (const other of [...others, "memory/none.md"]) {
+    const updatedAt = statSync(join(home, folder, other), { throwIfNoEntry: false })?.mtime.toISOString() ?? seen;
+    const { status } = await correct({ file: other, text: "9", updatedAt });
+    expect([other, status >= 400 && status < 500]).toEqual([other, true]);
+  }
+  expect((await shown(project, "files/count.csv")).text).toBe("5\n");
+  expect((await projects())[0]).toMatchObject({ name: "Move the stock", problem: null });
+  expect(azure.requests).toEqual([]);
+});
+
+test("the user sees how many tokens a project adds to each conversation", { tags: ["PROJ-32"] }, async () => {
+  const project = await addProject({ goal: "Empty by March", instructions: "Count twice" });
+  const share = () => get<ProjectShare>(`/api/projects/${project}/share`);
+  const empty = await share();
+  expect(empty).toMatchObject({ goal: 3, instructions: 2, list: 0 });
+
+  // What is said to be added is about what the model gets on top of a conversation without a project.
+  const sizeOf = async (chat: string) => {
+    const before = azure.requests.length;
+    await say(chat);
+    const { instructions, tools } = azure.requests[before]!.body as unknown as Body;
+    return estimateTokens(instructions + JSON.stringify(tools));
+  };
+  const added = (await sizeOf(await createChat({ project }))) - (await sizeOf(await createChat()));
+  const { goal, instructions, list, rest } = empty;
+  const total = goal + instructions + list + rest;
+  expect(Math.abs(total - added) / added).toBeLessThan(0.15);
+
+  // Only the list of the newest notes grows with the memory, and not without end.
+  write(`projects/${project}/memory/limit.md`, `# At most 5 boxes\n\n${"Because of the fire doors. ".repeat(99)}`);
+  const one = await share();
+  expect(one.list).toBeGreaterThan(0);
+  expect(one.list).toBeLessThan(30);
+  expect(one).toMatchObject({ goal, instructions });
+  for (let i = 0; i < one.listed.memory + 20; i++) write(`projects/${project}/memory/${i}.md`, "# Shelf");
+  const many = (await share()).list;
+  for (let i = 0; i < 20; i++) write(`projects/${project}/memory/more-${i}.md`, "# Shelf");
+  expect((await share()).list).toBeLessThan(many * 1.2);
+});
+
+test("tsukibito starts anew in a project, and goes on with its reply", { tags: ["PROJ-31"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["a", "b", "c", "d"], delayMs: 150 });
+  const project = await addProject();
+  const talk = await createChat({ project });
+  const request = await createChat({ project, expert: "stock" });
+  const idle = await createChat({ project });
+  await say(idle);
+  for (const id of [talk, request]) await post(`/api/chats/${id}/messages`, { text: "Slowly", model: FIRST });
+  const isWriting = ({ messages }: ChatState) => messages.at(-1)?.role === "assistant";
+  await Promise.all([talk, request].map((id) => watchUntil(id, isWriting)));
+  const before = await host.agent.then((agent) => agent.open(idle));
+
+  expect((await post(`/api/projects/${project}/restart`, {})).status).toBe(204);
+  await settle();
+  const [own, asked] = await Promise.all([talk, request].map((id) => watchUntil(id, (s) => !s.running)));
+  expect(own!.messages.map(({ role }) => role)).toContain("resume");
+  expect(own!.messages.at(-1)).toMatchObject({ role: "assistant", text: "abcd" });
+  expect(asked!.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+  // Also those that wait for the user begin anew, with everything that was said.
+  const after = await host.agent.then((agent) => agent.open(idle));
+  expect(after).not.toBe(before);
+  expect(after!.state.messages.at(-1)).toMatchObject({ text: "abcd" });
 });
 
 test("automatic work can belong to a project", { tags: ["PROJ-12", "PROJ-13", "AUTO-7"] }, async () => {

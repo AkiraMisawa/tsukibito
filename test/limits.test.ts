@@ -1,8 +1,7 @@
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import type { SessionEvent } from "@github/copilot-sdk";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { expect, onTestFinished, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Chat } from "../server/chat.ts";
 import { ClaudeEvents } from "../server/claude/events.ts";
 import { eventTranslator } from "../server/copilot/events.ts";
@@ -27,6 +26,8 @@ import {
 } from "./harness.ts";
 
 const MINUTE_MS = 60_000;
+
+afterEach(() => void vi.useRealTimers());
 
 let isOver: boolean;
 const limited = () => !isOver;
@@ -144,14 +145,30 @@ async function sendOnce(limit: UsageLimit) {
   return { sent, dispatcher };
 }
 
+/** Stands still until a test moves it on. */
+function stopClock(): number {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  return Date.now();
+}
+
 test("it goes on by itself at the time that the provider names", { tags: ["CHAT-12"] }, async () => {
-  const { sent, dispatcher } = await sendOnce({ until: new Date(Date.now() + 500).toISOString() });
+  const now = stopClock();
+  const { sent, dispatcher } = await sendOnce({ until: new Date(now + 90_000).toISOString() });
+  await vi.advanceTimersByTimeAsync(89_999);
   expect(sent).toEqual(["Go"]);
-  await sleep(200);
-  expect(sent).toHaveLength(1);
-  await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1]).toContain("You were interrupted");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sent).toEqual(["Go", expect.stringContaining("You were interrupted")]);
   expect(dispatcher.resumesAt("a")).toBeUndefined();
+});
+
+test("it goes on even if the time comes while the app looks at the clock", { tags: ["CHAT-12"] }, async () => {
+  const until = stopClock() + 90_000;
+  const { sent, dispatcher } = await sendOnce({ until: new Date(until).toISOString() });
+  vi.setSystemTime(until);
+  vi.spyOn(Date, "now").mockReturnValueOnce(until - 1);
+  dispatcher.next();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sent).toHaveLength(2);
 });
 
 test("a time that is over already counts like none", { tags: ["CHAT-12"] }, async () => {

@@ -10,6 +10,7 @@ import {
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown } from "./copying.ts";
+import { DeleteButton } from "./DeleteButton.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
@@ -47,13 +48,12 @@ type Loaded = {
 
 /** One file of a project, to read */
 export function FileView({ project, file, known, chats, onChange, onError }: Props) {
-  const { project: texts, chats: chatTexts } = useTexts();
+  const texts = useTexts().project;
   const origin = useOrigin();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   /** The number of an earlier version. null for the newest one, also when there is a newer one later */
   const [chosen, setChosen] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   /** When the user has saved something here, for spreadsheets */
   const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
@@ -163,21 +163,7 @@ export function FileView({ project, file, known, chats, onChange, onError }: Pro
           >
             {texts.save}
           </a>
-          {deleting ? (
-            <>
-              <span className="small dim">{chatTexts.deleteWarning}</span>
-              <button type="button" className="plain alert" onClick={() => void remove()}>
-                {chatTexts.confirmDelete}
-              </button>
-              <button type="button" className="plain" onClick={() => setDeleting(false)}>
-                {chatTexts.cancel}
-              </button>
-            </>
-          ) : (
-            <button type="button" className="plain" onClick={() => setDeleting(true)}>
-              {texts.delete}
-            </button>
-          )}
+          <DeleteButton onDelete={remove} />
         </div>
         {isShown && (
           <CopyButton
