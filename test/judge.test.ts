@@ -5,7 +5,7 @@ import { parseConfig } from "../server/config.ts";
 import { Judge } from "../server/judge.ts";
 import { localDay } from "../shared/days.ts";
 import { providerOf } from "../shared/models.ts";
-import type { AlwaysAsked, JudgedHere, ShownJudged } from "../shared/permissions.ts";
+import type { AlwaysAsked, Judged, JudgedHere, ShownJudged } from "../shared/permissions.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { ALLOWED, type FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
@@ -129,7 +129,7 @@ test("the model hears why the judge has stopped it, and the user isn't asked", {
   const id = await createChat();
   expect(await talk(id, "Look around")).toEqual({ approvals: [], passed: 0 });
   const heard = JSON.stringify(azure.requests.at(-1)!.body);
-  expect(heard.match(/The judge of the app stopped this, not the user: Nobody has asked for it/g)).toHaveLength(2);
+  expect(heard.match(/The app stopped this, not the user: Nobody has asked for it/g)).toHaveLength(2);
 
   const about = { reason: "Nobody has asked for it", stopped: "open" };
   expect(await decided()).toMatchObject([
@@ -208,9 +208,33 @@ test("what was stopped can't be allowed any more once the work goes on", { tags:
   expect(await stopped()).toMatchObject([{ url: "https://a.invalid/first" }]);
   await talk(id, "Go second");
   expect(await stopped()).toMatchObject([{ url: "https://a.invalid/second" }]);
-  await app.request(`${ORIGIN}/api/chats/${id}/stopped-steps`, { method: "DELETE", headers: { origin: ORIGIN } });
-  expect(await stopped()).toEqual([]);
-  expect(await decided()).toMatchObject([{ stopped: "over" }, { stopped: "over" }]);
+  const [now, before] = await decided();
+  expect([now, before]).toMatchObject([{ stopped: "open" }, { stopped: "over" }]);
+  const allow = (ids: string[]) => post(`/api/chats/${id}/stopped-steps`, { ids, text: "I allow this" });
+  expect((await allow([now!.id, before!.id])).status).toBe(409);
+});
+
+test("what the agent got on without isn't needed until it tries that again", { tags: ["SAFE-24", "SAFE-25"] }, async () => {
+  const page = "https://a.invalid/";
+  const calls = [
+    ...[change("pear"), open(page)].map((call) => ({ ...call, by: "Go first" })),
+    ...[change("pear"), open(page), change("pear")].map((call) => ({ ...call, by: "Go second" })),
+  ];
+  await restart({ calls, judge: (text) => (text.includes("other0") ? DOUBT : ALLOWED) });
+  const id = await createChat();
+  const needed = async () => (await watchUntil(id, (s) => !s.running)).judged.open.map(({ step }) => step);
+  await talk(id, "Go first");
+  expect(await needed()).toEqual([]);
+  // The record of the conversation still has it, and the user can allow it there.
+  const [passed, skipped] = await get<Judged[]>(`/api/chats/${id}/judged-steps`);
+  expect([passed, skipped]).toMatchObject([{ step: { url: page } }, { stopped: "skipped", step: { tool: "other0" } }]);
+
+  await talk(id, "Go second");
+  expect(await needed()).toMatchObject([{ tool: "other0" }]);
+  // The judge has heard of it once for each message.
+  expect(judged().filter(({ step }) => step.tool === "shop/other0")).toHaveLength(2);
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("The user sees this below your reply now");
+  expect(await decided()).toMatchObject([{ step: { url: page } }, { stopped: "open" }, { step: { url: page } }, { stopped: "over" }]);
 });
 
 test("the user can have the app always ask", { tags: ["SAFE-22", "SAFE-26"] }, async () => {

@@ -24,9 +24,9 @@ type Props = {
   onAsk: (asked: AlwaysAsked) => void;
 };
 
-/** What the judge has let pass and stopped lately */
+/** What the judge has let pass and stopped lately, in all conversations */
 export function JudgedList({ judged, mayAllow, mayAsk, onAllow, onAsk }: Props) {
-  const texts = useTexts().permissions;
+  const { permissions: texts, checks: { allowedLater } } = useTexts();
   const language = useLanguage();
   const [showsAll, setShowsAll] = useState(false);
   return (
@@ -43,7 +43,7 @@ export function JudgedList({ judged, mayAllow, mayAsk, onAllow, onAsk }: Props) 
               <time dateTime={at}>{formatMoment(at, language)}</time>
               <div>
                 {stopped && (
-                  <b className="small">{stopped === "allowed" || stopped === "done" ? texts.allowedLater : texts.stopped}</b>
+                  <b className="small">{stopped === "allowed" || stopped === "done" ? allowedLater : texts.skipped}</b>
                 )}
                 <code>{subject}</code>
                 {content && !(step.kind === "tool" && step.readOnly) && <code className="dim">{content}</code>}
