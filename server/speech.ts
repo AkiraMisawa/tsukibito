@@ -65,6 +65,7 @@ export class Speech {
     this.#problem = null;
     this.#download = download;
     download.end = fetchSpeechModel(this.#source, this.#path, { signal: abort.signal, onProgress })
+      .then(() => this.prepare())
       .catch((error: Error) => {
         if (!abort.signal.aborted) this.#problem = toFetchProblem(error);
       })
@@ -78,7 +79,10 @@ export class Speech {
     await removeFolder(dirname(this.#path));
   }
 
-  /** Loads the model while the user is still speaking, so that the text comes sooner. */
+  /**
+   * Loads the model before there is a recording, so that the text comes sooner. The first time takes
+   * longest: on a Mac, the library makes its programs for the graphics card then.
+   */
   prepare(): void {
     if (this.#config().voice.transcribe === "here" && isComplete(this.#path)) this.#start();
   }
@@ -101,9 +105,9 @@ export class Speech {
   }
 
   async stop(): Promise<void> {
-    this.#endProcess("stopped");
     this.#download?.abort.abort();
     await this.#download?.end;
+    this.#endProcess("stopped");
   }
 
   /** Returns the process with the model, and has it end when nobody has used it for a while. */

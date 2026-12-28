@@ -1,6 +1,6 @@
 // Stands in for the library transcribe-cpp in the process that turns speech into text. Its model is a
 // JSON file that says what is heard, because a real one has more than 1 GB.
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 
 export type FakeSpeech = {
@@ -23,6 +23,7 @@ registerHooks({
 export const TranscribeModel = {
   async load(path: string) {
     const { hears, fails, crashes }: FakeSpeech = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(`${path}.loaded`, "");
     return {
       async transcribe(samples: Float32Array, given: Given) {
         if (!(samples instanceof Float32Array)) throw new Error("This is no sound");

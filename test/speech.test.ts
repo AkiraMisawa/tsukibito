@@ -29,11 +29,13 @@ async function useFake(fake: Parameters<typeof fakeSpeechModel>[0]) {
 
 test("a recording becomes text on this computer", { tags: ["VOICE-3", "VOICE-7"] }, async () => {
   await useFake({ hears: " Why is the PLA red? " });
+  // It is loaded before anybody speaks.
+  await expect.poll(files).toContain(`${SPEECH_MODEL.file}.loaded`);
   expect((await post("/api/speech/begin", {})).status).toBe(204);
   const spoken = await (await say()).json();
   expect(spoken).toMatchObject({ text: "Why is the PLA red?", fixed: [] } satisfies Partial<Spoken>);
   // Only the model is on the disk, and what the fake has noted.
-  expect(files()).toEqual([SPEECH_MODEL.file, `${SPEECH_MODEL.file}.given`]);
+  expect(files()).toEqual([SPEECH_MODEL.file, `${SPEECH_MODEL.file}.given`, `${SPEECH_MODEL.file}.loaded`]);
 });
 
 test("the model comes from the place in the settings", { tags: ["VOICE-3", "VOICE-4"] }, async () => {
