@@ -23,9 +23,9 @@ export class TestRuns {
   /** When a copy got what others have changed, by conversation and repository */
   readonly #takenIn = new Map<string, number>();
 
-  note(chatId: string, { command, exitCode }: Pick<CommandRun, "command" | "exitCode">): void {
+  note(chatId: string, { command, exitCode }: Pick<CommandRun, "command" | "exitCode">, endedAt = Date.now()): void {
     const runs = this.#runs.get(chatId) ?? [];
-    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt: Date.now() }].slice(-LATEST));
+    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt }].slice(-LATEST));
   }
 
   /** Called when a copy has got what others have changed. The tests then have to show that both work together. */
@@ -99,9 +99,12 @@ export function describeMissing({ tried }: Tests): string {
   ].join("\n");
 }
 
-/** When a file was changed last, also by a new name or by other rights. For one that is gone, that of its folder */
+/**
+ * When a file was changed last, also by a new name or by other rights. For one that is gone, that of
+ * its folder. Without the fractions of a millisecond, which the clock doesn't have either.
+ */
 function lastChange(path: string): number {
-  return existsSync(path) || path === dirname(path) ? lstatSync(path).ctimeMs : lastChange(dirname(path));
+  return existsSync(path) || path === dirname(path) ? Math.floor(lstatSync(path).ctimeMs) : lastChange(dirname(path));
 }
 
 /** Whether this was the command, or a part of it, in this copy. `cd` can have come before if there is no other copy. */

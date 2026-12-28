@@ -55,14 +55,17 @@ export function shiftClock(getAhead: () => number): void {
   });
 }
 
+/** The clock of JavaScript has no fractions of a millisecond, and on Windows it is some milliseconds behind that of the files. */
+export const CLOCK_LAG_MS = 50;
+
 /** Moves the times of the files that the tests write, too. */
 function shiftFileTimes(now: () => number): void {
   const began = now();
   const move = <Found>(found: Found): Found => {
-    // Files that a test has given a time of their own keep it. The clock has no fractions of a millisecond.
+    // Files that a test has given a time of their own keep it.
     if (!(found instanceof fs.Stats)) return found;
     for (const time of ["mtimeMs", "ctimeMs"] as const) {
-      if (found[time] >= began && found[time] < now() + 1) found[time] += ahead;
+      if (found[time] >= began && found[time] < now() + CLOCK_LAG_MS) found[time] += ahead;
     }
     return found;
   };

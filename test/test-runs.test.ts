@@ -1,6 +1,6 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { TestRuns } from "../server/testRuns.ts";
 import type { Tests } from "../shared/chat.ts";
 import { home } from "./harness.ts";
@@ -18,7 +18,8 @@ function makeCopy(name = "pricer") {
     const { missing, paths = [PATH], others = [] } = more;
     return runs.look("a", { copy, copies: [copy, ...others], paths, named, missing });
   };
-  const run = (command: string, exitCode = 0) => runs.note("a", { command, exitCode });
+  // It ends clearly after the file was written, as tests do.
+  const run = (command: string, exitCode = 0) => runs.note("a", { command, exitCode }, Date.now() + 1000);
   return { copy, runs, look, run, inCopy: (command: string) => run(`cd "${directory}" && ${command}`) };
 }
 
@@ -38,16 +39,13 @@ test("the app knows how the tests of a change ended", { tags: ["DEV-26"] }, () =
 });
 
 test("tests count only for the files as they are", { tags: ["DEV-26"] }, () => {
-  const { copy, look, inCopy } = makeCopy();
+  const { copy, runs, look } = makeCopy();
   const result = (path = PATH) => look(["npm test"], { paths: [path] }).tried[0]!.result;
-  const runAt = (time: number) => {
-    vi.useFakeTimers({ toFake: ["Date"], now: time });
-    inCopy("npm test");
-    vi.useRealTimers();
-  };
+  const runAt = (time: number) => runs.note("a", { command: `cd "${copy.directory}" && npm test`, exitCode: 0 }, time);
   runAt(Date.now() - 60_000);
   expect(result()).toBe("outdated");
-  runAt(Date.now() + 60_000);
+  // The time of a file has fractions of a millisecond, that of the clock hasn't.
+  runAt(Math.floor(lstatSync(join(copy.directory, PATH)).ctimeMs));
   expect(result()).toBe("passed");
 
   // A new name and a file that is gone count, too, although neither changes what a file holds.
