@@ -43,6 +43,12 @@ type Options = {
 export const isReady = ({ place, model }: SpeechView) =>
   place === "azure" || (place === "here" && model.state === "ready");
 
+/**
+ * Whether the user still has to hear how fetching the model ends. It lasts as long as the page, because
+ * the message field is a new one whenever the user goes somewhere else.
+ */
+let isAwaited = false;
+
 /** Lets the user speak instead of typing. What they say gets into the text, and they send it themselves. */
 export function useVoice({ area, text, onText, expert, project }: Options) {
   const [view, setView] = useState<SpeechView | null>(null);
@@ -62,7 +68,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   const fail = (error: unknown) => setNote({ kind: "problem", problem: toProblem(error) });
 
   // If the app doesn't answer, the rest of the screen says so.
-  useEffect(() => void fetchSpeech().then(setView, () => {}), []);
+  useEffect(() => void fetchSpeech().then(follow, () => {}), []);
 
   useEffect(() => {
     isGone.current = false;
@@ -92,10 +98,13 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     return () => clearTimeout(timer);
   }, [text, base, spoken, answered]);
 
-  /** Says how fetching the model has ended. */
+  /** Shows what is there, and says how fetching the model has ended. */
   function follow(next: SpeechView) {
+    if (isGone.current) return;
     setView(next);
-    if (next.model.state === "loading") return;
+    const wasAwaited = isAwaited;
+    isAwaited = next.model.state === "loading";
+    if (isAwaited || !wasAwaited) return;
     if (next.model.problem) setNote({ kind: "problem", problem: next.model.problem });
     else if (isReady(next)) setNote({ kind: "ready" });
   }
@@ -114,10 +123,10 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   function press() {
     if (phase === "recording") return finish();
     return run(async () => {
-      setNote(null);
       // The settings may have changed since.
       const now = await fetchSpeech();
-      setView(now);
+      follow(now);
+      setNote(null);
       if (isReady(now)) await start();
       else setPhase(now.model.state === "loading" ? "idle" : "asking");
     });
@@ -222,6 +231,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
       run(async () => {
         if (view?.place !== "here") await choose("here");
         setPhase("idle");
+        isAwaited = true;
         follow(await fetchSpeechModel());
       }),
     hide: () =>
@@ -235,7 +245,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
       setPhase("idle");
       area.current?.focus();
     },
-    stopFetching: () => run(async () => setView(await deleteSpeechModel())),
+    stopFetching: () => run(async () => follow(await deleteSpeechModel())),
     /** The user goes on typing. */
     dropNote: () => setNote(null),
   };

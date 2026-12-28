@@ -37,7 +37,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 - **VOICE-1** The microphone in the message field records what the user says. When they have finished, the text appears where the cursor is. It is never sent by itself. Esc throws the recording away.
 - **VOICE-2** Until the user has decided about voice input, the microphone asks: switch it on, decide later, or have no microphone. The settings and the settings file offer the same choices.
-- **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself, and shows how far it is. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending.
+- **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself. It shows how far it is, and says how it ended, even if the user has looked at something else meanwhile. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending.
 - **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. The settings show whether the model is there, and can delete it.
 - **VOICE-5** The settings can have Azure OpenAI turn speech into text instead.
 - **VOICE-6** A recording without a voice doesn't become text, because a model would make some up from the glossary. The user hears why nothing came.

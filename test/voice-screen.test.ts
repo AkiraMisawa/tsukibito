@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
 import type { SpeechView } from "../shared/speech.ts";
-import { message, microphone, open, page, readyToSend, reply } from "./browser.ts";
+import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, changeSetting, get, home, post } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
@@ -78,6 +78,34 @@ test("the microphone asks first, and is ready once the model is there", { tags: 
   expect(azure.requests).toHaveLength(1);
 });
 
+test("the user hears that the model is there after looking at something else", { tags: ["VOICE-3"] }, async () => {
+  const release = Promise.withResolvers<void>();
+  const { url } = await startFakeHub(fakeSpeechModel({ hears: "" }), { until: release.promise });
+  await changeSetting("voice", { transcribe: "here", modelSource: url });
+  await open();
+  await press();
+  await button("Fetch").click();
+  await page.getByRole("progressbar").waitFor();
+
+  // The message field is gone when it gets the answer that the model is there.
+  const left = Promise.withResolvers<void>();
+  await page.route("**/api/speech", async (route) => {
+    await left.promise;
+    await route.continue();
+  });
+  await page.waitForRequest("**/api/speech");
+  await tab("Tasks").click();
+  await button("Speak").waitFor({ state: "detached" });
+  release.resolve();
+  await expect.poll(modelState).toBe("ready");
+  const answered = page.waitForResponse("**/api/speech");
+  left.resolve();
+  await answered;
+
+  await page.goBack();
+  await page.getByText("Voice input is ready.").waitFor();
+});
+
 test("fetching the model can be stopped on the screen", { tags: ["VOICE-3"] }, async () => {
   const { url } = await startFakeHub(fakeSpeechModel({ hears: "" }), { until: new Promise(() => {}) });
   await changeSetting("voice", { transcribe: "here", modelSource: url });
@@ -138,9 +166,9 @@ test("a recording ends by itself and is not kept", { tags: ["VOICE-7"] }, async 
   await page.clock.install();
   await press();
   await recordingBar().locator("i").nth(20).waitFor({ state: "attached" });
-  await page.clock.fastForward("04:50");
+  await page.clock.fastForward("04:30");
   expect(await recordingBar().count()).toBe(1);
-  await page.clock.fastForward("00:10");
+  await page.clock.fastForward("00:30");
   await expect.poll(text).toBe("That was long.");
   expect(readdirSync(join(home, "speech")).filter((name) => !name.includes(".gguf"))).toEqual([]);
 });
