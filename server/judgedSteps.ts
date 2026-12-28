@@ -20,9 +20,9 @@ export class JudgedSteps {
     this.#all = JSON.parse(readIfExists(path) ?? "[]");
   }
 
-  /** Newest first */
-  list(): Judged[] {
-    return this.#all.toReversed();
+  /** Newest first, those of one conversation or of all */
+  list(chatId?: string): Judged[] {
+    return this.#all.filter((judged) => !chatId || judged.chatId === chatId).toReversed();
   }
 
   /** What a conversation says about them */
@@ -39,36 +39,39 @@ export class JudgedSteps {
   add(judged: Pick<Judged, "chatId" | "step" | "reason" | "stopped">): void {
     const entry = { id: randomUUID(), at: new Date().toISOString(), ...judged };
     // Only the last answer to the same step counts.
-    const earlier = this.#all.map((one) =>
-      one.stopped === "open" && one.chatId === entry.chatId && isSame(one.step, entry.step)
-        ? { ...one, stopped: "over" as const }
-        : one,
-    );
-    this.#save([...earlier, entry].slice(-MOST));
+    const earlier = this.#stopped(entry.chatId).filter(({ step }) => isSame(step, entry.step));
+    this.#mark(earlier, "over");
+    this.#save([...this.#all, entry].slice(-MOST));
   }
 
   /**
-   * The user allows what was stopped, and leaves the rest. Returns the steps, or null if one of them
-   * isn't open any more.
+   * The agent tries something. If exactly that was stopped before, it says in this way that it can't do
+   * without it, so it stands below the reply. Returns why it was stopped, or null if it wasn't.
    */
+  again(chatId: string, question: Question): string | null {
+    const found = this.#stopped(chatId).find(({ step }) => isAgain(step, question));
+    if (!found) return null;
+    this.#mark([found], "open");
+    return found.reason;
+  }
+
+  /** The agent does something else after these were stopped. Returns whether that changes anything. */
+  skip(chatId: string, ids: string[]): boolean {
+    return this.#mark(this.#stopped(chatId).filter(({ id, stopped }) => stopped === "open" && ids.includes(id)), "skipped");
+  }
+
+  /** The user allows what was stopped. Returns the steps, or null if one of them can't be allowed any more. */
   allow(chatId: string, ids: string[]): Step[] | null {
-    const isOpen = (judged: Judged) => judged.chatId === chatId && judged.stopped === "open";
-    const meant = this.#all.filter((judged) => isOpen(judged) && ids.includes(judged.id));
+    const meant = this.#stopped(chatId).filter(({ id }) => ids.includes(id));
     if (meant.length < ids.length) return null;
-    this.#save(
-      this.#all.map((judged) =>
-        isOpen(judged) ? { ...judged, stopped: meant.includes(judged) ? "allowed" : "over" } : judged,
-      ),
-    );
+    this.#mark(meant, "allowed");
     return meant.map(({ step }) => step);
   }
 
   /** Whether the user has allowed exactly this after it was stopped. That holds once. */
   take(chatId: string, question: Question): boolean {
     const found = this.#allowed(chatId).find(({ step }) => isSame(step, question));
-    if (!found) return false;
-    this.#save(this.#all.map((judged) => (judged === found ? { ...judged, stopped: "done" } : judged)));
-    return true;
+    return !!found && this.#mark([found], "done");
   }
 
   /** Whether the user has allowed a step with the same site or tool, or a command, that hasn't come again */
@@ -80,18 +83,25 @@ export class JudgedSteps {
     return this.#all.filter((judged) => judged.chatId === chatId && judged.stopped === "allowed");
   }
 
-  /** The work goes on without what was stopped. Returns whether there was something. */
+  /** What the user can still allow */
+  #stopped(chatId: string): Judged[] {
+    return this.list(chatId).filter(({ stopped }) => stopped === "open" || stopped === "skipped");
+  }
+
+  /** The user goes on without what was stopped. Returns whether there was something. */
   leave(chatId: string): boolean {
-    const isLeft = ({ chatId: of, stopped }: Judged) => of === chatId && (stopped === "open" || stopped === "allowed");
-    if (!this.#all.some(isLeft)) return false;
-    this.#save(this.#all.map((judged) => (isLeft(judged) ? { ...judged, stopped: "over" } : judged)));
-    return true;
+    return this.#mark([...this.#stopped(chatId), ...this.#allowed(chatId)], "over");
   }
 
   /** Called when a conversation is deleted. */
   forget(chatId: string): void {
     const others = this.#all.filter((judged) => judged.chatId !== chatId);
     if (others.length < this.#all.length) this.#save(others);
+  }
+
+  #mark(some: Judged[], stopped: Judged["stopped"]): boolean {
+    if (some.length > 0) this.#save(this.#all.map((one) => (some.includes(one) ? { ...one, stopped } : one)));
+    return some.length > 0;
   }
 
   #save(all: Judged[]): void {
@@ -119,4 +129,10 @@ function isSame(step: Step, question: Question): boolean {
   if (step.kind === "command") return question.kind === "command" && question.command === step.command;
   // The user allows a site for all commands of the conversation.
   return true;
+}
+
+/** Another command could need the same site for something that is fine. */
+function isAgain(step: Step, question: Question): boolean {
+  if (step.kind !== "network" || question.kind !== "network") return isSame(step, question);
+  return question.site === step.site && question.commands.at(-1) === step.commands.at(-1);
 }
