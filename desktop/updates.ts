@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { app, dialog, net, Notification } from "electron";
 import { readIfExists } from "../server/files.ts";
@@ -79,7 +79,14 @@ export class Updates {
 
   async #check(): Promise<void> {
     // Without a connection, the next check may succeed. This knows the proxy of the computer.
-    const answer = await net.fetch(`${this.#builds}/latest.json`, { cache: "no-store" }).catch(() => null);
+    const began = Date.now();
+    const say = (text: string) => process.env.TSUKIBITO_TRACE && appendFileSync(process.env.TSUKIBITO_TRACE, `${Date.now() - began} ms ${text}\n`);
+    say("asks");
+    const answer = await net.fetch(`${this.#builds}/latest.json`, { cache: "no-store" }).catch((error) => {
+      say(`FAILED ${error} ${error.cause ?? ""}`);
+      return null;
+    });
+    say(`got ${answer?.status}`);
     if (!answer?.ok) return;
     const { version } = (await answer.json()) as { version: string };
     // Any other version counts, so that a bad one can be taken back.
