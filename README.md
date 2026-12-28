@@ -166,6 +166,13 @@ When something is written anew, the version before stays. Choose an earlier one 
 
 A spreadsheet is an Excel file, which the experts write with its formulas. Beside the conversation you work in it as in Excel. The app saves each change right away, and all of them are one new version for as long as the file stays open. If somebody else saves the file meanwhile, you choose between the two. **What changed** lists the cells, rows and columns. If a file from Excel has something that the app doesn't know, such as pivot tables or macros, a line above it says so. Once you or an expert change the file, only the version before still has that.
 
+An expert can fill a sheet from a file with data, such as a CSV that a batch writes every day. The numbers go from that file into the sheet without a model, so also a large one costs next to no tokens. Above the spreadsheet you read which file the sheet comes from, and whether it has changed since:
+
+- **Read again** fills the sheet with what the file has now.
+- **Read another file** fills it from another one, such as that of the next day.
+
+Neither needs an expert or uses tokens. Each time is a new version, and **What changed** shows the difference. The other sheets keep their formulas and what you have typed there. What you have typed in the sheet with the data is replaced, but the version before still has it. A copy of one of your files among the results can be read again in the same way.
+
 They write there without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
 A project is a folder in `~/.tsukibito/projects`, which you can also edit by hand:

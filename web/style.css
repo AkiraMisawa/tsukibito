@@ -2435,6 +2435,20 @@ footer.sending {
   margin: 8px 16px;
 }
 
+.origins {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  margin-bottom: 8px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.origins .plain {
+  color: var(--link);
+}
+
 .sheet-frame {
   flex: 1;
   min-height: 0;
