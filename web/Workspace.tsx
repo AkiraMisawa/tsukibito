@@ -337,6 +337,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           experts={experts}
           models={models?.options ?? []}
           chats={chats.filter((chat) => chat.project === project.id)}
+          usage={usage.filter((record) => record.project === project.id)}
           onChange={reload}
         />
       );

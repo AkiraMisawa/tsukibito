@@ -19,11 +19,11 @@ type Names = { texts: Texts; chats: ChatSummary[]; experts: Named[]; projects: N
 
 const TOKENS: NumberStyle = { prefix: "", suffix: "", decimals: 0, grouped: true, signed: false };
 const DOLLARS: NumberStyle = { ...TOKENS, prefix: "$", decimals: 3 };
+const PERCENT: NumberStyle = { ...TOKENS, suffix: "%" };
 
 /** One row per expert, project, conversation, model or day. The most expensive ones come first. Without prices, tokens take the place of the cost. */
 export function usageTable(records: PricedUsage[], by: Grouping, names: Names): Table {
   const { groups, columns } = names.texts.usagePage;
-  const header = (text: string, number: NumberStyle | null = null) => ({ header: text, number });
   const priced = records.some(({ cost }) => cost !== null);
   const showUnreported = unreportedIn(records) > 0;
   const rows = [...Map.groupBy(records, (record) => keyOf(record, by)).values()].map((group) => {
@@ -45,7 +45,7 @@ export function usageTable(records: PricedUsage[], by: Grouping, names: Names): 
     };
   });
   if (by === "day") rows.sort((a, b) => a.texts[0]!.localeCompare(b.texts[0]!));
-  else rows.sort((a, b) => (b.total.cost ?? 0) - (a.total.cost ?? 0) || b.total.tokens - a.total.tokens);
+  else rows.sort(mostFirst);
 
   return {
     columns: [
@@ -69,10 +69,46 @@ export function usageTable(records: PricedUsage[], by: Grouping, names: Names): 
   };
 }
 
+/** One row per conversation, with how much of what was sent came from the cache */
+export function conversationTable(records: PricedUsage[], names: Names): Table {
+  const { groups, columns } = names.texts.usagePage;
+  const priced = records.some(({ cost }) => cost !== null);
+  const rows = [...Map.groupBy(records, ({ chatId }) => chatId).values()]
+    .map((group) => ({ group, total: spent(group) }))
+    .sort(mostFirst);
+  return {
+    columns: [
+      header(groups.chat),
+      header(groups.expert),
+      ...(priced ? [header(columns.cost, DOLLARS)] : []),
+      header(columns.tokens, TOKENS),
+      header(columns.cached, PERCENT),
+    ],
+    rows: rows.map(({ group, total: { cost, tokens } }) => {
+      const labels = labelsOf(group[0]!, "chat", names);
+      const share = percent(addUp(group, "cached"), addUp(group, "input"));
+      const numbers = [...(priced ? [cost] : []), tokens, share];
+      return {
+        texts: [...labels, ...numbers.map((number) => String(number ?? ""))],
+        numbers: [...labels.map(() => null), ...numbers],
+      };
+    }),
+  };
+}
+
+export type TokenKind = "cached" | "fresh" | "answers";
+
+/** What the tokens were, with the share of each in percent */
+export function tokenKinds(records: PricedUsage[]): { kind: TokenKind; tokens: number; share: number }[] {
+  const [input, cached, answers] = [addUp(records, "input"), addUp(records, "cached"), addUp(records, "output")];
+  const kinds = [["cached", cached], ["fresh", input - cached], ["answers", answers]] as const;
+  return kinds.map(([kind, tokens]) => ({ kind, tokens, share: percent(tokens, input + answers) }));
+}
+
 export function spent(records: PricedUsage[]): Spent {
   const costs = records.flatMap(({ cost }) => cost ?? []);
   return {
-    tokens: sum(records.map(({ input, output }) => input + output)),
+    tokens: addUp(records, "input") + addUp(records, "output"),
     cost: costs.length > 0 ? sum(costs) : null,
     complete: records.every(hasFullCost),
   };
@@ -165,6 +201,23 @@ function labelsOf(record: PricedUsage, by: Grouping, names: Names): string[] {
 function nameOf(expert: string | null, texts: Texts, experts: Named[]): string {
   if (!expert) return texts.manager;
   return experts.find(({ id }) => id === expert)?.name ?? expert;
+}
+
+function header(text: string, number: NumberStyle | null = null) {
+  return { header: text, number };
+}
+
+/** The most expensive ones first. Without prices, tokens take the place of the cost. */
+function mostFirst(a: { total: Spent }, b: { total: Spent }): number {
+  return (b.total.cost ?? 0) - (a.total.cost ?? 0) || b.total.tokens - a.total.tokens;
+}
+
+function percent(part: number, all: number): number {
+  return Math.round((100 * part) / (all || 1));
+}
+
+function addUp(records: PricedUsage[], key: "input" | "cached" | "output"): number {
+  return sum(records.map((record) => record[key]));
 }
 
 function sum(numbers: number[]): number {

@@ -393,6 +393,20 @@ export const ja: Texts = {
     held: "一覧の印だけ",
   },
 
+  projectUsage: {
+    manager: (own, all) => `今月は${all}のうち、付き人との会話が${own}です。`,
+    made: "この月にできたもの",
+    requests: "終わった依頼",
+    pullRequests: "プルリクエスト",
+    results: "成果物",
+    kinds: "トークンの内訳",
+    cached: "キャッシュから読んだ分",
+    fresh: "キャッシュになかった分",
+    answers: "モデルが書いた分",
+    kindsHint: "やり取りのたびに会話を送り直します。キャッシュから読んだ分は、料金がずっと安くなります。",
+    conversations: "会話ごと",
+  },
+
   states: { queued: "順番待ち", working: "作業中", waiting: "確認待ち", done: "完了" },
 
   composer: {
@@ -840,7 +854,7 @@ export const ja: Texts = {
       effortLabel: "依頼のエフォート",
     },
     settingsParts: "設定の分類",
-    parts: { general: "全般", notifications: "通知", places: "作業場所", state: "停止と削除" },
+    parts: { general: "全般", notifications: "通知", places: "作業場所", usage: "使用量", state: "停止と削除" },
     create: "作る",
     from: (title) => `会話「${title}」と、その中の依頼がここに移ります。`,
     newDetail: "目的ごとに、専門家とリポジトリと資料を束ねます",
@@ -890,6 +904,7 @@ export const ja: Texts = {
       yourTokens: "トークン（自分）",
       automaticTokens: "トークン（自動）",
       unreported: "金額不明の返答",
+      cached: "キャッシュ",
     },
     atLeast: (cost) => `${cost}以上`,
     deletedChat: "消した会話",

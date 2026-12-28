@@ -283,6 +283,7 @@ What the user has to do. No model is involved in any of it.
 - **USAGE-2** What was used stays on record when a conversation is deleted.
 - **USAGE-3** An AI credit of GitHub Copilot counts as $0.01, and an Azure OpenAI model as much as the settings say. Without a price, the page says that the cost is incomplete.
 - **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
+- **USAGE-5** The settings of a project show what it has used in a month: the cost, how many of the tokens came from the cache, each conversation, and how many requests, pull requests and results came out of it. Below the model for tsukibito stands how much of this month is its conversations.
 
 ## Screen
 
@@ -292,7 +293,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
-- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A table without numbers or with links stays as it is.
+- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A short one shows all of its rows, also while cells are selected. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen.
