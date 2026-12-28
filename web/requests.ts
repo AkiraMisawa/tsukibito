@@ -1,8 +1,9 @@
-import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { Activity, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
+import { currentStep } from "../shared/steps.ts";
 import { ask } from "./ApprovalCard.tsx";
 import { describeStanding } from "./PullRequestLine.tsx";
 
@@ -49,10 +50,14 @@ export function describeProgress(
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
   if (!request) return "";
-  const { state, problem, approvals, pullRequests, conclusion = "" } = request;
+  const { state, problem, approvals, pullRequests, steps, conclusion = "" } = request;
   if (problem) return explain(texts, problem);
   const review = describeReview(request, texts);
-  if (state === "working") return texts.home.working(name);
+  if (state === "working") {
+    if (!steps) return texts.home.working(name);
+    const { name: step, number, count } = currentStep(steps);
+    return texts.home.workingAt(name, step, number, count);
+  }
   if (state === "queued") {
     const project = projects.find(({ id }) => id === chat.project);
     return describeWait(name, project, chat.resumesAt !== undefined, texts);
@@ -62,6 +67,48 @@ export function describeProgress(
   if (review) return review;
   const needy = pullRequests.find(({ needsWork }) => needsWork);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
+}
+
+/** The parts of the list of a project, in the order of what matters most to the user */
+export const GROUPS = ["waiting", "look", "working", "queued", "done", "tidied"] as const;
+export type Group = (typeof GROUPS)[number];
+
+/** A result that nobody has opened and a pull request that is open are for the user to look at. */
+export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest): Group {
+  if (state !== "done") return state;
+  if (tidied) return "tidied";
+  return unopened || pullRequests.some(({ state }) => state === "open") ? "look" : "done";
+}
+
+/** The same as `describeProgress`, but in words that go after a name, and with what the expert does */
+export function describeStep(chat: ChatSummary, project: Project | undefined, texts: Texts): string {
+  const request = chat.request!;
+  const { state, problem, approvals, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
+  const { list } = texts.project;
+  if (problem) return explain(texts, problem);
+  if (approvals[0]) return ask(approvals[0], texts);
+  if (state === "working") {
+    if (!steps) return gist || describeActivity(activity, texts);
+    const { name, number, count } = currentStep(steps);
+    return list.step(name, number, count);
+  }
+  if (state === "queued") {
+    if (project && project.state !== "active") return list.paused;
+    return chat.resumesAt ? list.limited : list.queued;
+  }
+  const review = describeReview(request, texts);
+  if (review) return review;
+  if (state === "done") return conclusion || gist;
+  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  if (needy) return describePullRequest(needy, texts);
+  return stopped ? list.stopped : gist || list.awaitsReply;
+}
+
+export function describeActivity(activity: Activity | null | undefined, texts: Texts): string {
+  if (!activity) return texts.working;
+  const { tool, server } = activity;
+  if (server) return texts.running(`${server} / ${tool}`);
+  return texts.activities[tool] ?? texts.running(tool);
 }
 
 /** What came out of a review so far. undefined if there is nothing yet, or if it isn't a review */

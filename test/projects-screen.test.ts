@@ -181,8 +181,8 @@ test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
   await open();
   await goTo("Move the stock");
   await send("How many are there?");
-  await pane().getByRole("heading", { name: "Done 1" }).waitFor();
-  await pane().getByText("tsukibito, ").waitFor();
+  await pane().getByRole("heading", { name: "To look at 1" }).waitFor();
+  await pane().getByText("tsukibito It is 16").waitFor();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText("Sixteen boxes").waitFor();
   await pane().getByPlaceholder("Ask tsukibito").waitFor();
@@ -691,7 +691,7 @@ test("the user corrects the memory in the settings of a project", { tags: ["PROJ
   await expect.poll(saved).toBe("# At most 5 boxes\n\nBecause of the fire doors");
 });
 
-test("the conversation says when it goes on after a usage limit", { tags: ["CHAT-12"] }, async () => {
+test("the conversation says when it goes on after a usage limit", { tags: ["CHAT-12", "PROJ-25"] }, async () => {
   addExpert("stock", "Stock");
   let isOver = false;
   // Only the expert reaches it.
@@ -703,6 +703,7 @@ test("the conversation says when it goes on after a usage limit", { tags: ["CHAT
   await send("Count the stock");
   const waits = "Stock waits for the end of a usage limit, and then goes on.";
   await expect.poll(() => page.getByText(waits).count()).toBe(2);
+  expect(await pane().getByText("Goes on once a usage limit is over").count()).toBe(2);
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText(/A usage limit is reached. The next try is at \d\d:\d\d/).waitFor();
   expect(await page.getByRole("alert").count()).toBe(0);
@@ -745,7 +746,7 @@ test.skipIf(ahead !== 0)("the user sees what a project has used, and what for", 
   await reply().getByText("ok").waitFor();
   await goTo("Move the stock");
   await send("Count the stock");
-  await pane().getByRole("heading", { name: "Done 1" }).waitFor();
+  await pane().getByRole("heading", { name: "To look at 1" }).waitFor();
   await settle();
   await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
   await page.getByText("Its conversations took $2.00 of $6.00 in this month.").waitFor();

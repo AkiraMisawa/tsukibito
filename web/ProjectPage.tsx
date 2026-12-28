@@ -4,16 +4,16 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
-import { formatMoment } from "./dates.ts";
 import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, pageLink, projectLink, type ProjectView } from "./place.ts";
+import { pageLink, projectLink, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
-import { byUrgency, describePullRequest, stateOf } from "./requests.ts";
+import { initialListView, RequestList } from "./RequestList.tsx";
+import { stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
@@ -21,8 +21,6 @@ import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
-/** What has ended before is folded away */
-const MAX_DONE = 10;
 /** What can stand beside the conversation. The first one does if nothing else is chosen */
 const LISTS = ["requests", "tasks", "files", "triggers"] as const;
 
@@ -52,6 +50,7 @@ export function ProjectPage(props: Props) {
   const texts = useTexts().project;
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
+  const [listView, setListView] = useState(initialListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
   const { chats } = rest.overview;
@@ -125,7 +124,16 @@ export function ProjectPage(props: Props) {
             onError={report}
           />
         ) : (
-          <RequestList chats={own} talkId={open.talk} />
+          <RequestList
+            project={project}
+            chats={own}
+            files={files}
+            talkId={open.talk}
+            view={listView}
+            onViewChange={setListView}
+            onChange={rest.onChange}
+            onError={report}
+          />
         )}
       </div>
     );
@@ -233,80 +241,5 @@ function WidthButton({ wide, onChange }: WidthProps) {
         <path d={wide ? "M7.5 2.5v5h-5M10.5 15.5v-5h5" : "M10.5 3H15v4.5M7.5 15H3v-4.5"} />
       </svg>
     </button>
-  );
-}
-
-type RequestListProps = {
-  /** All conversations of the project */
-  chats: ChatSummary[];
-  /** The one beside the list */
-  talkId: string | null;
-};
-
-function RequestList({ chats, talkId }: RequestListProps) {
-  const { project: texts, states } = useTexts();
-  const requests = byUrgency(chats.filter(({ request }) => request));
-  const others = chats.filter(({ id, request }) => !request && id !== talkId);
-  const groups = [...Map.groupBy(requests, ({ request }) => request!.state)];
-
-  return (
-    <>
-      {requests.length === 0 && <p className="dim small">{texts.noRequests}</p>}
-      {groups.map(([state, chats]) => (
-        <section key={state}>
-          <h2>
-            {states[state]} <span className="dim">{chats.length}</span>
-          </h2>
-          <Rows chats={state === "done" ? chats.slice(0, MAX_DONE) : chats} />
-          {state === "done" && chats.length > MAX_DONE && (
-            <details>
-              <summary>{texts.older(chats.length - MAX_DONE)}</summary>
-              <Rows chats={chats.slice(MAX_DONE)} />
-            </details>
-          )}
-        </section>
-      ))}
-      {others.length > 0 && (
-        <details>
-          <summary>{texts.talks(others.length)}</summary>
-          <Rows chats={others} />
-        </details>
-      )}
-    </>
-  );
-}
-
-function Rows({ chats }: { chats: ChatSummary[] }) {
-  const allTexts = useTexts();
-  const texts = allTexts.project;
-  const language = useLanguage();
-  const people = usePeople();
-  return (
-    <ul>
-      {chats.map((chat) => {
-        const { id, title, updatedAt, request } = chat;
-        const { name, shape } = people(request?.expert);
-        return (
-          <li key={id}>
-            <a className="item with-face" href={chatLink(id)}>
-              <Face shape={shape} state={stateOf(chat)} />
-              <span>
-                <b>{title}</b>
-                <small>{texts.writtenBy(name, formatMoment(updatedAt, language))}</small>
-                {request?.problem && (
-                  <small className="alert">{explain(allTexts, request.problem)}</small>
-                )}
-                {request?.pullRequests.map((each) => (
-                  <small key={each.url} className={each.needsWork ? "alert" : undefined}>
-                    {describePullRequest(each, allTexts)}
-                  </small>
-                ))}
-              </span>
-              {request?.unread && <i className="dot" role="img" aria-label={texts.news.fresh(1)} />}
-            </a>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

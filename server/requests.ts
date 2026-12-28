@@ -1,5 +1,6 @@
 import type { RequestOrigin } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
+import type { Steps } from "../shared/steps.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
 export type RequestRecord = {
@@ -25,12 +26,34 @@ export type RequestRecord = {
   workspace?: string;
   /** Why it ended early */
   problem?: Problem;
-  /** Whether it ended without the user having seen it */
+  /** Whether it ended without the user having seen it, also in the conversation that made it */
   unread?: boolean;
+  /** Whether the user hasn't opened it since it ended */
+  unopened?: boolean;
+  /** Whether the user has put it away */
+  tidied?: boolean;
+  /** Whether the user has ended the last reply */
+  stopped?: boolean;
+  /** One line of what the expert has written last */
+  gist?: string;
+  steps?: Steps;
   done: boolean;
   /** One line */
   conclusion?: string;
 };
+
+/**
+ * How a request ended the last time doesn't count any more once it goes on. The steps do as long as
+ * it wasn't done.
+ */
+export function goOn(record: RequestRecord): RequestRecord {
+  return {
+    ...record,
+    ...{ done: false, stopped: undefined, problem: undefined, gist: undefined },
+    ...{ unread: undefined, unopened: undefined, tidied: undefined },
+    steps: record.done ? undefined : record.steps,
+  };
+}
 
 /** What we know about requests to experts, by conversation id. The SDK keeps the conversations. */
 export class Requests {
