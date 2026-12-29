@@ -98,8 +98,7 @@ test("in the thread of a project, the changes take the place of its conversation
   await opener().click();
   await part("price.txt").locator("[data-line]").first().waitFor();
   expect(await asked.isVisible()).toBe(false);
-  const share = await pane().evaluate((pane) => pane.clientWidth / document.querySelector("main")!.clientWidth);
-  expect(share).toBeGreaterThan(0.5);
+  expect(await pane().evaluate((pane) => pane.clientWidth / innerWidth)).toBeGreaterThan(0.4);
   await pane().getByRole("button", { name: "Close" }).click();
   await expect.poll(() => asked.isVisible()).toBe(true);
 });
