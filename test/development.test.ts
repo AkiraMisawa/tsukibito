@@ -873,13 +873,15 @@ test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"
   const secret = join(home, "secret.txt");
   writeFileSync(secret, "only for the user");
   const commands = ["echo one > one.txt", "echo two > two.txt", `cat "${secret}"`, "echo three"];
+  // Whole commands, because the name of a temporary folder can contain any short word.
+  const declined = [commands[0]!, commands[2]!];
   const { questions } = await runInCopy(commands, (question) =>
-    question.kind === "command" && /one|cat/.test(question.command) ? "deny" : "once",
+    question.kind === "command" && declined.some((text) => question.command.endsWith(text)) ? "deny" : "once",
   );
   expect(questions.map(({ kind }) => kind)).toEqual(commands.map(() => "command"));
   expect(lastBody()).not.toContain("only for the user");
   expect(existsSync(copy("one.txt"))).toBe(false);
-  expect(existsSync(copy("two.txt"))).toBe(true);
+  expect(existsSync(copy("two.txt")), outputs().join("\n")).toBe(true);
 });
 
 test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tags: ["DEV-6"] }, async () => {
