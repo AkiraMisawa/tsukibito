@@ -717,7 +717,7 @@ test.runIf(SANDBOX)("a program that needed help starts at once the next time", {
   expect(await known()).toMatchObject([{ uses: 2 }]);
 });
 
-test.runIf(SANDBOX)("what the sandbox stops again is proposed for tsukibito itself", { tags: ["DEV-31"] }, async () => {
+test.runIf(SANDBOX)("what the sandbox stops again is proposed for tsukibito itself", { tags: ["DEV-33"] }, async () => {
   addExpert("own", "Keeper", "repositories: [https://forge.invalid/kim/tsukibito.git]\n");
   const before = { place: "forge.invalid/acme/rates", command: "npm test", at: new Date().toISOString(), program: "npm" };
   const seen = ["a", "b"].map((chat) => ({ ...before, chat, id: "listen", wanted: "listen", code: "EPERM", outside: false }));

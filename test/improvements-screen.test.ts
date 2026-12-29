@@ -7,7 +7,7 @@ const proposal = (name: string) => page.getByRole("region", { name });
 const SERVER = "Let commands in the sandbox start a server on this computer";
 const PROGRAM = "Get npm to work in the sandbox";
 
-test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, async () => {
+test("the user has the app improved, or puts it off", { tags: ["DEV-33"] }, async () => {
   addExpert("dev", "Developer", "repositories: [https://forge.invalid/kim/tsukibito.git]\n");
   const at = new Date().toISOString();
   const seen = ["a", "b", "c"].flatMap((chat) => {

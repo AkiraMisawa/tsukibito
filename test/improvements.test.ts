@@ -17,7 +17,7 @@ function count(isAllowed = (_: string) => false) {
   return { improvements, run, list: () => new Improvements(path, isAllowed).list("dev") };
 }
 
-test("what is stopped in three requests is proposed once, without names", { tags: ["DEV-31"] }, () => {
+test("what is stopped in three requests is proposed once, without names", { tags: ["DEV-33"] }, () => {
   const { improvements, run, list } = count();
   run("a", `/home/kim/secret-plan/run.js\n${NO_SERVER}`);
   run("a", NO_SERVER);
@@ -32,7 +32,7 @@ test("what is stopped in three requests is proposed once, without names", { tags
   expect(improvements.list(undefined)).toEqual([]);
 });
 
-test("an answer holds until the same has come back as often, or for good", { tags: ["DEV-31"] }, () => {
+test("an answer holds until the same has come back as often, or for good", { tags: ["DEV-33"] }, () => {
   const { improvements, run, list } = count();
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
@@ -59,7 +59,7 @@ test("an answer holds until the same has come back as often, or for good", { tag
   expect(list()).toEqual([]);
 });
 
-test("a command that has to run outside each time counts, unless the user allows it for good", { tags: ["DEV-31"] }, () => {
+test("a command that has to run outside each time counts, unless the user allows it for good", { tags: ["DEV-33"] }, () => {
   let isAllowed = false;
   const { improvements, run, list } = count(() => isAllowed);
   // Copilot asks by itself to run it outside, and doesn't say why it was stopped.
@@ -72,7 +72,7 @@ test("a command that has to run outside each time counts, unless the user allows
   expect(list()).toEqual([]);
 });
 
-test("the app tells what a command wanted from what it says", { tags: ["DEV-31"] }, () => {
+test("the app tells what a command wanted from what it says", { tags: ["DEV-33"] }, () => {
   const { improvements, run, list } = count();
   const wantedBy = (output: string, command = "npm test") => {
     for (const chat of ["a", "b", "c"]) run(`${chat} ${output}`, output, { command });
