@@ -1,0 +1,85 @@
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import { WebServer } from "../server/webServer.ts";
+import type { Approval, Decision } from "../shared/chat.ts";
+import type { Call } from "./fake-azure.ts";
+import type { FakeForge } from "./fake-forge.ts";
+import { addExpert, hiddenFolder } from "./folders.ts";
+import { app, azure, createChat, desktop, FIRST, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { openView } from "./view.ts";
+import { startForge } from "./web-app/start.ts";
+
+const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
+const COMMAND = "node server.mjs $PORT";
+const START: Call = { name: "start_web_app", args: { repository: "pricer", command: COMMAND, path: "/orders" } };
+const USE: Call = { name: "use_web_app", args: { steps: ["press Find"], picture: true } };
+
+/** Has an expert make these calls, and answers its questions. Returns those that aren't about the repository. */
+async function work(forge: FakeForge, calls: Call[], { hasBrowser = true, answer = "once" as Decision } = {}) {
+  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
+  desktop.openView = hasBrowser ? openView : undefined;
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat({ expert: "dev" });
+  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
+  const questions: Approval[] = [];
+  for (;;) {
+    const known = ({ id }: Approval) => questions.some((one) => one.id === id);
+    const state = await watchUntil(id, (s) => !s.approvals.every(known) || (!s.running && s.messages.length > 1));
+    const question = state.approvals.find((one) => !known(one));
+    if (!question) return { id, questions: questions.filter(({ kind }) => kind !== "repository") };
+    questions.push(question);
+    const decision = question.kind === "repository" ? "once" : answer;
+    await post(`/api/chats/${id}/approvals/${question.id}`, { decision });
+  }
+}
+
+const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
+const isThere = (address: string) => fetch(address).then(() => true, () => false);
+const addressIn = (body: string) => `http://localhost:${/Ready on (\d+)/.exec(body)![1]}`;
+
+test("an expert tries the web app that it changes", { tags: ["WEB-1", "WEB-2", "WEB-3", "WEB-5"] }, async () => {
+  vi.spyOn(WebServer, "hasSandbox").mockResolvedValue(await WebServer.hasSandbox());
+  const { id, questions } = await work(await startForge(), [OPEN, START, USE]);
+  if (await WebServer.hasSandbox()) expect(questions).toEqual([]);
+  const body = lastBody();
+  expect(body).toContain("also try it with start_web_app");
+  expect(body).toContain('/orders \\"Limits');
+  expect(body).toContain("Loaded late");
+  // The picture that it has asked for
+  expect(body).toMatch(/iVBORw0KGgo[\w+/=]{1000}/);
+  expect(await isThere(addressIn(body))).toBe(true);
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
+  expect(await isThere(addressIn(body))).toBe(false);
+});
+
+test("without a sandbox, the user allows the server like a command", { tags: ["WEB-2"] }, async () => {
+  vi.spyOn(WebServer, "hasSandbox").mockResolvedValue(false);
+  const forge = await startForge();
+  const { questions } = await work(forge, [START, OPEN, START, USE], { answer: "deny" });
+  expect(questions).toMatchObject([{ kind: "command", inCopy: COMMAND, repository: { name: "pricer" } }]);
+  const body = lastBody();
+  expect(body).toContain("Call open_repository first");
+  expect(body).toContain("The user declined");
+  expect(body).toContain("No web app is open");
+
+  // Once it is allowed for good in the repository, nobody is asked again.
+  expect((await work(forge, [OPEN, START], { answer: "always" })).questions).toHaveLength(1);
+  expect(lastBody()).toContain("# Limits of today");
+  expect((await work(forge, [OPEN, START])).questions).toEqual([]);
+  expect(lastBody()).toContain("# Limits of today");
+});
+
+test.runIf(await WebServer.hasSandbox())("the server sees what was opened for commands", { tags: ["WEB-2"] }, async () => {
+  const data = join(hiddenFolder(), "data");
+  const start = { ...START, args: { ...START.args, command: `cat "${data}/prices.txt" && exit 1` } };
+  const ask = { name: "ask_for_access", args: { repository: "pricer", kind: "folder", target: data, reason: "It has the prices" } };
+  const { questions } = await work(await startForge(), [OPEN, start, ask, start]);
+  expect(questions).toMatchObject([{ kind: "folder", path: data }]);
+  expect(lastBody().split("four apples")).toHaveLength(2);
+});
+
+test("there are no such tools without the browser of the desktop app", { tags: ["WEB-1"] }, async () => {
+  await work(await startForge(), [OPEN], { hasBrowser: false });
+  expect(lastBody()).toContain("open_repository");
+  expect(lastBody()).not.toContain("web_app");
+});

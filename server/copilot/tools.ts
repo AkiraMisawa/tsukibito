@@ -12,7 +12,15 @@ export function toSdkTool({ name, description, parameters, rare, run }: Tool): S
     handler: async (input, { sessionId, toolCallId, signal }) => {
       const output = await run(input, { chatId: sessionId, callId: toolCallId, signal });
       if (typeof output === "string") return output;
-      return { textResultForLlm: output.text, resultType: "success", sessionLog: output.log };
+      const { text, log, picture } = output;
+      return {
+        textResultForLlm: text,
+        resultType: "success",
+        sessionLog: log,
+        ...(picture && {
+          binaryResultsForLlm: [{ type: "image", mimeType: "image/png", data: picture.toString("base64") }],
+        }),
+      };
     },
   }) as SdkTool;
 }

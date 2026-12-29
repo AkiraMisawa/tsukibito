@@ -326,6 +326,8 @@ In the sandbox, commands can write only to the copies of the request and to temp
 
 When something else is missing, an expert can ask for a folder to read, for a site, or to run a command outside of the sandbox, and says why. You allow it for this request, or always for this repository, and the expert goes on. With **Always**, exactly this folder, site or command needs no question there any more. Such a command, for example `npm test`, has all your rights, whatever the expert has written into the tests. Nobody asks you for the places of keys and sign-ins: only the settings below open them. In the automatic mode, what your request needs [goes ahead](#permissions). You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
+If the expert changes a web app, it can also try it in the desktop app. It names the command that starts the server, and then reads the pages, fills in forms and presses buttons in a browser that you don't see. The server runs in a sandbox that reaches nothing on the network, and the pages reach only that server, so an app that needs data from elsewhere shows none. On Windows, and on Linux without `bubblewrap`, the server runs outside of the sandbox, and starting it is a question like for any other command. The server ends with the conversation, or 15 minutes after its last use.
+
 **Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
 
 ```json

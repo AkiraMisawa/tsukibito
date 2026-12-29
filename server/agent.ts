@@ -67,7 +67,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
-import type { OpenCopy } from "./openCopies.ts";
+import { goTo, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
@@ -77,7 +77,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
-import { whyClosed, type Wanted } from "./reach.ts";
+import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -88,6 +88,8 @@ import { managerTools, projectTools, requestTools, reviewerTools } from "./tools
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
+import { WebApps } from "./webApps.ts";
+import type { OpenView } from "./webPage.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
@@ -134,6 +136,8 @@ type AgentOptions = {
   tasks: Tasks;
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
+  /** The browser of the app, which it only has in a window of its own */
+  openView?: OpenView;
 };
 
 /** A conversation that is about to begin */
@@ -198,6 +202,8 @@ export class Agent {
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
+  /** null where the app has no browser */
+  readonly webApps: WebApps | null;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -222,8 +228,9 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
   ) {
+    this.webApps = openView ? new WebApps(openView) : null;
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
@@ -930,6 +937,17 @@ export class Agent {
     return this.permissions.commandsFor(place);
   }
 
+  /** Asks whether a command may run in a copy, outside of a sandbox */
+  async confirmCommand(chatId: string, directory: string, command: string): Promise<boolean> {
+    const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
+    return this.confirm(chatId, withRepository({ kind: "command", command: goTo(directory, command) }, copies));
+  }
+
+  /** The folders that were opened to the commands of a conversation so far */
+  openedTo(chatId: string): string[] {
+    return this.#chats.get(chatId)!.openedFolders;
+  }
+
   /** See `Chat` */
   askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
     return this.#chats.get(chatId)!.askForAccess(wanted);
@@ -1069,7 +1087,7 @@ export class Agent {
     for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
-    await chat?.close();
+    await Promise.all([chat?.close(), this.webApps?.close(id)]);
     await this.#engine.delete(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
@@ -1101,6 +1119,7 @@ export class Agent {
     this.pullRequests.stop();
     this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
+    await this.webApps?.stop();
     await this.#engine.stop();
   }
 
@@ -1582,26 +1601,32 @@ export class Agent {
     const copies = () => this.#copiesOf(chatId, request);
     const opened = this.#openedFor(chatId, copies());
     const targets = (kind: AllowedKind) => opened.flatMap((one) => (one.kind === kind ? one.target : []));
+    const commands = workspace === null ? null : {
+      directory: workspace,
+      readable: [
+        directory ?? [],
+        folders.flatMap((folder) => without(closed, folder)),
+        open,
+        repositories.map((one) => this.repositories.store(one)),
+      ].flat(),
+      opened: [...programs, ...targets("folder")],
+      sites: targets("connection"),
+      hidden,
+      closed,
+    };
     return {
       role: {
         directory,
         writable,
-        workspace: workspace === null ? null : {
-          directory: workspace,
-          readable: [
-            directory ?? [],
-            folders.flatMap((folder) => without(closed, folder)),
-            open,
-            repositories.map((one) => this.repositories.store(one)),
-          ].flat(),
-          opened: [...programs, ...targets("folder")],
-          sites: targets("connection"),
-          hidden,
-          closed,
-        },
-        instructions: requestInstructions({ ...place, files, automatic: trigger !== undefined }),
+        workspace: commands,
+        instructions: requestInstructions({
+          ...place,
+          files,
+          automatic: trigger !== undefined,
+          triesWebApps: this.webApps !== null,
+        }),
         extraInstructions,
-        tools: requestTools(this, { ...place, workspace: id }),
+        tools: requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
         mcpServers: Object.fromEntries(allowed),
       },
       // What its commands can read is open to its other tools, too.
@@ -1763,8 +1788,8 @@ export class Agent {
   /** If someone opens it again in the meantime, they wait until it is closed. */
   #close(id: string, chat: Chat): Promise<void> {
     this.#chats.delete(id);
-    const closing = chat
-      .close()
+    const closing = Promise.all([chat.close(), this.webApps?.close(id)])
+      .then(() => {})
       .catch((error) => console.error("Could not close a conversation", error))
       .finally(() => this.#closing.delete(id));
     this.#closing.set(id, closing);

@@ -5,7 +5,7 @@ import type { Question } from "../shared/chat.ts";
 import { toSite } from "../shared/permissions.ts";
 import { expandHome } from "./files.ts";
 import { placesOfKeys } from "./homeFolder.ts";
-import { inCopy, type OpenCopy } from "./openCopies.ts";
+import { goTo, inCopy, type OpenCopy } from "./openCopies.ts";
 import { isInside, isLocal } from "./permissions.ts";
 import { SHARED_PLACES, withoutLinks } from "./sandbox.ts";
 import { isSecretFile } from "./secretText.ts";
@@ -43,7 +43,7 @@ export function toQuestion(wanted: Wanted, copies: OpenCopy[], commands: string[
   if (!copy) throw new Error("Get a copy with open_repository first.");
   const about = { repository: toRepository(copy), said };
   if (kind === "command") {
-    const command = inCopy(target, [copy]) ? target : `cd "${copy.directory}" && ${target}`;
+    const command = inCopy(target, [copy]) ? target : goTo(copy.directory, target);
     return { ...withRepository({ kind, command }, [copy]), said };
   }
   if (kind === "site") {

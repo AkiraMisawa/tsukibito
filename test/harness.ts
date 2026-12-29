@@ -10,6 +10,7 @@ import { createApp } from "../server/app.ts";
 import { configPath } from "../server/config.ts";
 import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
+import type { OpenView } from "../server/webPage.ts";
 import { applyChatEvent, emptyChat, type ChatState } from "../shared/chat.ts";
 import { condition } from "./conditions.ts";
 import { describeConversation, forgetConversation } from "./conversation.ts";
@@ -37,6 +38,8 @@ export let home: string;
 export let azure: FakeModel;
 export let host: Host;
 export let app: Hono;
+/** What the desktop app has in addition. Only some tests set it, before they start the app again */
+export const desktop: { openView?: OpenView } = {};
 
 export async function start(more: object = {}) {
   const models = [{ id: "gpt-5", deployment: "first" }, { id: "gpt-4.1", deployment: "second" }];
@@ -46,7 +49,7 @@ export async function start(more: object = {}) {
   // Only some tests are about the judge. The others answer every question themselves.
   const config = { ...supplier, permissions: { mode: "allowlist" }, ...more };
   writeFileSync(configPath(home), JSON.stringify(config));
-  host = await Host.start(home);
+  host = await Host.start(home, desktop.openView);
   app = createApp(host, inject("webRoot"));
 }
 
@@ -55,6 +58,7 @@ const startFake = (options: FakeOptions) =>
 
 beforeEach(async () => {
   forgetConversation();
+  desktop.openView = undefined;
   vi.stubEnv("AZURE_OPENAI_API_KEY", "test-key");
   vi.stubEnv("TEST_CLAUDE_KEY", "test-key");
   // The only sign-in from outside that the app accepts
