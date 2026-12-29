@@ -20,7 +20,7 @@ export const ONLY_SHOWS = /\s--?(?:h|help|version|dry-run)\b/;
 
 /** Commands that only look at something. What they show can be the reason, but it isn't what was wanted. */
 const ONLY_READS =
-  /^(?:\(?\s*)?(?:cat|cd|diff|echo|env|file|find|grep|head|less|ls|printenv|pwd|readlink|rg|sed -n|stat|tail|test|type|wc|which|git (?:-\S+ )*(?:branch|check-ignore|diff|log|ls-files|show|status))\b/;
+  /^(?:\(?\s*)?(?:cat|cd|diff|echo|env(?=\s*$)|file|find|grep|head|less|ls|printenv|pwd|readlink|rg|sed -n|stat|tail|test|type|wc|which|git (?:-[cC] \S+ |-\S+ )*(?:branch|check-ignore|diff|log|ls-files|show|status))\b/;
 
 type Command = { place: string; command: string };
 
@@ -57,6 +57,11 @@ export class Unsolved {
     this.#keep(chatId, (one) => one.place !== place);
   }
 
+  /** Whether there are any. */
+  has(chatId: string): boolean {
+    return (this.#commands.get(chatId) ?? []).length > 0;
+  }
+
   /** Returns them and forgets them. Also for when a conversation begins with something else. */
   take(chatId: string): string[] {
     const commands = this.#commands.get(chatId) ?? [];
@@ -68,6 +73,9 @@ export class Unsolved {
     this.#commands.set(chatId, (this.#commands.get(chatId) ?? []).filter(isLeft));
   }
 }
+
+/** What an expert hears if the user doesn't let a command leave the sandbox that has stopped it */
+export const LESS = "ask_for_access can still open a single folder or site to the commands inside it, if that is what was missing.";
 
 /** What an expert hears that is about to end its answer without them */
 export function describeUnsolved(commands: string[]): string {

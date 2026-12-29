@@ -342,6 +342,8 @@ export const ja: Texts = {
       failed: (exitCode = 1) => `失敗（終了コード${exitCode}）`,
       outdated: () => "最後の変更より前に実行",
       hidden: () => "結果が不明",
+      empty: () => "テストが0件",
+      "no-test": () => "何も確かめないコマンド",
       stopped: () => "サンドボックスが止めました",
       "not-run": () => "未実行",
     },

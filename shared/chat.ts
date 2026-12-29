@@ -96,10 +96,13 @@ export type Tests = {
   said?: string;
 };
 
-/** "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended */
+/**
+ * "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended, "empty"
+ * if no test has run, "no-test" if the command ends well whatever the code does
+ */
 export type Tried = {
   command: string;
-  result: "passed" | "failed" | "outdated" | "hidden" | "stopped" | "not-run";
+  result: "passed" | "failed" | "outdated" | "hidden" | "empty" | "no-test" | "stopped" | "not-run";
   exitCode?: number;
 };
 

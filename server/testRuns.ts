@@ -1,10 +1,11 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Tests, Tried } from "../shared/chat.ts";
-import { inCopy, type OpenCopy } from "./openCopies.ts";
+import { inCopy, whereRun, type OpenCopy } from "./openCopies.ts";
+import { ranNoTest, writtenBy } from "./testOutput.ts";
 
-/** `exitCode` is null if the sandbox has stopped it. */
-type Run = { command: string; exitCode: number | null; endedAt: number };
+/** `exitCode` is null if the sandbox has stopped it. `isEmpty` if its output says that no test has run. */
+type Run = { command: string; exitCode: number | null; endedAt: number; isEmpty: boolean };
 
 /** So many runs of each conversation are kept. */
 const LATEST = 200;
@@ -23,9 +24,16 @@ export class TestRuns {
   /** When a copy got what others have changed, by conversation and repository */
   readonly #takenIn = new Map<string, number>();
 
-  note(chatId: string, { command, exitCode }: Pick<Run, "command" | "exitCode">, endedAt = Date.now()): void {
+  note(
+    chatId: string,
+    { command, exitCode, output = "" }: Pick<Run, "command" | "exitCode"> & { output?: string },
+    copies: OpenCopy[] = [],
+    endedAt = Date.now(),
+  ): void {
+    const place = whereRun(command, copies);
+    const isEmpty = ranNoTest(place ? `${output}\n${writtenBy(place.command, place.copy.directory)}` : output);
     const runs = this.#runs.get(chatId) ?? [];
-    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt }].slice(-LATEST));
+    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt, isEmpty }].slice(-LATEST));
   }
 
   /** Called when a copy has got what others have changed. The tests then have to show that both work together. */
@@ -50,6 +58,8 @@ export class TestRuns {
         if (run.exitCode === null) return { command, result: "stopped" };
         if (run.endedAt < changedAt) return { command, result: "outdated" };
         if (hidesResult(run.command, copies)) return { command, result: "hidden" };
+        if (run.exitCode === 0 && testsNothing(command)) return { command, result: "no-test" };
+        if (run.exitCode === 0 && run.isEmpty && isAboutTests(command, run)) return { command, result: "empty" };
         return run.exitCode === 0 ? { command, result: "passed" } : { command, result: "failed", exitCode: run.exitCode };
       },
     );
@@ -83,6 +93,8 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
   failed: "failed",
   outdated: "ran before the last change of the files",
   hidden: "its exit code says nothing, because of a pipe, a ; or ||. Send long output to a file instead",
+  empty: "ran no test at all: none was found or wanted, or all were skipped",
+  "no-test": "ends well whatever the code does, so it tests nothing",
   stopped: "was stopped by the sandbox",
   "not-run": "has not run in this copy, or was still running",
 };
@@ -90,14 +102,16 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
 export const SENT_BACK = "The user hasn't seen this yet, because it isn't tested";
 
 /** What the expert hears when its change goes back */
-export function describeMissing({ tried }: Tests): string {
+export function describeMissing({ tried, said }: Tests): string {
   const open = tried.flatMap(({ command, result, exitCode }) =>
     result === "passed" ? [] : [`- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`],
   );
   return [
     `${SENT_BACK}:`,
-    ...(open.length > 0 ? open : ["- tests names no command that has passed, or untested says that something is missing"]),
-    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides.",
+    ...open,
+    ...(tried.length === 0 ? ["- tests names no command"] : []),
+    ...(said ? [`- untested says: ${said}`] : []),
+    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides. Leave it out if the tests have run in another way than usual, or for checks that nobody has set up.",
   ].join("\n");
 }
 
@@ -115,6 +129,21 @@ function ran({ command }: Run, wanted: string, copy: OpenCopy, copies: OpenCopy[
   if (found ? found.copy.place !== copy.place : copies.length > 1) return false;
   const text = found?.command ?? command.trim();
   return text === wanted || text.split("&&").some((part) => part.trim() === wanted);
+}
+
+/** Commands that end well whatever the code does. `diff` and `grep` aren't, because they can compare. */
+const SHOWS =
+  /^\(?\s*(?:cat|cd|echo|env(?=\s*$)|file|find|head|less|ls|printenv|printf|pwd|sed -n|sleep|stat|tail|true|type|wc|which|git (?:-[cC] \S+ |-\S+ )*(?:branch|diff|log|ls-files|show|status))(?![\w-])(?!.*\s--(?:exit-code|quiet)\b)/;
+const ASKS_PROGRAM = /\s--(?:help|version)\b/;
+
+function testsNothing(command: string): boolean {
+  return command.split(/&&|\n/).every((part) => SHOWS.test(part.trim()) || ASKS_PROGRAM.test(part));
+}
+
+/** Whether what an output says about tests is about this command, and not about another one that ran with it */
+function isAboutTests(command: string, run: Run): boolean {
+  const parts = run.command.split("&&").filter((part) => !/^\s*cd\s/.test(part));
+  return parts.length === 1 || /test|spec|jest|mocha|playwright/i.test(command);
 }
 
 const PIPEFAIL = /^\s*set -\w*o pipefail\s*(?:;|&&|\n)\s*/;
