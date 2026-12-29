@@ -24,7 +24,16 @@ describe("model options", () => {
 
   test("sends the deployment name to Azure", { tags: ["CONF-1"] }, () => {
     const { models } = azureModels(config, { AZURE_OPENAI_API_KEY: "key" });
-    expect(models).toEqual([{ provider: "azure", id: "gpt-5", wireModel: "my-gpt5" }]);
+    expect(models).toMatchObject([{ provider: "azure", id: "gpt-5", wireModel: "my-gpt5" }]);
+  });
+
+  test("knows which models of Azure see a picture that a tool returns", { tags: ["WEB-5"] }, () => {
+    const seeing = ["gpt-5", "gpt-5.1-codex", "gpt-4.1-mini", "gpt-4o", "o3", "o4-mini"];
+    const others = ["gpt-4", "gpt-35-turbo", "o1-mini", "o3-mini", "deepseek-r1"];
+    const models = [...seeing, ...others].map((id) => ({ id }));
+    const settings = parseConfig(JSON.stringify({ azure: { baseUrl: "https://example.com", models } }));
+    const offered = azureModels(settings, { AZURE_OPENAI_API_KEY: "key" }).models!;
+    expect(offered.filter(({ capabilities }) => capabilities?.supports?.vision).map(({ id }) => id)).toEqual(seeing);
   });
 
   test("lists auto first and leaves out models that the company has disabled", { tags: ["CONF-1"] }, () => {

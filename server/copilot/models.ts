@@ -8,6 +8,8 @@ import { UserError } from "../errors.ts";
 /** Azure OpenAI doesn't tell which models can be given an effort, nor which levels they take. */
 const REASONING_MODEL = /^(o1(?!-mini|-preview)|o[3-9]|gpt-[5-9](?!.*chat))/;
 const USUAL_EFFORTS: Effort[] = ["low", "medium", "high"];
+/** The SDK leaves the pictures of tools out for a model of Azure OpenAI, unless it hears that the model sees them. */
+const SEES_PICTURES = /^(gpt-4o|gpt-4\.1|gpt-[5-9]|o1(?!-mini|-preview)|o3(?!-mini)|o[4-9])/;
 
 type AzureModels = { providers?: NamedProviderConfig[]; models?: ProviderModelConfig[] };
 
@@ -34,6 +36,7 @@ export function azureModels(config: Config, env: NodeJS.ProcessEnv = process.env
       provider: AZURE,
       id,
       wireModel: deployment ?? id,
+      ...(SEES_PICTURES.test(id) && { capabilities: { supports: { vision: true } } }),
     })),
   };
 }

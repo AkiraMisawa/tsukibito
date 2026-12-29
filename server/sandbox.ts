@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import type { View } from "./ownSandbox.ts";
 import { isInside, realPath, routeBetween } from "./permissions.ts";
 
 /** Where an expert changes code, and what its commands may see */
@@ -68,6 +69,12 @@ function namesIn(folder: string): string[] {
 export function openHome({ hidden, closed }: Pick<Workspace, "hidden" | "closed">): string[] {
   const home = homedir();
   return hidden.includes(home) ? [] : without([...hidden, ...closed], home);
+}
+
+/** The same for a program in the sandbox of the app, see ownSandbox.ts */
+export function whatCommandsSee({ readable, programs, hidden, closed }: Workspace): View {
+  const usual = programFolders().flatMap((folder) => without(closed, folder));
+  return { hidden: [...hidden, ...closed], open: [...readable, ...programs, ...usual] };
 }
 
 /** Variables that name a place for caches, with a folder for it. The usual one can be hidden. */

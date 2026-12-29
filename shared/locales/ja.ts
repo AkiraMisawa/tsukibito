@@ -157,6 +157,8 @@ export const ja: Texts = {
     powershell: "コマンドを実行しています",
     open_repository: "リポジトリを取得しています",
     update_copy: "ほかの人の変更を取り込んでいます",
+    start_web_app: "Webアプリを起動しています",
+    use_web_app: "Webアプリを試しています",
     propose_change: "プルリクエストを準備しています",
     read_feedback: "プルリクエストへの指摘を読んでいます",
     begin_on_comments: "自動実行を準備しています",

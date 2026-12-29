@@ -14,8 +14,9 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { CommandRun } from "./engine.ts";
 import { isInside } from "./permissions.ts";
 import type { HomeFolder } from "./homeFolder.ts";
+import type { View } from "./ownSandbox.ts";
 import { programFolders, searchPath, without, withoutLinks } from "./sandbox.ts";
-import { tryProgram, type View } from "./trial.ts";
+import { tryProgram } from "./trial.ts";
 
 /** Programs, by the files that show the need for them */
 const USUAL_FOR: [RegExp, string[]][] = [

@@ -24,6 +24,7 @@ import { explain } from "../shared/problems.ts";
 import { useShellPath } from "./environment.ts";
 import { barsPicture, picture } from "./picture.ts";
 import { Updates } from "./updates.ts";
+import { openView } from "./view.ts";
 
 const NAME = "tsukibito";
 const MAC = process.platform === "darwin";
@@ -59,7 +60,7 @@ async function start(): Promise<void> {
   if (experts) process.env.TSUKIBITO_EXPERTS ??= experts;
   if (models) process.env.TSUKIBITO_MODELS ??= models;
 
-  const { host: started, address } = await serveApp(home);
+  const { host: started, address } = await serveApp(home, openView);
   host = started;
   if (app.isPackaged) integrate(started.config.startAtLogin);
   window = createWindow(address);

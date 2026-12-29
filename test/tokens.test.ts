@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { addExpert, write } from "./folders.ts";
-import { azure, createChat, FIRST, home, post, watchUntil, WITH_CLAUDE } from "./harness.ts";
+import { azure, createChat, desktop, FIRST, home, post, restartWith, watchUntil, WITH_CLAUDE } from "./harness.ts";
+import { openView } from "./view.ts";
 
 type Body = { instructions: string; tools: object[]; input: { role?: string }[] };
 
@@ -17,6 +18,7 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // added 1,000 characters later, and the one for steps 700. What each has to know about feedback on pull requests
 // added 250 for tsukibito and 900 for an expert with repositories, how a report shows files 180 in a project, and
 // what has tested a change 300. Asking the others in a project added 1,100 for an expert.
+// Trying web apps added 1,100 for an expert with repositories, most of it the search for its two tools.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 10_200],
@@ -24,7 +26,7 @@ test.for([
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_100 : 14_400],
   ["tsukibito in a project", { project: "move" }, 13_900],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_000 : 19_400],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 38_900 : 24_600],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 38_900 : 25_700],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
@@ -33,6 +35,9 @@ test.for([
     addExpert("sales", "Sales");
     addExpert("dev", "Developer", "repositories: [https://github.com/acme/pricer.git]\n");
     write("projects/move/PROJECT.md", "---\nname: Move the stock\ngoal: Empty by March\n---\n");
+    // In the desktop app, experts can do more.
+    desktop.openView = openView;
+    await restartWith({ words: ["ok"] });
     // However much a project keeps, only the newest of it is listed.
     for (let i = 10; i < 99; i++) write(`projects/move/memory/${i}.md`, `# Limit of shelf ${i}`);
     await talk(await createChat(options), "Hello");
