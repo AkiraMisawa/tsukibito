@@ -3,6 +3,7 @@ import { fontSizes } from "./appearance.ts";
 import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
+import { areSame, isNeeded, SHORTCUT_PATTERN, usualShortcuts } from "./shortcuts.ts";
 import { speechPlaces } from "./speech.ts";
 
 // The definition of all settings. The settings page, the check of config.json and the JSON schema
@@ -12,6 +13,7 @@ import { speechPlaces } from "./speech.ts";
 export type SettingGroup =
   | "general"
   | "appearance"
+  | "shortcuts"
   | "voice"
   | "models"
   | "copilot"
@@ -26,6 +28,13 @@ export type SettingGroup =
 const shownIn = (group: SettingGroup) => ({ group });
 
 const time = (usual: string) => z.string().regex(TIME_PATTERN).default(usual);
+
+const shortcut = (usual: string) =>
+  z
+    .string()
+    .regex(SHORTCUT_PATTERN, "Write it like Mod+B or Mod+Shift+B")
+    .refine((keys) => !isNeeded(keys), "The browser or the app needs these keys for something else")
+    .default(usual);
 
 /** A whole path. "~" is the home folder of the user */
 const place = z.string().regex(/^(~$|~?[\\/]|[A-Za-z]:[\\/])/, "Write the whole path, such as ~/data");
@@ -69,6 +78,17 @@ export const configSchema = z.strictObject({
     })
     .prefault({})
     .meta(shownIn("appearance")),
+  /** Mod is ⌘ on macOS and Ctrl elsewhere. An empty text leaves it without keys */
+  shortcuts: z
+    .strictObject({
+      /** Closes and opens the list on the left */
+      list: shortcut(usualShortcuts.list),
+      /** The same for the pane on the right */
+      pane: shortcut(usualShortcuts.pane),
+    })
+    .refine(({ list, pane }) => !list || !areSame(list, pane), "Two shortcuts can't have the same keys")
+    .prefault({})
+    .meta(shownIn("shortcuts")),
   voice: z
     .strictObject({
       /** Where speech becomes text. When omitted, the microphone asks */

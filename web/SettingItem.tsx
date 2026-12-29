@@ -11,6 +11,7 @@ import { offeredEfforts } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { settingsFileLink } from "./place.ts";
+import { ShortcutControl } from "./ShortcutControl.tsx";
 import { asText, TextControl, type Format, type TextProps } from "./TextControl.tsx";
 import { Weekdays } from "./Weekdays.tsx";
 
@@ -108,6 +109,9 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
             onChange={change}
           />
         );
+      case "shortcuts.list":
+      case "shortcuts.pane":
+        return <ShortcutControl name={key === "shortcuts.list" ? "list" : "pane"} label={title} onChange={change} />;
       case "azure.models":
         return (
           <>

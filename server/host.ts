@@ -303,7 +303,7 @@ function check(text: string): Config {
 /** The agent doesn't use the rest, or asks for it each time. A new port needs a restart of the app. */
 function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
-    const { $schema, language, appearance, voice, port, prices, experts, ...others } = config;
+    const { $schema, language, appearance, shortcuts, voice, port, prices, experts, ...others } = config;
     const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
     const { workday, taskTokensPerDay, reviewTokensPerDay, commentTokensPerDay, ...rest } = more;
     return { ...rest, repository: sharing.repository };

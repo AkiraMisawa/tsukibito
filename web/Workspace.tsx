@@ -9,7 +9,6 @@ import { ArchivePage } from "./ArchivePage.tsx";
 import { thisMonth } from "./dates.ts";
 import { Edge } from "./Edge.tsx";
 import { ExpertSettings } from "./ExpertSettings.tsx";
-import { shortcut, shortcutName } from "./keys.ts";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { NewProject } from "./NewProject.tsx";
@@ -48,6 +47,7 @@ import { useNotifications } from "./useNotifications.ts";
 import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
 import { usePane, type Pane } from "./usePane.ts";
+import { useShortcutHint } from "./shortcuts.ts";
 import { useRoster } from "./useRoster.ts";
 import { useWayBack } from "./useWayBack.ts";
 
@@ -67,6 +67,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   /** What was used in this month */
   const [usage, setUsage] = useState<PricedUsage[]>([]);
   const roster = useRoster();
+  const listHint = useShortcutHint("list", useTexts().sidebar.toggle);
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The conversation that was started last. The overview lists it only a moment later */
   const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string }>();
@@ -417,8 +418,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
               className="plain roster-toggle"
               aria-label={texts.sidebar.toggle}
               aria-expanded={roster.isOpen}
-              aria-keyshortcuts={shortcut("B")}
-              title={`${texts.sidebar.toggle} (${shortcutName("B")})`}
+              {...listHint}
               onClick={roster.toggle}
             >
               <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -470,8 +470,7 @@ function PaneButton({ pane: { isOpen, toggle }, waiting }: PaneButtonProps) {
       aria-label={texts.togglePane}
       aria-description={waiting > 0 ? texts.waiting(waiting) : undefined}
       aria-expanded={isOpen}
-      aria-keyshortcuts={shortcut(".")}
-      title={`${texts.togglePane} (${shortcutName(".")})`}
+      {...useShortcutHint("pane", texts.togglePane)}
       onClick={toggle}
     >
       {!isOpen && waiting > 0 && <b className="badge">{waiting}</b>}

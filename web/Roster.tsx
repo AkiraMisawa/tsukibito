@@ -5,7 +5,7 @@ import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { Face, ProjectIcon } from "./Face.tsx";
-import { shortcut } from "./keys.ts";
+import { forScreenReaders } from "./keys.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import {
@@ -72,7 +72,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
     const number = links.indexOf(href) + 1;
     if (number > 9) return { href };
     const shown = showsNumbers ? number : undefined;
-    return { href, "aria-keyshortcuts": shortcut(number), "data-number": shown };
+    return { href, "aria-keyshortcuts": forScreenReaders(`Mod+${number}`), "data-number": shown };
   };
 
   const projectEntry = (project: Project) => {

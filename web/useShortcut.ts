@@ -1,10 +1,13 @@
 import { useEffect, useEffectEvent } from "react";
-import { isShortcut } from "./keys.ts";
+import type { ShortcutName } from "../shared/shortcuts.ts";
+import { isPressed } from "./keys.ts";
+import { useShortcuts } from "./shortcuts.ts";
 
-/** Does something when `key` is pressed with ⌘, or Ctrl outside of macOS. null leaves the key to others. */
-export function useShortcut(key: string, onPress: (() => void) | null): void {
+/** Does something when the user presses the keys that the settings have for it. null leaves them to others. */
+export function useShortcut(name: ShortcutName, onPress: (() => void) | null): void {
+  const keys = useShortcuts()[name];
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (!onPress || !isShortcut(event) || event.key.toLowerCase() !== key) return;
+    if (!onPress || !keys || !isPressed(event, keys)) return;
     // Some browsers do something else on this key.
     event.preventDefault();
     event.stopPropagation();
