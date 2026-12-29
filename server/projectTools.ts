@@ -2,9 +2,11 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
+import { binaryType, PDF } from "./attachments.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { noteFigures } from "./figures.ts";
 import { originOf, readTable } from "./origins.ts";
+import { pageSchema, pictureSchema, readPaged } from "./pagedReading.ts";
 import { isPage, limitsOf } from "./pages.ts";
 import { fileLines } from "./projectNews.ts";
 import type { Keeping, ProjectProfile } from "./projects.ts";
@@ -19,6 +21,8 @@ import {
 import { tool } from "./tool.ts";
 
 const MAX_READ_LENGTH = 20_000;
+/** What the user can attach to a message, too */
+const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 const MAX_LISTED = { memory: 60, files: 30 };
 
 const keepSchema = z.strictObject({
@@ -129,18 +133,20 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
 }
 
 /**
- * For tsukibito, which can't open files. Experts can, but not spreadsheets, so for them it is `rare`.
+ * For tsukibito, which can't open files. Experts can, but not spreadsheets and PDFs, so for them it is `rare`.
  */
 export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = false): Tool {
   return tool(
     "read_from_project",
-    "Read the memory or files of this project, also spreadsheets. Without a file, lists what there is",
+    "Read the memory or files of this project, also spreadsheets, PDFs and images. Without a file, lists them",
     z.strictObject({
       file: z.string().optional().describe("Such as memory/tolerance.md"),
-      words: z.string().optional().describe("Lists only what contains all of them, separated by spaces"),
+      words: z.string().optional().describe("Lists only files, or pages of a PDF, with all of these words"),
       formulas: z.boolean().optional().describe("Of a spreadsheet, instead of their results. Needed to change it"),
+      page: pageSchema.describe("Of a PDF"),
+      picture: pictureSchema.describe("Shows that page as it looks"),
     }),
-    async ({ file, words = "", formulas = false }) => {
+    async ({ file, words = "", formulas = false, page, picture }, { signal }) => {
       if (!file) {
         const wanted = wordsOf(words);
         const found = projects.files(id).filter(({ file, kind }) => {
@@ -150,8 +156,13 @@ export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = 
         if (found.length > 0) return fileLines(found, MAX_LISTED).join("\n");
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
+      const { bytes } = projects.readBytes(id, file);
+      const mimeType = binaryType(bytes);
+      if (mimeType === PDF) return readPaged(projects.locate(id, file), true, { page, words, picture }, signal);
+      if (mimeType && bytes.length > MAX_PICTURE_BYTES) return "This image is too large";
+      if (mimeType) return { text: file, picture: bytes };
       const text = isSpreadsheet(file)
-        ? await readSpreadsheet(projects.readBytes(id, file).bytes, formulas, projects.sheetOrigins(id, file))
+        ? await readSpreadsheet(bytes, formulas, projects.sheetOrigins(id, file))
         : projects.read(id, file);
       if (text === null) return "This file isn't text";
       return text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;

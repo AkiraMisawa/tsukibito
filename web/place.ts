@@ -30,7 +30,7 @@ export type Place =
   | { kind: "new-project"; from?: string }
   /** `file` is the open one of what the expert knows */
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
-  /** `file` is the open one of what the project keeps, the open part of its settings, or see `noteLink` */
+  /** `file` is the open one of what the project keeps, the open part of its settings, or see `givenLink` and `noteLink` */
   | { kind: "project"; id: string; view: ProjectView; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }
@@ -72,6 +72,15 @@ export function expertLink(id: string, tab: ExpertTab = "talk", file?: string): 
 export function projectLink(id: string, view: ProjectView = "talk", file?: string): string {
   return linkTo(PROJECT, id, view, file);
 }
+
+/** What a project uses where the user has it. The rest of its files have other names in the address */
+const GIVEN = "given/";
+
+/** Opens a folder or a file that a project uses where it is. `path` is as the project names it, or complete. */
+export const givenLink = (id: string, path: string) => projectLink(id, "files", GIVEN + path);
+
+/** Reads what `givenLink` puts into the address. null for the files that the project keeps itself */
+export const readGivenPlace = (file: string) => (file.startsWith(GIVEN) ? file.slice(GIVEN.length) : null);
 
 /** Opens what an expert knows, beside the conversation if it belongs to a project. */
 export function noteLink({ expert, file }: Omit<NoteRef, "title">, thread: ChatSummary | undefined): string {

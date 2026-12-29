@@ -132,7 +132,7 @@ test(
     // Looking at the files doesn't leave the new conversation.
     await message().fill("Second");
     await pane().getByRole("link", { name: "Files" }).click();
-    await pane().getByText("No files yet.").waitFor();
+    await pane().getByText("Nothing yet. Drop files or folders here.").waitFor();
     expect(await message().inputValue()).toBe("Second");
     await readyToSend();
     await message().press("Enter");
@@ -237,14 +237,16 @@ test(
     await pane().getByRole("link", { name: "picture.png" }).waitFor();
     expect(existsSync(join(home, folder, "files", "note.txt"))).toBe(false);
 
+    await pane().getByRole("button", { name: "Add", exact: true }).click();
     const path = pane().getByRole("textbox", { name: "The whole path" });
     for (const each of ["~/west", "~/east"]) {
       await path.fill(each);
       await path.press("Enter");
-      await pane().getByText(each, { exact: true }).waitFor();
+      await pane().getByText(`In place · ${each}`).waitFor();
     }
-    await pane().getByRole("button", { name: "Stop reading ~/west" }).click();
-    await pane().getByText("~/west", { exact: true }).waitFor({ state: "detached" });
+    await pane().getByRole("button", { name: 'Menu of "west"' }).click();
+    await pane().getByRole("button", { name: "Stop using it" }).click();
+    await pane().getByText("In place · ~/west").waitFor({ state: "detached" });
     expect((await readProject()).folders).toEqual(["~/east"]);
   },
 );

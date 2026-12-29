@@ -2010,6 +2010,13 @@ input::placeholder {
   background: var(--ground);
 }
 
+/* Beside its name: puts it into the project, and later leads to it. */
+:is(.message, .order) .file :is(a, button) {
+  padding-left: 8px;
+  color: var(--link);
+  white-space: nowrap;
+}
+
 .composer > .choices {
   gap: 0 14px;
   padding: 0 8px 4px;
@@ -3473,6 +3480,7 @@ diffs-container {
 .row-menu > button {
   display: flex;
   justify-content: space-between;
+  gap: 16px;
   width: 100%;
   border: 0;
   background: none;
@@ -3983,12 +3991,18 @@ a.topic-link:hover {
   background: var(--bubble);
 }
 
-.file-card svg {
+.file-picture {
   fill: none;
   stroke: var(--dim);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* It stands for something outside of the app. */
+.file-picture .arrow {
+  stroke: var(--link);
+  stroke-width: 4;
 }
 
 .file-card :is(b, small) {
@@ -3997,6 +4011,175 @@ a.topic-link:hover {
 
 .file-card b {
   overflow-wrap: anywhere;
+}
+
+/* The files of a project, with what the user has added to them */
+
+.file-tools {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0 -16px;
+  padding: 0 16px 8px;
+  background: var(--ground);
+}
+
+.adding {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+}
+
+.adding > p > :is(b, small),
+.drop-area :is(b, small) {
+  display: block;
+}
+
+.adding > .notice {
+  width: 100%;
+  margin: 0;
+}
+
+.adding > .add-given {
+  width: 100%;
+  margin: 0 0 8px;
+}
+
+.added > p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--corner);
+  background: var(--bubble);
+}
+
+.added span {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.added button {
+  flex: none;
+  min-height: 0;
+  color: var(--link);
+}
+
+.file-tools > .error {
+  margin: 8px 0 0;
+}
+
+.pane .file-tools + section {
+  margin-top: 2px;
+}
+
+.stored {
+  display: flex;
+  align-items: center;
+  margin: 0 -8px;
+  border-top: 1px solid var(--rule);
+}
+
+.stored:first-child {
+  border-top: 0;
+}
+
+.stored:hover {
+  background: var(--bubble);
+}
+
+.stored > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.stored > a > span {
+  min-width: 0;
+}
+
+.stored :is(b, a small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stored a .off {
+  color: var(--wait);
+  white-space: normal;
+}
+
+.stored .file-picture {
+  flex: none;
+  width: 1.5rem;
+  height: 1.7rem;
+}
+
+.stored .icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+}
+
+.stored .icon path {
+  stroke-width: 2.2;
+}
+
+.nothing {
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--corner);
+  text-align: center;
+}
+
+.drop-area {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: var(--ground);
+  text-align: center;
+}
+
+.drop-area[hidden] {
+  display: none;
+}
+
+.drop-area > div {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 9rem;
+  padding: 14px 20px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--corner);
+}
+
+.drop-area > .closed {
+  min-height: 0;
+  color: var(--dim);
+}
+
+.drop-area > .aimed {
+  border: 1px solid var(--link);
+  background: var(--work-back);
 }
 
 .pane .scroll > .file-bar {

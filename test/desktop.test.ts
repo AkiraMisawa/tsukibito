@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, createServer as createSocket } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath, { type WebContentsView } from "electron";
 import type { ElectronApplication, Page } from "playwright-core";
@@ -14,8 +14,9 @@ import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
+import { dragFiles } from "./dragging.ts";
 import type { Call } from "./fake-azure.ts";
-import { write } from "./folders.ts";
+import { addGivenFolder, write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
 import { QUICK_BACKEND, recording, voice } from "./speech.ts";
@@ -268,6 +269,45 @@ async function askExpert(window: Page, calls: Call[]): Promise<string> {
   await window.locator(".message.assistant").getByText("Tried").waitFor();
   return JSON.stringify(azure.requests.at(-1)!.body);
 }
+
+test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async () => {
+  const given = addGivenFolder();
+  const table = given("boxes.csv", "Shelf,Boxes\nWest,4");
+  const [folder, notes] = [dirname(table), given("notes.md", "# Shelves")];
+  write("desktop/projects/stock/PROJECT.md", "---\nname: Move the stock\n---\n");
+  const { window } = await openDesktop();
+  await window.getByRole("link", { name: "Move the stock" }).click();
+  const pane = window.getByRole("complementary", { name: "Threads, tasks and files" });
+  await pane.getByRole("link", { name: "Files", exact: true }).click();
+  const search = pane.getByRole("searchbox", { name: "Find a file" });
+  const zone = (text: string) => pane.locator(".drop-area > div", { hasText: text });
+  const drop = async (paths: string[], place: string) => {
+    const drag = await dragFiles(window, paths);
+    await drag.over(search);
+    await drag.drop(zone(place));
+  };
+
+  await drop([notes], "Use it where it is");
+  await pane.getByText(`Used where it is: ${notes}`).waitFor();
+  // A folder is used where it is in any case.
+  await drop([table, folder], "Put in a copy");
+  await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
+  await pane.getByText(`Used where it is: ${folder}`).waitFor();
+  const project = () => readFileSync(join(home, "desktop/projects/stock/PROJECT.md"), "utf8");
+  expect(project()).toContain(notes);
+  expect(project()).toContain(folder);
+  await pane.getByRole("button", { name: "Undo" }).click();
+  await pane.getByText("Undone.").waitFor();
+  expect(project()).toContain(notes);
+  expect(project()).not.toContain(`${folder}\n`);
+  expect(existsSync(join(home, "desktop/projects/stock/files/boxes.csv"))).toBe(false);
+
+  // The app knows the original of a copy.
+  await drop([table], "Put in a copy");
+  await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
+  given("boxes.csv", "Shelf,Boxes\nWest,5");
+  await pane.getByText("The original has changed").waitFor();
+});
 
 test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {
   const reached: string[] = [];

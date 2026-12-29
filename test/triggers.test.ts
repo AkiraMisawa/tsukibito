@@ -1,13 +1,13 @@
-import { appendFileSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { pathToFileURL } from "node:url";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
 import { Triggers as TriggerStore } from "../server/triggers.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
+import { silenceFolders } from "./folders.ts";
 import {
   app,
   azure,
@@ -350,10 +350,7 @@ test("says what is wrong with a path or an expert", { tags: ["AUTO-6"] }, async 
 
 /** Automatic work beside the app. `starts` has what was started, with its files. */
 function watchFolders() {
-  const program = pathToFileURL(join(import.meta.dirname, "silent-folders.ts"));
-  vi.stubEnv("NODE_OPTIONS", `${process.env.NODE_OPTIONS ?? ""} --import ${program}`);
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  onTestFinished(() => void vi.useRealTimers());
+  const { hush, wake, losePatience } = silenceFolders();
   const starts: [string, string[]][] = [];
   const runner = {
     start: async ({ title }: { title: string }, files: string[]) => (starts.push([title, files]), title),
@@ -365,17 +362,17 @@ function watchFolders() {
 
   const folder = (name: string) => join(home, name);
   const file = (name: string) => join(folder(name), "1224.csv");
-  const hush = (name: string) => writeFileSync(`${folder(name)}.silent`, "");
-  const wake = (name: string) => rmSync(`${folder(name)}.silent`);
-  /** Until the store no longer waits for a folder */
-  const losePatience = () => void vi.advanceTimersByTime(20_000);
   const add = async (title: string, when: object) => {
     const { enabled, ...rest } = draft({ title, when });
     await store.save(rest as Parameters<TriggerStore["save"]>[0], enabled);
   };
   const watch = (name: string) => add(name, { kind: "files", path: join(folder(name), "*.csv") });
   const problems = () => Object.fromEntries(store.list().triggers.map(({ title, problem }) => [title, problem]));
-  return { store, starts, file, folder, hush, wake, losePatience, add, watch, problems };
+  return {
+    ...{ store, starts, file, folder, losePatience, add, watch, problems },
+    hush: (name: string) => hush(folder(name)),
+    wake: (name: string) => wake(folder(name)),
+  };
 }
 
 test("a folder that doesn't answer keeps nothing else from starting", { tags: ["AUTO-10"] }, async () => {

@@ -20,6 +20,7 @@ import { toProblem, UserError } from "./errors.ts";
 import { writeText } from "./files.ts";
 import { Glossary } from "./glossary.ts";
 import { mcpServers } from "./mcp.ts";
+import { Outside } from "./outside.ts";
 import { PersonalCopy } from "./personalCopy.ts";
 import type { Choice } from "./proposals.ts";
 import { SharedCopy } from "./sharedCopy.ts";
@@ -55,6 +56,7 @@ export class Host {
   readonly personal: Sync<PersonalCopy>;
   readonly speech: Speech;
   readonly glossary: Glossary;
+  readonly outside = new Outside();
   /** Whether Git is changing files, and the settings file can be incomplete for a moment */
   #isTakingIn = false;
 
@@ -197,6 +199,7 @@ export class Host {
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#timer);
+    this.outside.stop();
     await Promise.all([this.sharing.stop(), this.personal.stop(), this.speech.stop()]);
     await this.#changes;
     await (await this.#agent.catch(() => null))?.stop();

@@ -1,5 +1,5 @@
 // What a page can't do by itself. Used by web/desktop.ts
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("desktop", {
   /** Shows the window again when it is hidden. */
@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld("desktop", {
   place: (id, bounds) => ipcRenderer.send("place", id, bounds),
   /** What such a page looks like now, as the address of a picture */
   still: (id) => ipcRenderer.invoke("still", id),
+  /** Where a file is that the user has dropped or chosen */
+  pathOf: (file) => webUtils.getPathForFile(file),
 });

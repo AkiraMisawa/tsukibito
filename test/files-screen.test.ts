@@ -1,0 +1,265 @@
+import { rmSync } from "node:fs";
+import { dirname } from "node:path";
+import { expect, test } from "vitest";
+import type { Project, ProjectDraft, ProjectFile } from "../shared/projects.ts";
+import { message, open, page, person, readyToSend } from "./browser.ts";
+import { dragFiles } from "./dragging.ts";
+import { addExpert, addGivenFolder, write } from "./folders.ts";
+import { get, host, post } from "./harness.ts";
+
+const BOXES = "Shelf,Boxes\nWest,4";
+
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
+const rows = () => pane().locator(".stored");
+const names = () => rows().locator("b").allTextContents();
+const row = (name: string) => rows().filter({ has: page.getByText(name, { exact: true }) });
+const button = (name: string) => pane().getByRole("button", { name, exact: true });
+const copyZone = () => pane().locator(".drop-area > div", { hasText: "Put in a copy" });
+const search = () => pane().getByRole("searchbox", { name: "Find a file" });
+const readProject = async () => (await get<Project[]>("/api/projects"))[0]!;
+const readFiles = async (id: string) =>
+  (await get<ProjectFile[]>(`/api/projects/${id}/files`)).map(({ file, version }) => `${file} ${version}`);
+
+/** Picks something from the menu of a row. */
+async function pick(name: string, ...items: string[]) {
+  await button(`Menu of "${name}"`).click();
+  for (const item of items) await pane().getByRole("button", { name: item, exact: true }).click();
+}
+
+/** Makes a project and opens its files. */
+async function begin(draft: Partial<ProjectDraft> = {}, prepare = (_: string) => {}): Promise<string> {
+  const { id } = await (await post("/api/projects", { name: "Move the stock", ...draft })).json();
+  prepare(id);
+  await open();
+  await person("Move the stock").click();
+  await pane().getByRole("link", { name: "Files", exact: true }).click();
+  await search().waitFor();
+  return id;
+}
+
+test("files are dropped on the list, and one click undoes that", { tags: ["PROJ-46", "PROJ-47"] }, async () => {
+  const given = addGivenFolder();
+  const [boxes, pears] = [given("boxes.csv", BOXES), given("pears.csv", "Pears\n12")];
+  const id = await begin();
+  await pane().getByText("Drop files or folders here").waitFor();
+
+  const one = await dragFiles(page, [boxes]);
+  await one.over(search());
+  // The browser doesn't tell where the file is.
+  await pane().getByText("The browser doesn't say where it is").waitFor();
+  // What Chrome tells of a drag that leaves the window
+  await copyZone().dispatchEvent("dragleave", { relatedTarget: null });
+  await copyZone().waitFor({ state: "hidden" });
+  await one.over(search());
+  await copyZone().waitFor();
+  await page.mouse.move(5, 5);
+  await copyZone().waitFor({ state: "hidden" });
+  await one.over(search());
+  // Beside both places, nothing happens.
+  await one.drop(pane().getByText("The browser doesn't say where it is"));
+  await copyZone().waitFor({ state: "hidden" });
+  await one.over(search());
+  await one.drop(copyZone());
+  await pane().getByText('A copy of "boxes.csv" is in the project now.').waitFor();
+  expect(await names()).toEqual(["boxes.csv"]);
+  // The conversation beside it has nothing to do with that.
+  expect(await page.locator(".composer .file").count()).toBe(0);
+
+  const both = await dragFiles(page, [boxes, pears]);
+  await both.over(search());
+  await both.drop(copyZone());
+  await pane().getByText("1 file was copied. The project had 1 of them already.").waitFor();
+  expect(await names()).toEqual(["pears.csv", "boxes.csv"]);
+  await button("Undo").click();
+  await pane().getByText("Undone.").waitFor();
+  expect(await names()).toEqual(["boxes.csv"]);
+  expect(await button("Undo").count()).toBe(0);
+
+  given("boxes.csv", "Shelf,Boxes\nWest,5");
+  await one.over(search());
+  await one.drop(copyZone());
+  await pane().getByText('"boxes.csv" has a version 2 now.').waitFor();
+  expect(await readFiles(id)).toEqual(["files/boxes.csv 2"]);
+  await button("Undo").click();
+  await expect.poll(() => readFiles(id)).toEqual(["files/boxes.csv 1"]);
+});
+
+test("a folder that is dropped in a browser needs its path", { tags: ["PROJ-46"] }, async () => {
+  const folder = dirname(addGivenFolder()("boxes.csv", BOXES));
+  await begin();
+  const drag = await dragFiles(page, [folder]);
+  await drag.over(search());
+  await drag.drop(copyZone());
+  await pane().getByText(/The browser doesn't say where "given-.*" is\. Write its path\./).waitFor();
+  const path = pane().getByRole("textbox", { name: "The whole path" });
+  await path.fill(folder);
+  await button("Use").click();
+  await pane().getByText(`Used where it is: ${folder}`).waitFor();
+  await pane().getByText("Write its path").waitFor({ state: "detached" });
+  expect((await readProject()).folders).toEqual([folder]);
+  // Nobody has it twice.
+  await button("Add").click();
+  await path.fill(folder);
+  await path.press("Enter");
+  await pane().getByText(`"${folder}" is used already.`).waitFor();
+  expect((await readProject()).folders).toEqual([folder]);
+});
+
+test("what the user adds while the app is still at the one before waits for it", { tags: ["PROJ-46"] }, async () => {
+  const folders = [dirname(addGivenFolder()("boxes.csv", BOXES)), dirname(addGivenFolder()("pears.csv", "12"))];
+  await begin();
+  const { promise: isSecondThere, resolve: goOn } = Promise.withResolvers<void>();
+  const address = /\/api\/projects\/[^/]+$/;
+  await page.route(address, async (route) => {
+    if (route.request().method() !== "GET") await isSecondThere;
+    await route.continue();
+  });
+  await button("Add").click();
+  const path = pane().getByRole("textbox", { name: "The whole path" });
+  for (const folder of folders) {
+    await path.fill(folder);
+    await path.press("Enter");
+    await expect.poll(() => path.inputValue()).toBe("");
+  }
+  goOn();
+  await pane().getByText(`Used where it is: ${folders[1]}`).waitFor();
+  expect((await readProject()).folders).toEqual(folders);
+});
+
+test("files are chosen instead, and the reason is shown if one can't be copied", { tags: ["PROJ-46"] }, async () => {
+  const given = addGivenFolder();
+  const files = [given("boxes.csv", BOXES), given("credentials.json", "{}"), given("pears.csv", "12")];
+  const id = await begin();
+  await button("Add").click();
+  await pane().locator("input[type=file]").setInputFiles(files);
+  await pane().getByRole("alert").getByText("credentials.json usually holds secrets").waitFor();
+  // What came before it is there, and can be undone.
+  await pane().getByText('A copy of "boxes.csv" is in the project now.').waitFor();
+  expect(await readFiles(id)).toEqual(["files/boxes.csv 1"]);
+  await button("Undo").click();
+  await pane().getByText("Undone.").waitFor();
+  expect(await pane().getByRole("alert").count()).toBe(0);
+  expect(await readFiles(id)).toEqual([]);
+});
+
+test("the list is searched and put in order", { tags: ["PROJ-48"] }, async () => {
+  addExpert("stock", "Stock keeper");
+  const given = addGivenFolder();
+  const folder = dirname(given("a.csv", ""));
+  const { projects } = await host.agent;
+  await begin({ folders: [folder] }, (id) => {
+    const keep = (name: string, more = {}) =>
+      projects.keep(id, { kind: "files", name, content: { text: `# ${name}` }, replace: false, ...more });
+    keep("file 10.txt", { expert: "stock" });
+    keep("file 9.txt");
+    projects.keep(id, { kind: "memory", name: "limit.md", content: { text: "# At most 9 boxes" }, replace: false });
+  });
+  const place = folder.split(/[\\/]/).at(-1)!;
+  await rows().nth(2).waitFor();
+  await pane().getByRole("combobox", { name: "Order" }).selectOption("By name");
+  expect(await names()).toEqual([place, "file 9.txt", "file 10.txt"]);
+  await search().fill("KEEPER");
+  await expect.poll(names).toEqual(["file 10.txt"]);
+  await search().fill("9");
+  await expect.poll(async () => (await names()).includes("file 10.txt")).toBe(false);
+  expect(await names()).toContain("file 9.txt");
+  await pane().getByRole("link", { name: "At most 9 boxes" }).waitFor();
+  await search().fill("nowhere");
+  await pane().getByText("No file matches.").waitFor();
+
+  // It stays as it is while the user reads a file.
+  await search().fill("keeper");
+  await row("file 10.txt").getByRole("link").click();
+  await pane().getByRole("link", { name: "Back" }).click();
+  await expect.poll(names).toEqual(["file 10.txt"]);
+  expect(await search().inputValue()).toBe("keeper");
+});
+
+test("the list says what can't be opened and which originals have changed", { tags: ["PROJ-47", "PROJ-48"] }, async () => {
+  const given = addGivenFolder();
+  const path = given("boxes.csv", BOXES);
+  const away = `${dirname(path)}/away`;
+  const id = await begin({ folders: [path, away] });
+  await row("away").getByText("Can't be opened now").waitFor();
+  await pick("boxes.csv", "Put in a copy");
+  await pane().getByText('A copy of "boxes.csv" is in the project now.').waitFor();
+  given("boxes.csv", "Shelf,Boxes\nWest,5");
+  await pane().getByText("The original has changed").waitFor();
+  // The file that is used in place has the same name.
+  await rows().last().getByRole("button").click();
+  await pane().getByRole("button", { name: "Read the original again" }).click();
+  await pane().getByText('"boxes.csv" has a version 2 now.').waitFor();
+  await pane().getByText("The original has changed").waitFor({ state: "detached" });
+  expect((await host.agent).projects.read(id, "files/boxes.csv")).toBe("Shelf,Boxes\nWest,5");
+
+  await pick("away", "Stop using it");
+  await pane().getByText(`"${away}" is no longer used.`).waitFor();
+  expect((await readProject()).folders).toEqual([path]);
+  await button("Undo").click();
+  await row("away").waitFor();
+  expect((await readProject()).folders).toEqual([path, away]);
+
+  await rows().last().getByRole("button").click();
+  await pane().getByRole("button", { name: "Delete" }).click();
+  await pane().getByText("This can't be undone.").waitFor();
+  await pane().getByRole("button", { name: "Delete" }).click();
+  await expect.poll(names).toEqual(["boxes.csv", "away"]);
+  expect(await readFiles(id)).toEqual([]);
+});
+
+test("the user looks into a folder that the project uses in place", { tags: ["PROJ-49"] }, async () => {
+  const given = addGivenFolder();
+  const table = given("boxes.csv", BOXES);
+  given("notes.md", "# Old shelves\n\nThey hold [more](boxes.csv).");
+  given("picture.bin", Buffer.from([0, 1, 2, 255]));
+  const id = await begin({ folders: [dirname(table)] });
+  await rows().getByRole("link").click();
+  await expect.poll(names).toEqual(["picture.bin", "notes.md", "boxes.csv"]);
+  await row("notes.md").getByRole("link").click();
+  await pane().getByRole("heading", { name: "Old shelves" }).waitFor();
+  // The user changes it in another program and comes back.
+  given("notes.md", "# New shelves");
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await pane().getByRole("heading", { name: "New shelves" }).waitFor();
+  await pane().getByRole("link", { name: "The folder above" }).click();
+  await row("picture.bin").getByRole("link").click();
+  await pane().getByText("can't show this kind of file here").waitFor();
+  await pane().getByRole("link", { name: "The folder above" }).click();
+  await row("boxes.csv").getByRole("link").click();
+  await pane().getByRole("gridcell", { name: "West" }).waitFor();
+
+  await button("Put in a copy").click();
+  // It is one of the files of the project now.
+  await pane().getByText("This is a copy of").waitFor();
+  expect(await readFiles(id)).toEqual(["files/boxes.csv 1"]);
+  await page.goBack();
+  await pane().getByRole("gridcell", { name: "West" }).waitFor();
+  rmSync(table);
+  await button("Put in a copy").click();
+  await pane().getByRole("alert").getByText("isn't there now").waitFor();
+  await page.evaluate(() => dispatchEvent(new Event("focus")));
+  await pane().locator(".notice:not(.error)").getByText("isn't there now").waitFor();
+});
+
+test("what is attached to a message is put into the project", { tags: ["PROJ-47"] }, async () => {
+  const id = await begin();
+  const file = { name: "count.txt", mimeType: "text/plain", buffer: Buffer.from("96 boxes") };
+  await page.locator(".composer input[type=file]").setInputFiles(file);
+  await message().fill("Read this");
+  await readyToSend();
+  await message().press("Enter");
+  await page.getByRole("button", { name: 'Keep "count.txt" in the project' }).click();
+  await page.getByRole("main").getByRole("link", { name: "In the project" }).click();
+  await pane().getByText("96 boxes").waitFor();
+  expect(await readFiles(id)).toEqual(["files/count.txt 1"]);
+});
+
+test("nothing is added to a project with a mistake in its file, but its files are there", { tags: ["PROJ-9", "PROJ-46"] }, async () => {
+  const id = await begin();
+  write(`projects/${id}/files/note.txt`, "Only text");
+  await row("note.txt").waitFor();
+  write(`projects/${id}/PROJECT.md`, "---\nname: Move the stock\nexperts: 3\n---\n");
+  await button("Add").waitFor({ state: "detached" });
+  await row("note.txt").getByRole("link").click();
+  await pane().getByText("Only text").waitFor();
+});

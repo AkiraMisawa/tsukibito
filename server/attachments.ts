@@ -13,7 +13,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_SHOWN_BYTES = 20_000;
 /** Digits of the checksum that name a folder */
 const PLACE_LENGTH = 32;
-const PDF = "application/pdf";
+export const PDF = "application/pdf";
 
 /** Formats that models can look at, and PDFs, recognized by their first bytes */
 const BINARY_TYPES = [

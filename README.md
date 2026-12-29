@@ -186,10 +186,19 @@ The expert that fits is in charge of a thread. Where it needs what others know, 
 
 Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its threads, or out again.
 
-Under **Files** is what the project keeps:
+Under **Files** is what the project keeps and what it reads:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
+
+Drop files or folders on the list to add them, or press **Add**:
+
+- **Use it where it is**: the app reads the folder or the file at its place, such as the results of a batch on a network drive. Nothing is copied, and what changes there counts at once. A click opens it, to look at. Folders are always used this way.
+- **Put in a copy**: the file stays in the project when the original is gone or changes. The same content is kept once, and another one with the same name is a new version. If the original changes later, the list says so and reads it again when you want.
+
+The desktop app knows where a dropped file is. A browser doesn't tell it: there you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
+
+What is attached to a message goes into the project with a click on **Keep in the project** beside its name.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 

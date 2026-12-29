@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { nameOf, type ProjectFile, type SavedFile } from "../shared/projects.ts";
+import { FilePicture } from "./FilePicture.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { useTexts } from "./language.ts";
 import { projectLink } from "./place.ts";
@@ -25,9 +26,7 @@ export function FileCard({ project, file: known, version }: Props) {
   ];
   return (
     <a className="file-card" href={projectLink(project, "files", file)}>
-      <svg viewBox="0 0 48 54" aria-hidden="true">
-        <path d={pictureOf(file)} />
-      </svg>
+      <FilePicture name={file} />
       <span>
         <b>{title}</b>
         <small>{about.filter(Boolean).join(" · ")}</small>
@@ -72,11 +71,4 @@ export function SavedCard({ project, saved, files, onMissing }: SavedProps) {
 /** Stands where a result was saved that nobody can open any more */
 export function GoneFile({ file }: { file: string }) {
   return <p className="dim small">{useTexts().project.gone(nameOf(file))}</p>;
-}
-
-function pictureOf(file: string): string {
-  if (/\.md$/i.test(file)) return "M8 9h22M8 15h30M8 20h26M8 41h30M8 46h18M8 35l7-5 6 3 8-7 9 4";
-  if (/\.[ct]sv$/i.test(file)) return "M6 10h36v34H6zM6 18h36M6 26h36M6 35h36M18 10v34M30 10v34";
-  if (/\.html?$/i.test(file)) return "M5 10h38v34H5zM5 18h38M9 14h1M14 14h1M12 25h13v12H12zM30 25h8M30 31h8M30 37h5";
-  return "M11 6h18l9 9v33H11zM29 6v9h9";
 }

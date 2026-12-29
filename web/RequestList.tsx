@@ -244,11 +244,14 @@ function Row({ chat, project, files, now, renaming, onRename, onAct, onChange, o
               </button>
             )}
             <RowMenu
-              title={title}
-              tidied={!!tidied}
-              onRename={() => onRename(true)}
-              onFinish={canFinish(request) ? () => onAct(finishRequest(id)) : null}
-              onTidy={tidy}
+              label={list.menu(title)}
+              items={[
+                { text: list.rename, key: "r", onPick: () => onRename(true) },
+                ...(canFinish(request)
+                  ? [{ text: texts.chats.finish, key: "d", onPick: () => onAct(finishRequest(id)) }]
+                  : []),
+                ...(tidy ? [{ text: tidied ? list.getBack : list.putAway, key: "a", onPick: tidy }] : []),
+              ]}
               onDelete={() => onAct(deleteChat(id))}
             />
           </div>

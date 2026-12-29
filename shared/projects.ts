@@ -71,6 +71,35 @@ export type Origin = {
 /** `now` is when it was changed last: null if it isn't there, and not set if nobody can tell. */
 export type OriginState = Origin & { now?: string | null };
 
+/** A folder or a file of the user that a project uses where it is */
+export type Given = {
+  /** As the project names it, such as ~/results */
+  entry: string;
+  /** The same as a complete path */
+  path: string;
+  /** null if it can't be opened now */
+  kind: "folder" | "file" | null;
+};
+
+/** What a project has to do with outside of its own folder */
+export type Outside = {
+  given: Given[];
+  /** The files of the project whose originals have changed since */
+  changed: string[];
+};
+
+export type GivenEntry = { name: string; path: string; isFolder: boolean; size: number; modifiedAt: string };
+
+/** What is in a folder or a file that is used where it is */
+export type GivenView = {
+  path: string;
+  /** The folder that it is in. null if the project names it itself */
+  parent: string | null;
+} & (
+  | { kind: "folder"; entries: GivenEntry[]; /** How many are left out */ more: number }
+  | ({ kind: "file"; size: number; modifiedAt: string } & ShownFile)
+);
+
 /** One of the contents that a file has had */
 export type FileVersion = {
   /** Counted from 1. In a list of files, it is the newest one */
@@ -95,6 +124,9 @@ export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/")
 
 /** What a conversation has saved in its project */
 export type SavedFile = Pick<ProjectFile, "file" | "version">;
+
+/** What became of a file that the user has added. `isNew` is false if the project had the same content already */
+export type AddedFile = SavedFile & { isNew: boolean };
 
 /** About how many tokens a project adds to each conversation and request */
 export type ProjectShare = {

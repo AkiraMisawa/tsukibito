@@ -10,6 +10,7 @@ import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { toFigure, type FigureData } from "../shared/figures.ts";
 import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
+import type { Problem } from "../shared/problems.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { Spoken } from "../shared/speech.ts";
@@ -29,7 +30,8 @@ import type { Host } from "./host.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
-import { readAgain, rowsOf, stateOf } from "./origins.ts";
+import { readAgain, rowsOf } from "./origins.ts";
+import { MAX_COPY_BYTES, refuseSecret } from "./outside.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
 import { projectChangeSchema, projectSchema } from "./projects.ts";
 import { standardSchema } from "./standards.ts";
@@ -50,6 +52,8 @@ const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
 /** Of a file in a project. Nobody reads more on the screen */
 const MAX_SHOWN_CHARACTERS = 200_000;
+/** Where the user puts copies of files into a project */
+const COPIES = /^\/api\/projects\/[^/]+\/files$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
@@ -141,6 +145,12 @@ const correctionSchema = z.strictObject({
   updatedAt: z.string(),
 });
 
+/** What to copy into a project: a file on this computer, or one that was attached to a conversation */
+const copySchema = z.union([
+  z.strictObject({ path: z.string().trim().min(1) }),
+  z.strictObject({ chat: z.string().min(1), name: z.string().min(1) }),
+]);
+
 const mergeSchema = z.strictObject({
   url: z.string(),
   sha: z.string(),
@@ -199,14 +209,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     return next();
   });
 
-  app.use(
+  const limit = (maxSize: number, code: Problem["code"]) =>
     bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: () => {
-        throw new UserError("attachments-too-large", undefined, 413);
+      maxSize,
+      onError: (c) => {
+        throw new UserError(code, c.req.query("name"), 413);
       },
-    }),
-  );
+    });
+  const usualLimit = limit(MAX_BODY_BYTES, "attachments-too-large");
+  const copyLimit = limit(MAX_COPY_BYTES, "copy-too-large");
+  app.use((c, next) => (c.req.method === "PUT" && COPIES.test(c.req.path) ? copyLimit : usualLimit)(c, next));
 
   app.onError((error, c) => {
     if (!(error instanceof UserError)) console.error(error);
@@ -418,6 +430,37 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json((await host.agent).projects.files(c.req.param("id"))),
   );
 
+  app.put("/api/projects/:id/files", async (c) => {
+    const { name = "" } = c.req.query();
+    refuseSecret(name);
+    const content = { bytes: new Uint8Array(await c.req.arrayBuffer()) };
+    return c.json((await host.agent).projects.addCopy(c.req.param("id"), { name, content }));
+  });
+
+  app.post("/api/projects/:id/files", async (c) => {
+    const { projects, attachments } = await host.agent;
+    const id = c.req.param("id");
+    const wanted = await readBody(c, copySchema);
+    if ("path" in wanted) return c.json(await host.outside.copy(projects, id, wanted.path));
+    const file = attachments.of(wanted.chat).find(({ name }) => name === wanted.name);
+    if (!file) throw new UserError("note-not-found", wanted.name, 404);
+    refuseSecret(file.name);
+    return c.json(projects.addCopy(id, { name: file.name, content: { path: attachments.pathOf(file) } }));
+  });
+
+  app.post("/api/projects/:id/take-back", async (c) => {
+    (await host.agent).projects.takeBack(c.req.param("id"), await readBody(c, versionSchema));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/projects/:id/outside", async (c) =>
+    c.json(await host.outside.see((await host.agent).projects, c.req.param("id"))),
+  );
+
+  app.get("/api/projects/:id/given", async (c) =>
+    c.json(await host.outside.open((await host.agent).projects, c.req.param("id"), c.req.query("path") ?? "")),
+  );
+
   app.get("/api/projects/:id/file", async (c) => {
     const { projects } = await host.agent;
     const all = projects.read(c.req.param("id"), c.req.query("file") ?? "", readVersion(c));
@@ -476,7 +519,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/projects/:id/origins", async (c) => {
     const { projects } = await host.agent;
     const { origins = [] } = projects.versions(c.req.param("id"), c.req.query("file") ?? "")[0]!;
-    return c.json((await Promise.all(origins.map(stateOf))) satisfies OriginState[]);
+    return c.json((await Promise.all(origins.map((origin) => host.outside.stateOf(origin)))) satisfies OriginState[]);
   });
 
   app.post("/api/projects/:id/read-again", async (c) => {
