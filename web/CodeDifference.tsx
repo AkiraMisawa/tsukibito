@@ -12,6 +12,8 @@ registerCustomTheme(
   "diffs",
 );
 
+export type FindLine = () => Element | undefined;
+
 type Props = {
   chatId: string;
   /** The name of the copy that the file is in */
@@ -19,13 +21,13 @@ type Props = {
   file: ChangedFile;
   /** Whether what was there stands on the left, and what is new on the right */
   split: boolean;
-  /** Called once a version is on the screen, with the first line that is new in it. Without one for the first version */
-  onShown: (line?: Element) => void;
+  /** Called when a new version comes. The first line that is new in it is what `find` finds, once it is on the screen */
+  onWritten?: (find?: FindLine) => void;
   onError: (error: unknown) => void;
 };
 
 /** What is different in a file. Stays as it is until the next version has loaded */
-export default function CodeDifference({ chatId, repository, file, split, onShown, onError }: Props) {
+export default function CodeDifference({ chatId, repository, file, split, onWritten, onError }: Props) {
   const language = useLanguage();
   const texts = useTexts().changes;
   const { path } = file;
@@ -54,7 +56,8 @@ export default function CodeDifference({ chatId, repository, file, split, onShow
   useEffect(() => {
     if (!shown) return;
     const text = shown.texts?.after ?? "";
-    onShown(known.current === undefined ? undefined : findLine(box.current, known.current, text));
+    const before = known.current;
+    onWritten?.(before === undefined ? undefined : () => findLine(box.current, before, text));
     known.current = text;
   }, [shown]);
 

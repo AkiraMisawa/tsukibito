@@ -2774,7 +2774,7 @@ footer.sending {
   }
 }
 
-.changes > .differences > details {
+.changes .differences details {
   margin: 0;
   border-top: 1px solid var(--rule);
 }

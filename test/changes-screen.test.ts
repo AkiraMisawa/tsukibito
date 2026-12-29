@@ -155,7 +155,7 @@ test("what is written comes into view until the user reads something else", { ta
     await load.promise;
     await route.continue();
   });
-  await pane().getByRole("button", { name: "Close" }).click();
+  await page.reload();
   await opener().click();
   await pane().getByRole("navigation").getByRole("button", { name: /c\.txt/ }).click();
   load.resolve();

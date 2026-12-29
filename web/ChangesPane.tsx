@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChangedCopy, ChangedFile } from "../shared/chat.ts";
+import type { FindLine } from "./CodeDifference.tsx";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
 import { useEscape } from "./useEscape.ts";
@@ -93,15 +94,17 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
 
   const choose = (key: string, open: boolean) => setChosen((chosen) => ({ ...chosen, [key]: open }));
 
+  const parts = useRef<HTMLDivElement>(null);
   /** What was brought into view, until the user moves on */
-  const aim = useRef<[key: string, line?: Element] | null>(null);
+  const aim = useRef<[key: string, find?: FindLine] | null>(null);
 
-  /** Brings a file into view, or a line of it. It stays there while the differences above it are loading. */
-  function goTo(key: string, line?: Element) {
-    aim.current = [key, line];
+  /** Brings a file into view, or a line of it. */
+  function goTo(key: string, find?: FindLine) {
+    aim.current = [key, find];
     const box = differences.current!;
-    const part = [...box.children].find((part) => (part as HTMLElement).dataset.key === key);
+    const part = [...parts.current!.children].find((part) => (part as HTMLElement).dataset.key === key);
     if (!part) return;
+    const line = find?.();
     const { top } = (line ?? part).getBoundingClientRect();
     // A line has some of what stands before it above it.
     const above = line ? box.clientHeight / 3 : 0;
@@ -125,6 +128,13 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
     choose(last, true);
     goTo(last);
   }
+
+  // It stays there while the differences above it are loading and get their colours.
+  useEffect(() => {
+    const sizes = new ResizeObserver(() => aim.current && goTo(...aim.current));
+    sizes.observe(parts.current!);
+    return () => sizes.disconnect();
+  }, []);
 
   /** Whoever does something there wants to read, and not to be taken somewhere else. */
   function stay() {
@@ -164,27 +174,26 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
         }}
       />
       <div className="differences" ref={differences} onWheel={stay} onPointerDown={stay} onKeyDown={stay}>
-        {files.map(({ key, repository, file }) => {
-          const isOpen = chosen[key] ?? files.length <= FEW_FILES;
-          return (
-            <details key={key} data-key={key} open={isOpen} onToggle={({ currentTarget }) => choose(key, currentTarget.open)}>
-              <summary>
-                <FileLine file={file} />
-              </summary>
-              {isOpen && (
-                <Suspense>
-                  <CodeDifference
-                    {...{ chatId, repository, file, split, onError }}
-                    onShown={(line) => {
-                      if (follows && key === last) goTo(key, line);
-                      else if (aim.current) goTo(...aim.current);
-                    }}
-                  />
-                </Suspense>
-              )}
-            </details>
-          );
-        })}
+        <div ref={parts}>
+          {files.map(({ key, repository, file }) => {
+            const isOpen = chosen[key] ?? files.length <= FEW_FILES;
+            return (
+              <details key={key} data-key={key} open={isOpen} onToggle={({ currentTarget }) => choose(key, currentTarget.open)}>
+                <summary>
+                  <FileLine file={file} />
+                </summary>
+                {isOpen && (
+                  <Suspense>
+                    <CodeDifference
+                      {...{ chatId, repository, file, split, onError }}
+                      onWritten={follows && key === last ? (find) => goTo(key, find) : undefined}
+                    />
+                  </Suspense>
+                )}
+              </details>
+            );
+          })}
+        </div>
       </div>
     </aside>
   );
