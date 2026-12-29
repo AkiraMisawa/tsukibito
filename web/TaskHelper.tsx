@@ -8,6 +8,7 @@ import { usePeople } from "./people.ts";
 import { chatLink } from "./place.ts";
 import { describeProgress } from "./requests.ts";
 import { StateChip } from "./State.tsx";
+import { useSaveOnLeave } from "./useSaveOnLeave.ts";
 import type { TaskActions } from "./useTaskActions.tsx";
 
 type GiveProps = {
@@ -74,6 +75,11 @@ export function HelpedTask({ task, request, projects, actions }: WorkProps) {
   // The expert can write a new message at any time. What was saved here comes back only after a
   // moment, in which the user may have gone on.
   if (seen !== reply) setState({ text: reply === sent ? text : reply, seen: reply, sent });
+  const leaving = useSaveOnLeave(() => {
+    if (text === seen) return;
+    setState({ text, seen, sent: text });
+    void actions.change(task, { reply: text });
+  });
 
   return (
     <section className="task-help">
@@ -92,11 +98,7 @@ export function HelpedTask({ task, request, projects, actions }: WorkProps) {
           <textarea
             value={text}
             onChange={({ target }) => setState({ text: target.value, seen, sent })}
-            onBlur={() => {
-              if (text === seen) return;
-              setState({ text, seen, sent: text });
-              void actions.change(task, { reply: text });
-            }}
+            {...leaving}
           />
         </label>
       )}

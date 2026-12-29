@@ -123,6 +123,23 @@ test("what an expert has written comes back with an undo", { tags: ["TASK-11", "
   await expect.poll(() => message().inputValue()).toBe("Twelve");
 });
 
+test("the reply and the fields of a task are saved when a key takes them away", { tags: ["SCREEN-23"] }, async () => {
+  await restartWith({ words: ["Counted them"], calls: [finish] });
+  await post(`/api/tasks/${await add("Count the pears", { asker: "Kim" })}/help`, { expert: "pears", starts: false });
+  await settle();
+  await openTasks();
+  await region("To check").getByRole("link").click();
+  await message().fill("Twelve");
+  await message().press("ControlOrMeta+.");
+  await expect.poll(async () => (await read()).help?.reply).toBe("Twelve");
+
+  await page.keyboard.press("ControlOrMeta+.");
+  await expect.poll(() => message().inputValue()).toBe("Twelve");
+  await pane().getByLabel("What to do").fill("Count the apples");
+  await page.keyboard.press("ControlOrMeta+1");
+  await expect.poll(async () => (await read()).title).toBe("Count the apples");
+});
+
 test("the user lets an expert begin by itself", { tags: ["TASK-22"] }, async () => {
   await restartWith({ words: ["Counted them"], calls: [finish] });
   await openTasks();

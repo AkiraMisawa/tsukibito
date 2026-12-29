@@ -406,6 +406,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-20** Cells copied from a table look the same in a mail. Spreadsheets get the exact numbers and how they are shown, and are told to take no other text for a number, a date or a formula.
 - **SCREEN-21** The user drags the edge of the list on the left or of a pane on the right to change its width, or moves it with the arrow keys. A double click on the edge brings the usual width back. The width stays after a reload, and an open file has one of its own. The page beside it always keeps enough room. On a narrow screen the widths are fixed.
 - **SCREEN-22** The settings lead back to the page from which the user has opened them, with a link that has the title of the conversation, and with Escape outside of a text field. A conversation is then at the place where they were reading, and what was open beside it is open again.
+- **SCREEN-23** A field that has no button to save it is saved however the user leaves it: with a click, a key such as ⌘1, or Back in the browser. Until then, a change from elsewhere doesn't replace what they are typing.
 
 ## Desktop app
 
