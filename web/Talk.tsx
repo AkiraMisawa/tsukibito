@@ -52,6 +52,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
+import { ChangesButton, ChangesPane } from "./ChangesPane.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
@@ -165,8 +166,8 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** What stands beside the conversation: what the automatic mode has checked, or the browser. Undefined until the user has chosen */
-  const [beside, setBeside] = useKeptState<"checks" | "browser" | null | undefined>(`${place} beside`, undefined);
+  /** What stands beside the conversation: what the automatic mode has checked, the browser, or the changes to code. Undefined until the user has chosen */
+  const [beside, setBeside] = useKeptState<"checks" | "browser" | "changes" | null | undefined>(`${place} beside`, undefined);
   const { browser } = chat;
   const hasBrowser = window.desktop !== undefined && chatId !== null;
   const showsBrowser = beside === "browser" && hasBrowser;
@@ -793,7 +794,15 @@ export function Talk(props: TalkProps) {
           </p>
         )}
         {request && current && <StepLine list={stepList} steps={current.steps!} state={request.state} />}
-        <Made pullRequests={made} />
+        <Made pullRequests={made}>
+          {chat.changes && chat.changes.length > 0 && (
+            <ChangesButton
+              changes={chat.changes}
+              isOpen={beside === "changes"}
+              onPress={() => setBeside(beside === "changes" ? null : "changes")}
+            />
+          )}
+        </Made>
         {made.some(({ state }) => state === "open") && (
           <CommentsSwitch
             state={request?.onComments}
@@ -862,6 +871,17 @@ export function Talk(props: TalkProps) {
           running={chat.running}
           isAsking={chat.approvals.length > 0}
           onSignedIn={signIn && (() => void answerApproval(chatId!, signIn.id, "once").then(onChange).catch(report))}
+          onClose={() => setBeside(null)}
+          onError={report}
+        />
+      )}
+      {beside === "changes" && (
+        <ChangesPane
+          key={chatId}
+          chatId={chatId!}
+          changes={chat.changes}
+          writing={chat.activity?.file}
+          running={chat.running}
           onClose={() => setBeside(null)}
           onError={report}
         />

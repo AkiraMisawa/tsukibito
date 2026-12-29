@@ -190,6 +190,7 @@ export const ja: Texts = {
     finish_request: "結論をまとめています",
   },
   running: (tool) => `${tool} を実行しています`,
+  writing: (file) => `${file} を書いています`,
   working: "作業しています",
 
   approval: {
@@ -277,6 +278,24 @@ export const ja: Texts = {
     allow: "今回だけ許可して続ける",
     allowAll: (count) => `${count}件とも今回だけ許可して続ける`,
     goAhead: () => "これを許可します。このとおりに実行して、続けてください。",
+  },
+
+  changes: {
+    title: "変更",
+    files: (count) => `変更 ${count}ファイル`,
+    added: (lines) => `${lines}行追加`,
+    removed: (lines) => `${lines}行削除`,
+    states: { added: "新規", changed: "変更", deleted: "削除" },
+    writing: "を書いています",
+    follow: "書いた所を追う",
+    split: "左右に並べる",
+    close: "閉じる",
+    none: "前回公開した内容から変わったところはありません。",
+    noText: "長すぎるか、文字のファイルではないため、ここには表示できません。",
+    unchanged: "変わっていない{count}行",
+    showAll: "すべて表示",
+    showLine: "行の全体を表示",
+    noNewline: "ファイルの最後に改行がありません",
   },
 
   inquiry: {

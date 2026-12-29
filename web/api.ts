@@ -2,6 +2,7 @@ import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
   BrowserWish,
+  ChangedText,
   ChatEvent,
   ChatSummary,
   Decision,
@@ -673,6 +674,12 @@ export async function allowStopped(chatId: string, ids: string[], text: string, 
 /** What the judge has decided in a conversation, newest first */
 export async function fetchChecks(chatId: string): Promise<Judged[]> {
   return (await request(`/api/chats/${chatId}/judged-steps`)).json();
+}
+
+/** A changed file of a copy, before and after. null if it can't be shown */
+export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<ChangedText | null> {
+  const wanted = new URLSearchParams(Object.entries(texts).flatMap(([name, hash]) => (hash ? [[name, hash]] : [])));
+  return (await request(`/api/chats/${chatId}/changes/${encodeURIComponent(repository)}?${wanted}`)).json();
 }
 
 /** Does something with the browser beside a conversation. */

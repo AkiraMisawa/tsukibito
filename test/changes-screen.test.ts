@@ -1,0 +1,129 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Locator } from "playwright-core";
+import { expect, test } from "vitest";
+import type { Activity } from "../shared/chat.ts";
+import { en } from "../shared/locales/en.ts";
+import { describeActivity } from "../web/requests.ts";
+import { message, open, page, readyToSend } from "./browser.ts";
+import type { Call } from "./fake-azure.ts";
+import { copies, startFakeForge } from "./fake-forge.ts";
+import { createChat, restartWith } from "./harness.ts";
+import { addDeveloper, say } from "./published.ts";
+
+const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
+const lines = (count: number, change: Record<number, string> = {}) =>
+  Array.from({ length: count }, (_, index) => `${change[index + 1] ?? `line ${index + 1}`}\n`).join("");
+
+/** A file in the copy of the first request */
+const copy = (...path: string[]) => join(copies()[0]!, ...path);
+const pane = () => page.getByRole("complementary", { name: "Changes" });
+/** A file with its differences */
+const part = (name: string) => pane().locator("details").filter({ hasText: name });
+const opener = () => page.locator("footer").getByRole("button", { name: /changed file/ });
+
+/** Opens the conversation of an expert that has a copy of these files. */
+async function openCopy(files: Record<string, string>): Promise<string> {
+  addDeveloper(await startFakeForge({ files }));
+  await restartWith({ words: ["ok"], calls: [OPEN] });
+  const id = await createChat({ expert: "dev" });
+  await say(id);
+  return id;
+}
+
+async function show(id: string): Promise<void> {
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+}
+
+test("the user reads what is different beside the conversation", { tags: ["DEV-30", "SCREEN-10"] }, async () => {
+  const id = await openCopy({ "src/price.py": lines(40), "old.txt": "old\n" });
+  await show(id);
+  await message().waitFor();
+  expect(await opener().count()).toBe(0);
+
+  writeFileSync(copy("src", "price.py"), lines(40, { 20: "line twenty" }));
+  writeFileSync(copy("raw.bin"), Buffer.from([0, 1, 2]));
+  await page.reload();
+  await opener().waitFor();
+  expect(await opener().innerText()).toMatch(/2 changed files\s+\+1 −1/);
+  expect(await pane().count()).toBe(0);
+  await opener().click();
+  const price = part("price.py");
+  await price.getByText("line twenty").waitFor();
+  await price.getByText("line 20", { exact: true }).waitFor();
+  expect(await price.locator("summary").innerText()).toMatch(/M\s*price\.py\s+src\s*\+1 −1/);
+  await part("raw.bin").getByText("it isn't text").waitFor();
+
+  // The lines around it come on request.
+  expect(await price.getByText("line 2", { exact: true }).count()).toBe(0);
+  await price.getByText("unchanged lines").first().waitFor();
+  await price.locator("[data-expand-button]").first().click();
+  await price.getByText("line 2", { exact: true }).waitFor();
+
+  const sides = () => price.locator("[data-code]").count();
+  expect(await sides()).toBe(1);
+  await pane().getByRole("button", { name: "Side by side" }).click();
+  await expect.poll(sides).toBe(2);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.keyboard.press("Escape");
+  await pane().waitFor({ state: "detached" });
+  expect(await opener().getAttribute("aria-expanded")).toBe("false");
+});
+
+test("what is written comes into view until the user reads something else", { tags: ["DEV-31"] }, async () => {
+  const names = ["a.txt", "b.txt", "c.txt", "d.txt"];
+  const id = await openCopy(Object.fromEntries(names.map((name) => [name, lines(80)])));
+  const all = Object.fromEntries(Array.from({ length: 80 }, (_, index) => [index + 1, `new ${index + 1}`]));
+  for (const name of names) writeFileSync(copy(name), lines(80, all));
+  const edit = (name: string, line: string): Call => ({
+    name: "edit",
+    args: { path: copy(name), old_str: `${line}\n`, new_str: `changed ${line}\n` },
+  });
+  const finish = Promise.withResolvers<void>();
+  /** Has the expert make a change, and holds the end of its reply. */
+  const begin = async (call: Call) => {
+    await restartWith({ words: ["I ", "have changed it"], calls: [call], until: finish.promise });
+    // The page finds the app again by itself.
+    await message().fill("Go");
+    await readyToSend();
+    await message().press("Enter");
+  };
+  /** How far a part of the pane is below the top of the differences, in shares of their height */
+  const at = (part: Locator) =>
+    part.evaluate((part) => {
+      const box = document.querySelector(".differences")!.getBoundingClientRect();
+      return Math.round((10 * (part.getBoundingClientRect().top - box.top)) / box.height) / 10;
+    });
+  const follow = pane().getByRole("button", { name: "Follow the work" });
+  await show(id);
+  await opener().click();
+  await part("d.txt").getByText("new 80").waitFor();
+  expect(await at(part("a.txt"))).toBe(0);
+  expect(await follow.count()).toBe(0);
+
+  await begin(edit("c.txt", "new 60"));
+  const change = part("c.txt").getByText("changed new 60");
+  await change.waitFor();
+  await expect.poll(() => at(change)).toBe(0.3);
+  expect(await follow.getAttribute("aria-pressed")).toBe("true");
+
+  await pane().getByRole("navigation").getByRole("button", { name: /a\.txt/ }).click();
+  await expect.poll(() => at(part("a.txt"))).toBe(0);
+  expect(await follow.getAttribute("aria-pressed")).toBe("false");
+  await follow.click();
+  await expect.poll(() => at(part("c.txt"))).toBe(0);
+  finish.resolve();
+  // Then there is nothing to follow.
+  await follow.waitFor({ state: "detached" });
+});
+
+test("the conversation names the file that is being written", { tags: ["DEV-31"] }, () => {
+  const describe = (activity: Activity) => describeActivity(activity, en);
+  expect(describe({ tool: "edit", file: "/work/pricer/src/price.py" })).toBe("Writing price.py");
+  expect(describe({ tool: "create", file: "C:\\work\\pricer\\src\\price.py" })).toBe("Writing price.py");
+  // It can be several files at once.
+  expect(describe({ tool: "apply_patch" })).toBe("Writing files");
+});
