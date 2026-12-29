@@ -14,9 +14,9 @@ const MAX_MEETINGS = 40;
 export const wishSchema = z.strictObject({
   task: z.string().optional().describe("Id, or words from its title or asker. Leave it out to add one"),
   title: z.string().optional(),
-  asker: z.string().optional(),
+  asker: z.string().optional().describe("Who asked the user for it"),
   due: z.string().optional().describe("YYYY-MM-DD or YYYY-MM-DD HH:mm. Empty for none"),
-  minutes: z.int().optional().describe("Still needed"),
+  minutes: z.int().optional().describe("Still needed, if the user has said it"),
   day: z.string().optional().describe("When to do it. Empty lets the plan choose"),
   done: z.boolean().optional(),
   delete: z.boolean().optional(),

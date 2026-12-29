@@ -61,7 +61,7 @@ describe("tsukibito", () => {
     expect(day && toDate(day).getDay()).toBe(4);
     const [added, ...more] = open().filter(({ id }) => id !== later && id !== other);
     expect(more).toEqual([]);
-    expect(added).toMatchObject({ due: null, title: expect.stringMatching(newTitle), asker: expect.stringMatching(newAsker) });
+    expect(added).toMatchObject({ due: null, minutes: 60, title: expect.stringMatching(newTitle), asker: expect.stringMatching(newAsker) });
 
     // Two of the same person are left, so only the user knows.
     const before = structuredClone(open());
