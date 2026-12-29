@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { Allowed } from "../shared/permissions.ts";
+import type { Solution } from "../shared/solutions.ts";
 import { card, message, open, page, person, readyToSend, reply, talkTo } from "./browser.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
-import { addExpert } from "./folders.ts";
+import { addExpert, write } from "./folders.ts";
 import { get, restartWith } from "./harness.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
@@ -95,4 +96,38 @@ test("the user answers what an expert asks for and takes it back", { tags: ["DEV
   await person("Developer").click();
   await ask("Fifth step");
   await card().getByRole("heading", { name: "May I run this command outside of the sandbox?" }).waitFor();
+});
+
+test("the user sees what was learned and has it forgotten", { tags: ["DEV-29"] }, async () => {
+  const at = new Date().toISOString();
+  const about = { repository: "forge.example.com/acme/pricer", since: at, last: at };
+  const solutions = [
+    { id: "a", kind: "program", program: "npm", ...about, uses: 4 },
+    { id: "b", kind: "instead", command: "uv run pytest", instead: "UV_CACHE_DIR=.uv uv run pytest", ...about, model: "gpt-6-luna", uses: 1 },
+    { id: "c", kind: "outside", command: "npm run test:screen", ...about, uses: 2 },
+    { id: "d", kind: "site", command: "npm ci", target: "registry.npmjs.org", ...about, uses: 2 },
+    { id: "e", kind: "program", program: "just", ...about, repository: "forge.example.com/acme/tools", uses: 2 },
+  ];
+  write("solutions.json", JSON.stringify(solutions));
+  await restartWith({ words: ["Fine"] });
+  await open();
+  await page.locator('[href="#settings"]').click();
+  await page.getByRole("button", { name: "Permissions", exact: true }).click();
+  await page.locator("summary").getByText("Learned on this computer").click();
+  const list = page.getByRole("region", { name: "forge.example.com/acme/pricer" });
+  // The list comes after the page.
+  await list.getByText("registry.npmjs.org").waitFor();
+  const texts = (await list.getByRole("listitem").allTextContents()).join("\n");
+  for (const text of [
+    /npm.*Its own folder is opened before the work begins.*Helped 4 times/,
+    /UV_CACHE_DIR=\.uv uv run pytest.*Can run instead of uv run pytest.*Helped once.*Found by gpt-6-luna/,
+    /npm run test:screen.*Experts ask at once to run it outside of the sandbox/,
+    /registry\.npmjs\.org.*Experts ask at once to reach it, for npm ci/,
+  ]) {
+    expect(texts).toMatch(text);
+  }
+  await list.getByRole("button", { name: "Forget registry.npmjs.org" }).click();
+  await list.getByText("registry.npmjs.org").waitFor({ state: "hidden" });
+  expect(await list.getByRole("listitem").count()).toBe(3);
+  await expect.poll(async () => (await get<Solution[]>("/api/solutions")).map(({ id }) => id)).toEqual(["a", "b", "c", "e"]);
 });

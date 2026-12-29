@@ -29,6 +29,7 @@ import type {
 import type { MergeDecision } from "../shared/pullRequests.ts";
 import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
+import type { Solution } from "../shared/solutions.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { SpeechView, Spoken } from "../shared/speech.ts";
@@ -179,6 +180,15 @@ export async function removeTerm(write: string): Promise<void> {
 
 /** Leaves out what the list says besides, such as how often it was used. */
 const onlyTarget = ({ kind, target, repository }: Target): Target => ({ kind, target, repository });
+
+/** What has got commands past the sandbox on this computer, the latest first */
+export async function fetchSolutions(): Promise<Solution[]> {
+  return (await request("/api/solutions")).json();
+}
+
+export async function forgetSolution(id: string): Promise<void> {
+  await send("DELETE", `/api/solutions/${id}`);
+}
 
 /** What was kept from the models and from others, newest first */
 export async function fetchSecrets(): Promise<ShownSecret[]> {

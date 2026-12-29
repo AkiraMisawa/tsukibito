@@ -8,6 +8,7 @@ import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { News } from "./repositories.ts";
 import { placeOf, type Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
+import { describeSolutions } from "./solutions.ts";
 import { describeMissing } from "./testRuns.ts";
 import { tool } from "./tool.ts";
 
@@ -36,8 +37,9 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           changed: [""],
         });
         const toRead = [...rules, ...reviews.map(({ path }) => path)];
-        const { opened, problems } = await agent.openPrograms(chatId, directory);
-        const commands = await agent.openAllowed(chatId, placeOf(repository.address));
+        const place = placeOf(repository.address);
+        const { opened, problems } = await agent.openPrograms(chatId, directory, place);
+        const commands = await agent.openAllowed(chatId, place);
         const text = [
           `Folder: ${directory}`,
           `Branch: ${base}`,
@@ -48,6 +50,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           ...(commands.length > 0
             ? [`The user lets these leave the sandbox. Run them exactly like this, after cd to the folder:\n${commands.join("\n")}`]
             : []),
+          ...describeSolutions(agent.solutions.for(place)),
           `# Standards of the user\nKeep to them from the start. propose_change needs an answer to every line.\n${listChecks(checksFor(repository))}`,
         ].join("\n");
         return opened.length > 0 ? reportAccess(text, { kind: "programs", target: opened.join("\n") }) : text;
@@ -127,6 +130,8 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         const paths = files.map(({ path }) => path);
         const tests = agent.lookAtTests(chatId, place, { paths, named: input.tests ?? [], missing: untested });
         if (isUntested(tests) && agent.testRuns.sendsBack(chatId, place)) return describeMissing(tests);
+
+        if (tests.standing === "passed") agent.solutions.tested(chatId, place, tests.tried.map(({ command }) => command));
 
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;

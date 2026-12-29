@@ -1,10 +1,10 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Tests, Tried } from "../shared/chat.ts";
-import type { CommandRun } from "./engine.ts";
 import { inCopy, type OpenCopy } from "./openCopies.ts";
 
-type Run = { command: string; exitCode: number; endedAt: number };
+/** `exitCode` is null if the sandbox has stopped it. */
+type Run = { command: string; exitCode: number | null; endedAt: number };
 
 /** So many runs of each conversation are kept. */
 const LATEST = 200;
@@ -23,7 +23,7 @@ export class TestRuns {
   /** When a copy got what others have changed, by conversation and repository */
   readonly #takenIn = new Map<string, number>();
 
-  note(chatId: string, { command, exitCode }: Pick<CommandRun, "command" | "exitCode">, endedAt = Date.now()): void {
+  note(chatId: string, { command, exitCode }: Pick<Run, "command" | "exitCode">, endedAt = Date.now()): void {
     const runs = this.#runs.get(chatId) ?? [];
     this.#runs.set(chatId, [...runs, { command, exitCode, endedAt }].slice(-LATEST));
   }
@@ -47,6 +47,7 @@ export class TestRuns {
       (command): Tried => {
         const run = runs.find((one) => ran(one, command, copy, copies));
         if (!run) return { command, result: "not-run" };
+        if (run.exitCode === null) return { command, result: "stopped" };
         if (run.endedAt < changedAt) return { command, result: "outdated" };
         if (hidesResult(run.command, copies)) return { command, result: "hidden" };
         return run.exitCode === 0 ? { command, result: "passed" } : { command, result: "failed", exitCode: run.exitCode };
@@ -82,6 +83,7 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
   failed: "failed",
   outdated: "ran before the last change of the files",
   hidden: "its exit code says nothing, because of a pipe, a ; or ||. Send long output to a file instead",
+  stopped: "was stopped by the sandbox",
   "not-run": "has not run in this copy, or was still running",
 };
 
@@ -118,7 +120,7 @@ function ran({ command }: Run, wanted: string, copy: OpenCopy, copies: OpenCopy[
 const PIPEFAIL = /^\s*set -\w*o pipefail\s*(?:;|&&|\n)\s*/;
 
 /** Whether a command can end well although a part of it has failed */
-function hidesResult(command: string, copies: OpenCopy[]): boolean {
+export function hidesResult(command: string, copies: OpenCopy[]): boolean {
   const text = inCopy(command, copies)?.command ?? command;
   const plain = text
     .replace(PIPEFAIL, "")

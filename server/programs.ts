@@ -52,10 +52,13 @@ const SYSTEM = ["/bin", "/usr/bin", "/sbin", "/usr/sbin"];
 /** Folders in which an installation keeps its parts */
 const PARTS = ["bin", "sbin", "lib", "lib64", "libexec"];
 
-/** What programs need to be open, and what those say that still don't start */
-type Needs = { folders: string[]; problems: string[] };
+/** What programs need to be open, which of them these are, and what those say that still don't start */
+type Needs = { folders: string[]; programs: string[]; problems: string[] };
 
-const NOTHING: Needs = { folders: [], problems: [] };
+/** A command that failed. `exitCode` is null if all that is known is that the sandbox has stopped it. */
+export type Failed = Pick<CommandRun, "command" | "output"> & { exitCode: number | null };
+
+const NOTHING: Needs = { folders: [], programs: [], problems: [] };
 
 /**
  * Finds what the programs of the user need in the folders that the sandbox hides. Many are in the
@@ -81,18 +84,18 @@ export class Programs {
     return [...this.#folders];
   }
 
-  /** Tries the programs that are usual for the files in a repository. */
-  async forRepository(directory: string): Promise<Needs> {
+  /** Tries the programs that are usual for the files in a repository, and `others` that it needed before. */
+  async forRepository(directory: string, others: string[]): Promise<Needs> {
     const names = readdirSync(directory).flatMap((file) =>
       USUAL_FOR.flatMap(([sign, programs]) => (sign.test(file) ? programs : [])),
     );
-    return this.#tryAll(names);
+    return this.#tryAll([...names, ...others]);
   }
 
   /** Tries the programs of a command that failed. Its output could be made up, so it only names them. */
-  async forCommand({ command, output, exitCode }: CommandRun): Promise<Needs> {
+  async forCommand({ command, output, exitCode }: Failed): Promise<Needs> {
     const reasons = output.slice(-REASON_LENGTH).split("\n").filter((line) => LOOKS_BLOCKED.test(line));
-    if (reasons.length === 0 && !NOT_STARTED.includes(exitCode)) return NOTHING;
+    if (reasons.length === 0 && exitCode !== null && !NOT_STARTED.includes(exitCode)) return NOTHING;
     return this.#tryAll([command, ...reasons].join("\n").match(/[\w.+@-]+/g) ?? []);
   }
 
@@ -102,7 +105,7 @@ export class Programs {
     const all = await Promise.all([...new Set(names)].map((name) => this.#try(name)));
     const folders = [...new Set(all.flatMap((one) => one.folders))];
     for (const folder of folders) this.#folders.add(folder);
-    return { folders, problems: all.flatMap((one) => one.problems) };
+    return { folders, programs: all.flatMap((one) => one.programs), problems: all.flatMap((one) => one.problems) };
   }
 
   async #try(name: string): Promise<Needs> {
@@ -128,11 +131,11 @@ export class Programs {
         const again = await start({ hidden: [...hidden, ...closed], open: [...open, ...named] });
         if (again?.code === 0) break;
         const reason = lines.find((line) => LOOKS_BLOCKED.test(line)) ?? lines[0];
-        return { folders, problems: [`${name}: ${reason}`] };
+        return { folders, programs: [], problems: [`${name}: ${reason}`] };
       }
       folders.push(...more);
     }
-    const needs = { folders, problems: [] };
+    const needs = { folders, programs: folders.length > 0 ? [name] : [], problems: [] };
     this.#known.set(files.join("\n"), needs);
     return needs;
   }
