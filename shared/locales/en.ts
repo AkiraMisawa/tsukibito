@@ -344,6 +344,8 @@ export const en = {
       failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
       outdated: () => "Ran before the last change",
       hidden: () => "Result unknown",
+      empty: () => "Ran no test",
+      "no-test": () => "Tests nothing",
       stopped: () => "Stopped by the sandbox",
       "not-run": () => "Not run",
     },

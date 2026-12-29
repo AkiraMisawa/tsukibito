@@ -1067,8 +1067,8 @@ export class Agent {
   }
 
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
-    this.testRuns.note(chatId, run);
     const copies = this.#copiesFor(chatId);
+    this.testRuns.note(chatId, run, copies);
     this.solutions.note(chatId, run, copies);
     this.unsolved.note(chatId, run, copies);
     return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;

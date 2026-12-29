@@ -20,7 +20,7 @@ export const ONLY_SHOWS = /\s--?(?:h|help|version|dry-run)\b/;
 
 /** Commands that only look at something. What they show can be the reason, but it isn't what was wanted. */
 const ONLY_READS =
-  /^(?:\(?\s*)?(?:cat|cd|diff|echo|env|file|find|grep|head|less|ls|printenv|pwd|readlink|rg|sed -n|stat|tail|test|type|wc|which|git (?:-\S+ )*(?:branch|check-ignore|diff|log|ls-files|show|status))\b/;
+  /^(?:\(?\s*)?(?:cat|cd|diff|echo|env(?=\s*$)|file|find|grep|head|less|ls|printenv|pwd|readlink|rg|sed -n|stat|tail|test|type|wc|which|git (?:-[cC] \S+ |-\S+ )*(?:branch|check-ignore|diff|log|ls-files|show|status))\b/;
 
 type Command = { place: string; command: string };
 
