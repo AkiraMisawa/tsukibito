@@ -174,15 +174,14 @@ export const openViewWith = (texts: () => DialogTexts): OpenView => async (reach
     get isShown() {
       return place.isShown;
     },
-    send: (method, params = {}) => {
-      if (!method.startsWith("Input.dispatch")) return webContents.debugger.sendCommand(method, params);
+    send: (method, params = {}, frame) => {
+      if (!method.startsWith("Input.dispatch")) return webContents.debugger.sendCommand(method, params, frame);
       // Chrome takes the places of the mouse as they are on the screen.
       const { x = 0, y = 0 } = params as Partial<Point>;
       return press(method, method === "Input.dispatchMouseEvent" ? { ...params, x: x * place.scale, y: y * place.scale } : params);
     },
-    // What frames of other sites report has a session.
     on: (listener) =>
-      void webContents.debugger.on("message", (_event, method, params, session) => session || listener(method, params)),
+      void webContents.debugger.on("message", (_event, method, params, frame) => listener(method, params, frame || undefined)),
     onTouched: (listener) => {
       webContents.on("input-event", (_event, { type }) => {
         if (!PRESSES.has(type)) return;

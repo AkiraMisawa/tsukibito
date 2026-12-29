@@ -1,7 +1,7 @@
 // What the app itself writes into a conversation. An SDK keeps no more than the text of a message, so
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
-import type { FilePart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
+import type { AddedPart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
@@ -14,7 +14,8 @@ const FEEDBACK = /^<from-app kind="(feedback|comments)">\n([^]*?)\n<\/from-app>$
 /** What the user replies to, a question on a card that the message answers, or what the user has allowed */
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 /** What the user has added from a file */
-const PART = /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file)>\n?/;
+const PART =
+  /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page)>\n?/;
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
@@ -56,7 +57,11 @@ function describeQuote({ text, from, allowed }: Quote, answers: boolean): string
   return `<${tag}${from === undefined ? "" : ` from="${inQuotes(from)}"`}>\n${escape(text)}\n</${tag}>`;
 }
 
-function describePart({ file, text }: FilePart): string {
+function describePart(part: AddedPart): string {
+  if ("page" in part) {
+    return `<from-page address="${inQuotes(part.page)}" at="${inQuotes(part.at)}">\n${escape(part.text)}\n</from-page>`;
+  }
+  const { file, text } = part;
   const name = `name="${inQuotes(file)}"`;
   return text === undefined ? `<whole-file ${name}/>` : `<from-file ${name}>\n${escape(text)}\n</from-file>`;
 }
@@ -207,7 +212,7 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
 }
 
 const FRAME =
-  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file)\b)/g;
+  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|from-page)\b)/g;
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
@@ -249,11 +254,12 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
 
 function toReply(sent: string): Reply {
   const [frame = "", kind, from, quoted] = QUOTE.exec(sent) ?? [];
-  const parts: FilePart[] = [];
+  const parts: AddedPart[] = [];
   let text = sent.slice(frame.length);
   for (let part = PART.exec(text); part; part = PART.exec(text)) {
-    const [frame, whole, file, content] = part;
-    parts.push(file === undefined ? { file: whole! } : { file, text: content! });
+    const [frame, whole, file, content, page, at, said] = part;
+    if (page !== undefined) parts.push({ page, at: at!, text: said! });
+    else parts.push(file === undefined ? { file: whole! } : { file, text: content! });
     text = text.slice(frame.length);
   }
   const reply = { text, ...(parts.length > 0 && { parts }) };

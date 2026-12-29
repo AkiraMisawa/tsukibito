@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { BrowserTab, BrowserView, BrowserWish } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import { fetchBrowserLog, toProblem, wishBrowser } from "./api.ts";
+import { fetchBrowserLog, pickPart, toProblem, wishBrowser } from "./api.ts";
 import { useNativePage } from "./desktop.ts";
 import { Edge } from "./Edge.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
+import { shortAddress, type AddPart } from "./parts.ts";
 import type { Person } from "./people.ts";
 import { useEscape } from "./useEscape.ts";
 
@@ -32,12 +33,14 @@ type Props = {
   isAsking: boolean;
   /** Says that the user has signed in. Only there while the agent waits for that */
   onSignedIn?: () => void;
+  /** Adds a part of a page to the message */
+  onAdd: AddPart;
   onClose: () => void;
   onError: (error: unknown) => void;
 };
 
 /** The browser beside the conversation, for the user and the agent */
-export function BrowserPane({ chatId, browser, person, running, isAsking, onSignedIn, onClose, onError }: Props) {
+export function BrowserPane({ chatId, browser, person, running, isAsking, onSignedIn, onAdd, onClose, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.browser;
   const menu = useId();
@@ -50,7 +53,11 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
   const tab = isAdding ? undefined : browser?.tabs.find(({ id }) => id === browser.front);
   const page = tab?.problem ? null : (tab?.page ?? null);
   const still = useNativePage(page, place);
-  useEscape(onClose);
+  /** Set while the user is about to press the part of the page that their message is about. Ending it ends that */
+  const [picking, setPicking] = useState<AbortController | null>(null);
+  // It is about the page that was there when it began.
+  useEffect(() => () => picking?.abort(), [picking, page]);
+  useEscape(() => (picking ? picking.abort() : onClose()));
   /** What is written in another tab stays there. */
   const written = draft?.tab === tab?.id ? draft : null;
 
@@ -78,8 +85,26 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
     );
   }
 
+  async function pick() {
+    const begun = new AbortController();
+    setPicking(begun);
+    try {
+      const part = await pickPart(chatId, tab!.id, begun.signal);
+      if (!part) return;
+      const { page: path, at, text } = part;
+      onAdd({ file: { path, title: shortAddress(path) }, at, text, writer: null });
+      // The press has moved the keyboard to the page, and what follows is the message.
+      window.desktop?.focus();
+    } catch (error) {
+      if (!begun.signal.aborted) onError(error);
+    } finally {
+      setPicking(null);
+    }
+  }
+
   /** What goes on on the page. Undefined if there is nothing to say */
   function describe(): string | undefined {
+    if (picking) return texts.picking;
     if (onSignedIn && isHere) return texts.signIn(person.name);
     if (browser?.taken) return texts.taken(person.name);
     if (running && isHere) {
@@ -168,7 +193,7 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
             placeholder={texts.addressHint}
             autoFocus={!tab}
             disabled={tab?.webApp != null && !page}
-            value={written?.text ?? shorten(tab?.url ?? "")}
+            value={written?.text ?? shortAddress(tab?.url ?? "")}
             spellCheck={false}
             autoComplete="off"
             onChange={({ target }) => setDraft({ tab: tab?.id, text: target.value })}
@@ -182,6 +207,15 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
             }}
           />
         </form>
+        <button
+          type="button"
+          className="plain"
+          aria-pressed={picking !== null}
+          disabled={!page || (running && isHere)}
+          onClick={() => (picking ? picking.abort() : void pick())}
+        >
+          {picking ? texts.stopPicking : texts.pick}
+        </button>
         <select
           aria-label={texts.width}
           title={texts.width}
@@ -272,6 +306,7 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
           </button>
         ) : (
           running &&
+          !picking &&
           page && (
             <button type="button" onClick={() => wish({ do: "take", tab: tab!.id })}>
               {texts.take}
@@ -282,9 +317,6 @@ export function BrowserPane({ chatId, browser, person, running, isAsking, onSign
     </aside>
   );
 }
-
-/** Everybody knows what is left out. An address without encryption stays as it is, except on this computer. */
-const shorten = (url: string) => url.replace(/^https:\/\/|^http:\/\/(?=localhost[:/])/, "").replace(/^([^/]+)\/$/, "$1");
 
 type ToolProps = {
   label: string;

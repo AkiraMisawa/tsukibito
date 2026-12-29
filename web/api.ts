@@ -11,7 +11,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
-import type { Reply } from "../shared/inquiries.ts";
+import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
@@ -62,9 +62,15 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   throw new RequestError(body?.error ?? { code: "unexpected", detail: `HTTP ${response.status}` });
 }
 
-function send(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body: unknown = {}): Promise<Response> {
+function send(
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  path: string,
+  body: unknown = {},
+  signal?: AbortSignal,
+): Promise<Response> {
   return request(path, {
     method,
+    signal,
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -683,6 +689,11 @@ export async function fetchChecks(chatId: string): Promise<Judged[]> {
 /** Does something with the browser beside a conversation. */
 export async function wishBrowser(chatId: string, wish: BrowserWish): Promise<void> {
   await send("POST", `/api/chats/${chatId}/browser`, wish);
+}
+
+/** Waits until the user presses a part of a page to name it. null if they don't */
+export async function pickPart(chatId: string, tab: string, signal: AbortSignal): Promise<PagePart | null> {
+  return (await (await send("POST", `/api/chats/${chatId}/browser/pick`, { tab }, signal)).json()).part;
 }
 
 /** What the server of the web app has said lately */

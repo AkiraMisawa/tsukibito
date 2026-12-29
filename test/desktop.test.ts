@@ -368,6 +368,7 @@ const onPage = (electron: ElectronApplication, url: string, target: string, text
       const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
       const find = `document.querySelector(${JSON.stringify(target)}).getBoundingClientRect()`;
       const { x, y } = await page.executeJavaScript(`(({ x, y }) => ({ x: x + 5, y: y + 5 }))(${find})`);
+      page.sendInputEvent({ type: "mouseMove", x: Math.round(x), y: Math.round(y) });
       for (const type of ["mouseDown", "mouseUp"] as const) {
         page.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 });
       }
@@ -378,7 +379,7 @@ const onPage = (electron: ElectronApplication, url: string, target: string, text
     { url, target, keys: text.split("") },
   );
 
-test("the user and an agent use sites in the desktop app", { tags: ["WEB-9", "WEB-10", "WEB-11"] }, async () => {
+test("the user and an agent use sites in the desktop app", { tags: ["WEB-9", "WEB-10", "WEB-11", "WEB-12"] }, async () => {
   const { site, address, done, visitors } = await startSite();
   const other = await startSite("127.0.0.1");
   const port = await freePort();
@@ -429,26 +430,76 @@ test("the user and an agent use sites in the desktop app", { tags: ["WEB-9", "WE
   await tab("Day counts").waitFor();
   expect([...visitors]).toEqual([expect.stringMatching(/^Mozilla\/5\.0 \([^)]+\) AppleWebKit\/[\d.]+ \(KHTML, like Gecko\) Chrome\/[\d.]+ Safari\/[\d.]+$/)]);
 
-  // What a page asks the user is up to them.
-  await electron.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
-  });
-  await tab("Notes").click();
   const shown = () =>
     electron.evaluate(({ BrowserWindow }) => {
       const views = BrowserWindow.getAllWindows().find((one) => one.isVisible())!.contentView.children;
       return views.map((view) => (view as WebContentsView).webContents?.getURL());
     });
+
+  // A press on a page can name a part of it for the next message.
+  const added = window.locator("footer .part");
+  await tab("Day counts").click();
+  await expect.poll(shown).toContain(`${address}/days`);
+  await tab("Point at a part").click();
+  await expect
+    .poll(async () => {
+      // Until Chrome waits for it, a press on the heading does nothing.
+      await onPage(electron, `${address}/days`, "h1");
+      return added.count();
+    })
+    .toBe(1);
+  await added.getByText(`${site}/days: Day counts`).waitFor();
+  // The user goes on with the message.
+  const focused = () => electron.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.getURL());
+  await expect.poll(focused).toBe(window.url());
+  await tab("Point at a part").click();
+  await expect
+    .poll(async () => {
+      await electron.evaluate(({ webContents }, url) => {
+        const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+        page.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+      }, `${address}/days`);
+      return tab("Point at a part").count();
+    })
+    .toBe(1);
+  await expect.poll(() => added.count()).toBe(1);
+
+  // What a page asks the user is up to them.
+  await electron.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 0, checkboxChecked: false });
+  });
+  await tab("Notes").click();
   await expect.poll(shown).toContain(`${address}/`);
   await onPage(electron, `${address}/`, "#delete");
   await expect.poll(() => done).toEqual(["/delete all"]);
 });
 
-test("the app notices a password however fast the page goes on, also in a frame of another site", { tags: ["WEB-11"] }, async () => {
-  const { address } = await startSite();
+/** Runs this in the frame of the page at this address as if the user had pressed something there, once all has loaded. */
+const inFrame = (electron: ElectronApplication, url: string, script: string) =>
+  electron.evaluate(
+    ({ webContents }, { url, script }) => {
+      const page = webContents.getAllWebContents().find((one) => one.getURL() === url);
+      return page?.isLoading() === false && page.mainFrame.frames[0]?.executeJavaScript(script, true);
+    },
+    { url, script },
+  );
+
+/** Moves the mouse or presses a key on the page at this address. `sendInputEvent` would not reach its frames. */
+const sendTo = (electron: ElectronApplication, url: string, method: string, params: object) =>
+  electron.evaluate(
+    async ({ webContents }, { url, method, params }) => {
+      const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+      await page.debugger.sendCommand(method, params);
+    },
+    { url, method, params },
+  );
+
+/** Opens a page of a site that has a page of another one in it, beside a conversation. */
+async function openAround(path: string, calls: Parameters<typeof restartWith>[0]["calls"] = []) {
+  const { address, done } = await startSite();
   const around = await startSite("127.0.0.1");
-  const url = `${around.address}/around?of=${address}/quick`;
-  await restartWith({ words: ["Done"], calls: [{ by: "Look it up", name: "use_browser", args: { steps: [`open ${address}`] } }] });
+  const url = `${around.address}/around?of=${address}${path}`;
+  await restartWith({ words: ["Done"], calls });
   const { electron, window } = await openDesktop();
   window.setDefaultTimeout(PATIENCE_MS);
   const send = async (text: string) => {
@@ -460,25 +511,53 @@ test("the app notices a password however fast the page goes on, also in a frame 
   await window.getByRole("button", { name: "Browser", exact: true }).click();
   await window.getByRole("textbox", { name: "Address" }).fill(url);
   await window.getByRole("textbox", { name: "Address" }).press("Enter");
-  /** Runs this in the frame as if the user had pressed something there, once everything has loaded. */
-  const inFrame = (script: string) =>
-    electron.evaluate(
-      ({ webContents }, { url, script }) => {
-        const page = webContents.getAllWebContents().find((one) => one.getURL() === url);
-        return page?.isLoading() === false && page.mainFrame.frames[0]?.executeJavaScript(script, true);
-      },
-      { url, script },
-    );
-  await expect.poll(() => inFrame("document.querySelector('input').focus(); document.activeElement.type")).toBe("password");
-  // `sendInputEvent` reaches only the page around it.
-  await electron.evaluate(async ({ webContents }, url) => {
-    const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
-    await page.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", key: "s", text: "s" });
-  }, url);
-  await expect.poll(() => inFrame("document.querySelector('input')")).toBeNull();
+  return { electron, window, send, url, done };
+}
+
+test("the app notices a password however fast the page goes on, also in a frame of another site", { tags: ["WEB-11"] }, async () => {
+  const calls = [{ by: "Look it up", name: "use_browser", args: { steps: ["open http://localhost:1"] } }];
+  const { electron, window, send, url } = await openAround("/quick", calls);
+  const field = "document.querySelector('input')";
+  await expect.poll(() => inFrame(electron, url, `${field}.focus(); document.activeElement.type`)).toBe("password");
+  await sendTo(electron, url, "Input.dispatchKeyEvent", { type: "keyDown", key: "s", text: "s" });
+  await expect.poll(() => inFrame(electron, url, field)).toBeNull();
 
   await send("Look it up");
   await window.getByRole("region", { name: "Question" }).getByText("because you have signed in in this browser").waitFor();
+});
+
+test("a press that names a part does nothing in a frame of another site", { tags: ["WEB-12"] }, async () => {
+  const { electron, window, url, done } = await openAround("/");
+  const place = () =>
+    electron.evaluate(async ({ webContents }, url) => {
+      const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+      const find = (target: string) => `(({ x, y }) => ({ x, y }))(document.querySelector("${target}").getBoundingClientRect())`;
+      const around = await page.executeJavaScript(find("iframe"));
+      const button = (await page.mainFrame.frames[0]!.executeJavaScript(find("#save"))) as { x: number; y: number };
+      return { x: around.x + button.x + 5, y: around.y + button.y + 5 };
+    }, url);
+  const mouse = async (type: string, more?: object) =>
+    sendTo(electron, url, "Input.dispatchMouseEvent", { type, ...(await place()), ...more });
+  /** Whether the page in the frame hears of the mouse */
+  const hears = async () => {
+    await inFrame(electron, url, "heard = false; onmousemove = () => (heard = true)");
+    await mouse("mouseMoved");
+    return inFrame(electron, url, "heard");
+  };
+  await expect.poll(() => inFrame(electron, url, "document.readyState")).toBe("complete");
+  await expect.poll(hears).toBe(true);
+  await window.getByRole("button", { name: "Point at a part" }).click();
+  await expect.poll(hears).toBe(false);
+  await mouse("mousePressed", { button: "left", clickCount: 1 });
+  await mouse("mouseReleased", { button: "left", clickCount: 1 });
+  await window.locator("footer .part").getByText(": Save").waitFor();
+  expect(done).toEqual([]);
+
+  // After that, the page has the mouse again.
+  await expect.poll(hears).toBe(true);
+  await mouse("mousePressed", { button: "left", clickCount: 1 });
+  await mouse("mouseReleased", { button: "left", clickCount: 1 });
+  await expect.poll(() => done).toEqual(["/save "]);
 });
 
 /** Offers builds from memory, as a release or a server of a company would. */

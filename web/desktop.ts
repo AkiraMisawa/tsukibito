@@ -7,6 +7,7 @@ declare global {
     /** What desktop/preload.cjs offers. Missing in the browser */
     desktop?: {
       show: () => void;
+      focus: () => void;
       place: (id: string, bounds: Bounds | null) => void;
       still: (id: string) => Promise<string | null>;
     };

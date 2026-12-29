@@ -12,7 +12,7 @@ export async function pretendDesktop(): Promise<void> {
     const place = (id: string, bounds: Omit<Place, "id"> | null) => {
       Object.assign(window, { placed: bounds && { id, ...bounds } });
     };
-    Object.assign(window, { placed: null, desktop: { show: () => {}, place, still: async () => picture } });
+    Object.assign(window, { placed: null, desktop: { show: () => {}, focus: () => {}, place, still: async () => picture } });
   }, PIXEL);
 }
 

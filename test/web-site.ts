@@ -35,7 +35,7 @@ export async function startSite(host: "localhost" | "127.0.0.1" = "localhost"): 
     }
     if (pathname === "/") return response.end(NOTES);
     if (pathname === "/days") return response.end(page("Day counts", "<p>Swaps in yen use Act/365.</p>"));
-    if (pathname === "/around") return response.end(page("Around", `<iframe src="${searchParams.get("of")}"></iframe>`));
+    if (pathname === "/around") return response.end(page("Around", `<iframe src="${searchParams.get("of")}" height="400"></iframe>`));
     if (pathname === "/quick") return response.end(QUICK);
     if (pathname !== "/private") return response.writeHead(404).end();
     response.end(request.headers.cookie?.includes("person=kim") ? page("Limits", "<p>Tokyo has 30.</p>") : SIGN_IN);

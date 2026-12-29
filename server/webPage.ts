@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BrowserStep, browserSteps, type Deed } from "../shared/chat.ts";
+import type { PagePart } from "../shared/inquiries.ts";
 import { type AXNode, describePage } from "./pageText.ts";
 
 /** A page in a browser, which is operated by the protocol of the developer tools of Chrome */
@@ -8,9 +9,10 @@ export type View = {
   id: string;
   /** Whether the user sees it at the moment */
   readonly isShown: boolean;
-  send<T = unknown>(method: string, params?: object): Promise<T>;
+  /** `frame` names a frame of another site, which the protocol treats like a page of its own */
+  send<T = unknown>(method: string, params?: object, frame?: string): Promise<T>;
   /** Called with everything that the protocol reports */
-  on(listener: (method: string, params: unknown) => void): void;
+  on(listener: (method: string, params: unknown, frame?: string) => void): void;
   /** Called when the user presses or types something on the page. `signsIn` says that it is a password */
   onTouched(listener: (signsIn: boolean) => void): void;
   /** Called when the page wants to open another one in a tab of its own */
@@ -56,6 +58,9 @@ const WIDTHS = { least: 240, most: 3000 };
 const TEXT_LIMIT_MS = 30_000;
 /** Characters of a page that go to the model at once */
 const PART_LENGTH = 8000;
+/** How many elements say where a part of a page is, and how much of its text goes along */
+const MOST_NAMES = 5;
+const PART_TEXT_LENGTH = 300;
 /** How many messages of a page are kept, and how long each can be */
 const MOST_MESSAGES = 15;
 const MESSAGE_LENGTH = 400;
@@ -77,7 +82,14 @@ type Reported = {
   "Network.loadingFailed": { requestId: string; type?: string; errorText: string };
   "Log.entryAdded": { entry: { level: string; text: string; url?: string } };
   "Inspector.targetCrashed": object;
+  "Target.attachedToTarget": { sessionId: string };
+  "Target.detachedFromTarget": { sessionId: string };
+  "Overlay.inspectNodeRequested": { backendNodeId: number };
+  "Overlay.inspectModeCanceled": object;
 };
+
+/** An element that the user has pressed, by its number, and the frame of another site that it is in */
+type Picked = { backendNodeId: number; frame: string | undefined };
 
 /** Where a page is, and where it can go from there. `problem` is why it didn't open */
 export type Whereabouts = { url: string; title: string; problem: string | null; canGoBack: boolean; canGoForward: boolean };
@@ -127,6 +139,10 @@ export class WebPage {
   #failure = "ERR_FAILED";
   /** Whether the agent is doing something on it */
   #isOperated = false;
+  /** The frames of other sites on it */
+  readonly #frames = new Set<string>();
+  /** Set while the user is about to name a part of it. Gets what they press, or null for nothing */
+  #picking: PromiseWithResolvers<Picked | null> | undefined;
   #width: number | null = null;
   readonly #onMove: () => void;
   readonly #closed = new AbortController();
@@ -135,7 +151,7 @@ export class WebPage {
     this.#view = view;
     this.#server = "only" in reach ? reach.only : null;
     this.#onMove = onMove;
-    view.on((method, params) => this.#note(method as keyof Reported, params));
+    view.on((method, params, frame) => this.#note(method as keyof Reported, params, frame));
     view.onTitle(() => void this.#locate());
     view.onDialog(({ kind, text }) => {
       if (!this.#isOperated && view.isShown) return null;
@@ -202,7 +218,7 @@ export class WebPage {
 
   /** Called when the user presses or types something on it. `signsIn` says that it is a password */
   onTouched(listener: (signsIn: boolean) => void): void {
-    this.#view.onTouched(listener);
+    this.#view.onTouched((signsIn) => !this.#picking && listener(signsIn));
   }
 
   /** Called when it wants to open another page in a tab of its own */
@@ -244,7 +260,56 @@ export class WebPage {
     }
   }
 
+  /**
+   * Lets the user name a part of it by pressing that, which does nothing on the page then. null if they
+   * don't. What is under the mouse is marked until then.
+   */
+  async pick(signal: AbortSignal): Promise<PagePart | null> {
+    this.#picking?.resolve(null);
+    const picking = Promise.withResolvers<Picked | null>();
+    this.#picking = picking;
+    const signals = AbortSignal.any([signal, this.#closed.signal]);
+    const stop = () => picking.resolve(null);
+    signals.addEventListener("abort", stop, { once: true });
+    if (signals.aborted) stop();
+    try {
+      await Promise.all([undefined, ...this.#frames].map((frame) => this.#takePresses(frame, true)));
+      const picked = await picking.promise;
+      if (!picked) return null;
+      const { backendNodeId, frame } = picked;
+      const { object } = await this.#send<{ object: RemoteObject }>("DOM.resolveNode", { backendNodeId }, { frame });
+      const options = { objectId: object.objectId, functionDeclaration: DESCRIBE_PART, returnByValue: true };
+      const found = await this.#send<Outcome>("Runtime.callFunctionOn", options, { frame });
+      return { page: this.#place.url, ...(valueOf(found) as Omit<PagePart, "page">) };
+    } finally {
+      signals.removeEventListener("abort", stop);
+      if (this.#picking === picking) await this.#endPicking();
+    }
+  }
+
+  async #endPicking(): Promise<void> {
+    this.#picking?.resolve(null);
+    this.#picking = undefined;
+    await Promise.all([undefined, ...this.#frames].map((frame) => this.#takePresses(frame, false))).catch(() => {});
+  }
+
+  /** Has Chrome take what is pressed on the page or in one of its frames, and mark what is under the mouse. */
+  async #takePresses(frame: string | undefined, isPicking: boolean): Promise<void> {
+    const options = isPicking ? { mode: "searchForNode", highlightConfig: HIGHLIGHT } : { mode: "none", highlightConfig: {} };
+    const taken = this.#send("Overlay.setInspectMode", options, { frame });
+    // A frame can be gone by now.
+    await (frame === undefined ? taken : taken.catch(() => {}));
+  }
+
+  async #addFrame(frame: string): Promise<void> {
+    this.#frames.add(frame);
+    for (const domain of ["DOM", "Overlay"]) await this.#send(`${domain}.enable`, {}, { frame });
+    if (this.#picking) await this.#takePresses(frame, true);
+  }
+
   async #do(step: string, say: (step: BrowserStep) => void): Promise<void> {
+    // Otherwise what the agent presses would be what the user names.
+    if (this.#picking) await this.#endPicking();
     const { action, rest } = splitStep(step);
     const kind = browserSteps.find((one) => one === action);
     if (kind && kind !== "press") say({ kind, on: kind === "type" ? rest.replace(/^\d+\s?/, "") : rest });
@@ -340,7 +405,7 @@ export class WebPage {
     const { host = "" } = URL.parse(this.#server ?? "") ?? {};
     const address = host && path.startsWith(host) ? `http://${path}` : path || "/";
     const url = new URL(address, this.#server ?? undefined).href;
-    const { errorText, frameId } = await this.#send<{ errorText?: string; frameId: string }>("Page.navigate", { url }, LOAD_LIMIT_MS);
+    const { errorText, frameId } = await this.#send<{ errorText?: string; frameId: string }>("Page.navigate", { url }, { limit: LOAD_LIMIT_MS });
     this.#mainFrame = frameId;
     if (errorText) throw new Error(`${path} didn't open: ${errorText}`);
     await this.#rest(LOAD_LIMIT_MS);
@@ -453,12 +518,12 @@ export class WebPage {
   }
 
   /** A page that is busy with itself answers nothing. */
-  async #send<T>(method: string, params?: object, limit = ANSWER_LIMIT_MS): Promise<T> {
+  async #send<T>(method: string, params?: object, { limit = ANSWER_LIMIT_MS, frame }: SendOptions = {}): Promise<T> {
     this.#closed.signal.throwIfAborted();
     const answer = Promise.withResolvers<T>();
     const late = () => answer.reject(new Error("The page doesn't answer. Something in it may never end"));
     const timer = setTimeout(late, limit);
-    this.#view.send<T>(method, params).then(answer.resolve, answer.reject);
+    this.#view.send<T>(method, params, frame).then(answer.resolve, answer.reject);
     return answer.promise.finally(() => clearTimeout(timer));
   }
 
@@ -477,11 +542,17 @@ export class WebPage {
     return valueOf(found) as T;
   }
 
-  #note<M extends keyof Reported>(method: M, params: unknown): void {
+  #note<M extends keyof Reported>(method: M, params: unknown, frame?: string): void {
     const is = <N extends keyof Reported>(name: N, _: unknown): _ is Reported[N] => (method as string) === name;
     // What a site says to its own people would only cost tokens.
     const isOfSite = this.#server === null;
-    if (is("Page.frameStartedLoading", params)) this.#loading.add(params.frameId);
+    if (is("Target.attachedToTarget", params)) this.#addFrame(params.sessionId).catch(() => {});
+    else if (is("Target.detachedFromTarget", params)) this.#frames.delete(params.sessionId);
+    else if (is("Overlay.inspectNodeRequested", params)) this.#picking?.resolve({ ...params, frame });
+    else if (is("Overlay.inspectModeCanceled", params)) this.#picking?.resolve(null);
+    // The rest matters only for the page itself.
+    else if (frame) return;
+    else if (is("Page.frameStartedLoading", params)) this.#loading.add(params.frameId);
     else if (is("Page.frameStoppedLoading", params)) this.#loading.delete(params.frameId);
     else if (is("Runtime.consoleAPICalled", params)) {
       if (isOfSite || !["log", "warning", "error", "assert"].includes(params.type)) return;
@@ -545,6 +616,9 @@ export class WebPage {
   }
 }
 
+/** How long an answer may take, and the frame of another site that is asked instead of the page */
+type SendOptions = { limit?: number; frame?: string | undefined };
+
 type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] };
 
 function splitTyping(rest: string): { number: string; text: string } {
@@ -581,6 +655,25 @@ const ANSWER_DIALOGS = `(() => {
 const NAME = `function () {
   const text = this.innerText?.trim() || this.ariaLabel || this.labels?.[0]?.innerText || this.placeholder || this.title || this.alt || "";
   return text.replace(/\\s+/g, " ").trim().slice(0, 60);
+}`;
+
+/** Where an element is on the page, and what it says. The parts of a picture stand for the whole of it. */
+const DESCRIBE_PART = `function () {
+  const part = this.ownerSVGElement ?? (this.nodeType === 1 ? this : this.parentElement);
+  const names = [];
+  for (let one = part; one && names.length < ${MOST_NAMES}; one = one.parentElement) {
+    const { id, localName, classList, parentElement } = one;
+    // Others are made up anew with each start of the page.
+    const isNamed = /^[a-z][\\w-]*$/i.test(id);
+    const alike = [...(parentElement?.children ?? [])].filter((other) => other.localName === localName);
+    const classes = [...classList].slice(0, 2).map((name) => "." + CSS.escape(name)).join("");
+    const place = alike.length > 1 ? ":nth-of-type(" + (alike.indexOf(one) + 1) + ")" : "";
+    names.unshift(localName + (isNamed ? "#" + id : classes + place));
+    if (isNamed || one === document.body) break;
+  }
+  if (self !== top) names.unshift("iframe");
+  const text = part.innerText?.trim() || part.ariaLabel || part.labels?.[0]?.innerText || part.placeholder || part.title || part.alt || "";
+  return { at: names.join(" > "), text: text.trim().slice(0, ${PART_TEXT_LENGTH}) };
 }`;
 
 /** Whether pressing an element only leads to another page, or shows more of this one */

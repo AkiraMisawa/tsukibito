@@ -1,7 +1,7 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
-import type { FilePart, Inquiry, Quote, Reply } from "./inquiries.ts";
+import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { ReplyNotes } from "./notes.ts";
 import type { Problem } from "./problems.ts";
@@ -32,7 +32,7 @@ export type Message = {
   automatic?: boolean;
   /** What a message of the user replies to */
   quote?: Quote;
-  parts?: FilePart[];
+  parts?: AddedPart[];
   /** Names of the attached files */
   files?: string[];
   /** Set when the message continues an earlier request to an expert */

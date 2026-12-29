@@ -43,5 +43,17 @@ export type FilePart = {
   text?: string;
 };
 
+/** The same from a page in the browser beside the conversation */
+export type PagePart = {
+  /** Its address */
+  page: string;
+  /** Where the part is there, as a selector of CSS */
+  at: string;
+  /** What it says, which can be nothing */
+  text: string;
+};
+
+export type AddedPart = FilePart | PagePart;
+
 /** What the user has said to an expert in a conversation of tsukibito */
-export type Reply = { text: string; quote?: Quote; parts?: FilePart[] };
+export type Reply = { text: string; quote?: Quote; parts?: AddedPart[] };

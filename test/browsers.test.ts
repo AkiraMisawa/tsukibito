@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { Browsers } from "../server/browsers.ts";
 import type { BrowserView, Question } from "../shared/chat.ts";
-import { openView, pressAsUser, signInAsUser } from "./view.ts";
+import { openView, pointAsUser, pressAsUser, signInAsUser } from "./view.ts";
 import { startSite } from "./web-site.ts";
 
 const OWN = "http://localhost:5990";
@@ -210,3 +210,32 @@ test("what only an agent has used closes after some time", { tags: ["WEB-9"] }, 
   later.mockRestore();
 });
 
+
+test("the user names a part of a page by pressing it", { tags: ["WEB-12"] }, async () => {
+  const { address, done } = await startSite();
+  const { browsers, use, now } = openBrowser();
+  await use(`open ${address}`);
+  const { id, page } = now().tabs[0]!;
+  const pick = (signal = new AbortController().signal) => browsers.pick("one", id, signal);
+
+  let picked = pick();
+  await pointAsUser(page!, "Save");
+  expect(await picked).toEqual({ page: `${address}/`, at: "button#save", text: "Save" });
+  picked = pick();
+  await pointAsUser(page!, "Day counts");
+  expect(await picked).toEqual({ page: `${address}/`, at: "body > p:nth-of-type(1) > a:nth-of-type(1)", text: "Day counts" });
+  // It has done nothing on the page, which stays that of the agent.
+  expect([done, now().tabs[0]!.url, now().taken]).toEqual([[], `${address}/`, false]);
+
+  const leaving = new AbortController();
+  picked = pick(leaving.signal);
+  leaving.abort();
+  expect(await picked).toBeNull();
+  picked = pick();
+  expect(await use("press Day counts")).toContain("Swaps in yen use Act/365.");
+  expect(await picked).toBeNull();
+  picked = pick();
+  await browsers.wish("one", { do: "close", tab: id });
+  expect(await picked).toBeNull();
+  await expect(pick()).rejects.toThrow("This tab is closed");
+});
