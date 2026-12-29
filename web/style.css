@@ -2671,6 +2671,7 @@ footer.sending {
 /* What is different in the copies of repositories */
 .panel.beside.changes {
   --width: var(--file-width, 60cqw);
+  container: changes / inline-size;
 }
 
 .changes > header {
@@ -2682,6 +2683,18 @@ footer.sending {
 .changes > header > .choices {
   gap: 0 14px;
   margin-left: auto;
+}
+
+@container changes (max-width: 26rem) {
+  .changes > header > .choices {
+    order: 1;
+    margin: 0;
+    padding-bottom: 6px;
+  }
+
+  .changes > header > .icon {
+    margin-left: auto;
+  }
 }
 
 .changes [aria-pressed="true"] {
@@ -2964,16 +2977,16 @@ diffs-container {
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole, > .pane > .browser) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) {
   position: relative;
 }
 
-.with-panel:has(> .whole, > .pane > .browser) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) > .half:not(.pane) {
   visibility: hidden;
 }
 
-/* A browser beside a thread in a pane needs the room, too. */
-.panel.pane:is(.whole, :has(> .browser)) {
+/* A browser or changes beside a thread in a pane need the room, too. */
+.panel.pane:is(.whole, :has(> .browser, > .changes)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -2981,7 +2994,7 @@ diffs-container {
   border-left: 0;
 }
 
-:is(.whole, :has(> .browser)) > .edge {
+:is(.whole, :has(> .browser, > .changes)) > .edge {
   display: none;
 }
 
@@ -5625,7 +5638,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane:is(.whole, :has(> .browser)) {
+  .panel.pane:is(.whole, :has(> .browser, > .changes)) {
     width: 100%;
   }
 }

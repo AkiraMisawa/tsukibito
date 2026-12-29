@@ -8,10 +8,10 @@ import type { Activity, ChangedFile } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import { FileList } from "../web/ChangesPane.tsx";
 import { describeActivity } from "../web/requests.ts";
-import { message, open, page, readyToSend } from "./browser.ts";
+import { message, open, page, person, readyToSend } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
-import { createChat, restartWith } from "./harness.ts";
+import { createChat, post, restartWith } from "./harness.ts";
 import { addDeveloper, say } from "./published.ts";
 
 const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
@@ -74,6 +74,34 @@ test("the user reads what is different beside the conversation", { tags: ["DEV-3
   await page.keyboard.press("Escape");
   await pane().waitFor({ state: "detached" });
   expect(await opener().getAttribute("aria-expanded")).toBe("false");
+});
+
+test("in the thread of a project, the changes take the place of its conversation", { tags: ["DEV-30"] }, async () => {
+  addDeveloper(await startFakeForge());
+  const thread = { expert: "dev", title: "Round prices", message: "Round them" };
+  const asking = { by: "Like the manager of an entertainer", name: "ask_expert", args: thread };
+  await restartWith({ words: ["ok"], calls: [asking, { ...OPEN, by: "Instructions for dev" }] });
+  await post("/api/projects", { name: "Prices" });
+  await open();
+  await person("Prices").click();
+  await page.getByText("What comes first for").waitFor();
+  await message().fill("Have the prices rounded");
+  await readyToSend();
+  await message().press("Enter");
+  await page.getByRole("complementary", { name: "Threads, tasks and files" }).getByText("Round prices").click();
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await page.getByText("ok", { exact: true }).nth(1).waitFor();
+  writeFileSync(copy("price.txt"), "1\n");
+  await page.reload();
+  const asked = page.locator(".message.user", { hasText: "Have the prices rounded" });
+  await asked.waitFor();
+  await opener().click();
+  await part("price.txt").locator("[data-line]").first().waitFor();
+  expect(await asked.isVisible()).toBe(false);
+  const share = await pane().evaluate((pane) => pane.clientWidth / document.querySelector("main")!.clientWidth);
+  expect(share).toBeGreaterThan(0.5);
+  await pane().getByRole("button", { name: "Close" }).click();
+  await expect.poll(() => asked.isVisible()).toBe(true);
 });
 
 test("what is written comes into view until the user reads something else", { tags: ["DEV-31"] }, async () => {
