@@ -17,8 +17,8 @@ are neither read nor changed. The company, the files, and the password in `data/
 
 **It spends tokens.** With the model `auto` of GitHub Copilot, three runs on 2026-12-28 took 3 to 6
 minutes and 0.66, 0.77 and 2.48 credits: `auto` sometimes chooses an expensive model. With a model of
-your choice, you know better what to expect. The last line of the output says how many it was. Run it
-when they buy something:
+your choice, you know better what to expect. The last line of the output says how many it was, and
+the one before it how long the user waited after each message. Run it when they buy something:
 
 - after changing the instructions or the tools, in `server/instructions.ts` and `server/tools.ts`
 - before switching to another model, to see whether a cheaper one is good enough

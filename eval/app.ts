@@ -27,6 +27,8 @@ let model: string;
 export let tasks: Tasks;
 
 let total = emptyChat.usage;
+/** How long each message to tsukibito or an expert took, in seconds */
+const waits: { shown: string; whole: string }[] = [];
 
 beforeAll(async () => {
   const own = homeDirectory();
@@ -67,6 +69,8 @@ afterAll(async ({}, suite) => {
   if (failed) console.log(`Kept for a closer look, without the login: ${home}`);
   const { input, cached, output, credits, models } = total;
   console.log(`Answered by: ${models.join(", ")}`);
+  const waited = waits.map(({ shown, whole }) => `${shown} of ${whole}`).join(", ");
+  console.log(`Seconds until the user saw a word or a change, of all: ${waited}`);
   console.log(`Tokens: ${input} in (${cached} cached), ${output} out. Copilot credits: ${credits}`);
 });
 
@@ -133,8 +137,10 @@ export async function talkIn(
     const results = answered.results.splice(0);
     answered.followUp = false;
     const text = withReport(message, { results, open: [], changes: { changed: [], deleted: [] } });
+    const waited = stopwatch(chat);
     await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort, uploads });
     while (agent.busy) await sleep(100);
+    waits.push(waited());
   };
   for (const message of messages) {
     await send(message);
@@ -142,6 +148,21 @@ export async function talkIn(
   }
 
   return outcomeOf(chat, approvals);
+}
+
+/** Starts to measure how long the user waits for something to read. The result stops it. */
+function stopwatch(chat: Chat): () => { shown: string; whole: string } {
+  const from = performance.now();
+  const passed = () => ((performance.now() - from) / 1000).toFixed(1);
+  let shown = "none";
+  const stop = chat.subscribe((event) => {
+    const isSomething = event.type === "delta" || (event.type === "message" && event.message.role === "tasks");
+    if (isSomething && shown === "none") shown = passed();
+  });
+  return () => {
+    stop();
+    return { shown, whole: passed() };
+  };
 }
 
 /** Sends one message to an expert, with a user who answers every question like this. Also returns its commands. */

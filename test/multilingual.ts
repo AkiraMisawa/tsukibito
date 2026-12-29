@@ -60,6 +60,13 @@ export const JAPANESE_MESSAGES = {
     newAsker: /高橋/,
     unclear: "佐藤さんに頼まれてたやつ、終わったよ。",
   },
+  /** What the user says about `todo.limit` twice and `todo.curve`, as people talk */
+  hinted: {
+    other: "月末の手順を見直す",
+    shorter: "えーっと、あの、表のやつね、たぶん30分もあれば終わる。",
+    later: "うーん、やっぱそれ今日じゃなくていいや。金曜とかで。",
+    done: "差がどうこうってほうは、もう片付いた。",
+  },
   code: {
     round: "価格の端数処理を直して。0.5は切り上げで。テストも通しておいて。",
     question: "端数処理は、どのファイルでやっている?",
