@@ -45,9 +45,9 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-33"] }, asyn
   const link = page.getByRole("main").getByRole("link", { name: SERVER });
   const id = new URL((await link.getAttribute("href"))!, page.url()).hash.slice(1);
   await link.click();
-  await page.waitForURL(`**/#${id}`);
-  await page.getByText("I'll look into it").first().waitFor();
-  const { messages } = await watchUntil(id, ({ running }) => !running);
+  await page.getByText("What has to stay: all that the sandbox protects").waitFor();
+  // The conversation before has the same reply, so the page doesn't tell that this one is there.
+  const { messages } = await watchUntil(id, ({ running, messages }) => !running && messages.length > 1);
   expect(messages[0]).toMatchObject({ role: "user", text });
   expect(await get("/api/improvements")).toEqual([]);
 });
