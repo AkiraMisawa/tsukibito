@@ -68,6 +68,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
+import { describeWork, NAMING, readTitle } from "./naming.ts";
 import { NoteLog } from "./noteLog.ts";
 import { noteAt } from "./notes.ts";
 import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
@@ -99,6 +100,8 @@ import type { OpenView } from "./webPage.ts";
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
+/** How long the user waits for the title that a model suggests */
+const TITLE_TIMEOUT_MS = 30_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 /** Characters of answers that go to tsukibito with a message. The user has seen all of them */
@@ -516,6 +519,36 @@ export class Agent {
     if (!tidied) return;
     this.inquiries.close(id);
     for (const each of this.requests.withHelpers(id)) this.pullRequests.settle(each);
+  }
+
+  /** Gives a request another title. */
+  renameRequest(id: string, title: string): void {
+    const record = this.requests.get(id);
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
+    this.requests.set(id, { ...record, title });
+  }
+
+  /** Asks a model for a title that fits what a request is about by now. It isn't saved. */
+  async suggestTitle(id: string, signal: AbortSignal): Promise<string> {
+    const chat = (await this.chats()).find((chat) => chat.id === id);
+    const record = this.requests.get(id);
+    if (!chat || !record) throw new UserError("chat-not-found", undefined, 404);
+    const { steps, conclusion, gist } = record;
+    const work = { title: chat.title, messages: await this.#incoming(id), steps, result: conclusion ?? gist };
+    // It stays with the supplier of the conversation, which only an open one names.
+    const own = (await this.open(id))?.state.model ?? record.model;
+    const model = await this.judge.modelFor(own ?? (await this.#choose(record.expert, this.projects.of(id))).model);
+    const { text, used } = await this.#engine.ask({
+      model,
+      effort: await this.#closestEffort("low", model),
+      instructions: NAMING,
+      text: this.secrets.withoutSecrets(describeWork(work)),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]),
+    });
+    for (const event of used) this.#count(event, { id, model, automatic: false });
+    const title = readTitle(text);
+    if (title === undefined) throw new UserError("no-title");
+    return title;
   }
 
   /** Whoever works on a request says which steps it takes, or else keeps to those from before. */

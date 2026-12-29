@@ -19,6 +19,7 @@ import { ProjectTasks } from "./ProjectTasks.tsx";
 import { initialListView, RequestList } from "./RequestList.tsx";
 import { stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
+import { TitleField } from "./TitleField.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
@@ -60,6 +61,8 @@ export function ProjectPage(props: Props) {
   const [listView, setListView] = useState(initialListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
+  /** The thread that the user gives another title */
+  const [renamed, setRenamed] = useState<string | null>(null);
   const [offer] = useState(() => new Offer());
   const add = useRef<AddPart>(null);
   const { chats } = rest.overview;
@@ -85,6 +88,8 @@ export function ProjectPage(props: Props) {
     onTalk();
     add.current!(part, proposal);
   }
+
+  const report = (error: unknown) => setPaneProblem(toProblem(error));
 
   const renderFile = (saved: SavedFile) => (
     <SavedCard
@@ -113,7 +118,6 @@ export function ProjectPage(props: Props) {
         />
       );
     }
-    const report = (error: unknown) => setPaneProblem(toProblem(error));
     return (
       <div className="scroll">
         {paneProblem && <PaneProblem problem={paneProblem} />}
@@ -211,7 +215,25 @@ export function ProjectPage(props: Props) {
                   {texts.back}
                 </a>
                 {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
-                <h2 title={title}>{title}</h2>
+                {request?.id === renamed && request ? (
+                  <TitleField
+                    key={request.id}
+                    chat={request}
+                    onChange={rest.onChange}
+                    onClose={() => setRenamed((id) => (id === request.id ? null : id))}
+                    onError={report}
+                  />
+                ) : (
+                  <h2 title={title}>
+                    {request ? (
+                      <button type="button" title={texts.naming.rename(title)} onClick={() => setRenamed(request.id)}>
+                        {title}
+                      </button>
+                    ) : (
+                      title
+                    )}
+                  </h2>
+                )}
                 {reading && <WidthButton wide={wide} onChange={setWide} />}
               </>
             )}

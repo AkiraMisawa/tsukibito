@@ -162,3 +162,50 @@ test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
   await row("Sell").getByText("Sold them all").waitFor();
   expect((await put("/api/chats/none/tidied", { tidied: true })).status).toBe(404);
 });
+
+test("a menu in the list does what the user wants with a thread", { tags: ["THREAD-8", "THREAD-9"] }, async () => {
+  await fill();
+  await group("Needs you 1").waitFor();
+  await settle();
+  const menu = (title: string) => pane().getByRole("group", { name: `More for "${title}"` });
+  const openMenu = async (title: string) => {
+    await row(title).hover();
+    await row(title).getByRole("button", { name: `More for "${title}"` }).click();
+    await menu(title).waitFor();
+  };
+  const items = (title: string) => menu(title).getByRole("button").evaluateAll((all) => all.map((each) => each.ariaLabel));
+  const field = pane().getByRole("textbox", { name: "Title" });
+
+  await openMenu("Count");
+  expect(await items("Count")).toEqual(["Rename", "Put away", "Delete"]);
+  await page.keyboard.press("Escape");
+  await openMenu("Sell");
+  expect(await items("Sell")).toEqual(["Rename", "Mark as done", "Put away", "Delete"]);
+  await page.keyboard.press("r");
+  await expect.poll(() => field.inputValue()).toBe("Sell");
+
+  // The field stays where it is while the thread gets into another group.
+  await field.fill("Sell the p");
+  await post(`/api/chats/${(await find("Sell")).id}/finish`, {});
+  await expect.poll(() => person("Move the stock").textContent()).not.toContain("Needs you");
+  await field.pressSequentially("ears");
+  await page.keyboard.press("Enter");
+  // Either of them can have ended last.
+  await expect.poll(async () => (await titles()).toSorted()).toEqual(["Count", "Sell the pears"]);
+  expect(await group("Needs you 1").count()).toBe(0);
+
+  await openMenu("Count");
+  await menu("Count").getByRole("button", { name: "Put away" }).click();
+  await group("Put away 1").getByRole("button").click();
+  await openMenu("Count");
+  await menu("Count").getByRole("button", { name: "Get back" }).click();
+  await expect.poll(() => group("Put away 1").count()).toBe(0);
+
+  await openMenu("Count");
+  await page.keyboard.press("Backspace");
+  await menu("Count").getByRole("button", { name: "Cancel" }).click();
+  await menu("Count").getByRole("button", { name: "Delete" }).click();
+  await menu("Count").getByText("This can't be undone.").waitFor();
+  await menu("Count").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(titles).toEqual(["Sell the pears"]);
+});

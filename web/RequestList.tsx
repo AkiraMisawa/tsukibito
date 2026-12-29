@@ -1,7 +1,8 @@
+import { useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectFile } from "../shared/projects.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
-import { tidyRequest } from "./api.ts";
+import { deleteChat, finishRequest, tidyRequest } from "./api.ts";
 import { Crew } from "./Crew.tsx";
 import { formatAge, formatMoment, MINUTE_MS } from "./dates.ts";
 import { Face } from "./Face.tsx";
@@ -9,8 +10,10 @@ import { useLanguage, useTexts } from "./language.ts";
 import { describeStanding, MadeParts } from "./Made.tsx";
 import { crewOf, usePeople } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { describeStep, groupOf, GROUPS, madeIn, refusedMerge, stateOf, threadsOf, type Group } from "./requests.ts";
+import { canFinish, describeStep, groupOf, GROUPS, madeIn, refusedMerge, stateOf, threadsOf, type Group } from "./requests.ts";
 import { StateMark } from "./State.tsx";
+import { RowMenu } from "./RowMenu.tsx";
+import { TitleField } from "./TitleField.tsx";
 import { useNow } from "./useNow.ts";
 
 /** How many are shown at first of those that need nobody */
@@ -76,13 +79,21 @@ export function RequestList(props: Props) {
     return (!worker || names.includes(worker)) && words.every((word) => target.includes(word));
   }
 
-  const groups = Map.groupBy(requests.filter(isWanted), ({ request }) => groupOf(request!));
+  /** The thread that the user gives another title. It stays where it is meanwhile, so that the field does, too */
+  const [renamed, setRenamed] = useState<{ id: string; group: Group } | null>(null);
+  const groups = Map.groupBy(requests.filter(isWanted), ({ id, request }) => {
+    return id === renamed?.id ? renamed.group : groupOf(request);
+  });
   const toggle = (key: "folded" | "whole", group: Group) => {
     const chosen = view[key];
     const next = chosen.includes(group) ? chosen.filter((each) => each !== group) : [...chosen, group];
     onViewChange({ ...view, [key]: next });
   };
-  const tidy = (id: string, tidied: boolean) => void tidyRequest(id, tidied).then(onChange).catch(onError);
+  /** null ends it, unless the user is at another thread by then. */
+  const rename = (id: string, group: Group | null) => {
+    setRenamed((now) => (group ? { id, group } : now?.id === id ? null : now));
+  };
+  const act = (action: Promise<void>) => void action.then(onChange).catch(onError);
 
   function renderGroup(group: Group) {
     const members = groups.get(group);
@@ -112,7 +123,11 @@ export function RequestList(props: Props) {
                 project={project}
                 files={madeIn(chat, files)}
                 now={now}
-                onTidy={(tidied) => tidy(chat.id, tidied)}
+                renaming={chat.id === renamed?.id}
+                onRename={(begins) => rename(chat.id, begins ? group : null)}
+                onAct={act}
+                onChange={onChange}
+                onError={onError}
               />
             ))}
           </ul>
@@ -170,10 +185,15 @@ type RowProps = {
   /** What it has made */
   files: ProjectFile[];
   now: number;
-  onTidy: (tidied: boolean) => void;
-};
+  /** Whether the user gives it another title */
+  renaming: boolean;
+  /** Called when they begin or end that */
+  onRename: (begins: boolean) => void;
+  /** Called with what the user does to it */
+  onAct: (action: Promise<void>) => void;
+} & Pick<Props, "onChange" | "onError">;
 
-function Row({ chat, project, files, now, onTidy }: RowProps) {
+function Row({ chat, project, files, now, renaming, onRename, onAct, onChange, onError }: RowProps) {
   const { id, title, updatedAt } = chat;
   const request = chat.request!;
   const { state, since, tidied, unopened, pullRequests } = request;
@@ -186,27 +206,53 @@ function Row({ chat, project, files, now, onTidy }: RowProps) {
   const age = formatAge(begun ?? updatedAt, now, language);
   const isNew = now - Date.parse(begun ?? updatedAt) < MINUTE_MS;
   const label = (tidied ? list.reopen : list.tidy)(title);
+  const tidy = since || state === "queued" ? null : () => onAct(tidyRequest(id, !tidied));
+  const step = (
+    <small className={request.problem || refusedMerge(request) ? "alert" : undefined}>
+      {describeStep(chat, project, texts)}
+    </small>
+  );
   return (
     <li className={tidied ? "request tidied" : "request"}>
-      <a href={chatLink(id)}>
-        <StateMark state={state} />
-        <span>
-          <span className="ago" title={formatMoment(begun ?? updatedAt, language)}>
-            {unopened && <i className="dot" role="img" aria-label={list.unopened} />}
-            {begun && !isNew ? list.begun(age) : age}
+      {renaming ? (
+        <div className="head">
+          <StateMark state={state} />
+          <span>
+            <TitleField chat={chat} onChange={onChange} onClose={() => onRename(false)} onError={onError} />
+            {step}
           </span>
-          <b>{title}</b>
-          <small className={request.problem || refusedMerge(request) ? "alert" : undefined}>
-            {describeStep(chat, project, texts)}
-          </small>
-        </span>
-      </a>
-      {!since && state !== "queued" && (
-        <button type="button" className="tidy" aria-label={label} title={label} onClick={() => onTidy(!tidied)}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={tidied ? "M3.5 6h6a3 3 0 0 1 0 6H6M3.5 6L6 3.5M3.5 6L6 8.5" : "M3 8.5l3.2 3.2L13 5"} />
-          </svg>
-        </button>
+        </div>
+      ) : (
+        <>
+          <a className="head" href={chatLink(id)}>
+            <StateMark state={state} />
+            <span>
+              <span className="ago" title={formatMoment(begun ?? updatedAt, language)}>
+                {unopened && <i className="dot" role="img" aria-label={list.unopened} />}
+                {begun && !isNew ? list.begun(age) : age}
+              </span>
+              <b>{title}</b>
+              {step}
+            </span>
+          </a>
+          <div className="tools">
+            {tidy && (
+              <button type="button" className="icon" aria-label={label} title={label} onClick={tidy}>
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d={tidied ? "M3.5 6h6a3 3 0 0 1 0 6H6M3.5 6L6 3.5M3.5 6L6 8.5" : "M3 8.5l3.2 3.2L13 5"} />
+                </svg>
+              </button>
+            )}
+            <RowMenu
+              title={title}
+              tidied={!!tidied}
+              onRename={() => onRename(true)}
+              onFinish={canFinish(request) ? () => onAct(finishRequest(id)) : null}
+              onTidy={tidy}
+              onDelete={() => onAct(deleteChat(id))}
+            />
+          </div>
+        </>
       )}
       <div className="below">
         <Crew crew={crew} />

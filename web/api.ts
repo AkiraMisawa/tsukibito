@@ -604,6 +604,16 @@ export async function tidyRequest(chatId: string, tidied: boolean): Promise<void
   await send("PUT", `/api/chats/${chatId}/tidied`, { tidied });
 }
 
+export async function renameRequest(chatId: string, title: string): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/title`, { title });
+}
+
+/** Asks a model for a title. It isn't saved. */
+export async function suggestTitle(chatId: string, signal: AbortSignal): Promise<string> {
+  const { title } = await (await request(`/api/chats/${chatId}/title-suggestion`, { method: "POST", signal })).json();
+  return title;
+}
+
 export async function sendMessage(
   chatId: string,
   message: Reply,

@@ -302,6 +302,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **THREAD-5** The list shows the thread and not its parts. It is in progress for as long as someone helps. Stopping, moving or deleting it does the same with the parts.
 - **THREAD-6** Above what comes from a thread in the conversation of the project, a link names the thread and opens it beside the conversation. While the mouse is on the link, a window shows the steps of a thread that is at work, or else what it needs and has made. It shows nothing for the thread that is open already.
 - **THREAD-7** The user can put another expert of the project, or tsukibito, in charge of a thread while nobody is at work on it. The conversation so far, the steps, an open question and the pull requests stay in the thread, and whoever was in charge helps from then on. The change itself uses no tokens: the new one hears with the next message what the user has said, which steps are done and what was answered last.
+- **THREAD-8** The user gives a thread another title with a click on the title of the open thread, or in the list. It stays when the thread goes on or somebody else takes over, and the search finds it. Escape takes back what was typed. A button beside the field suggests a title. Only that asks a model, a small one if there is one, and what it uses counts for the thread.
+- **THREAD-9** Each thread in the list has a menu. It gives the thread another title, marks it as done while it waits for the user, puts it away or gets it back, and deletes it after a question. While the menu is open, the keys that stand in it do the same.
 
 ## Tasks
 

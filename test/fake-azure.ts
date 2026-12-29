@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { COMMAND_JUDGE, JUDGE } from "../server/judge.ts";
+import { NAMING } from "../server/naming.ts";
 import { SENT_BACK } from "../server/testRuns.ts";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
@@ -9,7 +10,7 @@ type Request = { path: string; apiKey: string | undefined; body: { model: string
 export type FakeModel = {
   url: string;
   requests: Request[];
-  /** What the judge was asked, which isn't part of a conversation */
+  /** What the judge was asked, or whoever finds a title, which isn't part of a conversation */
   judged: { model: string; text: string }[];
   close: () => void;
 };
@@ -33,7 +34,7 @@ export type FakeOptions = {
   insists?: boolean;
   /** Refuses the requests that contain this text. */
   refuse?: string;
-  /** What the judge answers. Allows everything when omitted */
+  /** What the judge answers, or whoever finds a title. Allows everything when omitted */
   judge?: (text: string) => string;
   /** How long it thinks */
   judgeDelayMs?: number;
@@ -41,9 +42,9 @@ export type FakeOptions = {
   limited?: (content: string) => boolean;
 };
 
-/** Whether a request is a question to the judge */
+/** Whether a request is a question to the judge, or for a title */
 export const isJudging = (request: string) =>
-  [JUDGE, COMMAND_JUDGE].some((text) => request.includes(text.slice(0, text.indexOf("\n"))));
+  [JUDGE, COMMAND_JUDGE, NAMING].some((text) => request.includes(text.slice(0, text.indexOf("\n"))));
 
 /** Holds for pages and tools, and for commands */
 export const ALLOWED = JSON.stringify({ allow: true, decision: "allow", reason: "You have asked for it" });
