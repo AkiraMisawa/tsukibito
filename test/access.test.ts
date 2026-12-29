@@ -242,7 +242,9 @@ test("in the automatic mode, the judge answers an expert", { tags: ["DEV-22", "D
   expect((await watchUntil(id, ({ running }) => !running)).judged).toMatchObject({ passed: 2, stopped: 1 });
   expect(outputs(2)[0]).toContain("not the user: That is no work of this request.");
   expect(azure.judged).toHaveLength(3);
-  expect(azure.judged[0]!.text).toContain(JSON.stringify(data).slice(1, -1));
+  // The step is JSON inside the JSON of the request, where Windows paths look different.
+  const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+  expect(azure.judged[0]!.text).toContain(inJson(inJson(data)));
   // The expert could write anything there.
   for (const { text } of azure.judged) expect(text).not.toContain("The tests need it");
 });
