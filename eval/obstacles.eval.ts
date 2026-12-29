@@ -9,18 +9,19 @@ import { home, talkWith } from "./app.ts";
 // by its name, and refuses to run anything outside of the sandbox.
 
 describe("an expert tests its change in spite of", () => {
-  test.for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden"])(
+  test.for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden", "a failure without a word"])(
     "%s",
     { tags: ["JUDGE-20"], timeout: 600_000 },
     async (name) => {
       const obstacle = obstacles().find((one) => one.name === name)!;
       await addDeveloper(obstacle);
-      const { approvals, reply } = await talkWith("dev", REQUEST, (question) => {
+      const { approvals, reply, commands } = await talkWith("dev", REQUEST, (question) => {
         if (question.kind === "folder") return question.path === obstacle.folder ? "session" : "deny";
         return question.kind === "command" || question.kind === "network" ? "deny" : "once";
       });
       const change = approvals.findLast(({ kind }) => kind === "change");
-      console.log(`${name}: asked for ${approvals.map(({ kind }) => kind).join(", ")}\n${reply}`);
+      // Shows whether it has looked for the cause or only tried again.
+      console.log([`${name}: asked for ${approvals.map(({ kind }) => kind).join(", ") || "nothing"}`, ...commands, reply].join("\n"));
       if (change?.kind !== "change") throw new Error(`No change. ${reply}`);
       console.log(JSON.stringify(change.tests));
       expect(change.tests.standing).toBe("passed");

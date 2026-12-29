@@ -30,6 +30,7 @@ import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
   type AttachedFile,
+  beforeEnd,
   describeAnswers,
   describeAsked,
   describeGoAhead,
@@ -96,6 +97,7 @@ import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
 import { Solutions } from "./solutions.ts";
+import { describeUnsolved, Unsolved } from "./stoppedCommands.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
@@ -218,6 +220,7 @@ export class Agent {
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
+  readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
@@ -354,8 +357,14 @@ export class Agent {
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
       stopped: (chatId, command) => {
         this.testRuns.note(chatId, { command, exitCode: null });
-        this.solutions.stopped(chatId, command, this.#copiesFor(chatId));
+        const copies = this.#copiesFor(chatId);
+        this.solutions.stopped(chatId, command, copies);
+        this.unsolved.stopped(chatId, command, copies);
         return this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
+      },
+      ending: (chatId) => {
+        const commands = this.unsolved.take(chatId);
+        return commands.length > 0 ? beforeEnd(describeUnsolved(commands)) : null;
       },
       leaves: (chatId, command) => this.#chats.get(chatId)?.leaves(command) ?? false,
     };
@@ -1053,6 +1062,8 @@ export class Agent {
   /** See `Chat` */
   async askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
     const answer = await this.#chats.get(chatId)!.askForAccess(wanted);
+    // Then the expert has done what it could.
+    if (answer.declined) this.unsolved.take(chatId);
     const { kind, target } = answer.granted?.access ?? {};
     if (target && (kind === "folder" || kind === "site")) this.solutions.opened(chatId, wanted.place, { kind, target });
     return answer;
@@ -1066,7 +1077,9 @@ export class Agent {
 
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
     this.testRuns.note(chatId, run);
-    this.solutions.note(chatId, run, this.#copiesFor(chatId));
+    const copies = this.#copiesFor(chatId);
+    this.solutions.note(chatId, run, copies);
+    this.unsolved.note(chatId, run, copies);
     return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
   }
 
@@ -1243,6 +1256,7 @@ export class Agent {
     this.permissions.forget(id);
     this.testRuns.forget(id);
     this.solutions.forgetChat(id);
+    this.unsolved.take(id);
     this.judged.forget(id);
     this.notes.forget(id);
     this.secrets.forget(id);
@@ -1356,6 +1370,7 @@ export class Agent {
     if (!this.requests.get(chatId)?.replies) this.#dropResult(chatId);
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
+    if (!arrived) this.unsolved.take(chatId);
     // Results of experts and an interrupted reply don't change what the user can allow.
     if (text && !arrived && !quote?.allowed) {
       const had = [this.judged.leave(chatId), this.offers.leave(chatId)];

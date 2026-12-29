@@ -298,6 +298,10 @@ export class CopilotEngine implements Engine {
             return { permissionDecision: "ask", permissionDecisionReason };
           },
           onPostToolUse: commandHook((run) => this.#hooks.afterCommand(id, run)),
+          onAgentStop: ({ stopHookActive }) => {
+            const reason = workspace && !stopHookActive ? this.#hooks.ending(id) : null;
+            return reason === null ? undefined : { decision: "block", reason };
+          },
         },
       },
     };

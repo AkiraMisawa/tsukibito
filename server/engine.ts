@@ -89,6 +89,11 @@ export type EngineHooks = {
    */
   stopped(chatId: string, command: string): Promise<string | null>;
   /**
+   * Called when an agent that runs commands is about to end its reply, once for each. Returns what it
+   * still has to do, or null. It then goes on with the same reply.
+   */
+  ending(chatId: string): string | null;
+  /**
    * Called before a command runs. Whether it leaves the sandbox without a question, because the user
    * has allowed exactly this one. Counts as a use.
    */

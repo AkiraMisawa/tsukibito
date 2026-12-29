@@ -17,7 +17,7 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // added 1,000 characters later, and the one for steps 700. What each has to know about feedback on pull requests
 // added 250 for tsukibito and 900 for an expert with repositories, how a report shows files 180 in a project, and
 // what has tested a change 300, and asking for what the sandbox keeps back 750. Asking the others in a project
-// added 1,100 for an expert.
+// added 1,100 for an expert, and looking for the cause of a failure 200 for each.
 // Trying web apps added 1,100 for an expert with repositories, most of it the search for its two tools.
 // Using web pages in the browser added the same search, 600, for an expert that has no other rare tool.
 // Naming the files that go along with a request added 120 for whoever can ask an expert.
@@ -25,10 +25,10 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 test.for([
   ["tsukibito", {}, 10_300],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
-  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_100 : 15_000],
+  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_200],
   ["tsukibito in a project", { project: "move" }, 14_000],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_200 : 19_500],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_600 : 26_400],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_400 : 19_700],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_800 : 26_600],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },

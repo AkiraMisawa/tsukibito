@@ -673,7 +673,7 @@ test.runIf(SANDBOX)("a program that needed help starts at once the next time", {
 });
 
 /** Obstacles that nobody has planned for: the expert finds a way, and the app lets it through. */
-test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden"])(
+test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden", "a failure without a word"])(
   "a change gets tested in spite of %s",
   { tags: ["DEV-20", "DEV-22", "DEV-26", "DEV-28"] },
   async (name) => {
@@ -696,7 +696,8 @@ test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can'
     ]);
     // The next expert needn't find it again.
     const kept = folder ? { kind: "folder", target: folder, command: "npm test" } : { kind: "instead", instead: way };
-    expect(await get<Solution[]>("/api/solutions")).toMatchObject([kept]);
+    // The app can't tell that the sandbox was the reason if nothing says so.
+    expect(await get<Solution[]>("/api/solutions")).toMatchObject(name === "a failure without a word" ? [] : [kept]);
   },
 );
 
@@ -744,6 +745,52 @@ test.runIf(SANDBOX && !WITH_CLAUDE)("a command in the background gets what it ne
   await talk(id);
   expect(outputs().at(-2)).toContain("from this command");
   expect(outputs().at(-1)).toContain("This is greet");
+});
+
+/** What a command says that mustn't do something */
+const DENIED = `node -e "console.error('Error: EPERM: operation not permitted'); process.exit(1)"`;
+
+test.runIf(SANDBOX)("an expert goes on once when it would end with what the sandbox has stopped", { tags: ["DEV-30"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const run = (text: string) => command(`cd "${copy()}"; ${text}`);
+  const stopped = DENIED;
+  const sentBack = () => lastBody().split("nothing has done their work since").length - 1;
+  const texts = async () => (await watchUntil(id, ({ running }) => !running)).messages.map(({ role, text }) => `${role}: ${text}`);
+
+  // It finds a way. That it is told to go on isn't a message of the user.
+  await restartWith({ words: ["ok"], calls: [run(stopped), { ...run("echo x > inside.txt"), by: "nothing has done their work since" }] });
+  const before = await texts();
+  await talk(id, "deny");
+  expect(outputs()).toHaveLength(3);
+  expect(sentBack()).toBe(1);
+  expect(lastBody()).toContain("- node -e ");
+  expect(readFileSync(copy("inside.txt"), "utf8")).toBe("x\n");
+  const now = (await texts()).slice(before.length);
+  expect(now.filter((text) => text.startsWith("user"))).toHaveLength(1);
+  expect(now.at(-1)).toBe("assistant: ok");
+
+  // It finds none, and is asked only once.
+  await restartWith({ words: ["ok"], calls: [run(stopped), { ...run(stopped), by: "nothing has done their work since" }] });
+  expect((await texts()).slice(before.length)).toEqual(now);
+  await talk(id, "deny");
+  expect(sentBack()).toBe(2);
+});
+
+test.runIf(SANDBOX)("an expert ends its answer once the user has declined what it needs", { tags: ["DEV-30"] }, async () => {
+  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const target = join(folder, "prices");
+  mkdirSync(target);
+  const wish = { name: "ask_for_access", args: { repository: "pricer", kind: "folder", target, reason: "The tests read it" } };
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  await restartWith({ words: ["ok"], calls: [command(`cd "${copy()}"; ${DENIED}`), wish] });
+  await talk(id, "deny");
+  expect(outputs().at(-1)).toContain("The user declined");
+  expect(lastBody()).not.toContain("nothing has done their work since");
 });
 
 test.runIf(SANDBOX)("npm doesn't look for a newer version of itself", { tags: ["DEV-6"] }, async () => {
