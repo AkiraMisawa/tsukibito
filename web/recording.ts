@@ -3,6 +3,8 @@ import listenerUrl from "./listener.ts?worker&url";
 import { Pieces } from "./pieces.ts";
 
 const HEADER_BYTES = 44;
+/** A microphone that is switched off gives nothing but zeros. */
+const LONGEST_START_MS = 3000;
 
 /** What makes calls pleasant takes away parts of words that a model needs. A quiet voice is made louder. */
 const UNFILTERED = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
@@ -80,12 +82,17 @@ export async function record(wanted: string | null, onPiece: (piece: Promise<Blo
   });
   const pieces = new Pieces();
   let loudest = 0;
+  const hasSound = Promise.withResolvers<void>();
   listener.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
     loudest = Math.max(loudest, ...data.map(Math.abs));
+    if (loudest > 0) hasSound.resolve();
     const piece = pieces.add(data);
     if (piece) onPiece(toWav(piece, context.sampleRate));
   };
   context.createMediaStreamSource(stream).connect(listener);
+  // A Mac can take more than a second for that. Who speaks earlier loses the first words.
+  setTimeout(hasSound.resolve, LONGEST_START_MS);
+  await hasSound.promise;
 
   return {
     microphone: (microphones.find(({ groupId }) => groupId === used?.groupId) ?? used)?.label ?? "",

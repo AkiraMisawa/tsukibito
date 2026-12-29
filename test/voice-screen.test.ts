@@ -163,6 +163,27 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   expect(azure.requests).toEqual([]);
 });
 
+test("the recording shows once there is sound", { tags: ["VOICE-1"] }, async () => {
+  await openReady("");
+  await page.evaluate(() => {
+    const { prototype } = AudioContext;
+    const listen = prototype.createMediaStreamSource;
+    prototype.createMediaStreamSource = function (stream) {
+      const late = this.createGain();
+      late.gain.value = 0;
+      listen.call(this, stream).connect(late);
+      setTimeout(() => {
+        late.gain.value = 1;
+        Object.assign(window, { hasSound: true });
+      }, 1000);
+      return late as AudioNode as MediaStreamAudioSourceNode;
+    };
+  });
+  await press();
+  await recordingBar().waitFor();
+  expect(await page.evaluate(() => "hasSound" in window)).toBe(true);
+});
+
 /** Somebody who pauses often. The microphone speaks before the app listens, so nobody knows which pause ends the first piece. */
 const withPauses = recording((time) => (time < 1 ? voice(time) : 0));
 const clock = (time: RegExp) => recordingBar().locator("time", { hasText: time }).waitFor();

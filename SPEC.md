@@ -35,7 +35,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 ## Voice input
 
-- **VOICE-1** The microphone in the message field records what the user says. The text appears where the cursor is, with a space if it needs one. It is never sent by itself. Esc throws the recording away, with the text that came from it.
+- **VOICE-1** The microphone in the message field records what the user says. The screen shows that it does once there is sound, so that the first words don't get lost. The text appears where the cursor is, with a space if it needs one. It is never sent by itself. Esc throws the recording away, with the text that came from it.
 - **VOICE-2** Until the user has decided about voice input, the microphone asks: switch it on, decide later, or have no microphone. The settings and the settings file offer the same choices.
 - **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself. It shows how far it is, and says how it ended, even if the user has looked at something else meanwhile. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending. The model is loaded as soon as it is there, because the first time takes longest.
 - **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. A new version of the app with another model deletes the old one once the new one is there. The settings show whether the model is there, and can delete it.
