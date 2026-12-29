@@ -105,7 +105,11 @@ export function DropArea({ onDrop }: { onDrop: (chosen: Chosen[], inPlace: boole
     function onDropped(event: DragEvent) {
       setAimed(null);
       const zone = zoneOf(event);
-      if (zone === null || zone === "beside") return;
+      if (zone === null) return;
+      // Otherwise the message field would attach it, and without that the browser would open it.
+      event.stopPropagation();
+      event.preventDefault();
+      if (zone === "beside") return;
       const chosen = droppedOn(event.dataTransfer!);
       if (chosen.length > 0) drop.current(chosen, zone === "place");
     }
@@ -113,12 +117,12 @@ export function DropArea({ onDrop }: { onDrop: (chosen: Chosen[], inPlace: boole
     addEventListener("dragover", onDragOver);
     addEventListener("dragleave", onDragLeave);
     addEventListener("pointermove", onMove);
-    addEventListener("drop", onDropped);
+    addEventListener("drop", onDropped, true);
     return () => {
       removeEventListener("dragover", onDragOver);
       removeEventListener("dragleave", onDragLeave);
       removeEventListener("pointermove", onMove);
-      removeEventListener("drop", onDropped);
+      removeEventListener("drop", onDropped, true);
     };
   }, []);
 
