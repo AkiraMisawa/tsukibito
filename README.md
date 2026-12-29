@@ -21,7 +21,7 @@ What it can do:
 - Use web pages in a browser beside the conversation, also internal ones and those behind a sign-in, as [Browser](#browser) describes. This takes the desktop app
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
-- Turn messages into tasks and plan them between the meetings of your calendar, without a model. Experts do the tasks in their field and write the reply for you to check and send
+- Turn messages into tasks and plan them between the meetings of your calendar, without a model. Tell tsukibito what has come up or is done, and it changes them. Experts do the tasks in their field and write the reply for you to check and send
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
 - Show what was spent per expert, conversation, model and day, and how much of it was work that started by itself. Records begin with this version and stay when you delete a conversation
 - Switch the UI between English and Japanese
@@ -219,7 +219,7 @@ In the settings of a project you can pause it: what is in progress breaks off, n
 
 ## Tasks
 
-What others ask you for goes under **Tasks**. Only what you give to an expert uses a model. The rest costs no tokens.
+What others ask you for goes under **Tasks**. Only what you give to an expert, or talk about with tsukibito, uses a model. The rest costs no tokens.
 
 Paste a message from a chat or a mail anywhere on the page, or write a line such as "Send Kim the report by Thursday". The app finds who asked and until when, marks where in the message it has read that, and adds the task once you agree. If the message doesn't say clearly when something is due, the app asks you instead of guessing.
 
@@ -228,6 +228,12 @@ The plan puts your tasks into the time between your meetings, those that are due
 To let the plan know your meetings, add your calendar below the week in **Calendar**, with its address in the iCal format. For a Google calendar, open it on a computer: **Settings**, then your calendar, then **Integrate calendar**, then **Secret address in iCal format**. Whoever knows this address can read the calendar, so the app keeps it in `~/.tsukibito/calendars` and never shows it again. Some companies switch this address off. The app reads a calendar again every five minutes.
 
 Your working hours, the break, and the time that stays free every day for sudden requests are in the settings.
+
+### Talking about tasks
+
+Tell tsukibito in any conversation what has changed: "The prices are done", "The table for Kim has to wait until Thursday", or "What is left for today?". It knows your open tasks, the meetings and the plan, and adds, changes, finishes or deletes tasks. The app still calculates the plan itself. If several tasks could be meant, tsukibito asks you which one.
+
+The conversation shows each change, what was there before, and when the plan now begins with the task. **Undo** takes it back, as long as the task hasn't changed again since. If you put a task off beyond its due date, the due date moves along, and you can copy a message that asks for more time.
 
 ### Tasks that experts do
 
