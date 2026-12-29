@@ -37,12 +37,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 const isThere = (address: string) => fetch(address).then(() => true, () => false);
 const addressIn = (body: string) => `http://localhost:${/Ready on (\d+)/.exec(body)![1]}`;
 
-test("an expert tries the web app that it changes", { tags: ["WEB-1", "WEB-2", "WEB-3", "WEB-5"] }, async () => {
+test("an expert tries the web app that it changes", { tags: ["WEB-1", "WEB-2", "WEB-3", "WEB-5", "WEB-13"] }, async () => {
   vi.spyOn(WebServer, "hasSandbox").mockResolvedValue(await WebServer.hasSandbox());
   const { id, questions } = await work(await startForge(), [OPEN, START, USE]);
   if (await WebServer.hasSandbox()) expect(questions).toEqual([]);
   const body = lastBody();
-  expect(body).toContain("also try it with start_web_app");
+  expect(body).toContain("Try a web app that you have changed with start_web_app");
+  expect(body).toContain("If the repository has browser tests, add it there");
   expect(body).toContain('/orders \\"Limits');
   expect(body).toContain("Loaded late");
   // The picture that it has asked for
@@ -67,6 +68,32 @@ test("without a sandbox, the user allows the server like a command", { tags: ["W
   expect(lastBody()).toContain("# Limits of today");
   expect((await work(forge, [OPEN, START])).questions).toEqual([]);
   expect(lastBody()).toContain("# Limits of today");
+});
+
+test("the pictures of what an expert has tried go with the conversation", { tags: ["WEB-13"] }, async () => {
+  const found = { what: "Find lists the limits", works: true, picture: 2, problem: { text: "It listed none", picture: 1 } };
+  const list = (...trials: object[]): Call => ({ name: "show_trials", args: { trials } });
+  const failed = { what: "Delete asks first", works: false, picture: 2, problem: { text: "It doesn't ask" } };
+  const forge = await startForge();
+  const { id } = await work(forge, [OPEN, list(found), START, USE, list({ ...found, picture: 3 }), list(found, failed)]);
+  expect(lastBody().match(/There is no picture \d/g)).toEqual(["There is no picture 2", "There is no picture 3"]);
+  expect(lastBody()).toContain("This was picture 2.");
+
+  await restartWith({ words: ["ok"] });
+  const { messages } = await watchUntil(id, () => true);
+  const [first, second] = messages.find(({ trials }) => trials)!.trials!;
+  expect(first).toMatchObject({ what: found.what, works: true, problem: { text: "It listed none" } });
+  expect(second).toEqual({ ...failed, picture: first!.picture });
+  const read = async (picture: string) => {
+    const answer = await app.request(`${ORIGIN}/api/pictures/${picture}`);
+    return { status: answer.status, isPicture: Buffer.from(await answer.arrayBuffer()).includes("PNG") };
+  };
+  const shown = [first!.picture, first!.problem!.picture!];
+  expect(new Set(shown).size).toBe(2);
+  for (const picture of shown) expect(await read(picture)).toEqual({ status: 200, isPicture: true });
+  expect(await read("x%2f..%2f../requests")).toMatchObject({ status: 404 });
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
+  expect(await read(first!.picture)).toMatchObject({ status: 404 });
 });
 
 test.runIf(await WebServer.hasSandbox())("the server sees what was opened for commands", { tags: ["WEB-2"] }, async () => {

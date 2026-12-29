@@ -155,3 +155,41 @@ test("outside of the desktop app, only the line says how it is", { tags: ["WEB-6
   await page.getByText("It works").waitFor();
   expect([await pane().count(), await line().getByRole("button").count()]).toEqual([0, 0]);
 });
+
+test("the user sees what was tried, and the page at that moment", { tags: ["WEB-13"] }, async () => {
+  const problem = { text: "An empty name found nothing", picture: 1 };
+  const trials = [
+    { what: "Find lists the limits", works: true, picture: 2, problem },
+    { what: "Delete asks first", works: false, picture: 2, problem: { text: "It deletes at once" } },
+  ];
+  await begin([use("press Find"), { by: DEV, name: "show_trials", args: { trials } }]);
+  await ask();
+  const list = page.getByRole("region", { name: "Tried on the page" });
+  await expect.poll(() => list.getByRole("listitem").allInnerTexts()).toEqual([
+    "Find lists the limits\n\nAn empty name found nothing Corrected, and tried again",
+    "Delete asks first\n\nIt deletes at once",
+  ]);
+  expect(await list.getByRole("img").evaluateAll((marks) => marks.map((mark) => mark.ariaLabel))).toEqual(["Works", "Doesn't work"]);
+
+  const then = page.getByRole("complementary", { name: "Tried on the page" });
+  const isLoaded = () => then.getByRole("img").evaluate((image: HTMLImageElement) => image.naturalWidth > 100);
+  await list.getByRole("button", { name: "Find lists the limits" }).click();
+  await then.getByText("The page when this was tried: Find lists the limits").waitFor();
+  await expect.poll(isLoaded).toBe(true);
+  // The picture stands where the page was.
+  await expect.poll(placed).toBeNull();
+  await list.getByRole("button", { name: "An empty name found nothing" }).click();
+  await then.getByText("The page when this was wrong: An empty name found nothing").waitFor();
+  await then.getByRole("button", { name: "Back to the page" }).click();
+  await expect.poll(isInPlace).toBe(true);
+  expect(await then.count()).toBe(0);
+
+  // Later, and in any browser
+  await restartWith({ words: ["ok"] });
+  await page.reload();
+  await list.getByRole("button", { name: "Delete asks first" }).click();
+  await expect.poll(isLoaded).toBe(true);
+  expect(await then.getByRole("button", { name: "Back to the page" }).count()).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => then.count()).toBe(0);
+});

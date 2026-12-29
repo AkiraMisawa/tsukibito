@@ -97,12 +97,16 @@ import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
 import { TaskEdits } from "./TaskEdits.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
+import { SeenPane, TrialBox, type Seen } from "./Trials.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useKeptState } from "./useWayBack.ts";
+
+/** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
+type Beside = "checks" | "browser" | "changes" | { seen: Seen };
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -169,11 +173,12 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** What stands beside the conversation: what the automatic mode has checked, the browser, or the changes to code. Undefined until the user has chosen */
-  const [beside, setBeside] = useKeptState<"checks" | "browser" | "changes" | null | undefined>(`${place} beside`, undefined);
+  /** What stands beside the conversation. Undefined until the user has chosen */
+  const [beside, setBeside] = useKeptState<Beside | null | undefined>(`${place} beside`, undefined);
   const { browser } = chat;
   const hasBrowser = window.desktop !== undefined && chatId !== null;
   const showsBrowser = beside === "browser" && hasBrowser;
+  const seen = typeof beside === "object" ? beside?.seen : undefined;
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
   const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
@@ -730,6 +735,7 @@ export function Talk(props: TalkProps) {
               onOpen={hasBrowser && !showsBrowser ? () => setBeside("browser") : undefined}
             />
           )}
+          renderTrials={(trials) => <TrialBox trials={trials} shown={seen} onShow={(seen) => setBeside({ seen })} />}
           renderSteps={({ id, steps }) => {
             const isCurrent = id === current?.id;
             const state = (isCurrent && request?.state) || "queued";
@@ -911,6 +917,13 @@ export function Talk(props: TalkProps) {
           running={chat.running}
           onClose={() => setBeside(null)}
           onError={report}
+        />
+      )}
+      {seen && (
+        <SeenPane
+          seen={seen}
+          onBack={hasBrowser && browser ? () => setBeside("browser") : undefined}
+          onClose={() => setBeside(null)}
         />
       )}
       {beside === "checks" && (

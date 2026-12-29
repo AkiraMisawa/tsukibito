@@ -5,6 +5,7 @@ import { UserError } from "./errors.ts";
 import { isOwn } from "./ownAddress.ts";
 import type { View } from "./ownSandbox.ts";
 import { isLocal } from "./permissions.ts";
+import { LatestPictures } from "./trials.ts";
 import { type OpenView, splitStep, WebPage } from "./webPage.ts";
 import { WebServer } from "./webServer.ts";
 
@@ -91,6 +92,11 @@ export class Browsers {
     return this.#browsers.get(chatId)?.view ?? null;
   }
 
+  /** What a page of the web app looked like when the agent got it with this number */
+  pictureOf(chatId: string, number: number): Buffer | undefined {
+    return this.#browsers.get(chatId)?.pictures.get(number);
+  }
+
   /** What the server of its web app has said lately */
   logOf(chatId: string): string {
     return this.#of(chatId).log;
@@ -163,6 +169,8 @@ class Browser {
   readonly #onChange: (view: BrowserView | null) => void;
   readonly #isAtWork: () => boolean;
   readonly #closing = new AbortController();
+  /** Those of the web app */
+  readonly pictures = new LatestPictures();
   #tabs: Tab[] = [];
   /** What the user looks at */
   #front: Tab | undefined;
@@ -555,6 +563,8 @@ class Browser {
     this.#keepOpen(tab);
     this.#show({ step: { kind: "look", on: "" } });
     const text = await page.read(part);
+    const seen = picture ? await page.picture() : undefined;
+    const number = tab.app && (await this.#keepPicture(page, seen));
     const messages = page.takeMessages();
     const log = tab.app?.server?.takeLog();
     return {
@@ -563,10 +573,17 @@ class Browser {
         text,
         messages.length > 0 && `The page said:\n${messages.join("\n")}`,
         log && `The server said:\n${log}`,
+        number && `This was picture ${number}.`,
       ].filter(Boolean).join("\n\n"),
-      picture: picture ? await page.picture() : undefined,
+      picture: seen,
       site: tab.app ? undefined : page.site,
     };
+  }
+
+  /** Returns the number of what the page looks like. The system can refuse a picture, and the work goes on without it. */
+  async #keepPicture(page: WebPage, seen?: Buffer): Promise<number | undefined> {
+    const picture = seen ?? (await page.picture().catch(() => undefined));
+    return picture?.length ? this.pictures.add(picture) : undefined;
   }
 
   /** Without the titles, because the user can have opened some of them for themselves. */
