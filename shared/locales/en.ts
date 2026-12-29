@@ -215,6 +215,9 @@ export const en = {
     allowTool: (tool: string) => `Allow ${tool} in this conversation`,
     allowWrite: "Allow writing knowledge and skills in this conversation",
     always: "Always allow",
+    range: "What to always allow",
+    onlySite: (site: string) => `Only ${site}`,
+    allSites: (below: string) => `All of ${below}`,
     alwaysPage: (site: string) =>
       `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
     alwaysTool: (server: string) =>
@@ -1353,6 +1356,19 @@ export const en = {
 
   table: "Table",
 
+  offer: {
+    label: "Suggestion",
+    title: (place: string) => `Allow the sites of ${place} together?`,
+    about: (sites: number, pages: number) =>
+      `The experts have opened ${pages} pages of ${sites} sites there lately, and nothing was skipped. If you allow them, pages there open without a check each time, which is faster.`,
+    sites: (count: number) => `The ${count} sites`,
+    allow: "Always allow",
+    decline: "No",
+    hint: "Tools that change something and commands outside of the sandbox are checked as before, and secrets are still kept back. If you say no, you aren't asked about this place again.",
+    allowed: (target: string) => `${target} is allowed. You can take it back at any time:`,
+    settings: "Permission settings",
+    declined: "Each page is checked automatically, as before. You aren't asked about this place again.",
+  },
   permissions: {
     title: "Permissions",
     intro:
@@ -1380,7 +1396,7 @@ export const en = {
       },
     },
     list: "Always allowed",
-    listHint: 'When you are asked and choose "Always allow", it comes here. The rest is asked or checked each time.',
+    listHint: "When you are asked and choose \"Always allow\", it comes here. What isn't used for 3 months ends by itself.",
     everywhere: "Everywhere",
     byRepository: "By repository",
     tools: (server: string) => `Tools of ${server} that only read`,
@@ -1388,7 +1404,12 @@ export const en = {
     used: (since: string, count: number, last: string) =>
       `Since ${since}, used ${count === 1 ? "once" : `${count} times`}, last ${last}`,
     unused: (since: string) => `Since ${since}, not used yet`,
-    old: "Not used for over 3 months. Do you still need it?",
+    offer: (target: string) => `You could allow all of ${target}`,
+    offerAbout: (sites: number, pages: number) => `Lately ${pages} pages of ${sites} sites, and nothing was skipped`,
+    allowAlways: "Always allow",
+    allowAlwaysOf: (target: string) => `Always allow ${target}`,
+    ended: "Ended, because it wasn't used",
+    endedAbout: (day: string, last: string | null) => `Ended ${day}, ${last ? `last used ${last}` : "never used"}`,
     remove: "Take back",
     removeOf: (target: string) => `Take back ${target}`,
     removed: "Taken back",

@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatState, ChatSummary, Decision } from "../shared/chat.ts";
@@ -16,6 +17,7 @@ import {
   FIRST,
   FIRST_NAME,
   get,
+  home,
   host,
   ORIGIN,
   post,
@@ -59,6 +61,17 @@ async function talk(id: string, text: string, decision: Decision = "once"): Prom
       await post(`/api/chats/${id}/approvals/${approval.id}`, { decision });
     }
   }
+}
+
+/** Saves that the judge has let pages of these sites pass, as often as it says. */
+function savePages(sites: Record<string, number>): void {
+  const all = Object.entries(sites).flatMap(([site, count]) =>
+    Array.from({ length: count }, (_, page) => ({
+      ...{ id: `${site}/${page}`, at: new Date().toISOString(), chatId: "gone", reason: "It only reads" },
+      step: { kind: "page", url: `https://${site}/${page}`, site },
+    })),
+  );
+  writeFileSync(join(home, "passed.json"), JSON.stringify(all));
 }
 
 const decided = () => get<ShownJudged[]>("/api/permissions/judged");
@@ -158,6 +171,43 @@ test("the user is asked when the judge says no again and again", { tags: ["SAFE-
   await restart({ calls: pages, judge: () => (++count % 3 === 0 ? ALLOWED : DOUBT) });
   const second = await talk(await createChat(), "Look around", "deny");
   expect(second.approvals).toMatchObject([{ url: "https://b.invalid/28" }]);
+});
+
+test("a conversation suggests once to allow sites together", { tags: ["SAFE-1", "SAFE-21", "SAFE-29"] }, async () => {
+  addExpert("stock", "Stock");
+  const pages = [open("https://a.corp.invalid/", "Go one"), open("https://b.corp.invalid/", "Go two"), open("https://c.corp.invalid/", "Go four")];
+  await restart({ calls: pages, judge: () => ALLOWED });
+  await host.stop();
+  savePages({ "a.corp.invalid": 9, "c.corp.invalid": 9 });
+  await start({ ...AUTO });
+  const id = await createChat({ expert: "stock" });
+  await talk(id, "Go one");
+  const offer = async () => (await watchUntil(id, (s) => !s.running)).judged.offer;
+  expect(await offer()).toBeUndefined();
+  await talk(id, "Go two");
+  const suggested = { target: "*.corp.invalid", sites: ["a.corp.invalid", "b.corp.invalid", "c.corp.invalid"], pages: 20 };
+  expect(await offer()).toEqual(suggested);
+  expect((await post(`/api/chats/${id}/offer`, { answer: "allowed" })).status).toBe(204);
+  expect(await offer()).toMatchObject({ target: "*.corp.invalid", answer: "allowed" });
+  expect((await post(`/api/chats/${id}/offer`, { answer: "declined" })).status).toBe(409);
+
+  await talk(id, "Go on");
+  expect(await offer()).toBeUndefined();
+  const before = azure.judged.length;
+  await talk(await createChat(), "Go four");
+  expect(azure.judged).toHaveLength(before);
+});
+
+test("the question about a page offers the sites next to it, unless there are doubts", { tags: ["SAFE-1", "SAFE-29"] }, async () => {
+  const pages = [open("https://a.corp.invalid/", "Go one"), open("https://b.corp.invalid/", "Go two"), open("https://b.other.invalid/", "Go three")];
+  await restart({ calls: pages, judge: () => "no idea" }, { permissions: { mode: "allowlist" } });
+  expect((await talk(await createChat(), "Go one", "below")).approvals).toMatchObject([{ below: "*.corp.invalid" }]);
+  expect((await talk(await createChat(), "Go two")).approvals).toEqual([]);
+  expect(await get("/api/permissions")).toMatchObject([{ kind: "site", target: "*.corp.invalid", uses: 2 }]);
+  await patch("/api/settings", { path: ["permissions"], value: { mode: "auto" } });
+  const [asked] = (await talk(await createChat(), "Go three")).approvals;
+  expect(asked).toMatchObject({ doubt: null, site: "b.other.invalid" });
+  expect(asked).not.toHaveProperty("below");
 });
 
 test("what the user allows after it was stopped goes ahead once", { tags: ["SAFE-20", "SAFE-25"] }, async () => {

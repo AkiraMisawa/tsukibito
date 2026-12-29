@@ -460,7 +460,9 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
-The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`.
+The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`. What you haven't used for 3 months ends by itself, and you can bring it back there.
+
+When experts often open pages of several sites that belong together, the app suggests once to allow them as one, such as `*.example.com`. The question about a page offers that, too.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 

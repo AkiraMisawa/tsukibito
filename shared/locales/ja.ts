@@ -204,10 +204,13 @@ export const ja: Texts = {
     changeRoute: ({ repository, branch, base }) => `${repository}: ${branch}（${base} 向け）`,
     allow: "許可",
     allowOnce: "今回だけ許可",
-    allowPage: (site) => `この会話では ${site} を許可`,
-    allowTool: (tool) => `この会話では ${tool} を許可`,
-    allowWrite: "この会話では知識とスキルへの書き込みを許可",
+    allowPage: (site) => `この依頼の間は ${site} を許可`,
+    allowTool: (tool) => `この依頼の間は ${tool} を許可`,
+    allowWrite: "この依頼の間は知識とスキルへの書き込みを許可",
     always: "これからも許可",
+    range: "これからも許可する範囲",
+    onlySite: (site) => `${site} だけ`,
+    allSites: (below) => `${below} すべて`,
     alwaysPage: (site) =>
       `「これからも許可」にすると、${site} のページは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     alwaysTool: (server) =>
@@ -1279,6 +1282,19 @@ export const ja: Texts = {
 
   table: "表",
 
+  offer: {
+    label: "提案",
+    title: (place) => `${place} のサイトを、まとめて許可しますか?`,
+    about: (sites, pages) =>
+      `最近、ここの${sites}サイトのページを${pages}回開き、見送りは1度もありませんでした。許可すると、ページを開くたびの確かめを省いて、速く進めます。`,
+    sites: (count) => `${count}つのサイト`,
+    allow: "これからも許可",
+    decline: "しない",
+    hint: "何かを変更するツールや、サンドボックスの外でのコマンドは、今までどおり確かめます。シークレットも、今までどおり送りません。「しない」なら、この場所についてはもう聞きません。",
+    allowed: (target) => `${target} を許可しました。いつでも取り消せます。`,
+    settings: "許可の設定",
+    declined: "これまでどおり、開くたびに自動で確かめます。この場所については、もう聞きません。",
+  },
   permissions: {
     title: "許可",
     intro:
@@ -1306,14 +1322,19 @@ export const ja: Texts = {
       },
     },
     list: "これからも許可したもの",
-    listHint: "確認のカードで「これからも許可」を選ぶと、ここに入ります。",
+    listHint: "確認のカードで「これからも許可」を選ぶと、ここに入ります。3か月使わなければ、自動で取り消します。",
     everywhere: "どこでも",
     byRepository: "リポジトリごと",
     tools: (server) => `${server} の読むだけのツール`,
     repository: () => "プルリクエストの作成と更新",
     used: (since, count, last) => `${since}から${count}回、最後は ${last}`,
     unused: (since) => `${since}から。まだ使っていません`,
-    old: "3か月より長く使っていません。まだ必要ですか?",
+    offer: (target) => `${target} は、まとめて許可できます`,
+    offerAbout: (sites, pages) => `最近${sites}サイトのページを${pages}回開き、見送りは1度もありませんでした`,
+    allowAlways: "これからも許可",
+    allowAlwaysOf: (target) => `${target} をこれからも許可`,
+    ended: "使っていないので自動で取り消したもの",
+    endedAbout: (day, last) => `${last ? `最後に使ったのは ${last}` : "一度も使っていません"}。${day}に取り消しました`,
     remove: "取り消す",
     removeOf: (target) => `${target} の許可を取り消す`,
     removed: "取り消しました",

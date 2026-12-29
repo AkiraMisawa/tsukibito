@@ -13,7 +13,7 @@ import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note } from "../shared/notes.ts";
-import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
+import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -98,6 +98,16 @@ export async function updatePersonal(): Promise<Personal | null> {
 /** What the user has allowed for good */
 export async function fetchPermissions(): Promise<Allowed[]> {
   return (await request("/api/permissions")).json();
+}
+
+/** What has ended, because it wasn't used for long */
+export async function fetchUnused(): Promise<Allowed[]> {
+  return (await request("/api/permissions/unused")).json();
+}
+
+/** Which sites the user could allow together */
+export async function fetchOffers(): Promise<Offer[]> {
+  return (await request("/api/permissions/offers")).json();
 }
 
 /** What the judge has decided, newest first */
@@ -613,6 +623,11 @@ export async function decideMerge(chatId: string, url: string, sha: string, deci
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {
   await request(`/api/chats/${chatId}/inquiry/${id}`, { method: "DELETE" });
+}
+
+/** Allows the sites that a conversation suggests, or not. */
+export async function answerOffer(chatId: string, answer: NonNullable<Offer["answer"]>): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/offer`, { answer });
 }
 
 /** Allows once what the judge has stopped, and has the work go on. `from` is as in `answerInquiry`. */

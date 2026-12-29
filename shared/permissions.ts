@@ -31,7 +31,10 @@ export type ShownJudged = Judged & { title: string | null };
 export type StoppedStep = Pick<Judged, "id" | "step" | "reason">;
 
 /** What the judge has decided in a conversation: how often, and what the work still needs */
-export type JudgedHere = { passed: number; stopped: number; open: StoppedStep[] };
+export type JudgedHere = { passed: number; stopped: number; open: StoppedStep[]; offer?: Offer };
+
+/** Sites that the user could allow together as `target`, because the agents have opened that many pages there */
+export type Offer = { target: string; sites: string[]; pages: number; answer?: "allowed" | "declined" };
 
 /** What the user wants to be asked about each time */
 export const askedKinds = ["tool", "changes"] as const;
@@ -52,6 +55,13 @@ export type Allowed = Target & {
   /** When it was last used, or null */
   last: string | null;
 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When a permission ends, unless it is used before. The user has then forgotten it. */
+export function endOf({ since, last }: Allowed): Date {
+  return new Date(Date.parse(last ?? since) + 90 * DAY_MS);
+}
 
 /** All sites below one. It takes two names after the star, because nobody means all of "*.com". */
 const BELOW = /^\*\.(?=[^.]+\.[^.])/;
