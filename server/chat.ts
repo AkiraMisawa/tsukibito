@@ -32,6 +32,8 @@ const CLOSED = "The app was closed before the user answered.";
 /** How long an agent has to stop when its conversation closes. One that hangs never does. */
 const STOP_LIMIT_MS = 5000;
 const STOPPED = "The work was stopped.";
+/** What the model hears of an action that the user has declined */
+export const DECLINED = "The user declined.";
 /** Stands before the scope of what the user has refused in a conversation. It is saved. */
 const REFUSED = "refused:";
 /** When the judge says no this often, in a row or in all, the user is asked instead */
@@ -260,7 +262,7 @@ export class Chat {
       await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
       const question = ruling.kind === "ask" ? this.#complete(ruling.question) : await this.#beforeSending(action);
       const allowed = question === null || (await this.confirm(question, givenUp));
-      return allowed ? { allowed } : { allowed, reason: "The user declined." };
+      return allowed ? { allowed } : { allowed, reason: DECLINED };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }

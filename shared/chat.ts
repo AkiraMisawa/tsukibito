@@ -9,6 +9,7 @@ import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
 import { goesOnWith, type Steps } from "./steps.ts";
+import type { TaskEdit } from "./tasks.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -22,8 +23,9 @@ export type Message = {
    * The app itself sends "report", which has only `results`, "resume", which has the agent go on with a
    * reply that was cut off, and "feedback", which has an expert go on with what checks and people say
    * about its pull requests. "handover" is where the user has put someone else in charge.
+   * "tasks" is where tsukibito changed tasks of the user, as `edits` says.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -47,6 +49,7 @@ export type Message = {
   saved?: SavedFile;
   /** With how many are done by now, or were when others took their place */
   steps?: Steps;
+  edits?: TaskEdit[];
 };
 
 /** Who was in charge of a thread before and after, by the id of the expert. null for tsukibito */
@@ -96,10 +99,13 @@ export type Tests = {
   said?: string;
 };
 
-/** "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended */
+/**
+ * "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended, "empty"
+ * if no test has run, "no-test" if the command ends well whatever the code does
+ */
 export type Tried = {
   command: string;
-  result: "passed" | "failed" | "outdated" | "hidden" | "stopped" | "not-run";
+  result: "passed" | "failed" | "outdated" | "hidden" | "empty" | "no-test" | "stopped" | "not-run";
   exitCode?: number;
 };
 

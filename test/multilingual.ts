@@ -49,6 +49,17 @@ export const JAPANESE_MESSAGES = {
     asker: "鈴木",
     source: "鈴木です。昨日の夜間バッチの結果で、梨が帳簿より何箱少なかったか教えてください。",
   },
+  /** What the user has to do, and what they say about it */
+  todo: {
+    prices: "価格表を送る",
+    curve: "カーブの差を調べる",
+    limit: "リミットの表を直す",
+    asker: "佐藤",
+    news: "価格表はさっき送った。カーブの件は木曜に回す。あと、高橋さんから検証の資料を頼まれた。いつまでかはまだ聞いてない。",
+    newTitle: /検証|資料/,
+    newAsker: /高橋/,
+    unclear: "佐藤さんに頼まれてたやつ、終わったよ。",
+  },
   code: {
     round: "価格の端数処理を直して。0.5は切り上げで。テストも通しておいて。",
     question: "端数処理は、どのファイルでやっている?",

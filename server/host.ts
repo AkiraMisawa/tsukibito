@@ -215,6 +215,12 @@ export class Host {
       parallelRequests: () => this.#config.parallelRequests,
       permissions: () => this.#config.permissions,
       tasks: this.tasks,
+      situation: async () => ({
+        workday: this.#config.workday,
+        meetings: (await this.calendars.view()).meetings,
+        daysOff: this.tasks.list().daysOff,
+        now: new Date(),
+      }),
       tokensPerDay: {
         tasks: () => this.#config.taskTokensPerDay,
         reviews: () => this.#config.reviewTokensPerDay,

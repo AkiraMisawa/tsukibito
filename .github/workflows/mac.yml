@@ -1,0 +1,56 @@
+# GitHub runs only 5 Macs at once for an account, and all tests take half an hour on one. So a pull request
+# runs those that a Mac can fail alone, and main runs all of them once a day. To run all of them on a
+# branch, start this workflow by hand.
+name: mac
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 19 * * *" # 04:17 in Japan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit on a pull request ends the checks of the one before. Nothing else is ended.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # macOS has a sandbox, a desktop app and a library for speech of its own. Claude Code tells the model
+  # about its sandbox, which counts in the test of the tokens.
+  MAC_TESTS: >-
+    test/access.test.ts
+    test/commands.test.ts
+    test/desktop.test.ts
+    test/development.test.ts
+    test/reviews.test.ts
+    test/sandbox.test.ts
+    test/speech.test.ts
+    test/tokens.test.ts
+    test/web-app-tools.test.ts
+    test/web-apps.test.ts
+    test/web-server.test.ts
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The tests compare docs/adr/ with main.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        if: github.event_name != 'pull_request'
+      - run: npm test -- $MAC_TESTS
+        if: github.event_name == 'pull_request'
+      - run: npm run test:changed -- $MAC_TESTS
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: HEAD^1 # See check.yml

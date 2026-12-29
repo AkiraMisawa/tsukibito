@@ -20,6 +20,7 @@ import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
 import { reviewTools } from "./reviewTools.ts";
 import type { Workspace } from "./sandbox.ts";
+import { wishSchema } from "./taskDesk.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 
@@ -128,12 +129,28 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     ...(hasCode ? [commentsTool(agent)] : []),
     askingTool(agent),
     attachmentTool(agent),
+    taskTool(agent, project),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
     ...browserTools(agent),
     ...pastTools(agent, project),
   ];
+}
+
+/** Lets tsukibito manage what the user has to do. The user isn't asked, because they can undo it. */
+function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
+  return tool(
+    "manage_tasks",
+    "See the user's open tasks, meetings and plan, or change tasks",
+    z.strictObject({ changes: z.array(wishSchema).optional().describe("None to look") }),
+    async ({ changes = [] }) => {
+      if (changes.length === 0) return desk.look();
+      const { text, edits } = await desk.change(changes, project?.id ?? null);
+      // The log lets ToolEvents show it in the conversation.
+      return { text, log: JSON.stringify(edits) };
+    },
+  );
 }
 
 /** Tools to look into what the experts know */

@@ -361,6 +361,37 @@ test.runIf(SANDBOX)("an expert tests its change before the user sees it", { tags
   expect(questions).toMatchObject([{ kind: "change", tests: { standing: "passed", tried } }]);
 });
 
+test("an expert hears that only its own words keep a change from being tested", { tags: ["DEV-26"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "2\n");
+  const tests = ["git diff --exit-code HEAD -- other.txt"];
+  const untested = "No linter is set up";
+  const calls = [command(`cd "${copy(".")}" && ${tests[0]}`), propose({ tests, untested }), propose({ tests })];
+  await restartWith({ words: ["ok"], calls, insists: false });
+  // Without a sandbox, the user is asked about the command, too.
+  const { questions } = await talk(id, "once");
+  expect(outputs().at(-2)).toContain(`because it isn't tested:\n- untested says: ${untested}\n`);
+  expect(outputs().at(-2)).not.toContain("- tests names no command");
+  expect(questions.at(-1)).toMatchObject({ kind: "change", tests: { standing: "passed" } });
+});
+
+test.runIf(SANDBOX)("tests that looked at nothing don't count for a change", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.test.cjs"), 'require("node:test").test("rounds", () => {});\n');
+  const tests = ["node --test --test-reporter=tap", "node --test --test-reporter=tap --test-name-pattern=cuts", "echo ok"];
+  const calls = [...tests.map((text) => command(`cd "${copy(".")}" && ${text}`)), propose({ tests }), propose({ tests })];
+  await restartWith({ words: ["ok"], calls, insists: false });
+  const { questions } = await talk(id, "deny");
+  expect(outputs().at(-2)).toContain(`- ${tests[1]}: ran no test at all`);
+  expect(outputs().at(-2)).toContain("- echo ok: ends well whatever the code does");
+  const tried = ["passed", "empty", "no-test"].map((result, index) => ({ command: tests[index], result }));
+  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "partly", tried } }]);
+});
+
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {
   const forge = await startFakeForge({
     files: { "price.txt": "one\n", "REVIEW.md": "Be kind\n", "ARCHITECTURE.md": "One file per price\n", "ruff.toml": "" },
@@ -791,6 +822,17 @@ test.runIf(SANDBOX)("an expert ends its answer once the user has declined what i
   await talk(id, "deny");
   expect(outputs().at(-1)).toContain("The user declined");
   expect(lastBody()).not.toContain("nothing has done their work since");
+});
+
+test.runIf(SANDBOX)("an expert that may not leave the sandbox can still ask for a folder", { tags: ["DEV-22"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const stopped = `cd "${copy()}"; ${DENIED}`;
+  const HINT = "ask_for_access can still open a single folder or site";
+  await restartWith({ words: ["ok"], calls: [command(stopped), command(stopped, { dangerouslyDisableSandbox: true })] });
+  await talk(id, "deny");
+  expect(outputs().at(-1)).toContain(`The user declined. ${HINT}`);
 });
 
 test.runIf(SANDBOX)("npm doesn't look for a newer version of itself", { tags: ["DEV-6"] }, async () => {

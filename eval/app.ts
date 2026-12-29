@@ -24,7 +24,7 @@ import type { TaskDraft } from "../shared/tasks.ts";
 export let home: string;
 export let agent: Agent;
 let model: string;
-let tasks: Tasks;
+export let tasks: Tasks;
 
 let total = emptyChat.usage;
 
@@ -47,6 +47,7 @@ beforeAll(async () => {
     parallelRequests: () => config.parallelRequests,
     permissions: () => config.permissions,
     tasks,
+    situation: async () => ({ workday: config.workday, meetings: [], daysOff: [], now: new Date() }),
     tokensPerDay: {
       tasks: () => config.taskTokensPerDay,
       reviews: () => config.reviewTokensPerDay,
@@ -158,13 +159,18 @@ export async function talkWith(
   return { ...outcomeOf(chat, approvals), commands };
 }
 
+/** Adds a task of the user that nobody has asked for yet, unless `about` says so. */
+export function addTask(title: string, about: Partial<TaskDraft> = {}): string {
+  const nothing = { asker: "", source: "", due: null, dueTime: null, start: null, day: null, project: null };
+  return tasks.add({ ...nothing, title, minutes: 60, ...about });
+}
+
 /** Has an expert do a task of the user. Also returns the message to whoever asked. */
 export async function doTask(
   expert: string,
   about: Pick<TaskDraft, "title" | "asker" | "source">,
 ): Promise<Outcome & { message: string }> {
-  const nothing = { due: null, dueTime: null, start: null, day: null, project: null };
-  const id = tasks.add({ ...nothing, ...about, minutes: 60 });
+  const id = addTask(about.title, about);
   await agent.doTask(id, expert, false);
   const chat = (await agent.open(tasks.get(id).help!.request))!;
   const approvals = answerAll(chat, onlyWriting);

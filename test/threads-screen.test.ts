@@ -159,7 +159,8 @@ test("the user puts someone else in charge of a thread", { tags: ["THREAD-7", "A
   await begin({ words: ["Two are missing"], calls: [topic[0]!, steps, decide] });
   await row("Missing pears").getByRole("link").first().click();
   await expect.poll(leader).toBe("Stock");
-  expect(await lead().locator("option").allTextContents()).toEqual(["Stock", "tsukibito", "Sales"]);
+  // The thread moves beside its conversation a moment after it has opened.
+  await expect.poll(() => lead().locator("option").allTextContents()).toEqual(["Stock", "tsukibito", "Sales"]);
   await lead().selectOption("Sales");
 
   // The thread goes on where it was, and so does the question.
