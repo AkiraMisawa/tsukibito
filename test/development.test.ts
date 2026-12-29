@@ -377,6 +377,21 @@ test("an expert hears that only its own words keep a change from being tested", 
   expect(questions.at(-1)).toMatchObject({ kind: "change", tests: { standing: "passed" } });
 });
 
+test.runIf(SANDBOX)("tests that looked at nothing don't count for a change", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.test.cjs"), 'require("node:test").test("rounds", () => {});\n');
+  const tests = ["node --test --test-reporter=tap", "node --test --test-reporter=tap --test-name-pattern=cuts", "echo ok"];
+  const calls = [...tests.map((text) => command(`cd "${copy(".")}" && ${text}`)), propose({ tests }), propose({ tests })];
+  await restartWith({ words: ["ok"], calls, insists: false });
+  const { questions } = await talk(id, "deny");
+  expect(outputs().at(-2)).toContain(`- ${tests[1]}: ran no test at all`);
+  expect(outputs().at(-2)).toContain("- echo ok: ends well whatever the code does");
+  const tried = ["passed", "empty", "no-test"].map((result, index) => ({ command: tests[index], result }));
+  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "partly", tried } }]);
+});
+
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {
   const forge = await startFakeForge({
     files: { "price.txt": "one\n", "REVIEW.md": "Be kind\n", "ARCHITECTURE.md": "One file per price\n", "ruff.toml": "" },
