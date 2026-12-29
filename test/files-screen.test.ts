@@ -290,6 +290,47 @@ test("the user pins files by a button or by dragging them", { tags: ["PROJ-51"] 
   await pane().getByRole("alert").waitFor();
 });
 
+test("the user sees how much room a project takes, and makes some", { tags: ["PROJ-53"] }, async () => {
+  const id = await begin();
+  await pane().getByText("Storage 0 kB").waitFor();
+  const { projects } = await host.agent;
+  const save = (name: string, size: number) =>
+    projects.keep(id, { kind: "files", name, content: { text: "a".repeat(size) }, replace: true });
+  save("boxes.txt", 1_200_000);
+  save("boxes.txt", 2_000);
+  // What is saved in the same millisecond has no order.
+  await expect.poll(names).toEqual(["boxes.txt"]);
+  save("pears.txt", 5_000);
+  await expect.poll(names).toEqual(["pears.txt", "boxes.txt"]);
+  await pane().getByLabel("Order").selectOption("Largest first");
+  await expect.poll(names).toEqual(["boxes.txt", "pears.txt"]);
+  // It comes first, because a narrow row cuts off the end.
+  await row("boxes.txt").getByText(/^1\.2 MB · .*Version 2$/).waitFor();
+
+  await pane().getByRole("button", { name: "Storage 1.2 MB" }).click();
+  const parts = () => pane().locator(".storage li").allInnerTexts();
+  const lines = async () => (await parts()).map((text) => text.replace(/\s+/g, " "));
+  expect(await lines()).toEqual([
+    "The files as they are now 7 kB",
+    "1 earlier version Clean up 1.2 MB",
+    "Attached to messages 0 kB",
+  ]);
+  await button("Clean up").click();
+  await pane().getByText("nobody can bring back what they held before").waitFor();
+  await button("Cancel").click();
+  await button("Clean up").click();
+  await button("Delete 1.2 MB").click();
+  await pane().getByText("The earlier versions are deleted.").waitFor();
+  expect(await lines()).toEqual(["The files as they are now 7 kB", "0 earlier versions 0 kB", "Attached to messages 0 kB"]);
+  expect(await names()).toEqual(["pears.txt", "boxes.txt"]);
+
+  // There is nothing to compare it with any more.
+  await row("boxes.txt").getByRole("link").click();
+  await pane().getByRole("button", { name: "Rewrite", exact: true }).first().waitFor();
+  expect(await pane().getByText("What changed").count()).toBe(0);
+  expect((await readFiles(id)).toSorted()).toEqual(["files/boxes.txt 2", "files/pears.txt 1"]);
+});
+
 test("the user changes the rules above the files", { tags: ["PROJ-52"] }, async () => {
   const id = await begin({ instructions: "Count twice" });
   const rules = () => pane().locator(".rules .order");
@@ -333,7 +374,7 @@ test("what is attached to a message is put into the project", { tags: ["PROJ-47"
   expect(await readFiles(id)).toEqual(["files/count.txt 1"]);
 });
 
-test("what is attached to messages is at the end of the list", { tags: ["PROJ-54", "PROJ-47"] }, async () => {
+test("what is attached to messages is at the end of the list", { tags: ["PROJ-54", "PROJ-47", "PROJ-53"] }, async () => {
   const send = async (text: string, name: string, content: Buffer) => {
     await page.locator(".composer input[type=file]").setInputFiles({ name, mimeType: "", buffer: content });
     await message().fill(text);
@@ -377,7 +418,12 @@ test("what is attached to messages is at the end of the list", { tags: ["PROJ-54
   await pane().getByRole("gridcell", { name: "West" }).waitFor();
   await pane().getByRole("link", { name: "Back" }).click();
 
-  // The group is still open. What the user keeps is among the files, too, and can be taken back.
+  // The group is still open, and keeps to the order.
+  await pane().getByLabel("Order").selectOption("Largest first");
+  await expect.poll(names).toEqual(["shelf.png", "count.csv"]);
+  await row("shelf.png").getByText(/^1 kB · .* · Look at the shelf$/).waitFor();
+
+  // What the user keeps is among the files, too, and can be taken back.
   await pick("shelf.png", "Keep in the project");
   await pane().getByText('A copy of "shelf.png" is in the project now.').waitFor();
   expect(await readFiles(id)).toEqual(["files/shelf.png 1"]);

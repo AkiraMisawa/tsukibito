@@ -127,6 +127,12 @@ export class Attachments {
     return [...new Set(this.of(chatId).map((file) => dirname(this.pathOf(file))))];
   }
 
+  /** How many bytes the files of some conversations take. They keep the same content once. */
+  sizeOf(chatIds: string[]): number {
+    const sizes = new Map(chatIds.flatMap((id) => this.of(id)).map(({ place, size }) => [place, size]));
+    return [...sizes.values()].reduce((sum, size) => sum + size, 0);
+  }
+
   read(file: Attachment): Buffer {
     return readFileSync(this.pathOf(file));
   }

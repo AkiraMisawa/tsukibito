@@ -20,6 +20,7 @@ import {
   nameOf,
   notifyRequests,
   type AddedFile,
+  type FileRoom,
   type FileVersion,
   type Given,
   type Origin,
@@ -103,8 +104,8 @@ type Source = Omit<FileVersion, "version" | "updatedAt">;
 /** What the app notes about a file */
 type FileNote = Source & {
   pinned?: true;
-  /** What it was before, from the first version on */
-  earlier?: (Source & Pick<FileVersion, "updatedAt">)[];
+  /** What it was before, from the first version on. `gone` stands for those that the user has deleted */
+  earlier?: (Source & Pick<FileVersion, "updatedAt"> & { gone?: true })[];
 };
 
 /** What to keep in a project */
@@ -286,7 +287,7 @@ export class Projects {
     }
     const { earlier = [] } = this.#sources(directory)[file] ?? {};
     if (version === undefined || version === earlier.length + 1) return place;
-    if (!earlier[version - 1]) throw new UserError("note-not-found", `${file} (${version})`, 404);
+    if (!earlier[version - 1] || earlier[version - 1]!.gone) throw new UserError("note-not-found", `${file} (${version})`, 404);
     return join(directory, VERSIONS, file, String(version));
   }
 
@@ -313,11 +314,13 @@ export class Projects {
     return replaceOnce(text, write(part), write(content));
   }
 
-  /** All versions of a file, newest first */
+  /** All versions of a file that are still there, newest first */
   versions(id: string, file: string): FileVersion[] {
     const { mtime } = statSync(this.locate(id, file));
     const note = this.#sources(this.#folder(id))[file];
-    const earlier = (note?.earlier ?? []).map((each, index) => ({ ...each, version: index + 1 }));
+    const earlier = (note?.earlier ?? [])
+      .map((each, index) => ({ ...each, version: index + 1 }))
+      .filter(({ gone }) => !gone);
     return [newest(mtime, note), ...earlier.reverse()];
   }
 
@@ -406,6 +409,7 @@ export class Projects {
     if (version !== earlier.length + 1) throw new UserError("note-changed", file, 409);
     const former = earlier.pop();
     if (!former) return this.remove(id, file);
+    if (former.gone) throw new UserError("note-changed", file, 409);
     const kept = join(directory, VERSIONS, file, String(earlier.length + 1));
     const { updatedAt, ...source } = former;
     copyFileSync(kept, `${target}.tmp`);
@@ -414,6 +418,31 @@ export class Projects {
     const note = { ...source, ...(pinned && { pinned }), ...(earlier.length > 0 && { earlier }) };
     this.#saveSources(directory, { ...sources, [file]: note });
     rmSync(kept);
+  }
+
+  /** How much room each file takes */
+  rooms(id: string): FileRoom[] {
+    const directory = this.#folder(id);
+    const sources = this.#sources(directory);
+    const sizeOf = (path: string) => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+    return this.files(id).map(({ file }) => {
+      const former = (sources[file]?.earlier ?? []).flatMap(({ gone }, index) =>
+        gone ? [] : sizeOf(join(directory, VERSIONS, file, String(index + 1))),
+      );
+      const sum = former.reduce((sum, size) => sum + size, 0);
+      return { file, now: sizeOf(join(directory, file)), former: sum, versions: former.length };
+    });
+  }
+
+  /** Deletes all earlier versions. The newest ones keep their numbers, which conversations name. */
+  clean(id: string): void {
+    const directory = this.#folder(id);
+    const notes = Object.entries(this.#sources(directory)).map(([file, { earlier, ...note }]) => {
+      const gone = earlier?.map((each) => ({ ...each, gone: true as const }));
+      return [file, { ...note, ...(gone && { earlier: gone }) }] as const;
+    });
+    this.#saveSources(directory, Object.fromEntries(notes));
+    rmSync(join(directory, VERSIONS), { recursive: true, force: true });
   }
 
   /** Whether every conversation knows of a file from the beginning, also when it is old */

@@ -222,7 +222,7 @@ export function FileView(props: Props) {
     <>
       <div className="file-bar">
         <div className="choices">
-          {newest.version > 1 ? (
+          {versions.length > 1 ? (
             <select
               aria-label={texts.versions}
               value={version}
@@ -241,7 +241,7 @@ export function FileView(props: Props) {
           ) : (
             <small>{origin(about)}</small>
           )}
-          {version > 1 && isShown && (
+          {versions.some((each) => each.version === version - 1) && isShown && (
             <button
               type="button"
               className="plain"

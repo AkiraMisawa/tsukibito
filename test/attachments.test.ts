@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
-import { nameOf, type SentFile, type ShownFile } from "../shared/projects.ts";
+import { nameOf, type ProjectRoom, type SentFile, type ShownFile } from "../shared/projects.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
 import {
@@ -238,6 +238,13 @@ test("what is attached is kept in the project", { tags: ["PROJ-47"] }, async () 
   expect(await keep("count.csv")).toEqual({ file: "files/count.csv", version: 1, isNew: true });
   expect(await keep("count.csv")).toEqual({ file: "files/count.csv", version: 1, isNew: false });
   expect((await host.agent).projects.read(project, "files/count.csv")).toBe(csv(96));
+
+  // Two conversations with the same file take the room of one.
+  const attached = async () => (await get<ProjectRoom>(`/api/projects/${project}/storage`)).attached;
+  expect(await attached()).toBe(csv(96).length);
+  await say("Read", { "same.csv": csv(96) }, { to: { project } });
+  await say("Read", { "elsewhere.csv": csv(120) });
+  expect(await attached()).toBe(csv(96).length);
   expect(await keep("other.csv")).toEqual({ error: { code: "note-not-found", detail: "other.csv" } });
 });
 

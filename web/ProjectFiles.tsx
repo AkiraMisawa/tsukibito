@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
-import { LISTED, nameOf, type Outside, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
+import {
+  LISTED,
+  nameOf,
+  type Outside,
+  type Project,
+  type ProjectFile,
+  type ProjectRoom,
+  type SentFile,
+} from "../shared/projects.ts";
 import { explain } from "../shared/problems.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
-import { fetchOutside, fetchProjectFiles, fetchSent } from "./api.ts";
+import { fetchOutside, fetchProjectFiles, fetchRoom, fetchSent } from "./api.ts";
 import { AddingArea, DropArea } from "./AddingArea.tsx";
 import { formatMoment } from "./dates.ts";
 import { FilePicture } from "./FilePicture.tsx";
@@ -13,14 +21,16 @@ import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { givenLink, projectLink } from "./place.ts";
 import { ProjectRules } from "./ProjectRules.tsx";
+import { ProjectStorage } from "./ProjectStorage.tsx";
 import { RowMenu } from "./RowMenu.tsx";
+import { formatSize } from "./size.ts";
 import { useAdding, type Adding } from "./useAdding.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
 /** What is on a network takes longer, and changes less often */
 const OUTSIDE_INTERVAL_MS = 5000;
 
-const ORDERS = ["newest", "name"] as const;
+const ORDERS = ["newest", "name", "largest"] as const;
 
 /** Loads something now and then, and again when asked to. undefined while it loads */
 function useFresh<T>(fetch: () => Promise<T>, interval: number) {
@@ -92,7 +102,11 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
     OUTSIDE_INTERVAL_MS,
   );
   const [allSent] = useFresh<SentFile[]>(useCallback(() => fetchSent(id), [id]), REFRESH_INTERVAL_MS);
-  const reload = async () => void (await Promise.all([onFiles(), lookOutside()]));
+  const [room, setRoom] = useState<ProjectRoom>();
+  // If this fails once, the next change will do.
+  const measure = useCallback(() => fetchRoom(id).then(setRoom, () => {}), [id]);
+  useEffect(() => void (files && allSent && measure()), [files, allSent, measure]);
+  const reload = async () => void (await Promise.all([onFiles(), lookOutside(), measure()]));
   const adding = useAdding({ project, onFiles: reload, onProject: onChange });
   const [isAdding, setAdding] = useState(false);
   /** The file whose row the user drags to the pins or away from them */
@@ -106,16 +120,22 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
   const writerOf = ({ expert }: ProjectFile) => (expert === undefined ? texts.you : people(expert).name);
   const byName = (a: string, b: string) => a.localeCompare(b, language, { numeric: true });
   const wanted = files?.filter((file) => isWanted(file.title, file.file, writerOf(file)));
-  const kept = wanted?.filter(({ kind }) => kind === "files").toSorted(
-    view.order === "name"
-      ? (a, b) => byName(a.title, b.title)
-      : (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  );
+  /** With all versions */
+  const sizes = new Map(room?.files.map(({ file, now, former }) => [file, now + former]));
+  const bytesOf = ({ file }: ProjectFile) => sizes.get(file) ?? 0;
+  const orders: Record<FileListView["order"], (a: ProjectFile, b: ProjectFile) => number> = {
+    newest: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+    name: (a, b) => byName(a.title, b.title),
+    largest: (a, b) => bytesOf(b) - bytesOf(a),
+  };
+  const kept = wanted?.filter(({ kind }) => kind === "files").toSorted(orders[view.order]);
   const memory = wanted?.filter(({ kind }) => kind === "memory");
   const given = folders.filter((entry) => isWanted(entry));
   const topicOf = ({ chatId }: SentFile) => chats.find(({ id }) => id === chatId)?.title ?? "";
   const sent = (allSent ?? []).filter((each) => isWanted(nameOf(each.file), topicOf(each)));
   if (view.order === "name") sent.sort((a, b) => byName(nameOf(a.file), nameOf(b.file)));
+  if (view.order === "largest") sent.sort((a, b) => b.size - a.size);
+  const sizeOf = (bytes: number) => view.order === "largest" && formatSize(bytes, language);
   const isSearching = words.length > 0;
   // What fits a search stands together.
   const pinned = isSearching ? [] : kept?.filter((file) => file.pinned);
@@ -152,6 +172,7 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
       project={id}
       file={file}
       writer={writerOf(file)}
+      size={sizeOf(bytesOf(file))}
       hasChanged={outside?.changed.includes(file.file) ?? false}
       adding={adding}
       onDrag={(isDragged) => {
@@ -289,12 +310,20 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
             <p className="dim small">{texts.sentHint}</p>
             <ul>
               {sent.map((each) => (
-                <SentRow key={each.file} project={id} sent={each} topic={topicOf(each)} adding={problem ? null : adding} />
+                <SentRow
+                  key={each.file}
+                  project={id}
+                  sent={each}
+                  topic={topicOf(each)}
+                  size={sizeOf(each.size)}
+                  adding={problem ? null : adding}
+                />
               ))}
             </ul>
           </details>
         </section>
       )}
+      {room && <ProjectStorage {...room} onClean={problem ? null : async () => void (await adding.clean())} />}
       {!problem && <DropArea onDrop={(chosen, inPlace) => void adding.add(chosen, inPlace)} />}
     </>
   );
@@ -304,6 +333,8 @@ type FileRowProps = {
   project: string;
   file: ProjectFile;
   writer: string;
+  /** Of all its versions, if the user wants to know */
+  size: string | false;
   /** Whether the file that it is a copy of is another one by now */
   hasChanged: boolean;
   adding: Adding;
@@ -311,12 +342,14 @@ type FileRowProps = {
   onDrag: (isDragged: boolean) => void;
 };
 
-function FileRow({ project, file, writer, hasChanged, adding, onDrag }: FileRowProps) {
+function FileRow({ project, file, writer, size, hasChanged, adding, onDrag }: FileRowProps) {
   const { adding: texts, version } = useTexts().project;
   const { title } = file;
   const time = useOrigin()({ ...file, expert: undefined });
   const name = nameOf(file.file);
-  const about = [name !== title && name, writer, time, file.version > 1 && version(file.version)].filter(Boolean).join(" · ");
+  // A narrow row cuts off the end.
+  const facts = [size, name !== title && name, writer, time, file.version > 1 && version(file.version)];
+  const about = facts.filter(Boolean).join(" · ");
   return (
     <li
       className="stored"
@@ -363,15 +396,16 @@ type SentRowProps = {
   sent: SentFile;
   /** The title of the conversation */
   topic: string;
+  size: string | false;
   /** null if the project can't be changed */
   adding: Adding | null;
 };
 
-function SentRow({ project, sent, topic, adding }: SentRowProps) {
+function SentRow({ project, sent, topic, size, adding }: SentRowProps) {
   const texts = useTexts().project.adding;
   const language = useLanguage();
   const name = nameOf(sent.file);
-  const about = [formatMoment(sent.attachedAt, language), topic].filter(Boolean).join(" · ");
+  const about = [size, formatMoment(sent.attachedAt, language), topic].filter(Boolean).join(" · ");
   return (
     <li className="stored">
       <a href={projectLink(project, "files", sent.file)}>

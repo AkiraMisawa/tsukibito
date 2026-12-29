@@ -32,6 +32,7 @@ import type {
   Project,
   ProjectDraft,
   ProjectFile,
+  ProjectRoom,
   ProjectShare,
   ProjectState,
   SavedFile,
@@ -499,6 +500,15 @@ export async function keepAttached(id: string, chat: string, name: string): Prom
 /** Undoes one of these. */
 export async function takeBackCopy(id: string, { file, version }: SavedFile): Promise<void> {
   await send("POST", `${projectPath(id)}/take-back`, { file, version });
+}
+
+export async function fetchRoom(id: string): Promise<ProjectRoom> {
+  return (await request(`${projectPath(id)}/storage`)).json();
+}
+
+/** Deletes the earlier versions of all files. */
+export async function cleanVersions(id: string): Promise<void> {
+  await send("DELETE", `${projectPath(id)}/versions`);
 }
 
 /** Whether every conversation of the project knows of a file from the beginning, also when it is old */
