@@ -14,6 +14,7 @@ import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
+import type { Call } from "./fake-azure.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
@@ -243,8 +244,8 @@ test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {
   expect(window.url()).toContain(`http://localhost:${port}/`);
 });
 
-/** Writes to the expert "dev", and lets it have its repository. Returns what its model has read in the end. */
-async function askExpert(window: Page): Promise<string> {
+/** Writes to the expert "dev", and lets it have its repository. Returns what its model has read after these calls. */
+async function askExpert(window: Page, calls: Call[]): Promise<string> {
   window.setDefaultTimeout(PATIENCE_MS);
   await window.evaluate(async () => {
     const headers = { "content-type": "application/json" };
@@ -258,6 +259,11 @@ async function askExpert(window: Page): Promise<string> {
   await window.getByRole("button", { name: "Send", disabled: false }).click();
   // Where there is no sandbox for the server, the model that judges commands allows it.
   await window.getByRole("button", { name: "Allow", exact: true }).click();
+  // Each call has its own time, and the error names the one that takes too long.
+  for (const [index, { name }] of calls.entries()) {
+    const answered = () => azure.requests.length - 1;
+    await expect.poll(answered, { message: `${index + 1}: ${name}`, timeout: PATIENCE_MS }).toBeGreaterThan(index);
+  }
   await window.locator(".message.assistant").getByText("Tried").waitFor();
   return JSON.stringify(azure.requests.at(-1)!.body);
 }
@@ -288,7 +294,7 @@ test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-
   ];
   await restartWith({ words: ["Tried"], calls });
   const { electron, window } = await openDesktop();
-  const body = await askExpert(window);
+  const body = await askExpert(window, calls);
   expect(reached).toEqual([]);
   for (const path of ["fetch", "beacon", "image", "script", "socket", "link"]) expect(body).toContain(`${elsewhere.slice(4)}/${path}`);
   expect(body).toContain("Delete it?");
