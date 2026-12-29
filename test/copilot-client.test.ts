@@ -21,3 +21,11 @@ test("ends at once if Copilot was told to end too", { tags: ["SCREEN-1"] }, asyn
   await Promise.all(clients.map(({ client }) => stopClient(client)));
   expect(performance.now() - begun).toBeLessThan(5_000);
 });
+
+test("nothing starts Copilot again once the app has stopped it", { tags: ["SCREEN-1"] }, async () => {
+  const { client } = await startClient();
+  await stopClient(client);
+  // An open page may still ask for the conversations then. Without help, the SDK starts another process for it.
+  await expect(client.listSessions()).rejects.toThrow("Copilot has been stopped");
+  expect(client).toMatchObject({ cliProcess: null });
+});
