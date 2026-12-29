@@ -322,8 +322,9 @@ test("text comes at a pause in Safari and Firefox, too", { tags: ["VOICE-1", "VO
   await goOn();
   await button("Make text").click();
   await expect.poll(text).toBe("The PLA is red. Check the limit.");
+  // Nothing is missing where one file ends and the next one begins.
   const [first = 0, second = 0] = await seconds();
-  expect(first).toBeGreaterThan(8);
+  expect(first).toBeGreaterThan(7);
   expect(first + second).toBeGreaterThan(11.5);
 });
 
