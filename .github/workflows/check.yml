@@ -8,12 +8,17 @@ on:
 permissions:
   contents: read
 
+# A new commit on a pull request ends the checks of the one before. Nothing else is ended.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest] # macOS has mac.yml
         # A pull request also repeats the tests that it changes, so that none gets in that sometimes fails.
         script: ${{ fromJSON(github.event_name == 'pull_request' && '["test", "test:changed"]' || '["test"]') }}
     runs-on: ${{ matrix.os }}

@@ -1,6 +1,7 @@
 // Repeats the tests that a branch changes, first as they are, then under each of the conditions in
 // test/conditions.ts. So no test gets in that passes only most of the time, or only on some days.
-// `npm run test:changed` compares with origin/main, or with the commit in BASE.
+// `npm run test:changed` compares with origin/main, or with the commit in BASE. Behind `--` it takes the
+// files to look at, instead of all.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,8 @@ const TIMEOUT_MS = 180_000;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
 
 const base = git("merge-base", process.env.BASE || "origin/main", "HEAD");
-const files = git("diff", "--name-only", base, "--", "test/*.test.ts")
+const given = process.argv.slice(2);
+const files = git("diff", "--name-only", base, "--", ...(given.length > 0 ? given : ["test/*.test.ts"]))
   .split("\n")
   .filter((file) => file && existsSync(join(ROOT, file)));
 const tests = files.flatMap((file) => {
