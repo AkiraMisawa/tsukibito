@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [macos-latest, ubuntu-latest]
     defaults:
       run: { shell: bash }
     steps:
@@ -24,11 +24,11 @@ jobs:
         run: |
           sudo safaridriver --enable
           safaridriver -p 4501 & sleep 3
-          node .github/voice/browsers.mjs safari 4501
+          node .github/voice/recorders.mjs safari 4501
       - name: Firefox
         if: always()
         run: |
           driver=$(command -v geckodriver || echo "$GECKOWEBDRIVER/geckodriver")
           "$driver" --version | head -1
           "$driver" --port 4502 & sleep 3
-          node .github/voice/browsers.mjs firefox 4502
+          node .github/voice/recorders.mjs firefox 4502

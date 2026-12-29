@@ -63,27 +63,65 @@ async function withWorklet(way) {
     },
   };
 }
-async function withRecorder() {
-  const begin = performance.now();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio });
+function begin(stream) {
   const recorder = new MediaRecorder(stream);
   const chunks = [];
   recorder.ondataavailable = ({ data }) => chunks.push(data);
+  const over = new Promise((done) => (recorder.onstop = done));
   const started = new Promise((done) => (recorder.onstart = done));
   recorder.start();
-  await started;
-  const first = performance.now();
-  return {
-    async finish() {
-      const wanted = performance.now() - first;
-      const over = new Promise((done) => (recorder.onstop = done));
-      recorder.stop();
-      await over;
-      stream.getTracks().forEach((track) => track.stop());
-      const sound = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(chunks).arrayBuffer());
-      return { shown: Math.round(first - begin), wanted: Math.round(wanted), got: Math.round(sound.duration * 1000), type: recorder.mimeType };
-    },
-  };
+  const since = performance.now();
+  return { recorder, chunks, started, since, async end() {
+    const wanted = performance.now() - since;
+    recorder.stop();
+    await over;
+    return { wanted: Math.round(wanted), type: recorder.mimeType, chunks, bytes: chunks.reduce((sum, { size }) => sum + size, 0) };
+  } };
+}
+async function read({ chunks, ...says }) {
+  try {
+    const sound = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(chunks).arrayBuffer());
+    return { ...says, got: Math.round(sound.duration * 1000), channels: sound.numberOfChannels };
+  } catch (error) { return { ...says, error: String(error) }; }
+}
+async function pieces(busy) {
+  const stop = (stream) => stream.getTracks().forEach((track) => track.stop());
+  const before = await navigator.mediaDevices.getUserMedia({ audio });
+  await begin(before).started;
+  stop(before);
+  const stream = await navigator.mediaDevices.getUserMedia({ audio });
+  const context = new AudioContext();
+  const analyser = new AnalyserNode(context, { fftSize: 1024 });
+  context.createMediaStreamSource(stream).connect(analyser);
+  let polls = 0, fresh = 0, loud = 0, last = -1;
+  const heard = new Float32Array(1024);
+  const timer = setInterval(() => {
+    polls++;
+    if (context.currentTime === last) return;
+    last = context.currentTime; fresh++;
+    analyser.getFloatTimeDomainData(heard);
+    if (heard.some((sample) => sample !== 0)) loud++;
+  }, 20);
+  const one = begin(stream);
+  await sleep(1000);
+  if (busy) { const until = performance.now() + 1500; while (performance.now() < until); }
+  const two = begin(stream);
+  const first = await one.end();
+  await sleep(1000);
+  const second = await two.end();
+  clearInterval(timer);
+  stop(stream);
+  void context.close();
+  return { way: "pieces", busy, first: await read(first), second: await read(second), polls, fresh, loud };
+}
+async function short(ms) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio });
+  const one = begin(stream);
+  await one.started;
+  if (ms) await sleep(ms);
+  const end = await one.end();
+  stream.getTracks().forEach((track) => track.stop());
+  return { way: "short", ms, ...await read(end) };
 }
 const record = (way) => (way === "recorder" ? withRecorder() : withWorklet(way));
 async function cycle(way, busy) {
@@ -99,10 +137,10 @@ document.querySelector("button").onclick = async () => {
   window.isOver = false;
   try {
     window.lines.push({ agent: navigator.userAgent, secure: isSecureContext, devices: (await navigator.mediaDevices?.enumerateDevices())?.length, processor: "MediaStreamTrackProcessor" in window });
-    for (let round = 0; round < ${Number(rounds)}; round++)
-      for (const way of ["new", "kept", "recorder"])
-        for (const busy of [false, true])
-          window.lines.push({ way, busy, ...await cycle(way, busy).catch((error) => ({ error: String(error) })) });
+    for (let round = 0; round < ${Number(rounds)}; round++) {
+      for (const busy of [false, true]) window.lines.push(await pieces(busy));
+      for (const ms of [0, 50, 100, 200, 300, 500]) window.lines.push(await short(ms));
+    }
   } catch (error) { window.lines.push({ error: String(error) }); }
   window.isOver = true;
 };
