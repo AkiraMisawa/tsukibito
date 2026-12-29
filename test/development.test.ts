@@ -639,7 +639,7 @@ test.runIf(SANDBOX && !WITH_CLAUDE)("the app opens a program before anybody is a
   await restartWith({ words: ["ok"], calls: [command(text, { dangerouslyDisableSandbox: true }), command(text)] });
   const { questions } = await talk(id, "deny");
   expect(questions).toEqual([]);
-  expect(outputs().at(-2)).toMatch(/The sandbox hid .*greet from this command. It can read that now, so run it again/);
+  expect(outputs().at(-2)).toMatch(/The sandbox hid .*greet\b.* from this command\. It can read that now, so run it again/);
   expect(outputs().at(-1)).toContain("This is greet");
 });
 
