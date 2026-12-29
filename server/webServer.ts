@@ -16,6 +16,8 @@ const START_LIMIT_MS = 90_000;
 const ASK_AGAIN_MS = 100;
 /** How long an address of this computer has to answer */
 const ADDRESS_LIMIT_MS = 1000;
+/** How long to wait for the last of its processes. One that has gone its own way can hold this up for good */
+const END_LIMIT_MS = 5000;
 /** Characters of what the server says, for the model at once and for the user */
 const LOG_LENGTH = 3000;
 const WHOLE_LOG_LENGTH = 20_000;
@@ -157,9 +159,10 @@ export class WebServer {
   async stop(): Promise<void> {
     this.#bridge?.close();
     if (this.#problem === undefined) {
-      const ended = once(this.#child, "exit");
+      // The first process can be gone while others still answer. They all hold what the server says.
+      const ended = once(this.#child, "close");
       killAll(this.#child.pid!);
-      await ended;
+      await Promise.race([ended, sleep(END_LIMIT_MS, undefined, { ref: false })]);
     }
     await removeFolder(this.#temporary);
   }
