@@ -1098,6 +1098,29 @@ li:nth-child(3n) .eyes {
   overflow-wrap: anywhere;
 }
 
+.part-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 0 calc(2rem + 10px);
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.day-name::first-letter {
+  text-transform: uppercase;
+}
+
+.part-line::after {
+  flex: 1;
+  border-top: 1px solid var(--edge);
+  content: "";
+}
+
+.earlier {
+  margin-left: calc(2rem + 10px);
+}
+
 .event summary {
   display: flex;
   align-items: center;

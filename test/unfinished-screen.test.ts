@@ -22,8 +22,8 @@ const goTo = (address: string) => page.evaluate((address) => void (location.hash
 
 /** Goes to another page with a key. So the field doesn't lose the focus before it is gone. */
 async function leave(): Promise<void> {
-  await page.keyboard.press("ControlOrMeta+1");
-  await page.locator("main:has(p.when) .name", { hasText: "tsukibito" }).waitFor();
+  await goTo("#usage");
+  await main().getByLabel("Month").waitFor();
 }
 
 /** Goes to another page and comes back. */

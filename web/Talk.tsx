@@ -15,6 +15,7 @@ import {
   type Models,
   type RequestResult,
 } from "../shared/chat.ts";
+import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
@@ -66,7 +67,7 @@ import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
 import { MergeCard } from "./MergeCard.tsx";
-import { Line, Messages, OwnMessage, isSpeaking, type Placed } from "./Messages.tsx";
+import { Line, Messages, OwnMessage, PartLine, isSpeaking, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotDone } from "./NotDone.tsx";
 import { NotesLine } from "./NotesLine.tsx";
@@ -90,11 +91,12 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { canFinish, describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
-import { StartPage } from "./StartPage.tsx";
+import { canFinish, describeActivity, describeProgress, describeWait, isOpen, stateOf, threadsOf } from "./requests.ts";
+import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
 import { TaskEdits } from "./TaskEdits.tsx";
+import { useTaskTexts } from "./taskTexts.ts";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { SeenPane, TrialBox, type Seen } from "./Trials.tsx";
 import { describeStart } from "./triggerTexts.ts";
@@ -102,6 +104,7 @@ import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
+import { useFormer } from "./useFormer.ts";
 import { useKeptState } from "./useWayBack.ts";
 
 /** What the automatic mode has checked, the browser, or a page as it was when an expert tried something */
@@ -116,6 +119,10 @@ export type TalkProps = {
   draft?: string;
   /** What else to say before a new conversation */
   brief?: ReactNode;
+  /** Whether it is the ongoing conversation with tsukibito, or what the user writes becomes a part of it */
+  isOngoing?: boolean;
+  /** Whether the user begins with something else there, and not with a new day */
+  isTopic?: boolean;
   /** The project that it belongs to */
   project?: Project;
   /** Shows a result that was saved in the project. Not set outside of a project */
@@ -146,7 +153,7 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, brief, project, inPane = false, besideId, files, heading } = props;
+  const { chatId, expertId, draft, brief, isOngoing = false, isTopic, project, inPane = false, besideId, files, heading } = props;
   // The conversation can have left its project.
   const renderFile = props.renderFile ?? (({ file }) => <GoneFile key={file} file={file} />);
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
@@ -155,8 +162,12 @@ export function Talk(props: TalkProps) {
   const language = useLanguage();
   const people = usePeople();
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
-  /** Everything of the thread, whoever was in charge of it */
-  const messages = useMemo(() => withLastOpened([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
+  const report = (error: unknown) => onProblem(toProblem(error));
+  const summary = chats.find(({ id }) => id === chatId);
+  const former = useFormer(isOngoing ? chats : [], chatId, report);
+  const before = useMemo(() => [...former.messages, ...chat.before], [former.messages, chat.before]);
+  /** Everything of the thread or the ongoing conversation, whoever was in charge of it */
+  const messages = useMemo(() => withLastOpened([...before, ...chat.messages]), [before, chat.messages]);
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -167,8 +178,12 @@ export function Talk(props: TalkProps) {
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** How many messages were sent in this view */
   const [sent, setSent] = useState(0);
-  /** Where the user writes the message, which stays there until it is sent */
-  const place = chatId ?? project?.id ?? ["new", expertId, draft].filter(Boolean).join(" ");
+  /**
+   * Where the user writes the message, which stays there until it is sent: in the ongoing conversation
+   * also when a day ends, and when they go on to another topic.
+   */
+  const place =
+    isOngoing && !draft ? "ongoing" : (chatId ?? project?.id ?? ["new", expertId, draft].filter(Boolean).join(" "));
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
@@ -198,8 +213,6 @@ export function Talk(props: TalkProps) {
   }
   useImperativeHandle(props.addRef, () => addPart, [place]);
 
-  const report = (error: unknown) => onProblem(toProblem(error));
-
   useEffect(() => {
     if (!chatId) return;
     return watchChat(chatId, dispatch, () => onProblem({ code: "chat-not-found" }));
@@ -208,8 +221,9 @@ export function Talk(props: TalkProps) {
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
 
-  const isLoaded = overview !== emptyOverview && (!chatId || chat !== emptyChat);
-  const summary = chats.find(({ id }) => id === chatId);
+  /** Whether the app knows where a message goes. Without the overview it would begin something new. */
+  const isPlaced = chatId !== null || overview !== emptyOverview;
+  const isLoaded = overview !== emptyOverview && (!chatId || chat !== emptyChat) && !former.isLoading;
   const request = summary?.request;
   const person = people(request?.review ? REVIEWER : expertId);
   const expert = experts.find(({ id }) => id === expertId);
@@ -268,7 +282,7 @@ export function Talk(props: TalkProps) {
         chooseUsual();
       } else {
         onStart(id);
-        location.hash = chatLink(id);
+        location.hash = isOngoing ? homeLink : chatLink(id);
       }
       return true;
     } catch (error) {
@@ -299,7 +313,10 @@ export function Talk(props: TalkProps) {
     try {
       await deleteChat(chatId!);
       forget(chatId!);
-      if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
+      if (isOngoing) {
+        forget("ongoing");
+        location.hash = homeLink;
+      } else if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
       else if (expertId) location.hash = expertLink(expertId, "requests");
       else location.hash = pageLink(request?.review ? "reviews" : "requests");
       await onChange();
@@ -406,7 +423,14 @@ export function Talk(props: TalkProps) {
 
   /** The thread that this conversation is a part of */
   const helped = chats.find(({ id }) => id === request?.helps);
-  const isAskedHere = ({ request }: ChatSummary) => !!chatId && request?.askedBy?.chatId === chatId;
+  /** The conversations of the SDK that are on the screen as one */
+  const shown = new Set([chatId, ...before.flatMap(({ by }) => (isOngoing && by ? by.request : []))]);
+  function isAskedHere(asked: ChatSummary): boolean {
+    const asker = asked.request?.askedBy?.chatId;
+    if (!chatId || !asker) return false;
+    // What is open stays on the screen, on whatever day it was asked.
+    return shown.has(asker) || (isOngoing && isOpen(asked) && chats.some(({ id, part }) => id === asker && part));
+  }
   const isPartOf = ({ request }: ChatSummary) => chats.some((chat) => chat.id === request?.helps && isAskedHere(chat));
   /** The requests that were made in this conversation, with their parts, and don't ask beside it */
   const askedHere = chats
@@ -568,7 +592,7 @@ export function Talk(props: TalkProps) {
     return { after: messages.slice(0, index).filter(({ role }) => role === "user").length, at: "" };
   }
 
-  const earlier = chat.before.filter(({ role }) => role === "user").length;
+  const earlier = before.filter(({ role }) => role === "user").length;
   const placed: Placed[] = [
     ...inquiries.map((asked) => {
       const { id, after: { [chatId!]: after }, askedAt } = asked.inquiry;
@@ -618,7 +642,7 @@ export function Talk(props: TalkProps) {
     return chats
       .filter(({ id, request, project: other }) => {
         const isOwn = !request?.askedBy && !request?.trigger;
-        return id !== chatId && isOwn && other === project?.id && (project || workerOn(request) === worker);
+        return !shown.has(id) && isOwn && other === project?.id && (project || workerOn(request) === worker);
       })
       .map(({ id }) => id);
   }
@@ -636,11 +660,24 @@ export function Talk(props: TalkProps) {
     ({ id }) => id !== person.id,
   );
 
-  function newLink() {
+  function newLink(): Link | undefined {
     // A request is made in the conversation of the project.
     if (inPane) return undefined;
-    if (project) return projectLink(project.id, "new");
-    return expertId ? expertLink(expertId) : homeLink;
+    if (project) return { label: texts.chats[request ? "newRequest" : "new"], href: projectLink(project.id, "new") };
+    if (expertId) return { label: texts.chats.newRequest, href: expertLink(expertId) };
+    if (!summary?.part?.isCurrent) return { label: texts.chats.ongoing, href: homeLink };
+    // The reply ends in the topic in which it has begun.
+    return chat.running ? undefined : { label: texts.chats.newTopic, href: pageLink("new-topic") };
+  }
+
+  async function move(target: string | null) {
+    try {
+      await moveChat(chatId!, target);
+      if (target) location.hash = chatLink(chatId!);
+      await onChange();
+    } catch (error) {
+      report(error);
+    }
   }
 
   const receiverLine = receiver && (
@@ -653,6 +690,24 @@ export function Talk(props: TalkProps) {
       }}
     />
   );
+
+  const start = {
+    person,
+    chats: project ? [] : overview.current,
+    projects: overview.projects,
+    proposals: isOngoing ? overview.improvements.length : 0,
+    greeting: project ? texts.project.greeting(project.goal || project.name) : expert?.description,
+    children: (
+      <>
+        {experts.length === 0 && overview !== emptyOverview && (
+          <p>
+            {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
+          </p>
+        )}
+        {brief}
+      </>
+    ),
+  };
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
   const working = chat.running && chat.approvals.length === 0;
@@ -703,19 +758,19 @@ export function Talk(props: TalkProps) {
           name={summary.title}
           inPane={inPane}
           thread={helped}
-          heading={heading}
+          heading={summary.part ? <PartName day={summary.part.day} /> : heading}
           newLink={newLink()}
           task={overview.tasks?.tasks.find(({ help }) => help?.request === summary.id)}
           projects={overview.projects}
           others={others}
           onLead={(expert) => void passOn(expert)}
-          onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
+          onMove={(target) => void move(target)}
           canFinish={!!request && canFinish(request) && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
         />
       )}
-      {chatId ? (
+      {chatId || former.messages.length > 0 ? (
         <Messages
           place={place}
           inPane={inPane}
@@ -753,9 +808,10 @@ export function Talk(props: TalkProps) {
               ? texts.chats.afterReply
               : describeWait(person.name, project, chat.resumesAt !== null, texts)
           }
-          onTakeBack={({ id }) => void takeBackMessage(chatId, id).then(onChange).catch(report)}
+          onTakeBack={({ id }) => void takeBackMessage(chatId!, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
+          onEarlier={former.more}
           questions={approvals.length + inquiries.length + fixes.length + offers.length}
         >
           {approvals.map(({ approval, chatId, from }) => (
@@ -788,22 +844,17 @@ export function Talk(props: TalkProps) {
               <OfferCard offer={offer} onAnswer={(answer) => void answerOffer(chatId!, answer).catch(report)} />
             </Line>
           )}
+          {!chatId && (
+            <>
+              <PartLine day={isTopic ? "" : localDay(new Date())} />
+              {isTopic && <p className="event">{texts.chats.newTopicHint}</p>}
+              <StartLine {...start} />
+            </>
+          )}
         </Messages>
       ) : (
-        <StartPage
-          person={person}
-          chats={project ? [] : overview.current}
-          projects={overview.projects}
-          proposals={overview.improvements.length}
-          greeting={project ? texts.project.greeting(project.goal || project.name) : expert?.description}
-        >
-          {experts.length === 0 && overview !== emptyOverview && (
-            <p>
-              {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
-            </p>
-          )}
-          {brief}
-        </StartPage>
+        // The days before belong above it.
+        isPlaced && (!former.isLoading || problem) ? <StartPage {...start} /> : <main />
       )}
       <footer>
         {notices.map(({ text, link, error }) => (
@@ -840,6 +891,11 @@ export function Talk(props: TalkProps) {
         )}
         {project && project.state !== "active" ? (
           <ProjectPause project={project} onChange={onChange} onError={report} />
+        ) : summary?.part && !summary.part.isCurrent ? (
+          <p className="notice choice">
+            <span>{texts.chats.formerPart}</span>
+            <a href={homeLink}>{texts.chats.ongoing}</a>
+          </p>
         ) : (
           <Composer
             place={place}
@@ -848,7 +904,7 @@ export function Talk(props: TalkProps) {
             expert={expertId ?? undefined}
             project={project?.id}
             running={chat.running || !!request?.waitsForParts}
-            disabled={!model || (expertId !== null && !!expert?.problem)}
+            disabled={!model || !isPlaced || (expertId !== null && !!expert?.problem)}
             earlier={isLoaded ? { here: saidHere, elsewhere: chatsLikeThis, read: fetchSaid } : undefined}
             onSend={submit}
             focusOn={aim}
@@ -948,6 +1004,13 @@ function matchAnswers(
   return answers;
 }
 
+/** The day of the ongoing conversation that is on the screen */
+function PartName({ day }: { day: string }) {
+  return <p className="day-name">{useTaskTexts().nameDay(day)}</p>;
+}
+
+type Link = { label: string; href: string };
+
 type TopicProps = {
   chat: ChatSummary;
   name: string;
@@ -957,7 +1020,7 @@ type TopicProps = {
   thread?: ChatSummary;
   /** Shown instead of the name */
   heading?: ReactNode;
-  newLink?: string;
+  newLink?: Link;
   /** The task of the user that it is about */
   task?: Task;
   /** Where it can go */
@@ -1008,7 +1071,7 @@ function TopicLine(props: TopicProps) {
         )}
         {deleting ? (
           <>
-            <span>{texts.deleteWarning}</span>
+            <span>{texts[chat.part ? "deletePart" : "deleteWarning"]}</span>
             <button type="button" className="plain alert" onClick={onDelete}>
               {texts.confirmDelete}
             </button>
@@ -1024,8 +1087,8 @@ function TopicLine(props: TopicProps) {
               </a>
             )}
             {newLink && (
-              <a className="plain" href={newLink}>
-                {request ? texts.newRequest : texts.new}
+              <a className="plain" href={newLink.href}>
+                {newLink.label}
               </a>
             )}
             {/* What was asked in a conversation goes with it. */}

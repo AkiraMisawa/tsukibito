@@ -24,20 +24,31 @@ type Props = {
   children?: ReactNode;
 };
 
-/** What there is before a new conversation: one message about what is open */
-export function StartPage({ person, chats, projects, proposals = 0, greeting, children }: Props) {
+/** What there is before a new conversation */
+export function StartPage(props: Props) {
+  const now = new Date().toLocaleString(useLanguage(), { dateStyle: "medium", timeStyle: "short" });
+  return (
+    <main>
+      <div className="column">
+        <p className="when">{now}</p>
+        <StartLine {...props} />
+      </div>
+    </main>
+  );
+}
+
+/** One message about what is open */
+export function StartLine({ person, chats, projects, proposals = 0, greeting, children }: Props) {
   const texts = useTexts();
-  const language = useLanguage();
   const people = usePeople();
   const own = chats.filter(({ request }) => (request?.expert ?? null) === person.id);
   const open = byUrgency((person.id ? own : chats).filter((chat) => isOpen(chat) && !chat.request?.helps));
-  // tsukibito's conversations about a project stand on the page of the project.
+  // tsukibito's conversations about a project stand on the page of the project, and the ongoing one above.
   const earlier = own
-    .filter((chat) => !isOpen(chat) && (person.id || !chat.project))
+    .filter((chat) => !isOpen(chat) && (person.id || !(chat.project || chat.part)))
     .slice(0, MAX_EARLIER);
   // An expert that can't be read has no description.
   const sentence = greeting ?? texts.home.decisions(open.filter(needsUser).length + proposals);
-  const now = new Date().toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
 
   const list = (chats: ChatSummary[]) => (
     <ul className="brief">
@@ -65,32 +76,27 @@ export function StartPage({ person, chats, projects, proposals = 0, greeting, ch
   }
 
   return (
-    <main>
-      <div className="column">
-        <p className="when">{now}</p>
-        <div className="line">
-          <Face shape={person.shape} />
-          <div>
-            <p className="name">{person.name}</p>
-            {sentence && <p>{sentence}</p>}
-            {children}
-            {open.length > 0 && renderOpen()}
-            {open.length > MAX_OPEN && (
-              <a href={person.id ? expertLink(person.id, "requests") : pageLink("requests")}>
-                {texts.home.all}
-              </a>
-            )}
-            {earlier.length > 0 && (
-              <>
-                <h2 className="label">
-                  {person.id ? texts.home.earlierRequests : texts.home.earlier}
-                </h2>
-                {list(earlier)}
-              </>
-            )}
-          </div>
-        </div>
+    <div className="line">
+      <Face shape={person.shape} />
+      <div>
+        <p className="name">{person.name}</p>
+        {sentence && <p>{sentence}</p>}
+        {children}
+        {open.length > 0 && renderOpen()}
+        {open.length > MAX_OPEN && (
+          <a href={person.id ? expertLink(person.id, "requests") : pageLink("requests")}>
+            {texts.home.all}
+          </a>
+        )}
+        {earlier.length > 0 && (
+          <>
+            <h2 className="label">
+              {person.id ? texts.home.earlierRequests : texts.home.earlier}
+            </h2>
+            {list(earlier)}
+          </>
+        )}
       </div>
-    </main>
+    </div>
   );
 }

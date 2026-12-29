@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { open, page } from "./browser.ts";
+import { open, page, readyToSend, send } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
 import { get, restartWith, watchUntil } from "./harness.ts";
 
@@ -22,6 +22,13 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, asyn
 
   await proposal(PROGRAM).getByRole("button", { name: "Not now" }).click();
   await proposal(PROGRAM).waitFor({ state: "detached" });
+  // It doesn't stand in the way of a conversation, and comes back with the next day or topic.
+  await readyToSend();
+  await send("Hello");
+  await page.getByText("I'll look into it").waitFor();
+  await proposal(SERVER).waitFor({ state: "detached" });
+  await expect.poll(() => page.getByText("Proposes an improvement").count()).toBe(0);
+  await page.getByRole("link", { name: "New topic" }).click();
   // Whoever doesn't know what a sandbox is learns what has failed, why, and what would change.
   await proposal(SERVER).getByText(/that wanted to start a server on this computer have failed in 3 requests\.$/).waitFor();
   await proposal(SERVER).getByText(/\(the sandbox\)\. That seems to be too little for this work\. Outside of it, they went well\.$/).waitFor();

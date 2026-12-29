@@ -50,8 +50,10 @@ export function describeNews(chat: ChatSummary, texts: Texts): string {
 }
 
 /** What tsukibito has for the user, in one line */
-export function describeManager({ current, improvements }: Overview, { sidebar: texts }: Texts): string {
+export function describeManager({ chats, current, improvements }: Overview, { sidebar: texts }: Texts): string {
   const waiting = current.filter(needsUser).length;
   if (waiting > 0) return texts.waiting(waiting);
-  return improvements.length > 0 ? texts.proposes : texts.nothingWaiting;
+  // A proposal comes before the first message of a day. It doesn't push away what was said since.
+  const hasBegun = chats.some(({ part }) => part?.isCurrent);
+  return improvements.length > 0 && !hasBegun ? texts.proposes : texts.nothingWaiting;
 }

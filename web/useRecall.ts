@@ -42,7 +42,7 @@ export function useRecall(options: Options) {
   const now = useRef({ ...options, recalled });
   now.current = { ...options, recalled };
   /** What was written in those of `elsewhere` that are read already */
-  const loaded = useRef({ chats: new Set<string>(), texts: [] as string[] });
+  const loaded = useRef(new Map<string, string[]>());
   /** How far the user has gone while more loads. null if nothing does */
   const ahead = useRef<number>(null);
   const cursor = useRef<"first" | "last" | null>(null);
@@ -58,11 +58,14 @@ export function useRecall(options: Options) {
   }, [text]);
 
   /** The same text several times in a row counts once. */
-  const list = () =>
-    [...(now.current.earlier?.here() ?? []), ...loaded.current.texts].filter(
-      (text, index, all) => text !== all[index - 1],
-    );
-  const nextChat = () => now.current.earlier?.elsewhere().find((id) => !loaded.current.chats.has(id));
+  function list(): string[] {
+    const { here, elsewhere } = now.current.earlier!;
+    // What was elsewhere can have come to the screen since.
+    const others = new Set(elsewhere());
+    const texts = [...loaded.current].flatMap(([id, texts]) => (others.has(id) ? texts : []));
+    return [...here(), ...texts].filter((text, index, all) => text !== all[index - 1]);
+  }
+  const nextChat = () => now.current.earlier?.elsewhere().find((id) => !loaded.current.has(id));
 
   function current(): Recalled {
     const { recalled, text } = now.current;
@@ -82,11 +85,9 @@ export function useRecall(options: Options) {
   async function load(by: 1 | -1) {
     const { text, earlier } = now.current;
     const { steps } = current();
-    const { chats, texts } = loaded.current;
     ahead.current = by;
     for (let id = nextChat(); id && list().length < steps + ahead.current; id = nextChat()) {
-      chats.add(id);
-      texts.push(...(await earlier!.read(id).catch(() => [])));
+      loaded.current.set(id, await earlier!.read(id).catch(() => []));
     }
     const next = Math.max(0, Math.min(steps + ahead.current, list().length));
     ahead.current = null;

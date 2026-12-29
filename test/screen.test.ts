@@ -30,7 +30,7 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, freePort, home, post, restartWith } from "./harness.ts";
+import { azure, changeSetting, createChat, FIRST, freePort, home, post, restartWith } from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -212,10 +212,10 @@ test(
     await talkTo("tsukibito");
     await page.getByRole("main").getByText("Nothing needs your decision now.").waitFor();
 
-    // tsukibito has questions too.
-    await send("Read it");
-    await card().waitFor();
-    await talkTo("tsukibito");
+    // tsukibito has questions too, such as about a project.
+    const project = (await (await post("/api/projects", { name: "Move" })).json()).id;
+    const id = await createChat({ project });
+    await post(`/api/chats/${id}/messages`, { text: "Read it", model: FIRST });
     await page.getByRole("main").getByText("1 thing needs your decision.").waitFor();
     await asked("tsukibito").click();
     await card().waitFor();

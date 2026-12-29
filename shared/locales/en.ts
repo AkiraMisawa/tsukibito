@@ -983,6 +983,8 @@ export const en = {
     partOf: "Helps with",
     delete: "Delete",
     deleteWarning: "This can't be undone.",
+    /** A day or a topic of the ongoing conversation */
+    deletePart: "This deletes only this day or topic, and can't be undone.",
     confirmDelete: "Delete",
     cancel: "Cancel",
 
@@ -994,6 +996,12 @@ export const en = {
     moveTo: "Move to a project",
     new: "New conversation",
     newRequest: "New request",
+    /** The ongoing conversation with tsukibito */
+    newTopic: "New topic",
+    newTopicHint: "tsukibito no longer reads what is above, which saves tokens. It can still look it up.",
+    earlier: "Show earlier",
+    formerPart: "The conversation has gone on since.",
+    ongoing: "Go to where it is now",
     startedByItself: "Started by itself",
     /** How the work of an expert has ended, if it isn't done */
     results: { waiting: "Needs a reply.", failed: "Could not be finished." },
