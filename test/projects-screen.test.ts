@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Project, ProjectDraft } from "../shared/projects.ts";
+import type { SettingsView } from "../shared/settings.ts";
 import {
   card,
   cells,
@@ -402,6 +403,41 @@ test("no button or field in the settings of a project covers what is below", { t
       await expect.poll(covering, { message: `${name}, ${width} wide` }).toEqual([]);
     }
   }
+});
+
+test("what is typed into the settings is saved however the user leaves them", { tags: ["SCREEN-23"] }, async () => {
+  await addProject();
+  await open();
+  const saved: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && request.url().includes("/api/projects/")) saved.push(request.postData()!);
+  });
+  const goal = page.getByRole("textbox", { name: "Goal" });
+  const write = async (text: string) => {
+    await goTo("Move the stock");
+    await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+    await goal.fill(text);
+  };
+  const readGoal = async () => (await readProject()).goal;
+
+  await write("Before March");
+  await goal.press("ControlOrMeta+1");
+  await expect.poll(readGoal).toBe("Before March");
+  await write("Before April");
+  await page.goBack();
+  await expect.poll(readGoal).toBe("Before April");
+  await write("Before May");
+  await person("tsukibito").click();
+  await expect.poll(readGoal).toBe("Before May");
+  // The field and the end of its page don't both save it.
+  await page.getByText("Nothing needs your decision now.").waitFor();
+  expect(saved.map((text) => JSON.parse(text).goal)).toEqual(["Before March", "Before April", "Before May"]);
+
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const port = page.getByRole("region", { name: "Port", exact: true }).getByRole("spinbutton");
+  await port.fill("5000");
+  await port.press("ControlOrMeta+1");
+  await expect.poll(async () => (await get<SettingsView>("/api/settings")).values.port).toBe(5000);
 });
 
 test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {

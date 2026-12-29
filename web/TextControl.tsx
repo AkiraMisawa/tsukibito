@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSaveOnLeave } from "./useSaveOnLeave.ts";
 
 /** How a value is written in a text field. An empty field stands for the default. */
 export type Format = { write: (value: unknown) => string; read: (text: string) => unknown };
@@ -37,7 +38,7 @@ export function TextControl(props: TextProps) {
     value: text,
     required,
     placeholder,
-    onBlur: save,
+    ...useSaveOnLeave(save),
   };
   if (multiline) {
     return <textarea rows={2} {...field} onChange={(event) => setText(event.target.value)} />;
