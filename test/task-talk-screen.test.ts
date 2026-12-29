@@ -98,8 +98,11 @@ test("there is no Undo once the task has changed again", { tags: ["TASK-26"] }, 
   await say("The pears take two hours", [{ task: "pears", minutes: 120 }]);
   await undo("Count the pears").waitFor();
   expect(await facts("Count the pears")).toEqual(["1 h → 2 h"]);
-  // Somewhere else, such as in another window. The screen here doesn't know it yet.
-  await patch(`/api/tasks/${id}`, { minutes: 90 });
+  // Somewhere else, such as in another window, just before the press arrives. The screen here doesn't know it yet.
+  await page.route("**/api/tasks/undo", async (route) => {
+    await patch(`/api/tasks/${id}`, { minutes: 90 });
+    await route.continue();
+  });
   await undo("Count the pears").click();
   await page.getByText("This task has changed again since").waitFor();
   expect((await task("Count the pears"))!.minutes).toBe(90);

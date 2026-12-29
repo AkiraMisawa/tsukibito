@@ -11,9 +11,43 @@ const specs = readSpecs((id) => !id.startsWith("JUDGE-"));
 // Used in development only. The server accepts its own origin only, so set that too.
 const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
-/** The tests of what works the same with every engine. They run once with each. */
-const SHARED_TESTS =
-  "test/{access,attachments,background,brief,browser-tools,chat,commands,comments,conflicts,development,effort,experts,graphs,inquiries,judge,limits,notes,ongoing,projects,requests,review-requests,reviews,safety,secrets,standards,steps,task-desk,task-help,threads,tokens,triggers,usage,web-app-tools}.test.ts";
+/** The tests of what works the same with every engine. They run once with each. One per line, so that branches seldom conflict */
+const SHARED_TESTS = [
+  "access",
+  "attachments",
+  "background",
+  "brief",
+  "browser-tools",
+  "changes",
+  "chat",
+  "commands",
+  "comments",
+  "conflicts",
+  "development",
+  "effort",
+  "experts",
+  "graphs",
+  "inquiries",
+  "judge",
+  "limits",
+  "notes",
+  "ongoing",
+  "projects",
+  "requests",
+  "review-requests",
+  "reviews",
+  "safety",
+  "secrets",
+  "standards",
+  "steps",
+  "task-desk",
+  "task-help",
+  "threads",
+  "tokens",
+  "triggers",
+  "usage",
+  "web-app-tools",
+].map((name) => `test/${name}.test.ts`);
 const CLAUDE_TESTS = "test/claude.test.ts";
 
 export default defineConfig({
@@ -57,7 +91,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "claude",
-          include: [SHARED_TESTS, CLAUDE_TESTS],
+          include: [...SHARED_TESTS, CLAUDE_TESTS],
           env: { TEST_ENGINE: "claude" },
         },
       },

@@ -2775,6 +2775,155 @@ footer.sending {
   margin-top: 16px;
 }
 
+/* What is different in the copies of repositories */
+.panel.beside.changes {
+  --width: var(--file-width, 60cqw);
+  container: changes / inline-size;
+}
+
+.changes > header {
+  flex-wrap: wrap;
+  justify-content: start;
+  gap: 0 12px;
+}
+
+.changes > header > .choices {
+  gap: 0 14px;
+  margin-left: auto;
+}
+
+@container changes (max-width: 26rem) {
+  .changes > header > .choices {
+    order: 1;
+    margin: 0;
+    padding-bottom: 6px;
+  }
+
+  .changes > header > .icon {
+    margin-left: auto;
+  }
+}
+
+.changes [aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.changes > p,
+.changes details > p {
+  padding: 8px 16px;
+}
+
+.changes > nav {
+  flex: none;
+  max-height: 32%;
+  padding: 0 8px 6px;
+  overflow: auto;
+}
+
+.changes > nav :is(section, ul) {
+  margin: 0;
+}
+
+.changes > nav h3 {
+  padding: 4px 8px 0;
+}
+
+.changes > nav button,
+.changes summary {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--corner);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.changes > nav button:hover {
+  background: var(--bubble);
+}
+
+.changes .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes .path em {
+  color: var(--work);
+  font-size: var(--small);
+  font-style: normal;
+}
+
+.changes .kind {
+  color: var(--dim);
+  font: 400 var(--small) var(--mono);
+  text-align: center;
+}
+
+.changes > .differences {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .changes > .differences {
+    scroll-behavior: smooth;
+  }
+}
+
+.changes .differences details {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.changes summary {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  padding: 0 16px;
+  border-radius: 0;
+  background: var(--side);
+  cursor: pointer;
+}
+
+.line-counts {
+  flex: none;
+  font: 400 var(--small) var(--mono);
+  white-space: nowrap;
+}
+
+.line-counts > :first-child {
+  color: var(--code-token-inserted);
+}
+
+.line-counts > :last-child {
+  color: var(--code-token-deleted);
+}
+
+/* @pierre/diffs draws them, by these names. */
+diffs-container {
+  color-scheme: inherit;
+  --diffs-font-family: var(--mono);
+  --diffs-font-size: var(--small);
+  --diffs-line-height: 1.5rem;
+  --diffs-addition-color-override: var(--code-token-inserted);
+  --diffs-deletion-color-override: var(--code-token-deleted);
+  --diffs-modified-color-override: var(--link);
+  --code-background: var(--ground);
+  --diffs-bg-context-override: var(--ground);
+  --diffs-bg-separator-override: var(--side);
+}
+
 /* The browser. The desktop app draws the page above its place. */
 .panel.beside.browser {
   --width: var(--file-width, 60cqw);
@@ -2957,16 +3106,16 @@ footer.sending {
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole, > .pane > .browser) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) {
   position: relative;
 }
 
-.with-panel:has(> .whole, > .pane > .browser) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) > .half:not(.pane) {
   visibility: hidden;
 }
 
-/* A browser beside a thread in a pane needs the room, too. */
-.panel.pane:is(.whole, :has(> .browser)) {
+/* A browser or changes beside a thread in a pane need the room, too. */
+.panel.pane:is(.whole, :has(> .browser, > .changes)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -2974,7 +3123,7 @@ footer.sending {
   border-left: 0;
 }
 
-:is(.whole, :has(> .browser)) > .edge {
+:is(.whole, :has(> .browser, > .changes)) > .edge {
   display: none;
 }
 
@@ -5647,7 +5796,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane:is(.whole, :has(> .browser)) {
+  .panel.pane:is(.whole, :has(> .browser, > .changes)) {
     width: 100%;
   }
 }

@@ -58,6 +58,7 @@ import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
+import { ChangesButton, ChangesPane } from "./ChangesPane.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
@@ -112,8 +113,8 @@ import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
 import { useKeptState } from "./useWayBack.ts";
 
-/** What the automatic mode has checked, the browser, or a page as it was when an expert tried something */
-type Beside = "checks" | "browser" | { seen: Seen };
+/** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
+type Beside = "checks" | "browser" | "changes" | { seen: Seen };
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -906,7 +907,15 @@ export function Talk(props: TalkProps) {
           </p>
         )}
         {request && current && <StepLine list={stepList} steps={current.steps!} state={request.state} />}
-        <Made pullRequests={made} />
+        <Made pullRequests={made}>
+          {chat.changes && chat.changes.length > 0 && (
+            <ChangesButton
+              changes={chat.changes}
+              isOpen={beside === "changes"}
+              onPress={() => setBeside(beside === "changes" ? null : "changes")}
+            />
+          )}
+        </Made>
         {made.some(({ state }) => state === "open") && (
           <CommentsSwitch
             state={request?.onComments}
@@ -982,6 +991,17 @@ export function Talk(props: TalkProps) {
           isAsking={chat.approvals.length > 0}
           onSignedIn={signIn && (() => void answerApproval(chatId!, signIn.id, "once").then(onChange).catch(report))}
           onAdd={addPart}
+          onClose={() => setBeside(null)}
+          onError={report}
+        />
+      )}
+      {beside === "changes" && (
+        <ChangesPane
+          key={chatId}
+          chatId={chatId!}
+          changes={chat.changes}
+          writing={chat.activity?.file}
+          running={chat.running}
           onClose={() => setBeside(null)}
           onError={report}
         />

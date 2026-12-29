@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { composeBrief, type BriefPart } from "../shared/brief.ts";
 import type {
+  ChangedCopy,
+  ChangedFile,
   ChatEvent,
   ChatSummary,
   Expert,
@@ -57,6 +59,7 @@ import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { sharedExperts, type Config } from "./config.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
+import { CopyWatch } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session } from "./engine.ts";
@@ -265,6 +268,10 @@ export class Agent {
   #creating = 0;
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
+  readonly #copyWatch = new CopyWatch(
+    (chatId) => this.#compareCopies(chatId),
+    (chatId, changes) => this.#chats.get(chatId)?.showChanges(changes),
+  );
   readonly #sweeper: NodeJS.Timeout;
 
   private constructor(
@@ -635,7 +642,12 @@ export class Agent {
   }
 
   /** Called when the user opens a conversation. */
-  markRead(id: string): void {
+  opened(id: string): void {
+    this.#markRead(id);
+    this.#copyWatch.look(id);
+  }
+
+  #markRead(id: string): void {
     for (const [each, record] of this.requests.all) {
       // tsukibito tells the user about the requests that were made in its conversation.
       const seen = each === id || (record.askedBy && this.#whereNow(record.askedBy.chatId) === id);
@@ -1399,6 +1411,7 @@ export class Agent {
     this.#chats.delete(id);
     await Promise.all([chat?.close(), this.browsers?.close(id)]);
     await this.#engine.delete(id);
+    await this.#copyWatch.forget(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
     const task = this.#tasks.ofRequest(id);
@@ -1435,6 +1448,7 @@ export class Agent {
     this.pullRequests.stop();
     this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
+    await this.#copyWatch.stop();
     await this.browsers?.stop();
     await this.#engine.stop();
   }
@@ -1829,6 +1843,9 @@ export class Agent {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
         if (event.type === "finished") this.browsers?.rest(id);
+        // A command in the background can write until the end.
+        const wrote = event.type === "finished" || (event.type === "activity" && event.wrote);
+        if (wrote && chat.watched) this.#copyWatch.look(id);
         // Before the result goes to whoever has asked
         if (event.type === "finished") this.notes.settle(id);
         this.#dispatcher.notice(chat, event);
@@ -2027,6 +2044,30 @@ export class Agent {
   #copiesFor(chatId: string): OpenCopy[] {
     const request = this.requests.get(chatId);
     return request ? this.#copiesOf(chatId, request) : [];
+  }
+
+  /** What is different in them from what was published last */
+  async #compareCopies(chatId: string): Promise<ChangedCopy[]> {
+    const request = this.requests.get(chatId);
+    if (!request) return [];
+    const changes = this.#copiesOf(chatId, request).map(async ({ name }) => ({
+      repository: name,
+      files: await this.repositories.changedFiles(request.workspace!, this.#repositoryOf(chatId, name)),
+    }));
+    return (await Promise.all(changes)).filter(({ files }) => files.length > 0);
+  }
+
+  /** A file of a copy before and after its change. null if it can't be shown */
+  readTexts(chatId: string, repository: string, texts: NonNullable<ChangedFile["texts"]>) {
+    return this.repositories.readTexts(this.#repositoryOf(chatId, repository), texts);
+  }
+
+  /** The repository of a conversation that has this name */
+  #repositoryOf(chatId: string, name: string): Repository {
+    const { expert, project } = this.#basisOf(chatId, this.requests.get(chatId));
+    const repository = repositoriesOf(expert, project).find((one) => one.name === name);
+    if (!repository) throw new UserError("chat-not-found", undefined, 404);
+    return repository;
   }
 
   #copiesOf(chatId: string, request: RequestRecord): OpenCopy[] {
