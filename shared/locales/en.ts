@@ -164,6 +164,8 @@ export const en = {
     powershell: "Running a command",
     open_repository: "Getting the repository",
     update_copy: "Getting what others have pushed",
+    start_web_app: "Starting the web app",
+    use_web_app: "Trying the web app",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",

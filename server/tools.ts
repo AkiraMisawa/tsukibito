@@ -17,8 +17,10 @@ import { commentsTool, pullRequestTools } from "./pullRequestTools.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
 import { reviewTools } from "./reviewTools.ts";
+import type { Workspace } from "./sandbox.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
+import { webAppTools } from "./webAppTools.ts";
 
 const MAX_FOUND = 10;
 const PAGE_LENGTH = 6000;
@@ -158,8 +160,8 @@ type RequestPlace = {
   expert?: ExpertProfile;
   /** Whose code it may change here */
   repositories: Repository[];
-  /** Names the folder with their copies, if there are any */
-  workspace?: string;
+  /** The folder with their copies, if there are any, and its name */
+  workspace?: Workspace & { id: string };
   project?: ProjectProfile;
   /** The task of the user that the request is about */
   task?: Task;
@@ -218,7 +220,13 @@ export function requestTools(
           ),
         ]
       : []),
-    ...(workspace ? [...repositoryTools(agent, repositories, workspace), ...pullRequestTools(agent)] : []),
+    ...(workspace
+      ? [
+          ...repositoryTools(agent, repositories, workspace.id),
+          ...webAppTools(agent, repositories, workspace),
+          ...pullRequestTools(agent),
+        ]
+      : []),
     // An expert knows where its own knowledge is.
     ...(expert ? [] : knowledgeTools(agent)),
     ...(project

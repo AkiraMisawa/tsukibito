@@ -50,9 +50,10 @@ export function ownServer(
         const { signal, _meta } = extra as Extra;
         const callId = _meta["claudecode/toolUseId"];
         const output = await run(input, { chatId, callId, signal });
-        if (typeof output !== "string") onLog(callId, output.log);
-        const text = typeof output === "string" ? output : output.text;
-        return { content: [{ type: "text", text }] };
+        const { text, log, picture } = typeof output === "string" ? { text: output } : output;
+        if (log !== undefined) onLog(callId, log);
+        const image = picture && { type: "image" as const, mimeType: "image/png", data: picture.toString("base64") };
+        return { content: [{ type: "text", text }, ...(image ? [image] : [])] };
       },
       // Only tools that are marked as reading run at the same time. Ours ask the user themselves.
       { alwaysLoad: !rare, annotations: { readOnlyHint: true } },

@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { onTestFinished } from "vitest";
 import { home } from "./harness.ts";
@@ -43,4 +43,13 @@ export function addGivenFolder(): (name: string, content: string | Uint8Array) =
     utimesSync(path, time, time);
     return path;
   };
+}
+
+/** A folder in the home folder, which commands don't see */
+export function hiddenFolder(): string {
+  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  mkdirSync(join(folder, "data"));
+  writeFileSync(join(folder, "data", "prices.txt"), "four apples");
+  return folder;
 }

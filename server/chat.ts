@@ -160,6 +160,12 @@ export class Chat {
     return this.#options.opened;
   }
 
+  /** The folders that were opened for commands so far, those of programs as well */
+  get openedFolders(): string[] {
+    const { programs, opened } = this.#options;
+    return [...programs, ...opened.flatMap(({ kind, target }) => (kind === "folder" ? target : []))];
+  }
+
   /** Whether a view is open */
   get watched(): boolean {
     return this.#listeners.size > 0;
