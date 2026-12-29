@@ -208,13 +208,6 @@ test("a recording is complete, also right after another one and while the page i
   expect(bytes / 2 / SAMPLE_RATE).toBeGreaterThan(spoken - 0.1);
 });
 
-test("a browser that doesn't hand on the sound can't be used", { tags: ["VOICE-12"] }, async () => {
-  await openReady("");
-  await page.evaluate(() => Reflect.deleteProperty(window, "MediaStreamTrackProcessor"));
-  await press();
-  await page.getByRole("alert").filter({ hasText: "Voice input needs Chrome" }).waitFor();
-});
-
 /** Somebody who pauses often. The microphone speaks before the app listens, so nobody knows which pause ends the first piece. */
 const withPauses = recording((time) => (time < 1 ? voice(time) : 0));
 const clock = (time: RegExp) => recordingBar().locator("time", { hasText: time }).waitFor();
@@ -297,6 +290,55 @@ test("a recording ends once a piece can't become text", { tags: ["VOICE-12"] }, 
   await page.getByRole("alert").filter({ hasText: "out of memory" }).waitFor();
   expect(await recordingBar().count()).toBe(0);
   expect(await text()).toBe("Typed");
+});
+
+/** Makes Chrome work as Safari and Firefox do, with this volume at each time in seconds, or with none. */
+async function onlyFiles(volume?: (time: number) => number) {
+  await page.evaluate((volume) => {
+    Reflect.deleteProperty(window, "MediaStreamTrackProcessor");
+    const measure: ((time: number) => number) | null = volume ? new Function(`return ${volume}`)() : null;
+    const begin = performance.now();
+    const passed = () => (measure ? (performance.now() - begin) / 1000 : 0);
+    // The real one stands still now and then in Chrome on a Mac.
+    Object.defineProperty(AudioContext.prototype, "currentTime", { get: passed });
+    AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+      const now = passed();
+      samples.forEach((_, at) => (samples[at] = measure ? measure(now - (samples.length - at) / this.context.sampleRate) : 0));
+    };
+  }, volume?.toString());
+}
+/** How many seconds each recording has that the page sends from now on */
+function secondsSent() {
+  const sent: Promise<number>[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/speech?")) sent.push(request.headerValue("content-length").then((bytes) => Number(bytes) / 2 / SAMPLE_RATE));
+  });
+  return () => Promise.all(sent);
+}
+
+test("text comes at a pause in Safari and Firefox, too", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  await openReady(["The PLA is red.", "Check the limit."]);
+  await onlyFiles((time) => (time % 2 < 1 ? 0.2 : 0));
+  const seconds = secondsSent();
+  await pressAndSpeak();
+  await expect.poll(text).toBe("The PLA is red.");
+  await goOn();
+  await button("Make text").click();
+  await expect.poll(text).toBe("The PLA is red. Check the limit.");
+  // Nothing is missing where one file ends and the next one begins.
+  const [first = 0, second = 0] = await seconds();
+  expect(first).toBeGreaterThan(7);
+  expect(first + second).toBeGreaterThan(11.5);
+});
+
+test("without a pause that Safari or Firefox finds, the text comes at the end", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  await openReady("The PLA is red.");
+  await onlyFiles();
+  const seconds = secondsSent();
+  await speak();
+  await expect.poll(text).toBe("The PLA is red.");
+  expect(await seconds()).toEqual([expect.any(Number)]);
+  expect((await seconds())[0]).toBeGreaterThan(1);
 });
 
 test("a recording ends by itself and is not kept", { tags: ["VOICE-7"] }, async () => {
