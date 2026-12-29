@@ -202,7 +202,7 @@ test("the reason is there when Azure OpenAI gives no text", { tags: ["VOICE-12"]
 
 test("a word that takes the place of another one is a correction", { tags: ["VOICE-10"] }, () => {
   const { calibrate, calibrated, sabr, month, wrongMonth, byMonth } = JAPANESE_SPEECH;
-  const find = (before: string, after: string, spoken = before) => findCorrections(before, after, spoken);
+  const find = (before: string, after: string, text = before) => findCorrections(before, after, [{ text, at: 0 }]);
   expect(find(calibrate, calibrated)).toEqual([{ heard: sabr, write: "SABR" }]);
   expect(find(byMonth(wrongMonth), byMonth(month))).toEqual([{ heard: wrongMonth, write: month }]);
   // Only a part of the word is different.

@@ -679,6 +679,7 @@ export const en = {
     going: { here: "Becomes text on this computer", azure: "Becomes text at Azure OpenAI" },
     silent: "No voice was heard, so there is no text. Check the microphone and speak again.",
     refused: "The app may not use the microphone. Allow it in the settings of the browser or of the computer.",
+    unsupported: "Voice input needs Chrome, Edge or the desktop app.",
     noMicrophone: (reason: string) => `The microphone can't be used: ${reason}`,
     fixed: "Put right:",
     takeBack: "Take back",

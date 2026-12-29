@@ -1,3 +1,5 @@
+import { find, type Placed } from "./placed.ts";
+
 export type Correction = { heard: string; write: string };
 
 /** Text of the same kind makes up a word. Japanese has no spaces to tell. */
@@ -13,14 +15,16 @@ const LONGEST = 24;
 
 /**
  * The words that the user has replaced by others. What was added or left out in between isn't among
- * them. Only `spoken` counts, which is a part of `before`: the rest didn't come from the voice.
+ * them. Only what is spoken counts, which `before` consists of in part: the rest was typed.
  */
-export function findCorrections(before: string, after: string, spoken: string): Correction[] {
-  const from = before.indexOf(spoken);
+export function findCorrections(before: string, after: string, spoken: Pick<Placed, "text" | "at">[]): Correction[] {
+  const places = spoken.map((piece) => ({ from: find(before, piece), length: piece.text.length }));
+  const isSpoken = (start: number, end: number) =>
+    places.some(({ from, length }) => from !== -1 && start >= from && end <= from + length);
   const found: Correction[] = [];
   for (const { start, old, text } of compare(split(before), split(after))) {
     const heard = old.trim();
-    if (start < from || start + heard.length > from + spoken.length) continue;
+    if (!isSpoken(start, start + heard.length)) continue;
     const write = FIRST_TERM.exec(text.trim())?.[0];
     if (!write || write.length > LONGEST || write === heard) continue;
     if (TERM.test(heard) || (PIECES.test(heard) && isSimilar(heard, write))) found.push({ heard, write });

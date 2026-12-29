@@ -35,7 +35,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 ## Voice input
 
-- **VOICE-1** The microphone in the message field records what the user says. When they have finished, the text appears where the cursor is. It is never sent by itself. Esc throws the recording away.
+- **VOICE-1** The microphone in the message field records what the user says. The screen shows that it does once there is sound, and no word gets lost from then on, even if the page is busy. The text appears where the cursor is, with a space if it needs one. It is never sent by itself. Esc throws the recording away, with the text that came from it.
 - **VOICE-2** Until the user has decided about voice input, the microphone asks: switch it on, decide later, or have no microphone. The settings and the settings file offer the same choices.
 - **VOICE-3** Speech becomes text on this computer. The app fetches the model for that when the user agrees at the microphone or presses the button in the settings, never by itself. It shows how far it is, and says how it ended, even if the user has looked at something else meanwhile. That can be stopped, goes on where a broken connection ended it, and keeps nobody from typing and sending. The model is loaded as soon as it is there, because the first time takes longest.
 - **VOICE-4** The model comes from Hugging Face, or from the mirror or the folder that the settings or the build name. A file with other content is refused. A new version of the app with another model deletes the old one once the new one is there. The settings show whether the model is there, and can delete it.
@@ -46,10 +46,11 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **VOICE-9** The screen names the words that were put right and those that are written as in the glossary. What was put right can be taken back.
 - **VOICE-10** When the user replaces a word of the text by another one, the app offers to remember that. The same goes for up to three words that look like the new one, such as "swap shun" for "swaption". From then on it puts them right, also with a capital letter.
 - **VOICE-11** The settings list the glossary with the origin of each term. The user can add terms and remove all of them, also those from the knowledge, and can undo that.
-- **VOICE-12** When the microphone can't be used or a recording can't become text, the screen shows the reason, and what the user typed stays.
+- **VOICE-12** When the microphone can't be used, as in Safari and Firefox, or a recording can't become text, the screen shows the reason. What the user typed stays, and so does what has become text.
 - **VOICE-13** While recording, the screen names the microphone, and the user can choose another one, which then stays. An iPhone or iPad nearby is used only if the user has chosen it or there is no other microphone. The sound isn't filtered as it is for calls, because that takes away parts of words.
 - **VOICE-14** The user speaks the language that the app is shown in, or the one in the settings, and may mix in English words. The model is told which one it is, because it might translate such a sentence otherwise. It is also asked to leave out what people say while they think.
 - **VOICE-15** When a term of the glossary comes out in katakana, the app writes it as in the glossary. It compares the sounds, without a model, also with those of the mistakes in katakana that it has learned. It leaves doubtful words as they are, and abbreviations until a mistake was learned.
+- **VOICE-16** What the user has said becomes text at their next pause, while they go on speaking. That needs at least 8 seconds of speech, because a model understands words by the others around them. The texts appear in the order in which they were said, and the user can already correct them.
 
 ## Models and settings
 
