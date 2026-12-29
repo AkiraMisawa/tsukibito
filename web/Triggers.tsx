@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
+import { lazy, Suspense, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { ChatSummary, Expert, ModelOption } from "../shared/chat.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
@@ -13,6 +13,7 @@ import { expertsIn, usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { describeLimits, describeStart } from "./triggerTexts.ts";
+import { useUnfinished, type Unfinished } from "./unfinished.ts";
 import { spent } from "./usageTable.ts";
 import type { Overview } from "./useOverview.ts";
 import { Weekdays } from "./Weekdays.tsx";
@@ -39,7 +40,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
   const texts = useTexts().triggers;
   const { chats, experts, triggers: all } = overview;
   const { paused } = all;
-  const [editing, setEditing] = useState<Editing>(null);
+  const added = useAdded(expert?.id ?? "all");
   const shown = all.triggers.filter((trigger) => !expert || trigger.expert === expert.id);
   const choices = (expert ? [expert] : experts).filter(({ problem }) => !problem);
   const runs = useMemo(
@@ -72,9 +73,9 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
               </button>
             )}
             <AllowNotifications />
-            {choices.length > 0 && editing !== "new" && (
+            {choices.length > 0 && !added.value && (
               <>
-                <button type="button" onClick={() => setEditing("new")}>
+                <button type="button" onClick={() => added.set({})}>
                   {texts.add}
                 </button>
                 <a className="button" href={pageLink("new-trigger")}>
@@ -86,10 +87,9 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
         </div>
         {paused && shown.length > 0 && <p className="notice">{texts.paused}</p>}
         <TriggerList
-          {...{ overview, models, editing, onChange, onError }}
+          {...{ overview, models, added, onChange, onError }}
           triggers={shown}
           experts={choices}
-          onEdit={setEditing}
         />
         {runs.length > 0 && (
           <>
@@ -115,7 +115,7 @@ type ProjectProps = Omit<Props, "expert" | "usage"> & { project: Project };
 /** The same for a project, beside its conversation. Its runs are among its requests */
 export function ProjectTriggers({ project, overview, ...rest }: ProjectProps) {
   const texts = useTexts();
-  const [editing, setEditing] = useState<Editing>(null);
+  const added = useAdded(project.id);
   const { triggers } = overview.triggers;
   const choices = expertsIn(project, overview.experts);
   return (
@@ -123,14 +123,13 @@ export function ProjectTriggers({ project, overview, ...rest }: ProjectProps) {
       <p className="dim small">{texts.project.triggersHint}</p>
       {overview.triggers.paused && <p className="notice">{texts.triggers.paused}</p>}
       <TriggerList
-        {...{ project, overview, editing }}
+        {...{ project, overview, added }}
         {...rest}
         triggers={triggers.filter((trigger) => trigger.project === project.id)}
         experts={choices}
-        onEdit={setEditing}
       />
-      {choices.length > 0 && !editing && (
-        <button type="button" onClick={() => setEditing("new")}>
+      {choices.length > 0 && !added.value && (
+        <button type="button" onClick={() => added.set({})}>
           {texts.triggers.add}
         </button>
       )}
@@ -138,8 +137,12 @@ export function ProjectTriggers({ project, overview, ...rest }: ProjectProps) {
   );
 }
 
-/** The id of the one that is being changed, or "new" */
-type Editing = string | null;
+/** What the user has changed in a form. null while it is closed */
+type Changes = Unfinished<Partial<TriggerDraft> | null>;
+
+/** The form for a new one, which each page has for itself */
+const useAdded = (page: string): Changes =>
+  useUnfinished<Partial<TriggerDraft> | null>(`${page} new trigger`, null, { lasting: true });
 
 type ListProps = Omit<Props, "expert" | "usage"> & {
   triggers: Trigger[];
@@ -147,12 +150,12 @@ type ListProps = Omit<Props, "expert" | "usage"> & {
   experts: Expert[];
   /** The one that new ones belong to */
   project?: Project;
-  editing: Editing;
-  onEdit: (editing: Editing) => void;
+  /** The new one */
+  added: Changes;
 };
 
 function TriggerList(props: ListProps) {
-  const { overview, triggers, experts, project, models, editing, onEdit, onChange, onError } = props;
+  const { overview, triggers, experts, project, models, added, onChange, onError } = props;
   const { none } = useTexts().triggers;
 
   /** Returns whether it worked. */
@@ -167,42 +170,46 @@ function TriggerList(props: ListProps) {
     }
   }
 
-  const form = (trigger?: Trigger) => (
+  const form = (start: TriggerDraft, changes: Changes, trigger?: Trigger) => (
     <TriggerForm
-      experts={experts}
-      project={project}
-      models={models}
-      trigger={trigger}
-      onCancel={() => onEdit(null)}
+      {...{ experts, models, start, changes }}
       onSave={async (draft) => {
-        const saved = await change(saveTrigger(draft, trigger?.enabled ?? true, trigger?.id));
-        if (saved) onEdit(null);
+        if (await change(saveTrigger(draft, trigger?.enabled ?? true, trigger?.id))) changes.finish();
       }}
     />
   );
+  const [first] = experts;
 
   return (
     <>
-      {editing === "new" && form()}
-      {triggers.length === 0 && editing !== "new" && <p className="dim">{none}</p>}
+      {/* After a restart, the form is there before the experts. */}
+      {added.value && first && form({ ...NEW, expert: first.id, project: project?.id }, added)}
+      {triggers.length === 0 && !added.value && <p className="dim">{none}</p>}
       <ul className="triggers">
         {triggers.map((trigger) => (
-          <li key={trigger.id}>
-            {editing === trigger.id ? (
-              form(trigger)
-            ) : (
-              <TriggerRow
-                trigger={trigger}
-                project={project ? undefined : overview.projects.find(({ id }) => id === trigger.project)}
-                lastChat={overview.chats.find(({ id }) => id === trigger.lastRun?.chatId)}
-                onChange={change}
-                onEdit={() => onEdit(trigger.id)}
-              />
-            )}
-          </li>
+          <TriggerItem
+            key={trigger.id}
+            trigger={trigger}
+            project={project ? undefined : overview.projects.find(({ id }) => id === trigger.project)}
+            lastChat={overview.chats.find(({ id }) => id === trigger.lastRun?.chatId)}
+            onChange={change}
+            renderForm={(changes) => form(draftOf(trigger), changes, trigger)}
+          />
         ))}
       </ul>
     </>
+  );
+}
+
+type ItemProps = Omit<RowProps, "onEdit"> & { renderForm: (changes: Changes) => ReactNode };
+
+/** One of them, or the form to change it */
+function TriggerItem({ renderForm, ...rest }: ItemProps) {
+  const { trigger } = rest;
+  const options = { original: draftOf(trigger) };
+  const changes = useUnfinished<Partial<TriggerDraft> | null>(`${trigger.id} changed`, null, options);
+  return (
+    <li>{changes.value ? renderForm(changes) : <TriggerRow {...rest} onEdit={() => changes.set({})} />}</li>
   );
 }
 
@@ -308,13 +315,11 @@ function TriggerRow({ trigger, project, lastChat, onChange, onEdit }: RowProps) 
 
 type FormProps = {
   experts: Expert[];
-  /** The one that a new one belongs to */
-  project?: Project;
   models: ModelOption[];
-  /** The one to change. A new one if not given */
-  trigger?: Trigger;
+  /** What the form begins with */
+  start: TriggerDraft;
+  changes: Changes;
   onSave: (draft: TriggerDraft) => Promise<void>;
-  onCancel: () => void;
 };
 
 const NEW: Omit<TriggerDraft, "expert"> = {
@@ -325,14 +330,12 @@ const NEW: Omit<TriggerDraft, "expert"> = {
   maxRunsPerDay: 3,
 };
 
-function TriggerForm({ experts, project, models, trigger, onSave, onCancel }: FormProps) {
+function TriggerForm({ experts, models, start, changes, onSave }: FormProps) {
   const allTexts = useTexts();
   const texts = allTexts.triggers;
-  const [draft, setDraft] = useState<TriggerDraft>(
-    trigger ? draftOf(trigger) : { ...NEW, expert: experts[0]!.id, project: project?.id },
-  );
+  const draft = { ...start, ...changes.value };
   const { when } = draft;
-  const change = (changed: Partial<TriggerDraft>) => setDraft({ ...draft, ...changed });
+  const change = (changed: Partial<TriggerDraft>) => changes.set((now) => ({ ...now, ...changed }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -441,11 +444,12 @@ function TriggerForm({ experts, project, models, trigger, onSave, onCancel }: Fo
           onChange={(event) => change({ maxRunsPerDay: event.target.valueAsNumber })}
         />
       </label>
+      {changes.isOutdated && <p className="notice">{allTexts.outdated.replaced}</p>}
       <div className="choices">
         <button type="submit" className="main">
           {texts.save}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" onClick={changes.finish}>
           {allTexts.chats.cancel}
         </button>
       </div>

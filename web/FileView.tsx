@@ -28,6 +28,7 @@ import { RewrittenContext, withRewriting } from "./PassageView.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
 import { Rewriting } from "./Rewriting.tsx";
+import { useUnfinished } from "./unfinished.ts";
 import { useOffer } from "./useOffer.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
@@ -65,18 +66,22 @@ type Loaded = {
   before: ShownFile | null;
 };
 
+type Begun = { passage: Passage | "all"; loaded: Loaded };
+
 /** One file of a project, to read, to correct and to add to a message */
 export function FileView(props: Props) {
   const { project, file, known, files, chats, offer, onAdd, onChange, onError } = props;
   const { project: texts, figure: figureTexts, memoryPart } = useTexts();
   const origin = useOrigin();
   const people = usePeople();
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const rewritten = `${project} rewritten ${file}`;
+  /** What the user is rewriting. Until that ends, what they began with stays, so that nobody's change is lost unseen */
+  const { value: begun, set: begin, finish } = useUnfinished<Begun | null>(rewritten, null);
+  const writing = begun?.passage ?? null;
+  const [loaded, setLoaded] = useState(begun?.loaded ?? null);
   /** The number of an earlier version. null for the newest one, also when there is a newer one later */
   const [chosen, setChosen] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
-  /** What the user is rewriting. Until that ends, what they began with stays, so that nobody's change is lost unseen */
-  const [writing, setWriting] = useState<Passage | "all" | null>(null);
   /** When the user has saved something here, for spreadsheets */
   const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
@@ -126,14 +131,16 @@ export function FileView(props: Props) {
     }
   }
 
-  async function rewrite(text: string) {
+  async function rewrite(text: string): Promise<boolean> {
     try {
       await correctFile(project, file, text, loaded!.versions[0]!.updatedAt);
       await onChange();
       setLoaded(await load());
-      setWriting(null);
+      finish();
+      return true;
     } catch (error) {
       onError(error);
+      return false;
     }
   }
 
@@ -192,10 +199,12 @@ export function FileView(props: Props) {
   const at = version === newest.version ? null : about.updatedAt;
   const stamp = (files ?? []).map(({ updatedAt }) => updatedAt).join();
   const rewriting = {
+    place: `${rewritten} text`,
     text: shown.text!,
     label: known?.title ?? file,
+    isOutdated: known !== undefined && known.updatedAt !== newest.updatedAt,
     onSave: rewrite,
-    onCancel: () => setWriting(null),
+    onCancel: finish,
     onAdd: place ? (text: string) => onAdd!({ ...place, text }) : undefined,
   };
 
@@ -236,7 +245,12 @@ export function FileView(props: Props) {
         </div>
         <div className="choices">
           {canRewrite && (
-            <button type="button" className="plain" disabled={writing !== null} onClick={() => setWriting("all")}>
+            <button
+              type="button"
+              className="plain"
+              disabled={writing !== null}
+              onClick={() => begin({ passage: "all", loaded })}
+            >
               {memoryPart.rewrite}
             </button>
           )}
@@ -350,7 +364,11 @@ export function FileView(props: Props) {
             <Rewriting {...rewriting} required />
           ) : before === null ? (
             <FigureContext value={{ project, file, at, stamp, onSelect: select }}>
-              <RewrittenContext value={{ ...rewriting, writing, onBegin: setWriting }}>{content}</RewrittenContext>
+              <RewrittenContext
+                value={{ ...rewriting, writing, onBegin: (passage) => begin({ passage, loaded }) }}
+              >
+                {content}
+              </RewrittenContext>
             </FigureContext>
           ) : before.text === null ? (
             <p>{texts.notComparable}</p>

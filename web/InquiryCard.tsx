@@ -1,13 +1,16 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense } from "react";
 import type { Inquiry, InquiryQuestion } from "../shared/inquiries.ts";
 import { isEnter } from "./enter.ts";
 import { useTexts } from "./language.ts";
+import { useUnfinished } from "./unfinished.ts";
 
 const PickGrid = lazy(() => import("./PickGrid.tsx"));
 
 export const LETTERS = "ABCDEFG";
 
 type Props = {
+  /** Where the choices stay. Each inquiry needs its own */
+  place: string;
   inquiry: Inquiry;
   onAnswer: (answers: string[]) => void;
   /** The user wants to know more before deciding. */
@@ -19,9 +22,9 @@ type Props = {
 type Choice = { picked: string[]; written: string };
 
 /** Lets the user decide something, with choices and in their own words. */
-export function InquiryCard({ inquiry: { questions }, onAnswer, onAsk, onClose }: Props) {
+export function InquiryCard({ place, inquiry: { questions }, onAnswer, onAsk, onClose }: Props) {
   const texts = useTexts().inquiry;
-  const [choices, setChoices] = useState(() => questions.map(recommended));
+  const { value: choices, set: setChoices } = useUnfinished(place, questions.map(recommended));
   const [first] = questions as [InquiryQuestion];
   const only = questions.length === 1;
   /** One press is enough to answer. */

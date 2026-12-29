@@ -1,6 +1,6 @@
-import { useReducer } from "react";
 import { isIn, type Part, type Writer } from "./parts.ts";
 import type { Said } from "./replies.ts";
+import { useUnfinished } from "./unfinished.ts";
 
 /** What the next message is about */
 export type About = {
@@ -13,41 +13,30 @@ export type About = {
 
 const NOTHING: About = { said: null, parts: [], direct: true };
 
-/** By the place where the message is written, like its text. It lasts as long as the page. */
-const kept = new Map<string, About>();
-
-/** What a message is about stays with it while the user looks at something else. */
+/** What a message is about stays with it, by the place where the user writes it. */
 export function useAbout(place: string) {
-  const [, render] = useReducer((count: number) => count + 1, 0);
-  // What has changed since the last render counts, too.
-  const read = () => kept.get(place) ?? NOTHING;
-
-  function change(changes: Partial<About>) {
-    kept.set(place, { ...read(), ...changes });
-    render();
-  }
+  const { value: about, set } = useUnfinished(`${place} about`, NOTHING, { lasting: true });
 
   return {
-    about: read(),
-    change,
+    about,
+    change: (changes: Partial<About>) => set((now) => ({ ...now, ...changes })),
     add(part: Part) {
-      const { parts } = read();
-      if (!isIn(parts, part)) change({ parts: [...parts, part] });
+      set((now) => (isIn(now.parts, part) ? now : { ...now, parts: [...now.parts, part] }));
     },
     /** The user begins with who gets it again, once there is nothing left to be about. */
     takeOut(part: Part) {
-      const { said, parts, direct } = read();
-      const others = parts.filter((other) => other !== part);
-      change({ parts: others, direct: direct || (!said && others.length === 0) });
+      set(({ said, parts, direct }) => {
+        const others = parts.filter((other) => other !== part);
+        return { said, parts: others, direct: direct || (!said && others.length === 0) };
+      });
     },
     /** Keeps only what was added after this was sent. */
     drop(sent: About) {
-      const { said, parts, direct } = read();
-      change({
-        said: said === sent.said ? null : said,
-        parts: parts.filter((part) => !sent.parts.includes(part)),
-        direct: read() === sent || direct,
-      });
+      set((now) => ({
+        said: now.said === sent.said ? null : now.said,
+        parts: now.parts.filter((part) => !sent.parts.includes(part)),
+        direct: now === sent || now.direct,
+      }));
     },
   };
 }

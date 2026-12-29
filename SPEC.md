@@ -308,7 +308,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 What the user has to do. No model is involved in any of it.
 
 - **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees. They can write the next message at once, and one that couldn't be saved comes back.
-- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names.
+- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names. "Tomorrow" is the day after the one on which the user pasted the message, even if they add the task later.
 - **TASK-3** If the message names a meeting that is in the calendar, the task is due when that meeting starts.
 - **TASK-4** A message from somebody with open tasks can move the due date of one of them instead of adding another.
 - **TASK-5** The plan puts the open tasks into the time between the meetings, those that are due first at first. What was not done moves on by itself.
@@ -399,7 +399,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 - **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
 - **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
-- **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else, and so does what it replies to.
+- **SCREEN-14** What the user has typed, chosen or attached stays while they look at something else, until they send it, save it or give it up. That holds for a message with what it replies to, for every form and text with a button to save it, and for an answer on a card. Only a search, and a field for a single address or word, begins empty again.
 - **SCREEN-15** The settings choose the size of the text, the font, and the font for code. Tables, buttons and fields grow with the text. A change shows at once, and the setting stays in its place.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
 - **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
@@ -409,6 +409,8 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-21** The user drags the edge of the list on the left or of a pane on the right to change its width, or moves it with the arrow keys. A double click on the edge brings the usual width back. The width stays after a reload, and an open file has one of its own. The page beside it always keeps enough room. On a narrow screen the widths are fixed.
 - **SCREEN-22** The settings lead back to the page from which the user has opened them, with a link that has the title of the conversation, and with Escape outside of a text field. A conversation is then at the place where they were reading, and what was open beside it is open again.
 - **SCREEN-23** A field that has no button to save it is saved however the user leaves it: with a click, a key such as ⌘1, or Back in the browser. Until then, a change from elsewhere doesn't replace what they are typing.
+- **SCREEN-24** What is new stays after a reload and a restart, too: a message with what it replies to, but without attached files, and what the user has begun for a project, a task, automatic work, a standard, or a correction of the memory. It stays on this computer, and is deleted with the conversation or the project that it belongs to.
+- **SCREEN-25** If what the user is changing has been changed elsewhere since they began, the form says so before they save it.
 
 ## Desktop app
 

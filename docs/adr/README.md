@@ -98,6 +98,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Experts ask for what the sandbox keeps back](0035-experts-ask-for-what-the-sandbox-keeps-back.md) | server/reach.ts, server/chat.ts, server/permissionStore.ts, DEV-22, DEV-23, DEV-24 |
 | [Whoever takes over a thread begins a new conversation](0036-whoever-takes-over-a-thread-begins-a-new-conversation.md) | server/requests.ts, THREAD-7 |
 | [The app runs the servers of web apps in its own sandbox](0037-the-app-runs-the-servers-of-web-apps-in-its-own-sandbox.md) | server/ownSandbox.ts, server/webServer.ts, server/webApps.ts, desktop/view.ts, DEV-10, WEB-2, WEB-3, WEB-4 |
+| [Unfinished input lives outside of the pages](0038-unfinished-input-lives-outside-of-the-pages.md) | web/unfinished.ts, web/useSaveOnLeave.ts, web/useOverview.ts, web/place.ts, SCREEN-14, SCREEN-23, SCREEN-24 |
 
 ## Replaced
 

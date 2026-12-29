@@ -544,6 +544,8 @@ Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reach
 
 Settings, conversations, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
 
+What you have typed but not sent or saved stays while you look at another page. What is new, such as a message or a project, also stays over a restart, in the browser and without attached files.
+
 ## Development
 
 ```sh

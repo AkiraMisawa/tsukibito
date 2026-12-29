@@ -92,6 +92,7 @@ import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { describeStart } from "./triggerTexts.ts";
+import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -157,7 +158,8 @@ export function Talk(props: TalkProps) {
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** How many messages were sent in this view */
   const [sent, setSent] = useState(0);
-  const place = chatId ?? JSON.stringify([expertId, project?.id, draft]);
+  /** Where the user writes the message, which stays there until it is sent */
+  const place = chatId ?? project?.id ?? ["new", expertId, draft].filter(Boolean).join(" ");
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
@@ -276,6 +278,7 @@ export function Talk(props: TalkProps) {
   async function remove() {
     try {
       await deleteChat(chatId!);
+      forget(chatId!);
       if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
       else if (expertId) location.hash = expertLink(expertId, "requests");
       else location.hash = pageLink(request?.review ? "reviews" : "requests");
@@ -440,6 +443,7 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(chats.find(({ id }) => id === request))}>
         <InquiryCard
+          place={`${asker} inquiry ${inquiry.id}`}
           inquiry={inquiry}
           onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
           onAsk={(text) => reply({ text, name: from.name, request })}
@@ -491,10 +495,11 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(asked)}>
         <MergeCard
+          place={`${asked.id} merge ${url}`}
           pullRequest={pullRequest}
           ready={asked.id !== chatId || model !== undefined}
           onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
-          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onAnswer={(question, answer) => tell(asked, question, answer)}
         />
       </Line>
     );
@@ -505,11 +510,12 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(asked)}>
         <FixCard
+          place={`${asked.id} fix`}
           pullRequests={needy}
           name={from.name}
           ready={asked.id !== chatId || model !== undefined}
           onFix={() => void fixPullRequests(asked)}
-          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onAnswer={(question, answer) => tell(asked, question, answer)}
           onLeave={() => void act(() => leave(asked.id, needy))}
         />
       </Line>

@@ -21,6 +21,7 @@ import { homeLink, pageLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { Row, type RowProps } from "./Row.tsx";
 import { Switch } from "./Switch.tsx";
+import { forget } from "./unfinished.ts";
 import { UsagePart } from "./UsagePart.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 
@@ -95,7 +96,7 @@ export function ProjectSettings(props: Props) {
   }
 
   function renderPart() {
-    if (part === "state") return <StatePart project={project} run={run} />;
+    if (part === "state") return <StatePart {...{ project, chats, run }} />;
     if (part === "usage") {
       const report = (error: unknown) => setProblem(toProblem(error));
       return <UsagePart project={project} chats={chats} experts={experts} onError={report} />;
@@ -231,9 +232,9 @@ function ModelRow(props: ModelRowProps) {
   );
 }
 
-type StateProps = { project: Project; run: (work: () => Promise<void>) => Promise<boolean> };
+type StateProps = { project: Project; chats: ChatSummary[]; run: (work: () => Promise<void>) => Promise<boolean> };
 
-function StatePart({ project: { id, state, directory }, run }: StateProps) {
+function StatePart({ project: { id, state, directory }, chats, run }: StateProps) {
   const { project: texts, chats: chatTexts } = useTexts();
   const [deleting, setDeleting] = useState(false);
   const [restart, setRestart] = useState<"none" | "running" | "done">("none");
@@ -252,6 +253,7 @@ function StatePart({ project: { id, state, directory }, run }: StateProps) {
   const remove = () =>
     void run(async () => {
       await deleteProject(id);
+      for (const owner of [id, ...chats.map((chat) => chat.id)]) forget(owner);
       location.hash = homeLink;
     });
 

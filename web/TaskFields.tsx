@@ -12,11 +12,13 @@ type Props = {
   projects: Project[];
   /** Also the days on which it can and will be done */
   complete?: boolean;
+  /** Gets what the user types as it is, before they leave the field. */
+  onType?: (change: Partial<TaskDraft>) => void;
   onChange: (change: Partial<TaskDraft>) => Promise<void>;
 };
 
 /** Everything that can be said about a task. Each change counts at once. */
-export function TaskFields({ draft, projects, complete, onChange }: Props) {
+export function TaskFields({ draft, projects, complete, onType, onChange }: Props) {
   const { texts, nameDuration } = useTaskTexts();
   const choices = projects.filter(({ id, state }) => state !== "archived" || id === draft.project);
   const names = texts.fields;
@@ -34,6 +36,7 @@ export function TaskFields({ draft, projects, complete, onChange }: Props) {
       value={value}
       format={asText}
       placeholder={name === "asker" ? texts.self : undefined}
+      onType={onType && ((text) => onType({ [name]: text }))}
       onChange={(value) => onChange({ [name]: value ?? "" })}
     />
   );
