@@ -15,6 +15,27 @@ export const trialSchema = z.strictObject({
     .describe("What was wrong before you corrected it, or still is"),
 });
 
+/** So many pictures are kept for the list of what an expert has tried. */
+const MOST_PICTURES = 40;
+
+/** The latest pictures of a web app, counted from 1 */
+export class LatestPictures {
+  readonly #pictures = new Map<number, Buffer>();
+  #count = 0;
+
+  /** Returns its number. */
+  add(picture: Buffer): number {
+    this.#count++;
+    this.#pictures.set(this.#count, picture);
+    this.#pictures.delete(this.#count - MOST_PICTURES);
+    return this.#count;
+  }
+
+  get(number: number): Buffer | undefined {
+    return this.#pictures.get(number);
+  }
+}
+
 /** Keeps the pictures that they name with the conversation, or none of them if one is gone. */
 export function keepTrials(agent: Agent, chatId: string, trials: z.output<typeof trialSchema>[]): Trial[] {
   const named = trials.flatMap(({ picture, problem }) => [picture, problem?.picture ?? picture]);

@@ -5,6 +5,7 @@ import { UserError } from "./errors.ts";
 import { isOwn } from "./ownAddress.ts";
 import type { View } from "./ownSandbox.ts";
 import { isLocal } from "./permissions.ts";
+import { LatestPictures } from "./trials.ts";
 import { type OpenView, splitStep, WebPage } from "./webPage.ts";
 import { WebServer } from "./webServer.ts";
 
@@ -38,9 +39,6 @@ type Wanted = Pick<Use, "part" | "picture" | "confirm">;
 
 /** A page as it is now, for the model. `site` is set if the user can find it beside the conversation since then */
 export type Look = { text: string; picture?: Buffer; site?: string };
-
-/** So many pictures of a web app are kept for the list of what an expert has tried. */
-const MOST_PICTURES = 40;
 
 type Options = {
   openView: OpenView;
@@ -171,8 +169,8 @@ class Browser {
   readonly #onChange: (view: BrowserView | null) => void;
   readonly #isAtWork: () => boolean;
   readonly #closing = new AbortController();
-  /** The latest ones of the web app, counted from 1 */
-  readonly pictures = new Map<number, Buffer>();
+  /** Those of the web app */
+  readonly pictures = new LatestPictures();
   #tabs: Tab[] = [];
   /** What the user looks at */
   #front: Tab | undefined;
@@ -585,11 +583,7 @@ class Browser {
   /** Returns the number of what the page looks like. The system can refuse a picture, and the work goes on without it. */
   async #keepPicture(page: WebPage, seen?: Buffer): Promise<number | undefined> {
     const picture = seen ?? (await page.picture().catch(() => undefined));
-    if (!picture?.length) return undefined;
-    const number = ([...this.pictures.keys()].at(-1) ?? 0) + 1;
-    this.pictures.set(number, picture);
-    this.pictures.delete(number - MOST_PICTURES);
-    return number;
+    return picture?.length ? this.pictures.add(picture) : undefined;
   }
 
   /** Without the titles, because the user can have opened some of them for themselves. */
