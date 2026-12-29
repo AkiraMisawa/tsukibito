@@ -2704,7 +2704,7 @@ footer.sending {
   margin: 0;
 }
 
-.web-app > .log {
+.panel.pane.web-app > .log {
   margin: 0;
   padding: 0;
 }
