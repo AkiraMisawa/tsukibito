@@ -37,7 +37,9 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   expect(await card().textContent()).toContain("outside of the sandbox");
   expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
   await button("Deny").click();
-  await page.locator(".message.assistant").getByText("Done").waitFor();
+  // The expert looks for another way before it ends, so it says this twice.
+  await settle();
+  await page.locator(".message.assistant").getByText("Done").first().waitFor();
 
   const [copy] = copies() as [string];
   writeFileSync(join(copy, "price.txt"), "one\n2\nthree\n");
