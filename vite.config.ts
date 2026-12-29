@@ -13,7 +13,7 @@ const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 
 /** The tests of what works the same with every engine. They run once with each. */
 const SHARED_TESTS =
-  "test/{access,background,browser-tools,chat,commands,comments,conflicts,development,effort,experts,graphs,inquiries,judge,limits,notes,projects,requests,review-requests,reviews,safety,secrets,standards,steps,task-help,threads,tokens,triggers,usage,web-app-tools}.test.ts";
+  "test/{access,attachments,background,browser-tools,chat,commands,comments,conflicts,development,effort,experts,graphs,inquiries,judge,limits,notes,projects,requests,review-requests,reviews,safety,secrets,standards,steps,task-help,threads,tokens,triggers,usage,web-app-tools}.test.ts";
 const CLAUDE_TESTS = "test/claude.test.ts";
 
 export default defineConfig({
@@ -72,7 +72,7 @@ export default defineConfig({
       include: ["server/**", "shared/**"],
       exclude: [
         // These run in processes of their own. test/screen.test.ts starts the first one.
-        ...["server/main.ts", "server/login.ts", "server/claude/login.ts"],
+        ...["server/main.ts", "server/login.ts", "server/claude/login.ts", "server/pdfProcess.ts"],
         // Texts. test/language.test.ts checks that none is missing.
         "shared/locales/{en,ja}.ts",
       ],

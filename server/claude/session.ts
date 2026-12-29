@@ -5,7 +5,7 @@ import type { ChatEvent, ChatState } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
 import { claudeModelId } from "../../shared/models.ts";
 import { toMessage } from "../appMessages.ts";
-import type { Attachment } from "../attachments.ts";
+import type { ShownFile } from "../attachments.ts";
 import type { Session } from "../engine.ts";
 import { UserError } from "../errors.ts";
 import { serverProblem } from "../mcp.ts";
@@ -67,7 +67,7 @@ export class ClaudeSession implements Session {
     this.#publish({ type: "model", model, effort });
   }
 
-  async send(text: string, attachments: Attachment[]): Promise<void> {
+  async send(text: string, files: ShownFile[]): Promise<void> {
     this.#replying = true;
     this.#stopping = false;
     try {
@@ -76,12 +76,12 @@ export class ClaudeSession implements Session {
       this.#replying = false;
       throw error;
     }
-    const message = toMessage(randomUUID(), text, attachments.map(({ name }) => name));
+    const message = toMessage(randomUUID(), text);
     this.#publish({ type: "message", message });
     this.#process.messages.write({
       type: "user",
       parent_tool_use_id: null,
-      message: { role: "user", content: toContent(text, attachments) },
+      message: { role: "user", content: toContent(text, files) },
     } satisfies SDKUserMessage);
   }
 
@@ -160,21 +160,18 @@ function nameOf(model: string): string {
   return name;
 }
 
-function toContent(text: string, attachments: Attachment[]): Content {
-  const files = attachments.map(({ name: title, mimeType, data }) => {
+function toContent(text: string, files: ShownFile[]): Content {
+  const shown = files.map(({ name: title, mimeType, data }) => {
     if (mimeType.startsWith("image/")) {
       const source = { type: "base64", media_type: mimeType as "image/png", data } as const;
       return { type: "image", source } as const;
     }
-    const source =
-      mimeType === "application/pdf"
-        ? ({ type: "base64", media_type: mimeType, data } as const)
-        : ({ type: "text", media_type: "text/plain", data: decode(data) } as const);
+    const source = { type: "text", media_type: "text/plain", data: decode(data) } as const;
     return { type: "document", source, title } as const;
   });
   // Claude Code tells the model the date only.
   const time = `<current_datetime>${new Date().toISOString()}</current_datetime>`;
-  return [...files, { type: "text", text: `${time}\n\n${text}`.trimEnd() }];
+  return [...shown, { type: "text", text: `${time}\n\n${text}`.trimEnd() }];
 }
 
 function decode(base64: string): string {

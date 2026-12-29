@@ -196,7 +196,10 @@ export function Messages(props: Props) {
       if ("name" in opening) {
         return (
           <Line key={message.id} person={opening}>
-            <p className="order">{message.text}</p>
+            <p className="order">
+              <Files names={message.files} />
+              {message.text}
+            </p>
           </Line>
         );
       }
@@ -405,14 +408,18 @@ export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps)
           {text && readable(text)}
         </blockquote>
       ))}
-      {files?.map((name, index) => (
-        <span key={index} className="file">
-          {name}
-        </span>
-      ))}
+      <Files names={files} />
       {text}
     </div>
   );
+}
+
+function Files({ names = [] }: { names?: string[] }) {
+  return names.map((name, index) => (
+    <span key={index} className="file">
+      {name}
+    </span>
+  ));
 }
 
 type ReplyProps = { message: Message; writing: boolean };

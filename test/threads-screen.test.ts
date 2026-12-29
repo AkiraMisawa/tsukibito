@@ -82,6 +82,17 @@ test(
   },
 );
 
+test("the first message of a request shows its files", { tags: ["FILE-4"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"], calls: topic.slice(0, 1) });
+  await open();
+  await page.locator("input[type=file]").setInputFiles({ name: "count.txt", mimeType: "text/plain", buffer: Buffer.from("96") });
+  await send("Why are pears missing?");
+  await settle();
+  await page.getByRole("link", { name: "Missing pears", exact: true }).click();
+  await page.locator(".line", { hasText: "Find out why pears are missing" }).getByText("count.txt", { exact: true }).waitFor();
+});
+
 test("the permission of the one who helps is given in the thread, or beside it", { tags: ["THREAD-4"] }, async () => {
   const visit = { by: SALES, name: "draw_graph", args: { title: "Sales", url: "https://example.com/sales.csv" } };
   await begin({ calls: [...topic, visit] });

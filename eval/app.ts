@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, beforeAll, type RunnerTask } from "vitest";
 import { Agent } from "../server/agent.ts";
 import { withReport } from "../server/appMessages.ts";
+import type { Upload } from "../server/attachments.ts";
 import type { Chat } from "../server/chat.ts";
 import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
 import type { Judgement, Order } from "../server/judge.ts";
@@ -106,8 +107,10 @@ export type Outcome = {
 /** What experts have answered. tsukibito gets it with the next message, or without one if it goes on. */
 export const answered: { results: RequestResult[]; followUp: boolean } = { results: [], followUp: false };
 
+type Said = string | { text: string; uploads: Upload[] };
+
 /** Starts a conversation, sends the messages in turn, and returns where it ended. */
-export const talk = (expert: string | undefined, ...messages: string[]): Promise<Outcome> =>
+export const talk = (expert: string | undefined, ...messages: Said[]): Promise<Outcome> =>
   talkIn(undefined, expert, ...messages);
 
 export const addProject = (name: string, ...folders: string[]): string =>
@@ -117,17 +120,18 @@ export const addProject = (name: string, ...folders: string[]): string =>
 export async function talkIn(
   project: string | undefined,
   expert: string | undefined,
-  ...messages: string[]
+  ...messages: Said[]
 ): Promise<Outcome> {
   const chat = await agent.create(model, { expert, project });
   const approvals = answerAll(chat, onlyWriting);
   // Another conversation may have ended before it got its answers.
   answered.results = [];
-  const send = async (message: string) => {
+  const send = async (said: Said) => {
+    const { text: message, uploads } = typeof said === "string" ? { text: said } : said;
     const results = answered.results.splice(0);
     answered.followUp = false;
     const text = withReport(message, { results, open: [], changes: { changed: [], deleted: [] } });
-    await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });
+    await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort, uploads });
     while (agent.busy) await sleep(100);
   };
   for (const message of messages) {

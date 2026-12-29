@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -83,8 +83,8 @@ async function startExpert(forge: FakeForge, calls: FakeOptions["calls"] = []): 
 }
 
 /** Sends a message, answers every question, and returns the questions and the last state. */
-async function talk(id: string, decision: Decision | ((question: Approval) => Decision) = "once") {
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
+async function talk(id: string, decision: Decision | ((question: Approval) => Decision) = "once", more: object = {}) {
+  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST, ...more });
   const questions: Approval[] = [];
   for (;;) {
     const state = await watchUntil(
@@ -500,6 +500,19 @@ test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] 
   expect(outputs().at(-4)).toContain("two");
   expect(outputs()).toHaveLength(5);
   expect(lastBody()).not.toContain("TOP SECRET");
+});
+
+test.runIf(SANDBOX)("commands read what is attached, but can't change it", { tags: ["FILE-6", "DEV-4"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  // The checksum of the content names the folder.
+  const place = join(home, "attachments", createHash("sha256").update("96 boxes").digest("hex").slice(0, 32), "file.txt");
+  const calls = [command(`cp "${place}" "${copy("count.txt")}"`), command(`echo x >> "${place}"`)];
+  await restartWith({ words: ["ok"], calls });
+  await talk(id, "deny", { files: [{ name: "count.txt", data: Buffer.from("96 boxes").toString("base64") }] });
+  expect(readFileSync(copy("count.txt"), "utf8")).toBe("96 boxes");
+  expect(readFileSync(place, "utf8")).toBe("96 boxes");
 });
 
 test.runIf(SANDBOX)("commands find programs behind links in the home folder", { tags: ["DEV-3"] }, async () => {

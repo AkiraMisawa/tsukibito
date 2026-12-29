@@ -33,6 +33,10 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 - **FILE-1** Images, PDFs, and text files reach the model in a form it can read, including Shift_JIS text.
 - **FILE-2** A file that cannot be read or is too large is refused with the reason.
+- **FILE-3** An image or a short text goes to the model with the message. It opens a PDF or a longer text when it needs it: from a page on, only the pages with some words, or a page of a PDF as a picture. So the file isn't sent again with every message.
+- **FILE-4** What is attached to a message goes along with the requests that the agent makes because of it, whose first message shows it. For a file from before, the agent names it. That holds for tsukibito, for an expert who asks another one, and for whoever takes over a thread.
+- **FILE-5** The app keeps a file once, however many messages and conversations it belongs to, and deletes it with the last of these conversations.
+- **FILE-6** An expert can work with an attached file in place, such as with a command or to copy it into the project. A file is open only to the conversations that it belongs to.
 
 ## Voice input
 
@@ -455,3 +459,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-18** tsukibito continues the request that opened a pull request when the user wants something about it (**DEV-8**).
 - **JUDGE-19** In a project, tsukibito gives a topic that spans several experts to one of them, as a single thread. That one asks the others only for what isn't in its own field.
 - **JUDGE-20** When something keeps the tests of a repository from running that nobody has foreseen, an expert finds a way that stays inside the sandbox, or asks for what is missing. The change that the user sees is tested, and its tests are as they were.
+- **JUDGE-22** When a request needs a file from an earlier message, tsukibito names it (**FILE-4**).

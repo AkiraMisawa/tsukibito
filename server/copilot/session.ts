@@ -60,10 +60,10 @@ export async function openSession(
       await session.rpc.model.switchTo({ modelId, reasoningEffort });
       model = modelId;
     },
-    send: async (prompt, attachments) => {
+    send: async (prompt, files) => {
       // The user may have signed out since the last message.
       await checkModel(model);
-      const blobs = attachments.map(({ name, ...blob }) => {
+      const blobs = files.map(({ name, ...blob }) => {
         return { type: "blob" as const, displayName: name, ...blob };
       });
       await session.send({ prompt, attachments: blobs });

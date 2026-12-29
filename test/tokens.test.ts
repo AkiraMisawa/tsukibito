@@ -20,13 +20,14 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // added 1,100 for an expert.
 // Trying web apps added 1,100 for an expert with repositories, most of it the search for its two tools.
 // Using web pages in the browser added the same search, 600, for an expert that has no other rare tool.
+// Naming the files that go along with a request added 120 for whoever can ask an expert.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 10_200],
+  ["tsukibito", {}, 10_300],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_100 : 15_000],
-  ["tsukibito in a project", { project: "move" }, 13_900],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_000 : 19_400],
+  ["tsukibito in a project", { project: "move" }, 14_000],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_200 : 19_500],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_600 : 26_400],
 ] as const)(
   "what %s is sent every time stays small",
