@@ -14,6 +14,8 @@ export type Solution = Way & {
   id: string;
   /** The place of the repository */
   repository: string;
+  /** Which model has found it. A small one may have found only a makeshift */
+  model?: string;
   since: string;
   /** When it last helped */
   last: string;

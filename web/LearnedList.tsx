@@ -33,11 +33,13 @@ export function LearnedList({ solutions, onForget }: Props) {
           <ul>
             {entries.map((one) => {
               const way = "command" in one ? texts.ways[one.kind](one.command) : texts.ways.program;
+              const helped = texts.helped(one.uses, formatMoment(one.last, language));
+              const by = one.model ? [texts.foundBy(one.model)] : [];
               return (
                 <PermissionRow
                   key={one.id}
                   name={<code>{nameOf(one)}</code>}
-                  about={`${way} · ${texts.helped(one.uses, formatMoment(one.last, language))}`}
+                  about={[way, helped, ...by].join(" · ")}
                   action={texts.forget}
                   label={texts.forgetOf(nameOf(one))}
                   onAct={() => forget(one.id)}

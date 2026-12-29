@@ -9,8 +9,11 @@ import { whereRun, type OpenCopy } from "./openCopies.ts";
 import { findSecrets } from "./secretText.ts";
 import { hidesResult } from "./testRuns.ts";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** What nobody has needed for so long goes away. */
-const KEPT_MS = 90 * 24 * 60 * 60 * 1000;
+const KEPT_MS = 90 * DAY_MS;
+/** After this, the usual command gets another try, and with it whoever finds a better way. */
+const OTHER_WAY_MS = 30 * DAY_MS;
 /** So many for each repository, those that helped last. Experts get them with every copy. */
 const MOST = 10;
 /** Longer commands aren't worth telling everybody. */
@@ -30,6 +33,9 @@ const TESTS = /\b(?:tests?|specs?|check|lint|typecheck|verify|pytest|jest|vitest
 /** A command with one of these does nothing. */
 const ONLY_SHOWS = /\s--?(?:h|help|version|dry-run)\b/;
 
+/** Variables for only one command */
+const SET_FIRST = /^(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)+/;
+
 /** A command that the sandbox has stopped, and what was opened for the commands since then */
 type Stopped = { place: string; command: string; opened: { kind: "folder" | "site"; target: string }[] };
 
@@ -42,22 +48,25 @@ export class Solutions {
   readonly #path: string;
   /** Whether the user has allowed something for good. Then nobody has to ask for it. */
   readonly #isAllowed: (target: Target) => boolean;
+  readonly #modelOf: (chatId: string) => string | undefined;
   #saved: Solution[];
   readonly #stopped = new Map<string, Stopped[]>();
   /** Which of them have helped in a conversation, by the ids of both */
   readonly #counted = new Set<string>();
 
-  constructor(path: string, isAllowed: (target: Target) => boolean) {
+  constructor(path: string, isAllowed: (target: Target) => boolean, modelOf: (chatId: string) => string | undefined) {
     this.#path = path;
     this.#isAllowed = isAllowed;
+    this.#modelOf = modelOf;
     this.#saved = JSON.parse(readIfExists(path) ?? "[]");
   }
 
   /** What still helps, the latest first */
   get all(): Solution[] {
-    const oldest = new Date(Date.now() - KEPT_MS).toISOString();
+    const [oldest, oldestWay] = [KEPT_MS, OTHER_WAY_MS].map((ms) => new Date(Date.now() - ms).toISOString()) as [string, string];
+    const isOver = (one: Solution) => one.last < oldest || (isOtherWay(one) && one.since < oldestWay);
     return this.#saved
-      .filter((one) => one.last >= oldest && !this.#isSettled(one, one.repository))
+      .filter((one) => !isOver(one) && !this.#isSettled(one, one.repository))
       .sort((one, other) => other.last.localeCompare(one.last));
   }
 
@@ -95,10 +104,14 @@ export class Solutions {
     const { command, copy } = found;
     const { place } = copy;
     if (run.exitCode !== 0) {
-      if (run.sandboxed && isStopped(run, copy)) this.stopped(chatId, run.command, copies);
-      return;
+      if (!run.sandboxed || !isStopped(run, copy)) return;
+      this.stopped(chatId, run.command, copies);
+      // What the sandbox stops now, too, helps nobody any more. Several commands can do the work of one.
+      return this.#drop(place, (one) => one.kind === "instead" && [one.instead, ...one.instead.split(" && ")].includes(command));
     }
     if (hidesResult(run.command, copies)) return;
+    // It works by itself now, so it needs no other way.
+    if (run.sandboxed) this.#drop(place, (one) => isOtherWay(one) && one.command === command);
     const stopped = this.#stopped.get(chatId) ?? [];
     const [before] = stopped.filter((one) => one.place === place && doesTheSame(command, one.command)).slice(-1);
     if (before) {
@@ -106,9 +119,12 @@ export class Solutions {
       const way = wayOf(command, run.sandboxed, before);
       if (way) this.#helped(chatId, place, way);
     }
+    const usual = command.replace(SET_FIRST, "");
     for (const one of this.for(place)) {
       const isUsed = one.kind === "instead" ? one.instead === command : one.kind === "outside" && !run.sandboxed && one.command === command;
       if (isUsed) this.#helped(chatId, place, one);
+      // An expert has told the usual command something else than what was known. Any other command might do less.
+      else if (run.sandboxed && isOtherWay(one) && one.command === usual) this.#helped(chatId, place, { kind: "instead", command: usual, instead: command });
     }
   }
 
@@ -138,13 +154,21 @@ export class Solutions {
     if (!isWorthKeeping(way) || this.#isSettled(way, place)) return;
     const last = new Date().toISOString();
     const known = this.for(place).find((one) => isDeepStrictEqual(toWay(one), toWay(way)));
-    const solution = known ?? { ...toWay(way), id: randomUUID(), repository: place, since: last, last, uses: 0 };
+    const model = way.kind === "program" ? undefined : this.#modelOf(chatId);
+    const solution = known ?? { ...toWay(way), id: randomUUID(), repository: place, ...(model && { model }), since: last, last, uses: 0 };
     const key = `${chatId} ${solution.id}`;
     if (this.#counted.has(key)) return;
     this.#counted.add(key);
-    const others = this.for(place).filter(({ id }) => id !== solution.id).slice(0, MOST - 1);
+    // Of several ways to do the same, only the one that has helped last stays.
+    const isReplaced = (one: Solution) => isOtherWay(one) && isOtherWay(solution) && one.command === solution.command;
+    const others = this.for(place).filter((one) => one.id !== solution.id && !isReplaced(one)).slice(0, MOST - 1);
     const elsewhere = this.all.filter(({ repository }) => repository !== place);
     this.#save([...elsewhere, ...others, { ...solution, last, uses: solution.uses + 1 }]);
+  }
+
+  #drop(place: string, isOver: (one: Solution) => boolean): void {
+    const left = this.#saved.filter((one) => one.repository !== place || !isOver(one));
+    if (left.length < this.#saved.length) this.#save(left);
   }
 
   #isSettled(way: Way, repository: string): boolean {
@@ -159,15 +183,24 @@ export class Solutions {
   }
 }
 
+const HINT =
+  "The sandbox stopped these before. This has helped then, but it can be a makeshift. Check that it does all that the usual command does, and use a better way if you find one:";
+
 /** What an expert learns with its copy. The app itself opens the folders of programs. */
 export function describeSolutions(solutions: Solution[]): string[] {
   const asked = "Get it with ask_for_access";
   const lines = solutions.flatMap((one) => {
     if (one.kind === "program") return [];
-    if (one.kind === "instead") return [`- ${one.command}: ${one.instead}`];
-    return [`- ${one.command}: ${one.kind === "outside" ? "ran outside of it" : `the ${one.kind} ${one.target}`}. ${asked}`];
+    const by = one.model ? ` (found by ${one.model})` : "";
+    if (one.kind === "instead") return [`- ${one.command}: ${one.instead}${by}`];
+    return [`- ${one.command}: ${one.kind === "outside" ? "ran outside of it" : `the ${one.kind} ${one.target}`}${by}. ${asked}`];
   });
-  return lines.length > 0 ? [`The sandbox stopped these before. What has helped then:\n${lines.join("\n")}`] : [];
+  return lines.length > 0 ? [`${HINT}\n${lines.join("\n")}`] : [];
+}
+
+/** Whether something was done in another way, which can be worse than the usual one */
+function isOtherWay(way: Way): way is Extract<Way, { kind: "instead" | "outside" }> {
+  return way.kind === "instead" || way.kind === "outside";
 }
 
 /** What was different when a command ended well that the sandbox had stopped before. null if nothing was. */

@@ -12,7 +12,8 @@ const DENIED = "Error: EPERM: operation not permitted, mkdir '/opt/shared'";
 /** What was learned in conversations whose commands ended like that */
 function learn(isAllowed = (_: string) => false) {
   const path = join(home, "solutions.json");
-  const read = () => new Solutions(path, ({ target }) => isAllowed(target));
+  // Each conversation has a model of its own.
+  const read = () => new Solutions(path, ({ target }) => isAllowed(target), (chat) => `model-${chat}`);
   const solutions = read();
   const run = (command: string, more: { output?: string; exitCode?: number; sandboxed?: boolean; chat?: string; copies?: (typeof COPY)[] } = {}) => {
     const { output = "", exitCode = output ? 1 : 0, sandboxed = true, chat = "a", copies = [COPY] } = more;
@@ -24,7 +25,7 @@ function learn(isAllowed = (_: string) => false) {
     run(command, { chat });
   };
   const ways = (place = COPY.place): Way[] =>
-    solutions.for(place).map(({ id: _, repository: _repository, since: _since, last: _last, uses: _uses, ...way }) => way);
+    solutions.for(place).map(({ id: _, repository: _repository, model: _model, since: _since, last: _last, uses: _uses, ...way }) => way);
   return { solutions, read, run, after, ways };
 }
 
@@ -52,11 +53,11 @@ test("the app sees what has got a command past the sandbox", { tags: ["DEV-28"] 
   solutions.opened("a", copyOf("other").place, { kind: "site", target: "example.com" });
   run("node read.js again");
   expect(describeSolutions(solutions.for(COPY.place)).join("\n").split("\n").toSorted()).toEqual([
-    "- node read.js folder: the folder /data/prices. Get it with ask_for_access",
-    "- node read.js site: the site registry.npmjs.org. Get it with ask_for_access",
-    "- npm run screens: ran outside of it. Get it with ask_for_access",
-    "- uv run pytest: UV_CACHE_DIR=.uv uv run pytest",
-    "The sandbox stopped these before. What has helped then:",
+    "- node read.js folder: the folder /data/prices (found by model-a). Get it with ask_for_access",
+    "- node read.js site: the site registry.npmjs.org (found by model-a). Get it with ask_for_access",
+    "- npm run screens: ran outside of it (found by model-a). Get it with ask_for_access",
+    "- uv run pytest: UV_CACHE_DIR=.uv uv run pytest (found by model-a)",
+    expect.stringMatching(/it can be a makeshift.*all that the usual command does.*a better way/),
   ]);
 });
 
@@ -151,21 +152,83 @@ test("what helps is counted once for each conversation, and stays when the app c
   expect(read().all).toEqual([]);
 });
 
+test("a better way takes the place of a makeshift", { tags: ["DEV-28"] }, () => {
+  const { solutions, run, after, ways } = learn();
+  const kept = () => solutions.for(COPY.place).map((one) => ("instead" in one ? `${one.model}: ${one.instead}` : one.kind));
+  // Somebody has got only one of the tests to run, and somebody else all of them.
+  after("npm test", "npm test -- src/one.test.ts", "small");
+  expect(kept()).toEqual(["model-small: npm test -- src/one.test.ts"]);
+  after("npm test", "npm test --cache .npm", "smart");
+  expect(kept()).toEqual(["model-smart: npm test --cache .npm"]);
+  // Nobody has to run into the obstacle again for that, if it is surely the same command.
+  run('CACHE=".my cache" DEBUG= npm test', { chat: "third" });
+  expect(kept()).toEqual(['model-third: CACHE=".my cache" DEBUG= npm test']);
+  run("CACHE=.cache npm test -- src/one.test.ts", { chat: "fourth" });
+  run("CACHE=.cache npm test", { chat: "fourth", output: "AssertionError: expected 1 to be 2" });
+  expect(kept()).toHaveLength(1);
+  expect(kept()[0]).toContain("model-third");
+  // What needs nobody's permission is better than what does.
+  run("npm run screens", { output: DENIED });
+  run("npm run screens", { sandboxed: false });
+  run("DISPLAY=:1 npm run screens", { chat: "b" });
+  expect(ways()).toHaveLength(2);
+  expect(ways()).toContainEqual({ kind: "instead", command: "npm run screens", instead: "DISPLAY=:1 npm run screens" });
+  // Two commands can need the same folder.
+  for (const command of ["node read.js", "node write.js"]) {
+    run(command, { output: DENIED });
+    solutions.opened("a", COPY.place, { kind: "folder", target: "/data/prices" });
+    run(command);
+  }
+  expect(ways()).toHaveLength(4);
+});
+
+test("another way goes away when it isn't needed or doesn't help any more", { tags: ["DEV-28"] }, () => {
+  const { solutions, run, after, ways } = learn();
+  const instead = (command: string) => ({ kind: "instead", command, instead: `CACHE=.cache ${command}` });
+  for (const command of ["npm test", "npm ci"]) after(command, `CACHE=.cache ${command}`);
+  // The code can be the reason, too.
+  run("CACHE=.cache npm test", { output: "AssertionError: expected 1 to be 2" });
+  run("npm test", { output: "AssertionError: expected 1 to be 2" });
+  run("npm ci", { sandboxed: false });
+  run("npm ci", { copies: [copyOf("other")] });
+  expect(ways()).toContainEqual(instead("npm test"));
+  run("npm test", { chat: "b" });
+  expect(ways()).not.toContainEqual(instead("npm test"));
+
+  after("npm ci", "CACHE=.cache npm ci", "c");
+  expect(ways()).toEqual([instead("npm ci")]);
+  run("CACHE=.cache npm ci", { output: DENIED, chat: "d" });
+  expect(ways()).toEqual([]);
+
+  // One of several commands that did the work of another
+  run("npm test", { output: DENIED, chat: "e" });
+  solutions.tested("e", COPY.place, ["sh tools/unit.sh", "sh tools/screens.sh"]);
+  expect(ways()).toHaveLength(1);
+  run("sh tools/screens.sh", { output: DENIED, chat: "f" });
+  expect(ways()).toEqual([]);
+});
+
 test("what nobody needs any more goes away", { tags: ["DEV-28"] }, () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
   const allowed: string[] = [];
   const { solutions, run, after, ways } = learn((target) => allowed.includes(target));
   const later = (days: number) => vi.setSystemTime(Date.now() + days * 24 * 60 * 60 * 1000);
-  after("npm ci", "npm ci --cache .npm");
+  solutions.openedPrograms("a", COPY.place, ["just"]);
   later(60);
+  solutions.openedPrograms("b", COPY.place, ["npm"]);
+  after("npm ci", "npm ci --cache .npm");
+  later(20);
+  // Using it doesn't keep it, so that somebody looks for a better way now and then.
+  run("npm ci --cache .npm", { chat: "b" });
   run("npm run screens", { output: DENIED });
   run("npm run screens", { sandboxed: false });
-  later(31);
-  expect(ways()).toEqual([{ kind: "outside", command: "npm run screens" }]);
+  expect(ways()).toHaveLength(4);
+  later(11);
+  expect(ways()).toEqual([{ kind: "outside", command: "npm run screens" }, { kind: "program", program: "npm" }]);
   // Nobody has to ask for what the user has allowed for good.
   allowed.push("npm run screens");
-  expect(ways()).toEqual([]);
+  expect(ways()).toEqual([{ kind: "program", program: "npm" }]);
 
   for (let i = 0; i < 12; i++) {
     later(1);

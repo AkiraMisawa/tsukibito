@@ -1426,15 +1426,16 @@ export const en = {
     reach: { folder: "Can be read", connection: "Can be reached by commands", command: "Runs outside of the sandbox" },
     learned: {
       title: "Learned on this computer",
-      hint: "What has helped when the sandbox stopped a command. Experts who work on the same repository begin with it. The app opens only the own folders of programs without asking you.",
+      hint: "What has helped when the sandbox stopped a command. Experts who work on the same repository get it as a hint, and a better way takes its place. The app opens only the own folders of programs without asking you.",
       ways: {
         program: "Its own folder is opened before the work begins",
-        instead: (command: string) => `Runs instead of ${command}`,
+        instead: (command: string) => `Can run instead of ${command}`,
         outside: () => "Experts ask at once to run it outside of the sandbox",
         folder: (command: string) => `Experts ask at once to read it, for ${command}`,
         site: (command: string) => `Experts ask at once to reach it, for ${command}`,
       },
       helped: (count: number, last: string) => (count === 1 ? `Helped once, ${last}` : `Helped ${count} times, last ${last}`),
+      foundBy: (model: string) => `Found by ${model}`,
       forget: "Forget",
       forgetOf: (name: string) => `Forget ${name}`,
     },

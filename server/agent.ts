@@ -25,7 +25,7 @@ import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
-import { azureModelId, canSwitch, providerOf, putFirst } from "../shared/models.ts";
+import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
   describeAnswers,
   describeAsked,
@@ -238,7 +238,8 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
-    this.solutions = new Solutions(join(home, "solutions.json"), (target) => this.permissions.allows(target));
+    const isAllowed = (target: Target) => this.permissions.allows(target);
+    this.solutions = new Solutions(join(home, "solutions.json"), isAllowed, (id) => this.#modelOf(id));
     // Named when it held only what has passed.
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.offers = new Offers(join(home, "offers.json"), this.judged, this.permissions);
@@ -854,6 +855,13 @@ export class Agent {
     this.inquiries.close(id);
     this.takeBack(id);
     await this.#interrupt(id);
+  }
+
+  /** The name of the model that a conversation uses. With "auto", what Copilot chose */
+  #modelOf(chatId: string): string | undefined {
+    const { model, usage } = this.#chats.get(chatId)?.state ?? {};
+    const id = model === "auto" ? usage?.models.at(-1) : model;
+    return id ? (azureModelId(id) ?? claudeModelId(id) ?? id) : undefined;
   }
 
   /** Lets the commands of a conversation start what is usual for the repository at `place`. Returns what still doesn't. */

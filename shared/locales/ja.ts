@@ -1352,15 +1352,16 @@ export const ja: Texts = {
     },
     learned: {
       title: "このPCで覚えた解決策",
-      hint: "サンドボックスのせいでコマンドが動かなかったときに、役に立った方法です。同じリポジトリで働く専門家が、最初から使います。確認なしで開くのは、プログラム自身のフォルダーだけです。",
+      hint: "サンドボックスのせいでコマンドが動かなかったときに役に立った方法です。同じリポジトリで働く専門家に、手がかりとして伝えます。もっと良い方法が見つかると置き換わります。確認なしで開くのは、プログラム自身のフォルダーだけです。",
       ways: {
         program: "作業の前に、このプログラム自身のフォルダーを開きます",
-        instead: (command: string) => `${command} の代わりに実行します`,
+        instead: (command: string) => `${command} の代わりに使えます`,
         outside: () => "サンドボックスの外での実行を、最初から確認します",
         folder: (command: string) => `${command} のために、読んでもいいかを最初から確認します`,
         site: (command: string) => `${command} のために、接続してもいいかを最初から確認します`,
       },
       helped: (count: number, last: string) => (count === 1 ? `1回役に立ちました（${last}）` : `${count}回役に立ちました（最後は${last}）`),
+      foundBy: (model: string) => `${model} が見つけました`,
       forget: "忘れる",
       forgetOf: (name: string) => `${name}を忘れる`,
     },

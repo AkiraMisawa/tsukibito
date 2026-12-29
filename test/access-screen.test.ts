@@ -103,7 +103,7 @@ test("the user sees what was learned and has it forgotten", { tags: ["DEV-29"] }
   const about = { repository: "forge.example.com/acme/pricer", since: at, last: at };
   const solutions = [
     { id: "a", kind: "program", program: "npm", ...about, uses: 4 },
-    { id: "b", kind: "instead", command: "uv run pytest", instead: "UV_CACHE_DIR=.uv uv run pytest", ...about, uses: 1 },
+    { id: "b", kind: "instead", command: "uv run pytest", instead: "UV_CACHE_DIR=.uv uv run pytest", ...about, model: "gpt-6-luna", uses: 1 },
     { id: "c", kind: "outside", command: "npm run test:screen", ...about, uses: 2 },
     { id: "d", kind: "site", command: "npm ci", target: "registry.npmjs.org", ...about, uses: 2 },
     { id: "e", kind: "program", program: "just", ...about, repository: "forge.example.com/acme/tools", uses: 2 },
@@ -118,7 +118,7 @@ test("the user sees what was learned and has it forgotten", { tags: ["DEV-29"] }
   const texts = (await list.getByRole("listitem").allTextContents()).join("\n");
   for (const text of [
     /npm.*Its own folder is opened before the work begins.*Helped 4 times/,
-    /UV_CACHE_DIR=\.uv uv run pytest.*Runs instead of uv run pytest.*Helped once/,
+    /UV_CACHE_DIR=\.uv uv run pytest.*Can run instead of uv run pytest.*Helped once.*Found by gpt-6-luna/,
     /npm run test:screen.*Experts ask at once to run it outside of the sandbox/,
     /registry\.npmjs\.org.*Experts ask at once to reach it, for npm ci/,
   ]) {

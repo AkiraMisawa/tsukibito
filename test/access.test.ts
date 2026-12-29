@@ -130,7 +130,7 @@ test.runIf(SANDBOX)("the next expert learns what has helped", { tags: ["DEV-28",
   await talk(id, "session", "Second step");
   expect(outputs(1)[0]).toContain("four apples");
   const [known, ...others] = await get<Solution[]>("/api/solutions");
-  expect(known).toMatchObject({ kind: "folder", target: data, command: `cat "${data}/prices.txt"`, uses: 1 });
+  expect(known).toMatchObject({ kind: "folder", target: data, command: `cat "${data}/prices.txt"`, model: FIRST.split("/").at(-1), uses: 1 });
   expect(others).toEqual([]);
 
   const openAgain = async () => {
@@ -138,10 +138,10 @@ test.runIf(SANDBOX)("the next expert learns what has helped", { tags: ["DEV-28",
     await talk(await createChat({ expert: "dev" }));
     return outputs(1)[0];
   };
-  expect(await openAgain()).toContain(`- cat "${data}/prices.txt": the folder ${data}. Get it with ask_for_access`);
+  expect(await openAgain()).toContain(`- cat "${data}/prices.txt": the folder ${data} (found by ${known!.model}). Get it with ask_for_access`);
   const headers = { origin: ORIGIN };
   expect((await app.request(`${ORIGIN}/api/solutions/${known!.id}`, { method: "DELETE", headers })).status).toBe(204);
-  expect(await openAgain()).not.toContain("What has helped");
+  expect(await openAgain()).not.toContain("prices.txt");
 });
 
 test("an expert can't ask for what stays closed", { tags: ["DEV-22"] }, async () => {
