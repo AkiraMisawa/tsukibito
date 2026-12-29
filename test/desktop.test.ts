@@ -444,6 +444,43 @@ test("the user and an agent use sites in the desktop app", { tags: ["WEB-9", "WE
   await expect.poll(() => done).toEqual(["/delete all"]);
 });
 
+test("the app notices a password however fast the page goes on, also in a frame of another site", { tags: ["WEB-11"] }, async () => {
+  const { address } = await startSite();
+  const around = await startSite("127.0.0.1");
+  const url = `${around.address}/around?of=${address}/quick`;
+  await restartWith({ words: ["Done"], calls: [{ by: "Look it up", name: "use_browser", args: { steps: [`open ${address}`] } }] });
+  const { electron, window } = await openDesktop();
+  window.setDefaultTimeout(PATIENCE_MS);
+  const send = async (text: string) => {
+    await window.getByRole("textbox", { name: "Message" }).fill(text);
+    await window.getByRole("button", { name: "Send", disabled: false }).click();
+  };
+  await send("Hello");
+  await window.locator(".message.assistant").getByText("Done").waitFor();
+  await window.getByRole("button", { name: "Browser", exact: true }).click();
+  await window.getByRole("textbox", { name: "Address" }).fill(url);
+  await window.getByRole("textbox", { name: "Address" }).press("Enter");
+  /** Runs this in the frame as if the user had pressed something there, once everything has loaded. */
+  const inFrame = (script: string) =>
+    electron.evaluate(
+      ({ webContents }, { url, script }) => {
+        const page = webContents.getAllWebContents().find((one) => one.getURL() === url);
+        return page?.isLoading() === false && page.mainFrame.frames[0]?.executeJavaScript(script, true);
+      },
+      { url, script },
+    );
+  await expect.poll(() => inFrame("document.querySelector('input').focus(); document.activeElement.type")).toBe("password");
+  // `sendInputEvent` reaches only the page around it.
+  await electron.evaluate(async ({ webContents }, url) => {
+    const page = webContents.getAllWebContents().find((one) => one.getURL() === url)!;
+    await page.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", key: "s", text: "s" });
+  }, url);
+  await expect.poll(() => inFrame("document.querySelector('input')")).toBeNull();
+
+  await send("Look it up");
+  await window.getByRole("region", { name: "Question" }).getByText("because you have signed in in this browser").waitFor();
+});
+
 /** Offers builds from memory, as a release or a server of a company would. */
 async function offerBuilds(files: Record<string, string | Buffer>): Promise<string> {
   const server: Server = createServer(({ url }, response) => {

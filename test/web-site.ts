@@ -22,7 +22,7 @@ export async function startSite(host: "localhost" | "127.0.0.1" = "localhost"): 
   const visitors = new Set<string>();
   let held: Promise<unknown> | undefined;
   const server = createServer(async (request, response) => {
-    const { pathname } = new URL(request.url!, "http://localhost");
+    const { pathname, searchParams } = new URL(request.url!, "http://localhost");
     visitors.add(request.headers["user-agent"]!);
     response.setHeader("content-type", "text/html");
     await held;
@@ -35,6 +35,8 @@ export async function startSite(host: "localhost" | "127.0.0.1" = "localhost"): 
     }
     if (pathname === "/") return response.end(NOTES);
     if (pathname === "/days") return response.end(page("Day counts", "<p>Swaps in yen use Act/365.</p>"));
+    if (pathname === "/around") return response.end(page("Around", `<iframe src="${searchParams.get("of")}"></iframe>`));
+    if (pathname === "/quick") return response.end(QUICK);
     if (pathname !== "/private") return response.writeHead(404).end();
     response.end(request.headers.cookie?.includes("person=kim") ? page("Limits", "<p>Tokyo has 30.</p>") : SIGN_IN);
   }).listen(0, "127.0.0.1");
@@ -59,6 +61,9 @@ const page = (title: string, body: string) =>
   `<!doctype html><html lang="en"><title>${title}</title><h1>${title}</h1>${body}</html>`;
 
 const SIGN_IN = page("Sign in", `<form method="post"><label>Password <input type="password" name="password"></label></form>`);
+
+/** Has gone on by the time that anybody could look what the user has typed there. */
+const QUICK = page("Quick", `<input type="password" style="position: fixed; inset: 0" onkeydown="this.remove()">`);
 
 /** `elsewhere` in its address is where one of its links leads to. */
 const NOTES = page(

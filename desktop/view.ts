@@ -2,12 +2,12 @@
 import { randomUUID } from "node:crypto";
 import {
   BrowserWindow,
+  type Debugger,
   dialog,
   type Point,
   type Rectangle,
   type Session,
   session,
-  type WebContents,
   WebContentsView,
 } from "electron";
 import { isOwn } from "../server/ownAddress.ts";
@@ -153,6 +153,7 @@ export const openViewWith = (texts: () => DialogTexts): OpenView => async (reach
   webContents.on("will-prevent-unload", (event) => event.preventDefault());
   await webContents.loadURL("about:blank");
   webContents.debugger.attach();
+  await noticePasswords(webContents.debugger);
   // Otherwise Electron soon draws a page that nobody sees only once in a while, and each step waits for that.
   webContents.beginFrameSubscription(true, () => {});
 
@@ -179,16 +180,17 @@ export const openViewWith = (texts: () => DialogTexts): OpenView => async (reach
       const { x = 0, y = 0 } = params as Partial<Point>;
       return press(method, method === "Input.dispatchMouseEvent" ? { ...params, x: x * place.scale, y: y * place.scale } : params);
     },
-    on: (listener) => void webContents.debugger.on("message", (_event, method, params) => listener(method, params)),
-    onTouched: (listener) =>
-      void webContents.on("input-event", (_event, { type }) => {
+    // What frames of other sites report has a session.
+    on: (listener) =>
+      void webContents.debugger.on("message", (_event, method, params, session) => session || listener(method, params)),
+    onTouched: (listener) => {
+      webContents.on("input-event", (_event, { type }) => {
         if (!PRESSES.has(type)) return;
-        const isOfUser = !isExpected;
+        if (!isExpected) listener(false);
         isExpected = false;
-        if (!isOfUser) return;
-        listener(false);
-        if (type !== "mouseDown") void isInPassword(webContents).then((signsIn) => signsIn && listener(true));
-      }),
+      });
+      webContents.debugger.on("message", (_event, method) => method === "Runtime.bindingCalled" && listener(true));
+    },
     onNewTab: (listener) => void (onNewTab = listener),
     onTitle: (listener) => void webContents.on("page-title-updated", listener),
     onDialog: (listener) => {
@@ -220,12 +222,37 @@ type Dialogs = {
   on(name: "-run-dialog", listener: (dialog: { dialogType: string; messageText: string }, reply: (isOk: boolean, text: string) => void) => void): void;
 };
 
-/** Whether what the user types goes into the field for a password, also in a frame of another site */
-async function isInPassword({ focusedFrame }: WebContents): Promise<boolean> {
-  const find = `(() => {
-    let field = document.activeElement;
-    while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-    return field?.type === "password";
-  })()`;
-  return (await focusedFrame?.executeJavaScript(find).catch(() => false)) === true;
+/**
+ * Has every page report by `Runtime.bindingCalled` that somebody writes a password on it, also in a frame
+ * of another site. The page can't be asked afterwards, because it may have gone on by then.
+ */
+async function noticePasswords(protocol: Debugger): Promise<void> {
+  const watch = async (session?: string) => {
+    const send = (method: string, params = {}) => protocol.sendCommand(method, params, session);
+    for (const domain of ["Page", "Runtime"]) await send(`${domain}.enable`);
+    // The scripts of the page reach nothing in this world.
+    await send("Runtime.addBinding", { name: "noticePassword", executionContextName: "app" });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: NOTICE_PASSWORDS, worldName: "app" });
+    // The frames of other sites are apart from the page, and wait until this is over.
+    const frames = { flatten: true, filter: [{ type: "iframe" }] };
+    await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, ...frames });
+    await send("Runtime.runIfWaitingForDebugger");
+  };
+  protocol.on("message", (_event, method, { sessionId }) => {
+    // A frame can be gone before this is over.
+    if (method === "Target.attachedToTarget") watch(sessionId).catch(() => {});
+  });
+  await watch();
 }
+
+/** A page that writes itself anew, with document.open(), loses its listeners. */
+const NOTICE_PASSWORDS = `
+  const look = (event) => {
+    if (event.isTrusted && event.composedPath()[0].type === "password") noticePassword("");
+  };
+  const listen = () => {
+    for (const type of ["keydown", "input"]) addEventListener(type, look, true);
+  };
+  listen();
+  new MutationObserver(listen).observe(document, { childList: true });
+`;
