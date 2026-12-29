@@ -83,20 +83,25 @@ test("it stays up to date while the expert works, and names the file being writt
       { name: "open_repository", args: { repository: "pricer" } },
     ],
   });
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
   const does: Activity[] = [];
   const paths = ({ changes }: ChatState) => (changes ?? []).flatMap(({ files }) => files.map(({ path }) => path));
-  const { running } = await watchUntil(id, (state) => {
+  const files = (tool: string) => new Set(does.filter((each) => each.tool === tool).map(({ file }) => file));
+  const isWatched = Promise.withResolvers<void>();
+  const changed = watchUntil(id, (state) => {
+    isWatched.resolve();
     if (state.activity) does.push(state.activity);
-    return paths(state).length === 2;
+    // Both files can be there before the last call begins.
+    return paths(state).length === 2 && files("open_repository").size > 0;
   });
+  await isWatched.promise;
+  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
+  const { running } = await changed;
   // It didn't wait for the end of the reply.
   expect(running).toBe(true);
   isDone.resolve();
   const state = await watchUntil(id, (s) => !s.running);
   expect(paths(state)).toEqual(["new.txt", "price.txt"]);
-  const files = (tool: string) => new Set(does.filter((each) => each.tool === tool).map(({ file }) => file));
-  // The first ones can have been over before anybody looked.
+  expect([...files("edit")]).toEqual([copy("price.txt")]);
   expect([...files("create")]).toEqual([copy("new.txt")]);
   expect([...files("open_repository")]).toEqual([undefined]);
 });
