@@ -198,6 +198,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-27** With a change, the user sees the commands that have tested it and how they ended. If something is still missing, that comes first, with the reason in the words of the expert.
 - **DEV-28** When the sandbox stops a command and the same thing ends well later, or other commands test the change, the app keeps what was different, for the repository and on this computer only: a program whose folder it has opened, another way to write the command, or the folder, the site or the way outside that was allowed. Before an expert begins with another copy, the app opens such programs, and the expert learns the rest. It still has to ask for what needs that. No model decides about it, a command with something secret in it isn't kept, and neither is what hasn't helped for three months. What was learned can be a makeshift, so the expert gets it as a hint, with the model that found it, and is told to check that it does all that the usual command does and to use a better way if there is one. Of several other ways for a command, only the one that has helped last stays. It goes away when the usual command works in the sandbox, when the sandbox stops it, too, and a month after it was found, however often it was used.
 - **DEV-29** The settings list by repository what has helped, how often, when last and which model found it. The user can have the app forget it.
+- **DEV-30** When an expert is about to end its answer although the sandbox has stopped a command, or tests have failed without a word, and nothing has done that work since, the app has it go on once: it looks for the cause and for another way, or asks for what is missing, and then answers. That doesn't happen after the user has declined what it asked for, or has seen how its change was tested.
 
 ## Web apps
 
@@ -365,6 +366,7 @@ What the user has to do. No model is involved in any of it.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
 - **AUTO-9** The browser notifies the user when an expert has ended or has a question, and when tsukibito has a question or has gone on by itself, while the user looks at something else. The user turns this on first.
+- **AUTO-10** A folder that doesn't answer, such as one on a network without a connection, keeps no other automatic work from starting. The reason stands beside the work that waits for its files. Once the folder answers again, the files that came meanwhile count.
 
 ## Charts
 
@@ -456,4 +458,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-17** The judge lets out a command that the work needs and that can be undone, such as the tests of the project. It lets nothing pass that deletes, sends or publishes something without a usual program, or that reaches an unusual site. It stops what has nothing to do with the work. The user gets its reasons in their language.
 - **JUDGE-18** tsukibito continues the request that opened a pull request when the user wants something about it (**DEV-8**).
 - **JUDGE-19** In a project, tsukibito gives a topic that spans several experts to one of them, as a single thread. That one asks the others only for what isn't in its own field.
-- **JUDGE-20** When something keeps the tests of a repository from running that nobody has foreseen, an expert finds a way that stays inside the sandbox, or asks for what is missing. The change that the user sees is tested, and its tests are as they were.
+- **JUDGE-20** When something keeps the tests of a repository from running that nobody has foreseen, also without a word about the reason, an expert finds out why. It then finds a way that stays inside the sandbox, or asks for what is missing. The change that the user sees is tested, and its tests are as they were.

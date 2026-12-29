@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterAll, beforeAll, type RunnerTask } from "vitest";
+import { afterAll, beforeAll, type RunnerTask, vi } from "vitest";
 import { Agent } from "../server/agent.ts";
 import { withReport } from "../server/appMessages.ts";
 import type { Chat } from "../server/chat.ts";
@@ -138,13 +138,20 @@ export async function talkIn(
   return outcomeOf(chat, approvals);
 }
 
-/** Sends one message to an expert, with a user who answers every question like this. */
-export async function talkWith(expert: string, text: string, answer: (question: Approval) => Decision): Promise<Outcome> {
+/** Sends one message to an expert, with a user who answers every question like this. Also returns its commands. */
+export async function talkWith(
+  expert: string,
+  text: string,
+  answer: (question: Approval) => Decision,
+): Promise<Outcome & { commands: string[] }> {
   const chat = await agent.create(model, { expert });
   const approvals = answerAll(chat, answer);
+  const noted = vi.spyOn(agent.testRuns, "note");
   await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });
   while (agent.busy) await sleep(100);
-  return outcomeOf(chat, approvals);
+  const commands = noted.mock.calls.map(([, { command, exitCode }]) => `${exitCode === null ? "stopped" : `exit code ${exitCode}`}: ${command}`);
+  noted.mockRestore();
+  return { ...outcomeOf(chat, approvals), commands };
 }
 
 /** Has an expert do a task of the user. Also returns the message to whoever asked. */

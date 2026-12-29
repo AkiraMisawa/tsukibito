@@ -50,7 +50,7 @@ type Outcome =
 type AllowedBy = "before" | "judge" | "user";
 
 /** What an expert hears when it has asked for something, and what it got */
-export type AccessAnswer = { text: string; granted?: { access: OpenedAccess; by: AllowedBy } };
+export type AccessAnswer = { text: string; granted?: { access: OpenedAccess; by: AllowedBy }; declined?: true };
 
 type Listener = (event: ChatEvent) => void;
 
@@ -310,7 +310,7 @@ export class Chat {
       throw new Error("On this computer, the sandbox can't open single sites. Ask for the command that needs it.");
     }
     const by = await this.#settle(question);
-    if (by === null) return { text: "The user declined. Go on without it, or end with what you need and why." };
+    if (by === null) return { text: "The user declined. Go on without it, or end with what you need and why.", declined: true };
     if (question.kind === "command") {
       const { command } = question;
       this.#leaving.add(command);

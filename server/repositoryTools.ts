@@ -141,6 +141,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         const unasked = !isUntested(tests) && agent.mayPublish(address);
         const mayGoOn = await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) });
         agent.testRuns.close(chatId, place);
+        agent.unsolved.settle(chatId, place);
         if (!mayGoOn) return "The user declined. Ask what to change";
         const message = `${title}\n\n${description}`;
         const answer = await copies.publish(workspace, repository, { tree, branch, message }).catch((error: Error) => {
