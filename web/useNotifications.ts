@@ -6,13 +6,6 @@ import { describeNews, newsOf, wantsNews, type News } from "./news.ts";
 import { chatLink } from "./place.ts";
 import { needsLook } from "./requests.ts";
 
-declare global {
-  interface Window {
-    /** What desktop/preload.cjs offers. Missing in the browser */
-    desktop?: { show: () => void };
-  }
-}
-
 /**
  * Tells the user outside of the page when somebody has ended or has a question, unless the user is
  * looking at it. `chats` isn't set until the first list has arrived. `openChats` are the

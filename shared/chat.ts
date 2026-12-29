@@ -16,13 +16,13 @@ export type Message = {
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
-   * "file" that someone saved a result in the project, and "steps" that an expert has named those of
-   * its work. `text` is then the title, if there is one. The app itself sends "report", which has only `results`,
-   * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
-   * expert go on with what checks and people say about its pull requests. "handover" is where the
-   * user has put someone else in charge.
+   * "webApp" that an expert has started the web app of a repository, "file" that someone saved a result in
+   * the project, and "steps" that an expert has named those of its work. `text` is then the title, if there
+   * is one. The app itself sends "report", which has only `results`, "resume", which has the agent go on
+   * with a reply that was cut off, and "feedback", which has an expert go on with what checks and people
+   * say about its pull requests. "handover" is where the user has put someone else in charge.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -276,6 +276,37 @@ export type Usage = {
   models: string[];
 };
 
+/** The web app that an expert tries, as the pane beside the conversation shows it */
+export type WebAppView = {
+  /** Names the page for the desktop app, which draws it. null once the server has ended */
+  page: string | null;
+  /** The repository that it is from */
+  name: string;
+  /** The server, such as "http://localhost:5173" */
+  address: string;
+  /** What is open there, such as "/orders" */
+  path: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** How wide the page is. null for as wide as its place */
+  width: number | null;
+  /** What the expert is doing on the page */
+  step: WebAppStep | null;
+  /** Whether the user has taken the page over, and the expert waits for it */
+  taken: boolean;
+};
+
+/** What the user does with it */
+export type WebAppWish =
+  | { do: "take" | "give" | "back" | "forward" | "reload" | "start" | "stop" }
+  | { do: "open"; path: string }
+  | { do: "width"; width: number | null };
+
+/** `on` is the text or the name of what it is about, or what is typed, if there is any */
+export type WebAppStep = { kind: (typeof webAppSteps)[number]; on: string };
+
+export const webAppSteps = ["start", "look", "open", "press", "type", "key", "wait", "width"] as const;
+
 export type ChatState = {
   /** What was said in the thread until whoever is in charge now took over */
   before: Message[];
@@ -298,6 +329,7 @@ export type ChatState = {
   kept: number;
   /** What the judge has decided in it */
   judged: JudgedHere;
+  webApp: WebAppView | null;
   /** When the reply goes on that a usage limit has broken off (ISO 8601) */
   resumesAt: string | null;
 };
@@ -319,6 +351,7 @@ export type ChatEvent =
   | { type: "failed"; error: string; limit?: UsageLimit }
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
+  | { type: "webApp"; webApp: WebAppView }
   | { type: "finished" };
 
 /** Why a provider refuses a request that it would answer later */
@@ -493,6 +526,7 @@ export const emptyChat: ChatState = {
   error: null,
   kept: 0,
   judged: { passed: 0, stopped: 0, open: [] },
+  webApp: null,
   resumesAt: null,
 };
 
@@ -538,6 +572,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, kept: event.count };
     case "judged":
       return { ...state, judged: event.judged };
+    case "webApp":
+      return { ...state, webApp: event.webApp };
     case "finished":
       return { ...state, running: false, activity: null };
   }

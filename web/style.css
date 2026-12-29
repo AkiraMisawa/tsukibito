@@ -2591,36 +2591,36 @@ footer.sending {
 }
 
 /*
- * What the automatic mode has checked, beside a conversation. The conversation has no box of its own:
+ * What stands beside a conversation, such as what the automatic mode has checked. The conversation has no box of its own:
  * its parts stand one below the other in a page or a pane, which gets a second column for this.
  */
-:is(.stage, .half):has(> .checks) {
+:is(.stage, .half):has(> .beside) {
   container: talk / inline-size;
   display: grid;
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
 }
 
-.half:not(.panel):has(> .checks) {
+.half:not(.panel):has(> .beside) {
   position: relative;
 }
 
-:has(> .checks) > header {
+:has(> .beside) > header {
   grid-area: 1 / 1 / auto / -1;
 }
 
-:has(> .checks) > .topic {
+:has(> .beside) > .topic {
   grid-area: 2 / 1;
 }
 
-:has(> .checks) > .messages {
+:has(> .beside) > .messages {
   grid-area: 3 / 1;
 }
 
-:has(> .checks) > footer {
+:has(> .beside) > footer {
   grid-area: 4 / 1;
 }
 
-.panel.checks {
+.panel.beside {
   --width: var(--pane-width, 24rem);
   position: relative;
   grid-area: 2 / 2 / -1;
@@ -2629,7 +2629,7 @@ footer.sending {
 }
 
 @container talk (max-width: 46rem) {
-  .panel.checks {
+  .panel.beside {
     position: absolute;
     inset: 0 0 0 auto;
     grid-area: 2 / 1 / -1 / -1;
@@ -2639,7 +2639,7 @@ footer.sending {
 }
 
 @container talk (max-width: 30rem) {
-  .panel.checks {
+  .panel.beside {
     width: 100%;
   }
 }
@@ -2668,21 +2668,132 @@ footer.sending {
   margin-top: 16px;
 }
 
+/* A web app that an expert tries. The desktop app draws the page above its place. */
+.panel.beside.web-app {
+  --width: var(--file-width, 60cqw);
+  display: flex;
+  flex-direction: column;
+}
+
+.panel.web-app > header {
+  gap: 2px;
+  padding: 0 6px;
+}
+
+.web-app > header form {
+  flex: 1;
+  min-width: 6rem;
+}
+
+.web-app > header input {
+  width: 100%;
+  min-height: 1.85rem;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: 400 var(--small) var(--mono);
+}
+
+.web-app > header select {
+  flex: 0 1 auto;
+  min-width: 4rem;
+}
+
+.web-app .icon:disabled {
+  opacity: 0.35;
+}
+
+.web-app > .place {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--side);
+}
+
+.web-app > .place img {
+  height: 100%;
+}
+
+.web-app .ended {
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  max-width: 26rem;
+  padding: 16px;
+  text-align: center;
+}
+
+.web-app .ended > * {
+  margin: 0;
+}
+
+.panel.pane.web-app > .log {
+  margin: 0;
+  padding: 0;
+}
+
+.web-app > .log pre {
+  max-height: 12rem;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  font-size: var(--small);
+}
+
+.web-app > .acting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.8rem;
+  padding: 4px 8px 4px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--bubble);
+}
+
+.web-app > .acting[hidden] {
+  display: none;
+}
+
+.web-app > .acting span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-app-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-block: 1px solid var(--rule);
+}
+
 /* A file can be as wide as a table */
 .panel.pane.reading {
   --width: var(--file-width, 50%);
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole) {
+.with-panel:has(> .whole, > .pane > .web-app) {
   position: relative;
 }
 
-.with-panel:has(> .whole) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > .web-app) > .half:not(.pane) {
   visibility: hidden;
 }
 
-.panel.pane.whole {
+/* A web app beside a thread in a pane needs the room, too. */
+.panel.pane:is(.whole, :has(> .web-app)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -2690,7 +2801,7 @@ footer.sending {
   border-left: 0;
 }
 
-.whole > .edge {
+:is(.whole, :has(> .web-app)) > .edge {
   display: none;
 }
 
@@ -5184,7 +5295,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane.whole {
+  .panel.pane:is(.whole, :has(> .web-app)) {
     width: 100%;
   }
 }

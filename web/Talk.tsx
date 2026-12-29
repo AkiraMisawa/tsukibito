@@ -97,6 +97,8 @@ import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useKeptState } from "./useWayBack.ts";
+import { WebAppLine } from "./WebAppLine.tsx";
+import { WebAppPane } from "./WebAppPane.tsx";
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -147,7 +149,7 @@ export function Talk(props: TalkProps) {
   const people = usePeople();
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** Everything of the thread, whoever was in charge of it */
-  const messages = useMemo(() => [...chat.before, ...chat.messages], [chat.before, chat.messages]);
+  const messages = useMemo(() => withLastWebApp([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -163,8 +165,13 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** Whether what the automatic mode has checked stands beside the conversation */
-  const [showsChecks, setShowsChecks] = useKeptState(`${place} checks`, false);
+  /** What stands beside the conversation: what the automatic mode has checked, or the web app. Undefined until the user has chosen */
+  const [beside, setBeside] = useKeptState<"checks" | "webApp" | null | undefined>(`${place} beside`, undefined);
+  const { webApp } = chat;
+  const canShowWebApp = webApp !== null && window.desktop !== undefined;
+  const showsWebApp = beside === "webApp" && canShowWebApp;
+  // Where there is room, whoever hasn't closed it sees at once what an expert tries.
+  if (beside === undefined && !inPane && canShowWebApp && webApp.page) setBeside("webApp");
   /** Set anew whenever the user has said what the message is about, and goes on in the text */
   const [aim, setAim] = useState<{ proposal?: string } | null>(null);
 
@@ -689,6 +696,13 @@ export function Talk(props: TalkProps) {
           renderRequest={renderRequest}
           renderResult={renderResult}
           renderFile={renderFile}
+          renderWebApp={(name) => (
+            <WebAppLine
+              name={name}
+              webApp={webApp}
+              onOpen={canShowWebApp && !showsWebApp ? () => setBeside("webApp") : undefined}
+            />
+          )}
           renderSteps={({ id, steps }) => {
             const isCurrent = id === current?.id;
             const state = (isCurrent && request?.state) || "queued";
@@ -815,8 +829,8 @@ export function Talk(props: TalkProps) {
               <button
                 type="button"
                 className="kept"
-                aria-expanded={showsChecks}
-                onClick={() => setShowsChecks(!showsChecks)}
+                aria-expanded={beside === "checks"}
+                onClick={() => setBeside(beside === "checks" ? null : "checks")}
               >
                 {texts.checks.open(stopped)}
               </button>
@@ -830,18 +844,35 @@ export function Talk(props: TalkProps) {
           </Composer>
         )}
       </footer>
-      {showsChecks && (
+      {showsWebApp && (
+        <WebAppPane
+          key={chatId}
+          chatId={chatId!}
+          webApp={webApp}
+          person={person}
+          running={chat.running}
+          onClose={() => setBeside(null)}
+          onError={report}
+        />
+      )}
+      {beside === "checks" && (
         <ChecksPane
           chatId={chatId!}
           judged={chat.judged}
           running={chat.running}
           onAllow={(ids) => allow(chatId!, ids)}
-          onClose={() => setShowsChecks(false)}
+          onClose={() => setBeside(null)}
           onError={report}
         />
       )}
     </ReplyContext>
   );
+}
+
+/** Leaves out where a web app was started before the last time. Only that one can still run. */
+function withLastWebApp(messages: Message[]): Message[] {
+  const last = messages.findLast(({ role }) => role === "webApp");
+  return messages.filter((message) => message.role !== "webApp" || message === last);
 }
 
 /** Finds which answer belongs to which question. The same expert can have been asked several times. */

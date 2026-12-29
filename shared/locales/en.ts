@@ -1,3 +1,5 @@
+import type { WebAppStep } from "../chat.ts";
+
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
   languageName: "English",
@@ -13,6 +15,9 @@ export const en = {
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
     "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
+    "web-app-over": () => "The web app has ended.",
+    "web-app-elsewhere": () => "Only pages of this web app can be opened here.",
+    "web-app-not-started": () => "The web app didn't start. The messages of the server say why.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
       `Set the environment variable ${variable} to your Azure OpenAI API key, then restart.`,
@@ -1416,6 +1421,52 @@ export const en = {
     site: "Commands can reach",
     command: "Can run outside of the sandbox:",
     byUser: "(allowed by you)",
+  },
+  /** The web app that an expert tries */
+  webApp: {
+    /** In the conversation, before the name of the repository */
+    line: "Web app",
+    starting: "is starting",
+    running: "is running",
+    stopped: "has stopped",
+    open: "Open beside",
+    close: "Close",
+    title: (name: string) => `Web app: ${name}`,
+    back: "Back",
+    forward: "Forward",
+    reload: "Reload",
+    address: "Address",
+    width: "Width of the page",
+    full: "As wide as here",
+    tablet: "768 Tablet",
+    phone: "390 Phone",
+    more: "More",
+    log: "Messages of the server",
+    closeLog: "Close the messages",
+    noLog: "The server has said nothing yet.",
+    stop: "Stop the server",
+    start: "Start",
+    /** In place of the page */
+    isStarting: (name: string) => `${name} is starting`,
+    hasStopped: (name: string) => `${name} has stopped`,
+    endedHint: "Start it again to see the page. The expert can do that, too.",
+    take: "Take over",
+    giveBack: (name: string) => `Give back to ${name}`,
+    taken: (name: string) => `You have the page. ${name} waits.`,
+    free: (name: string) => `Try it yourself. ${name} sees the page as you leave it.`,
+    /** What the expert does, after its name */
+    does: (name: string, step: string) => `${name}: ${step}`,
+    working: "at work",
+    steps: {
+      start: () => "starts the server",
+      look: () => "looks at the page",
+      open: (on: string) => `opens ${on || "/"}`,
+      press: (on: string) => (on ? `presses “${on}”` : "presses a button"),
+      type: (on: string) => (on ? `types “${on}”` : "empties a field"),
+      key: (on: string) => `presses the key ${on}`,
+      wait: (on: string) => `waits for “${on}”`,
+      width: () => "changes the width",
+    } satisfies Record<WebAppStep["kind"], (on: string) => string>,
   },
   permissions: {
     title: "Permissions",

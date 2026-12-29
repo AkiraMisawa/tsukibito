@@ -10,6 +10,7 @@ import {
   type MenuItemConstructorOptions,
   nativeImage,
   powerMonitor,
+  type Rectangle,
   session,
   shell,
   systemPreferences,
@@ -24,7 +25,7 @@ import { explain } from "../shared/problems.ts";
 import { useShellPath } from "./environment.ts";
 import { barsPicture, picture } from "./picture.ts";
 import { Updates } from "./updates.ts";
-import { openView } from "./view.ts";
+import { hideViews, openView, pictureOf, placeView } from "./view.ts";
 
 const NAME = "tsukibito";
 const MAC = process.platform === "darwin";
@@ -74,6 +75,10 @@ async function start(): Promise<void> {
   });
   powerMonitor.on("shutdown", () => (ending = true));
   ipcMain.on("show", show);
+  ipcMain.on("place", (_, id: string, bounds: Rectangle | null) => {
+    placeView(window, id, bounds && zoomed(bounds, window.webContents.zoomFactor));
+  });
+  ipcMain.handle("still", (_, id: string) => pictureOf(id));
 
   await window.loadURL(address);
   const atLogin = process.argv.includes("--hidden") || app.getLoginItemSettings().wasOpenedAtLogin;
@@ -113,6 +118,7 @@ function createWindow(address: string): BrowserWindow {
   const { webContents } = created;
   // The page asks before it is closed, but Electron can only refuse without asking.
   webContents.on("will-prevent-unload", (event) => event.preventDefault());
+  webContents.on("did-navigate", hideViews);
   webContents.setWindowOpenHandler(({ url }) => {
     openLink(url);
     return { action: "deny" };
@@ -132,6 +138,12 @@ function createWindow(address: string): BrowserWindow {
     if (isEditable || selectionText) Menu.buildFromTemplate(items).popup({ window: created, x, y });
   });
   return created;
+}
+
+/** Where something of the page is in the window */
+function zoomed({ x, y, width, height }: Rectangle, factor: number): Rectangle {
+  const [left, top, right, bottom] = [x, y, x + width, y + height].map((value) => Math.round(value * factor));
+  return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
 }
 
 /** The icon in the notification area of Windows or in the menu bar of a Mac */

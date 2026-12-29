@@ -23,6 +23,8 @@ export class ToolEvents {
   readonly #changes = new Set<string>();
   /** The running calls of open_repository and ask_for_access */
   readonly #openings = new Set<string>();
+  /** The running calls of start_web_app */
+  readonly #starts = new Set<string>();
   /** The running calls of save_to_project */
   readonly #savings = new Set<string>();
   /** The running calls that say how far the work is, and whether they do so beside those that do it */
@@ -43,6 +45,7 @@ export class ToolEvents {
     if (tool === "draw_graph") this.#graphs.set(id, input as never);
     if (tool === "propose_change") this.#changes.add(id);
     if (tool === "open_repository" || tool === "ask_for_access") this.#openings.add(id);
+    if (tool === "start_web_app") this.#starts.add(id);
     if (tool === "save_to_project") this.#savings.add(id);
     if (tool !== "ask_expert") return [activity];
 
@@ -72,6 +75,10 @@ export class ToolEvents {
     if (this.#openings.delete(id) && log !== undefined) {
       const { access } = JSON.parse(log);
       return [{ type: "message", message: { id, role: "access", text: "", access } }, done];
+    }
+    if (this.#starts.delete(id) && log !== undefined) {
+      const { webApp } = JSON.parse(log);
+      return [{ type: "message", message: { id, role: "webApp", text: webApp } }, done];
     }
     if (this.#savings.delete(id) && log !== undefined) {
       const saved: SavedFile = JSON.parse(log);
