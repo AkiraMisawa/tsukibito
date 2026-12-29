@@ -1,9 +1,21 @@
+import type { Brief } from "../shared/brief.ts";
 import type { TalkPart } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
+/** What tsukibito told the user at the beginning of a day */
+export type Told = {
+  brief: Brief;
+  /** What the model hears of it */
+  lines: string[];
+};
+
 /** A conversation of the SDK, and the day on which it began */
-type Part = Pick<TalkPart, "day"> & { id: string };
+type Part = Pick<TalkPart, "day"> & {
+  id: string;
+  /** Only the first part of a day has it */
+  told?: Told;
+};
 
 /**
  * The conversation with tsukibito that goes on from day to day. The SDK has one conversation for each
@@ -36,8 +48,8 @@ export class Ongoing {
     return this.#parts[this.numberOf(id) - 1];
   }
 
-  add(id: string): void {
-    this.#parts.push({ id, day: localDay(new Date()) });
+  add(id: string, told?: Told): void {
+    this.#parts.push({ id, day: localDay(new Date()), told });
     this.#save();
   }
 

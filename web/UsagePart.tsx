@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
+import { stateOf } from "../shared/chatState.ts";
 import { localDay } from "../shared/days.ts";
 import type { Project, ProjectFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { fetchProjectFiles } from "./api.ts";
 import { useLanguage, useTexts } from "./language.ts";
-import { stateOf } from "./requests.ts";
 import { CostNotes, MonthTotal, useUsage } from "./Spending.tsx";
 import { conversationTable, tokenKinds } from "./usageTable.ts";
 

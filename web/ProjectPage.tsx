@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import { stateOf } from "../shared/chatState.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
@@ -17,7 +18,6 @@ import { chatLink, noteLink, pageLink, projectLink, readNotePlace, type ProjectV
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { initialListView, RequestList } from "./RequestList.tsx";
-import { stateOf } from "./requests.ts";
 import { Tabs } from "./Tabs.tsx";
 import { TitleField } from "./TitleField.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";

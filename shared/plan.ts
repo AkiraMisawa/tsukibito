@@ -1,7 +1,7 @@
 import type { Meeting } from "./calendar.ts";
 import type { Config } from "./config.ts";
 import { addDays, localDay, minutesOf, toMinutes, weekdayOf } from "./days.ts";
-import type { Task } from "./tasks.ts";
+import type { PlannedAt, Task } from "./tasks.ts";
 
 const END_OF_DAY = 24 * 60;
 /** How many days the plan looks ahead, so that it ends even if no day has time for work */
@@ -81,6 +81,33 @@ export function lateTasks({ days }: Plan, tasks: Task[], now: Date): Set<Task> {
     if (!task.doneAt && task.due && minutes < task.minutes) late.add(task);
   }
   return late;
+}
+
+/** When a plan begins with a task. null if it has no time for it */
+export function plannedAt(task: Task | null, { days }: Plan): PlannedAt | null {
+  for (const { day, blocks } of days) {
+    const block = blocks.find((block) => block.task.id === task?.id);
+    if (block) return { day, at: block.from };
+  }
+  return null;
+}
+
+/** The next working day after a day. null if there is none for long */
+export function nextWorkday(day: string, situation: Omit<Situation, "now">): string | null {
+  for (let count = 1; count <= DAYS_AHEAD; count++) {
+    const next = addDays(day, count);
+    if (isWorkday(next, situation)) return next;
+  }
+  return null;
+}
+
+/** What puts a task off to a day. Whoever asked has to agree if it was due before. */
+export function putOff({ start, due }: Task, day: string): Partial<Task> {
+  return {
+    day,
+    ...(start && start > day && { start: null }),
+    ...(due && due < day && { due: day, dueTime: null }),
+  };
 }
 
 /** Whether the user works on this day at all */

@@ -61,7 +61,7 @@ test("the app opens where the conversation has ended", { tags: ["CHAT-15", "CHAT
   await pass(1);
   await expect.poll(lines).toEqual([nameDay(0), nameDay(1)]);
   await main().getByText("The limit is 40 boxes").waitFor();
-  await main().getByText("Nothing needs your decision now").waitFor();
+  await main().getByText("Nothing needs your decision now").nth(1).waitFor();
   expect(await message().inputValue()).toBe("Good mor");
   await say("Good morning");
   await expect.poll(() => reply().count()).toBe(2);
@@ -111,7 +111,8 @@ test("the end of the day before is there at once on the next day", { tags: ["CHA
   expect(await main().textContent()).toBe("");
   part.resolve();
   await main().getByText("The limit is 40 boxes").waitFor();
-  await main().getByText("Nothing needs your decision now").waitFor();
+  // Each day has a brief of its own.
+  await main().getByText("Nothing needs your decision now").nth(1).waitFor();
 });
 
 test("the keys bring back what was written on the days before", { tags: ["CHAT-14", "CHAT-15"] }, async () => {
@@ -176,7 +177,7 @@ test("an earlier day leads to where the conversation is now", { tags: ["CHAT-15"
   await restartWith({ words: ["Noted."] });
   await said(["The limit is 40 boxes", "Good morning"]);
   await open();
-  await main().getByText("Good morning").waitFor();
+  await main().getByText("Good morning", { exact: true }).waitFor();
   await tab("All requests").click();
   await page.getByRole("searchbox").fill("40 boxes");
   await page.getByRole("gridcell", { name: /40 boxes/ }).first().click();
@@ -184,14 +185,14 @@ test("an earlier day leads to where the conversation is now", { tags: ["CHAT-15"
   await expect.poll(lines).toEqual([nameDay(0)]);
   expect(await message().count()).toBe(0);
   await page.getByRole("contentinfo").getByRole("link", { name: "Go to where it is now" }).click();
-  await main().getByText("Good morning").waitFor();
+  await main().getByText("Good morning", { exact: true }).waitFor();
   await message().waitFor();
 
   // Without today, the conversation ends with the day before.
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByText("This deletes only this day or topic").waitFor();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect.poll(() => main().getByText("Good morning").count()).toBe(0);
+  await expect.poll(() => main().getByText("Good morning", { exact: true }).count()).toBe(0);
   await main().getByText("The limit is 40 boxes").waitFor();
   await expect.poll(lines).toEqual([nameDay(0), nameDay(1)]);
   await person("tsukibito").click();

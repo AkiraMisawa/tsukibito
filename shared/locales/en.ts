@@ -1028,6 +1028,30 @@ export const en = {
     origins: { user: "You", automatic: "Automatic", expert: "Another expert" },
   },
 
+  /** What tsukibito tells at the beginning of a day */
+  brief: {
+    greetings: { morning: "Good morning.", afternoon: "Good afternoon.", evening: "Good evening." },
+    withoutModel: "Put together without a model",
+    parts: {
+      decisions: "For you to decide",
+      time: "Time that is missing",
+      ended: "Done while you were away",
+      today: "Today",
+    },
+    overdue: "Overdue",
+    inTime: "Everything can be done in time.",
+    canWait: (title: string, time: string, day: string) =>
+      `If "${title}" (${time}) waits until ${day}, everything else can be done in time.`,
+    putOff: (day: string) => `Put it off until ${day}`,
+    /** `end` is when the plan ends the last one */
+    tasks: (count: number, end: string) => `${count === 1 ? "1 task" : `${count} tasks`}, done by ${end} if all goes to plan.`,
+    meetings: (count: number, time: string, title: string) =>
+      count === 1 ? `1 meeting, at ${time}: ${title}.` : `${count} meetings, the first at ${time}: ${title}.`,
+    plan: "Plan",
+    nothingPlanned: "Nothing is planned.",
+    settings: "Customize",
+  },
+
   home: {
     decisions: (count: number) =>
       count === 0
@@ -1840,6 +1864,15 @@ export const en = {
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
         help: "What experts may use per day for tasks that they begin by themselves. After that, they ask first. Which experts may do that is in their own settings.",
+      },
+      "brief.notify": {
+        title: "Notify you when the day begins",
+        help: "Says that tsukibito's message for the day is there, on working days, as long as the app runs and may notify you. The message itself is always there.",
+      },
+      "brief.time": { title: "Time of the message for the day", help: "When the app notifies you." },
+      "brief.parts": {
+        title: "What the message for the day is about",
+        help: "The app puts it together from what it knows. No model is asked, so it costs no tokens.",
       },
       "workday.days": { title: "Working days", help: "Single days off are set in the calendar." },
       "workday.buffer": {

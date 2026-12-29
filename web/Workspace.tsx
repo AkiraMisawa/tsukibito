@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import type { Models } from "../shared/chat.ts";
+import { needsUser, stateOf } from "../shared/chatState.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
 import type { SettingsView } from "../shared/settings.ts";
@@ -13,6 +14,7 @@ import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { NewProject } from "./NewProject.tsx";
 import { meet, PeopleContext, REVIEWER } from "./people.ts";
+import { PlanPane } from "./PlanPane.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
@@ -28,7 +30,6 @@ import {
   type Place,
 } from "./place.ts";
 import { RequestsPage } from "./RequestsPage.tsx";
-import { needsUser, stateOf } from "./requests.ts";
 import { ReviewPage } from "./ReviewPage.tsx";
 import { ReviewsPage } from "./ReviewsPage.tsx";
 import { linkToExpert, Roster } from "./Roster.tsx";
@@ -38,7 +39,6 @@ import { StageHeader } from "./StageHeader.tsx";
 import { StandardsPage } from "./StandardsPage.tsx";
 import { Tabs, type Tab } from "./Tabs.tsx";
 import { Talk } from "./Talk.tsx";
-import { TaskBrief } from "./TaskBrief.tsx";
 import { TasksPage } from "./TasksPage.tsx";
 import { TriggersPage } from "./Triggers.tsx";
 import { UsagePage } from "./UsagePage.tsx";
@@ -46,6 +46,7 @@ import { useBoard } from "./useBoard.ts";
 import { useNotifications } from "./useNotifications.ts";
 import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
+import { useBriefNotification } from "./useBriefNotification.ts";
 import { usePane, type Pane } from "./usePane.ts";
 import { useShortcutHint } from "./shortcuts.ts";
 import { useRoster } from "./useRoster.ts";
@@ -83,7 +84,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   const inSettings = place.kind === "settings";
   const current = chats.find(({ part }) => part?.isCurrent)?.id ?? null;
-  const chatId = place.kind === "chat" ? place.id : place.kind === "home" ? (started?.ongoing ? started.id : current) : null;
+  const isHome = place.kind === "home";
+  const chatId = place.kind === "chat" ? place.id : isHome ? (started?.ongoing ? started.id : current) : null;
   const chat = chats.find(({ id }) => id === chatId);
   const begun = started?.id === chatId ? started : undefined;
   const projectId = place.kind === "project" ? place.id : (begun?.project ?? chat?.project);
@@ -91,13 +93,15 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const open = useOpenChats(place, project, chats, started?.id);
   const inProjectSettings = place.kind === "project" && place.view === "settings";
   const isLoaded = overview !== emptyOverview;
+  const hasPlan = isHome && !!board && (board.open.length > 0 || board.situation.meetings.some(({ day }) => day >= board.today));
   const pane = usePane(
     isLoaded ? namesInPane(place) || open.request !== null : undefined,
-    !!chat?.request?.review || (!!project && !inProjectSettings),
+    !!chat?.request?.review || (!!project && !inProjectSettings) || hasPlan,
   );
   const back = useWayBack(inSettings, chat?.part ? undefined : (chat?.title ?? project?.name));
   /** The request that is on the screen beside a conversation */
   const besideId = pane?.isOpen ? open.request : null;
+  useBriefNotification(board, overview, !!current || (isHome && document.hasFocus()));
   useNotifications(isLoaded ? chats : undefined, projects, [open.talk ?? chatId, besideId]);
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
@@ -333,16 +337,16 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       "new-trigger": texts.triggers.draft,
     };
     const isOngoing = !expertId && (!chatId || !!begun?.ongoing || !!chat?.part);
-    return (
+    const talk = (
       <Talk
-        key={place.kind === "home" ? chatId : location.hash}
+        key={isHome ? chatId : location.hash}
         chatId={chatId}
         expertId={expertId}
         draft={drafts[place.kind]}
         overview={overview}
         models={models}
         settings={settings?.values}
-        brief={!expertId && board && <TaskBrief board={board} />}
+        board={board}
         problem={problem}
         onProblem={setProblem}
         isOngoing={isOngoing}
@@ -350,6 +354,13 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         onStart={(id) => setStarted({ id, expert: expertId, ongoing: isOngoing })}
         onChange={reload}
       />
+    );
+    if (!isHome) return talk;
+    return (
+      <div className="with-panel">
+        <div className="half">{talk}</div>
+        {hasPlan && pane?.isOpen && <PlanPane board={board} />}
+      </div>
     );
   }
 
@@ -439,7 +450,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             {pane && (
               <PaneButton
                 pane={pane}
-                waiting={overview.current.filter((chat) => chat.project === projectId && needsUser(chat)).length}
+                waiting={isHome ? 0 : overview.current.filter((chat) => chat.project === projectId && needsUser(chat)).length}
               />
             )}
           </header>

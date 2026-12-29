@@ -65,8 +65,8 @@ export function Composer(props: Props) {
     const onDrop = (event: DragEvent) => {
       event.preventDefault();
       // With two conversations on the page, only the one that the file is dropped on takes it.
-      const half = form.current!.closest(".half");
-      if (half && !half.contains(event.target as Node)) return;
+      const isOnlyOne = document.querySelectorAll(".composer").length === 1;
+      if (!isOnlyOne && !form.current!.closest(".half")!.contains(event.target as Node)) return;
       if (event.dataTransfer) attach(event.dataTransfer.files);
     };
     addEventListener("dragover", onDragOver);

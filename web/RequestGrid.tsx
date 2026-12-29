@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import { stateOf } from "../shared/chatState.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import { formatMoment, toMinute } from "./dates.ts";
@@ -7,7 +8,7 @@ import { Grid, type Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople, workerOn, type People } from "./people.ts";
 import { chatLink } from "./place.ts";
-import { describeReview, stateOf } from "./requests.ts";
+import { describeReview } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 
 export type RequestColumn = keyof Texts["requests"]["columns"];

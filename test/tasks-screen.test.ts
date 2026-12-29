@@ -196,8 +196,8 @@ test("missing time is said before and after", { tags: ["TASK-8", "TASK-16"] }, a
     .getByRole("navigation", { name: "Views" })
     .getByRole("link", { name: "Conversation" })
     .click();
-  await main().getByText("2 tasks are planned for today. 30 min is missing by today.").waitFor();
-  await main().getByRole("link", { name: "See the plan" }).click();
+  await main().getByText("Nothing needs your decision now. 30 min is missing by today.").waitFor();
+  await main().getByText("2 tasks, done by").getByRole("link", { name: "See the plan" }).click();
   await region("Today").waitFor();
 });
 

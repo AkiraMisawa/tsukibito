@@ -1,4 +1,5 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
+import type { Brief } from "./brief.ts";
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
@@ -26,8 +27,9 @@ export type Message = {
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says.
    * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
    * only the topic is another one.
+   * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "part";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "part" | "brief";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -53,6 +55,7 @@ export type Message = {
   steps?: Steps;
   trials?: Trial[];
   edits?: TaskEdit[];
+  brief?: Brief;
 };
 
 /** Something that an expert has tried on a page of its web app */

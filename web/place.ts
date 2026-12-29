@@ -54,6 +54,7 @@ export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
 export const settingsLink = `#${SETTINGS}`;
 export const permissionsLink = `#${SETTINGS}/${PERMISSIONS}`;
 export const secretsLink = `#${SETTINGS}/${SECRETS}`;
+export const briefSettingsLink = `#${SETTINGS}/brief.notify`;
 export const voiceLink = `#${SETTINGS}/${VOICE}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;

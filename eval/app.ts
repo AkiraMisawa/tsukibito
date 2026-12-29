@@ -47,6 +47,7 @@ beforeAll(async () => {
     parallelRequests: () => config.parallelRequests,
     permissions: () => config.permissions,
     tasks,
+    briefParts: () => config.brief.parts,
     situation: async () => ({ workday: config.workday, meetings: [], daysOff: [], now: new Date() }),
     tokensPerDay: {
       tasks: () => config.taskTokensPerDay,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { addDays, localDay, minutesOf, TIME_PATTERN, toTime } from "../shared/days.ts";
-import { lateTasks, makePlan, type Plan, type Situation } from "../shared/plan.ts";
-import { USUAL_MINUTES, type PlannedAt, type Task, type TaskDraft, type TaskEdit } from "../shared/tasks.ts";
+import { lateTasks, makePlan, plannedAt, putOff, type Plan, type Situation } from "../shared/plan.ts";
+import { USUAL_MINUTES, type Task, type TaskDraft, type TaskEdit } from "../shared/tasks.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { taskChangeSchema, type Tasks } from "./tasks.ts";
 
@@ -84,7 +84,7 @@ export class TaskDesk {
     const plan = makePlan(this.#open(), situation);
     const edits = changed.map(({ before, after }) => ({
       ...{ before, after },
-      planned: { before: beginOf(before, planBefore), after: beginOf(after, plan) },
+      planned: { before: plannedAt(before, planBefore), after: plannedAt(after, plan) },
     }));
     const left = edits.flatMap(({ after }) => (after && !after.doneAt ? [after.id] : []));
     const text = [
@@ -132,9 +132,8 @@ function readChange({ task: _, due, day, delete: isGone, ...rest }: Wish, task: 
   if (due !== undefined) [change.due, change.dueTime] = readDue(due);
   if (day !== undefined) {
     change.day = day || null;
-    if (day && task?.start && task.start > day) change.start = null;
-    // Whoever puts it off beyond its due date has to agree on a new one. The screen shows the old one.
-    if (day && due === undefined && task?.due && task.due < day) [change.due, change.dueTime] = [day, null];
+    // What the user has said about the due date counts more.
+    if (day && task) Object.assign(change, { ...putOff(task, day), ...(due !== undefined && { due: change.due, dueTime: change.dueTime }) });
   }
   const read = taskChangeSchema.safeParse(change);
   if (!read.success) throw new Error(`Nothing was changed. ${z.prettifyError(read.error)}`);
@@ -146,14 +145,6 @@ function readDue(text: string): [day: string | null, time: string | null] {
   const [day = "", time = null] = text.split(/[ T]/);
   if (time !== null && !TIME_PATTERN.test(time)) throw new Error("Nothing was changed. Write a time as HH:mm");
   return [day, time];
-}
-
-function beginOf(task: Task | null, { days }: Plan): PlannedAt | null {
-  for (const { day, blocks } of days) {
-    const block = blocks.find((block) => block.task.id === task?.id);
-    if (block) return { day, at: block.from };
-  }
-  return null;
 }
 
 /** Those that come first in the plan, and at the end those without a time */
@@ -172,7 +163,7 @@ function describeTasks(tasks: Task[], plan: Plan, now: Date): string[] {
     "Open tasks: id | title | who asked | due | minutes left | begins in the plan",
     ...tasks.map((task) => {
       const { id, title, asker, due, dueTime, minutes, help } = task;
-      const begin = beginOf(task, plan);
+      const begin = plannedAt(task, plan);
       const place = begin ? `${begin.day} ${toTime(begin.at)}` : "no time found";
       const notes = [late.has(id) && "too late", help && !help.minutes && "an expert is at work"];
       const cells = [shortId(id), oneLine(title), asker, [due, dueTime].filter(Boolean).join(" "), minutes];

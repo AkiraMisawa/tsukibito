@@ -1016,6 +1016,11 @@ li:nth-child(3n) .eyes {
   overflow-wrap: anywhere;
 }
 
+.name > small {
+  margin-left: 6px;
+  font-weight: 400;
+}
+
 .line.activity {
   align-items: center;
 }
@@ -1048,6 +1053,14 @@ li:nth-child(3n) .eyes {
 
 .brief + a {
   display: inline-block;
+  margin-top: 6px;
+}
+
+.brief li > :is(.inquiry, a:last-child) {
+  flex-basis: 100%;
+}
+
+.label ~ :is(p, .edits) {
   margin-top: 6px;
 }
 
@@ -3029,6 +3042,35 @@ footer.sending {
 
 .pane details {
   margin-top: 10px;
+}
+
+/* There is no room for both. */
+.half:has(> .beside) + .plan {
+  display: none;
+}
+
+.day-plan {
+  margin-bottom: 20px;
+}
+
+.day-plan li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.day-plan .over {
+  opacity: 0.55;
+}
+
+.day-plan time {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-plan li small {
+  display: block;
 }
 
 .pane section ul + details {

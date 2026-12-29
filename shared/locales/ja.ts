@@ -978,6 +978,27 @@ export const ja: Texts = {
     origins: { user: "自分", automatic: "自動実行", expert: "ほかの専門家" },
   },
 
+  brief: {
+    greetings: { morning: "おはようございます。", afternoon: "こんにちは。", evening: "こんばんは。" },
+    withoutModel: "モデルを使わずに作成",
+    parts: {
+      decisions: "決めてほしいこと",
+      time: "足りない時間",
+      ended: "いない間に終わったこと",
+      today: "今日の予定",
+    },
+    overdue: "期限を過ぎたもの",
+    inTime: "期限のあるタスクは、すべて間に合います。",
+    canWait: (title, time, day) => `「${title}」（${time}）を${day}に回せば、残りは間に合います。`,
+    putOff: (day) => `${day}に回す`,
+    tasks: (count, end) => `タスクは${count}件で、${end}に終わる見込みです。`,
+    meetings: (count, time, title) =>
+      count === 1 ? `会議は1つで、${time}の「${title}」です。` : `会議は${count}つで、最初は${time}の「${title}」です。`,
+    plan: "計画",
+    nothingPlanned: "予定はありません。",
+    settings: "内容を変える",
+  },
+
   home: {
     decisions: (count) =>
       count === 0
@@ -1741,6 +1762,15 @@ export const ja: Texts = {
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
         help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",
+      },
+      "brief.notify": {
+        title: "朝の一報を知らせる",
+        help: "付き人のその日の一報ができたことを、仕事の日に通知します。アプリが動いていて、通知が許可されているときだけ届きます。一報そのものは、いつでも会話で読めます。",
+      },
+      "brief.time": { title: "朝の一報の時刻", help: "この時刻に通知します。" },
+      "brief.parts": {
+        title: "朝の一報に入れるもの",
+        help: "アプリが、もう知っていることから組み立てます。モデルを使わないので、トークンはかかりません。",
       },
       "workday.days": { title: "仕事をする曜日", help: "1日だけの休みは、カレンダーで決めます。" },
       "workday.buffer": {

@@ -199,7 +199,8 @@ test(
       page
         .getByRole("listitem")
         .filter({ hasText: `${by} asks:` })
-        .getByRole("link");
+        .getByRole("link")
+        .last();
     expect(await asked("Stock").textContent()).toBe("Count");
     await person("Stock").click();
     await card().getByRole("button", { name: "Allow once" }).click();

@@ -156,6 +156,7 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
                   value={valueOf(setting, values)}
                   view={view}
                   models={models?.options ?? []}
+                  isAim={aim === setting.key}
                   note={notes[setting.key]}
                   onChange={async (value) => onChange(await changeSetting(setting.path, value))}
                 />
