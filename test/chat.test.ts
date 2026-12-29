@@ -264,6 +264,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     // Only the user decides.
     judge: { active: false } as Judge,
     basis: null,
+    before: [],
     complete: (message) => message,
     onEvent: () => {},
     ...options,

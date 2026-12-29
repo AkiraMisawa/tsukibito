@@ -409,6 +409,12 @@ export async function restartProject(id: string): Promise<void> {
 }
 
 /** Moves a conversation into a project, or out of its project with null. */
+/** Puts an expert in charge of a thread, or tsukibito with null. Returns the id that the thread has from then on. */
+export async function changeLead(id: string, expert: string | null): Promise<string> {
+  const response = await send("PUT", `/api/chats/${id}/lead`, { expert });
+  return (await response.json()).id;
+}
+
 export async function moveChat(id: string, project: string | null): Promise<void> {
   await send("PUT", `/api/chats/${id}/project`, { project });
 }

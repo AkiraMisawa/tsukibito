@@ -49,8 +49,8 @@ export class Engines implements Engine {
     return (await Promise.all(this.#all.map((engine) => engine.chats()))).flat();
   }
 
-  read(id: string): Promise<Message[]> {
-    return this.#owner(id).read(id);
+  read(id: string, options?: { graphs: boolean }): Promise<Message[]> {
+    return this.#owner(id).read(id, options);
   }
 
   delete(id: string): Promise<void> {

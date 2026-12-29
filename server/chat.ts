@@ -72,6 +72,8 @@ export type Options = {
   onOpened: (site: string) => void;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
+  /** What was said until whoever works on it took over */
+  before: Message[];
   /** Puts back what the app has left out of a message to the model */
   complete: (message: Message) => Message;
   /** Called with every change, before the views are told */
@@ -116,9 +118,10 @@ export class Chat {
 
   constructor(session: Session, options: Options) {
     this.#session = session;
-    const { complete } = options;
+    const { before, complete } = options;
     this.#state = {
       ...session.state,
+      before,
       messages: session.state.messages.map(complete),
       kept: options.secrets.list(session.id).length,
       judged: { ...options.judged.of(session.id), offer: options.offers.of(session.id) },
