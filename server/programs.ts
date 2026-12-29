@@ -43,6 +43,7 @@ const USUAL_ARGUMENTS = ["--version"];
 const MOST_ROUNDS = 6;
 /** How a shell says that it couldn't start a program */
 const NOT_STARTED = [126, 127];
+const WORDS = /[\w.+@-]+/g;
 const LOOKS_BLOCKED = /not found|no such file|cannot find|can't open|not permitted|permission denied|ENOENT|EPERM|EACCES/i;
 /** Characters at the end of an output, where the reason stands */
 const REASON_LENGTH = 10_000;
@@ -96,7 +97,7 @@ export class Programs {
   async forCommand({ command, output, exitCode }: Failed): Promise<Needs> {
     const reasons = output.slice(-REASON_LENGTH).split("\n").filter((line) => LOOKS_BLOCKED.test(line));
     if (reasons.length === 0 && exitCode !== null && !NOT_STARTED.includes(exitCode)) return NOTHING;
-    return this.#tryAll([command, ...reasons].join("\n").match(/[\w.+@-]+/g) ?? []);
+    return this.#tryAll([command, ...reasons].join("\n").match(WORDS) ?? []);
   }
 
   async #tryAll(names: string[]): Promise<Needs> {
@@ -125,8 +126,10 @@ export class Programs {
       const trial = await start({ hidden: [this.#home, this.#app, ...closed], open });
       const lines = trial?.output.split("\n") ?? [];
       const missing = lines.flatMap((line) => this.#pathsIn(line));
-      if (!trial || trial.code === 0 || (missing.length === 0 && !NOT_STARTED.includes(trial.code))) break;
-      const more = this.#foldersOf(missing).filter((folder) => !open.some((one) => isInside(folder, one)));
+      const more = this.#foldersOf([...missing, ...lines.flatMap(programsIn)])
+        .filter((folder) => !open.some((one) => isInside(folder, one)));
+      if (!trial || trial.code === 0) break;
+      if (missing.length === 0 && more.length === 0 && !NOT_STARTED.includes(trial.code)) break;
       if (more.length === 0) {
         const again = await start({ hidden: [...hidden, ...closed], open: [...open, ...named] });
         if (again?.code === 0) break;
@@ -180,6 +183,15 @@ function isProgram(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The files of the programs that a line names which says that something is missing */
+function programsIn(line: string): string[] {
+  if (!LOOKS_BLOCKED.test(line)) return [];
+  return (line.match(WORDS) ?? []).flatMap((name) => {
+    const path = findProgram(name);
+    return path === null ? [] : filesOf(path);
+  });
 }
 
 /** Every file that starting a program leads to: through links, and by the first line of a script */
