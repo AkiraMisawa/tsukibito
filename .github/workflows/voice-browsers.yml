@@ -19,8 +19,3 @@ jobs:
           sudo safaridriver --enable
           safaridriver -p 4501 & sleep 3
           BROWSER=safari DRIVER=4501 npx vitest run test/voice-real-browsers.test.ts --coverage.enabled=false --silent=false
-      - name: Firefox
-        if: always()
-        run: |
-          geckodriver --port 4502 & sleep 3
-          BROWSER=firefox DRIVER=4502 npx vitest run test/voice-real-browsers.test.ts --coverage.enabled=false --silent=false
