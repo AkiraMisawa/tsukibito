@@ -175,6 +175,7 @@ export const en = {
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",
     ask_for_decision: "Preparing a question",
+    ask_for_access: "Asking for what the sandbox keeps back",
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
     read_knowledge: "Looking through the knowledge of the experts",
@@ -199,8 +200,15 @@ export const en = {
       `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are tested are published without asking you, as you have allowed for the repository."}`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
+    /** Above the reason that an expert gives */
     said: "Reason in the words of the expert",
+    commandOutside: "May I run this command outside of the sandbox?",
+    commandInCopy: (repository: string) =>
+      `It runs in the copy of ${repository}, outside of the sandbox and with all your rights.`,
     commandRights: "It runs outside of the sandbox, with all your rights.",
+    folder: "May the expert read this folder?",
+    file: "May the expert read this file?",
+    onlyReads: "Only for reading. The expert can't change or delete anything there.",
     network: "May commands in this conversation connect to this site?",
     latestCommands: "One of the latest commands wants to connect:",
     standard: "May I have reviews check this from now on?",
@@ -211,6 +219,7 @@ export const en = {
       `${repository}: ${branch}, for ${base}`,
     allow: "Allow",
     allowOnce: "Allow once",
+    allowForRequest: "Allow for this request",
     allowPage: (site: string) => `Allow ${site} in this conversation`,
     allowTool: (tool: string) => `Allow ${tool} in this conversation`,
     allowWrite: "Allow writing knowledge and skills in this conversation",
@@ -218,6 +227,12 @@ export const en = {
     range: "What to always allow",
     onlySite: (site: string) => `Only ${site}`,
     allSites: (below: string) => `All of ${below}`,
+    alwaysHere: "Always allow in this repository",
+    alwaysReach: (place: string) =>
+      `"Always" holds only for work on ${place}, until you take it back in the settings.`,
+    alwaysCommand: (place: string) =>
+      `"Always" holds only for exactly this command in ${place}, which then runs without a question, also in the automatic mode. You can take it back in the settings.`,
+    neverHere: "You are asked about this each time, because it may do something that can't be undone or send something.",
     alwaysPage: (site: string) =>
       `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
     alwaysTool: (server: string) =>
@@ -1369,6 +1384,14 @@ export const en = {
     settings: "Permission settings",
     declined: "Each page is checked automatically, as before. You aren't asked about this place again.",
   },
+  /** What was opened for commands, each followed by its name and by who has allowed it */
+  access: {
+    programs: "Commands can read what these programs need:",
+    folder: "Commands can read",
+    site: "Commands can reach",
+    command: "Can run outside of the sandbox:",
+    byUser: "(allowed by you)",
+  },
   permissions: {
     title: "Permissions",
     intro:
@@ -1399,6 +1422,7 @@ export const en = {
     listHint: "When you are asked and choose \"Always allow\", it comes here. What isn't used for 3 months ends by itself.",
     everywhere: "Everywhere",
     byRepository: "By repository",
+    reach: { folder: "Can be read", connection: "Can be reached by commands", command: "Runs outside of the sandbox" },
     tools: (server: string) => `Tools of ${server} that only read`,
     repository: () => "Opening pull requests and adding to them",
     used: (since: string, count: number, last: string) =>

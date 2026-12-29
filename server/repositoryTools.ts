@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isUntested, type PublishedChange } from "../shared/chat.ts";
+import { isUntested, type OpenedAccess, type PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
 import { shorten } from "./difference.ts";
@@ -36,16 +36,40 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           changed: [""],
         });
         const toRead = [...rules, ...reviews.map(({ path }) => path)];
-        const problems = await agent.openPrograms(chatId, directory);
-        return [
+        const { opened, problems } = await agent.openPrograms(chatId, directory);
+        const commands = await agent.openAllowed(chatId, placeOf(repository.address));
+        const text = [
           `Folder: ${directory}`,
           `Branch: ${base}`,
           ...(toRead.length > 0 ? [`Read first, and keep to it: ${toRead.join(", ")}`] : []),
           ...(documents.length > 0 ? [`Design and guidelines: ${documents.join(", ")}`] : []),
           ...(linters.length > 0 ? [`Settings of linters and the like, to run before propose_change: ${linters.join(", ")}`] : []),
           ...(problems.length > 0 ? [`When tried in a sandbox, these didn't start:\n${problems.join("\n")}`] : []),
+          ...(commands.length > 0
+            ? [`The user lets these leave the sandbox. Run them exactly like this, after cd to the folder:\n${commands.join("\n")}`]
+            : []),
           `# Standards of the user\nKeep to them from the start. propose_change needs an answer to every line.\n${listChecks(checksFor(repository))}`,
         ].join("\n");
+        return opened.length > 0 ? reportAccess(text, { kind: "programs", target: opened.join("\n") }) : text;
+      },
+    ),
+    tool(
+      "ask_for_access",
+      "Get what the sandbox keeps from your commands, for what has failed and has no way inside it",
+      z.strictObject({
+        repository: names,
+        kind: z.enum(["folder", "site", "command"]),
+        target: z
+          .string()
+          .trim()
+          .min(1)
+          .describe("The full path of a folder or file, the name of a site, or a command in the copy to run outside of the sandbox"),
+        reason: z.string().trim().min(1).describe("For the user, in a sentence: what failed, and what this is for"),
+      }),
+      async ({ repository: name, kind, target, reason }, { chatId }) => {
+        const { text, granted } = await agent.askForAccess(chatId, { place: placeOf(find(name).address), kind, target, said: reason });
+        // What the judge lets pass is in its record, as every other step.
+        return granted?.by === "user" ? reportAccess(text, granted.access) : text;
       },
     ),
     tool(
@@ -157,4 +181,9 @@ function describeNews({ branches, conflicts, isPart, commit }: News): string {
 /** The log lets ToolEvents show the change in the conversation. */
 function report(text: string, title: string, change: PublishedChange) {
   return { text, log: JSON.stringify({ title, change }) };
+}
+
+/** The same for what was opened */
+function reportAccess(text: string, access: OpenedAccess) {
+  return { text, log: JSON.stringify({ access }) };
 }
