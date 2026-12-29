@@ -46,7 +46,17 @@ async function openIn(hears: string | string[]) {
   };
   const key = (value: string) => call("POST", `${session}/actions`, { actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value }, { type: "keyUp", value }] }] });
   await vi.waitFor(() => run("if (!document.querySelector('button[aria-label=Speak]')) throw 1"), 20_000);
+  if (process.env.FILES) await run("delete window.MediaStreamTrackProcessor");
   await run(`
+    window.contexts = []; window.trace = []; window.volumes = [];
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real { constructor(...given) { super(...given); contexts.push(this); } };
+    const read = AnalyserNode.prototype.getFloatTimeDomainData;
+    AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+      read.call(this, samples);
+      volumes.push(Math.round(1000 * Math.sqrt(samples.slice(-960).reduce((sum, each) => sum + each * each, 0) / 960)));
+    };
+    setInterval(() => trace.push([performance.now(), ...contexts.slice(-2).map((each) => (each.state === "running" ? "" : each.state) + each.currentTime.toFixed(2))].map((each) => typeof each === "number" ? Math.round(each) : each).join(" ")), 250);
     window.sent = []; window.failed = [];
     addEventListener("unhandledrejection", ({ reason }) => failed.push(String(reason)));
     addEventListener("error", ({ message }) => failed.push(message));
@@ -59,6 +69,7 @@ async function openIn(hears: string | string[]) {
     run, press, key,
     text: () => run("return document.querySelector('textarea').value") as Promise<string>,
     sent: () => run("return window.sent") as Promise<number[]>,
+    trace: async () => console.log("TRACE", await run("return trace.splice(0).join(' | ')"), "VOLUMES", await run("return volumes.splice(0).join(' ')")),
     failed: () => run("return window.failed") as Promise<string[]>,
     notes: () => run("return [...document.querySelectorAll('.voice-notes, .voice-bar')].map((each) => each.innerText).join(' | ')") as Promise<string>,
     clock: async (seconds: number) => vi.waitFor(async () => {
@@ -84,12 +95,12 @@ const SPEAKER = `
     await context.resume();
     const [track] = target.stream.getTracks();
     const stop = track.stop.bind(track);
-    track.stop = () => { stop(); before.getTracks().forEach((each) => each.stop()); void context.close(); };
+    track.stop = () => { stop(); before.getTracks().forEach((each) => each.stop()); if (context.state !== "closed") void context.close(); };
     return target.stream;
   };`;
 
 test("text comes at a pause", { tags: ["VOICE-16"], timeout: 90_000 }, async () => {
-  const { run, press, text, sent, clock, notes, failed } = await openIn(["The PLA is red.", "Check the limit."]);
+  const { run, press, text, sent, clock, notes, failed, trace } = await openIn(["The PLA is red.", "Check the limit."]);
   console.log(await run("return navigator.userAgent + ' processor: ' + ('MediaStreamTrackProcessor' in window)"));
   await run(SPEAKER);
   await press("Speak");
@@ -98,14 +109,15 @@ test("text comes at a pause", { tags: ["VOICE-16"], timeout: 90_000 }, async () 
   await press("Make text");
   await vi.waitFor(async () => expect(await text()).toBe("The PLA is red. Check the limit."), 20_000).catch(() => {});
   console.log("RESULT", BROWSER, JSON.stringify({ text: await text(), sent: await sent(), notes: await notes(), failed: await failed() }));
+  await trace();
   expect(await text()).toBe("The PLA is red. Check the limit.");
   expect((await sent()).reduce((sum, each) => sum + each, 0)).toBeGreaterThan(11.5);
   expect(await failed()).toEqual([]);
 });
 
-test("a recording is complete right after another one", { tags: ["VOICE-1"], timeout: 90_000 }, async () => {
-  const { run, press, key, text, sent, clock, failed, notes } = await openIn("Right.");
-  await run(SPEAKER);
+test.for(["pretended", "own"])("a recording is complete right after another one, %s", { tags: ["VOICE-1"], timeout: 90_000 }, async (microphone) => {
+  const { run, press, key, text, sent, clock, failed, notes, trace } = await openIn("Right.");
+  if (microphone === "pretended") await run(SPEAKER);
   const lengths: number[] = [];
   for (let round = 1; round <= 6; round++) {
     await press("Speak");
@@ -118,10 +130,14 @@ test("a recording is complete right after another one", { tags: ["VOICE-1"], tim
     await run("const until = performance.now() + 700; while (performance.now() < until);");
     await press("Make text");
     await vi.waitFor(async () => expect((await sent()).length).toBe(round), 10_000);
-    await vi.waitFor(async () => expect((await text()).match(/Right/g)?.length).toBe(round), 10_000).catch(() => {});
+    // A steady tone, as in Firefox, is no voice.
+    if (microphone === "pretended") await vi.waitFor(async () => expect((await text()).match(/Right/g)?.length).toBe(round), 10_000).catch(() => {});
+    else await sleep(1000);
     lengths.push((await sent()).at(-1)!);
+    if (lengths.at(-1)! < 2.6 || round === 2) await trace();
+    else await run("trace.length = volumes.length = 0");
   }
-  console.log("RESULT", BROWSER, JSON.stringify({ lengths, text: await text(), notes: await notes(), failed: await failed() }));
+  console.log("RESULT", BROWSER, microphone, JSON.stringify({ lengths, text: await text(), notes: await notes(), failed: await failed() }));
   expect(Math.min(...lengths)).toBeGreaterThan(2.6);
   expect(await failed()).toEqual([]);
 });
