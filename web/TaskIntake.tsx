@@ -9,11 +9,26 @@ import { isEnter } from "./enter.ts";
 import { usePeople } from "./people.ts";
 import { MarkedText, TaskFields } from "./TaskFields.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
+import { useUnfinished } from "./unfinished.ts";
 import type { Board } from "./useBoard.ts";
 
 const USUAL_MINUTES = 60;
 const MAX_SOURCE_LENGTH = 20_000;
 const FRIDAY = 4;
+
+type Intake = {
+  text: string;
+  /** When the user began, in ISO 8601. That is what "tomorrow" in the message counts from */
+  since: string;
+  /** What the user has corrected */
+  changes: Partial<TaskDraft>;
+  /** The id of the task whose due date the message changes */
+  changed: string;
+  /** Whether the user wants an expert to do it. Not set as long as they haven't said so */
+  wanted?: boolean;
+};
+
+const NOTHING: Intake = { text: "", since: "", changes: {}, changed: "" };
 
 type Props = {
   board: Board;
@@ -30,18 +45,19 @@ type Props = {
 export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   const { texts, fullDay, nameDue, nameDuration, nameDay } = useTaskTexts();
   const { open, situation, today, plan } = board;
-  const [text, setText] = useState("");
-  /** What the user has corrected */
-  const [changes, setChanges] = useState<Partial<TaskDraft>>({});
-  /** The id of the task whose due date the message changes */
-  const [changed, setChanged] = useState("");
+  const { value: intake, set, finish } = useUnfinished("tasks new", NOTHING, { lasting: true });
+  const { text, since, changes, changed, wanted } = intake;
   /** Who could do it */
   const [helper, setHelper] = useState<TaskHelper | null>(null);
-  /** Whether the user wants that. undefined as long as they haven't said so */
-  const [wanted, setWanted] = useState<boolean>();
   const people = usePeople();
   const input = useRef<HTMLTextAreaElement>(null);
   const heading = useId();
+
+  const setText = (next: (text: string) => string) =>
+    set((now) => {
+      const text = next(now.text);
+      return text ? { ...now, text, since: now.since || new Date().toISOString() } : NOTHING;
+    });
 
   // A message can be pasted anywhere on the page.
   useEffect(() => {
@@ -59,8 +75,8 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   }, []);
 
   const reading = useMemo(
-    () => (text.trim() ? readMessage(text, situation.now, situation.meetings) : null),
-    [text, situation],
+    () => (text.trim() ? readMessage(text, new Date(since), situation.meetings) : null),
+    [text, since, situation],
   );
   const draft: TaskDraft | null = reading && {
     title: reading.title,
@@ -98,14 +114,8 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   }, [isNew, title, source, project, start]);
 
   // A field that loses the focus and the next one can report changes at the same moment.
-  const change = (part: Partial<TaskDraft>) => setChanges((all) => ({ ...all, ...part }));
-
-  function clear() {
-    setText("");
-    setChanges({});
-    setChanged("");
-    setWanted(undefined);
-  }
+  const change = (part: Partial<TaskDraft>) =>
+    set((now) => ({ ...now, changes: { ...now.changes, ...part } }));
 
   /** The expert who begins with the task, by the choice of the user or by itself */
   async function chooseHelper(draft: TaskDraft): Promise<TaskHelper | null> {
@@ -119,12 +129,15 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
   /** The user can go on with the next message at once, and a second Enter doesn't add this one again. */
   async function submit() {
     if (!draft || !(target ? draft.due : draft.title)) return;
-    clear();
+    finish();
     if (await save(draft)) return;
-    setText((next) => (next.trim() ? `${text}\n\n${next}` : text));
-    setChanges((next) => ({ ...changes, ...next }));
-    setChanged((next) => next || changed);
-    setWanted((next) => next ?? wanted);
+    set((next) => ({
+      text: next.text.trim() ? `${text}\n\n${next.text}` : text,
+      since,
+      changes: { ...changes, ...next.changes },
+      changed: next.changed || changed,
+      wanted: next.wanted ?? wanted,
+    }));
   }
 
   /** Returns whether it worked. */
@@ -157,7 +170,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
     return (
       <div className="helper-choice">
         <p>{begins ? texts.helper.begins(name) : texts.helper.canDo(name)}</p>
-        <button type="button" onClick={() => setWanted(!begins)}>
+        <button type="button" onClick={() => set((now) => ({ ...now, wanted: !begins }))}>
           {begins ? texts.helper.notNow : texts.helper.letDo(name)}
         </button>
       </div>
@@ -179,7 +192,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
           aria-label={texts.intake}
           placeholder={texts.intake}
           value={text}
-          onChange={({ target }) => setText(target.value)}
+          onChange={({ target }) => setText(() => target.value)}
           onKeyDown={(event) => {
             if (!isEnter(event)) return;
             event.preventDefault();
@@ -197,7 +210,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
               <select
                 aria-label={texts.changeOrNew}
                 value={changed}
-                onChange={({ target }) => setChanged(target.value)}
+                onChange={({ target }) => set((now) => ({ ...now, changed: target.value }))}
               >
                 <option value="">{texts.isNew}</option>
                 {known.map(({ id, title }) => (
@@ -211,7 +224,12 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
           {target ? (
             <p>{nameDue(draft)}</p>
           ) : (
-            <TaskFields draft={draft} projects={projects} onChange={async (part) => change(part)} />
+            <TaskFields
+              draft={draft}
+              projects={projects}
+              onType={change}
+              onChange={async (part) => change(part)}
+            />
           )}
           {!draft.due && renderDueChoices()}
           {reading!.meeting && draft.dueTime === reading!.dueTime && draft.due === reading!.due && (
@@ -227,7 +245,7 @@ export function TaskIntake({ board, projects, onAdd, onChangeDue }: Props) {
             <button type="submit" className="main" disabled={target ? !draft.due : !draft.title}>
               {target ? texts.applyChange : texts.add}
             </button>
-            <button type="button" className="plain" onClick={clear}>
+            <button type="button" className="plain" onClick={finish}>
               {texts.discard}
             </button>
           </div>

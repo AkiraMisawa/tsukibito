@@ -7,6 +7,7 @@ import type {
   Expert,
   Models,
   UploadedFile,
+  WebAppWish,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
@@ -662,6 +663,16 @@ export async function allowStopped(chatId: string, ids: string[], text: string, 
 /** What the judge has decided in a conversation, newest first */
 export async function fetchChecks(chatId: string): Promise<Judged[]> {
   return (await request(`/api/chats/${chatId}/judged-steps`)).json();
+}
+
+/** Does something with the web app that the expert tries. */
+export async function wishWebApp(chatId: string, wish: WebAppWish): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/web-app`, wish);
+}
+
+/** What the server of the web app has said lately */
+export async function fetchWebAppLog(chatId: string): Promise<string> {
+  return (await (await request(`/api/chats/${chatId}/web-app/log`)).json()).log;
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */

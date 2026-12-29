@@ -1,23 +1,25 @@
-import { useState } from "react";
 import { explain } from "../shared/problems.ts";
 import type { MergeDecision, PullRequest } from "../shared/pullRequests.ts";
 import { LETTERS, Option, OwnAnswer } from "./InquiryCard.tsx";
 import { useTexts } from "./language.ts";
+import { useUnfinished } from "./unfinished.ts";
 
 type Props = {
+  /** Where an answer in the user's own words stays */
+  place: string;
   pullRequest: PullRequest;
   /** Whether the expert can go on. A conversation knows its model only a moment after the page is there */
   ready: boolean;
   onDecide: (decision: MergeDecision) => void;
-  /** Has the expert go on with what the user has written. */
-  onAnswer: (question: string, answer: string) => void;
+  /** Has the expert go on with what the user has written. Returns whether it worked. */
+  onAnswer: (question: string, answer: string) => Promise<boolean>;
 };
 
 /** Lets the user decide whether the app merges a pull request, and says so until it has. */
-export function MergeCard({ pullRequest, ready, onDecide, onAnswer }: Props) {
+export function MergeCard({ place, pullRequest, ready, onDecide, onAnswer }: Props) {
   const all = useTexts();
   const { merge: texts, inquiry } = all;
-  const [written, setWritten] = useState("");
+  const own = useUnfinished(place, "");
   const { url, repository, number, title, checks, merge } = pullRequest;
   const name = all.review.name(repository, number);
 
@@ -37,6 +39,11 @@ export function MergeCard({ pullRequest, ready, onDecide, onAnswer }: Props) {
   /** What nothing has checked, or what GitHub has refused, should be looked at first. */
   const isBest = checks !== null && !merge.problem;
   const best = <> <span className="best">{inquiry.recommended}</span></>;
+
+  async function tell(answer: string) {
+    if (await onAnswer(question, answer)) own.finish();
+  }
+
   return (
     <section className="approval inquiry" aria-label={texts.label}>
       <div className="question">
@@ -67,9 +74,9 @@ export function MergeCard({ pullRequest, ready, onDecide, onAnswer }: Props) {
             <OwnAnswer
               letter={LETTERS[2]!}
               question={question}
-              text={written}
-              onChange={setWritten}
-              onAnswer={ready ? (answer) => onAnswer(question, answer) : undefined}
+              text={own.value}
+              onChange={own.set}
+              onAnswer={ready ? (answer) => void tell(answer) : undefined}
             />
           </li>
         </ul>

@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "vitest";
 import { describePage } from "../server/pageText.ts";
-import { WebPage } from "../server/webPage.ts";
+import { type OpenView, WebPage } from "../server/webPage.ts";
 import { openView } from "./view.ts";
 import { serveWebApp } from "./web-app/start.ts";
 
@@ -167,4 +167,41 @@ test("states and names of a page come through", { tags: ["WEB-5"] }, () => {
   expect(desk).toMatch(/^\[8\] combobox "Desk" of "Desk 0", .*"Desk 29", 2 more$/);
   expect(rest).toEqual([]);
   expect(describePage([])).toBe("");
+});
+
+test("what an expert presses is marked while the user looks on", { tags: ["WEB-6"] }, async () => {
+  const sent: string[] = [];
+  const openShown: OpenView = async (address) => {
+    const view = await openView(address);
+    const send = <T>(method: string, params?: object) => {
+      sent.push(method);
+      return view.send<T>(method, params);
+    };
+    return { ...view, isShown: true, send };
+  };
+  const page = await WebPage.open(openShown, await serveWebApp(), "/");
+  onTestFinished(() => page.close());
+  const said: unknown[] = [];
+  await page.do(`press ${await numberOf(page, "Delete")}`, (step) => void said.push(step));
+  await page.do(`type ${await numberOf(page, "Note")} new note`, (step) => void said.push(step));
+  await page.do(`type ${await numberOf(page, "Note")}`, (step) => void said.push(step));
+  await page.do("press Find", (step) => void said.push(step));
+  expect(said).toEqual([
+    { kind: "press", on: "Delete" },
+    { kind: "type", on: "new note" },
+    { kind: "type", on: "" },
+    { kind: "press", on: "Find" },
+  ]);
+  const steps = ["Overlay.highlightNode", "Overlay.hideHighlight", "Input.dispatchMouseEvent"];
+  const order = sent.filter((method) => steps.includes(method));
+  expect(order.slice(0, 3)).toEqual(steps);
+  expect(order.filter((method) => method === "Overlay.highlightNode")).toHaveLength(4);
+});
+
+test("a page can only be as wide as a screen", { tags: ["WEB-5"] }, async () => {
+  const page = await openPage();
+  await page.do("width 390");
+  expect(await reasonOf(page, "width 90")).toContain("A page can be 240 to 3000 wide");
+  expect(await reasonOf(page, "width wide")).toContain("A page can be 240 to 3000 wide");
+  expect(page.width).toBe(390);
 });

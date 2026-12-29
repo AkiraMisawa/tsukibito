@@ -1,23 +1,17 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import { useTexts } from "./language.ts";
 import { replacePassage, type Passage } from "./passages.ts";
 import { Rewriting } from "./Rewriting.tsx";
 
-type Rewritten = {
-  /** The whole text */
-  text: string;
-  label: string;
+type Rewritten = Omit<ComponentProps<typeof Rewriting>, "required"> & {
   /** What the user is rewriting. "all" is the whole text */
   writing: Passage | "all" | null;
   onBegin: (passage: Passage) => void;
-  /** Gets the whole text. */
-  onSave: (text: string) => Promise<void>;
-  onCancel: () => void;
   /** Adds some of the text to the next message. Not set where there is none */
   onAdd?: (text: string) => void;
 };
 
-/** Set where the user can rewrite a text */
+/** Set where the user can rewrite a text. `text` and what is saved are the whole of it */
 export const RewrittenContext = createContext<Rewritten | null>(null);
 
 /** For `NoteText` */
@@ -28,17 +22,17 @@ export const withRewriting = (passage: Passage, content: ReactNode) => (
 /** A passage that the user can rewrite in its place, or add to a message */
 function PassageView({ passage, children }: { passage: Passage; children: ReactNode }) {
   const texts = useTexts();
-  const { text, label, writing, onBegin, onSave, onCancel, onAdd } = useContext(RewrittenContext)!;
+  const { writing, onBegin, onAdd, ...rewriting } = useContext(RewrittenContext)!;
+  const { text, onSave } = rewriting;
   const { start, end } = passage;
 
   if (writing !== "all" && writing?.start === start) {
     return (
       <Rewriting
-        label={label}
+        {...rewriting}
         text={text.slice(start, end)}
         required={!replacePassage(text, passage, "").trim()}
         onSave={(content) => onSave(replacePassage(text, passage, content))}
-        onCancel={onCancel}
       />
     );
   }

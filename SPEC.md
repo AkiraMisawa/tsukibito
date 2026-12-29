@@ -200,11 +200,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Web apps
 
-- **WEB-1** In the desktop app, an expert tries a web app that it changes, in a browser that the user doesn't see. It names the command that starts the server in its copy, and the app opens the page as soon as the server answers. If it doesn't, the expert learns what the server has said.
+- **WEB-1** In the desktop app, an expert tries a web app that it changes, in a browser of its own. It names the command that starts the server in its copy, and the app opens the page as soon as the server answers. If it doesn't, the expert learns what the server has said.
 - **WEB-2** The server runs without a question in a sandbox that shows it what commands see (**DEV-4**). It writes only to the copy and to temporary files, and reaches neither the network nor other servers on this computer, only a second one of its own. On a computer without this sandbox, it is a command outside of it (**DEV-5**).
-- **WEB-3** Only this computer reaches the server. The app stops one that also answers others, and tells the expert why. The server ends with the conversation, with the app, when the expert starts another one, and 15 minutes after its last use.
+- **WEB-3** Only this computer reaches the server. The app stops one that also answers others, and tells the expert why. The server ends with the conversation, with the app, when the expert starts another one, when the user stops it, and 15 minutes after its last use, unless the user looks at it then.
 - **WEB-4** A page reaches only the server that it comes from. What it would load or open elsewhere, the browser doesn't, and the expert learns the address. The browser shows the user no questions of a page, and forgets everything when the page is closed.
-- **WEB-5** The expert reads a page as text, with its errors and what the server has said since the last time. It presses, types, picks an option, or waits for a text, in several steps at once. If one fails, the rest isn't done, and the expert learns why. It gets a picture only if it asks for one.
+- **WEB-5** The expert reads a page as text, with its errors and what the server has said since the last time. It presses, types, picks an option, waits for a text, or changes the width of the page, in several steps at once. If one fails, the rest isn't done, and the expert learns why. It gets a picture only if it asks for one.
+- **WEB-6** The page stands beside the conversation in the desktop app until the user closes it there, and in the thread of a project once the user opens it. The user goes back and forward, reloads it, opens another address of the web app, and has it as wide as a tablet or a phone. Below the page stands what the expert does on it, and what it is about to press is marked. The user can also read what the server says. Nothing of the app is hidden behind the page.
+- **WEB-7** Whoever presses or types something on the page while the expert is at work takes it over. The expert waits until the user gives it back or the reply ends, takes no further steps then, and sees the page as the user has left it.
+- **WEB-8** The user stops the server and starts it again without a model. The expert learns that it was stopped.
 
 ## Reviews
 
@@ -233,7 +236,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
-- **REQ-8** Work that takes several steps shows them: all of them above its conversation, with those that are done, and the current one wherever the app says that the work is in progress. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done, and when such a request goes on, they are gone.
+- **REQ-8** Work that takes several steps shows them: all of them in a box in its conversation, where the expert has named them, with those that are done, and the current one wherever the app says that the work is in progress. While the list is out of view and the work isn't done, the current step stands above the input, and a click on it leads to the list. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done. New steps after that, or after a message of the user, get a list of their own.
 
 ## Decisions of the user
 
@@ -308,7 +311,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 What the user has to do. No model is involved in any of it.
 
 - **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees. They can write the next message at once, and one that couldn't be saved comes back.
-- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names.
+- **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names. "Tomorrow" is the day after the one on which the user pasted the message, even if they add the task later.
 - **TASK-3** If the message names a meeting that is in the calendar, the task is due when that meeting starts.
 - **TASK-4** A message from somebody with open tasks can move the due date of one of them instead of adding another.
 - **TASK-5** The plan puts the open tasks into the time between the meetings, those that are due first at first. What was not done moves on by itself.
@@ -399,7 +402,7 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-11** When something fails, the screen shows the reason, and what the user typed stays.
 - **SCREEN-12** ⌘ and a number, on Windows and Linux Ctrl and a number, opens one of the first nine entries of the list on the left, from every page and while typing. The numbers are shown while the key is held.
 - **SCREEN-13** ⌘B, on Windows and Linux Ctrl+B, closes the list on the left and opens it again, and so does a button. A list that is closed stays closed after a reload. On a narrow screen it lies over the page and closes when an entry is opened.
-- **SCREEN-14** What the user has typed or attached but not sent stays while they look at something else, and so does what it replies to.
+- **SCREEN-14** What the user has typed, chosen or attached stays while they look at something else, until they send it, save it or give it up. That holds for a message with what it replies to, for every form and text with a button to save it, and for an answer on a card. Only a search, and a field for a single address or word, begins empty again.
 - **SCREEN-15** The settings choose the size of the text, the font, and the font for code. Tables, buttons and fields grow with the text. A change shows at once, and the setting stays in its place.
 - **SCREEN-16** The settings suggest fonts that are on this computer. They name a chosen font that isn't, and the app shows the next one.
 - **SCREEN-17** Code in a reply has the colours of the language that the model names for it, and a button that copies it. Pasted into a terminal, it waits for Enter.
@@ -409,6 +412,8 @@ What the user has to do. No model is involved in any of it.
 - **SCREEN-21** The user drags the edge of the list on the left or of a pane on the right to change its width, or moves it with the arrow keys. A double click on the edge brings the usual width back. The width stays after a reload, and an open file has one of its own. The page beside it always keeps enough room. On a narrow screen the widths are fixed.
 - **SCREEN-22** The settings lead back to the page from which the user has opened them, with a link that has the title of the conversation, and with Escape outside of a text field. A conversation is then at the place where they were reading, and what was open beside it is open again.
 - **SCREEN-23** A field that has no button to save it is saved however the user leaves it: with a click, a key such as ⌘1, or Back in the browser. Until then, a change from elsewhere doesn't replace what they are typing.
+- **SCREEN-24** What is new stays after a reload and a restart, too: a message with what it replies to, but without attached files, and what the user has begun for a project, a task, automatic work, a standard, or a correction of the memory. It stays on this computer, and is deleted with the conversation or the project that it belongs to.
+- **SCREEN-25** If what the user is changing has been changed elsewhere since they began, the form says so before they save it.
 
 ## Desktop app
 
