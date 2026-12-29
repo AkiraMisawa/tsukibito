@@ -57,6 +57,11 @@ export class Unsolved {
     this.#keep(chatId, (one) => one.place !== place);
   }
 
+  /** Whether there are any. */
+  has(chatId: string): boolean {
+    return (this.#commands.get(chatId) ?? []).length > 0;
+  }
+
   /** Returns them and forgets them. Also for when a conversation begins with something else. */
   take(chatId: string): string[] {
     const commands = this.#commands.get(chatId) ?? [];
@@ -68,6 +73,9 @@ export class Unsolved {
     this.#commands.set(chatId, (this.#commands.get(chatId) ?? []).filter(isLeft));
   }
 }
+
+/** What an expert hears if the user doesn't let a command leave the sandbox that has stopped it */
+export const LESS = "ask_for_access can still open a single folder or site to the commands inside it, if that is what was missing.";
 
 /** What an expert hears that is about to end its answer without them */
 export function describeUnsolved(commands: string[]): string {

@@ -49,3 +49,11 @@ test("nothing is left after the user has seen a change, or for the next message"
   expect(unsolved.take("a")).toEqual(["npm test"]);
   expect(unsolved.take("a")).toEqual([]);
 });
+
+test("what fails without a sandbox isn't its doing", { tags: ["DEV-22", "DEV-30"] }, () => {
+  const unsolved = new Unsolved();
+  for (const sandboxed of [false, true]) {
+    unsolved.note("a", { command: `cd "${COPIES[0]!.directory}" && npm test`, output: DENIED, exitCode: 1, sandboxed }, COPIES);
+    expect(unsolved.has("a")).toBe(sandboxed);
+  }
+});
