@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { open, page, person, send } from "./browser.ts";
+import { open, page, person, posts, send } from "./browser.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import { post, restartWith } from "./harness.ts";
@@ -88,6 +88,47 @@ test("the permission of the one who helps is given in the thread, or beside it",
   await expect.poll(() => question.count()).toBe(1);
   await question.getByRole("button", { name: "Deny" }).click();
   await expect.poll(() => question.count()).toBe(0);
+});
+
+test("the thread above a post says how it stands, and opens", { tags: ["THREAD-6", "SCREEN-18"] }, async () => {
+  const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  const steps = ["Count", "Sum up", "Compare", "Correct", "Check", "Publish", "Tell sales"];
+  const show: Call = { by: STOCK, name: "show_steps", args: { steps, done: 2 } };
+  const file: Call = { by: STOCK, name: "save_to_project", args: { kind: "files", name: "pears.csv", content: "4" } };
+  await begin({ words: ["Four ", "pears"], calls: [topic[0]!, show, file], until });
+  const main = page.getByRole("main");
+  const peek = page.locator(".peek:popover-open");
+  const begun = main.getByRole("link", { name: "Working Missing pears Stock" });
+  await begun.hover();
+  await peek.getByText("Compare").waitFor();
+  expect(await peek.locator("p, li").allTextContents()).toEqual([
+    ...["1 earlier step", "Sum up", "Compare", "Correct", "Check", "2 more"],
+  ]);
+
+  // An open window follows the thread. It goes away with the mouse.
+  goOn();
+  await peek.getByText("Four pears").waitFor();
+  await page.mouse.move(0, 0);
+  await expect.poll(() => peek.count()).toBe(0);
+
+  const link = posts().getByRole("link", { name: "Missing pears" });
+  await link.hover();
+  await peek.getByText("Four pears").waitFor();
+  await peek.getByRole("link", { name: "pears.csv" }).waitFor();
+  // The mouse can go into the window.
+  await peek.getByRole("link", { name: "Open the thread" }).hover();
+  await peek.getByRole("link", { name: "Open the thread" }).click();
+  await pane().getByText("Find out why pears are missing").waitFor();
+  await expect.poll(() => link.getAttribute("interestfor")).toBe(null);
+
+  // It also opens where the pane was closed.
+  await page.keyboard.press("ControlOrMeta+.");
+  await expect.poll(() => pane().count()).toBe(0);
+  await link.hover();
+  await peek.waitFor();
+  await link.click();
+  await pane().getByRole("heading", { name: "Missing pears" }).waitFor();
+  await expect.poll(() => peek.count()).toBe(0);
 });
 
 test("a message about what someone else has made goes to whoever is in charge", { tags: ["PROJ-41", "THREAD-4"] }, async () => {

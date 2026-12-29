@@ -203,7 +203,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **ASK-1** When tsukibito or an expert needs a decision, it can ask with choices on a card: up to four questions, each with what follows from a choice, what is recommended, and why. From a table, the user takes any number of rows.
 - **ASK-2** The last choice is an answer in the user's own words. What the user writes anywhere else never counts as the answer.
 - **ASK-3** Such a question holds nothing up. The conversation goes on below it. It stays in its place, also after a restart, until the user answers or closes it, a new one replaces it, or the request is over. An answer that comes later is refused.
-- **ASK-4** The question of an expert also shows in the conversation that asked for the work, with a link to the work of the expert. The answer goes to the expert without a call of tsukibito's model.
+- **ASK-4** The question of an expert also shows in the conversation that asked for the work. The answer goes to the expert without a call of tsukibito's model.
 - **ASK-5** The user can reply to what tsukibito or an expert has said, or to marked words in it. The reply carries the quote. It goes straight to who said it, or to tsukibito if the user prefers.
 - **ASK-6** What the user says to an expert in a conversation of tsukibito is shown there together with the answer. tsukibito hears of both with the next message.
 - **ASK-7** Before deciding, the user can ask back. The question stays open meanwhile.
@@ -263,6 +263,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **THREAD-3** An expert who helps can't ask others, and whoever is in charge can ask only a limited number of times until the user writes again. What automatic work may use counts for all of them together.
 - **THREAD-4** Only whoever is in charge asks the user to decide something. The permissions that a helping expert needs, and the cards for its pull requests, are in the thread and in the conversation of the project. The switch of **DEV-15** counts for the pull requests of everybody who works on the thread.
 - **THREAD-5** The list shows the thread and not its parts. It is in progress for as long as someone helps. Stopping, moving or deleting it does the same with the parts.
+- **THREAD-6** Above what comes from a thread in the conversation of the project, a link names the thread and opens it beside the conversation. While the mouse is on the link, a window shows the steps of a thread that is at work, or else what it needs and has made. It shows nothing for the thread that is open already.
 
 ## Tasks
 

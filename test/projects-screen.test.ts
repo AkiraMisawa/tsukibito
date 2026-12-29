@@ -474,7 +474,7 @@ test("a key closes the pane on the right and opens it again", { tags: ["SCREEN-1
   await pane().getByRole("heading", { name: "Count" }).waitFor();
   await page.keyboard.press("ControlOrMeta+.");
   await pane().waitFor({ state: "hidden" });
-  await page.getByRole("main").getByRole("link", { name: "Count" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Count", exact: true }).click();
   await pane().getByRole("heading", { name: "Count" }).waitFor();
 
   // Another conversation leaves it closed until something is opened in it.
@@ -505,7 +505,7 @@ test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PRO
   await page.getByText("This project is paused.").waitFor();
   expect(await message().count()).toBe(0);
   await pane().getByRole("heading", { name: "In line 1" }).waitFor();
-  await page.getByText("Stock goes on when the project does.").waitFor();
+  await pane().getByText("Goes on when the project does").waitFor();
   await page.getByRole("button", { name: "Resume" }).click();
   await message().waitFor();
   await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
@@ -729,9 +729,7 @@ test("the conversation says when it goes on after a usage limit", { tags: ["CHAT
   await open();
   await goTo("Move the stock");
   await send("Count the stock");
-  const waits = "Stock waits for the end of a usage limit, and then goes on.";
-  await expect.poll(() => page.getByText(waits).count()).toBe(2);
-  expect(await pane().getByText("Goes on once a usage limit is over").count()).toBe(2);
+  await expect.poll(() => pane().getByText("Goes on once a usage limit is over").count()).toBe(2);
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText(/A usage limit is reached. The next try is at \d\d:\d\d/).waitFor();
   expect(await page.getByRole("alert").count()).toBe(0);

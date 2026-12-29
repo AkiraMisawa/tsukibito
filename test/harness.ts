@@ -75,7 +75,8 @@ export async function restartWith(options: FakeOptions, more?: object) {
 afterEach(async ({ task }) => {
   // The second is what `expect.poll` says, as the cause of the difference that it shows.
   const said = task.result?.errors?.flatMap(({ message, cause }) => [message, cause?.message ?? ""]) ?? [];
-  if (said.some((each) => /timed out|did not succeed in time/.test(each))) console.error(describeConversation());
+  const ranOut = /timed out|did not succeed in time|Timeout \d+ms exceeded/;
+  if (said.some((each) => ranOut.test(each))) console.error(describeConversation());
   await host.stop();
   azure.close();
   vi.unstubAllEnvs();

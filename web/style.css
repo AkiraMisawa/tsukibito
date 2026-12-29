@@ -2811,6 +2811,105 @@ footer.sending {
   opacity: 0.55;
 }
 
+/* The thread that a post belongs to, tied to the face below it */
+.topic-link {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 2px;
+  color: var(--dim);
+  font-size: var(--small);
+  text-decoration: none;
+}
+
+.topic-link::before {
+  flex: none;
+  align-self: end;
+  width: 0.9rem;
+  height: 0.6rem;
+  margin-left: 1rem;
+  border: solid var(--edge);
+  border-width: 1px 0 0 1px;
+  border-top-left-radius: 6px;
+  content: "";
+}
+
+.topic-link svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.2;
+}
+
+.topic-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.topic-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* The threads that a message has begun */
+.begun {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  color: inherit;
+  text-decoration: none;
+}
+
+/* One below the other, like the rows of a list */
+.line:has(> div > .begun) + .line:has(> div > .begun) {
+  margin-top: -14px;
+}
+
+.begun .mark {
+  margin: 0;
+}
+
+.begun:hover b {
+  text-decoration: underline;
+}
+
+.app .peek[popover] {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  width: max-content;
+  max-width: min(26rem, 100vw - 32px);
+  margin: 2px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.peek .steps {
+  padding: 0;
+}
+
+.peek .steps p {
+  margin-left: calc(1.15rem + 6px);
+  color: var(--dim);
+}
+
+.peek .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* What whoever is in charge of a thread has asked someone else */
 .call {
   padding: 2px 0 6px 10px;

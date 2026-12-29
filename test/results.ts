@@ -1,4 +1,4 @@
-import { open, page, person, send } from "./browser.ts";
+import { open, page, person, posts, send } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import { post, restartWith } from "./harness.ts";
@@ -28,6 +28,6 @@ export async function begin(...saved: Call[]): Promise<string> {
   // Until then, the message field is that of tsukibito.
   await page.getByRole("heading", { name: "Move the stock" }).waitFor();
   await send("How many are there?");
-  await talk().getByText("is finished.").waitFor();
+  await posts().waitFor();
   return (await response.json()).id;
 }

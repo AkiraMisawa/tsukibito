@@ -1,7 +1,7 @@
 import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
-import type { Project } from "../shared/projects.ts";
+import type { Project, ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { currentStep } from "../shared/steps.ts";
 import { ask } from "./ApprovalCard.tsx";
@@ -17,6 +17,12 @@ export function stateOf({ request, questions, inquiry }: ChatSummary): ExpertReq
 /** The first thing that the user has to decide on a card */
 export function firstQuestion({ inquiry }: ChatSummary): string | undefined {
   return inquiry?.questions[0]?.question;
+}
+
+/** The results that a thread has made, with those of everybody who helps */
+export function madeIn({ id, request }: ChatSummary, files: ProjectFile[]): ProjectFile[] {
+  const ids = [id, ...(request?.parts ?? []).map((part) => part.id)];
+  return files.filter(({ kind, chatId }) => kind === "files" && chatId !== undefined && ids.includes(chatId));
 }
 
 /** What needs the user comes first, then what is in progress. Otherwise keeps the order. */
