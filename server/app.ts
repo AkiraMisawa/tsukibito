@@ -80,6 +80,9 @@ const readingSchema = z.strictObject({
   file: z.string().min(1),
   origins: z.array(z.strictObject({ sheet: z.string().optional(), path: z.string().trim().min(1) })).min(1),
 });
+const hash = z.string().regex(/^[0-9a-f]{40,64}$/).nullable();
+/** Which texts of a changed file to read */
+const hashesSchema = z.strictObject({ before: hash, after: hash });
 const answerSchema = z.strictObject({ decision: z.enum(approvalDecisions) });
 const targetSchema = z.strictObject({
   kind: z.enum(allowedKinds),
@@ -675,7 +678,7 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.get("/api/chats/:id/events", async (c) => {
     const chat = await openChat(c.req.param("id"));
-    (await host.agent).markRead(chat.id);
+    (await host.agent).opened(chat.id);
     return streamSSE(c, async (stream) => {
       const write = (event: ChatEvent) => void stream.writeSSE({ data: JSON.stringify(event) });
       const unsubscribe = chat.subscribe(write);
@@ -851,6 +854,13 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/chats/:id/judged-steps", async (c) =>
     c.json((await host.agent).judged.list(c.req.param("id"))),
   );
+
+  app.get("/api/chats/:id/changes/:repository", async (c) => {
+    const texts = hashesSchema.safeParse({ before: c.req.query("before") ?? null, after: c.req.query("after") ?? null });
+    if (!texts.success) throw new UserError("bad-request");
+    const { id, repository } = c.req.param();
+    return c.json(await (await host.agent).readTexts(id, repository, texts.data));
+  });
 
   app.post("/api/chats/:id/merge", async (c) => {
     const { url, sha, decision } = await readBody(c, mergeSchema);

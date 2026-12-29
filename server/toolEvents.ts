@@ -11,6 +11,11 @@ type StartedCall = {
   input: unknown;
 };
 
+const WRITING = new Set([
+  ...["create", "edit", "apply_patch", "bash", "powershell"],
+  ...["open_repository", "update_copy", "propose_change"],
+]);
+
 /**
  * What the user sees of the tools that the model calls. Keeps track of the running calls of one
  * conversation. `readGraph` returns the data that draw_graph saved.
@@ -33,14 +38,17 @@ export class ToolEvents {
   readonly #tasks = new Set<string>();
   /** The running calls that say how far the work is, and whether they do so beside those that do it */
   readonly #progress = new Map<string, { isBeside: boolean }>();
+  /** The running calls that can change files in the copies of repositories, or what these are compared with */
+  readonly #writing = new Set<string>();
 
   constructor(readGraph: (id: string) => GraphData | null) {
     this.#readGraph = readGraph;
   }
 
   started({ id, tool, server, input }: StartedCall): ChatEvent[] {
-    const activity: ChatEvent = { type: "activity", activity: { tool, server } };
+    const activity: ChatEvent = { type: "activity", activity: { tool, server, file: server ? undefined : fileOf(tool, input) } };
     if (server !== undefined) return [activity];
+    if (WRITING.has(tool)) this.#writing.add(id);
     if (tool === "show_steps") {
       this.#progress.set(id, { isBeside: true });
       return [];
@@ -66,7 +74,7 @@ export class ToolEvents {
    * changed about tasks.
    */
   finished(id: string, log?: string): ChatEvent[] {
-    const done: ChatEvent = { type: "activity", activity: null };
+    const done: ChatEvent = { type: "activity", activity: null, ...(this.#writing.delete(id) && { wrote: true }) };
     const progress = this.#progress.get(id);
     if (progress) {
       this.#progress.delete(id);
@@ -105,4 +113,17 @@ export class ToolEvents {
     const graph = { ...options, ...(this.#readGraph(log) ?? { csv: log }) };
     return [{ type: "message", message: { id, role: "graph", text: title, graph } }, done];
   }
+}
+
+/** The file that a tool writes. undefined if there are several, or none */
+function fileOf(tool: string, input: unknown): string | undefined {
+  if (tool === "apply_patch") {
+    const patch = typeof input === "string" ? input : (input as { patch: string }).patch;
+    const [file, ...others] = patch.matchAll(/^\*{3} (?:Add|Update|Delete) File: (.+)$/gm);
+    return others.length === 0 ? file?.[1]!.trim() : undefined;
+  }
+  if (tool !== "create" && tool !== "edit") return undefined;
+  // Copilot and Claude name it differently.
+  const { path, file_path } = input as { path?: string; file_path?: string };
+  return path ?? file_path;
 }

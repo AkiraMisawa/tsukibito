@@ -202,6 +202,7 @@ export const en = {
     finish_request: "Summing up",
   } as Record<string, string>,
   running: (tool: string) => `Running ${tool}`,
+  writing: (file: string) => `Writing ${file}`,
   working: "Working",
 
   approval: {
@@ -300,6 +301,26 @@ export const en = {
     /** What the user says with it */
     goAhead: (count: number): string =>
       count === 1 ? "I allow this. Do exactly that, and go on." : "I allow these. Do exactly that, and go on.",
+  },
+
+  /** What an expert changes in its copies of repositories, while it works */
+  changes: {
+    title: "Changes",
+    files: (count: number) => (count === 1 ? "1 changed file" : `${count} changed files`),
+    added: (lines: number) => (lines === 1 ? "1 line added" : `${lines} lines added`),
+    removed: (lines: number) => (lines === 1 ? "1 line removed" : `${lines} lines removed`),
+    states: { added: "New", changed: "Changed", deleted: "Deleted" },
+    writing: "is being written",
+    follow: "Follow the work",
+    split: "Side by side",
+    close: "Close",
+    none: "Nothing is different from what was published last.",
+    noText: "This file is too long to show here, or it isn't text.",
+    /** In the differences. The first one gets a number */
+    unchanged: "{count, plural, one {# unchanged line} other {# unchanged lines}}",
+    showAll: "Show all",
+    showLine: "Show the whole line",
+    noNewline: "No line break at the end of the file",
   },
 
   /** Questions with choices */

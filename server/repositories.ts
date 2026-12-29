@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FileChange } from "../shared/chat.ts";
-import { readDifference } from "./difference.ts";
-import { removeFolder } from "./files.ts";
+import type { ChangedFile, ChangedText, FileChange } from "../shared/chat.ts";
+import { readChangedFiles, readDifference } from "./difference.ts";
+import { decodeText, removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 import { merge, requireResolved } from "./merge.ts";
 import type { Repository } from "./repositoryAddress.ts";
@@ -13,6 +13,9 @@ export type Copy = { directory: string; base: string };
 
 /** The two commits between which a pull request changes something */
 export type Commits = { from: string; to: string };
+
+/** Longer texts would keep the screen busy for seconds. */
+const MOST_BYTES = 1_000_000;
 
 /** What a request wants to change */
 export type Change = {
@@ -57,7 +60,7 @@ export class Repositories {
   readonly program: string | undefined;
   readonly #stores: string;
   readonly #workspaces: string;
-  /** The last thing that is done with a store. Git can't fetch twice at the same time. */
+  /** The last thing that is done with a store or an index. Git can't change one twice at the same time. */
   readonly #busy = new Map<string, Promise<unknown>>();
 
   constructor(home: string, program?: string) {
@@ -101,6 +104,8 @@ export class Repositories {
       await this.#copy(store, directory, repository.address, base);
       const index = { env: { GIT_INDEX_FILE: this.#index(store, workspace) } };
       await inStore(["read-tree", head], index);
+      // Otherwise Git reads all files again each time that it looks for changes.
+      await this.#inCopy(workspace, repository)(["update-index", "-q", "--refresh"]);
       await inStore(["update-ref", `${refs(workspace)}/start/${base}`, head]);
       return { directory, base };
     });
@@ -151,12 +156,51 @@ export class Repositories {
     return text(await inStore(["cat-file", "blob", `${commit}:${path}`]), "");
   }
 
+  /** The texts with these hashes. null if one of them is too long to show, or not a text */
+  async readTexts(
+    repository: Repository,
+    { before, after }: NonNullable<ChangedFile["texts"]>,
+  ): Promise<ChangedText | null> {
+    const inStore = this.#inside(this.store(repository));
+    const read = async (hash: string | null) => {
+      if (hash === null) return null;
+      const { stdout } = await inStore(["cat-file", "blob", hash]);
+      return stdout.length > MOST_BYTES ? null : decodeText(stdout);
+    };
+    const texts = { before: await read(before), after: await read(after) };
+    const isMissing = (before && texts.before === null) || (after && texts.after === null);
+    return isMissing ? null : texts;
+  }
+
   /** Compares a copy with what was published before, or with what it was made from or has taken in. */
-  async change(workspace: string, repository: Repository): Promise<Change> {
+  change(workspace: string, repository: Repository): Promise<Change> {
+    return this.#inOrder(this.#index(this.store(repository), workspace), () => this.#change(workspace, repository));
+  }
+
+  /** The same while the work goes on: only which files there are, also if they still have marks of a conflict. */
+  changedFiles(workspace: string, repository: Repository): Promise<ChangedFile[]> {
+    const store = this.store(repository);
+    return this.#inOrder(this.#index(store, workspace), async () => {
+      const known = await this.#refs(store, workspace);
+      if (!known.base) return [];
+      const tree = await this.#writeTree(workspace, repository);
+      return readChangedFiles(this.#inside(store), known.taken ?? known.commit, tree);
+    });
+  }
+
+  async #change(workspace: string, repository: Repository): Promise<Change> {
     const store = this.store(repository);
     const { base, branch, commit, taken, conflicts } = await this.#refs(store, workspace);
     if (!base) throw new Error(`Open ${repository.name} first`);
 
+    const tree = await this.#writeTree(workspace, repository);
+    const files = await readDifference(this.#inside(store), taken ?? commit, tree);
+    requireResolved(files);
+    return { base, branch, files, tree, takesIn: taken !== null, conflicts };
+  }
+
+  /** Puts the files of a copy into the store, and returns the tree with all of them. */
+  async #writeTree(workspace: string, repository: Repository): Promise<string> {
     const inCopy = this.#inCopy(workspace, repository);
     // Not "git add", which would run Git in repositories inside of the copy.
     const listed = await inCopy(["ls-files", "-z", "-m", "-d", "-o", "--exclude-standard"]);
@@ -164,10 +208,7 @@ export class Repositories {
     const paths = text(listed, "").split("\0").filter((path) => path && !path.endsWith("/"));
     const input = [...new Set(paths)].map((path) => `${path}\0`).join("");
     await inCopy(["update-index", "--add", "--remove", "--replace", "-z", "--stdin"], input);
-    const tree = text(await inCopy(["write-tree"]));
-    const files = await readDifference(this.#inside(store), taken ?? commit, tree);
-    requireResolved(files);
-    return { base, branch, files, tree, takesIn: taken !== null, conflicts };
+    return text(await inCopy(["write-tree"]));
   }
 
   /**
@@ -178,8 +219,10 @@ export class Repositories {
    */
   async takeIn(workspace: string, repository: Repository, isMerged: boolean): Promise<News> {
     const store = this.store(repository);
-    return this.#inOrder(store, async () => {
-      let { base, branch, tree } = await this.change(workspace, repository);
+    const inOrder = (work: () => Promise<News>) =>
+      this.#inOrder(store, () => this.#inOrder(this.#index(store, workspace), work));
+    return inOrder(async () => {
+      let { base, branch, tree } = await this.#change(workspace, repository);
       const inStore = this.#inside(store);
       const inCopy = this.#inCopy(workspace, repository);
       await inStore(["fetch", "--quiet", "--prune", "origin"]);
@@ -232,13 +275,13 @@ export class Repositories {
     const committed = await inStore(["commit-tree", tree, ...parents, "-F", "-"], { input: message });
     const commit = text(committed);
     const { stderr } = await inStore(["push", "origin", `${commit}:refs/heads/${branch}`]);
-    await inStore(["update-ref", "--stdin"], {
-      input: [
-        `update ${refs(workspace)}/published/${branch} ${commit}\n`,
-        ...(taken ? [`delete ${taken}\n`] : []),
-        `delete ${refs(workspace)}/conflicts\n`,
-      ].join(""),
-    });
+    const input = [
+      `update ${refs(workspace)}/published/${branch} ${commit}\n`,
+      ...(taken ? [`delete ${taken}\n`] : []),
+      `delete ${refs(workspace)}/conflicts\n`,
+    ].join("");
+    // Not while a comparison still needs what is deleted here
+    await this.#inOrder(this.#index(store, workspace), () => inStore(["update-ref", "--stdin"], { input }));
     return stderr;
   }
 
@@ -251,7 +294,9 @@ export class Repositories {
       const listed = await this.#inside(store)(["for-each-ref", "--format=delete %(refname)", refs(workspace)]);
       if (listed.stdout.length === 0) continue;
       await this.#inside(store)(["update-ref", "--stdin"], { input: listed.stdout.toString() });
-      rmSync(this.#index(store, workspace), { force: true });
+      const index = this.#index(store, workspace);
+      await this.#inOrder(index, async () => rmSync(index, { force: true }));
+      this.#busy.delete(index);
     }
   }
 
