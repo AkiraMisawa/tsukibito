@@ -643,6 +643,19 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
   },
 );
 
+test.runIf(SANDBOX)("a program starts at once although the one that it starts is hidden, too", { tags: ["DEV-19", "DEV-20"] }, async () => {
+  const helper = addProgram("salute", LEADS["a link"]);
+  addProgram("npm", (_, bin) => writeFileSync(bin, "#!/bin/sh\nexec salute\n", { mode: 0o755 }));
+  const forge = await startFakeForge({ files: { "package.json": "{}" } });
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  expect(lastBody()).not.toContain("didn't start");
+  await restartWith({ words: ["ok"], calls: [OPEN, command("npm test"), command(`cat "${helper}/settings.json"`)] });
+  await talk(id, "deny");
+  expect(outputs().at(-2)).toContain("This is salute");
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
 test.runIf(SANDBOX)("programs start at once in a request that goes on after the app was closed", { tags: ["DEV-19"] }, async () => {
   addProgram("npm", LEADS["a link"]);
   const forge = await startFakeForge({ files: { "package.json": "{}" } });
@@ -838,7 +851,9 @@ test.runIf(SANDBOX)("an expert that may not leave the sandbox can still ask for 
 test.runIf(SANDBOX)("npm doesn't look for a newer version of itself", { tags: ["DEV-6"] }, async () => {
   // It does so once a week for each cache, but not on a computer that only builds.
   const isNew = process.platform === "win32" ? "" : `CI=false npm_config_cache="$TMPDIR/${randomUUID()}/npm" `;
-  const { questions } = await runInCopy([`${isNew}npm config get update-notifier`], "deny");
+  const text = `${isNew}npm config get update-notifier`;
+  // Where npm is in the home folder, the first run only shows what it needs.
+  const { questions } = await runInCopy([text, text], "deny");
   expect(outputs().at(-1)).toMatch(/^false/m);
   expect(questions).toEqual([]);
 });

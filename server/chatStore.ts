@@ -19,7 +19,7 @@ export class ChatStore<T> {
   }
 
   read(chatId: string, id: string): T | null {
-    if (!/^[\w-]+$/.test(id)) return null;
+    if (![chatId, id].every((each) => /^[\w-]+$/.test(each))) return null;
     const text = readIfExists(this.#path(chatId, id));
     return text === null ? null : JSON.parse(text);
   }
