@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { addExpert, write } from "./folders.ts";
 import { azure, createChat, desktop, FIRST, home, post, restartWith, watchUntil, WITH_CLAUDE } from "./harness.ts";
-import { openView } from "./view.ts";
 
 type Body = { instructions: string; tools: object[]; input: { role?: string }[] };
 
@@ -35,8 +34,8 @@ test.for([
     addExpert("sales", "Sales");
     addExpert("dev", "Developer", "repositories: [https://github.com/acme/pricer.git]\n");
     write("projects/move/PROJECT.md", "---\nname: Move the stock\ngoal: Empty by March\n---\n");
-    // In the desktop app, experts can do more.
-    desktop.openView = openView;
+    // In the desktop app, experts can do more. Nobody opens a page here.
+    desktop.openView = () => Promise.reject(new Error("There is no browser"));
     await restartWith({ words: ["ok"] });
     // However much a project keeps, only the newest of it is listed.
     for (let i = 10; i < 99; i++) write(`projects/move/memory/${i}.md`, `# Limit of shelf ${i}`);
