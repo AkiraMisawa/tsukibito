@@ -115,6 +115,8 @@ test("the user sees what was learned and has it forgotten", { tags: ["DEV-29"] }
   await page.getByRole("button", { name: "Permissions", exact: true }).click();
   await page.locator("summary").getByText("Learned on this computer").click();
   const list = page.getByRole("region", { name: "forge.example.com/acme/pricer" });
+  // The list comes after the page.
+  await list.getByText("registry.npmjs.org").waitFor();
   const texts = (await list.getByRole("listitem").allTextContents()).join("\n");
   for (const text of [
     /npm.*Its own folder is opened before the work begins.*Helped 4 times/,
