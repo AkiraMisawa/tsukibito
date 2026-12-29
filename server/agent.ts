@@ -1227,6 +1227,7 @@ export class Agent {
     this.#chats.delete(id);
     await Promise.all([chat?.close(), this.browsers?.close(id)]);
     await this.#engine.delete(id);
+    await this.#copyWatch.forget(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
     const task = this.#tasks.ofRequest(id);

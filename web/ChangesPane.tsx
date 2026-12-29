@@ -27,23 +27,52 @@ export function ChangesButton({ changes, isOpen, onPress }: ButtonProps) {
   );
 }
 
-type PaneProps = {
-  chatId: string;
-  /** null while the app doesn't know, such as after it has started again */
-  changes: ChangedCopy[] | null;
-  /** The path of the file that is being written */
-  writing: string | undefined;
-  /** Whether a reply is in progress */
-  running: boolean;
-  onClose: () => void;
-  onError: (error: unknown) => void;
-};
-
 /** A file of one of the copies. The path in `key` begins with the name of the copy */
 type Shown = { key: string; repository: string; file: ChangedFile };
 
 const listFiles = (copies: ChangedCopy[]): Shown[] =>
   copies.flatMap(({ repository, files }) => files.map((file) => ({ key: `${repository}/${file.path}`, repository, file })));
+
+type ListProps = {
+  copies: ChangedCopy[];
+  /** The path of the file that is being written */
+  writing: string | undefined;
+  /** Called with the key of a file */
+  onChoose: (key: string) => void;
+};
+
+/** The files that are different, and which of them is being written */
+export function FileList({ copies, writing, onChoose }: ListProps) {
+  const written = writing?.replaceAll("\\", "/");
+  return (
+    <nav aria-label={useTexts().changes.title}>
+      {copies.map((copy) => (
+        <section key={copy.repository}>
+          {copies.length > 1 && <h3>{copy.repository}</h3>}
+          <ul>
+            {listFiles([copy]).map(({ key, file }) => (
+              <li key={key}>
+                <button type="button" onClick={() => onChoose(key)}>
+                  <FileLine file={file} isWritten={!!written?.endsWith(`/${key}`)} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </nav>
+  );
+}
+
+type PaneProps = Pick<ListProps, "writing"> & {
+  chatId: string;
+  /** null while the app doesn't know, such as after it has started again */
+  changes: ChangedCopy[] | null;
+  /** Whether a reply is in progress */
+  running: boolean;
+  onClose: () => void;
+  onError: (error: unknown) => void;
+};
 
 /** What is different in the copies of a conversation, beside it. It grows with the work. */
 export function ChangesPane({ chatId, changes, writing, running, onClose, onError }: PaneProps) {
@@ -95,7 +124,6 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
 
   /** Whoever does something there wants to read, and not to be taken somewhere else. */
   const stay = () => setFollows(false);
-  const isWritten = ({ key }: Shown) => !!writing?.replaceAll("\\", "/").endsWith(`/${key}`);
 
   return (
     <aside className="panel pane beside changes" aria-label={texts.title}>
@@ -120,32 +148,14 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
         </button>
       </header>
       {changes?.length === 0 && <p className="dim">{texts.none}</p>}
-      <nav aria-label={texts.title}>
-        {copies.map(({ repository, files }) => (
-          <section key={repository}>
-            {copies.length > 1 && <h3>{repository}</h3>}
-            <ul>
-              {files.map((file) => {
-                const key = `${repository}/${file.path}`;
-                return (
-                  <li key={key}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stay();
-                        choose(key, true);
-                        goTo(key);
-                      }}
-                    >
-                      <FileLine file={file} isWritten={isWritten({ key, repository, file })} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </nav>
+      <FileList
+        {...{ copies, writing }}
+        onChoose={(key) => {
+          stay();
+          choose(key, true);
+          goTo(key);
+        }}
+      />
       <div className="differences" ref={differences} onWheel={stay} onPointerDown={stay} onKeyDown={stay}>
         {files.map(({ key, repository, file }) => {
           const isOpen = chosen[key] ?? files.length <= FEW_FILES;

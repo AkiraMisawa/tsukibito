@@ -37,6 +37,14 @@ export class CopyWatch {
     if (again) this.look(chatId);
   }
 
+  /** Called before the copies of a conversation are deleted, because Git must not read them any more then. */
+  async forget(chatId: string): Promise<void> {
+    for (let running = this.#running.get(chatId); running; running = this.#running.get(chatId)) {
+      running.again = false;
+      await running.ended;
+    }
+  }
+
   /** Waits until nothing is compared any more. */
   async stop(): Promise<void> {
     while (this.#running.size > 0) await Promise.all([...this.#running.values()].map(({ ended }) => ended));

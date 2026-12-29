@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { CopyWatch } from "../server/copyWatch.ts";
 import type { Activity, ChangedCopy, ChangedText, ChatState } from "../shared/chat.ts";
 import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
@@ -129,4 +130,21 @@ test("a conflict is shown with its marks, and nothing is left once a change is p
   await passTests(id);
   await say(id);
   await seen(id, (changes) => changes.length === 0);
+});
+
+test("copies aren't deleted while Git reads them", { tags: ["DEV-9", "DEV-31"] }, async () => {
+  const steps: string[] = [];
+  const comparisons: (() => void)[] = [];
+  const watch = new CopyWatch(
+    () => new Promise((resolve) => comparisons.push(() => resolve([]))),
+    () => steps.push("shown"),
+  );
+  watch.look("chat");
+  // Something has changed since that began.
+  watch.look("chat");
+  const forgotten = watch.forget("chat").then(() => steps.push("deleted"));
+  comparisons[0]!();
+  await forgotten;
+  expect(steps).toEqual(["shown", "deleted"]);
+  expect(comparisons).toHaveLength(1);
 });

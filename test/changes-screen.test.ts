@@ -1,9 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator } from "playwright-core";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import type { Activity } from "../shared/chat.ts";
+import type { Activity, ChangedFile } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
+import { FileList } from "../web/ChangesPane.tsx";
 import { describeActivity } from "../web/requests.ts";
 import { message, open, page, readyToSend } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
@@ -120,10 +123,20 @@ test("what is written comes into view until the user reads something else", { ta
   await follow.waitFor({ state: "detached" });
 });
 
-test("the conversation names the file that is being written", { tags: ["DEV-31"] }, () => {
+test("the conversation and the list name the file that is being written", { tags: ["DEV-31"] }, () => {
   const describe = (activity: Activity) => describeActivity(activity, en);
   expect(describe({ tool: "edit", file: "/work/pricer/src/price.py" })).toBe("Writing price.py");
   expect(describe({ tool: "create", file: "C:\\work\\pricer\\src\\price.py" })).toBe("Writing price.py");
   // It can be several files at once.
   expect(describe({ tool: "apply_patch" })).toBe("Writing files");
+
+  const files = ["price.py", "src/price.py"].map((path): ChangedFile => ({ path, added: 1, removed: 0, state: "changed", texts: null }));
+  const marked = (writing: string | undefined) => {
+    const copies = [{ repository: "pricer", files }];
+    const list = renderToStaticMarkup(createElement(FileList, { copies, writing, onChoose() {} }));
+    return [...list.matchAll(/title="([^"]+)"><b>[^<]+<\/b><em>/g)].map(([, path]) => path);
+  };
+  expect(marked("/work/pricer/src/price.py")).toEqual(["src/price.py"]);
+  expect(marked("C:\\work\\pricer\\price.py")).toEqual(["price.py"]);
+  expect(marked(undefined)).toEqual([]);
 });
