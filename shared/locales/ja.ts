@@ -99,6 +99,7 @@ export const ja: Texts = {
       "このPCにはログイン情報を安全に置く場所がありません。ターミナルで `npm run login` を実行してください",
     "task-limit": (limit) =>
       `専門家が自動で始めるタスクに使える今日の${Number(limit).toLocaleString("ja")}トークンを使い切ったので、止めました。メッセージを送ると続けられます`,
+    "task-changed": () => "このあとにタスクがまた変わったので、ここからは元に戻せません",
     "task-not-begun": () =>
       "自動実行を止めているか、今日のトークンを使い切ったので、専門家は自動では始めませんでした。タスクは計画に入っています",
     "task-not-found": () => "このタスクはもうありません。",
@@ -185,6 +186,7 @@ export const ja: Texts = {
     draw_graph: "グラフを描いています",
     find_knowledge: "専門家の知識を調べています",
     read_knowledge: "専門家の知識を調べています",
+    manage_tasks: "タスクを見ています",
     save_to_project: "プロジェクトに書き残しています",
     read_from_project: "プロジェクトの資料を読んでいます",
     find_requests: "過去の依頼を調べています",
@@ -858,6 +860,16 @@ export const ja: Texts = {
     moved: (title, day) => `「${title}」は${day}にします。`,
     dueChanged: (title, until) => `「${title}」の期限を${until}に変えました。`,
     undo: "元に戻す",
+
+    edits: {
+      added: "足しました",
+      changed: "変えました",
+      finished: "終わりにしました",
+      reopened: "開き直しました",
+      deleted: "消しました",
+      undone: "元に戻しました",
+      planned: (day, time) => `予定は${day} ${time}`,
+    },
 
     forToday: "今日やる",
     nothingToday: "今日の分は終わりました。",

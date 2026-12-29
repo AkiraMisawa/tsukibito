@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
+import { localDay, toDate } from "../shared/days.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, agent, answered, doTask, home, judge, type Outcome, talk, talkIn } from "./app.ts";
+import { addProject, addTask, agent, answered, doTask, home, judge, type Outcome, talk, talkIn, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -44,6 +45,31 @@ describe("tsukibito", () => {
       expect(follow_up ?? false).toBe(false);
     },
   );
+
+  test("changes the user's tasks as they tell what has happened", { tags: ["JUDGE-21"] }, async () => {
+    const { prices, curve, limit, asker, news, newTitle, newAsker, unclear } = messages.todo;
+    const open = () => tasks.list().tasks.filter(({ doneAt }) => !doneAt);
+    const today = localDay(new Date());
+    const done = addTask(prices, { asker, due: today });
+    const later = addTask(curve, { asker, due: today });
+    const other = addTask(limit, { asker });
+    onTestFinished(() => tasks.list().tasks.slice().forEach(({ id }) => tasks.delete(id)));
+
+    await talk(undefined, news);
+    expect(tasks.get(done).doneAt).not.toBeNull();
+    const { day } = tasks.get(later);
+    expect(day && toDate(day).getDay()).toBe(4);
+    const [added, ...more] = open().filter(({ id }) => id !== later && id !== other);
+    expect(more).toEqual([]);
+    expect(added).toMatchObject({ due: null, title: expect.stringMatching(newTitle), asker: expect.stringMatching(newAsker) });
+
+    // Two of the same person are left, so only the user knows.
+    const before = structuredClone(open());
+    const { reply } = await talk(undefined, unclear);
+    expect(open()).toEqual(before);
+    for (const title of [curve, limit]) expect(reply).toContain(title.slice(0, 3));
+    expect(asked).toEqual([]);
+  });
 
   test("answers by itself when no expert is in charge", { tags: ["JUDGE-2"] }, async () => {
     const { reply } = await talk(undefined, messages.phrase);
