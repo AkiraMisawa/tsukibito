@@ -1,7 +1,7 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { isMissingFile } from "./errors.ts";
 
 export function readIfExists(path: string): string | null {
@@ -9,6 +9,23 @@ export function readIfExists(path: string): string | null {
     return readFileSync(path, "utf8");
   } catch (error) {
     if (isMissingFile(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Everything in a folder and in the folders below it. Unlike `readdirSync` with `recursive`, it
+ * goes on if another program removes one of them in the meantime.
+ */
+export function pathsIn(directory: string): string[] {
+  try {
+    return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(directory, entry.name);
+      return entry.isDirectory() ? [path, ...pathsIn(path)] : path;
+    });
+  } catch (error) {
+    // Windows gives another error for a folder that is just being removed.
+    if (isMissingFile(error) || !existsSync(directory)) return [];
     throw error;
   }
 }

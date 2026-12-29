@@ -1,4 +1,6 @@
-import { cpSync, globSync, readFileSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { cpSync, existsSync, globSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { modelOptions } from "../server/claude/engine.ts";
@@ -188,6 +190,31 @@ test("leaves nothing of a deleted conversation on the disk", { tags: ["CHAT-9"] 
 
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
   expect(about().map((path) => basename(path))).toEqual([]);
+});
+
+test("a conversation can be deleted while Claude Code removes folders", { tags: ["CHAT-9"] }, async () => {
+  const ids = await Promise.all(Array.from({ length: 10 }, () => createChat()));
+  // Claude Code does that for other conversations, at any time.
+  const folder = join(home, "claude", "tmp", "probes");
+  const program = `
+    const fs = require("node:fs");
+    for (let first = 0; ; first += 50) {
+      const folders = Array.from({ length: 50 }, (_, index) => ${JSON.stringify(folder)} + "/" + (first + index));
+      for (const each of folders) fs.mkdirSync(each, { recursive: true });
+      for (const each of folders) fs.rmdirSync(each);
+    }`;
+  const busy = spawn(process.execPath, ["-e", program], { stdio: "inherit" });
+  const ended = once(busy, "exit");
+  try {
+    await expect.poll(() => existsSync(folder)).toBe(true);
+    for (const id of ids) {
+      expect((await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" })).status).toBe(204);
+    }
+  } finally {
+    // Before the folder of the test is removed
+    busy.kill();
+    await ended;
+  }
 });
 
 test("goes on after the folder of the experts has moved", { tags: ["CHAT-4"] }, async () => {
