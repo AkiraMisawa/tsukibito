@@ -1,20 +1,24 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Texts } from "../shared/locales/index.ts";
 import type { ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { useTexts } from "./language.ts";
 import { projectLink } from "./place.ts";
 
-/** The pull requests of a request, above its input. One is a link, several are a list to open. */
-export function Made({ pullRequests }: { pullRequests: PullRequest[] }) {
+/**
+ * What a request has made so far, above its input: what stands in `children`, and its pull requests.
+ * One is a link, several are a list to open.
+ */
+export function Made({ pullRequests, children }: { pullRequests: PullRequest[]; children?: ReactNode }) {
   const id = useId();
   const texts = useTexts().project.made;
   const [first, ...others] = pullRequests;
-  if (!first) return null;
+  if (!first) return children && <div className="made">{children}</div>;
   const open = pullRequests.filter(({ state }) => state === "open").length;
   const label = texts.pullRequests(pullRequests.length);
   return (
     <div className="made">
+      {children}
       {others.length === 0 ? (
         <PullRequestLink pullRequest={first} />
       ) : (

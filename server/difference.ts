@@ -1,4 +1,4 @@
-import type { FileChange } from "../shared/chat.ts";
+import type { ChangedFile, FileChange } from "../shared/chat.ts";
 import { decodeText } from "./files.ts";
 import type { GitOutput } from "./git.ts";
 
@@ -36,6 +36,37 @@ export async function readDifference(
     };
   });
 }
+
+/** The files that differ between two commits or trees, without what is different in them */
+export async function readChangedFiles(
+  run: (args: string[]) => Promise<GitOutput>,
+  from: string,
+  to: string,
+): Promise<ChangedFile[]> {
+  const { stdout } = await run(["diff-tree", "-r", "--no-renames", "--raw", "--numstat", "-z", from, to]);
+  const parts = stdout.toString("latin1").split("\0").filter(Boolean);
+  // First come all hashes, each followed by its path, and then all numbers.
+  const count = parts.filter((part) => part.startsWith(":")).length;
+  return parts.slice(2 * count).map((line, index) => {
+    const [added, removed, ...path] = line.split("\t");
+    const [beforeMode, afterMode, before, after, letter] = parts[2 * index]!.slice(1).split(" ") as [string, string, string, string, string];
+    // A repository inside of this one has a commit in the place of its text.
+    const hasText = added !== "-" && beforeMode !== REPOSITORY && afterMode !== REPOSITORY;
+    return {
+      path: decode(path.join("\t")),
+      added: Number(added) || 0,
+      removed: Number(removed) || 0,
+      state: letter === "A" ? "added" : letter === "D" ? "deleted" : "changed",
+      texts: hasText ? { before: exists(before), after: exists(after) } : null,
+    };
+  });
+}
+
+/** The mode of a repository inside of another one */
+const REPOSITORY = "160000";
+
+/** Git writes zeros for a file that isn't there. */
+const exists = (hash: string) => (/^0+$/.test(hash) ? null : hash);
 
 /** Drops the lines with names and hashes. Those about a new or deleted file and its rights stay. */
 function withoutHeader(patch: string): string {

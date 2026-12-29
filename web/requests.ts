@@ -1,7 +1,7 @@
 import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
-import type { Project, ProjectFile } from "../shared/projects.ts";
+import { nameOf, type Project, type ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { currentStep } from "../shared/steps.ts";
 import { ask } from "./ApprovalCard.tsx";
@@ -145,8 +145,9 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
 
 export function describeActivity(activity: Activity | null | undefined, texts: Texts): string {
   if (!activity) return texts.working;
-  const { tool, server } = activity;
+  const { tool, server, file } = activity;
   if (server) return texts.running(`${server} / ${tool}`);
+  if (file) return texts.writing(nameOf(file.replaceAll("\\", "/")));
   return texts.activities[tool] ?? texts.running(tool);
 }
 

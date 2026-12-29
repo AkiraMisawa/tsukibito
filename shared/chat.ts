@@ -273,6 +273,19 @@ export type FileChange = {
   content: string | null;
 };
 
+/** A file that is different in a copy */
+export type ChangedFile = Pick<FileChange, "path" | "added" | "removed"> & {
+  state: "added" | "changed" | "deleted";
+  /** The hashes to get its texts with, null where the file doesn't exist. null for a file that isn't text */
+  texts: ChangedText | null;
+};
+
+/** A file before and after its change. null where it doesn't exist */
+export type ChangedText = { before: string | null; after: string | null };
+
+/** The copy of a repository in which something is different. `repository` is its name */
+export type ChangedCopy = { repository: string; files: ChangedFile[] };
+
 /** A question that is waiting for the user */
 export type Approval = Question & {
   id: string;
@@ -291,7 +304,12 @@ export const approvalDecisions = ["once", "session", "always", "below", "deny"] 
 export type Decision = (typeof approvalDecisions)[number];
 
 /** The tool being run. `server` is set for tools of an MCP server */
-export type Activity = { tool: string; server?: string };
+export type Activity = {
+  tool: string;
+  server?: string;
+  /** The path of the file, if the tool writes a single one */
+  file?: string;
+};
 
 /** Traffic with the model */
 export type Usage = {
@@ -382,6 +400,11 @@ export type ChatState = {
   judged: JudgedHere;
   /** null if nothing is open there */
   browser: BrowserView | null;
+  /**
+   * What is different in its copies of repositories from what was published last. Up to date while someone
+   * looks. null until the app has compared them
+   */
+  changes: ChangedCopy[] | null;
   /** When the reply goes on that a usage limit has broken off (ISO 8601) */
   resumesAt: string | null;
 };
@@ -396,7 +419,8 @@ export type ChatEvent =
   | { type: "queue"; messages: Message[]; resumesAt: string | null }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
-  | { type: "activity"; activity: Activity | null }
+  /** `wrote` is set at the end of a tool that can have changed files */
+  | { type: "activity"; activity: Activity | null; wrote?: boolean }
   | { type: "server"; name: string; problem: Problem | null }
   /** `plan` means that a Claude plan covers it, so that nothing is charged for it */
   | { type: "used"; usage: Usage; plan?: boolean }
@@ -404,6 +428,7 @@ export type ChatEvent =
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
   | { type: "browser"; browser: BrowserView | null }
+  | { type: "changes"; changes: ChangedCopy[] }
   | { type: "finished" };
 
 /** Why a provider refuses a request that it would answer later */
@@ -593,6 +618,7 @@ export const emptyChat: ChatState = {
   kept: 0,
   judged: { passed: 0, stopped: 0, open: [] },
   browser: null,
+  changes: null,
   resumesAt: null,
 };
 
@@ -640,6 +666,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, judged: event.judged };
     case "browser":
       return { ...state, browser: event.browser };
+    case "changes":
+      return { ...state, changes: event.changes };
     case "finished":
       return { ...state, running: false, activity: null };
   }

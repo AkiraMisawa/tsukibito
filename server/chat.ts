@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   applyChatEvent,
   type BrowserView,
+  type ChangedCopy,
   type ChatEvent,
   type ChatState,
   type Decision,
@@ -237,6 +238,11 @@ export class Chat {
   /** Called with every change of the browser beside the conversation. */
   showBrowser(browser: BrowserView | null): void {
     this.#publish({ type: "browser", browser });
+  }
+
+  /** Called when the copies have been compared with what was published last. */
+  showChanges(changes: ChangedCopy[]): void {
+    if (!isDeepStrictEqual(changes, this.#state.changes)) this.#publish({ type: "changes", changes });
   }
 
   /**
