@@ -40,7 +40,8 @@ jobs:
       - run: npm ci
       # Its first start on a fresh computer has taken longer than a test has time, on Windows over 30 seconds.
       - name: Start Chrome once
-        run: node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 0 }).then(async (browser) => { await browser.newPage(); await browser.close(); })"
+        run: >-
+          node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 0 }).then(async (browser) => { await browser.newPage(); await browser.close(); })"
       - run: npm run typecheck
         if: matrix.script == 'test'
       - run: npm run ${{ matrix.script }}
