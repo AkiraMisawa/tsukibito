@@ -128,7 +128,8 @@ export async function talkIn(
   expert: string | undefined,
   ...messages: Said[]
 ): Promise<Outcome> {
-  const chat = await agent.create(model, { expert, project });
+  // As in the app, where tsukibito gets the open tasks with the first message.
+  const chat = await agent.create(model, { expert, project, ongoing: !expert && !project });
   const approvals = answerAll(chat, onlyWriting);
   // Another conversation may have ended before it got its answers.
   answered.results = [];

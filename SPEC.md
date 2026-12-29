@@ -368,6 +368,7 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-24** The user can take a task back from an expert. Taking it back, finishing it, or deleting it ends the work on it.
 - **TASK-25** In a conversation, tsukibito can read the open tasks, the meetings and the plan, and add, change, finish and delete tasks as the user says. The app calculates the plan and the missing time as ever. If several tasks fit what the user said, none is changed and tsukibito learns which ones they are. If one of several changes isn't possible, none is made. Experts have no such tool.
 - **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
+- **TASK-27** With the first message of a day or a topic, tsukibito gets the open tasks in short, at most 20 and those that are due first. So it can change the one that the user hints at without looking first.
 
 ## Knowledge
 
