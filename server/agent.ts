@@ -70,7 +70,7 @@ import { whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
-import { Programs } from "./programs.ts";
+import { Programs, type Failed } from "./programs.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
@@ -322,6 +322,7 @@ export class Agent {
       stopped: (chatId, command) => {
         this.testRuns.note(chatId, { command, exitCode: null });
         this.solutions.stopped(chatId, command, this.#copiesFor(chatId));
+        return this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
       },
       leaves: (chatId, command) => this.#chats.get(chatId)?.leaves(command) ?? false,
     };
@@ -902,16 +903,18 @@ export class Agent {
     return this.testRuns.look(chatId, { ...change, copies, copy: copies.find((copy) => copy.place === place)! });
   }
 
-  /** Opens what a command was missing of a program. Tells the model to run it again then. */
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
     this.testRuns.note(chatId, run);
-    const copies = this.#copiesFor(chatId);
-    this.solutions.note(chatId, run, copies);
-    if (!run.sandboxed) return null;
+    this.solutions.note(chatId, run, this.#copiesFor(chatId));
+    return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
+  }
+
+  /** Opens what a command was missing of a program. Tells the model to run it again then. */
+  async #openProgramsOf(chatId: string, run: Failed): Promise<string | null> {
     const { folders, programs } = await this.programs.forCommand(run);
     const opened = (await this.#chats.get(chatId)?.openPrograms(folders)) ?? [];
     if (opened.length === 0) return null;
-    const place = whereRun(run.command, copies)?.copy.place;
+    const place = whereRun(run.command, this.#copiesFor(chatId))?.copy.place;
     if (place) this.solutions.openedPrograms(chatId, place, programs);
     return `<The sandbox hid ${opened.join(" and ")} from this command. It can read that now, so run it again>`;
   }

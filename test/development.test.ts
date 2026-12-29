@@ -629,6 +629,20 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
   },
 );
 
+// Copilot asks to run a command outside at once where it recognizes the sandbox, such as on a Mac.
+test.runIf(SANDBOX && !WITH_CLAUDE)("the app opens a program before anybody is asked to run it outside", { tags: ["DEV-20"] }, async () => {
+  addProgram("greet", LEADS["a link"]);
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const text = `cd "${copy()}" && greet`;
+  await restartWith({ words: ["ok"], calls: [command(text, { dangerouslyDisableSandbox: true }), command(text)] });
+  const { questions } = await talk(id, "deny");
+  expect(questions).toEqual([]);
+  expect(outputs().at(-2)).toMatch(/The sandbox hid .*greet from this command. It can read that now, so run it again/);
+  expect(outputs().at(-1)).toContain("This is greet");
+});
+
 test.runIf(SANDBOX)("a program that needed help starts at once the next time", { tags: ["DEV-28"] }, async () => {
   addProgram("greet", LEADS["a link"]);
   await runInCopy(["greet", "greet"], "deny");

@@ -54,6 +54,9 @@ const PARTS = ["bin", "sbin", "lib", "lib64", "libexec"];
 /** What programs need to be open, which of them these are, and what those say that still don't start */
 type Needs = { folders: string[]; programs: string[]; problems: string[] };
 
+/** A command that failed. `exitCode` is null if all that is known is that the sandbox has stopped it. */
+export type Failed = Pick<CommandRun, "command" | "output"> & { exitCode: number | null };
+
 const NOTHING: Needs = { folders: [], programs: [], problems: [] };
 
 /**
@@ -89,9 +92,9 @@ export class Programs {
   }
 
   /** Tries the programs of a command that failed. Its output could be made up, so it only names them. */
-  async forCommand({ command, output, exitCode }: CommandRun): Promise<Needs> {
+  async forCommand({ command, output, exitCode }: Failed): Promise<Needs> {
     const reasons = output.slice(-REASON_LENGTH).split("\n").filter((line) => LOOKS_BLOCKED.test(line));
-    if (reasons.length === 0 && !NOT_STARTED.includes(exitCode)) return NOTHING;
+    if (reasons.length === 0 && exitCode !== null && !NOT_STARTED.includes(exitCode)) return NOTHING;
     return this.#tryAll([command, ...reasons].join("\n").match(/[\w.+@-]+/g) ?? []);
   }
 

@@ -319,10 +319,10 @@ export class CopilotEngine implements Engine {
       }
       const review = () => this.#hooks.review(id, action, givenUp);
       if (action.kind !== "command" || action.sandboxed) return review();
-      return this.#reviewOnce(request.toolCallId!, () => {
+      return this.#reviewOnce(request.toolCallId!, async () => {
         // The model has no way to ask for that itself.
-        if (sandboxed) this.#hooks.stopped(id, action.command);
-        return review();
+        const again = sandboxed ? await this.#hooks.stopped(id, action.command) : null;
+        return again === null ? review() : { allowed: false, reason: again };
       });
     });
   }
