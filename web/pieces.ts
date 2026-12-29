@@ -1,4 +1,4 @@
-import { FRAME_SECONDS, noiseOf, volumeOf } from "../shared/volume.ts";
+import { FRAME_SECONDS, mostSilence, volumeOf } from "../shared/volume.ts";
 
 const inFrames = (seconds: number) => Math.round(seconds / FRAME_SECONDS);
 /** A shorter piece leaves the model too little to understand a word by. */
@@ -23,7 +23,7 @@ export class Pieces {
     const volume = volumeOf(frame);
     this.#frames.push(frame);
     this.#volumes = [...this.#volumes.slice(1 - MEMORY), volume];
-    const isVoice = volume > noiseOf(this.#volumes);
+    const isVoice = volume > mostSilence(this.#volumes);
     this.#hasVoice ||= isVoice;
     this.#quiet = isVoice ? 0 : this.#quiet + 1;
     if (!this.#hasVoice) this.#frames = this.#frames.slice(-LEAD);

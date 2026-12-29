@@ -40,6 +40,12 @@ test("a steady noise is a pause, too", { tags: ["VOICE-16"] }, () => {
   expect(cut((time) => hum(time) + pausing([7, 8])(time), 9)).toEqual([between(7, 8), 9]);
 });
 
+test("words that are said softly are neither cut nor left out", { tags: ["VOICE-16"] }, () => {
+  // Without a rest between two words, nothing tells how loud the noise is.
+  const fast = (time: number) => (0.3 + 0.2 * Math.sin(2 * Math.PI * 3 * time)) * Math.sin(2 * Math.PI * 150 * time);
+  expect(cut((time) => (time % 7 < 5 ? 1 : 0.25) * fast(time), 30)).toEqual([30]);
+});
+
 test("silence before the first word is left out", { tags: ["VOICE-16"] }, () => {
   expect(cut(() => 0, 60)).toEqual([1]);
   expect(cut(pausing([0, 40]), 43)).toEqual([between(3.9, 4.1)]);

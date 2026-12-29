@@ -1,5 +1,5 @@
 import { SAMPLE_RATE } from "../shared/speech.ts";
-import { FRAME_SECONDS, noiseOf, volumeOf } from "../shared/volume.ts";
+import { FRAME_SECONDS, leastVoice, volumeOf } from "../shared/volume.ts";
 import { UserError } from "./errors.ts";
 
 const HEADER_BYTES = 44;
@@ -30,6 +30,6 @@ export function readSound(bytes: Uint8Array): Float32Array {
 export function hasVoice(samples: Float32Array): boolean {
   const volumes: number[] = [];
   for (let at = 0; at + FRAME <= samples.length; at += FRAME) volumes.push(volumeOf(samples.subarray(at, at + FRAME)));
-  const noise = noiseOf(volumes);
-  return volumes.filter((volume) => volume > noise).length >= SHORTEST_VOICE_FRAMES;
+  const least = leastVoice(volumes);
+  return volumes.filter((volume) => volume > least).length >= SHORTEST_VOICE_FRAMES;
 }
