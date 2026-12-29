@@ -141,7 +141,8 @@ export async function talkTo(name: string): Promise<void> {
   if (name === "tsukibito") {
     await person(name).click();
     const newTopic = page.getByRole("link", { name: "New topic" });
-    await newTopic.or(page.locator("p.when")).waitFor();
+    // The page before can say what day it is too, but only this one has the name with it.
+    await newTopic.or(page.locator("main:has(p.when) .name", { hasText: name })).waitFor();
     if (!(await newTopic.isVisible())) return;
     await newTopic.click();
     return page.getByText("tsukibito no longer reads what is above").waitFor();

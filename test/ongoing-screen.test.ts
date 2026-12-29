@@ -69,6 +69,51 @@ test("the app opens where the conversation has ended", { tags: ["CHAT-15", "CHAT
   await expect.poll(async () => (await get<ChatSummary[]>("/api/chats")).length).toBe(2);
 });
 
+test("a message that is written while the app opens goes on where the conversation is", { tags: ["CHAT-15"] }, async () => {
+  await restartWith({ words: ["Noted."] });
+  await pass(0);
+  const [id] = await said(["The limit is 40 boxes"]);
+  const list = Promise.withResolvers<void>();
+  await page.route("**/api/chats?q=", async (route) => {
+    await list.promise;
+    await route.continue();
+  });
+  const models = page.waitForResponse("**/api/models");
+  await open();
+  await models;
+  await message().fill("And for pears?");
+  await message().press("Enter");
+  // The app doesn't know yet what needs the user either.
+  expect(await main().textContent()).toBe("");
+
+  list.resolve();
+  await main().getByText("The limit is 40 boxes").waitFor();
+  expect(await message().inputValue()).toBe("And for pears?");
+  await readyToSend();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => reply().count()).toBe(2);
+  const chats = await get<ChatSummary[]>("/api/chats");
+  expect(chats.map((chat) => chat.id)).toEqual([id]);
+});
+
+test("the end of the day before is there at once on the next day", { tags: ["CHAT-15"] }, async () => {
+  await restartWith({ words: ["Noted."] });
+  await said(["The limit is 40 boxes"]);
+  await pass(1);
+  const part = Promise.withResolvers<void>();
+  await page.route("**/api/chats/*/part", async (route) => {
+    await part.promise;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/api/chats/*/part");
+  await open();
+  await asked;
+  expect(await main().textContent()).toBe("");
+  part.resolve();
+  await main().getByText("The limit is 40 boxes").waitFor();
+  await main().getByText("Nothing needs your decision now").waitFor();
+});
+
 test("the keys bring back what was written on the days before", { tags: ["CHAT-14", "CHAT-15"] }, async () => {
   await said([["One", "Two"], ["Three", "Four"], "Five", "Six"]);
   await open();

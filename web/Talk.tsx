@@ -216,6 +216,8 @@ export function Talk(props: TalkProps) {
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
 
+  /** Whether the app knows where a message goes. Without the overview it would begin something new. */
+  const isPlaced = chatId !== null || overview !== emptyOverview;
   const isLoaded = overview !== emptyOverview && (!chatId || chat !== emptyChat) && !former.isLoading;
   const request = summary?.request;
   const person = people(request?.review ? REVIEWER : expertId);
@@ -844,7 +846,8 @@ export function Talk(props: TalkProps) {
           )}
         </Messages>
       ) : (
-        <StartPage {...start} />
+        // The days before belong above it.
+        isPlaced && (!former.isLoading || problem) ? <StartPage {...start} /> : <main />
       )}
       <footer>
         {notices.map(({ text, link, error }) => (
@@ -894,7 +897,7 @@ export function Talk(props: TalkProps) {
             expert={expertId ?? undefined}
             project={project?.id}
             running={chat.running || !!request?.waitsForParts}
-            disabled={!model || (expertId !== null && !!expert?.problem)}
+            disabled={!model || !isPlaced || (expertId !== null && !!expert?.problem)}
             earlier={isLoaded ? { here: saidHere, elsewhere: chatsLikeThis, read: fetchSaid } : undefined}
             onSend={submit}
             focusOn={aim}
