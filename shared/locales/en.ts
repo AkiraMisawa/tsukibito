@@ -1548,6 +1548,7 @@ export const en = {
     groups: {
       general: "General",
       appearance: "Appearance",
+      shortcuts: "Shortcuts",
       voice: "Voice input",
       models: "Models",
       copilot: "GitHub Copilot",
@@ -1577,6 +1578,14 @@ export const en = {
       "appearance.codeFontFamily": {
         title: "Font for code",
         help: "Also for paths, changes to files and `config.json`.",
+      },
+      "shortcuts.list": {
+        title: "List on the left",
+        help: "Closes it and opens it again.",
+      },
+      "shortcuts.pane": {
+        title: "Pane on the right",
+        help: "Closes it and opens it again.",
       },
       "voice.transcribe": {
         title: "Where speech becomes text",
@@ -1745,6 +1754,17 @@ export const en = {
       notOpened: (reason: string) => `The app couldn't open a pull request for them: ${reason}`,
       replaced: (directory: string) =>
         `The repository had other versions of some files. The ones of this computer are now in ${directory}`,
+    },
+    shortcut: {
+      none: "No keys",
+      change: (name: string) => `Choose the keys for "${name}"`,
+      remove: (name: string) => `Take the keys of "${name}" away`,
+      removeIt: "Take the keys away",
+      press: "Press the keys",
+      pressHint: "Escape leaves it as it is. If nothing happens, another app has taken these keys.",
+      incomplete: (held: string) => `Hold ${held}, and Shift if you like, and press one more key.`,
+      needed: (keys: string) => `${keys} already does something else in the browser or the app. Choose other keys.`,
+      taken: (keys: string, name: string) => `${keys} belongs to "${name}". Choose other keys.`,
     },
     reset: "Reset",
     editJson: "Edit as JSON",

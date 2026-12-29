@@ -13,8 +13,7 @@ export type Pane = {
 };
 
 /**
- * The pane on the right, or null if the page has none. ⌘., or Ctrl+. outside of macOS, closes it
- * and opens it again.
+ * The pane on the right, or null if the page has none. A shortcut closes it and opens it again.
  *
  * `isNamed` is whether the address names what the pane shows, such as a request. It is undefined
  * while that isn't known. `stays` is whether the pane has something to show without that, too.
@@ -53,6 +52,6 @@ export function usePane(isNamed: boolean | undefined, stays: boolean): Pane | nu
     stays || isNamed
       ? { isOpen, toggle: () => setOpen(!isOpen), uncover: () => isOver && setOpen(false) }
       : null;
-  useShortcut(".", pane && pane.toggle);
+  useShortcut("pane", pane && pane.toggle);
   return pane;
 }

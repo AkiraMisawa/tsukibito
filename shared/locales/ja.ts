@@ -1463,6 +1463,7 @@ export const ja: Texts = {
     groups: {
       general: "全般",
       appearance: "見た目",
+      shortcuts: "ショートカット",
       voice: "音声入力",
       models: "モデル",
       copilot: "GitHub Copilot",
@@ -1488,6 +1489,14 @@ export const ja: Texts = {
       "appearance.codeFontFamily": {
         title: "コードのフォント",
         help: "パス、ファイルの変更箇所、`config.json` にも使います。",
+      },
+      "shortcuts.list": {
+        title: "左の一覧",
+        help: "開け閉めします。",
+      },
+      "shortcuts.pane": {
+        title: "右の欄",
+        help: "開け閉めします。",
       },
       "voice.transcribe": {
         title: "音声を文字にする場所",
@@ -1661,6 +1670,17 @@ export const ja: Texts = {
       notOpened: (reason) => `アプリからはプルリクエストを作れませんでした: ${reason}`,
       replaced: (directory) =>
         `リポジトリの内容と違うファイルがありました。このPCにあったほうは、ここに移しました: ${directory}`,
+    },
+    shortcut: {
+      none: "割り当てなし",
+      change: (name) => `「${name}」のキーを選ぶ`,
+      remove: (name) => `「${name}」のキーの割り当てを外す`,
+      removeIt: "割り当てを外す",
+      press: "キーを押してください",
+      pressHint: "Escでやめます。押しても何も起きないときは、ほかのアプリがそのキーを使っています。",
+      incomplete: (held) => `${held}を押しながら、もう1つのキーを押してください。Shiftも一緒に使えます。`,
+      needed: (keys) => `${keys}は、ブラウザーやアプリがほかの操作に使っています。別のキーを選んでください。`,
+      taken: (keys, name) => `${keys}は「${name}」で使っています。別のキーを選んでください。`,
     },
     reset: "元に戻す",
     editJson: "JSONで編集",

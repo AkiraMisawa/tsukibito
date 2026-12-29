@@ -4768,6 +4768,40 @@ i.automatic {
   font: 400 var(--small) var(--mono);
 }
 
+.shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.shortcut > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shortcut > .recording {
+  border-color: var(--link);
+  color: var(--link);
+}
+
+.shortcut kbd {
+  font: inherit;
+  font-weight: 600;
+}
+
+.shortcut svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.shortcut .icon {
+  color: var(--dim);
+}
+
 .link {
   min-height: 0;
   padding: 0;

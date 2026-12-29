@@ -9,7 +9,7 @@ const STORED_FOLDED = "roster-folded";
 
 export type Part = "projects" | "experts";
 
-/** Whether the list on the left is open. ⌘B, or Ctrl+B outside of macOS, opens and closes it. */
+/** Whether the list on the left is open. A shortcut opens and closes it. */
 export function useRoster() {
   const isOver = useNarrow(820);
   const [openOver, setOpenOver] = useState(false);
@@ -21,7 +21,7 @@ export function useRoster() {
     setOpenBeside(!isOpen);
     localStorage.setItem(STORED, isOpen ? "closed" : "open");
   }
-  useShortcut("b", toggle);
+  useShortcut("list", toggle);
 
   /** Lets go of the page again. Beside it, the list stays */
   const uncover = () => setOpenOver(false);
