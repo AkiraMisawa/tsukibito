@@ -1,0 +1,43 @@
+# Temporary: whether text gets worse when a recording is cut at its pauses. Removed with the next push.
+name: voice-trial
+on:
+  push:
+    branches: [claude/project-thread-0f3t77]
+    paths: [.github/voice/**, .github/workflows/voice-trial.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: |
+          mkdir fleurs && cd fleurs
+          base=https://huggingface.co/datasets/google/fleurs/resolve/main/data/ja_jp
+          curl -fsSL $base/test.tsv -o ja_jp.tsv
+          curl -fsSL $base/audio/test.tar.gz | tar xz && mv test test-ja_jp
+      - run: python3 .github/voice/collect.py
+      - uses: actions/upload-artifact@v7
+        with: { name: clips, path: clips, retention-days: 1 }
+  hear:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [fluent, hesitant]
+        run: [whole, 5-0.6, 8-0.6, 12-0.6]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { name: clips, path: clips }
+      - run: |
+          run=${{ matrix.run }}
+          SHORTEST=${run%-*} PAUSE=${run#*-} node .github/voice/hear.ts ${{ matrix.kind }} $run
