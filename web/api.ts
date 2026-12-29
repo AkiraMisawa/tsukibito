@@ -129,11 +129,11 @@ export async function askNoMore({ kind, target }: AlwaysAsked): Promise<void> {
 }
 
 export async function allowForGood(targets: Target[]): Promise<void> {
-  await send("POST", "/api/permissions", targets.map(({ kind, target }) => ({ kind, target })));
+  await send("POST", "/api/permissions", targets.map(onlyTarget));
 }
 
-export async function takeBack({ kind, target }: Target): Promise<void> {
-  await send("DELETE", "/api/permissions", { kind, target });
+export async function takeBack(target: Target): Promise<void> {
+  await send("DELETE", "/api/permissions", onlyTarget(target));
 }
 
 export async function fetchSpeech(): Promise<SpeechView> {
@@ -176,6 +176,9 @@ export async function addTerm({ write, heard, origin }: TermDraft): Promise<void
 export async function removeTerm(write: string): Promise<void> {
   await send("DELETE", "/api/glossary", { write });
 }
+
+/** Leaves out what the list says besides, such as how often it was used. */
+const onlyTarget = ({ kind, target, repository }: Target): Target => ({ kind, target, repository });
 
 /** What was kept from the models and from others, newest first */
 export async function fetchSecrets(): Promise<ShownSecret[]> {

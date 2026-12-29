@@ -1259,6 +1259,15 @@ li:nth-child(3n) .eyes {
   margin: 8px 0 0;
 }
 
+/* The words of the expert, so that nobody takes them for the app's */
+.approval .said {
+  margin-top: 8px;
+}
+
+.approval .said > span {
+  display: block;
+}
+
 .approval .assistant ul {
   margin: 0 0 8px;
 }
@@ -1648,8 +1657,13 @@ blockquote b {
   background: var(--card);
 }
 
-.approval .said > span {
-  display: block;
+.opened {
+  overflow-wrap: anywhere;
+}
+
+.opened code {
+  margin-right: 4px;
+  color: var(--ink);
 }
 
 .tests .notice {
@@ -4905,6 +4919,11 @@ i.automatic {
 
 .record h3 {
   margin-top: 8px;
+}
+
+.record h4 {
+  margin: 8px 0 2px;
+  font-size: 1rem;
 }
 
 .record ul {

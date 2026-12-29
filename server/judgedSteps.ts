@@ -117,6 +117,8 @@ function isAlike(step: Step, question: Question): boolean {
       return question.kind === step.kind && question.site === step.site;
     case "tool":
       return question.kind === "tool" && question.server === step.server && question.tool === step.tool;
+    case "folder":
+      return question.kind === "folder" && question.path === step.path;
     case "command":
       return question.kind === "command";
   }
@@ -127,7 +129,7 @@ function isSame(step: Step, question: Question): boolean {
   if (step.kind === "page") return question.kind === "page" && question.url === step.url;
   if (step.kind === "tool") return question.kind === "tool" && question.input === step.input;
   if (step.kind === "command") return question.kind === "command" && question.command === step.command;
-  // The user allows a site for all commands of the conversation.
+  // The user allows a site or a folder for all commands of the conversation.
   return true;
 }
 

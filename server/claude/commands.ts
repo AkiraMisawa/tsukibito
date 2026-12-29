@@ -33,6 +33,13 @@ export function commandHooks(
   return { PostToolUse: hooks, PostToolUseFailure: hooks };
 }
 
+/** The input that has a command run outside of the sandbox, or undefined for what the app hasn't allowed to leave it */
+export function outside(input: HookInput, leaves: (command: string) => boolean): Record<string, unknown> | undefined {
+  if (input.hook_event_name !== "PreToolUse" || input.tool_name !== "Bash") return undefined;
+  const given = input.tool_input as { command: string };
+  return leaves(given.command) ? { ...given, dangerouslyDisableSandbox: true } : undefined;
+}
+
 function toRun(input: HookInput, hasSandbox: boolean): CommandRun | null {
   if (input.hook_event_name !== "PostToolUse" && input.hook_event_name !== "PostToolUseFailure") return null;
   const { command, dangerouslyDisableSandbox } = input.tool_input as { command: string; dangerouslyDisableSandbox?: boolean };

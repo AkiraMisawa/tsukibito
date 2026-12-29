@@ -12,6 +12,7 @@ import {
 import type { Message, RequestResult } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
+import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { readable } from "./parts.ts";
@@ -401,8 +402,9 @@ export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps)
 
 type ReplyProps = { message: Message; writing: boolean };
 
-const Reply = memo(function Reply({ message: { text, graph, change }, writing }: ReplyProps) {
+const Reply = memo(function Reply({ message: { text, graph, change, access }, writing }: ReplyProps) {
   if (change) return <ChangeLine title={text} change={change} />;
+  if (access) return <OpenedLine access={access} />;
   if (graph) {
     return (
       <Suspense fallback={<p className="dim">{text}</p>}>

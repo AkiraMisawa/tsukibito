@@ -95,7 +95,8 @@ To decide differently, write a new decision that says in its context what has ch
 | [A thread is a topic, and its expert asks the others](0032-a-thread-is-a-topic-and-its-expert-asks-the-others.md) | server/agent.ts, server/requests.ts, server/instructions.ts, THREAD-1, THREAD-2, THREAD-3, THREAD-4 |
 | [The user can have changes to a repository published unasked](0033-the-user-can-have-changes-to-a-repository-published-unasked.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16, DEV-17 |
 | [Speech becomes text on the user's computer](0034-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
-| [Whoever takes over a thread begins a new conversation](0035-whoever-takes-over-a-thread-begins-a-new-conversation.md) | server/requests.ts, THREAD-7 |
+| [Experts ask for what the sandbox keeps back](0035-experts-ask-for-what-the-sandbox-keeps-back.md) | server/reach.ts, server/chat.ts, server/permissionStore.ts, DEV-22, DEV-23, DEV-24 |
+| [Whoever takes over a thread begins a new conversation](0036-whoever-takes-over-a-thread-begins-a-new-conversation.md) | server/requests.ts, THREAD-7 |
 
 ## Replaced
 

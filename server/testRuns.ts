@@ -95,7 +95,7 @@ export function describeMissing({ tried }: Tests): string {
   return [
     `${SENT_BACK}:`,
     ...(open.length > 0 ? open : ["- tests names no command that has passed, or untested says that something is missing"]),
-    "Correct that and run what is missing. If something is in the way, look for another way. Then call propose_change again. What you still can't test goes into untested, and the user decides.",
+    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides.",
   ].join("\n");
 }
 

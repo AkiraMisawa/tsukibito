@@ -2,6 +2,7 @@ import type { Question } from "../shared/chat.ts";
 import {
   covers,
   endOf,
+  isSameTarget,
   mustAsk,
   toSite,
   type Allowed,
@@ -11,6 +12,7 @@ import {
 } from "../shared/permissions.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
+import { openedBy } from "./scopes.ts";
 
 type Saved = {
   /** The scopes that the user has allowed for a whole conversation, by its id */
@@ -85,19 +87,36 @@ export class PermissionStore {
   }
 
   /** Throws the reason if there can't be such a site. */
-  allow({ kind, target: written }: Target): void {
+  allow({ kind, target: written, repository }: Target): void {
     const target = kind === "site" ? toSite(written) : written;
     if (!target) throw new UserError("site-invalid", written);
-    if (this.always.some((one) => one.kind === kind && one.target === target)) return;
+    const allowed: Target = { kind, target, ...(repository && { repository }) };
+    if (this.always.some((one) => isSameTarget(one, allowed))) return;
     // All sites below one take the place of those that were allowed one by one.
-    const others = this.#all.filter((one) => !covers({ kind, target }, one));
-    this.#saved.always = [...others, { kind, target, since: new Date().toISOString(), uses: 0, last: null }];
+    const others = this.#all.filter((one) => !covers(allowed, one));
+    this.#saved.always = [...others, { ...allowed, since: new Date().toISOString(), uses: 0, last: null }];
     this.#write();
   }
 
-  takeBack({ kind, target }: Target): void {
-    this.#saved.always = this.#all.filter((one) => one.kind !== kind || one.target !== target);
+  takeBack(target: Target): void {
+    this.#saved.always = this.#all.filter((one) => !isSameTarget(one, target));
     this.#write();
+  }
+
+  /** What the user has opened for commands: in a conversation, and for good in the repositories at these places */
+  openedFor(chatId: string, places: string[]): Target[] {
+    const here = (this.#saved.conversations[chatId] ?? []).flatMap((scope) => openedBy(scope) ?? []);
+    const always = this.#in(places).filter(({ kind }) => kind !== "command");
+    return [...here, ...always.map(({ kind, target }) => ({ kind, target }))];
+  }
+
+  /** The commands that the user lets run outside of the sandbox in a repository */
+  commandsFor(place: string): string[] {
+    return this.#in([place]).flatMap(({ kind, target }) => (kind === "command" ? target : []));
+  }
+
+  #in(places: string[]): Allowed[] {
+    return this.always.filter(({ repository }) => repository !== undefined && places.includes(repository));
   }
 
   /** What the user wants to be asked about each time, in the order in which they have said so */

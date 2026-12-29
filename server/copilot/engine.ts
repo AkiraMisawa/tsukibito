@@ -27,8 +27,8 @@ import { withKeychain } from "./keychain.ts";
 import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { makeFolderFor } from "./newFolder.ts";
 import { PendingPermissions } from "./pendingPermissions.ts";
-import { isPartOfCommand, leavesSandbox, toAction } from "./permissions.ts";
-import { hasSandbox, OUTSIDE, sandboxConfig, shellOptions } from "./sandbox.ts";
+import { isPartOfCommand, isShell, leavesSandbox, toAction } from "./permissions.ts";
+import { filtersSites, hasSandbox, OUTSIDE, sandboxConfig, shellOptions } from "./sandbox.ts";
 import { openSession } from "./session.ts";
 import { stopClient } from "./stopClient.ts";
 import { systemMessage } from "./systemMessage.ts";
@@ -78,6 +78,7 @@ export class CopilotEngine implements Engine {
   readonly #shell: ReturnType<typeof shellOptions>;
   readonly #limit = limitTo(MOST_READERS);
   #hasSandbox?: Promise<boolean>;
+  #filtersSites?: Promise<boolean>;
   /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
   readonly #answers = new Map<string, Promise<Verdict>>();
   /** Whether the tools in use only read, by the id of the call */
@@ -228,8 +229,14 @@ export class CopilotEngine implements Engine {
       onGivenUp: (callId) => this.#pending.giveUp(session.sessionId, callId),
       openFolders: async (folders) => {
         if (!workspace || !(await this.#isSandboxed())) return;
-        workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
-        await session.rpc.options.update({ permissions: { sandbox: this.#sandboxFor(workspace) } });
+        workspace = { ...workspace, opened: [...workspace.opened, ...folders] };
+        await session.rpc.options.update({ permissions: { sandbox: await this.#sandboxFor(workspace) } });
+      },
+      siteAccess: async () => ((await this.#canFilterSites()) ? "opened" : null),
+      openSite: async (site) => {
+        if (!workspace || !(await this.#canFilterSites())) return;
+        workspace = { ...workspace, sites: [...workspace.sites, site] };
+        await session.rpc.options.update({ permissions: { sandbox: await this.#sandboxFor(workspace) } });
       },
     });
   }
@@ -238,8 +245,14 @@ export class CopilotEngine implements Engine {
     return (this.#hasSandbox ??= hasSandbox(this.#client));
   }
 
-  #sandboxFor(workspace: Workspace) {
-    return sandboxConfig({ ...workspace, readable: [...workspace.readable, this.#scripts] });
+  #canFilterSites(): Promise<boolean> {
+    return (this.#filtersSites ??= filtersSites(this.#client));
+  }
+
+  /** Every command would fail with sites that the sandbox can't tell apart. */
+  async #sandboxFor(workspace: Workspace) {
+    const sites = (await this.#canFilterSites()) ? workspace.sites : [];
+    return sandboxConfig({ ...workspace, readable: [...workspace.readable, this.#scripts], sites });
   }
 
   #isReadOnly(callId: string): PromiseWithResolvers<boolean> {
@@ -268,8 +281,13 @@ export class CopilotEngine implements Engine {
       mcp: { ...common.mcp, servers: mcpServers },
       hooks: {
         handlers: {
-          onPreToolUse: ({ toolName, toolArgs }) => {
+          onPreToolUse: ({ toolName, toolArgs, toolCallId }) => {
             if (toolName === "create") makeFolderFor(toolArgs, role);
+            if (isShell(toolName) && this.#hooks.leaves(id, (toolArgs as { command: string }).command)) {
+              // The SDK still asks because the command leaves the sandbox.
+              this.#answers.set(toolCallId!, Promise.resolve({ allowed: true }));
+              return { permissionDecision: "allow", modifiedArgs: { ...(toolArgs as object), dangerouslyDisableSandbox: true } };
+            }
             if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) return;
             // Otherwise the SDK would run what only reads without a question: a tool whose MCP server says
             // that, and commands that it knows, such as "cat" with any file of the user.
@@ -284,7 +302,7 @@ export class CopilotEngine implements Engine {
     return {
       ...config,
       ...(workspace && sandboxed && {
-        permissions: { ...common.permissions, sandbox: this.#sandboxFor(workspace) },
+        permissions: { ...common.permissions, sandbox: await this.#sandboxFor(workspace) },
       }),
       skills: { enabled: true, directories: [join(directory, "skills")] },
       workingDirectory: directory,

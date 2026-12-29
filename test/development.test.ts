@@ -578,13 +578,18 @@ const LEADS = {
 
 test.runIf(SANDBOX).for(Object.entries(LEADS))(
   "what a repository needs starts at once behind %s",
-  { tags: ["DEV-19"] },
+  { tags: ["DEV-19", "DEV-25"] },
   async ([, lead]) => {
     const own = addProgram("npm", lead);
     const forge = await startFakeForge({ files: { "package.json": "{}" } });
     const id = await startExpert(forge, [OPEN]);
     await talk(id);
     expect(lastBody()).not.toContain("didn't start");
+    // The user sees which folder was opened, without a question.
+    const { messages } = await watchUntil(id, ({ running }) => !running);
+    const opened = messages.flatMap(({ access }) => access ?? []);
+    expect(opened).toMatchObject([{ kind: "programs", target: expect.stringContaining(own) }]);
+    expect(opened[0]).not.toHaveProperty("by");
     await restartWith({ words: ["ok"], calls: [OPEN, command("npm test"), command(`cat "${own}/settings.json"`)] });
     await talk(id, "deny");
     expect(outputs().at(-2)).toContain("This is npm");

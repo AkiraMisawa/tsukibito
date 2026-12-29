@@ -21,6 +21,8 @@ const PRIVATE = [
   ),
 ];
 
+export const placesOfKeys = () => PRIVATE.map((name) => join(homedir(), name));
+
 /** What the settings say about the folders of the user. See `Workspace` for the parts. */
 export type HomeFolder = Pick<Workspace, "hidden" | "closed"> & {
   /** What is open although it is in a hidden folder */
@@ -31,7 +33,7 @@ export type HomeFolder = Pick<Workspace, "hidden" | "closed"> & {
 export function homeFolder({ homeFolder, open, closed }: Config["sandbox"], app: string): HomeFolder {
   const home = homedir();
   const named = open.map(toPlace);
-  const keys = PRIVATE.map((name) => join(home, name));
+  const keys = placesOfKeys();
   // Whoever names a place of keys means it, but may not know of one that is inside of what they name.
   const others = (paths: string[]) => keys.filter((key) => !paths.some((path) => isInside(path, key)));
   return {
