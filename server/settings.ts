@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FileChange, SettingChange, SettingsView } from "../shared/settings.ts";
-import { defaultExpertsDirectory, defaultSharedRepository } from "./config.ts";
+import { defaultExpertsDirectory, defaultModelSource, defaultSharedRepository } from "./config.ts";
 import { configPath, jsonSchema } from "./configFile.ts";
 import type { Host } from "./host.ts";
 
@@ -25,6 +25,7 @@ export function viewSettings(host: Host, env: NodeJS.ProcessEnv = process.env): 
     configPath: configPath(home),
     defaultExpertsDirectory: defaultExpertsDirectory(home),
     defaultSharedRepository: defaultSharedRepository(env),
+    defaultModelSource: defaultModelSource(env),
     azureKey: { variable, present: Boolean(env[variable]) },
     problem,
     waiting,

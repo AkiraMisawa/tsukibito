@@ -24,6 +24,8 @@ export type SettingsView = {
   defaultExpertsDirectory: string;
   /** Used while there is no `sharing.repository` */
   defaultSharedRepository: string | null;
+  /** Used while there is no `voice.modelSource` */
+  defaultModelSource: string;
   /** The environment variable with the Azure OpenAI key. The key itself never reaches the UI */
   azureKey: { variable: string; present: boolean };
   /** What is wrong in the file. Until it is right, the app goes on with the last settings */

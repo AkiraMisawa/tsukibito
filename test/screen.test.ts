@@ -273,7 +273,7 @@ test(
     await page.getByRole("link", { name: "Settings" }).click();
     // It is saved when the user goes on.
     await page.getByRole("textbox", { name: "Instructions for every conv" }).fill("Always rhyme.");
-    await page.getByRole("combobox", { name: "Language" }).selectOption("ja");
+    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("ja");
     await page.getByRole("link", { name: ja.manager }).click();
     await page.getByRole("textbox", { name: ja.composer.label }).fill("Hello");
     await page.getByRole("button", { name: ja.composer.send }).click();

@@ -52,6 +52,7 @@ import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { gistOf } from "./gist.ts";
 import { Inquiries } from "./inquiries.ts";
+import { readTermTexts, type TermText } from "./glossary.ts";
 import { GraphStore } from "./graphStore.ts";
 import { History } from "./history.ts";
 import { homeFolder, type HomeFolder } from "./homeFolder.ts";
@@ -355,6 +356,12 @@ export class Agent {
   async keptSecrets(): Promise<ShownSecret[]> {
     const titles = await this.#titles();
     return this.secrets.list().map((kept) => ({ ...kept, title: titles.get(kept.chatId ?? "") ?? null }));
+  }
+
+  /** Where the glossary finds its terms. They go to a model, so there is no secret in them. */
+  async termTexts(): Promise<TermText[]> {
+    const texts = await readTermTexts(this.experts, this.projects);
+    return texts.map(({ source, text }) => ({ source, text: this.secrets.withoutSecrets(text) }));
   }
 
   /** What the judge has let pass and stopped, newest first */

@@ -41,6 +41,11 @@ export function defaultSharedRepository(env: NodeJS.ProcessEnv = process.env): s
   return env.TSUKIBITO_EXPERTS || null;
 }
 
+/** Where the model for voice input comes from, unless the settings say otherwise */
+export function defaultModelSource(env: NodeJS.ProcessEnv = process.env): string {
+  return env.TSUKIBITO_MODELS || "https://huggingface.co";
+}
+
 /** The repository with the shared experts, and where its copy is on this computer */
 export function sharedExperts(
   config: Config,

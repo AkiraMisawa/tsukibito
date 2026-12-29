@@ -3,6 +3,7 @@ import { fontSizes } from "./appearance.ts";
 import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
+import { speechPlaces } from "./speech.ts";
 
 // The definition of all settings. The settings page, the check of config.json and the JSON schema
 // for editors are made from it. The texts are in `settings.items` of the locales.
@@ -11,6 +12,7 @@ import { languages, type Language } from "./locales/index.ts";
 export type SettingGroup =
   | "general"
   | "appearance"
+  | "voice"
   | "models"
   | "copilot"
   | "azure"
@@ -67,6 +69,21 @@ export const configSchema = z.strictObject({
     })
     .prefault({})
     .meta(shownIn("appearance")),
+  voice: z
+    .strictObject({
+      /** Where speech becomes text. When omitted, the microphone asks */
+      transcribe: z.enum(speechPlaces).optional(),
+      /** Hugging Face, a mirror of it, or a folder with the model. When omitted, what the build names */
+      modelSource: z.string().min(1).optional(),
+      /** The name of the microphone. When omitted, the usual one, but no phone if there is another */
+      microphone: z.string().min(1).optional(),
+      /** What the user speaks. When omitted, the language of the app */
+      language: z.enum(languages as [Language, ...Language[]]).optional(),
+      /** The name of the deployment for speech */
+      azureDeployment: z.string().min(1).default("gpt-transcribe"),
+    })
+    .prefault({})
+    .meta(shownIn("voice")),
   /** When omitted, Azure OpenAI comes before GitHub Copilot, and Claude is last */
   defaultModel: z.string().min(1).optional().meta(shownIn("models")),
   /** Counts unless an expert or a request says otherwise */

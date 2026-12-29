@@ -24,6 +24,7 @@ import {
 import { removeFolder } from "../server/files.ts";
 import { Host } from "../server/host.ts";
 import { GitCopy } from "../server/gitCopy.ts";
+import { Glossary } from "../server/glossary.ts";
 import { comparePage } from "../server/repositoryOnWeb.ts";
 import { findSecret } from "../server/secrets.ts";
 import { startFakeForge } from "./fake-forge.ts";
@@ -383,6 +384,41 @@ test("two computers can be the first ones", { tags: ["OWN-5", "OWN-1"] }, async 
   for (const where of [home, laptop]) {
     expect(readdirSync(join(where, "experts")).sort()).toEqual(["plan", "stock"]);
   }
+});
+
+test("the glossary keeps the terms of both computers", { tags: ["OWN-1", "OWN-3", "OWN-5"] }, async () => {
+  const add = (glossary: Glossary, write: string, ...heard: string[]) => glossary.add({ write, heard, origin: "own" });
+  add(host.glossary, "PLA");
+  add(host.glossary, "Vega", "vague");
+  add(host.glossary, "SABR", "saber");
+  await use();
+  expect(git(remote, "log", "-1", "--format=%s", "main").trim()).toContain("glossary");
+  await useLaptop();
+  const terms = (where: string) =>
+    Object.fromEntries(new Glossary(where).list([]).map(({ write, heard }) => [write, heard]));
+  expect(terms(laptop)).toEqual({ PLA: [], Vega: ["vague"], SABR: ["saber"] });
+
+  add(onLaptop!.glossary, "RTPL");
+  add(onLaptop!.glossary, "SABR", "savor");
+  onLaptop!.glossary.remove("Vega", []);
+  await updateLaptop();
+  add(host.glossary, "HPL");
+  add(host.glossary, "SABR", "sabre");
+  host.glossary.remove("PLA", [{ source: { kind: "expert", id: "pla", name: "PLA" }, text: "The PLA and the PLA" }]);
+  expect(await update()).toMatchObject(fine);
+  await updateLaptop();
+  for (const where of [home, laptop]) {
+    const { SABR, ...others } = terms(where);
+    expect(others).toEqual({ RTPL: [], HPL: [] });
+    expect(SABR!.toSorted()).toEqual(["saber", "sabre", "savor"]);
+    expect(JSON.parse(read(join(where, "glossary.json"))).ignored).toEqual(["PLA"]);
+  }
+
+  // Nothing gets lost if somebody makes a mistake in the file.
+  onGitHub((directory) => write(join(directory, "glossary.json"), "{ PLA }\n"), "tsukibito");
+  add(host.glossary, "CVA");
+  expect(await update()).toMatchObject(fine);
+  expect(terms(home)).toMatchObject({ CVA: [], RTPL: [] });
 });
 
 test("settings stay readable and keep the name of the repository", { tags: ["OWN-5", "OWN-1"] }, async () => {

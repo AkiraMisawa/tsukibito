@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -11,9 +12,12 @@ import type { ElectronApplication } from "playwright-core";
 import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
 import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
+import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
+import { PATIENCE_MS } from "./patience.ts";
+import { QUICK_BACKEND, recording, voice } from "./speech.ts";
 
 const WINDOWS = process.platform === "win32";
 
@@ -174,15 +178,51 @@ test("starts at login without its window", { tags: ["APP-3"] }, async () => {
   expect((await open(false, [])).login).toMatchObject({ openAtLogin: false });
 });
 
-test("uses the shared experts that the build names", { tags: ["SHARE-11"] }, async () => {
+test("uses the shared experts and the source of models that the build names", { tags: ["SHARE-11", "VOICE-4"] }, async () => {
   const about = join(source, "package.json");
   const text = readFileSync(about, "utf8");
   onTestFinished(() => writeFileSync(about, text));
   const experts = join(home, "remote");
-  writeFileSync(about, JSON.stringify({ ...JSON.parse(text), experts }));
+  const models = "https://models.example.com";
+  writeFileSync(about, JSON.stringify({ ...JSON.parse(text), experts, models }));
   const { port } = await openDesktop();
   const settings = await (await fetch(`http://127.0.0.1:${port}/api/settings`)).json();
-  expect(settings).toMatchObject({ defaultSharedRepository: experts });
+  expect(settings).toMatchObject({ defaultSharedRepository: experts, defaultModelSource: models });
+});
+
+test("records, and starts the library that makes text of it", { tags: ["VOICE-3", "VOICE-12"] }, async () => {
+  const model = "not really a model";
+  write(`models/${SPEECH_MODEL.file}`, model);
+  const microphone = write("microphone.wav", recording(voice));
+  // On a Mac, the pretended microphone can't read the file from its sandbox, and hears nothing.
+  const pretend = ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${microphone}`, "--no-sandbox"];
+  const settings = { voice: { modelSource: join(home, "models") } };
+  const env = { TRANSCRIBE_BACKENDS: QUICK_BACKEND };
+  const { electron, window } = await openDesktop(settings, { args: pretend, env });
+  // Names the step that takes too long.
+  window.setDefaultTimeout(PATIENCE_MS);
+  const sha256 = createHash("sha256").update(model).digest("hex");
+  await electron.evaluate(({ app, systemPreferences }, expected) => {
+    const { createRequire } = process.getBuiltinModule("node:module");
+    const { SPEECH_MODEL } = createRequire(`${app.getAppPath()}/`)("./server/speechModel.ts");
+    Object.assign(SPEECH_MODEL, expected);
+    // Nobody is there to answer the question of macOS.
+    const answers = [false, true];
+    systemPreferences.askForMediaAccess = async () => answers.shift()!;
+  }, { size: model.length, sha256 });
+
+  const press = (name: string) => window.getByRole("button", { name, exact: true }).click();
+  await press("Speak");
+  await press("Switch on");
+  await window.getByText("Voice input is ready.").waitFor();
+  if (process.platform === "darwin") {
+    await press("Speak");
+    await window.getByText("The app may not use the microphone.").waitFor();
+  }
+  await press("Speak");
+  await window.locator("time", { hasText: "0:01" }).waitFor();
+  await press("Make text");
+  await window.getByRole("alert").filter({ hasText: "loading model" }).waitFor();
 });
 
 test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {

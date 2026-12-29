@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { serve } from "@hono/node-server";
@@ -17,15 +18,24 @@ import { PATIENCE_MS } from "./patience.ts";
 
 export let page: Page;
 let browser: Browser;
+/** What a WAV file there says is what the microphone hears, over and over. */
+export const microphone = join(tmpdir(), `microphone-${randomUUID()}.wav`);
 let server: Server | undefined;
 /** What went wrong in the page without anybody handling it */
 let errors: string[];
 
 beforeAll(async () => {
-  browser = await chromium.launch({ channel: "chrome", executablePath: process.env.CHROME_PATH });
+  browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.CHROME_PATH,
+    args: ["--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${microphone}`],
+  });
 });
 // Playwright ends a Chrome that hangs, but only after 30 seconds.
-afterAll(() => browser?.close(), 60_000);
+afterAll(async () => {
+  await browser?.close();
+  rmSync(microphone, { force: true });
+}, 60_000);
 
 beforeEach(async () => {
   page = await browser.newPage();

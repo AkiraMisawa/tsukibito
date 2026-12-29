@@ -60,8 +60,11 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     );
     switch (key) {
       case "language":
-        return choice(schema.enum!, texts.settings.languageAuto, (language) =>
-          locales[language as Language].languageName,
+      case "voice.language":
+        return choice(
+          schema.enum!,
+          key === "language" ? texts.settings.languageAuto : texts.settings.spokenLanguageAuto,
+          (language) => locales[language as Language].languageName,
         );
       case "defaultModel":
       case "permissions.model":
@@ -87,6 +90,10 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return text(asLines, { multiline: true, placeholder: "~/data" });
       case "sandbox.closed":
         return text(asLines, { multiline: true, placeholder: "~/private" });
+      case "voice.transcribe":
+        return explainedChoice(texts.voice.places, "ask");
+      case "voice.modelSource":
+        return text(asText, { placeholder: view.defaultModelSource });
       case "instructions":
         return text(asText, { multiline: true });
       case "appearance.fontSize":
@@ -152,16 +159,16 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     return <a href={settingsFileLink(key)}>{texts.settings.editJson}</a>;
   }
 
-  /** For options that need more than a name */
-  function explainedChoice(options: Record<string, { name: string; about: string }>) {
+  /** For options that need more than a name. `none` is the one that holds without any in the file. */
+  function explainedChoice(options: Record<string, { name: string; about: string }>, none?: string) {
     return (
       <div className="modes" role="radiogroup" aria-label={title}>
         {Object.entries(options).map(([option, { name, about }]) => (
           <label key={option}>
             <input
               type="radio"
-              checked={option === (value ?? schema.default)}
-              onChange={() => void change(option)}
+              checked={option === (value ?? schema.default ?? none)}
+              onChange={() => void change(option === none ? undefined : option)}
             />
             <span>
               <b>{name}</b>

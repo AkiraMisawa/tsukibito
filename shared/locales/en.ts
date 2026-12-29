@@ -17,6 +17,7 @@ export const en = {
     "api-key-missing": (variable: string) =>
       `Set the environment variable ${variable} to your Azure OpenAI API key, then restart.`,
     "azure-incomplete": () => "Azure OpenAI needs an endpoint and at least one model in the settings.",
+    "azure-endpoint-missing": () => "Set the endpoint of Azure OpenAI in the settings first.",
     "bad-request": () => "The request was not in the expected form.",
     busy: () => "A conversation is still running. Wait for it to finish or stop it, then try again.",
     "calendar-address": () => "Enter the whole address of the calendar. It begins with https://.",
@@ -44,6 +45,7 @@ export const en = {
     "expert-profile-missing": () => "The folder has no EXPERT.md.",
     "expert-settings-missing": () => "EXPERT.md doesn't start with settings between --- lines.",
     "expert-changed": () => "The files of this expert have changed in the meantime. Look at them again.",
+    "glossary-invalid": (reason: string) => `The file glossary.json is not valid. ${reason}`,
     interrupted: () => "The app was closed before this was finished.",
     "mcp-server-unknown": (names: string) => `These MCP servers are not in config.json: ${names}`,
     "mcp-variable-missing": (variable: string) =>
@@ -76,6 +78,13 @@ export const en = {
       `Stopped, because what experts begin by themselves on pull requests has used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
     "comment-misplaced": (place: string) =>
       `The pull request has changed, and the comment on ${place} has no line any more. Delete it, or say it in the summary.`,
+    "speech-failed": (reason: string) => `This could not be turned into text: ${reason}`,
+    "speech-model-missing": (place: string) => `The model isn't there: ${place}`,
+    "speech-model-not-fetched": (reason: string) => `The model could not be fetched: ${reason}`,
+    "speech-model-wrong": (file: string) =>
+      `What came isn't the model ${file}, so it was deleted. Look at where the model comes from in the settings.`,
+    "speech-not-ready": () => "The model for voice input isn't there yet.",
+    "term-exists": (term: string) => `"${term}" is in the glossary already.`,
     "standard-invalid": (reason: string) => `This standard can't be used. ${reason}`,
     "standard-not-found": () => "This standard doesn't exist any more.",
     "secret-not-found": () => "This entry isn't in the list any more.",
@@ -624,6 +633,78 @@ export const en = {
     askExpert: (name: string) => `Ask ${name} directly`,
     model: "Model",
     autoModel: "Auto",
+  },
+
+  voice: {
+    speak: "Speak",
+    ask: "Switch on voice input?",
+    askForModel: "Fetch the model for voice input?",
+    askHint: (size: string, source: string) =>
+      `Speech becomes text on this computer. That takes a model (${size}), which is fetched once from ${source}.`,
+    enable: "Switch on",
+    fetch: "Fetch",
+    later: "Later",
+    never: "No microphone",
+    otherPlaces: "Choose another place or source",
+    fetching: "Fetching the model",
+    /** In gigabytes */
+    fetched: (loaded: string, size: string) => `${loaded} of ${size} GB`,
+    stopFetching: "Stop",
+    ready: "Voice input is ready. Press the microphone and speak.",
+    hidden: "There is no microphone any more. The settings can bring it back.",
+    showSettings: "Settings",
+    recording: "Recording",
+    discard: "Discard",
+    finish: "Make text",
+    working: "Turning it into text…",
+    microphone: "Microphone",
+    going: { here: "Becomes text on this computer", azure: "Becomes text at Azure OpenAI" },
+    silent: "No voice was heard, so there is no text. Check the microphone and speak again.",
+    refused: "The app may not use the microphone. Allow it in the settings of the browser or of the computer.",
+    noMicrophone: (reason: string) => `The microphone can't be used: ${reason}`,
+    fixed: "Put right:",
+    takeBack: "Take back",
+    written: "Written as in the glossary:",
+    offer: (heard: string, write: string) => `Write "${write}" instead of "${heard}" from now on?`,
+    learn: "Remember",
+    dontLearn: "Don't remember",
+    learned: (write: string) => `The glossary will write "${write}" from now on.`,
+    showGlossary: "Show the glossary",
+    places: {
+      ask: { name: "Ask when I press the microphone", about: "Nothing is fetched until then." },
+      here: {
+        name: "On this computer",
+        about: "The voice never leaves the computer. This takes a model, which is fetched once, and no tokens.",
+      },
+      azure: {
+        name: "Azure OpenAI",
+        about: "The voice goes to the resource in the settings below. The provider charges for each minute.",
+      },
+      off: { name: "Not at all", about: "There is no microphone in the message field." },
+    },
+    promise: "A recording is never saved. The text only gets into the message field, and you send it yourself.",
+    modelIsThere: (size: string) => `The model is on this computer (${size}).`,
+    fetchModel: (size: string) => `Fetch the model (${size})`,
+    deleteModel: "Delete the model",
+    glossary: "Glossary",
+    glossaryHint:
+      "The app writes these terms as they stand here, also when one comes out in katakana and sounds the same. It finds those that are frequent in the knowledge of the experts and the memory of the projects. That needs no model and no tokens.",
+    glossaryLimit:
+      "Azure OpenAI also gets at most 100 of them as hints: first your own, then those of the expert or project you talk to, then the most frequent ones.",
+    noTerms: "There are no terms yet.",
+    columns: { write: "Term", heard: "Mistakes to put right", origin: "Origin", remove: "Remove" },
+    origins: { own: "Added by you", learned: "From a correction" },
+    foundIn: (names: string[]) => names.join(", "),
+    remove: "Remove",
+    removeOf: (term: string) => `Remove ${term}`,
+    removed: (term: string) => `"${term}" is gone.`,
+    staysAway: "It also stays away if it is in the knowledge.",
+    undo: "Undo",
+    write: "Term",
+    writeExample: "Swaption",
+    heard: "Mistake to put right",
+    heardExample: "Swap shun (optional)",
+    addTerm: "Add",
   },
 
   effort: {
@@ -1403,6 +1484,7 @@ export const en = {
     groups: {
       general: "General",
       appearance: "Appearance",
+      voice: "Voice input",
       models: "Models",
       copilot: "GitHub Copilot",
       azure: "Azure OpenAI",
@@ -1431,6 +1513,26 @@ export const en = {
       "appearance.codeFontFamily": {
         title: "Font for code",
         help: "Also for paths, changes to files and `config.json`.",
+      },
+      "voice.transcribe": {
+        title: "Where speech becomes text",
+        help: "`here` for this computer, `azure` for Azure OpenAI, or `off` for no microphone. Without this setting, the microphone asks.",
+      },
+      "voice.modelSource": {
+        title: "Source of the model for speech",
+        help: "The address of Hugging Face or a mirror of it, or a folder with the file. The variable `HF_TOKEN` can hold a token for the address.",
+      },
+      "voice.microphone": {
+        title: "Microphone",
+        help: "Its name. You can also choose it while you record. Without this setting, it is the usual one of the computer, but no iPhone nearby if there is another.",
+      },
+      "voice.language": {
+        title: "Language that you speak",
+        help: "`en` or `ja`. English words may be in it. Without this setting, it is the language of the app.",
+      },
+      "voice.azureDeployment": {
+        title: "Deployment for speech at Azure OpenAI",
+        help: "The name of a deployment of `gpt-transcribe`. The endpoint and the key are the ones for the other models.",
       },
       defaultModel: { title: "Model for new conversations", help: "Experts can have their own." },
       defaultEffort: {
@@ -1553,6 +1655,7 @@ export const en = {
     },
 
     languageAuto: "Same as the browser",
+    spokenLanguageAuto: "Same as the app",
     defaultModelAuto: "Choose automatically",
     judgeModelAuto: "Claude Haiku, or else the one of the conversation",
     /** For a setting whose default has no name */

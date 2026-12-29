@@ -721,6 +721,8 @@ export function Talk(props: TalkProps) {
             place={place}
             placeholder={placeholder()}
             initialText={draft}
+            expert={expertId ?? undefined}
+            project={project?.id}
             running={chat.running || !!request?.waitsForParts}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}
