@@ -17,7 +17,7 @@ import type {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
-import type { ShownJudged } from "../shared/permissions.ts";
+import type { Offer, ShownJudged } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
@@ -63,6 +63,7 @@ import {
 } from "./instructions.ts";
 import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
+import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
 import type { OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
@@ -188,6 +189,7 @@ export class Agent {
   readonly helpers: TaskHelpers;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
+  readonly offers: Offers;
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
@@ -230,6 +232,7 @@ export class Agent {
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     // Named when it held only what has passed.
     this.judged = new JudgedSteps(join(home, "passed.json"));
+    this.offers = new Offers(join(home, "offers.json"), this.judged, this.permissions);
     this.secrets = new SecretGuard(home, config, (id) => this.#chats.get(id)?.showKept());
     this.repositories = new Repositories(home, config.gitPath);
     this.#homeFolder = homeFolder(config.sandbox, home);
@@ -651,6 +654,19 @@ export class Agent {
     if (this.inquiries.of(chatId)?.id !== id) throw new UserError("approval-over", undefined, 409);
     this.inquiries.close(chatId);
     if (this.requests.get(chatId) && !this.#isOpen(chatId)) this.#report(chatId);
+  }
+
+  /** Suggests to allow the site together with others if that is worth it, where the user has asked for the work. */
+  #suggest(chatId: string, site: string): void {
+    const { askedBy, askerGone } = this.requests.get(chatId) ?? {};
+    const place = askedBy && !askerGone ? askedBy.chatId : chatId;
+    if (this.offers.look(place, site)) this.#chats.get(place)?.showJudged();
+  }
+
+  /** The user allows sites together, or not, as a conversation has suggested. */
+  answerOffer(chatId: string, answer: NonNullable<Offer["answer"]>): void {
+    if (!this.offers.answer(chatId, answer)) throw new UserError("approval-over", undefined, 409);
+    this.#chats.get(chatId)?.showJudged();
   }
 
   /** Allows once what the judge has stopped, and has the work go on with it. */
@@ -1099,7 +1115,10 @@ export class Agent {
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
     // Results of experts and an interrupted reply don't change what the user can allow.
-    if (text && !arrived && !quote?.allowed && this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
+    if (text && !arrived && !quote?.allowed) {
+      const had = [this.judged.leave(chatId), this.offers.leave(chatId)];
+      if (had.includes(true)) this.#chats.get(chatId)?.showJudged();
+    }
     return chat;
   }
 
@@ -1360,6 +1379,8 @@ export class Agent {
       secrets: this.secrets,
       judged: this.judged,
       judge: this.judge,
+      offers: this.offers,
+      onOpened: (site) => this.#suggest(id, site),
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
