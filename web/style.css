@@ -2668,24 +2668,62 @@ footer.sending {
   margin-top: 16px;
 }
 
-/* A web app that an expert tries. The desktop app draws the page above its place. */
-.panel.beside.web-app {
+/* The browser. The desktop app draws the page above its place. */
+.panel.beside.browser {
   --width: var(--file-width, 60cqw);
   display: flex;
   flex-direction: column;
 }
 
-.panel.web-app > header {
+.browser > nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 2.2rem;
+  padding: 0 6px;
+}
+
+.browser > nav > span {
+  display: flex;
+  flex: 0 1 12rem;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--corner);
+}
+
+.browser > nav > span:has([aria-current="true"]) {
+  background: var(--bubble);
+}
+
+.browser > nav > span > button:first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  font-size: var(--small);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The one that closes all of it */
+.browser > nav > button:last-child {
+  margin-left: auto;
+}
+
+.panel.browser > header {
   gap: 2px;
   padding: 0 6px;
 }
 
-.web-app > header form {
+.browser > header form {
   flex: 1;
   min-width: 6rem;
 }
 
-.web-app > header input {
+.browser > header input {
   width: 100%;
   min-height: 1.85rem;
   padding: 0 8px;
@@ -2696,16 +2734,22 @@ footer.sending {
   font: 400 var(--small) var(--mono);
 }
 
-.web-app > header select {
+.browser > header select {
   flex: 0 1 auto;
   min-width: 4rem;
 }
 
-.web-app .icon:disabled {
+.browser > .alert {
+  margin: 0;
+  padding: 0 12px 6px;
+  font-size: var(--small);
+}
+
+.browser .icon:disabled {
   opacity: 0.35;
 }
 
-.web-app > .place {
+.browser > .place {
   display: flex;
   flex: 1;
   justify-content: center;
@@ -2714,11 +2758,11 @@ footer.sending {
   background: var(--side);
 }
 
-.web-app > .place img {
+.browser > .place img {
   height: 100%;
 }
 
-.web-app .ended {
+.browser .ended {
   display: grid;
   gap: 10px;
   place-content: center;
@@ -2728,16 +2772,16 @@ footer.sending {
   text-align: center;
 }
 
-.web-app .ended > * {
+.browser .ended > * {
   margin: 0;
 }
 
-.panel.pane.web-app > .log {
+.panel.pane.browser > .log {
   margin: 0;
   padding: 0;
 }
 
-.web-app > .log pre {
+.browser > .log pre {
   max-height: 12rem;
   margin: 0;
   padding: 8px 12px;
@@ -2746,7 +2790,7 @@ footer.sending {
   font-size: var(--small);
 }
 
-.web-app > .acting {
+.browser > .acting {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2756,11 +2800,11 @@ footer.sending {
   background: var(--bubble);
 }
 
-.web-app > .acting[hidden] {
+.browser > .acting[hidden] {
   display: none;
 }
 
-.web-app > .acting span {
+.browser > .acting span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -2768,7 +2812,7 @@ footer.sending {
   white-space: nowrap;
 }
 
-.web-app-line {
+.browser-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2784,16 +2828,16 @@ footer.sending {
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole, > .pane > .web-app) {
+.with-panel:has(> .whole, > .pane > .browser) {
   position: relative;
 }
 
-.with-panel:has(> .whole, > .pane > .web-app) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > .browser) > .half:not(.pane) {
   visibility: hidden;
 }
 
-/* A web app beside a thread in a pane needs the room, too. */
-.panel.pane:is(.whole, :has(> .web-app)) {
+/* A browser beside a thread in a pane needs the room, too. */
+.panel.pane:is(.whole, :has(> .browser)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -2801,7 +2845,7 @@ footer.sending {
   border-left: 0;
 }
 
-:is(.whole, :has(> .web-app)) > .edge {
+:is(.whole, :has(> .browser)) > .edge {
   display: none;
 }
 
@@ -5295,7 +5339,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane:is(.whole, :has(> .web-app)) {
+  .panel.pane:is(.whole, :has(> .browser)) {
     width: 100%;
   }
 }

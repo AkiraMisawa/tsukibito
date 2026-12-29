@@ -65,7 +65,7 @@ export function AllowedList({ current, unused, offers, onAdd, onError }: Props) 
   }
 
   const nameOf = ({ kind, target }: Target) =>
-    kind === "tools" || kind === "repository" ? texts[kind](target) : <code>{target}</code>;
+    kind === "tools" || kind === "repository" || kind === "browser" ? texts[kind](target) : <code>{target}</code>;
 
   function describe(entry: Allowed) {
     const { kind, target, since, uses, last } = entry;

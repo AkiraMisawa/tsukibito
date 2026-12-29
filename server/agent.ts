@@ -39,6 +39,7 @@ import {
   withReport,
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
+import { Browsers } from "./browsers.ts";
 import { Chat, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
@@ -93,7 +94,6 @@ import { Solutions } from "./solutions.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
-import { WebApps } from "./webApps.ts";
 import type { OpenView } from "./webPage.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
@@ -210,7 +210,7 @@ export class Agent {
   readonly testRuns = new TestRuns();
   readonly solutions: Solutions;
   /** null where the app has no browser */
-  readonly webApps: WebApps | null;
+  readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -239,10 +239,11 @@ export class Agent {
     home: string,
     { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
   ) {
-    this.webApps = openView
-      ? new WebApps({
+    this.browsers = openView
+      ? new Browsers({
           openView,
-          onChange: (id, webApp) => this.#chats.get(id)?.showWebApp(webApp),
+          own: () => `http://localhost:${config.port}`,
+          onChange: (id, browser) => this.#chats.get(id)?.showBrowser(browser),
           isAtWork: (id) => this.#chats.get(id)?.state.running ?? false,
         })
       : null;
@@ -1029,6 +1030,11 @@ export class Agent {
     return this.#chats.get(chatId)!.confirm(question);
   }
 
+  /** The same for a step in the browser. See `Chat` */
+  confirmStep(chatId: string, question: Question): Promise<boolean> {
+    return this.#chats.get(chatId)!.confirmStep(question);
+  }
+
   /** Called when a conversation has changed a file of its project. */
   noteOwnChange(chatId: string, file: string): void {
     const chat = this.#chats.get(chatId);
@@ -1165,7 +1171,7 @@ export class Agent {
     for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
-    await Promise.all([chat?.close(), this.webApps?.close(id)]);
+    await Promise.all([chat?.close(), this.browsers?.close(id)]);
     await this.#engine.delete(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
@@ -1199,7 +1205,7 @@ export class Agent {
     this.pullRequests.stop();
     this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
-    await this.webApps?.stop();
+    await this.browsers?.stop();
     await this.#engine.stop();
   }
 
@@ -1574,12 +1580,14 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
-        if (event.type === "finished") this.webApps?.rest(id);
+        if (event.type === "finished") this.browsers?.rest(id);
         // Before the result goes to whoever has asked
         if (event.type === "finished") this.notes.settle(id);
         this.#dispatcher.notice(chat, event);
       },
     });
+    // It goes on while the conversation is closed.
+    chat.showBrowser(this.browsers?.viewOf(id) ?? null);
     this.#chats.set(id, chat);
     this.#news.set(chat, news);
     this.#showQueue(id);
@@ -1709,7 +1717,7 @@ export class Agent {
           ...place,
           files,
           automatic: trigger !== undefined,
-          triesWebApps: this.webApps !== null,
+          triesWebApps: this.browsers !== null,
         }),
         extraInstructions,
         tools: requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
@@ -1879,8 +1887,8 @@ export class Agent {
   /** If someone opens it again in the meantime, they wait until it is closed. */
   #close(id: string, chat: Chat): Promise<void> {
     this.#chats.delete(id);
-    const closing = Promise.all([chat.close(), this.webApps?.close(id)])
-      .then(() => {})
+    const closing = chat
+      .close()
       .catch((error) => console.error("Could not close a conversation", error))
       .finally(() => this.#closing.delete(id));
     this.#closing.set(id, closing);

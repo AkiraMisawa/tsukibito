@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-governs: [server/ownSandbox.ts, server/webServer.ts, server/webApps.ts, desktop/view.ts, DEV-10, WEB-2, WEB-3, WEB-4]
+governs: [server/ownSandbox.ts, server/webServer.ts, server/browsers.ts, desktop/view.ts, DEV-10, WEB-2, WEB-3, WEB-4]
 ---
 
 # The app runs the servers of web apps in its own sandbox

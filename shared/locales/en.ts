@@ -1,4 +1,4 @@
-import type { WebAppStep } from "../chat.ts";
+import type { BrowserStep } from "../chat.ts";
 
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
@@ -15,8 +15,9 @@ export const en = {
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
     "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
-    "web-app-over": () => "The web app has ended.",
-    "web-app-elsewhere": () => "Only pages of this web app can be opened here.",
+    "browser-missing": () => "Only the desktop app has a browser beside the conversation.",
+    "browser-tab-closed": () => "This tab is closed.",
+    "browser-no-address": (text: string) => `"${text}" is no address that can be opened here. Write it like example.com.`,
     "web-app-not-started": () => "The web app didn't start. The messages of the server say why.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
@@ -154,6 +155,8 @@ export const en = {
     cut: "Cut",
     copy: "Copy",
     paste: "Paste",
+    ok: "OK",
+    cancel: "Cancel",
   },
 
   activities: {
@@ -170,7 +173,7 @@ export const en = {
     open_repository: "Getting the repository",
     update_copy: "Getting what others have pushed",
     start_web_app: "Starting the web app",
-    use_web_app: "Trying the web app",
+    use_browser: "Using the browser",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -199,6 +202,22 @@ export const en = {
   approval: {
     label: "Question",
     page: "May I open this page?",
+    /** To read a site in the browser beside the conversation */
+    browser: "May I use this site in the browser?",
+    browserReads: "I open and read pages there, and follow links.",
+    browserSignedIn: "I open and read pages there, and follow links. The site may show me what it shows only to you, because you have signed in in this browser.",
+    browserDoes: "May I do this on the site?",
+    /** What may change something on a site. `on` names the field, the button or the key */
+    deeds: {
+      press: (on: string, _text: string) => (on ? `Press “${on}”` : "Press a button without a name"),
+      type: (on: string, text: string) => `Write into ${on ? `“${on}”` : "a field without a name"}: ${text}`,
+      key: (on: string, _text: string) => `Press the key ${on}`,
+    },
+    browserEachTime: "You are asked each time about what may change something on the site, unless it is checked automatically and can be undone.",
+    signIn: (site: string) => `Please sign in to ${site}`,
+    signInHint: "Do that in the browser beside this conversation. I don't see what you write there. After that, I read the site with your sign-in.",
+    signedIn: "I have signed in",
+    notSignedIn: "Go on without it",
     tool: "May I run this tool?",
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
@@ -1422,20 +1441,31 @@ export const en = {
     command: "Can run outside of the sandbox:",
     byUser: "(allowed by you)",
   },
-  /** The web app that an expert tries */
-  webApp: {
-    /** In the conversation, before the name of the repository */
-    line: "Web app",
+  /** The browser beside a conversation */
+  browser: {
+    label: "Browser",
+    /** In the conversation, before the name of the repository or the site */
+    webApp: "Web app",
+    site: "In the browser:",
     starting: "is starting",
     running: "is running",
     stopped: "has stopped",
     open: "Open beside",
-    close: "Close",
-    title: (name: string) => `Web app: ${name}`,
+    close: "Close the browser",
+    tabs: "Tabs",
+    newTab: "New tab",
+    closeTab: (name: string) => `Close ${name}`,
+    /** Name of a tab in which nothing is open yet */
+    empty: "New tab",
+    emptyHint: (name: string) =>
+      `Write an address above. You can open any page. ${name} uses it only if you ask for that and allow the site.`,
+    failed: "The page didn't open",
+    openOutside: "Open in the usual browser",
     back: "Back",
     forward: "Forward",
     reload: "Reload",
     address: "Address",
+    addressHint: "example.com",
     width: "Width of the page",
     full: "As wide as here",
     tablet: "768 Tablet",
@@ -1452,11 +1482,13 @@ export const en = {
     endedHint: "Start it again to see the page. The expert can do that, too.",
     take: "Take over",
     giveBack: (name: string) => `Give back to ${name}`,
+    signIn: (name: string) => `Sign in here. ${name} doesn't see what you write.`,
     taken: (name: string) => `You have the page. ${name} waits.`,
     free: (name: string) => `Try it yourself. ${name} sees the page as you leave it.`,
-    /** What the expert does, after its name */
+    /** What the agent does, after its name */
     does: (name: string, step: string) => `${name}: ${step}`,
     working: "at work",
+    asking: "waits for your answer",
     steps: {
       start: () => "starts the server",
       look: () => "looks at the page",
@@ -1466,7 +1498,8 @@ export const en = {
       key: (on: string) => `presses the key ${on}`,
       wait: (on: string) => `waits for “${on}”`,
       width: () => "changes the width",
-    } satisfies Record<WebAppStep["kind"], (on: string) => string>,
+      signin: () => "waits for you to sign in",
+    } satisfies Record<BrowserStep["kind"], (on: string) => string>,
   },
   permissions: {
     title: "Permissions",
@@ -1499,6 +1532,7 @@ export const en = {
     everywhere: "Everywhere",
     byRepository: "By repository",
     reach: { folder: "Can be read", connection: "Can be reached by commands", command: "Runs outside of the sandbox" },
+    browser: (site: string) => `${site} in the browser, to read it`,
     learned: {
       title: "Learned on this computer",
       hint: "What has helped when the sandbox stopped a command. Experts who work on the same repository get it as a hint, and a better way takes its place. The app opens only the own folders of programs without asking you.",

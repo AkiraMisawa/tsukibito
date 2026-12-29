@@ -98,7 +98,7 @@ export function ChecksPane({ chatId, judged, running, onAllow, onClose, onError 
 function describeGroup(step: Step, texts: ReturnType<typeof useTexts>["checks"]): string {
   if (step.kind === "command") return texts.commands;
   if (step.kind === "network") return texts.connections(step.site);
-  return step.kind === "page" ? step.site : describeStep(step).subject;
+  return step.kind === "page" || step.kind === "browser" ? step.site : describeStep(step).subject;
 }
 
 function describeDetail(step: Step): string {
