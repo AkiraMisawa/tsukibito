@@ -1,4 +1,4 @@
-import type { CopilotClient } from "@github/copilot-sdk";
+import type { CopilotClient } from "@microsoft/copilot-sdk";
 
 /**
  * Lets Copilot find sign-ins in the keychain of the OS and keep new ones there. In the mode "empty",

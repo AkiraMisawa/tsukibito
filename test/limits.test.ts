@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { SessionEvent } from "@github/copilot-sdk";
+import type { SessionEvent } from "@microsoft/copilot-sdk";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Chat } from "../server/chat.ts";

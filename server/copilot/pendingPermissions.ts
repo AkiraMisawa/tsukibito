@@ -1,4 +1,4 @@
-import type { PermissionRequest, PermissionRequestResult } from "@github/copilot-sdk";
+import type { PermissionRequest, PermissionRequestResult } from "@microsoft/copilot-sdk";
 import type { Verdict } from "../permissions.ts";
 
 type Pending = { sessionId: string; callId: string | undefined; givenUp: AbortController };
