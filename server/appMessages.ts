@@ -164,6 +164,7 @@ type Report = {
   /** What is new on pull requests, for the expert that has opened them */
   feedback?: string[];
   handover?: Handover;
+  recall?: Recall;
 };
 
 /** What has come of a thread, for whoever takes it over */
@@ -185,10 +186,14 @@ export type Handover = {
   steps?: Steps;
 };
 
+/** What was said last in the ongoing conversation, for the first message of a day */
+export type Recall = Pick<Handover, "id" | "said" | "answered" | "files"> & { day: string };
+
 /** Puts what the model has to know before a message. */
-export function withReport(text: string, { results, open, changes, feedback = [], handover }: Report): string {
+export function withReport(text: string, { results, open, changes, feedback = [], handover, recall }: Report): string {
   const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
-  const news = [...(handover ? describeHandover(handover) : []), ...describeChanges(changes), ...more];
+  const past = [...(handover ? describeHandover(handover) : []), ...(recall ? describeRecall(recall) : [])];
+  const news = [...past, ...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
   const answers = results.map(({ id, title, state, text, problem, kept, files, reply, replies = [] }) => {
     const attributes = { kept, files: files && listSaved(files), reply };
@@ -222,6 +227,15 @@ function describeHandover({ id, title, from, canHelp, said, answered, files, ste
     ...(answered ? [`The last answer of ${from}:\n${answered}`] : []),
     ...(files.length > 0 ? [`Files that were attached:\n${withAttached("", files)}`] : []),
     ...(steps ? [`Steps, of which ${steps.done} are done: ${steps.names.join("; ")}`] : []),
+  ];
+}
+
+function describeRecall({ id, day, said, answered, files }: Recall): string[] {
+  return [
+    `For the user, your conversation goes on from day to day. You get only today's part. read_request has the last one (${id}), of ${day}, and find_requests those before.`,
+    ...(said ? [`What the user said then:\n${said}`] : []),
+    ...(answered ? [`Your last answer then:\n${answered}`] : []),
+    ...(files.length > 0 ? [`Files that were attached then:\n${withAttached("", files)}`] : []),
   ];
 }
 

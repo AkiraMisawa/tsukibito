@@ -15,8 +15,10 @@ import type {
   Models,
   Question,
   RequestOrigin,
+  TalkPart,
   Tests,
 } from "../shared/chat.ts";
+import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
@@ -38,6 +40,7 @@ import {
   describeAsked,
   describeGoAhead,
   type Handover,
+  type Recall,
   isIncoming,
   shorten,
   withAbout,
@@ -93,6 +96,7 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
+import { Ongoing } from "./ongoing.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -119,6 +123,8 @@ const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 const ANSWERS_LENGTH = 4000;
 /** The same where tsukibito goes on because of the answers */
 const NEEDED_ANSWERS_LENGTH = 12_000;
+/** Characters of the last day that go to tsukibito with the first message of another */
+const RECALL_LENGTH = 3000;
 /** How often whoever is in charge of a request can ask others until the user writes again */
 const MAX_HELP = 5;
 /** What stops an expert who has used enough tokens */
@@ -191,8 +197,8 @@ type InquiryAnswer = {
 /** The first message of a request */
 type Launch = Prepared & Pick<Outgoing, "text" | "maxTokens" | "byHand"> & Pick<UserMessage, "uploads">;
 
-/** Where a new conversation belongs: to an expert, to a project, or to neither */
-type Belonging = { expert?: string; project?: string };
+/** Where a new conversation belongs: to an expert, to a project, to the ongoing one with tsukibito, or nowhere */
+type Belonging = { expert?: string; project?: string; ongoing?: boolean };
 
 /** What a conversation is opened with. `files` are those of its project */
 type Opening = { role: Role; files: ProjectFile[] } & Pick<
@@ -223,6 +229,7 @@ export class Agent {
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
   readonly desk: TaskDesk;
+  readonly ongoing: Ongoing;
   readonly notes: NoteLog;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
@@ -337,6 +344,7 @@ export class Agent {
       }),
     };
     this.#commentTokens = tokensPerDay.comments;
+    this.ongoing = new Ongoing(join(home, "ongoing.json"));
     this.desk = new TaskDesk({ tasks, situation, leave: (id) => this.leaveTask(id) });
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
@@ -446,7 +454,9 @@ export class Agent {
     const { askedBy, trigger } = this.requests.get(id) ?? {};
     // The user may have deleted it.
     const messages = await this.history.read(id).catch(() => []);
-    return saidIn([...(await this.#before(id)), ...messages], askedBy !== undefined || trigger !== undefined);
+    // An earlier part of the ongoing conversation is asked for by itself.
+    const before = this.ongoing.get(id) ? [] : await this.#before(id);
+    return saidIn([...before, ...messages], askedBy !== undefined || trigger !== undefined);
   }
 
   /** What the judge has let pass and stopped, newest first */
@@ -471,7 +481,7 @@ export class Agent {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .map((chat) => ({
         ...{ ...chat, project: projects.get(chat.id) },
-        ...{ inquiry: this.inquiries.of(chat.id), notes: this.notes.of(chat.id) },
+        ...{ inquiry: this.inquiries.of(chat.id), notes: this.notes.of(chat.id), part: this.#partOf(chat.id) },
       }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
@@ -487,15 +497,77 @@ export class Agent {
   }
 
   /** Starts a conversation, with tsukibito unless an expert is named. */
-  async create(model: string, { expert, project }: Belonging = {}): Promise<Chat> {
+  async create(model: string, { expert, project, ongoing }: Belonging = {}): Promise<Chat> {
     this.#creating++;
     try {
       const id = this.#engine.newId(model);
+      if (ongoing) await this.#goOnIn(id, expert ?? project);
       if (project !== undefined) this.projects.addChat(id, project);
       return await this.#begin(id, model, expert === undefined ? undefined : { expert, done: false });
     } finally {
       this.#creating--;
     }
+  }
+
+  /** Has the ongoing conversation go on in a new one, for another day or another topic. */
+  async #goOnIn(next: string, other: string | undefined): Promise<void> {
+    if (other !== undefined) throw new UserError("bad-request");
+    const { last } = this.ongoing;
+    const isUnused = last && (await this.readPart(last.id)).length === 1;
+    // Another window can have begun one meanwhile.
+    if (last !== this.ongoing.last || (last && this.#isOpen(last.id))) throw new UserError("busy");
+    this.ongoing.add(next);
+    if (!last) return;
+    this.#passOn(last.id, next);
+    // The first message didn't get there.
+    if (isUnused) this.ongoing.remove(last.id);
+  }
+
+  /** Has another conversation of tsukibito get what this one still waits for. */
+  #passOn(id: string, next: string): void {
+    for (const [each, record] of this.requests.all) {
+      const { reportTo, replies } = record;
+      const isShown = replies?.chatId === id;
+      if (reportTo !== id && !isShown) continue;
+      this.requests.set(each, {
+        ...record,
+        reportTo: reportTo === id ? next : reportTo,
+        replies: isShown ? { ...replies, chatId: next } : replies,
+      });
+    }
+    this.inquiries.move(id, next);
+    this.judged.leave(id);
+    this.offers.leave(id);
+    const { results } = this.#dispatcher.held(id) ?? {};
+    this.#dispatcher.hold(id);
+    this.#dispatcher.hold(next, results);
+  }
+
+  /** Where a conversation goes on now, which is somewhere else only for the ongoing one */
+  #whereNow(chatId: string): string {
+    return this.ongoing.get(chatId) ? this.ongoing.last!.id : chatId;
+  }
+
+  #partOf(id: string): TalkPart | undefined {
+    const part = this.ongoing.get(id);
+    if (!part) return undefined;
+    // At midnight, a reply ends where it has begun.
+    const goesOn = part.day === localDay(new Date()) || this.#isOpen(id);
+    return { day: part.day, number: this.ongoing.numberOf(id), isCurrent: part === this.ongoing.last && goesOn };
+  }
+
+  /** What was said in a part of the ongoing conversation, with the line that it begins with */
+  async readPart(id: string): Promise<Message[]> {
+    const part = this.ongoing.get(id);
+    if (!part) throw new UserError("chat-not-found", undefined, 404);
+    const messages = this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id, { graphs: true }).catch(() => []));
+    const by = { expert: null, request: id };
+    return [this.#beginOf(part.id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
+  }
+
+  #beginOf(id: string): Message {
+    const { day } = this.ongoing.get(id)!;
+    return { id: `${id}-part`, role: "part", text: day === this.ongoing.before(id)?.day ? "" : day };
   }
 
   /**
@@ -559,7 +631,7 @@ export class Agent {
   #markRead(id: string): void {
     for (const [each, record] of this.requests.all) {
       // tsukibito tells the user about the requests that were made in its conversation.
-      const seen = each === id || record.askedBy?.chatId === id;
+      const seen = each === id || (record.askedBy && this.#whereNow(record.askedBy.chatId) === id);
       const unopened = each === id ? undefined : record.unopened;
       if (seen && (record.unread || unopened !== record.unopened)) {
         this.requests.set(each, { ...record, unread: undefined, unopened });
@@ -658,6 +730,10 @@ export class Agent {
 
   /** What was said in a thread until whoever is in charge now took over */
   async #before(chatId: string): Promise<Message[]> {
+    if (this.ongoing.get(chatId)) {
+      const last = this.ongoing.before(chatId);
+      return [...(last ? await this.readPart(last.id) : []), this.#beginOf(chatId)];
+    }
     const { former = [], expert = null } = this.requests.get(chatId) ?? {};
     const parts = former.map(async ({ id, expert: from, until }, index): Promise<Message[]> => {
       // The user may have deleted it.
@@ -678,12 +754,36 @@ export class Agent {
     const { former, steps, title = "" } = this.requests.get(chatId) ?? {};
     const last = former?.at(-1);
     if (!last || !isFirst) return undefined;
-    const { before } = this.#chats.get(chatId)!.state;
-    const asked = before.flatMap((message) => (message.role === "user" && message.text ? withAbout(message) : []));
-    const answer = before.findLast(({ role }) => role === "assistant")?.text ?? "";
     const files = this.attachments.of(chatId).map((file) => this.#describeFile(chatId, file));
-    const [said, answered] = shorten([asked.join("\n\n"), answer], ANSWERS_LENGTH) as [string, string];
+    const [said, answered] = this.#endOf(this.#chats.get(chatId)!.state.before, ANSWERS_LENGTH);
     return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps };
+  }
+
+  /** What tsukibito has to know of the ongoing conversation with the first message of a day */
+  #recall(chatId: string): Recall | undefined {
+    const last = this.ongoing.before(chatId);
+    if (!last || last.day === this.ongoing.get(chatId)!.day) return undefined;
+    const { before } = this.#chats.get(chatId)!.state;
+    const files = this.takeFiles(chatId, last.id, before.flatMap(({ files = [] }) => files));
+    const [said, answered] = this.#endOf(before, RECALL_LENGTH);
+    return { ...last, said, answered, files };
+  }
+
+  /** Lets a part of the ongoing conversation open what was attached in another one. A file can have another name there. */
+  takeFiles(chatId: string, from: string, names: string[]): AttachedFile[] {
+    if (!this.ongoing.get(chatId) || !this.ongoing.get(from)) return [];
+    const files = this.attachments.of(from).filter(({ name }) => names.includes(name));
+    return files.map((file) => {
+      const known = this.attachments.of(chatId).find(({ place }) => place === file.place);
+      return this.#describeFile(chatId, known ?? this.attachments.share(chatId, [file])[0]!);
+    });
+  }
+
+  /** What the user has said, and what was answered last */
+  #endOf(messages: Message[], room: number): [said: string, answered: string] {
+    const asked = messages.flatMap((message) => (message.role === "user" && message.text ? withAbout(message) : []));
+    const answer = messages.findLast(({ role }) => role === "assistant")?.text ?? "";
+    return shorten([asked.join("\n\n"), answer], room) as [string, string];
   }
 
   /**
@@ -821,7 +921,7 @@ export class Agent {
     const { askedBy, askerGone } = record;
     if (askedBy && !askerGone) {
       // Whoever has asked doesn't go on because of it.
-      this.requests.set(chatId, { ...record, reportTo: askedBy.chatId, followUp: undefined, told: undefined });
+      this.requests.set(chatId, { ...record, reportTo: this.#whereNow(askedBy.chatId), followUp: undefined, told: undefined });
     }
     // If it can't begin, the request says why.
     void this.#dispatch({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
@@ -831,7 +931,7 @@ export class Agent {
   async ask(chatId: string, questions: InquiryQuestion[]): Promise<void> {
     const { askedBy } = this.requests.get(chatId) ?? {};
     const after: Inquiry["after"] = {};
-    for (const place of [chatId, askedBy?.chatId ?? chatId]) {
+    for (const place of [chatId, askedBy ? this.#whereNow(askedBy.chatId) : chatId]) {
       // Nobody sees the card there if that conversation has been deleted.
       const saved = () => this.#engine.read(place).catch(() => []);
       const messages = this.#chats.get(place)?.state.messages ?? (await saved());
@@ -861,7 +961,7 @@ export class Agent {
   /** Suggests to allow the site together with others if that is worth it, where the user has asked for the work. */
   #suggest(chatId: string, site: string): void {
     const { askedBy, askerGone } = this.requests.get(chatId) ?? {};
-    const place = askedBy && !askerGone ? askedBy.chatId : chatId;
+    const place = askedBy && !askerGone ? this.#whereNow(askedBy.chatId) : chatId;
     if (this.offers.look(place, site)) this.#chats.get(place)?.showJudged();
   }
 
@@ -1207,10 +1307,33 @@ export class Agent {
         throw new UserError("expert-not-in-project", this.experts.get(expert).name);
       }
     }
+    if (project !== null && this.ongoing.remove(id)) this.#bringAlong(id, asked);
     this.projects.assign(moved, project);
     this.usage.move(moved, project ?? undefined);
     await this.#breakOff(moved.filter((each) => this.projects.isPaused(each)));
     this.goOn();
+  }
+
+  /** Has requests report to a conversation that leaves the ongoing one, if they were made there, and the others not. */
+  #bringAlong(id: string, asked: string[]): void {
+    const { last } = this.ongoing;
+    if (last) this.#passOn(id, last.id);
+    for (const each of asked) {
+      const isKnown = this.#dropResult(each);
+      const { reportTo, replies, ...record } = this.requests.get(each)!;
+      const next = { reportTo: reportTo && id, replies: replies && { ...replies, chatId: id } };
+      this.requests.set(each, { ...record, ...next });
+      if (isKnown) this.#report(each);
+    }
+  }
+
+  /** What was asked elsewhere in the ongoing conversation is still reported there once a part of it is deleted. */
+  #leaveOut(id: string): void {
+    const { last } = this.ongoing;
+    if (!last) return;
+    this.inquiries.close(id);
+    this.#passOn(id, last.id);
+    for (const [each, { askedBy }] of this.requests.all) if (askedBy?.chatId === id) this.#dropResult(each);
   }
 
   /** What is in progress breaks off when automatic work is stopped, and goes on afterwards. */
@@ -1260,6 +1383,8 @@ export class Agent {
     await this.#closing.get(id);
     while (this.#dropResult(id));
     this.#wentOn.delete(id);
+    const wasPart = this.ongoing.remove(id);
+    if (wasPart) this.#leaveOut(id);
     this.#dispatcher.forget(id);
     for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
@@ -1288,8 +1413,9 @@ export class Agent {
     this.notes.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
-      if (record.askedBy?.chatId === id) this.requests.set(each, { ...record, askerGone: true });
-      if (record.reportTo === id) {
+      const isOwn = record.askedBy?.chatId === id;
+      if (isOwn) this.requests.set(each, { ...record, askerGone: true });
+      if (record.reportTo === id || (isOwn && wasPart)) {
         this.requests.set(each, { ...this.requests.get(each)!, reportTo: undefined, replies: undefined });
       }
     }
@@ -1437,7 +1563,7 @@ export class Agent {
     const opened = !!this.#chats.get(id)?.watched;
     // What comes of a part is news only for whoever has asked for it.
     const isPart = this.requests.threadOf(id) !== undefined;
-    const seen = opened || isPart || (askedBy && this.#chats.get(askedBy.chatId)?.watched);
+    const seen = opened || isPart || (askedBy && this.#chats.get(this.#whereNow(askedBy.chatId))?.watched);
     this.requests.set(id, {
       ...record,
       // Whoever has finished doesn't need more tokens.
@@ -1562,8 +1688,9 @@ export class Agent {
     const news = feedback ? [] : this.pullRequests.news(chatId);
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
+    const recall = earlier <= 0 ? this.#recall(chatId) : undefined;
     return {
-      text: withReport(composed, { results: short, open, changes, feedback: news, handover }),
+      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall }),
       files: attachments.filter(isShown).map((file) => {
         return { name: file.name, mimeType: file.mimeType, data: this.attachments.read(file).toString("base64") };
       }),

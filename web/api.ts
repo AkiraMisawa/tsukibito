@@ -7,6 +7,7 @@ import type {
   ChatSummary,
   Decision,
   Expert,
+  Message,
   Models,
   UploadedFile,
 } from "../shared/chat.ts";
@@ -587,13 +588,20 @@ export async function proposeFiles(
 }
 
 /** Creates a conversation, with an expert or in a project if one is given, and returns its id. */
+/** Without an expert and a project, the ongoing conversation with tsukibito goes on there. */
 export async function createChat(
   model: string,
   expert?: string,
   project?: string,
 ): Promise<string> {
-  const { id } = await (await send("POST", "/api/chats", { model, expert, project })).json();
+  const ongoing = expert || project ? undefined : true;
+  const { id } = await (await send("POST", "/api/chats", { model, expert, project, ongoing })).json();
   return id;
+}
+
+/** What was said in a part of the ongoing conversation */
+export async function fetchPart(id: string): Promise<Message[]> {
+  return (await request(`/api/chats/${id}/part`)).json();
 }
 
 /**

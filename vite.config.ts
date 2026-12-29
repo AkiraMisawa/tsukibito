@@ -30,6 +30,7 @@ const SHARED_TESTS = [
   "judge",
   "limits",
   "notes",
+  "ongoing",
   "projects",
   "requests",
   "review-requests",

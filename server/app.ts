@@ -59,6 +59,8 @@ const chatSchema = z.strictObject({
   expert: z.string().min(1).optional(),
   /** Id of the project that the conversation is about */
   project: z.string().min(1).optional(),
+  /** Whether the ongoing conversation with tsukibito goes on there. It has neither an expert nor a project */
+  ongoing: z.literal(true).optional(),
 });
 /** `version` is the one that the user has seen. */
 const choiceSchema = z.strictObject({ version: z.string(), paths: z.array(z.string()) });
@@ -663,6 +665,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     await (await host.agent).delete(c.req.param("id"));
     return c.body(null, 204);
   });
+
+  app.get("/api/chats/:id/part", async (c) =>
+    c.json(await (await host.agent).readPart(c.req.param("id"))),
+  );
 
   app.put("/api/chats/:id/project", async (c) => {
     const { project } = await readBody(c, z.strictObject({ project: z.string().min(1).nullable() }));
