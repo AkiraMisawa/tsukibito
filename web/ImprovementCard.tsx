@@ -14,6 +14,7 @@ export function ImprovementCard({ improvement, onChange, onError }: Props) {
   const { id, wanted, programs } = improvement;
   const names = new Intl.ListFormat(language).format(programs);
   const title = wanted ? texts.wishes[wanted] : texts.works(names);
+  const tried = wanted ? texts.tried[wanted] : texts.broken(names);
   const text = texts.text({ ...improvement, title, names });
 
   async function answer(answer: ImprovementAnswer) {
@@ -35,7 +36,11 @@ export function ImprovementCard({ improvement, onChange, onError }: Props) {
   return (
     <section className="approval" aria-label={title}>
       <h3>{texts.question}</h3>
-      <p>{texts.happened(improvement, formatDay(improvement.since, language))}</p>
+      <p>{texts.happened(improvement, formatDay(improvement.since, language), tried)}</p>
+      <h4>{texts.why}</h4>
+      <p>{texts.reason(improvement)}</p>
+      <h4>{texts.what}</h4>
+      <p>{texts.change}</p>
       <h4>{texts.content}</h4>
       <pre className="content">{text}</pre>
       <div className="choices">

@@ -22,10 +22,15 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, asyn
 
   await proposal(PROGRAM).getByRole("button", { name: "Not now" }).click();
   await proposal(PROGRAM).waitFor({ state: "detached" });
-  await proposal(SERVER).getByText(/has stopped the same thing in 3 requests\. It went well only outside/).waitFor();
+  // Whoever doesn't know what a sandbox is learns what has failed, why, and what would change.
+  await proposal(SERVER).getByText(/that wanted to start a server on this computer have failed in 3 requests\.$/).waitFor();
+  await proposal(SERVER).getByText(/\(the sandbox\)\. That seems to be too little for this work\. Outside of it, they went well\.$/).waitFor();
+  await proposal(SERVER).getByText(/^The code of this app, tsukibito, so that it works/).waitFor();
   const text = (await proposal(SERVER).locator("pre").textContent())!;
   expect(text).toContain("stopped it in 3 requests on ");
   expect(text).toContain("(EPERM), with npm");
+  // Some of the walls are there on purpose.
+  expect(text).toContain("What has to stay: all that the sandbox protects");
   expect(text).not.toContain("secret");
   await proposal(SERVER).getByRole("button", { name: "Ask for it" }).click();
   await proposal(SERVER).waitFor({ state: "detached" });
