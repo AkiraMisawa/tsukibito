@@ -12,7 +12,7 @@ import {
   type SessionMetadata,
 } from "@microsoft/copilot-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
-import { azureModelId } from "../../shared/models.ts";
+import { azureModelId, providerOf } from "../../shared/models.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
@@ -200,7 +200,8 @@ export class CopilotEngine implements Engine {
       tools: { ...common.tools, availableTools: [] },
     });
     const events: ChatEvent[] = [];
-    const translate = eventTranslator(() => null);
+    // The event that names the model has already gone by.
+    const translate = eventTranslator(() => null, providerOf(model) === "copilot");
     try {
       await new Promise<void>((resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));

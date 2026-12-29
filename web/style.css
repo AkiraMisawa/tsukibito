@@ -3097,7 +3097,7 @@ footer.sending {
 }
 
 .request .title-field {
-  margin: -2px 0;
+  margin: -2px 0 2px;
 }
 
 .title-field .icon[aria-busy="true"] {
