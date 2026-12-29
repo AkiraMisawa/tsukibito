@@ -101,6 +101,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Unfinished input lives outside of the pages](0038-unfinished-input-lives-outside-of-the-pages.md) | web/unfinished.ts, web/useSaveOnLeave.ts, web/useOverview.ts, web/place.ts, SCREEN-14, SCREEN-23, SCREEN-24 |
 | [Experts use sites in the browser of the app](0039-experts-use-sites-in-the-browser-of-the-app.md) | server/browsers.ts, server/browserTools.ts, server/webPage.ts, desktop/view.ts, WEB-9, WEB-10, WEB-11 |
 | [The app keeps attached files, and conversations share them](0040-the-app-keeps-attached-files-and-conversations-share-them.md) | server/attachments.ts, server/attachmentTool.ts, FILE-3, FILE-4, FILE-5 |
+| [The conversation with tsukibito goes on in parts](0041-the-conversation-with-tsukibito-goes-on-in-parts.md) | server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17 |
 
 ## Replaced
 

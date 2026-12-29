@@ -10,6 +10,7 @@ const PAGES = [
   "usage",
   "new-expert",
   "new-trigger",
+  "new-topic",
   "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;

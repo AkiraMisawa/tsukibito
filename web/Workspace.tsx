@@ -70,19 +70,20 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const listHint = useShortcutHint("list", useTexts().sidebar.toggle);
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The conversation that was started last. The overview lists it only a moment later */
-  const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string }>();
+  const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string; ongoing?: boolean }>();
 
   const report = (error: unknown) => setProblem(toProblem(error));
   /** A number from the settings, or what counts without it */
   const settingOf = (key: "parallelRequests" | "reviewTokensPerDay") =>
     settings?.values[key] ?? (settings?.schema.properties?.[key]?.default as number | undefined);
   const { overview = emptyOverview, reload } = useOverview(report);
-  const { chats, current, experts, projects } = overview;
+  const { chats, experts, projects } = overview;
   const { board, reloadCalendars } = useBoard(overview.tasks, chats);
   const people = useMemo(() => meet(experts, texts.manager, texts.review.agent), [experts, texts]);
 
   const inSettings = place.kind === "settings";
-  const chatId = place.kind === "chat" ? place.id : null;
+  const current = chats.find(({ part }) => part?.isCurrent)?.id ?? null;
+  const chatId = place.kind === "chat" ? place.id : place.kind === "home" ? (started?.ongoing ? started.id : current) : null;
   const chat = chats.find(({ id }) => id === chatId);
   const begun = started?.id === chatId ? started : undefined;
   const projectId = place.kind === "project" ? place.id : (begun?.project ?? chat?.project);
@@ -94,10 +95,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     isLoaded ? namesInPane(place) || open.request !== null : undefined,
     !!chat?.request?.review || (!!project && !inProjectSettings),
   );
-  const back = useWayBack(inSettings, chat?.title ?? project?.name);
+  const back = useWayBack(inSettings, chat?.part ? undefined : (chat?.title ?? project?.name));
   /** The request that is on the screen beside a conversation */
   const besideId = pane?.isOpen ? open.request : null;
-  useNotifications(isLoaded ? chats : undefined, projects, [open.talk, besideId]);
+  useNotifications(isLoaded ? chats : undefined, projects, [open.talk ?? chatId, besideId]);
   const partner = begun ? begun.expert : chat?.request?.expert;
   const expertId = (place.kind === "expert" ? place.id : partner) ?? null;
   const expert = experts.find(({ id }) => id === expertId);
@@ -111,6 +112,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   useEffect(() => setProblem(null), [location.hash]);
 
+  // From then on, the list tells which part of the ongoing conversation is the current one.
+  useEffect(() => {
+    if (started?.ongoing && chats.some(({ id }) => id === started.id)) setStarted(undefined);
+  }, [chats, started]);
+
   // Usage changes only together with a conversation. Without it the rest still works.
   useEffect(() => {
     fetchUsage(thisMonth()).then(({ records }) => setUsage(records), () => {});
@@ -119,7 +125,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   function tabs(): Tab[] {
     if (!expertId) {
       const page = isReview ? "reviews" : MANAGER_PAGES.find((page) => page === place.kind);
-      const talk = chatId && !isReview ? location.hash : homeLink;
+      const talk = (chatId && !isReview && location.hash) || homeLink;
       return [
         { label: texts.tabs.talk, link: talk, current: !page },
         ...MANAGER_PAGES.map((each) => ({
@@ -326,9 +332,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       "new-expert": texts.expert.newExpertDraft,
       "new-trigger": texts.triggers.draft,
     };
+    const isOngoing = !expertId && (!chatId || !!begun?.ongoing || !!chat?.part);
     return (
       <Talk
-        key={location.hash}
+        key={place.kind === "home" ? chatId : location.hash}
         chatId={chatId}
         expertId={expertId}
         draft={drafts[place.kind]}
@@ -338,7 +345,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         brief={!expertId && board && <TaskBrief board={board} />}
         problem={problem}
         onProblem={setProblem}
-        onStart={(id) => setStarted({ id, expert: expertId })}
+        isOngoing={isOngoing}
+        isTopic={place.kind !== "home"}
+        onStart={(id) => setStarted({ id, expert: expertId, ongoing: isOngoing })}
         onChange={reload}
       />
     );
@@ -383,11 +392,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  const waiting = current.filter(needsUser).length;
+  const waiting = overview.current.filter(needsUser).length;
   const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =
-    !talks && !["home", "new-expert", "new-trigger", "project", "reviews", "standards"].includes(place.kind);
+    !talks && !["home", "new-expert", "new-trigger", "new-topic", "project", "reviews", "standards"].includes(place.kind);
 
   /** While the roster lies over the page, a click beside it only closes it. */
   function uncover(event: MouseEvent) {
@@ -430,7 +439,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             {pane && (
               <PaneButton
                 pane={pane}
-                waiting={current.filter((chat) => chat.project === projectId && needsUser(chat)).length}
+                waiting={overview.current.filter((chat) => chat.project === projectId && needsUser(chat)).length}
               />
             )}
           </header>

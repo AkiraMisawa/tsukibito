@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
@@ -33,6 +33,8 @@ const PNG = Buffer.from(
 );
 /** What a JPEG begins with. Nobody here looks at the rest */
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+afterEach(() => vi.useRealTimers());
 
 type Files = Record<string, string | Buffer>;
 
@@ -202,6 +204,36 @@ test("files go on to whoever helps, and to whoever takes over", { tags: ["FILE-4
   expect(first).toContain("Files that were attached:");
   expect(first).not.toContain(PNG.toString("base64"));
   expect(second).toContain(PNG.toString("base64"));
+});
+
+test("what was attached on the days before can be opened and passed on", { tags: ["CHAT-16", "FILE-4"] }, async () => {
+  addExpert("stock", "Stock");
+  const to = { ongoing: true };
+  const nextDay = () => vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 24 * 60 * 60_000 });
+  const first = await say("Read this", { "count.csv": csv(96) }, { to });
+
+  // The file of today has the same name.
+  nextDay();
+  const compare = [read({ name: "count (2).csv" }), ask(MANAGER, "stock", { files: ["count (2).csv"] })];
+  await say("Compare them", { "count.csv": csv(120) }, { to, calls: compare });
+  const [asked, opened] = sentTo("Compare them");
+  expect(asked).toMatch(/Files that were attached then:.*count \(2\)\.csv.*Compare them.*name=\\"count\.csv/);
+  expect(opened).toContain("Boxes: 96");
+  expect(await messagesOf(await requestTo("stock"))).toMatchObject([{ files: ["count (2).csv"] }, {}]);
+
+  // The day after gets what was attached last. It finds the rest where it was said.
+  nextDay();
+  const look = { name: "read_request", args: { id: first } };
+  await say("What was it at first?", {}, { to, calls: [look, look, read({ name: "count (2).csv" })] });
+  const [told, , found, last] = sentTo("What was it at first?");
+  expect(told).toContain('name=\\"count.csv');
+  expect(told).not.toContain("count (2)");
+  expect(found).toContain("count (2).csv");
+  expect(found).not.toContain("count (3)");
+  expect(last).toContain("Boxes: 96");
+  // A conversation that isn't part of it has nothing of this.
+  await say("Read it", {}, { calls: [look, read({ name: "count.csv" })] });
+  expect(lastAnswer()).toContain("There are none");
 });
 
 test("keeps a file once until its last conversation is gone", { tags: ["FILE-5", "CHAT-9"] }, async () => {

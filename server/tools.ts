@@ -4,7 +4,7 @@ import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
-import { isIncoming } from "./appMessages.ts";
+import { isIncoming, withAttached } from "./appMessages.ts";
 import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
 import type { Tool, ToolOutput } from "./engine.ts";
@@ -370,7 +370,10 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
         const messages = await agent.history.read(id);
         const text = messages
           .filter(({ role }) => role !== "steps")
-          .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
+          .map((message) => {
+            const said = withAttached(message.text, agent.takeFiles(chatId, id, message.files ?? []));
+            return `[${isIncoming(message) ? "request" : "reply"}]\n${said}`;
+          })
           .join("\n\n");
         const pages = Math.max(1, Math.ceil(text.length / PAGE_LENGTH));
         if (page > pages) throw new Error(`There are only ${pages} pages`);

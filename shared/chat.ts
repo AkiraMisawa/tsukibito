@@ -24,8 +24,10 @@ export type Message = {
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says.
+   * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
+   * only the topic is another one.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "part";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -519,6 +521,16 @@ export type PendingReplies = {
   at: string;
 };
 
+/** A part of the conversation with tsukibito that goes on from day to day */
+export type TalkPart = {
+  /** When it began, by the clock of this computer */
+  day: string;
+  /** The later ones have higher numbers */
+  number: number;
+  /** Whether the next message goes there. No part has it before the first message of a day */
+  isCurrent: boolean;
+};
+
 /** One line in a list of conversations */
 export type ChatSummary = {
   id: string;
@@ -543,6 +555,8 @@ export type ChatSummary = {
   inquiry?: Inquiry;
   /** What its replies have read and changed of the knowledge of experts. Not set if there is nothing */
   notes?: ReplyNotes[];
+  /** Set if it belongs to the ongoing conversation with tsukibito */
+  part?: TalkPart;
 };
 
 /** Who a model comes from */
