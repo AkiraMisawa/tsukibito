@@ -3040,6 +3040,62 @@ footer.sending {
   margin-left: -6px;
 }
 
+/* What an expert knows, below the reply that has read or changed it */
+.known {
+  margin-top: 6px;
+  font-size: var(--small);
+}
+
+/* Closer to the reply than other lines are to each other */
+.line:has(> .known) {
+  margin-top: -14px;
+}
+
+.known p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.known :is(a, s),
+.owner a:has(.face) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.known a:hover,
+.owner a:hover {
+  text-decoration: underline;
+}
+
+.known s {
+  color: var(--dim);
+}
+
+.known s span {
+  text-decoration: line-through;
+}
+
+:is(.known, .owner) .face {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Whose knowledge is open, and which thread it is from */
+.owner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 0;
+}
+
 /* The thread that a post belongs to, tied to the face below it */
 .topic-link {
   display: flex;

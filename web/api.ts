@@ -12,7 +12,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
-import type { Note } from "../shared/notes.ts";
+import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
@@ -359,6 +359,11 @@ export async function fetchExperts(): Promise<Expert[]> {
 
 export async function fetchNotes(expert: string): Promise<Note[]> {
   return (await request(`/api/experts/${encodeURIComponent(expert)}/notes`)).json();
+}
+
+/** Takes back what an expert has written down in a reply. */
+export async function forgetNotes({ chat, reply }: ReplyKey): Promise<void> {
+  await request(`/api/chats/${chat}/notes/${reply}`, { method: "DELETE" });
 }
 
 export async function fetchNote(expert: string, file: string): Promise<string> {

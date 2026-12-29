@@ -222,6 +222,7 @@ export class CopilotEngine implements Engine {
     session.on("tool.execution_start", ({ data: { toolCallId, readOnly = false } }) =>
       this.#isReadOnly(toolCallId).resolve(readOnly),
     );
+    session.on("skill.invoked", ({ data }) => this.#hooks.noteRead(session.sessionId, data.path));
     session.on("tool.execution_complete", ({ data }) => void this.#readOnly.delete(data.toolCallId));
     return openSession(session, {
       readGraph: (graphId) => this.#hooks.readGraph(session.sessionId, graphId),
