@@ -877,30 +877,14 @@ li:nth-child(3n) .eyes {
 }
 
 .steps {
-  padding-bottom: 12px;
-  font-size: var(--small);
-}
-
-.steps summary {
-  color: var(--dim);
-  cursor: pointer;
-}
-
-.steps summary span {
-  margin-left: 6px;
-}
-
-/* The list says it. */
-.steps[open] summary span {
-  display: none;
-}
-
-.steps ol {
-  max-height: 12rem;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
+}
+
+/* Below the text of whoever names them */
+.column > .steps {
+  margin-left: calc(2rem + 10px);
 }
 
 .steps li {
@@ -922,6 +906,41 @@ li:nth-child(3n) .eyes {
 
 .steps .mark {
   margin: 0.05rem 0 0;
+}
+
+/* The current one, above the input */
+.step-line {
+  display: flex;
+  align-items: center;
+  min-height: 1.7rem;
+  margin-bottom: 6px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  font-size: var(--small);
+  text-align: left;
+}
+
+.step-line:hover {
+  background: var(--bubble);
+}
+
+.step-line .mark {
+  flex: none;
+}
+
+.step-line span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-line small {
+  flex: none;
+  margin-left: 12px;
+  color: var(--dim);
 }
 
 .topic + :is(main, .messages) > .column {
@@ -3180,11 +3199,11 @@ a.topic-link:hover {
   color: var(--ink);
 }
 
-.peek .steps {
-  padding: 0;
+.peek .near-steps {
+  font-size: var(--small);
 }
 
-.peek .steps p {
+.peek .near-steps p {
   margin-left: calc(1.15rem + 6px);
   color: var(--dim);
 }

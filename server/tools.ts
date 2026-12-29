@@ -5,7 +5,7 @@ import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
 import { isIncoming } from "./appMessages.ts";
-import type { Tool } from "./engine.ts";
+import type { Tool, ToolOutput } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
@@ -196,7 +196,7 @@ export function requestTools(
       stepsSchema,
       ({ steps, done }, { chatId }) => {
         agent.showSteps(chatId, done, steps);
-        return "Shown";
+        return withSteps(agent, chatId, "Shown");
       },
     ),
     tool(
@@ -205,7 +205,7 @@ export function requestTools(
       task?.asker ? result : (result.omit({ reply: true }) as typeof result),
       ({ conclusion, reply }, { chatId }) => {
         agent.finishRequest(chatId, conclusion, reply);
-        return "Marked as done";
+        return withSteps(agent, chatId, "Marked as done");
       },
     ),
     // Only whoever is in charge asks the user to decide something.
@@ -235,6 +235,12 @@ export function requestTools(
     graphTool(agent),
     ...pastTools(agent, project, id),
   ];
+}
+
+/** The log lets ToolEvents show in the conversation how far the work is. */
+function withSteps(agent: Agent, chatId: string, text: string): ToolOutput {
+  const steps = agent.requests.get(chatId)?.steps;
+  return steps ? { text, log: JSON.stringify(steps) } : text;
 }
 
 type KnownData = GraphData & { id: string };
@@ -337,6 +343,7 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
         if (expert && !isOwn) throw new Error("No such request");
         const messages = await agent.history.read(id);
         const text = messages
+          .filter(({ role }) => role !== "steps")
           .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
           .join("\n\n");
         const pages = Math.max(1, Math.ceil(text.length / PAGE_LENGTH));

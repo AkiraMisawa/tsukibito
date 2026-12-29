@@ -8,7 +8,7 @@ import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
-import type { Steps } from "./steps.ts";
+import { goesOnWith, type Steps } from "./steps.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -16,12 +16,13 @@ export type Message = {
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
-   * and "file" that someone saved a result in the project. `text` is then the title. The app itself sends "report", which has only `results`,
+   * "file" that someone saved a result in the project, and "steps" that an expert has named those of
+   * its work. `text` is then the title, if there is one. The app itself sends "report", which has only `results`,
    * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
    * expert go on with what checks and people say about its pull requests. "handover" is where the
    * user has put someone else in charge.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback" | "handover";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -43,6 +44,8 @@ export type Message = {
   change?: PublishedChange;
   access?: OpenedAccess;
   saved?: SavedFile;
+  /** With how many are done by now, or were when others took their place */
+  steps?: Steps;
 };
 
 /** Who was in charge of a thread before and after, by the id of the expert. null for tsukibito */
@@ -305,6 +308,7 @@ export type ChatEvent =
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
+  | { type: "steps"; id: string; steps: Steps }
   | { type: "queue"; messages: Message[]; resumesAt: string | null }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
@@ -511,6 +515,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     }
     case "message":
       return withMessage(state, event.message);
+    case "steps":
+      return withSteps(state, event);
     case "queue":
       return { ...state, queue: event.messages, resumesAt: event.resumesAt };
     case "asked":
@@ -555,4 +561,13 @@ function withMessage(state: ChatState, message: Message): ChatState {
   const messages =
     index === -1 ? [...state.messages, message] : state.messages.with(index, message);
   return { ...state, messages };
+}
+
+/** Shows them where they were named, however far the work is by now. */
+function withSteps(state: ChatState, { id, steps }: { id: string; steps: Steps }): ChatState {
+  const index = state.messages.findLastIndex((message) => message.steps);
+  const last = state.messages[index];
+  const hasSpoken = state.messages.slice(index + 1).some(({ role }) => role === "user");
+  const goesOn = last !== undefined && goesOnWith(last.steps!, steps, hasSpoken);
+  return withMessage(state, goesOn ? { ...last, steps } : { id, role: "steps", text: "", steps });
 }
