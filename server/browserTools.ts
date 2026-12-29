@@ -7,6 +7,7 @@ import type { Tool } from "./engine.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { whatCommandsSee, type Workspace } from "./sandbox.ts";
 import { tool } from "./tool.ts";
+import { keepTrials, trialSchema } from "./trials.ts";
 
 const MOST_STEPS = 20;
 
@@ -37,6 +38,16 @@ export function webAppTools(agent: Agent, repositories: Repository[], workspace:
         // The log lets ToolEvents show it in the conversation.
         return { text: look.text, log: JSON.stringify({ webApp: name }) };
       },
+      true,
+    ),
+    tool(
+      "show_trials",
+      "List for the user what you have tried in your web app, with the picture of each moment. Call it once, after the last one",
+      z.strictObject({ trials: z.array(trialSchema).min(1) }),
+      ({ trials }, { chatId }) => ({
+        text: "The user sees the list, so don't repeat it",
+        log: JSON.stringify({ trials: keepTrials(agent, chatId, trials) }),
+      }),
       true,
     ),
   ];

@@ -169,6 +169,7 @@ export const ja: Texts = {
     update_copy: "ほかの人の変更を取り込んでいます",
     start_web_app: "Webアプリを起動しています",
     use_browser: "ブラウザを使っています",
+    show_trials: "確かめたことをまとめています",
     propose_change: "プルリクエストを準備しています",
     read_feedback: "プルリクエストへの指摘を読んでいます",
     begin_on_comments: "自動実行を準備しています",
@@ -1378,6 +1379,19 @@ export const ja: Texts = {
     byUser: "（あなたが許可）",
   },
   browser: {
+    /** What an expert has tried in its web app */
+    trials: {
+      label: "画面で確かめたこと",
+      works: "動く",
+      fails: "まだ動かない",
+      corrected: "直してから、もう一度確かめました",
+      show: "このときの画面を見る",
+      /** Below the picture */
+      seen: (what) => `「${what}」を確かめたときの画面です`,
+      seenWrong: (problem) => `「${problem}」を見つけたときの画面です`,
+      back: "いまの画面に戻る",
+      close: "画像を閉じる",
+    },
     label: "ブラウザ",
     webApp: "Webアプリ",
     site: "ブラウザで開いたサイト:",

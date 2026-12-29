@@ -756,6 +756,10 @@ a.chat-chip:hover {
   vertical-align: -0.2em;
 }
 
+.mark.failed {
+  color: var(--alert);
+}
+
 .mark.waiting {
   background: var(--wait);
   stroke: var(--ground);
@@ -896,7 +900,7 @@ li:nth-child(3n) .eyes {
   margin: 0 0 4px;
 }
 
-.steps li {
+:is(.steps, .trial-box) li {
   display: grid;
   grid-template-columns: 1.15rem minmax(0, 1fr);
   gap: 8px;
@@ -913,8 +917,46 @@ li:nth-child(3n) .eyes {
   font-weight: 600;
 }
 
-.steps .mark {
+:is(.steps, .trial-box) .mark {
   margin: 0.05rem 0 0;
+}
+
+.trial-box {
+  padding: 6px 10px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+}
+
+.trial-box > p {
+  margin: 0 0 4px;
+}
+
+.trial-box ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trial-box li > p {
+  grid-column: 2;
+  margin: -8px 0 2px;
+  color: var(--alert);
+}
+
+.trial-box button {
+  justify-self: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.trial-box button:is(:hover, [aria-current="true"]) {
+  text-decoration: underline;
 }
 
 /* The current one, above the input */
@@ -2819,7 +2861,7 @@ footer.sending {
   font-size: var(--small);
 }
 
-.browser > .acting {
+:is(.browser, .seen) > .acting {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2833,12 +2875,34 @@ footer.sending {
   display: none;
 }
 
-.browser > .acting span {
+:is(.browser, .seen) > .acting span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A page as it was when an expert tried something */
+.panel.beside.seen {
+  --width: var(--file-width, 60cqw);
+  display: flex;
+  flex-direction: column;
+}
+
+.panel.seen > .scroll {
+  padding: 0;
+  background: var(--side);
+}
+
+.panel.seen > .scroll > img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.seen > .acting span {
+  white-space: normal;
 }
 
 .browser-line {
