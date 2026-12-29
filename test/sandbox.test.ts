@@ -11,7 +11,7 @@ import { sandboxConfig } from "../server/copilot/sandbox.ts";
 import type { CommandRun } from "../server/engine.ts";
 import { applyRules, isInside } from "../server/permissions.ts";
 import { homeFolder, type HomeFolder } from "../server/homeFolder.ts";
-import { ownFolder } from "../server/programs.ts";
+import { ownFolder, programsIn } from "../server/programs.ts";
 import { openHome, otherProgramFolders, programFolders, withoutLinks } from "../server/sandbox.ts";
 import { configSchema } from "../shared/config.ts";
 import { addExpert, write } from "./folders.ts";
@@ -231,6 +231,24 @@ test("only the own folder of a program is opened", { tags: ["DEV-19"] }, () => {
   ] as const) {
     expect(ownFolder(file, homedir()), file).toBe(folder);
   }
+});
+
+test("a line that says what is missing leads to programs, and to what these start", { tags: ["DEV-19", "DEV-20"] }, () => {
+  const folder = withoutLinks(mkdtempSync(join(tmpdir(), "tsukibito-programs-")));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const put = (name: string, text: string) => {
+    mkdirSync(join(folder, name));
+    writeFileSync(join(folder, name, name), text, { mode: 0o755 });
+    return join(folder, name, name);
+  };
+  const helper = put("helper", "Not a script\n");
+  const tool = put("tool", "#!/usr/bin/env -S SOME=thing helper --quiet\n");
+  const other = put("other", `#!${helper}\n`);
+  vi.stubEnv("PATH", ["helper", "tool", "other"].map((name) => join(folder, name)).join(delimiter));
+  expect(programsIn("/bin/npm: line 2: exec: tool: not found")).toEqual([tool, helper]);
+  expect(programsIn("other: Permission denied")).toEqual([other, helper]);
+  expect(programsIn("tool: 3 files are done")).toEqual([]);
+  expect(programsIn("missing: not found")).toEqual([]);
 });
 
 test("the user decides which sites commands reach", { tags: ["DEV-6"] }, () => {
