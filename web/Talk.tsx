@@ -24,6 +24,7 @@ import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
 import type { Project, ProjectFile, SavedFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
+import { saidIn } from "../shared/said.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
   allowStopped,
@@ -35,6 +36,7 @@ import {
   createChat,
   decideMerge,
   deleteChat,
+  fetchSaid,
   finishRequest,
   forgetNotes,
   moveChat,
@@ -200,6 +202,7 @@ export function Talk(props: TalkProps) {
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
 
+  const isLoaded = overview !== emptyOverview && (!chatId || chat !== emptyChat);
   const summary = chats.find(({ id }) => id === chatId);
   const request = summary?.request;
   const person = people(request?.review ? REVIEWER : expertId);
@@ -596,6 +599,24 @@ export function Talk(props: TalkProps) {
     return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
   }
 
+  /** What the user has written here, newest first */
+  function saidHere(): string[] {
+    const isAsked = Boolean(request?.askedBy || request?.trigger);
+    const waiting = unanswered.flatMap(({ request }) => request!.replies!.sent.map(({ text }) => text));
+    return [...saidIn(chat.queue, false), ...waiting.reverse(), ...saidIn(messages, isAsked)];
+  }
+
+  /** Those that the user has begun in the same project, or else with the same expert, newest first */
+  function chatsLikeThis(): string[] {
+    const worker = request ? workerOn(request) : expertId;
+    return chats
+      .filter(({ id, request, project: other }) => {
+        const isOwn = !request?.askedBy && !request?.trigger;
+        return id !== chatId && isOwn && other === project?.id && (project || workerOn(request) === worker);
+      })
+      .map(({ id }) => id);
+  }
+
   function describeOpening() {
     if (request?.askedBy) return people(workerOn(helped?.request));
     if (!request?.trigger) return null;
@@ -817,6 +838,7 @@ export function Talk(props: TalkProps) {
             project={project?.id}
             running={chat.running || !!request?.waitsForParts}
             disabled={!model || (expertId !== null && !!expert?.problem)}
+            earlier={isLoaded ? { here: saidHere, elsewhere: chatsLikeThis, read: fetchSaid } : undefined}
             onSend={submit}
             focusOn={aim}
             proposal={aim?.proposal}

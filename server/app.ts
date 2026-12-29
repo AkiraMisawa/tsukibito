@@ -639,6 +639,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ id: chat.id }, 201);
   });
 
+  app.get("/api/chats/:id/said", async (c) =>
+    c.json(await host.read((agent) => agent.saidIn(c.req.param("id")))),
+  );
+
   app.delete("/api/chats/:id", async (c) => {
     await (await host.agent).delete(c.req.param("id"));
     return c.body(null, 204);

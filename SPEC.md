@@ -27,6 +27,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-11** A message can be sent while a reply is in progress. It goes out after the reply, and can be taken back until then. What the user types while a message is being sent stays.
 - **CHAT-12** When a usage limit of the provider breaks off a reply, it goes on by itself once the limit is over, also after a restart: at the time that a Claude plan names, and otherwise after a minute and then at growing intervals. The conversation shows the time. The user can try at once or give up, and a new message also tries at once, with the model that is chosen for it. The settings of a project can turn this off. Then the reply ends with the reason.
 - **CHAT-13** A question leaves the screen when the agent waits for its answer no longer.
+- **CHAT-14** In the message field, the key up brings back what the user has written before, and the key down goes the other way until what they were writing is there again. First comes this conversation, then the earlier ones that they have begun in the same project, or without a project with the same expert. The keys do so only in the first and the last row of the text. Elsewhere, and while an input method is composing, they move the cursor. The same text several times in a row counts once.
 
 ## Attachments
 

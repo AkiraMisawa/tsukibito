@@ -9,6 +9,7 @@ import {
 import { isEnter } from "./enter.ts";
 import { useTexts } from "./language.ts";
 import { useDraft } from "./useDraft.ts";
+import { useRecall, type Earlier } from "./useRecall.ts";
 import { useVoice } from "./useVoice.ts";
 import { VoiceBar, VoiceButton, VoiceNotes, VoicePlace } from "./Voice.tsx";
 
@@ -23,6 +24,8 @@ type Props = {
   project?: string;
   running: boolean;
   disabled: boolean;
+  /** What the user can bring back. Not set until it is known, or where it would be of no use */
+  earlier?: Earlier;
   onSend: (text: string, files: File[]) => Promise<boolean>;
   onStop: () => void;
   /** Whenever this changes to something else, the user goes on in the text. */
@@ -37,7 +40,7 @@ type Props = {
 
 export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
-  const { onSend, onStop, focusOn, proposal, about, children } = props;
+  const { earlier, onSend, onStop, focusOn, proposal, about, children } = props;
   const texts = useTexts().composer;
   const { text, files, setText, setFiles, drop } = useDraft(place, initialText);
   const [sending, setSending] = useState(false);
@@ -46,6 +49,7 @@ export function Composer(props: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
   const voice = useVoice({ area, text, onText: setText, expert, project });
+  const recall = useRecall({ area, place, text, setText, earlier });
   const isSpeaking = voice.phase === "recording" || voice.phase === "working";
   const canSend = !disabled && !sending && !isSpeaking && hasContent;
 
@@ -90,11 +94,20 @@ export function Composer(props: Props) {
   async function submit() {
     if (!canSend) return;
     setSending(true);
-    if (await onSend(text, files)) drop(text, files);
+    if (await onSend(text, files)) {
+      drop(text, files);
+      recall.finish();
+    }
     setSending(false);
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (!isSpeaking && recall.onKeyDown(event)) {
+      event.preventDefault();
+      voice.dropNote();
+      // Otherwise the earlier message would count as a correction of what was said.
+      voice.forget();
+    }
     if (!isEnter(event)) return;
     event.preventDefault();
     if (voice.phase === "recording") void voice.finish();
