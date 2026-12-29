@@ -89,6 +89,12 @@ export class ClaudeSession implements Session {
     return this.#options.openFolders(folders, this.#process?.query);
   }
 
+  async siteAccess(): Promise<"asked"> {
+    return "asked";
+  }
+
+  async openSite(): Promise<void> {}
+
   async stop(): Promise<void> {
     if (!this.#replying) return;
     // Until the reply has begun, there is nothing to interrupt. `#follow` does it then.

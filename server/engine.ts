@@ -81,6 +81,11 @@ export type EngineHooks = {
    * to tell the model with it, or null.
    */
   afterCommand(chatId: string, run: CommandRun): Promise<string | null>;
+  /**
+   * Called before a command runs. Whether it leaves the sandbox without a question, because the user
+   * has allowed exactly this one. Counts as a use.
+   */
+  leaves(chatId: string, command: string): boolean;
 };
 
 /** A command that has ended */
@@ -102,6 +107,13 @@ export interface Session {
   send(text: string, attachments: Attachment[]): Promise<void>;
   /** Lets commands in the sandbox read more folders from now on. */
   openFolders(folders: string[]): Promise<void>;
+  /**
+   * How such commands reach a site: "asked" if the engine asks about each connection, "opened" if
+   * `openSite` lets all of them there, and null if there is no way on this computer.
+   */
+  siteAccess(): Promise<"asked" | "opened" | null>;
+  /** Lets commands in the sandbox reach a site from now on. */
+  openSite(site: string): Promise<void>;
   /** Ends the reply in progress, if there is one. */
   stop(): Promise<void>;
   close(): Promise<void>;

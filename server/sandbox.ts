@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, sep } from "node:path";
 import type { View } from "./ownSandbox.ts";
 import { isInside, realPath, routeBetween } from "./permissions.ts";
 
@@ -10,8 +10,10 @@ export type Workspace = {
   directory: string;
   /** Other folders that they can read */
   readable: string[];
-  /** Folders of programs that they can read, besides the usual ones. Found by programs.ts */
-  programs: string[];
+  /** Folders that were opened to them later: those of programs, found by programs.ts, and what the user has allowed */
+  opened: string[];
+  /** The sites that the user lets them reach. Only for an engine that doesn't ask about each connection */
+  sites: string[];
   /** Folders that they can't read, except for the ones above */
   hidden: string[];
   /** Those that the user has closed, whatever else opens them */
@@ -71,11 +73,21 @@ export function openHome({ hidden, closed }: Pick<Workspace, "hidden" | "closed"
   return hidden.includes(home) ? [] : without([...hidden, ...closed], home);
 }
 
-/** The same for a program in the sandbox of the app, see ownSandbox.ts */
-export function whatCommandsSee({ readable, programs, hidden, closed }: Workspace): View {
+/** What a program in the sandbox of the app sees, the same as commands do, see ownSandbox.ts */
+export function whatCommandsSee({ readable, opened, hidden, closed }: Workspace): View {
   const usual = programFolders().flatMap((folder) => without(closed, folder));
-  return { hidden: [...hidden, ...closed], open: [...readable, ...programs, ...usual] };
+  return { hidden: [...hidden, ...closed], open: [...readable, ...opened, ...usual] };
 }
+
+/** Where many programs have a folder each in the home folder, which can hold settings and sign-ins, too */
+export const SHARED_PLACES = [
+  [],
+  [".config"],
+  [".local", "share"],
+  [".local", "state"],
+  ["Library"],
+  ["Library", "Application Support"],
+].map((parts) => parts.join(sep));
 
 /** Variables that name a place for caches, with a folder for it. The usual one can be hidden. */
 export const CACHES = {

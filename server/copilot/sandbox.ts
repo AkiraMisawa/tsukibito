@@ -20,14 +20,22 @@ export async function hasSandbox(client: CopilotClient): Promise<boolean> {
   return (await client.rpc.sandbox.getHostSupport()).supported;
 }
 
+/** Whether commands can be let to single sites. On Linux, that takes programs that few have */
+export async function filtersSites(client: CopilotClient): Promise<boolean> {
+  // On Windows, commands would reach the app, too.
+  if (process.platform === "win32") return false;
+  const { capabilities } = await client.rpc.sandbox.getHostSupport();
+  return capabilities.some(({ name, supported }) => name === "network_filtering" && supported);
+}
+
 export function sandboxConfig(workspace: Workspace): SandboxConfig {
-  const { directory, readable, programs, hidden, closed } = workspace;
+  const { directory, readable, opened, sites, hidden, closed } = workspace;
   // The SDK itself hides the home folder of the user. It can't open a path inside of a denied one.
   const deniedPaths = [...hidden.filter((folder) => folder !== homedir()), ...closed].flatMap((folder) => {
     return without([directory, ...readable].filter((open) => isInside(open, folder)), folder);
   });
   const installed = [...programFolders(), ...otherProgramFolders(), "/nix/store"];
-  const places = [...openHome(workspace), ...programs, ...installed].filter((path) => existsSync(path));
+  const places = [...openHome(workspace), ...opened, ...installed].filter((path) => existsSync(path));
   return {
     enabled: true,
     // Lets a command ask to leave the sandbox, which permissions.ts passes on to the user.
@@ -40,7 +48,10 @@ export function sandboxConfig(workspace: Workspace): SandboxConfig {
     sandboxMcpServers: false,
     userPolicy: {
       filesystem: { readwritePaths: [directory], readonlyPaths: [...readable, ...places], deniedPaths },
-      network: { allowOutbound: false, allowLocalNetwork: false },
+      network: {
+        ...(sites.length > 0 ? { allowOutbound: true, allowedHosts: sites } : { allowOutbound: false }),
+        allowLocalNetwork: false,
+      },
     },
     credentials: {
       envVars: Object.fromEntries(

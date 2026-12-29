@@ -1,14 +1,26 @@
 import { isUntested, type Question } from "./chat.ts";
 
-/** What the user can allow for good: a site, the tools of an MCP server that only read, or changes to a repository */
-export const allowedKinds = ["site", "tools", "repository"] as const;
+/**
+ * What the user can allow for good: a site, the tools of an MCP server that only read, or changes to
+ * a repository. The others are for commands that work on one repository: a folder that they can read,
+ * a site that they can reach, and a command that runs outside of the sandbox.
+ */
+export const allowedKinds = ["site", "tools", "repository", "folder", "connection", "command"] as const;
 export type AllowedKind = (typeof allowedKinds)[number];
 
-/** `target` is a site, all sites below one such as "*.example.com", the name of a server, or the place of a repository */
-export type Target = { kind: AllowedKind; target: string };
+/**
+ * `target` is a site, all sites below one such as "*.example.com", the name of a server, the place of
+ * a repository, a path, or a whole command
+ */
+export type Target = {
+  kind: AllowedKind;
+  target: string;
+  /** The place of the repository that it is for, with one of the kinds for commands */
+  repository?: string;
+};
 
 /** Something that a model can judge in place of the user */
-export type Step = Extract<Question, { kind: "page" | "tool" | "command" | "network" }>;
+export type Step = Extract<Question, { kind: "page" | "tool" | "command" | "network" | "folder" }>;
 
 /** A step that the judge has decided about, and why */
 export type Judged = {
@@ -70,11 +82,15 @@ const BELOW = /^\*\.(?=[^.]+\.[^.])/;
 export const SITE = /^(\*\.[a-z0-9-]+\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 
 /** The repository that a permission is for. null for one that holds everywhere */
-export const repositoryOf = ({ kind, target }: Target) => (kind === "repository" ? target : null);
+export const repositoryOf = ({ kind, target, repository }: Target) => (kind === "repository" ? target : (repository ?? null));
+
+export function isSameTarget(one: Target, { kind, target, repository }: Target): boolean {
+  return one.kind === kind && one.target === target && one.repository === repository;
+}
 
 /** Whether the user has allowed this, by itself or with others */
-export function covers(allowed: Target, { kind, target }: Target): boolean {
-  if (allowed.kind !== kind) return false;
+export function covers(allowed: Target, { kind, target, repository }: Target): boolean {
+  if (allowed.kind !== kind || allowed.repository !== repository) return false;
   return (
     allowed.target === target ||
     (kind === "site" && BELOW.test(allowed.target) && target.endsWith(allowed.target.slice(1)))
@@ -103,6 +119,8 @@ export function describeStep(step: Step): { subject: string; content?: string } 
     }
     case "network":
       return { subject: step.site, content: step.commands.join("\n") };
+    case "folder":
+      return { subject: step.path, ...(step.commands.length > 0 && { content: step.commands.join("\n") }) };
   }
 }
 
@@ -125,5 +143,10 @@ export function targetOf(question: Question): Target | null {
   if (question.kind === "page" && SITE.test(question.site)) return { kind: "site", target: question.site };
   if (question.kind === "tool" && question.readOnly) return { kind: "tools", target: question.server };
   if (question.kind === "change" && !isUntested(question.tests)) return { kind: "repository", target: question.place };
-  return null;
+  if (question.kind !== "command" && question.kind !== "network" && question.kind !== "folder") return null;
+  const { place: repository } = question.repository ?? {};
+  if (!repository) return null;
+  if (question.kind === "network") return { kind: "connection", target: question.site, repository };
+  if (question.kind === "folder") return { kind: "folder", target: question.path, repository };
+  return question.inCopy ? { kind: "command", target: question.inCopy, repository } : null;
 }

@@ -14,12 +14,12 @@ export type Message = {
   id: string;
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
-   * an expert published a change to a repository, and "file" that someone saved a result in the
-   * project. `text` is then the title. The app itself sends "report", which has only `results`,
+   * an expert published a change to a repository, "access" that the sandbox was opened for commands,
+   * and "file" that someone saved a result in the project. `text` is then the title. The app itself sends "report", which has only `results`,
    * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
    * expert go on with what checks and people say about its pull requests.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "file" | "report" | "resume" | "feedback";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback";
   text: string;
   /** Whether the expert has begun with feedback by itself */
   automatic?: boolean;
@@ -36,6 +36,7 @@ export type Message = {
   results?: RequestResult[];
   graph?: Graph;
   change?: PublishedChange;
+  access?: OpenedAccess;
   saved?: SavedFile;
 };
 
@@ -90,6 +91,13 @@ export type Tried = {
 
 export const isUntested = ({ standing }: Tests): boolean => standing === "partly" || standing === "untested";
 
+/** What commands can do from then on. `target` is as in the question, and lists folders in lines */
+export type OpenedAccess = {
+  /** "programs" are the folders of programs that didn't start without them. The user has allowed the others. */
+  kind: "programs" | "folder" | "site" | "command";
+  target: string;
+};
+
 /** An attachment on its way from the UI to the server */
 export type UploadedFile = {
   name: string;
@@ -142,14 +150,27 @@ export type Question =
       asksBefore: boolean;
     }
   /** To run it with all the rights of the user */
-  | { kind: "command"; command: string }
+  | ({
+      kind: "command";
+      command: string;
+      /** The same without the way to the copy of `repository`, so that it holds for every copy */
+      inCopy?: string;
+    } & InRepository)
+  /** To let the expert and its commands in the sandbox read it. It can be a file, too */
+  | ({
+      kind: "folder";
+      path: string;
+      isFile: boolean;
+      /** The latest ones, newest last */
+      commands: string[];
+    } & InRepository)
   /** To let the commands in the sandbox connect to it */
-  | {
+  | ({
       kind: "network";
       site: string;
       /** The latest ones, newest last. One of them wants to connect */
       commands: string[];
-    }
+    } & InRepository)
   /** To have reviews look at something from now on */
   | {
       kind: "standard";
@@ -187,6 +208,14 @@ export type Question =
       files: FileChange[];
     };
 
+/** About a question that the sandbox gives rise to */
+type InRepository = {
+  /** The one that the expert works on, for which the user can allow it for good. Not set if that isn't clear */
+  repository?: { name: string; place: string };
+  /** Why the expert needs it, in its own words, if it has asked for it */
+  said?: string;
+};
+
 /** What changes in a file */
 export type FileChange = {
   path: string;
@@ -206,6 +235,8 @@ export type Approval = Question & {
   eachTime?: boolean;
   /** The sites of the same owner that the user can allow for good together with this one, such as "*.example.com" */
   below?: string;
+  /** Whether a command may do what can't be undone, so that it isn't allowed for good */
+  isFinal?: boolean;
 };
 
 /** Allow once, for the rest of the conversation or for good, by itself or with all of `below`, or deny */

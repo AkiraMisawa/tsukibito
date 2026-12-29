@@ -260,12 +260,9 @@ async function askExpert(window: Page, calls: Call[]): Promise<string> {
   // Where there is no sandbox for the server, the model that judges commands allows it.
   await window.getByRole("button", { name: "Allow", exact: true }).click();
   // Each call has its own time, and the error names the one that takes too long.
-  let since = Date.now();
   for (const [index, { name }] of calls.entries()) {
     const answered = () => azure.requests.length - 1;
     await expect.poll(answered, { message: `${index + 1}: ${name}`, timeout: PATIENCE_MS }).toBeGreaterThan(index);
-    console.log("STAGE", index, name, Date.now() - since);
-    since = Date.now();
   }
   await window.locator(".message.assistant").getByText("Tried").waitFor();
   return JSON.stringify(azure.requests.at(-1)!.body);

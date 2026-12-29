@@ -1,9 +1,10 @@
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { WebServer } from "../server/webServer.ts";
 import type { Approval, Decision } from "../shared/chat.ts";
 import type { Call } from "./fake-azure.ts";
 import type { FakeForge } from "./fake-forge.ts";
-import { addExpert } from "./folders.ts";
+import { addExpert, hiddenFolder } from "./folders.ts";
 import { app, azure, createChat, desktop, FIRST, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
 import { openView } from "./view.ts";
 import { startForge } from "./web-app/start.ts";
@@ -55,14 +56,26 @@ test("without a sandbox, the user allows the server like a command", { tags: ["W
   vi.spyOn(WebServer, "hasSandbox").mockResolvedValue(false);
   const forge = await startForge();
   const { questions } = await work(forge, [START, OPEN, START, USE], { answer: "deny" });
-  expect(questions).toMatchObject([{ kind: "command", command: COMMAND }]);
+  expect(questions).toMatchObject([{ kind: "command", inCopy: COMMAND, repository: { name: "pricer" } }]);
   const body = lastBody();
   expect(body).toContain("Call open_repository first");
   expect(body).toContain("The user declined");
   expect(body).toContain("No web app is open");
 
-  await work(forge, [OPEN, START]);
+  // Once it is allowed for good in the repository, nobody is asked again.
+  expect((await work(forge, [OPEN, START], { answer: "always" })).questions).toHaveLength(1);
   expect(lastBody()).toContain("# Limits of today");
+  expect((await work(forge, [OPEN, START])).questions).toEqual([]);
+  expect(lastBody()).toContain("# Limits of today");
+});
+
+test.runIf(await WebServer.hasSandbox())("the server sees what was opened for commands", { tags: ["WEB-2"] }, async () => {
+  const data = join(hiddenFolder(), "data");
+  const start = { ...START, args: { ...START.args, command: `cat "${data}/prices.txt" && exit 1` } };
+  const ask = { name: "ask_for_access", args: { repository: "pricer", kind: "folder", target: data, reason: "It has the prices" } };
+  const { questions } = await work(await startForge(), [OPEN, start, ask, start]);
+  expect(questions).toMatchObject([{ kind: "folder", path: data }]);
+  expect(lastBody().split("four apples")).toHaveLength(2);
 });
 
 test("there are no such tools without the browser of the desktop app", { tags: ["WEB-1"] }, async () => {

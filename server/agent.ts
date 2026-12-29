@@ -17,7 +17,7 @@ import type {
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
-import type { Offer, ShownJudged } from "../shared/permissions.ts";
+import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
@@ -37,7 +37,7 @@ import {
   withReport,
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
-import { Chat } from "./chat.ts";
+import { Chat, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
@@ -66,9 +66,8 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
-import type { OpenCopy } from "./openCopies.ts";
+import { goTo, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
-import type { Access } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
 import { Programs } from "./programs.ts";
@@ -77,6 +76,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
+import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -171,7 +171,10 @@ type Launch = Prepared & Pick<Outgoing, "text" | "attachments" | "maxTokens" | "
 type Belonging = { expert?: string; project?: string };
 
 /** What a conversation is opened with. `files` are those of its project */
-type Opening = { role: Role; access: Access; basis: unknown; files: ProjectFile[] };
+type Opening = { role: Role; files: ProjectFile[] } & Pick<
+  ChatOptions,
+  "access" | "basis" | "programs" | "opened" | "copies"
+>;
 
 /** Creates and opens conversations with tsukibito and the experts. */
 export class Agent {
@@ -317,6 +320,7 @@ export class Agent {
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
+      leaves: (chatId, command) => this.#chats.get(chatId)?.leaves(command) ?? false,
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
     this.#engine = new Engines(new ClaudeEngine(config, home, hooks), copilot);
@@ -851,27 +855,37 @@ export class Agent {
   }
 
   /** Lets the commands of a conversation start what is usual for a repository. Returns what still doesn't. */
-  async openPrograms(chatId: string, directory: string): Promise<string[]> {
+  async openPrograms(chatId: string, directory: string): Promise<{ opened: string[]; problems: string[] }> {
     const { folders, problems } = await this.programs.forRepository(directory);
-    await this.#chats.get(chatId)!.openPrograms(folders);
-    return problems;
+    return { opened: await this.#chats.get(chatId)!.openPrograms(folders), problems };
+  }
+
+  /** Opens what the user has allowed for good in a repository, and returns the commands that may leave the sandbox. */
+  async openAllowed(chatId: string, place: string): Promise<string[]> {
+    await this.#chats.get(chatId)!.openFor(place);
+    return this.permissions.commandsFor(place);
+  }
+
+  /** Asks whether a command may run in a copy, outside of a sandbox */
+  async confirmCommand(chatId: string, directory: string, command: string): Promise<boolean> {
+    const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
+    return this.confirm(chatId, withRepository({ kind: "command", command: goTo(directory, command) }, copies));
+  }
+
+  /** The folders that were opened to the commands of a conversation so far */
+  openedTo(chatId: string): string[] {
+    return this.#chats.get(chatId)!.openedFolders;
+  }
+
+  /** See `Chat` */
+  askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
+    return this.#chats.get(chatId)!.askForAccess(wanted);
   }
 
   /** How the tests of a change to the repository at `place` stand */
   lookAtTests(chatId: string, place: string, change: { paths: string[]; named: string[]; missing?: string }): Tests {
     const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
     return this.testRuns.look(chatId, { ...change, copies, copy: copies.find((copy) => copy.place === place)! });
-  }
-
-  /** The copies that a request has at the moment */
-  #copiesOf(chatId: string, request: RequestRecord): OpenCopy[] {
-    if (request.workspace === undefined) return [];
-    const { expert, project } = this.#basisOf(chatId, request);
-    const folder = this.repositories.workspace(request.workspace);
-    return repositoriesOf(expert, project).flatMap(({ name, address }) => {
-      const directory = join(folder, name);
-      return existsSync(directory) ? { name, place: placeOf(address), directory } : [];
-    });
   }
 
   /** Opens what a command was missing of a program. Tells the model to run it again then. */
@@ -1369,7 +1383,7 @@ export class Agent {
     if (request !== saved) this.requests.set(id, request!);
     const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.resume(id, role);
-    if (session) return this.#openChat(session, role, opening);
+    if (session) return this.#openChat(session, opening);
     // It may not have begun yet, because it waits in line.
     const [first] = this.#dispatcher.messages(id);
     return first?.model ? this.#begin(id, first.model, request) : undefined;
@@ -1381,15 +1395,15 @@ export class Agent {
     const session = await this.#engine.create(id, role, model);
     // What is known of it may have changed in the meantime.
     if (request) this.requests.set(id, { ...request, ...this.requests.get(id) });
-    return this.#openChat(session, role, opening);
+    return this.#openChat(session, opening);
   }
 
-  #openChat(session: Session, { workspace }: Role, { files, ...opening }: Omit<Opening, "role">): Chat {
+  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role">): Chat {
     const { id } = session;
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
       ...opening,
-      programs: [...(workspace?.programs ?? [])],
+      home: this.#home,
       permissions: this.permissions,
       secrets: this.secrets,
       judged: this.judged,
@@ -1481,6 +1495,7 @@ export class Agent {
           mcpServers: this.#mcpServers,
         },
         access: { directory: null, writable: [], folders: [], closed: [], workspace: null },
+        ...nothingOpened(),
         basis: { project },
         files,
       };
@@ -1505,6 +1520,10 @@ export class Agent {
       others: project && thread === undefined ? this.#expertsOf(project).filter(({ id }) => id !== expert?.id) : [],
       asker: asker === undefined ? undefined : this.#nameOf(asker),
     };
+    const programs = [...this.programs.folders];
+    const copies = () => this.#copiesOf(chatId, request);
+    const opened = this.#openedFor(chatId, copies());
+    const targets = (kind: AllowedKind) => opened.flatMap((one) => (one.kind === kind ? one.target : []));
     const commands = workspace === null ? null : {
       directory: workspace,
       readable: [
@@ -1513,7 +1532,8 @@ export class Agent {
         open,
         repositories.map((one) => this.repositories.store(one)),
       ].flat(),
-      programs: this.programs.folders,
+      opened: [...programs, ...targets("folder")],
+      sites: targets("connection"),
       hidden,
       closed,
     };
@@ -1533,7 +1553,11 @@ export class Agent {
         mcpServers: Object.fromEntries(allowed),
       },
       // What its commands can read is open to its other tools, too.
-      access: { directory, writable, folders: workspace === null ? folders : [...folders, ...this.#open], closed, workspace },
+      access: {
+        ...{ directory, writable, closed, workspace },
+        folders: workspace === null ? folders : [...folders, ...this.#open, ...targets("folder")],
+      },
+      ...{ programs, opened, copies },
       basis: { folders, project },
       files,
     };
@@ -1559,20 +1583,42 @@ export class Agent {
     const directory = this.repositories.workspace(workspace);
     const readable = [this.repositories.store(repository)];
     const { closed } = this.#homeFolder;
+    const programs = [...this.programs.folders];
     return {
       role: {
         directory,
         writable: [],
-        workspace: { directory, readable, programs: this.programs.folders, hidden: [homedir(), this.#home], closed },
+        workspace: { directory, readable, opened: programs, sites: [], hidden: [homedir(), this.#home], closed },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
         tools: reviewerTools(this),
         mcpServers: {},
       },
       access: { directory, writable: [], folders: [], closed, workspace: directory, foreign: true },
+      ...nothingOpened(),
+      programs,
       basis: { folders: [], project: undefined },
       files: this.#filesFor(chatId),
     };
+  }
+
+  /** The copies that a request has at the moment */
+  #copiesOf(chatId: string, request: RequestRecord): OpenCopy[] {
+    if (request.workspace === undefined) return [];
+    const { expert, project } = this.#basisOf(chatId, request);
+    const folder = this.repositories.workspace(request.workspace);
+    return repositoriesOf(expert, project).flatMap(({ name, address }) => {
+      const directory = join(folder, name);
+      return existsSync(directory) ? { name, place: placeOf(address), directory } : [];
+    });
+  }
+
+  /** What the user has opened for the commands of a conversation, and still wants to be open */
+  #openedFor(chatId: string, copies: OpenCopy[]): Target[] {
+    const { closed } = this.#homeFolder;
+    return this.permissions
+      .openedFor(chatId, copies.map(({ place }) => place))
+      .filter(({ kind, target }) => kind !== "folder" || whyClosed(target, [...closed, this.#home]) === null);
   }
 
   /** The standards, and the repositories to choose from for them */
@@ -1680,6 +1726,8 @@ export class Agent {
       const request = this.requests.get(id);
       const { expert, project } = this.#basisOf(id, request);
       const folders = request && { folders: readableFolders(expert, project) };
+      const opened = request ? this.#openedFor(id, this.#copiesOf(id, request)) : [];
+      if (chat.opened.some((one) => !opened.some((other) => isSameTarget(one, other)))) return true;
       return !isDeepStrictEqual(chat.basis, { ...folders, project });
     } catch {
       // With a mistake in a file, it goes on as before.
@@ -1687,6 +1735,9 @@ export class Agent {
     }
   }
 }
+
+/** For conversations whose commands get nothing more, or that have none */
+const nothingOpened = () => ({ programs: [], opened: [], copies: () => [] });
 
 /** What code a request may change. Copies need different names, and the project is more specific. */
 function repositoriesOf(expert?: ExpertProfile, project?: ProjectProfile): Repository[] {

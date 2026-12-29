@@ -171,6 +171,7 @@ export const ja: Texts = {
     save_expert: "専門家を作っています",
     save_trigger: "自動実行を準備しています",
     ask_for_decision: "質問を用意しています",
+    ask_for_access: "サンドボックスの外のものが必要なので、確認しています",
     draw_graph: "グラフを描いています",
     find_knowledge: "専門家の知識を調べています",
     read_knowledge: "専門家の知識を調べています",
@@ -196,7 +197,12 @@ export const ja: Texts = {
     repository: "このリポジトリを取得して、コピーで作業してもいいですか?",
     command: "このコマンドを実行してもいいですか?",
     said: "専門家が書いた理由",
+    commandOutside: "このコマンドをサンドボックスの外で実行してもいいですか?",
+    commandInCopy: (repository) => `サンドボックスの外の、${repository} のコピーの中で、あなたと同じ権限で動きます。`,
     commandRights: "サンドボックスの外で、あなたと同じ権限で動きます。",
+    folder: "専門家がこのフォルダーを読んでもいいですか?",
+    file: "専門家がこのファイルを読んでもいいですか?",
+    onlyReads: "読むだけです。書き換えや削除はできません。",
     network: "この会話のコマンドがこのサイトに接続してもいいですか?",
     latestCommands: "直近のコマンドのどれかが接続しようとしています。",
     standard: "これからのレビューで、これを必ず確認してもいいですか?",
@@ -206,6 +212,7 @@ export const ja: Texts = {
     changeRoute: ({ repository, branch, base }) => `${repository}: ${branch}（${base} 向け）`,
     allow: "許可",
     allowOnce: "今回だけ許可",
+    allowForRequest: "この依頼の間は許可",
     allowPage: (site) => `この依頼の間は ${site} を許可`,
     allowTool: (tool) => `この依頼の間は ${tool} を許可`,
     allowWrite: "この依頼の間は知識とスキルへの書き込みを許可",
@@ -213,6 +220,11 @@ export const ja: Texts = {
     range: "これからも許可する範囲",
     onlySite: (site) => `${site} だけ`,
     allSites: (below) => `${below} すべて`,
+    alwaysHere: "このリポジトリではこれからも許可",
+    alwaysReach: (place) => `「これからも許可」は、${place} で働くときだけ効きます。設定で取り消せます。`,
+    alwaysCommand: (place) =>
+      `「これからも許可」は、${place} でこのとおりのコマンドを実行するときだけ効きます。自動モードでも、確かめずに実行します。設定で取り消せます。`,
+    neverHere: "取り消せない操作や、外への送信をするかもしれないので、毎回確認します。",
     alwaysPage: (site) =>
       `「これからも許可」にすると、${site} のページは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     alwaysTool: (server) =>
@@ -1297,6 +1309,13 @@ export const ja: Texts = {
     settings: "許可の設定",
     declined: "これまでどおり、開くたびに自動で確かめます。この場所については、もう聞きません。",
   },
+  access: {
+    programs: "次のプログラム用のフォルダーを、コマンドが読めるようにしました:",
+    folder: "次のフォルダーを読めるようにしました:",
+    site: "次のサイトに接続できるようにしました:",
+    command: "サンドボックスの外で実行できるようにしました:",
+    byUser: "（あなたが許可）",
+  },
   permissions: {
     title: "許可",
     intro:
@@ -1327,6 +1346,11 @@ export const ja: Texts = {
     listHint: "確認のカードで「これからも許可」を選ぶと、ここに入ります。3か月使わなければ、自動で取り消します。",
     everywhere: "どこでも",
     byRepository: "リポジトリごと",
+    reach: {
+      folder: "読むだけのフォルダー",
+      connection: "コマンドが接続できるサイト",
+      command: "サンドボックスの外で実行できるコマンド",
+    },
     tools: (server) => `${server} の読むだけのツール`,
     repository: () => "プルリクエストの作成と更新",
     used: (since, count, last) => `${since}から${count}回、最後は ${last}`,

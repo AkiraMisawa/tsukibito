@@ -11,12 +11,11 @@ type Options = {
   checkModel: (model: string | null) => Promise<void>;
   /** Called when the SDK has given up what it has asked about a call of a tool */
   onGivenUp: (callId: string) => void;
-  openFolders: Session["openFolders"];
-};
+} & Pick<Session, "openFolders" | "siteAccess" | "openSite">;
 
 export async function openSession(
   session: CopilotSession,
-  { readGraph, checkModel, onGivenUp, openFolders }: Options,
+  { readGraph, checkModel, onGivenUp, openFolders, siteAccess, openSite }: Options,
 ): Promise<Session> {
   const translate = eventTranslator(readGraph);
   const [events, { servers }, metrics] = await Promise.all([
@@ -70,6 +69,8 @@ export async function openSession(
       await session.send({ prompt, attachments: blobs });
     },
     openFolders,
+    siteAccess,
+    openSite,
     stop: () => {
       stopped = true;
       return session.abort();

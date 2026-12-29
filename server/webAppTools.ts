@@ -30,8 +30,8 @@ export function webAppTools(agent: Agent, repositories: Repository[], workspace:
       async ({ repository, command, path }, { chatId, signal = new AbortController().signal }) => {
         const directory = join(workspace.directory, repository);
         if (!existsSync(directory)) return "Failed: There is no copy yet. Call open_repository first";
-        const visible = whatCommandsSee({ ...workspace, programs: agent.programs.folders });
-        const confirm = () => agent.confirm(chatId, { kind: "command", command });
+        const visible = whatCommandsSee({ ...workspace, opened: agent.openedTo(chatId) });
+        const confirm = () => agent.confirmCommand(chatId, directory, command);
         const look = await webApps.start(chatId, { command, path, directory, visible, confirm, signal });
         return look ? toOutput(look) : "The user declined";
       },

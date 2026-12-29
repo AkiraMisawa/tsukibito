@@ -76,7 +76,11 @@ const readingSchema = z.strictObject({
   origins: z.array(z.strictObject({ sheet: z.string().optional(), path: z.string().trim().min(1) })).min(1),
 });
 const answerSchema = z.strictObject({ decision: z.enum(approvalDecisions) });
-const targetSchema = z.strictObject({ kind: z.enum(allowedKinds), target: z.string().min(1) });
+const targetSchema = z.strictObject({
+  kind: z.enum(allowedKinds),
+  target: z.string().min(1),
+  repository: z.string().min(1).optional(),
+});
 const askedSchema = z.strictObject({ kind: z.enum(askedKinds), target: z.string().min(1) });
 const saidSchema = z.strictObject({
   text: z.string().trim(),

@@ -23,7 +23,7 @@ import { home } from "./harness.ts";
 function workspace() {
   const directory = join(home, "work", "one");
   mkdirSync(directory, { recursive: true });
-  return { directory, readable: [addExpert("dev", "Developer")], programs: [], hidden: [homedir(), home], closed: [] };
+  return { directory, readable: [addExpert("dev", "Developer")], opened: [], sites: [], hidden: [homedir(), home], closed: [] };
 }
 
 test("commands can write only to the copies", { tags: ["DEV-3"] }, () => {
@@ -50,6 +50,24 @@ test("the sandbox hides the data of the app, but not the copies", { tags: ["DEV-
   expect([settings, ...others].map(isDenied)).toEqual([true, true, true]);
   // The SDK opens nothing inside of a folder that is denied.
   expect([place.directory, ...place.readable].map(isDenied)).toEqual([false, false]);
+});
+
+test("commands can read and reach what the user has opened, and no more", { tags: ["DEV-6", "DEV-22"] }, () => {
+  const data = join(home, "data");
+  mkdirSync(data);
+  const place = { ...workspace(), opened: [data] };
+  const readable = sandboxOptions(place, home).filesystem.allowRead;
+  expect(readable).toContain(data);
+  const { filesystem, network } = sandboxConfig(place).userPolicy!;
+  expect(filesystem!.readonlyPaths).toContain(data);
+  expect(filesystem!.readwritePaths).toEqual([place.directory]);
+  expect(network).toEqual({ allowOutbound: false, allowLocalNetwork: false });
+  const sites = ["registry.invalid"];
+  expect(sandboxConfig({ ...place, sites }).userPolicy!.network).toEqual({
+    allowOutbound: true,
+    allowedHosts: sites,
+    allowLocalNetwork: false,
+  });
 });
 
 test("commands get no variables with keys", { tags: ["DEV-4"] }, () => {
