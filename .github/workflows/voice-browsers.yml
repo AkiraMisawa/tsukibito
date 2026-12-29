@@ -1,4 +1,4 @@
-# Temporary: finds out how Safari and Firefox can hand on the whole sound. Removed before the pull request.
+# Temporary: runs voice input in the real Safari and Firefox. Removed before the pull request.
 name: voice-browsers
 on:
   push:
@@ -7,28 +7,20 @@ permissions:
   contents: read
 jobs:
   hear:
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    defaults:
-      run: { shell: bash }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
       - name: Safari
-        if: runner.os == 'macOS'
         run: |
           sudo safaridriver --enable
           safaridriver -p 4501 & sleep 3
-          node .github/voice/recorders.mjs safari 4501
+          BROWSER=safari DRIVER=4501 npx vitest run test/voice-real-browsers.test.ts --coverage.enabled=false --silent=false
       - name: Firefox
         if: always()
         run: |
-          driver=$(command -v geckodriver || echo "$GECKOWEBDRIVER/geckodriver")
-          "$driver" --version | head -1
-          "$driver" --port 4502 & sleep 3
-          node .github/voice/recorders.mjs firefox 4502
+          geckodriver --port 4502 & sleep 3
+          BROWSER=firefox DRIVER=4502 npx vitest run test/voice-real-browsers.test.ts --coverage.enabled=false --silent=false
