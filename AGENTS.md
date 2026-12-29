@@ -42,6 +42,8 @@ Run `npm run typecheck` and `npm test` before you commit. The tests use the real
 
 `npm run eval` checks the decisions of a real model and spends the user's tokens, so run it only when the user agrees. Suggest it after a change to `server/instructions.ts` or `server/tools.ts`.
 
+On a Mac, a pull request runs only the tests listed in `.github/workflows/mac.yml`, and `main` runs all of them once a day. Add a file to that list when it tests what works differently on macOS.
+
 ### Stable tests
 
 A test that fails now and then is a defect, of the test or of the app. Correct the cause. Don't run it again until it passes, and add no retry and no longer timeout.
@@ -50,7 +52,7 @@ A test that fails now and then is a defect, of the test or of the app. Correct t
 - If something has to happen during a reply, hold the reply with `until`. `delayMs` only makes it likely.
 - If the day or the time matters, set the clock.
 - A test that runs out of time shows what the app and Copilot said to each other last. Look there for the cause.
-- Run `npm run test:changed` before you open a pull request. It repeats the tests that your branch changes, also with a slow app, with a quick model and at other times. The checks of a pull request do the same on every system.
+- Run `npm run test:changed` before you open a pull request. It repeats the tests that your branch changes, also with a slow app, with a quick model and at other times. The checks of a pull request do the same.
 
 ## Pull requests
 
