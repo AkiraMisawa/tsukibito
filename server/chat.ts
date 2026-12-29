@@ -3,13 +3,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
   applyChatEvent,
+  type BrowserView,
   type ChatEvent,
   type ChatState,
   type Decision,
   type Message,
   type OpenedAccess,
   type Question,
-  type WebAppView,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import { targetOf, type Target } from "../shared/permissions.ts";
@@ -226,9 +226,9 @@ export class Chat {
     this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
   }
 
-  /** Called with every change of the web app that the expert tries. */
-  showWebApp(webApp: WebAppView): void {
-    this.#publish({ type: "webApp", webApp });
+  /** Called with every change of the browser beside the conversation. */
+  showBrowser(browser: BrowserView | null): void {
+    this.#publish({ type: "browser", browser });
   }
 
   /**
@@ -357,7 +357,15 @@ export class Chat {
     return (await this.#settle(question, givenUp)) !== null;
   }
 
-  /** The same, and returns who has agreed, or null for nobody. */
+  /** The same for a step in the browser, which the agent may take in place of one that was stopped */
+  async confirmStep(question: Question): Promise<boolean> {
+    const stopped = this.#state.judged.open.map(({ id }) => id);
+    const allowed = await this.confirm(question);
+    if (allowed && this.#options.judged.skip(this.id, stopped)) this.showJudged();
+    return allowed;
+  }
+
+  /** The same as `confirm`, and returns who has agreed, or null for nobody. */
   async #settle(question: Question, givenUp?: AbortSignal): Promise<AllowedBy | null> {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);

@@ -49,6 +49,8 @@ import {
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { BrowserLine } from "./BrowserLine.tsx";
+import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
@@ -97,8 +99,6 @@ import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useKeptState } from "./useWayBack.ts";
-import { WebAppLine } from "./WebAppLine.tsx";
-import { WebAppPane } from "./WebAppPane.tsx";
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -149,7 +149,7 @@ export function Talk(props: TalkProps) {
   const people = usePeople();
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** Everything of the thread, whoever was in charge of it */
-  const messages = useMemo(() => withLastWebApp([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
+  const messages = useMemo(() => withLastOpened([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -165,13 +165,17 @@ export function Talk(props: TalkProps) {
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** What stands beside the conversation: what the automatic mode has checked, or the web app. Undefined until the user has chosen */
-  const [beside, setBeside] = useKeptState<"checks" | "webApp" | null | undefined>(`${place} beside`, undefined);
-  const { webApp } = chat;
-  const canShowWebApp = webApp !== null && window.desktop !== undefined;
-  const showsWebApp = beside === "webApp" && canShowWebApp;
-  // Where there is room, whoever hasn't closed it sees at once what an expert tries.
-  if (beside === undefined && !inPane && canShowWebApp && webApp.page) setBeside("webApp");
+  /** What stands beside the conversation: what the automatic mode has checked, or the browser. Undefined until the user has chosen */
+  const [beside, setBeside] = useKeptState<"checks" | "browser" | null | undefined>(`${place} beside`, undefined);
+  const { browser } = chat;
+  const hasBrowser = window.desktop !== undefined && chatId !== null;
+  const showsBrowser = beside === "browser" && hasBrowser;
+  // Where there is room, whoever hasn't closed it sees at once what the agent opens.
+  if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
+  const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
+  useEffect(() => {
+    if (signIn && hasBrowser) setBeside("browser");
+  }, [signIn?.id]);
   /** Set anew whenever the user has said what the message is about, and goes on in the text */
   const [aim, setAim] = useState<{ proposal?: string } | null>(null);
 
@@ -696,11 +700,11 @@ export function Talk(props: TalkProps) {
           renderRequest={renderRequest}
           renderResult={renderResult}
           renderFile={renderFile}
-          renderWebApp={(name) => (
-            <WebAppLine
-              name={name}
-              webApp={webApp}
-              onOpen={canShowWebApp && !showsWebApp ? () => setBeside("webApp") : undefined}
+          renderOpened={({ role, text }) => (
+            <BrowserLine
+              open={role === "webApp" ? { webApp: text } : { site: text }}
+              browser={browser}
+              onOpen={hasBrowser && !showsBrowser ? () => setBeside("browser") : undefined}
             />
           )}
           renderSteps={({ id, steps }) => {
@@ -825,6 +829,11 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {hasBrowser && !showsBrowser && (
+              <button type="button" className="kept" onClick={() => setBeside("browser")}>
+                {texts.browser.label}
+              </button>
+            )}
             {passed + stopped > 0 && (
               <button
                 type="button"
@@ -844,13 +853,15 @@ export function Talk(props: TalkProps) {
           </Composer>
         )}
       </footer>
-      {showsWebApp && (
-        <WebAppPane
+      {showsBrowser && (
+        <BrowserPane
           key={chatId}
           chatId={chatId!}
-          webApp={webApp}
+          browser={browser}
           person={person}
           running={chat.running}
+          isAsking={chat.approvals.length > 0}
+          onSignedIn={signIn && (() => void answerApproval(chatId!, signIn.id, "once").then(onChange).catch(report))}
           onClose={() => setBeside(null)}
           onError={report}
         />
@@ -869,10 +880,10 @@ export function Talk(props: TalkProps) {
   );
 }
 
-/** Leaves out where a web app was started before the last time. Only that one can still run. */
-function withLastWebApp(messages: Message[]): Message[] {
-  const last = messages.findLast(({ role }) => role === "webApp");
-  return messages.filter((message) => message.role !== "webApp" || message === last);
+/** Leaves out what was opened in the browser before the last time, separately for web apps and sites. */
+function withLastOpened(messages: Message[]): Message[] {
+  const last = [messages.findLast(({ role }) => role === "webApp"), messages.findLast(({ role }) => role === "site")];
+  return messages.filter((message) => (message.role !== "webApp" && message.role !== "site") || last.includes(message));
 }
 
 /** Finds which answer belongs to which question. The same expert can have been asked several times. */

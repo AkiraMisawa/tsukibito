@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Question } from "../shared/chat.ts";
 import type { Judged, JudgedHere, Step } from "../shared/permissions.ts";
 import { readIfExists, writeJson } from "./files.ts";
@@ -113,6 +114,7 @@ export class JudgedSteps {
 function isAlike(step: Step, question: Question): boolean {
   switch (step.kind) {
     case "page":
+    case "browser":
     case "network":
       return question.kind === step.kind && question.site === step.site;
     case "tool":
@@ -127,6 +129,9 @@ function isAlike(step: Step, question: Question): boolean {
 function isSame(step: Step, question: Question): boolean {
   if (!isAlike(step, question)) return false;
   if (step.kind === "page") return question.kind === "page" && question.url === step.url;
+  if (step.kind === "browser") {
+    return question.kind === "browser" && question.url === step.url && isDeepStrictEqual(question.does, step.does);
+  }
   if (step.kind === "tool") return question.kind === "tool" && question.input === step.input;
   if (step.kind === "command") return question.kind === "command" && question.command === step.command;
   // The user allows a site or a folder for all commands of the conversation.

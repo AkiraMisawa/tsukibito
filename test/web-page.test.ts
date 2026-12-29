@@ -5,7 +5,7 @@ import { openView } from "./view.ts";
 import { serveWebApp } from "./web-app/start.ts";
 
 async function openPage(path = "/"): Promise<WebPage> {
-  const page = await WebPage.open(openView, await serveWebApp(), path);
+  const page = await WebPage.open(openView, { only: await serveWebApp() }, path);
   onTestFinished(() => page.close());
   return page;
 }
@@ -92,7 +92,7 @@ test("an expert learns why a step isn't possible", { tags: ["WEB-5"] }, async ()
   expect(await reasonOf(page, "key Return")).toContain('There is no key "Return"');
   expect(await reasonOf(page, "wait")).toContain("Say which text to wait for");
   expect(await reasonOf(page, "look 1")).toContain('There is no step "look"');
-  expect(await reasonOf(page, "open https://example.com/")).toContain("Only pages of this web app");
+  await expect(page.open("https://example.com/")).rejects.toThrow("not part of the web app");
   await expect(page.read(2)).rejects.toThrow("only 1 part");
 });
 
@@ -110,7 +110,7 @@ test("an expert learns what goes wrong on a page", { tags: ["WEB-5"] }, async ()
   expect(await reasonOf(page, "press Find")).toBe("");
   await page.do("press Missing");
   expect(page.takeMessages()).toEqual([expect.stringMatching(/404 .*\(\/missing\)$/)]);
-  expect(await reasonOf(page, "open /missing")).toContain("/missing didn't open");
+  await expect(page.open("/missing")).rejects.toThrow("/missing didn't open");
 });
 
 test("a question of a page is answered without the user", { tags: ["WEB-4"] }, async () => {
@@ -179,7 +179,7 @@ test("what an expert presses is marked while the user looks on", { tags: ["WEB-6
     };
     return { ...view, isShown: true, send };
   };
-  const page = await WebPage.open(openShown, await serveWebApp(), "/");
+  const page = await WebPage.open(openShown, { only: await serveWebApp() }, "/");
   onTestFinished(() => page.close());
   const said: unknown[] = [];
   await page.do(`press ${await numberOf(page, "Delete")}`, (step) => void said.push(step));

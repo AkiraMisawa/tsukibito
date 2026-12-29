@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { approvalDecisions, type ChatEvent, type WebAppWish } from "../shared/chat.ts";
+import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
@@ -16,6 +16,7 @@ import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
+import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
@@ -42,7 +43,6 @@ import {
 import { tableToSpreadsheet } from "./spreadsheets.ts";
 import { triggerSchema } from "./triggers.ts";
 import { withCost } from "./usageLog.ts";
-import type { WebApps } from "./webApps.ts";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
@@ -112,11 +112,13 @@ const goAheadSchema = z.strictObject({
   from: z.string().min(1).optional(),
 });
 
-const webAppWishSchema = z.discriminatedUnion("do", [
-  z.strictObject({ do: z.enum(["take", "give", "back", "forward", "reload", "start", "stop"]) }),
-  z.strictObject({ do: z.literal("open"), path: z.string() }),
-  z.strictObject({ do: z.literal("width"), width: z.number().int().nullable() }),
-]) satisfies z.ZodType<WebAppWish>;
+const tab = z.string().min(1);
+const browserWishSchema = z.discriminatedUnion("do", [
+  z.strictObject({ do: z.literal("give") }),
+  z.strictObject({ do: z.enum(["take", "show", "close", "back", "forward", "reload", "start", "stop"]), tab }),
+  z.strictObject({ do: z.literal("open"), tab: tab.nullable(), address: z.string() }),
+  z.strictObject({ do: z.literal("width"), tab, width: z.number().int().nullable() }),
+]) satisfies z.ZodType<BrowserWish>;
 
 /** `updatedAt` is that of the file that the user has corrected. */
 const correctionSchema = z.strictObject({
@@ -148,10 +150,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return chat;
   };
 
-  const webAppsOf = async (): Promise<WebApps> => {
-    const { webApps } = await host.agent;
-    if (!webApps) throw new UserError("web-app-over", undefined, 409);
-    return webApps;
+  /** Only the desktop app has browsers. */
+  const browsersOf = async (): Promise<Browsers> => {
+    const { browsers } = await host.agent;
+    if (!browsers) throw new UserError("browser-missing", undefined, 409);
+    return browsers;
   };
 
   // Outside of the next one, because a page has limits of its own.
@@ -837,14 +840,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 202);
   });
 
-  app.post("/api/chats/:id/web-app", async (c) => {
-    const wish = await readBody(c, webAppWishSchema);
-    await (await webAppsOf()).wish(c.req.param("id"), wish);
+  app.post("/api/chats/:id/browser", async (c) => {
+    const wish = await readBody(c, browserWishSchema);
+    const { id } = await openChat(c.req.param("id"));
+    await (await browsersOf()).wish(id, wish);
     return c.body(null, 204);
   });
 
-  app.get("/api/chats/:id/web-app/log", async (c) =>
-    c.json({ log: (await webAppsOf()).logOf(c.req.param("id")) }),
+  app.get("/api/chats/:id/browser/log", async (c) =>
+    c.json({ log: (await browsersOf()).logOf(c.req.param("id")) }),
   );
 
   app.use(serveStatic({ root: webRoot }));

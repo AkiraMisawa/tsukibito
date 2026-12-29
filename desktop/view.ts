@@ -1,7 +1,17 @@
-// The browser in which experts try the web apps that they change, and which the user can watch
+// The pages of the browser beside the conversations, which the user sees and agents can use
 import { randomUUID } from "node:crypto";
-import { BrowserWindow, type Point, type Rectangle, session, WebContentsView } from "electron";
-import type { View } from "../server/webPage.ts";
+import {
+  BrowserWindow,
+  type Debugger,
+  dialog,
+  type Point,
+  type Rectangle,
+  type Session,
+  session,
+  WebContentsView,
+} from "electron";
+import { isOwn } from "../server/ownAddress.ts";
+import type { Dialog, OpenView } from "../server/webPage.ts";
 
 /** How large a page is that nobody sees */
 const SIZE = { width: 1280, height: 800 };
@@ -87,38 +97,69 @@ export async function pictureOf(id: string): Promise<string | null> {
   return found ? (await found.view.webContents.capturePage()).toDataURL() : null;
 }
 
-/**
- * Opens a page. It runs code of a model outside of the sandbox, so it reaches only the server at this
- * address, gets nothing else of this computer, and forgets everything when it is closed.
- */
-export async function openView(address: string): Promise<View> {
-  const id = randomUUID();
-  const own = session.fromPartition(`web-app-${id}`);
+/** What the pages of sites share, so that the user signs in only once. It is forgotten when the app ends. */
+function sessionOfSites(own: string): Session {
+  const shared = session.fromPartition("browser");
+  // Sites get to know Chrome, and nothing about the app.
+  shared.setUserAgent(shared.getUserAgent().replace(/ (?!AppleWebKit\/|Chrome\/|Safari\/)[\w.-]+\/[\d.]+(?= )/g, ""));
+  // A page of the app itself could answer its questions.
+  shared.webRequest.onBeforeRequest(({ url }, answer) => answer({ cancel: isOwn(new URL(url), own) }));
+  return shared;
+}
+
+/** For a web app, which gets nothing of this computer, and forgets everything when it is closed */
+function sessionOfApp(id: string): Session {
+  const created = session.fromPartition(`web-app-${id}`);
   // Chrome keeps to this: what goes elsewhere fails, whether it is a picture, a link or a script.
-  own.webRequest.onHeadersReceived(({ responseHeaders }, answer) =>
+  created.webRequest.onHeadersReceived(({ responseHeaders }, answer) =>
     answer({ responseHeaders: { ...responseHeaders, "connection-allowlist": ["(response-origin)"] } }),
   );
+  return created;
+}
+
+/** Asks the user what a page wants to know. Electron would ask for pages that nobody sees, too. */
+async function ask({ kind, text }: Dialog, { ok, cancel }: DialogTexts): Promise<boolean> {
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]!;
+  const buttons = kind === "confirm" ? [ok, cancel] : [ok];
+  const { response } = await dialog.showMessageBox(window, { message: text, buttons, defaultId: 0, cancelId: buttons.length - 1 });
+  return response === 0;
+}
+
+type DialogTexts = { ok: string; cancel: string };
+
+/**
+ * Opens a page. That of a web app runs code of a model outside of the sandbox, so it reaches only its
+ * server. The page of a site reaches everything but the app.
+ */
+export const openViewWith = (texts: () => DialogTexts): OpenView => async (reach) => {
+  const id = randomUUID();
+  const isOfSite = "except" in reach;
+  const own = isOfSite ? sessionOfSites(reach.except) : sessionOfApp(id);
   own.setPermissionRequestHandler((_page, _permission, answer) => answer(false));
   own.setPermissionCheckHandler(() => false);
+  own.removeAllListeners("will-download");
   own.on("will-download", (event) => event.preventDefault());
 
-  const webPreferences = { session: own, sandbox: true, disableDialogs: true, backgroundThrottling: false };
+  const webPreferences = { session: own, sandbox: true, disableDialogs: !isOfSite, backgroundThrottling: false };
   const view = new WebContentsView({ webPreferences });
   const { webContents } = view;
-  // There is only one page, so what would open another one leads there.
+  let onNewTab = (_url: string) => {};
   webContents.setWindowOpenHandler(({ url }) => {
-    if (URL.parse(url)?.origin === address) void webContents.loadURL(url).catch(() => {});
+    if (isOfSite) onNewTab(url);
+    // A web app has only one page, so what would open another one leads there.
+    else if (URL.parse(url)?.origin === reach.only) void webContents.loadURL(url).catch(() => {});
     return { action: "deny" };
   });
   webContents.on("will-prevent-unload", (event) => event.preventDefault());
   await webContents.loadURL("about:blank");
   webContents.debugger.attach();
+  await noticePasswords(webContents.debugger);
   // Otherwise Electron soon draws a page that nobody sees only once in a while, and each step waits for that.
   webContents.beginFrameSubscription(true, () => {});
 
   const place = new Shown(view);
   shown.set(id, place);
-  /** Whether what is pressed next comes from the expert. Electron reports it like what the user presses */
+  /** Whether what is pressed next comes from the agent. Electron reports it like what the user presses */
   let isExpected = false;
   const press = async (method: string, params: object) => {
     isExpected = true;
@@ -139,20 +180,79 @@ export async function openView(address: string): Promise<View> {
       const { x = 0, y = 0 } = params as Partial<Point>;
       return press(method, method === "Input.dispatchMouseEvent" ? { ...params, x: x * place.scale, y: y * place.scale } : params);
     },
-    on: (listener) => void webContents.debugger.on("message", (_event, method, params) => listener(method, params)),
-    onTouched: (listener) =>
-      void webContents.on("input-event", (_event, { type }) => {
+    // What frames of other sites report has a session.
+    on: (listener) =>
+      void webContents.debugger.on("message", (_event, method, params, session) => session || listener(method, params)),
+    onTouched: (listener) => {
+      webContents.on("input-event", (_event, { type }) => {
         if (!PRESSES.has(type)) return;
-        if (!isExpected) listener();
+        if (!isExpected) listener(false);
         isExpected = false;
-      }),
+      });
+      webContents.debugger.on("message", (_event, method) => method === "Runtime.bindingCalled" && listener(true));
+    },
+    onNewTab: (listener) => void (onNewTab = listener),
+    onTitle: (listener) => void webContents.on("page-title-updated", listener),
+    onDialog: (listener) => {
+      if (!isOfSite) return;
+      // Electron has no public event for this. test/desktop.test.ts notices if this one is gone.
+      const dialogs = webContents as unknown as Dialogs;
+      dialogs.removeAllListeners("-run-dialog");
+      dialogs.on("-run-dialog", ({ dialogType, messageText }, reply) => {
+        // Without the second one, which is for a text of the user, Electron crashes.
+        const answer = (isOk: boolean) => reply(isOk, "");
+        const asked = { kind: dialogType === "confirm" ? "confirm" : "alert", text: messageText } as const;
+        if (listener(asked) === false) return answer(false);
+        void ask(asked, texts()).then(answer, () => answer(false));
+      });
+    },
     resize: (width) => place.resize(width),
     // Chrome draws nothing for a hidden page, and its own protocol would wait for that forever.
     picture: async () => (await webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })).toPNG(),
     close: () => {
       shown.delete(id);
       place.close();
-      void own.clearData();
+      if (!isOfSite) void own.clearData();
     },
   };
+};
+
+type Dialogs = {
+  removeAllListeners(name: "-run-dialog"): void;
+  on(name: "-run-dialog", listener: (dialog: { dialogType: string; messageText: string }, reply: (isOk: boolean, text: string) => void) => void): void;
+};
+
+/**
+ * Has every page report by `Runtime.bindingCalled` that somebody writes a password on it, also in a frame
+ * of another site. The page can't be asked afterwards, because it may have gone on by then.
+ */
+async function noticePasswords(protocol: Debugger): Promise<void> {
+  const watch = async (session?: string) => {
+    const send = (method: string, params = {}) => protocol.sendCommand(method, params, session);
+    for (const domain of ["Page", "Runtime"]) await send(`${domain}.enable`);
+    // The scripts of the page reach nothing in this world.
+    await send("Runtime.addBinding", { name: "noticePassword", executionContextName: "app" });
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: NOTICE_PASSWORDS, worldName: "app" });
+    // The frames of other sites are apart from the page, and wait until this is over.
+    const frames = { flatten: true, filter: [{ type: "iframe" }] };
+    await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, ...frames });
+    await send("Runtime.runIfWaitingForDebugger");
+  };
+  protocol.on("message", (_event, method, { sessionId }) => {
+    // A frame can be gone before this is over.
+    if (method === "Target.attachedToTarget") watch(sessionId).catch(() => {});
+  });
+  await watch();
 }
+
+/** A page that writes itself anew, with document.open(), loses its listeners. */
+const NOTICE_PASSWORDS = `
+  const look = (event) => {
+    if (event.isTrusted && event.composedPath()[0].type === "password") noticePassword("");
+  };
+  const listen = () => {
+    for (const type of ["keydown", "input"]) addEventListener(type, look, true);
+  };
+  listen();
+  new MutationObserver(listen).observe(document, { childList: true });
+`;

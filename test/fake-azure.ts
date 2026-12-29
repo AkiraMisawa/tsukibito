@@ -16,6 +16,7 @@ export type FakeModel = {
 
 export type Call = {
   name: string;
+  /** "{Note}" in a step of use_browser stands for the number that the page has for this field. */
   args: object;
   /** Only for requests that contain this text. For any request when omitted */
   by?: string;
@@ -61,8 +62,16 @@ export function pickCalls({ calls = [], insists = true }: FakeOptions, each = (c
     const index = waiting.findIndex(([call]) => !call!.by || request.includes(call!.by));
     const [next] = index === -1 ? [] : waiting.splice(index, 1);
     proposed = next?.find(({ name }) => name === "propose_change") ?? proposed;
-    return next;
+    return next?.map((call) => (call.name === "use_browser" ? { ...call, args: withNumbers(call.args, request) } : call));
   };
+}
+
+function withNumbers(args: object, request: string): object {
+  const text = JSON.stringify(args).replace(/\{(\w+)\}/g, (written, name) => {
+    const found = [...request.matchAll(new RegExp(`\\[(\\d+)\\] \\w+ \\\\+"${name}\\\\+"`, "g"))];
+    return found.at(-1)?.[1] ?? written;
+  });
+  return JSON.parse(text);
 }
 
 /** Pretends to be the Responses API of Azure OpenAI and streams a fixed reply. */

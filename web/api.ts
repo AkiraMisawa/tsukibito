@@ -1,13 +1,13 @@
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
+  BrowserWish,
   ChatEvent,
   ChatSummary,
   Decision,
   Expert,
   Models,
   UploadedFile,
-  WebAppWish,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
@@ -665,14 +665,14 @@ export async function fetchChecks(chatId: string): Promise<Judged[]> {
   return (await request(`/api/chats/${chatId}/judged-steps`)).json();
 }
 
-/** Does something with the web app that the expert tries. */
-export async function wishWebApp(chatId: string, wish: WebAppWish): Promise<void> {
-  await send("POST", `/api/chats/${chatId}/web-app`, wish);
+/** Does something with the browser beside a conversation. */
+export async function wishBrowser(chatId: string, wish: BrowserWish): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/browser`, wish);
 }
 
 /** What the server of the web app has said lately */
-export async function fetchWebAppLog(chatId: string): Promise<string> {
-  return (await (await request(`/api/chats/${chatId}/web-app/log`)).json()).log;
+export async function fetchBrowserLog(chatId: string): Promise<string> {
+  return (await (await request(`/api/chats/${chatId}/browser/log`)).json()).log;
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */

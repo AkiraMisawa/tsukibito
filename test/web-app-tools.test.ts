@@ -12,7 +12,7 @@ import { startForge } from "./web-app/start.ts";
 const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
 const COMMAND = "node server.mjs $PORT";
 const START: Call = { name: "start_web_app", args: { repository: "pricer", command: COMMAND, path: "/orders" } };
-const USE: Call = { name: "use_web_app", args: { steps: ["press Find"], picture: true } };
+const USE: Call = { name: "use_browser", args: { steps: ["press Find"], picture: true } };
 
 /** Has an expert make these calls, and answers its questions. Returns those that aren't about the repository. */
 async function work(forge: FakeForge, calls: Call[], { hasBrowser = true, answer = "once" as Decision } = {}) {
@@ -60,7 +60,7 @@ test("without a sandbox, the user allows the server like a command", { tags: ["W
   const body = lastBody();
   expect(body).toContain("Call open_repository first");
   expect(body).toContain("The user declined");
-  expect(body).toContain("No web app is open");
+  expect(body).toContain("Nothing is open");
 
   // Once it is allowed for good in the repository, nobody is asked again.
   expect((await work(forge, [OPEN, START], { answer: "always" })).questions).toHaveLength(1);
@@ -81,5 +81,5 @@ test.runIf(await WebServer.hasSandbox())("the server sees what was opened for co
 test("there are no such tools without the browser of the desktop app", { tags: ["WEB-1"] }, async () => {
   await work(await startForge(), [OPEN], { hasBrowser: false });
   expect(lastBody()).toContain("open_repository");
-  expect(lastBody()).not.toContain("web_app");
+  expect(lastBody()).not.toMatch(/web_app|use_browser/);
 });

@@ -51,8 +51,8 @@ type Props = {
   renderResult: (result: RequestResult) => ReactNode;
   /** Shows a result where it was saved */
   renderFile: (saved: SavedFile) => ReactNode;
-  /** Shows a web app that was started here. */
-  renderWebApp: (name: string) => ReactNode;
+  /** Shows a web app or a site that was opened here. */
+  renderOpened: (message: Message) => ReactNode;
   /** Shows the steps of the work where they were named */
   renderSteps: (message: Message) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
@@ -84,7 +84,7 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, renderWebApp, renderSteps, renderNotes } = props;
+  const { renderRequest, renderResult, renderFile, renderOpened, renderSteps, renderNotes } = props;
   const { queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -235,8 +235,8 @@ export function Messages(props: Props) {
           renderRequest(message)
         ) : message.saved ? (
           renderFile(message.saved)
-        ) : message.role === "webApp" ? (
-          renderWebApp(message.text)
+        ) : message.role === "webApp" || message.role === "site" ? (
+          renderOpened(message)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

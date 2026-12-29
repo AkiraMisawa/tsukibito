@@ -5,6 +5,7 @@ import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
 import { isIncoming } from "./appMessages.ts";
+import { browserTools, webAppTools } from "./browserTools.ts";
 import type { Tool, ToolOutput } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
@@ -20,7 +21,6 @@ import { reviewTools } from "./reviewTools.ts";
 import type { Workspace } from "./sandbox.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
-import { webAppTools } from "./webAppTools.ts";
 
 const MAX_FOUND = 10;
 const PAGE_LENGTH = 6000;
@@ -125,6 +125,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
+    ...browserTools(agent),
     ...pastTools(agent, project),
   ];
 }
@@ -233,6 +234,7 @@ export function requestTools(
       ? [keepingTool(agent, project, { expert: id, directory }), readingTool(agent, project, true)]
       : []),
     graphTool(agent),
+    ...browserTools(agent),
     ...pastTools(agent, project, id),
   ];
 }

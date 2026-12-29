@@ -4,6 +4,7 @@ import { message, open, page, person, send, talkTo } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import { azure, desktop, post, restartWith } from "./harness.ts";
+import { address, button, isInPlace, pane, PIXEL, placed, pretendDesktop } from "./pane.ts";
 import { openView, pressAsUser } from "./view.ts";
 import { startForge } from "./web-app/start.ts";
 
@@ -12,11 +13,7 @@ const calls: Call[] = [
   { by: DEV, name: "open_repository", args: { repository: "pricer" } },
   { by: DEV, name: "start_web_app", args: { repository: "pricer", command: "node server.mjs $PORT", path: "/orders" } },
 ];
-const use = (...steps: string[]): Call => ({ by: DEV, name: "use_web_app", args: { steps } });
-
-const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
-type Place = { id: string; x: number; y: number; width: number; height: number };
-type Watched = { placed: Place | null };
+const use = (...steps: string[]): Call => ({ by: DEV, name: "use_browser", args: { steps } });
 
 /** Starts the app with an expert for the web app, on the desktop unless told otherwise. */
 async function begin(more: Call[], { until, inDesktop = true }: { until?: Promise<void>; inDesktop?: boolean } = {}) {
@@ -24,33 +21,16 @@ async function begin(more: Call[], { until, inDesktop = true }: { until?: Promis
   addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
   desktop.openView = openView;
   await restartWith({ words: ["It ", "works"], calls: [...calls, ...more], until });
-  // The desktop app draws the page above its place. Here only that place is noted.
-  const show = (picture: string) => {
-    const place = (id: string, bounds: Omit<Place, "id"> | null) => {
-      Object.assign(window, { placed: bounds && { id, ...bounds } });
-    };
-    Object.assign(window, { placed: null, desktop: { show: () => {}, place, still: async () => picture } });
-  };
-  if (inDesktop) await page.addInitScript(show, PIXEL);
+  if (inDesktop) await pretendDesktop();
   await open();
 }
 
-const pane = () => page.getByRole("complementary", { name: "Web app: pricer" });
-const button = (name: string) => pane().getByRole("button", { name, exact: true });
 /** Lets the expert have its repository, and the server run outside of a sandbox where there is none. */
 async function allow(): Promise<void> {
   await page.getByRole("button", { name: "Allow", exact: true }).click();
   if (!(await WebServer.hasSandbox())) await page.getByRole("button", { name: "Allow once", exact: true }).click();
 }
-const placed = () => page.evaluate(() => (window as unknown as Watched).placed);
-const line = () => page.locator(".web-app-line");
-const address = () => pane().getByRole("textbox", { name: "Address" });
-
-/** Whether the page stands where the pane has its place for it */
-async function isInPlace(): Promise<boolean> {
-  const [place, box] = [await placed(), await pane().locator(".place").boundingBox()];
-  return !!place && !!box && (["x", "y", "width", "height"] as const).every((key) => Math.abs(place[key] - box[key]) < 1);
-}
+const line = () => page.locator(".browser-line");
 
 async function ask(): Promise<void> {
   await talkTo("Developer");
@@ -85,23 +65,23 @@ test("the user goes to other pages, and stops and starts the server", { tags: ["
   expect(await button("Back").isDisabled()).toBe(true);
   await address().fill("/");
   await address().press("Enter");
-  await expect.poll(() => address().inputValue()).toMatch(/^localhost:\d+\/$/);
+  await expect.poll(() => address().inputValue()).toMatch(/^localhost:\d+$/);
   await button("Back").click();
   await expect.poll(() => address().inputValue()).toMatch(/\/orders$/);
   await button("Forward").click();
-  await expect.poll(() => address().inputValue()).toMatch(/\d\/$/);
+  await expect.poll(() => address().inputValue()).toMatch(/\d$/);
   await button("Reload").click();
   // Escape takes back what is typed, and only then closes the pane.
-  const { host } = new URL(`http://${await address().inputValue()}`);
+  const host = await address().inputValue();
   await address().fill("example.com");
   await address().press("Escape");
-  expect(await address().inputValue()).toBe(`${host}/`);
+  expect(await address().inputValue()).toBe(host);
   await address().fill(`${host}/orders`);
   await address().press("Enter");
   await expect.poll(() => address().inputValue()).toBe(`${host}/orders`);
-  await address().fill("https://example.com/");
+  await address().fill("no address");
   await address().press("Enter");
-  await page.getByText("Only pages of this web app can be opened here.").waitFor();
+  await page.getByText('"no address" is no address that can be opened here.').waitFor();
 
   const width = pane().getByRole("combobox", { name: "Width of the page" });
   await width.selectOption("390 Phone");
@@ -164,7 +144,7 @@ test("in the thread of a project, it opens when the user wants it", { tags: ["WE
   // The thread takes the place of the project's conversation meanwhile.
   const asked = page.locator(".message.user", { hasText: "Where are the limits?" });
   expect(await asked.isVisible()).toBe(false);
-  await button("Close").click();
+  await button("Close the browser").click();
   await expect.poll(() => asked.isVisible()).toBe(true);
 });
 
