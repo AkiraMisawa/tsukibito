@@ -393,7 +393,7 @@ test.runIf(SANDBOX)("tests that looked at nothing don't count for a change", { t
   expect(questions).toMatchObject([{ kind: "change", tests: { standing: "partly", tried } }]);
 });
 
-test.runIf(SANDBOX)("the app knows what the tests of a change took, and why they ended in two ways", { tags: ["DEV-34"] }, async () => {
+test.runIf(SANDBOX)("the app knows what the tests of a change took, and why they ended in two ways", { tags: ["DEV-35"] }, async () => {
   addProgram("greet", LEADS["a script"]);
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);

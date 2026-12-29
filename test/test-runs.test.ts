@@ -195,7 +195,7 @@ test("a change goes back once, until the user has seen it", { tags: ["DEV-26"] }
   expect(back()).toEqual([true, false, true]);
 });
 
-test("the app measures the tests of a change, and sees when they end in two ways", { tags: ["DEV-34"] }, () => {
+test("the app measures the tests of a change, and sees when they end in two ways", { tags: ["DEV-35"] }, () => {
   const { copy, runs, look } = makeCopy();
   let time = Date.now() - 60_000;
   const run = (text: string, exitCode: number | null, seconds?: number) => {

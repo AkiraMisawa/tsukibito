@@ -7,7 +7,7 @@ const proposal = (name: string) => page.getByRole("region", { name });
 const PRICER = "Look at the verification of pricer again";
 const RATES = "Look at the verification of rates again";
 
-test("the user has the verification of a repository looked at, or doesn't", { tags: ["DEV-34"] }, async () => {
+test("the user has the verification of a repository looked at, or doesn't", { tags: ["DEV-35"] }, async () => {
   addExpert("dev", "Developer");
   const at = new Date().toISOString();
   const seen = ["pricer", "rates"].flatMap((name) =>

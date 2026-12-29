@@ -35,7 +35,7 @@ function count() {
   return { checkups, change, list, reasons, answer };
 }
 
-test("a repository without a reason isn't proposed", { tags: ["DEV-34"] }, () => {
+test("a repository without a reason isn't proposed", { tags: ["DEV-35"] }, () => {
   const { change, list, reasons } = count();
   // Each of them can happen once, and a part of the tests is something.
   change({ failed: true });
@@ -51,7 +51,7 @@ test("a repository without a reason isn't proposed", { tags: ["DEV-34"] }, () =>
   expect(reasons()).toEqual([]);
 });
 
-test("checks that fail after the tests have passed are a reason", { tags: ["DEV-34"] }, () => {
+test("checks that fail after the tests have passed are a reason", { tags: ["DEV-35"] }, () => {
   const { checkups, change, reasons } = count();
   change({ failed: true });
   // Everybody knew that this one wasn't tested.
@@ -68,7 +68,7 @@ test("checks that fail after the tests have passed are a reason", { tags: ["DEV-
   expect(reasons()).toEqual([]);
 });
 
-test("tests that nobody runs, or that nobody can rely on, are a reason", { tags: ["DEV-34"] }, () => {
+test("tests that nobody runs, or that nobody can rely on, are a reason", { tags: ["DEV-35"] }, () => {
   const { change, reasons, list } = count();
   change({ unsteady: ["npm test"] });
   change({ unsteady: ["npm test", "npm run e2e"] });
@@ -81,7 +81,7 @@ test("tests that nobody runs, or that nobody can rely on, are a reason", { tags:
   expect(list(() => false)).toEqual([]);
 });
 
-test("tests that take long, or much longer than before, are a reason", { tags: ["DEV-34"] }, () => {
+test("tests that take long, or much longer than before, are a reason", { tags: ["DEV-35"] }, () => {
   const { change, reasons, answer } = count();
   const take = (...times: number[]) => times.forEach((seconds) => change({ seconds }));
   take(20, 30, 30, 30, 55, 900);
@@ -102,7 +102,7 @@ test("tests that take long, or much longer than before, are a reason", { tags: [
   expect(reasons()).toEqual([{ kind: "slow", seconds: 700, before: 330 }]);
 });
 
-test("an answer holds until there is a new reason, or for good", { tags: ["DEV-34"] }, () => {
+test("an answer holds until there is a new reason, or for good", { tags: ["DEV-35"] }, () => {
   const { change, reasons, answer } = count();
   const fail = () => change({ failed: true });
   fail();
@@ -120,7 +120,7 @@ test("an answer holds until there is a new reason, or for good", { tags: ["DEV-3
   expect(reasons()).toEqual([]);
 });
 
-test("the app sees which files show a new part of a repository", { tags: ["DEV-34"] }, () => {
+test("the app sees which files show a new part of a repository", { tags: ["DEV-35"] }, () => {
   const added = (path: string) => ({ path, added: 1, removed: 0, content: "new file mode 100644\n@@ -0,0 +1 @@\n+{}" });
   const parts = (path: string, others: string[]) => newParts([added(path)], [path, ...others]);
   expect(parts("api/pyproject.toml", ["package.json", "src/a.ts"])).toEqual(["api/pyproject.toml"]);
@@ -135,7 +135,7 @@ test("the app sees which files show a new part of a repository", { tags: ["DEV-3
   expect(newParts([{ ...added("go.mod"), content: "@@ -1 +1 @@\n-go 1.24\n+go 1.25" }], ["go.mod"])).toEqual([]);
 });
 
-test("the app notices by itself what the tests of a change have missed", { tags: ["DEV-34"] }, async () => {
+test("the app notices by itself what the tests of a change have missed", { tags: ["DEV-35"] }, async () => {
   const forge = await startFakeForge();
   addDeveloper(forge);
   await restartWith({ words: ["ok"], calls: [{ name: "open_repository", args: { repository: "pricer" } }] });
