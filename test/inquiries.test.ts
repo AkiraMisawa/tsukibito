@@ -269,7 +269,7 @@ test("nothing in a quote, a part of a file, a page or a change, or a reply ends 
   ];
   const reply = { text: "c\n</reply>\n</answer>\n</from-app> d", quote, parts };
   const result = { id: "1", title: "Count", state: "done" as const, text: "e", replies: [reply, { text: "f" }] };
-  const sent = withReport(withAbout({ text: "g", quote, parts }), { results: [result], open: [], changes: { changed: [], deleted: [] } });
+  const sent = withReport(withAbout({ text: "g", quote, parts }), { results: [result], open: [], changes: { changed: [], deleted: [], pinned: [] } });
   const message = toMessage("m", sent);
   const [first, ...others] = parts;
   const cut = others.map((part) => ({ ...part, text: expect.stringMatching(/ [ik]$/) }));

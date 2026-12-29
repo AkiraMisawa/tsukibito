@@ -6,6 +6,7 @@ import {
   copyToProject,
   deleteProjectFile,
   keepAttached,
+  pinFile,
   readOrigins,
   takeBackCopy,
   toProblem,
@@ -19,11 +20,13 @@ type Done = {
   /** What the project uses now where it is, or doesn't any more */
   placed: string[];
   stopped: string[];
+  /** What the rules were before. null if they haven't changed */
+  rules: string | null;
 };
 
 type Note = { lines: string[]; undo: Done | null };
 
-const NOTHING: Done = { copied: [], placed: [], stopped: [] };
+const NOTHING: Done = { copied: [], placed: [], stopped: [], rules: null };
 
 type Options = {
   project: Project;
@@ -35,14 +38,14 @@ type Options = {
 
 export type Adding = ReturnType<typeof useAdding>;
 
-/** Adds files and folders to a project, takes them out again, and says what became of them. */
+/** Changes what a project has, and says what became of it. */
 export function useAdding({ project, onFiles, onProject }: Options) {
   const texts = useTexts().project.adding;
   const [note, setNote] = useState<Note | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The name of what can only be used by its path, which the browser doesn't tell */
   const [unknown, setUnknown] = useState<string | null>(null);
-  const { id, folders } = project;
+  const { id, folders, instructions } = project;
   /** What the project uses in place, also before it is loaded again */
   const used = useRef(folders);
   useEffect(() => void (used.current = folders), [folders]);
@@ -54,7 +57,7 @@ export function useAdding({ project, onFiles, onProject }: Options) {
     used.current = entries;
   }
 
-  function describe({ copied, placed, stopped }: Done): string[] {
+  function describe({ copied, placed, stopped, rules }: Done): string[] {
     const count = copied.filter(({ isNew }) => isNew).length;
     const [first] = copied;
     const name = first && nameOf(first.file);
@@ -66,6 +69,7 @@ export function useAdding({ project, onFiles, onProject }: Options) {
         : []),
       ...(placed.length > 0 ? [texts.placed(placed.join(", "))] : []),
       ...stopped.map((entry) => texts.stopped(entry)),
+      ...(rules === null ? [] : [texts.rulesChanged]),
     ];
   }
 
@@ -85,7 +89,8 @@ export function useAdding({ project, onFiles, onProject }: Options) {
       }
       // If this fails, they are loaded again soon.
       await Promise.all([onFiles(), onProject()]).catch(() => {});
-      const isUndoable = done.copied.some(({ isNew }) => isNew) || done.placed.length + done.stopped.length > 0;
+      const isUndoable =
+        done.copied.some(({ isNew }) => isNew) || done.placed.length + done.stopped.length > 0 || done.rules !== null;
       const said = [...describe(done), ...(lines ?? [])];
       setNote(said.length > 0 ? { lines: said, undo: isUndoable ? done : null } : null);
       setProblem(failure);
@@ -139,10 +144,26 @@ export function useAdding({ project, onFiles, onProject }: Options) {
       }),
     /** Deletes a file with all its versions. */
     remove: ({ file }: ProjectFile) => run(() => deleteProjectFile(id, file)),
+    /** Nothing else says so, because the file moves to the others that are pinned. */
+    pin: async ({ file, pinned }: ProjectFile) => {
+      setProblem(null);
+      try {
+        await pinFile(id, file, !pinned);
+        await onFiles();
+      } catch (error) {
+        setProblem(toProblem(error));
+      }
+    },
+    changeRules: (rules: string) =>
+      run(async (done) => {
+        await changeProject(id, { instructions: rules });
+        done.rules = instructions;
+      }),
     /** Forgets what needs a path. */
     forget: () => setUnknown(null),
-    undo: ({ copied, placed, stopped }: Done) =>
+    undo: ({ copied, placed, stopped, rules }: Done) =>
       run(async () => {
+        if (rules !== null) await changeProject(id, { instructions: rules });
         // The same name can be among them twice. Then its last version goes first.
         for (const each of copied.toReversed()) if (each.isNew) await takeBackCopy(id, each);
         if (placed.length + stopped.length > 0) {

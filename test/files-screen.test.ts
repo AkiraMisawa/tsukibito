@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { rmSync, utimesSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, test } from "vitest";
 import type { Project, ProjectDraft, ProjectFile } from "../shared/projects.ts";
@@ -190,7 +190,7 @@ test("the list says what can't be opened and which originals have changed", { ta
   given("boxes.csv", "Shelf,Boxes\nWest,5");
   await pane().getByText("The original has changed").waitFor();
   // The file that is used in place has the same name.
-  await rows().last().getByRole("button").click();
+  await rows().last().getByRole("button", { name: "Menu of" }).click();
   await pane().getByRole("button", { name: "Read the original again" }).click();
   await pane().getByText('"boxes.csv" has a version 2 now.').waitFor();
   await pane().getByText("The original has changed").waitFor({ state: "detached" });
@@ -203,7 +203,7 @@ test("the list says what can't be opened and which originals have changed", { ta
   await row("away").waitFor();
   expect((await readProject()).folders).toEqual([path, away]);
 
-  await rows().last().getByRole("button").click();
+  await rows().last().getByRole("button", { name: "Menu of" }).click();
   await pane().getByRole("button", { name: "Delete" }).click();
   await pane().getByText("This can't be undone.").waitFor();
   await pane().getByRole("button", { name: "Delete" }).click();
@@ -243,6 +243,81 @@ test("the user looks into a folder that the project uses in place", { tags: ["PR
   await pane().getByRole("alert").getByText("isn't there now").waitFor();
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   await pane().locator(".notice:not(.error)").getByText("isn't there now").waitFor();
+});
+
+test("the user pins files by a button or by dragging them", { tags: ["PROJ-51"] }, async () => {
+  const id = await begin({}, (id) => {
+    for (let i = 10; i < 22; i++) {
+      const time = new Date(Date.UTC(2026, 11, 1, 24 - i));
+      utimesSync(write(`projects/${id}/files/${i}.csv`, `${i}`), time, time);
+    }
+  });
+  const sections = () => pane().locator("section");
+  const inSection = (heading: string) => sections().filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
+  const pins = () => inSection("Pinned").locator(".stored b").allTextContents();
+  const order = () => inSection("Files").locator("li").evaluateAll((all) => all.findIndex(({ className }) => className.includes("until")));
+  await inSection("Pinned").getByText("Drag a file here, or press its pin.").waitFor();
+  // Nobody is told of the two oldest.
+  expect(await order()).toBe(10);
+
+  await button('Pin "21.csv"').click();
+  await expect.poll(pins).toEqual(["21.csv"]);
+  expect(await order()).toBe(10);
+  // One at the top, because Playwright would scroll while it holds one from below.
+  await row("10.csv").dragTo(inSection("Pinned"));
+  await expect.poll(pins).toEqual(["10.csv", "21.csv"]);
+  expect(await order()).toBe(-1);
+  // A search finds them among the others.
+  await search().fill("2");
+  await inSection("Pinned").waitFor({ state: "detached" });
+  expect(await names()).toEqual(["12.csv", "20.csv", "21.csv"]);
+  await search().fill("");
+
+  await row("10.csv").dragTo(inSection("Files").getByRole("heading"));
+  await expect.poll(pins).toEqual(["21.csv"]);
+  await row("21.csv").getByRole("link").click();
+  await pane().getByRole("button", { name: "Unpin", exact: true }).click();
+  await pane().getByRole("button", { name: "Pin", exact: true }).waitFor();
+  await page.goBack();
+  await inSection("Pinned").getByText("Drag a file here, or press its pin.").waitFor();
+
+  // It may be gone by then.
+  await page.route("**/pins", async (route) => {
+    await (await host.agent).projects.remove(id, "files/10.csv");
+    await route.continue();
+  });
+  await button('Pin "10.csv"').click();
+  await pane().getByRole("alert").waitFor();
+});
+
+test("the user changes the rules above the files", { tags: ["PROJ-52"] }, async () => {
+  const id = await begin({ instructions: "Count twice" });
+  const rules = () => pane().locator(".rules .order");
+  const field = () => pane().getByRole("textbox", { name: "Rules" });
+  const read = async () => (await readProject()).instructions;
+  await button("Change").click();
+  await field().fill("Count twice\nAsk before you order");
+  // It stays while the user looks at something else.
+  await pane().getByRole("link", { name: "Threads", exact: true }).click();
+  await search().waitFor({ state: "detached" });
+  await pane().getByRole("link", { name: "Files", exact: true }).click();
+  expect(await field().inputValue()).toBe("Count twice\nAsk before you order");
+  await button("Save").click();
+  await pane().getByText("The rules are changed. Everybody gets them with the next message.").waitFor();
+  expect(await rules().textContent()).toBe("Count twice\nAsk before you order");
+  expect(await read()).toBe("Count twice\nAsk before you order");
+  await button("Undo").click();
+  await pane().getByText("Undone.").waitFor();
+  expect(await read()).toBe("Count twice");
+
+  await button("Change").click();
+  await field().fill("Count once");
+  (await host.agent).projects.change(id, { instructions: "Count three times" });
+  await pane().getByText("This has changed since you began, so it can't be saved.").waitFor();
+  await button("Save").click();
+  await button("Cancel").click();
+  await expect.poll(() => rules().textContent()).toBe("Count three times");
+  expect(await read()).toBe("Count three times");
 });
 
 test("what is attached to a message is put into the project", { tags: ["PROJ-47"] }, async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState, type SubmitEvent } from "react";
 import { applyChatEvent, emptyChat, type ChatSummary, type ModelOption } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Project, ProjectFile, ProjectShare } from "../shared/projects.ts";
+import { LISTED, type Project, type ProjectFile, type ProjectShare } from "../shared/projects.ts";
 import {
   correctFile,
   createChat,
@@ -75,10 +75,9 @@ function Share({ project, files, onError }: ShareProps) {
   }, [project, files]);
 
   if (!share || !files) return null;
-  const { listed, ...parts } = share;
-  const total = Object.values(parts).reduce((sum, count) => sum + count);
+  const total = Object.values(share).reduce((sum, count) => sum + count);
   const hasMore = (["memory", "files"] as const).some(
-    (kind) => files.filter((file) => file.kind === kind).length > listed[kind],
+    (kind) => files.filter((file) => file.kind === kind && !file.pinned).length > LISTED[kind],
   );
   return (
     <section>
@@ -92,11 +91,11 @@ function Share({ project, files, onError }: ShareProps) {
         {(["goal", "instructions", "list", "rest"] as const).map((part) => (
           <div key={part}>
             <dt>{texts[part]}</dt>
-            <dd className="addend">{parts[part].toLocaleString(language)}</dd>
+            <dd className="addend">{share[part].toLocaleString(language)}</dd>
           </div>
         ))}
       </dl>
-      {hasMore && <p className="small dim">{texts.listed(listed.memory, listed.files)}</p>}
+      {hasMore && <p className="small dim">{texts.listed(LISTED.memory, LISTED.files)}</p>}
     </section>
   );
 }

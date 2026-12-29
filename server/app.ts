@@ -83,6 +83,7 @@ const savedTriggerSchema = triggerSchema.extend({
   project: z.string().min(1).optional(),
 });
 const versionSchema = z.strictObject({ file: z.string().min(1), version: z.int().positive() });
+const pinSchema = z.strictObject({ file: z.string().min(1), pinned: z.boolean() });
 /** `updatedAt` is from what the user has changed. */
 const savingSchema = z.strictObject({
   file: z.string().regex(/^files\/[^/\\]+\.xlsx$/i),
@@ -479,6 +480,12 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/projects/:id/take-back", async (c) => {
     (await host.agent).projects.takeBack(c.req.param("id"), await readBody(c, versionSchema));
+    return c.body(null, 204);
+  });
+
+  app.post("/api/projects/:id/pins", async (c) => {
+    const { file, pinned } = await readBody(c, pinSchema);
+    (await host.agent).projects.pin(c.req.param("id"), file, pinned);
     return c.body(null, 204);
   });
 

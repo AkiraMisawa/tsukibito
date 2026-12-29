@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Expert } from "../shared/chat.ts";
-import type { ProjectFile, ProjectShare } from "../shared/projects.ts";
+import { LISTED, type ProjectFile, type ProjectShare } from "../shared/projects.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Tool } from "./engine.ts";
 import type { ExpertProfile } from "./experts.ts";
@@ -11,8 +11,6 @@ import { MARK } from "./secretGuard.ts";
 import { estimateTokens } from "./tokens.ts";
 
 // These are sent with every message.
-/** How much of what a project keeps is named in its instructions */
-const MAX_LISTED = { memory: 40, files: 10 };
 /** Characters of the index of an expert's knowledge: what is sent at most, and when to make room */
 const INDEX_LENGTH = { most: 8000, tidy: 6400 };
 
@@ -229,10 +227,10 @@ export function shareOf(project: ProjectProfile, files: ProjectFile[], tools: To
   const [goal, instructions, list] = [
     project.goal,
     project.instructions,
-    fileLines(files, MAX_LISTED).join("\n"),
+    files.length > 0 ? listFiles(files) : "",
   ].map(estimateTokens) as [number, number, number];
   const all = estimateTokens([managerInProject(project, files), ...schemas].join("\n"));
-  return { goal, instructions, list, rest: all - goal - instructions - list, listed: MAX_LISTED };
+  return { goal, instructions, list, rest: all - goal - instructions - list };
 }
 
 function projectForRequest(project: ProjectProfile, files: ProjectFile[], hasKnowledge = false): string {
@@ -252,7 +250,12 @@ ${goal ? `The goal: ${goal}\n` : ""}${instructions ? `Everybody has to keep to t
 
 function listFiles(files: ProjectFile[]): string {
   if (files.length === 0) return "There is nothing in it yet.";
-  return `What there is, newest first:\n${fileLines(files, MAX_LISTED).join("\n")}`;
+  const pinned = files.filter((file) => file.pinned);
+  const others = files.filter((file) => !file.pinned);
+  return [
+    ...(pinned.length > 0 ? ["Pinned by the user:", ...fileLines(pinned)] : []),
+    ...(others.length > 0 ? ["What there is, newest first:", ...fileLines(others, LISTED)] : []),
+  ].join("\n");
 }
 
 function codeRules(repositories: Repository[], triesWebApps: boolean): string {

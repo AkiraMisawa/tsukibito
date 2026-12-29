@@ -1262,6 +1262,16 @@ export const en = {
     outside: "Without a project",
 
     adding: {
+      changeRules: "Change",
+      rulesChanged: "The rules are changed. Everybody gets them with the next message.",
+      pins: "Pinned",
+      pinsHint: "Everybody always knows what is here, however old it is.",
+      noPins: "Drag a file here, or press its pin.",
+      pin: "Pin",
+      unpin: "Unpin",
+      pinOf: (name: string) => `Pin "${name}"`,
+      until: (count: number) =>
+        `Everybody knows of the ${count} newest above from the beginning. They look for what is below when they need it.`,
       all: "Files",
       find: "Find a file",
       nothing: "No file matches.",

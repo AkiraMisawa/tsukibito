@@ -7,6 +7,7 @@ import {
   deleteProjectFile,
   fetchFileVersions,
   fetchProjectFile,
+  pinFile,
   projectCopyLink,
   projectPageLink,
   restoreProjectFile,
@@ -115,6 +116,15 @@ export function FileView(props: Props) {
       await onChange();
       // The user may have opened something else meanwhile.
       if (location.hash === projectLink(project, "files", file)) location.hash = projectLink(project, "files");
+    } catch (error) {
+      onError(error);
+    }
+  }
+
+  async function pin() {
+    try {
+      await pinFile(project, file, !known!.pinned);
+      await onChange();
     } catch (error) {
       onError(error);
     }
@@ -252,6 +262,11 @@ export function FileView(props: Props) {
               onClick={() => begin({ passage: "all", loaded })}
             >
               {memoryPart.rewrite}
+            </button>
+          )}
+          {known?.kind === "files" && (
+            <button type="button" className="plain" onClick={() => void pin()}>
+              {known.pinned ? texts.adding.unpin : texts.adding.pin}
             </button>
           )}
           {source && (
