@@ -46,12 +46,13 @@ export function WebAppPane({ chatId, webApp, person, running, onClose, onError }
     wish({ do: "open", path: wanted.startsWith(host) ? `http://${wanted}` : wanted });
   }
 
-  /** What goes on on the page */
-  function describe() {
+  /** What goes on on the page. Undefined if there is none */
+  function describe(): string | undefined {
     if (taken) return texts.taken(person.name);
     if (running) return texts.does(person.name, step ? texts.steps[step.kind](step.on) : texts.working);
-    return page && texts.free(person.name);
+    return page ? texts.free(person.name) : undefined;
   }
+  const doing = describe();
 
   return (
     <aside className="panel pane beside web-app" aria-label={texts.title(name)}>
@@ -125,7 +126,7 @@ export function WebAppPane({ chatId, webApp, person, running, onClose, onError }
         {still && <img src={still} alt="" />}
         {!page && (
           <div className="ended">
-            <h2>{`${name} ${isStarting ? texts.starting : texts.stopped}`}</h2>
+            <h2>{isStarting ? texts.isStarting(name) : texts.hasStopped(name)}</h2>
             {!isStarting && (
               <>
                 <p className="dim">{texts.endedHint}</p>
@@ -139,9 +140,9 @@ export function WebAppPane({ chatId, webApp, person, running, onClose, onError }
       </div>
       {showsLog && <Log chatId={chatId} onError={onError} />}
       {/* Below the page and always there, so that it moves nothing under the mouse */}
-      <div className="acting" role="status">
+      <div className="acting" role="status" hidden={!doing}>
         <Face shape={person.shape} />
-        <span>{describe()}</span>
+        <span title={doing}>{doing}</span>
         {taken ? (
           <button type="button" className="main" onClick={() => wish({ do: "give" })}>
             {texts.giveBack(person.name)}

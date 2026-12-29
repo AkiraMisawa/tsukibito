@@ -1429,6 +1429,9 @@ export const en = {
     noLog: "The server has said nothing yet.",
     stop: "Stop the server",
     start: "Start",
+    /** In place of the page */
+    isStarting: (name: string) => `${name} is starting`,
+    hasStopped: (name: string) => `${name} has stopped`,
     endedHint: "Start it again to see the page. The expert can do that, too.",
     take: "Take over",
     giveBack: (name: string) => `Give back to ${name}`,

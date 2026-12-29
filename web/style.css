@@ -2706,6 +2706,7 @@ footer.sending {
 
 .web-app > .log {
   margin: 0;
+  padding: 0;
 }
 
 .web-app > .log pre {
@@ -2725,6 +2726,10 @@ footer.sending {
   padding: 4px 8px 4px 12px;
   border-top: 1px solid var(--rule);
   background: var(--bubble);
+}
+
+.web-app > .acting[hidden] {
+  display: none;
 }
 
 .web-app > .acting span {

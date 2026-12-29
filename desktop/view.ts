@@ -28,8 +28,9 @@ class Shown {
     this.put(null);
   }
 
+  /** Closing the window hides it with all that is in it. */
   get isShown(): boolean {
-    return this.#place !== null;
+    return this.#place !== null && this.#place.window.isVisible() && !this.#place.window.isMinimized();
   }
 
   /** null hides it. */
@@ -77,7 +78,7 @@ export function placeView(window: BrowserWindow, id: string, bounds: Rectangle |
 
 /** Hides all pages, such as when the window begins anew. */
 export function hideViews(): void {
-  for (const place of shown.values()) if (place.isShown) place.put(null);
+  for (const place of shown.values()) place.put(null);
 }
 
 /** What a page looks like, as the address of a picture. null if it was closed */
