@@ -30,10 +30,13 @@ export async function filtersSites(client: CopilotClient): Promise<boolean> {
 
 export function sandboxConfig(workspace: Workspace): SandboxConfig {
   const { directory, readable, opened, sites, hidden, closed } = workspace;
-  // The SDK itself hides the home folder of the user. It can't open a path inside of a denied one.
-  const deniedPaths = [...hidden.filter((folder) => folder !== homedir()), ...closed].flatMap((folder) => {
-    return without([directory, ...readable].filter((open) => isInside(open, folder)), folder);
-  });
+  // It can't open a path inside of a denied one.
+  const denied = (open: string[]) => (folder: string) => without(open.filter((path) => isInside(path, folder)), folder);
+  const deniedPaths = [
+    // The SDK itself hides the home folder of the user.
+    ...hidden.filter((folder) => folder !== homedir()).flatMap(denied([directory, ...readable, ...opened])),
+    ...closed.flatMap(denied([directory, ...readable])),
+  ];
   const installed = [...programFolders(), ...otherProgramFolders(), "/nix/store"];
   const places = [...openHome(workspace), ...opened, ...installed].filter((path) => existsSync(path));
   return {
