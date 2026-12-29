@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import { CACHES, programFolders, searchPath, secretVariables, without, type Workspace } from "../sandbox.ts";
+import { programFolders, secretVariables, without, type Workspace } from "../sandbox.ts";
 
 const run = promisify(execFile);
+
+/** A condition for the shell: only the sandbox sets this variable. */
+export const IN_SANDBOX = '[ -n "$SANDBOX_RUNTIME" ]';
 
 /** Whether Claude Code can run commands in a sandbox on this computer. It can't on Windows. */
 export async function hasSandbox(): Promise<boolean> {
@@ -18,21 +21,6 @@ export async function hasSandbox(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/**
- * Claude Code runs this before each command. The sandbox closes the home folder of the user, where
- * npm and others have their caches. On macOS they fail then, and on Linux they start from nothing.
- * The shell also starts with a PATH of its own there, because it can't read the settings of the user.
- */
-export function beforeCommands(env: NodeJS.ProcessEnv = process.env): string {
-  const path = searchPath(env).join(":").replaceAll("'", "'\\''");
-  const caches = Object.entries(CACHES).map(([name, folder]) => `${name}="$TMPDIR/${folder}"`);
-  return `if [ -n "$SANDBOX_RUNTIME" ]; then
-  export PATH='${path}':"$PATH"
-  export ${caches.join(" ")}
-fi
-`;
 }
 
 /** `cwd` is the folder of the expert. */

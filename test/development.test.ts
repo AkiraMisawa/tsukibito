@@ -657,9 +657,39 @@ test.runIf(SANDBOX && !WITH_CLAUDE)("a command in the background gets what it ne
   expect(outputs().at(-1)).toContain("This is greet");
 });
 
-test.runIf(SANDBOX && WITH_CLAUDE)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {
-  await runInCopy(['mkdir -p "$npm_config_cache" && echo "cache: $npm_config_cache"'], "deny");
-  expect(outputs().at(-1)).toMatch(/^cache: .*\/tmp\/.*npm$/);
+test.runIf(SANDBOX)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {
+  vi.stubEnv("GOCACHE", "the usual one");
+  const cache = process.platform === "win32" ? "$env:GOCACHE" : "$GOCACHE";
+  await runInCopy([`mkdir -p "${cache}"; echo made > "${cache}/a.txt"; cat "${cache}/a.txt"; echo "cache: ${cache}"`], "deny");
+  expect(outputs().at(-1)).toMatch(/made\s+cache: .*go-build/);
+  // Outside, commands have the caches of the user.
+  // Copilot leaves the sandbox only for what doesn't work inside.
+  const hidden = write("notes.txt", "outside");
+  const leave = command(`cat "${hidden}"; echo "cache: ${cache}"`, { dangerouslyDisableSandbox: true });
+  await restartWith({ words: ["ok"], calls: [leave] });
+  await talk(await createChat({ expert: "dev" }), "once");
+  expect(outputs().at(-1)).toContain("cache: the usual one");
+});
+
+test.runIf(SANDBOX)("a program that a command names opens nothing more", { tags: ["DEV-3", "DEV-4"] }, async () => {
+  const user = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(user, { recursive: true }));
+  for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, user);
+  const signIns = [".cargo/credentials.toml", ".npmrc", ".gradle/gradle.properties", ".m2/settings.xml"];
+  const planted = [".cargo/bin", ".npm", ".gradle/caches", ".cache/pip", "go/pkg"].map((folder) => join(user, folder, "planted"));
+  for (const path of [...signIns.map((name) => join(user, name)), ...planted]) mkdirSync(dirname(path), { recursive: true });
+  for (const name of signIns) writeFileSync(join(user, name), "TOP SECRET");
+  const programs = "cargo --version; npm --version; gradle --version; pip --version; go version";
+  await runInCopy(
+    [
+      `${programs}; ${signIns.map((name) => `cat "${join(user, name)}"`).join("; ")}; cat price.txt`,
+      `${programs}; ${planted.map((path) => `echo x > "${path}"`).join("; ")}; cat price.txt`,
+    ],
+    "deny",
+  );
+  expect(outputs()).toHaveLength(3);
+  expect(lastBody()).not.toContain("TOP SECRET");
+  expect(planted.filter((path) => existsSync(path))).toEqual([]);
 });
 
 test.runIf(SANDBOX)("a command leaves the sandbox only after the user allows it", { tags: ["DEV-5"] }, async () => {
