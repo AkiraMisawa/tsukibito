@@ -14,6 +14,7 @@ import type { Unmerged } from "../shared/sharing.ts";
 import { changeSetting, configPath, parseConfig, readConfigText, readValues } from "./configFile.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson, writeText } from "./files.ts";
+import { GLOSSARY, mergeGlossaries } from "./glossary.ts";
 import { type Asking, GitCopy, OWN_BRANCH, type News } from "./gitCopy.ts";
 import { openPullRequest } from "./pullRequests.ts";
 import { comparePage, isPublic } from "./repositoryOnWeb.ts";
@@ -23,6 +24,9 @@ import type { Copy } from "./sync.ts";
 
 const SETTINGS = "config.json";
 const EXPERTS = "experts";
+/** The files that are saved, and what the user calls them */
+const NAMES: Record<string, string> = { [SETTINGS]: "settings", [GLOSSARY]: "glossary" };
+const FILES = Object.keys(NAMES);
 /** The folders that are saved */
 const FOLDERS = [EXPERTS, STANDARDS];
 /** What the systems leave in folders */
@@ -30,12 +34,12 @@ const LITTER = [".DS_Store", "Thumbs.db", "desktop.ini"];
 
 const NAMES_IN_TITLE = 3;
 const DESCRIPTION =
-  "tsukibito saves your settings, your own experts and your standards to this branch. What it saves until you merge gets into this pull request, too.";
+  "tsukibito saves your settings, your own experts, your standards and your glossary to this branch. What it saves until you merge gets into this pull request, too.";
 
 /** What the user calls the things that files belong to */
 const namesOf = (files: string[]) => [
   ...new Set(
-    files.map((file) => (file === SETTINGS ? "settings" : (file.split("/")[1]?.replace(/\.md$/, "") ?? file))),
+    files.map((file) => NAMES[file] ?? file.split("/")[1]?.replace(/\.md$/, "") ?? file),
   ),
 ];
 
@@ -59,7 +63,7 @@ type Asked = {
 };
 
 /**
- * The settings, own experts and standards of the user, which have a repository of their own. All computers of
+ * The settings, own experts, standards and glossary of the user, which have a repository of their own. All computers of
  * the user save to one branch and take in what the others saved there. The user merges it.
  */
 export class PersonalCopy implements Copy {
@@ -190,7 +194,7 @@ export class PersonalCopy implements Copy {
     const write = (name: string, lines: string[]) =>
       writeFileSync(join(gitDirectory, "info", name), `${lines.join("\n")}\n`);
     const stay = this.#stayHere().map((id) => `/${EXPERTS}/${id.replace(/[\\*?[\]!# ]/g, "\\$&")}/`);
-    const saved = [`/${SETTINGS}`, ...FOLDERS.map((folder) => `/${folder}/`)];
+    const saved = [...FILES.map((file) => `/${file}`), ...FOLDERS.map((folder) => `/${folder}/`)];
     write("exclude", ["/*", ...saved.map((path) => `!${path}`), ...stay, ...LITTER]);
     write("sparse-checkout", saved);
     await this.#git.run(["config", "core.sparseCheckout", "true"]);
@@ -213,7 +217,7 @@ export class PersonalCopy implements Copy {
     const { home } = this.#place;
     await this.#git.run(["read-tree", news]);
     const folders = FOLDERS.map((folder) => `${folder}/`);
-    const saved = await this.#git.list(["ls-tree", "--name-only", news, SETTINGS, ...folders]);
+    const saved = await this.#git.list(["ls-tree", "--name-only", news, ...FILES, ...folders]);
     const aside = join(home, "replaced", new Date().toISOString().replaceAll(":", "-"));
     for (const path of saved) {
       const here = join(home, path);
@@ -246,7 +250,7 @@ export class PersonalCopy implements Copy {
       const path = `${EXPERTS}/${id}`;
       await this.#git.run(["rm", "-r", "--quiet", "--cached", "--ignore-unmatch", "--", path]);
     }
-    for (const path of [...(findSecret(settings) ? [] : [SETTINGS]), ...FOLDERS]) {
+    for (const path of [...(findSecret(settings) ? [] : [SETTINGS]), GLOSSARY, ...FOLDERS]) {
       // Git complains about a path that it doesn't know and that isn't there either.
       const files = ["ls-files", "--cached", "--others", "--exclude-standard", "--", path];
       if ((await this.#git.list(files)).length > 0) await this.#git.run(["add", "--all", "--", path]);
@@ -275,10 +279,25 @@ export class PersonalCopy implements Copy {
     } finally {
       this.#bringBack();
     }
+    await this.#mergeGlossary(before, news);
     // Lines that fit together for Git can still be wrong as settings.
     if (!this.#settings && (await this.#git.find(`${before}:${SETTINGS}`))) {
       await this.#git.run(["checkout", "--quiet", before!, "--", SETTINGS]);
     }
+  }
+
+  /** Both computers may have added terms at the same place, which Git takes for a conflict. */
+  async #mergeGlossary(own: string | null, news: string): Promise<void> {
+    const base = await this.#git.run(["merge-base", own!, news]).then((text) => text.trim(), () => null);
+    const versions = await Promise.all([base, own, news].map((commit) => this.#glossaryOf(commit)));
+    const [before = null, mine = null, theirs = null] = versions;
+    const merged = mine === theirs ? null : mergeGlossaries(before, mine, theirs);
+    if (merged !== null) writeText(join(this.#place.home, GLOSSARY), merged);
+  }
+
+  async #glossaryOf(commit: string | null): Promise<string | null> {
+    const file = `${commit}:${GLOSSARY}`;
+    return commit && (await this.#git.find(file)) ? this.#git.run(["show", file]) : null;
   }
 
   /** Git overwrites files that it was told to ignore, so the ones that stay here get out of its way. */
