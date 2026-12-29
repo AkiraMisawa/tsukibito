@@ -82,6 +82,32 @@ export const CACHES = {
 };
 
 /**
+ * A shell of an SDK runs this before each command. A sandbox closes the home folder of the user, where
+ * npm and others have their caches. On macOS they fail then, and on Linux they start from nothing. The
+ * shell also needs a PATH without links, and can't read the settings of the user. `inSandbox` is a
+ * condition of the shell that holds only in the sandbox.
+ */
+export function beforeCommands(inSandbox: string, places: Partial<typeof CACHES> = CACHES): string {
+  const path = searchPath().join(":").replaceAll("'", "'\\''");
+  const caches = Object.entries(places).map(([name, folder]) => `${name}="$TMPDIR/${folder}"`);
+  return `if ${inSandbox}; then
+  export PATH='${path}':"$PATH"
+  export ${caches.join(" ")}
+fi
+`;
+}
+
+/** The same for PowerShell */
+export function beforeCommandsOfWindows(inSandbox: string, places: Partial<typeof CACHES> = CACHES): string {
+  const path = searchPath().join(delimiter).replaceAll("'", "''");
+  const caches = Object.entries(places).map(([name, folder]) => `  $env:${name} = Join-Path $env:TEMP '${folder}'\n`);
+  return `if (${inSandbox}) {
+  $env:Path = '${path}${delimiter}' + $env:Path
+${caches.join("")}}
+`;
+}
+
+/**
  * What programs need of the folders right in the home folder of the user, besides `bin`. The rest
  * of these folders can hold settings and sign-ins, as `.cargo/credentials.toml` or `.docker/config.json`.
  */
@@ -94,8 +120,29 @@ const NEEDED = [
   [".local", "share", "uv", "tools"],
   [".rustup"],
   [".volta", "tools"],
+  // Packages that they have downloaded
   ["go", "pkg"],
+  [".cargo", "registry"],
+  [".m2", "repository"],
+  [".nuget", "packages"],
 ];
+
+/** Variables that name the folder of an installation, which programs elsewhere start */
+const INSTALLATIONS = ["JAVA_HOME", "GOROOT", "DOTNET_ROOT"];
+
+/** Where programs are elsewhere, for a sandbox that opens nothing by itself */
+export function otherProgramFolders(env: NodeJS.ProcessEnv = process.env): string[] {
+  const home = withoutLinks(homedir());
+  const named = INSTALLATIONS.flatMap((name) => env[name] ?? []).filter(isAbsolute).map(withoutLinks);
+  const folders = searchPath(env).flatMap((folder) => {
+    const parent = dirname(folder);
+    // Its programs have their parts beside `bin`.
+    return basename(folder) === "bin" && dirname(parent) !== parent ? [folder, parent] : folder;
+  });
+  // A folder that holds the home folder would open all of it.
+  const isApart = (folder: string) => routeBetween(home, folder) === null && routeBetween(folder, home) === null;
+  return [...new Set([...folders, ...named])].filter(isApart);
+}
 
 /** Where in the home folder of the user programs are, such as those of a version manager */
 export function programFolders(env: NodeJS.ProcessEnv = process.env): string[] {
