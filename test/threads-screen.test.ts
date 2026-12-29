@@ -19,6 +19,10 @@ const crew = async (where: ReturnType<typeof pane>) => ({
   helpers: await where.getByTitle("Helps").allTextContents(),
 });
 
+/** Who is in charge of the open thread, where the user can change it */
+const lead = () => pane().getByRole("combobox", { name: "In charge" });
+const leader = () => lead().evaluate((select: HTMLSelectElement) => select.selectedOptions[0]!.text);
+
 const ask = (by: string, expert: string, title: string, message: string): Call => ({
   by,
   name: "ask_expert",
@@ -60,7 +64,9 @@ test(
     await asked().getByText("Asked Sales Pears sold").waitFor();
     await asked().getByText("How many pears were sold?").waitFor();
     await asked().getByText("Sales is working on it.").waitFor();
-    expect(await crew(pane())).toEqual({ lead: ["Stock"], helpers: ["Sales"] });
+    expect(await leader()).toBe("Stock");
+    expect(await lead().isDisabled()).toBe(true);
+    expect(await pane().getByTitle("Helps").allTextContents()).toEqual(["Sales"]);
 
     goOn();
     await asked().getByText("Seven were sold").waitFor();
@@ -129,6 +135,43 @@ test("the thread above a post says how it stands, and opens", { tags: ["THREAD-6
   await link.click();
   await pane().getByRole("heading", { name: "Missing pears" }).waitFor();
   await expect.poll(() => peek.count()).toBe(0);
+});
+
+test("the user puts someone else in charge of a thread", { tags: ["THREAD-7", "ASK-1"] }, async () => {
+  const questions = [{
+    ...{ question: "Which month counts?", reason: "It is complete" },
+    options: [{ label: "May", recommended: true }, { label: "June" }],
+  }];
+  const steps: Call = { by: STOCK, name: "show_steps", args: { steps: ["Count", "Compare"], done: 1 } };
+  const decide: Call = { by: STOCK, name: "ask_for_decision", args: { questions } };
+  await begin({ words: ["Two are missing"], calls: [topic[0]!, steps, decide] });
+  await row("Missing pears").getByRole("link").first().click();
+  await expect.poll(leader).toBe("Stock");
+  expect(await lead().locator("option").allTextContents()).toEqual(["Stock", "tsukibito", "Sales"]);
+  await lead().selectOption("Sales");
+
+  // The thread goes on where it was, and so does the question.
+  await pane().getByText("Sales is in charge now instead of Stock.").waitFor();
+  expect(await leader()).toBe("Sales");
+  expect(await pane().getByTitle("Helps").allTextContents()).toEqual(["Stock"]);
+  const said = pane().locator(".line", { hasText: "Two are missing" });
+  const former = said.first();
+  await pane().getByText("Step 2/2").waitFor();
+  await page.getByRole("main").getByRole("link", { name: "Needs you Missing pears Sales" }).waitFor();
+
+  // What the former one has said is quoted with the name.
+  await former.hover();
+  await former.getByRole("button", { name: "Reply to Stock" }).click();
+  await pane().getByPlaceholder("Reply to Sales").fill("Which two?");
+  await page.keyboard.press("Enter");
+  const own = pane().locator(".message.user", { hasText: "Which two?" });
+  await expect.poll(() => own.locator("blockquote").textContent()).toBe("StockTwo are missing");
+  await said.nth(1).getByRole("button", { name: "Reply to Sales" }).waitFor();
+
+  await pane().getByRole("button", { name: /May/ }).click();
+  await expect.poll(() => pane().locator(".message.user").last().textContent()).toContain("May");
+  await pane().getByRole("link", { name: "Back" }).click();
+  await expect.poll(() => crew(row("Missing pears"))).toEqual({ lead: ["Sales"], helpers: ["Stock"] });
 });
 
 test("a message about what someone else has made goes to whoever is in charge", { tags: ["PROJ-41", "THREAD-4"] }, async () => {

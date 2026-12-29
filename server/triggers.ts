@@ -251,6 +251,12 @@ export class Triggers {
     this.#save();
   }
 
+  /** Someone else goes on with what a trigger has started. */
+  passOn(chatId: string, next: string): void {
+    for (const { lastRun } of this.#state.triggers) if (lastRun?.chatId === chatId) lastRun.chatId = next;
+    this.#save();
+  }
+
   #of(project: string): Stored[] {
     return this.#state.triggers.filter((trigger) => trigger.project === project);
   }

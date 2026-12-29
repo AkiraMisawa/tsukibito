@@ -899,6 +899,7 @@ export const ja: Texts = {
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
     results: { waiting: "返事を待っています。", failed: "途中で止まりました。" },
+    handover: (from, to) => `担当を${from}から${to}に替えました。手順と経過はそのまま引き継ぎます。`,
     resumed: "途中で中断したので、続きから再開しました。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",
@@ -1032,7 +1033,7 @@ export const ja: Texts = {
     back: "戻る",
     backToTalk: "会話に戻る",
     noRequests: "まだスレッドがありません。会話から頼むと、話題ごとにここに並びます。",
-    crew: { lead: "担当", helps: "手伝い" },
+    crew: { lead: "担当", helps: "手伝い", later: "担当は、作業が止まっている間に替えられます" },
     peek: {
       earlier: (count) => `前の手順 ${count}`,
       later: (count) => `あと ${count}`,

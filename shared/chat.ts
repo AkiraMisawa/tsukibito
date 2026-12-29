@@ -17,10 +17,14 @@ export type Message = {
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
    * and "file" that someone saved a result in the project. `text` is then the title. The app itself sends "report", which has only `results`,
    * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
-   * expert go on with what checks and people say about its pull requests.
+   * expert go on with what checks and people say about its pull requests. "handover" is where the
+   * user has put someone else in charge.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback" | "handover";
   text: string;
+  /** Who was in charge of the thread when it was written, if someone else is now. null for tsukibito */
+  by?: string | null;
+  handover?: Handover;
   /** Whether the expert has begun with feedback by itself */
   automatic?: boolean;
   /** What a message of the user replies to */
@@ -39,6 +43,9 @@ export type Message = {
   access?: OpenedAccess;
   saved?: SavedFile;
 };
+
+/** Who was in charge of a thread before and after, by the id of the expert. null for tsukibito */
+export type Handover = { from: string | null; to: string | null };
 
 /** What an expert has answered to tsukibito */
 export type RequestResult = {
@@ -264,6 +271,8 @@ export type Usage = {
 };
 
 export type ChatState = {
+  /** What was said in the thread until whoever is in charge now took over */
+  before: Message[];
   messages: Message[];
   /** Messages that wait until the reply in progress is complete, or until an expert can begin */
   queue: Message[];
@@ -348,8 +357,11 @@ export type Expert = {
   problem: Problem | null;
 };
 
-/** The conversation, and the tool call in it, that a request came from */
-export type RequestOrigin = { chatId: string; callId: string };
+/**
+ * The conversation, and the tool call in it, that a request came from. Whoever was in charge of a
+ * thread helps with it later without such a call.
+ */
+export type RequestOrigin = { chatId: string; callId?: string };
 
 /** One piece of work for an expert. Each request is a conversation of its own */
 export type ExpertRequest = {
@@ -459,6 +471,7 @@ export type Models = {
 };
 
 export const emptyChat: ChatState = {
+  before: [],
   messages: [],
   queue: [],
   usage: { input: 0, cached: 0, output: 0, credits: 0, models: [] },

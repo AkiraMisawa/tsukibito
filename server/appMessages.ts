@@ -5,6 +5,7 @@ import type { FilePart, InquiryQuestion, Quote, Reply } from "../shared/inquirie
 import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
+import type { Steps } from "../shared/steps.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
@@ -117,12 +118,30 @@ type Report = {
   changes: ProjectChanges;
   /** What is new on pull requests, for the expert that has opened them */
   feedback?: string[];
+  handover?: Handover;
+};
+
+/** What has come of a thread, for whoever takes it over */
+export type Handover = {
+  /** The conversation of whoever was in charge */
+  id: string;
+  /** Of the thread */
+  title: string;
+  /** The name of whoever was in charge */
+  from: string;
+  /** Whether they can be asked for a part */
+  canHelp: boolean;
+  /** What they were told. Empty if they could not begin */
+  said: string;
+  /** Their last answer. Empty if there is none */
+  answered: string;
+  steps?: Steps;
 };
 
 /** Puts what the model has to know before a message. */
-export function withReport(text: string, { results, open, changes, feedback = [] }: Report): string {
+export function withReport(text: string, { results, open, changes, feedback = [], handover }: Report): string {
   const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
-  const news = [...describeChanges(changes), ...more];
+  const news = [...(handover ? describeHandover(handover) : []), ...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
   const answers = results.map(({ id, title, state, text, problem, kept, files, replies = [] }) => {
     const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
@@ -146,6 +165,15 @@ export function withReport(text: string, { results, open, changes, feedback = []
     "</from-app>",
     ...(text ? [text] : []),
   ].join("\n");
+}
+
+function describeHandover({ id, title, from, canHelp, said, answered, steps }: Handover): string[] {
+  return [
+    `The user has put you in charge of this request, "${title}", instead of ${from}. Go on from where it stands. read_request has all of it (${id})${canHelp ? `, and ask_expert with that id has ${from} go on with a part, such as an own pull request` : ""}.`,
+    ...(said ? [`What ${from} was told:\n${said}`] : []),
+    ...(answered ? [`The last answer of ${from}:\n${answered}`] : []),
+    ...(steps ? [`Steps, of which ${steps.done} are done: ${steps.names.join("; ")}`] : []),
+  ];
 }
 
 /** No name of a file contains one of these. */
