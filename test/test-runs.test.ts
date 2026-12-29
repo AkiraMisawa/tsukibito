@@ -24,11 +24,13 @@ function makeCopy(name = "pricer") {
 }
 
 test("the app knows how the tests of a change ended", { tags: ["DEV-26"] }, () => {
-  const { copy, look, run, inCopy } = makeCopy();
+  const { copy, runs, look, run, inCopy } = makeCopy();
   expect(look([])).toEqual({ standing: "untested", tried: [] });
   expect(look(["npm test"])).toEqual({ standing: "untested", tried: [{ command: "npm test", result: "not-run" }] });
   run(`cd "${copy.directory}" && npm test`, 2);
   expect(look(["npm test"]).tried).toEqual([{ command: "npm test", result: "failed", exitCode: 2 }]);
+  runs.note("a", { command: `cd "${copy.directory}" && npm test`, exitCode: null });
+  expect(look(["npm test"])).toEqual({ standing: "untested", tried: [{ command: "npm test", result: "stopped" }] });
   // The last time counts. The expert can name the command with its folder, too, or a part of it.
   inCopy("npm run typecheck && npm test");
   const passed = [{ command: "npm test", result: "passed" }];

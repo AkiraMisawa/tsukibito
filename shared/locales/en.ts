@@ -314,6 +314,7 @@ export const en = {
       failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
       outdated: () => "Ran before the last change",
       hidden: () => "Result unknown",
+      stopped: () => "Stopped by the sandbox",
       "not-run": () => "Not run",
     },
     allow: "Allow without tests",
@@ -1423,6 +1424,20 @@ export const en = {
     everywhere: "Everywhere",
     byRepository: "By repository",
     reach: { folder: "Can be read", connection: "Can be reached by commands", command: "Runs outside of the sandbox" },
+    learned: {
+      title: "Learned on this computer",
+      hint: "What has helped when the sandbox stopped a command. Experts who work on the same repository begin with it. The app opens only the own folders of programs without asking you.",
+      ways: {
+        program: "Its own folder is opened before the work begins",
+        instead: (command: string) => `Runs instead of ${command}`,
+        outside: () => "Experts ask at once to run it outside of the sandbox",
+        folder: (command: string) => `Experts ask at once to read it, for ${command}`,
+        site: (command: string) => `Experts ask at once to reach it, for ${command}`,
+      },
+      helped: (count: number, last: string) => (count === 1 ? `Helped once, ${last}` : `Helped ${count} times, last ${last}`),
+      forget: "Forget",
+      forgetOf: (name: string) => `Forget ${name}`,
+    },
     tools: (server: string) => `Tools of ${server} that only read`,
     repository: () => "Opening pull requests and adding to them",
     used: (since: string, count: number, last: string) =>

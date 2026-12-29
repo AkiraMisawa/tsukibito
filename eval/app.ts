@@ -10,7 +10,7 @@ import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../ser
 import type { Judgement, Order } from "../server/judge.ts";
 import { projectSchema } from "../server/projects.ts";
 import { Tasks } from "../server/tasks.ts";
-import { addUsage, type Approval, emptyChat, type RequestResult } from "../shared/chat.ts";
+import { addUsage, type Approval, type Decision, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import type { Step } from "../shared/permissions.ts";
 import { explain } from "../shared/problems.ts";
@@ -29,7 +29,7 @@ let total = emptyChat.usage;
 
 beforeAll(async () => {
   const own = homeDirectory();
-  const { azure, copilot, defaultModel, defaultEffort } = loadConfig(own);
+  const { azure, copilot, claude, defaultModel, defaultEffort } = loadConfig(own);
   home = mkdtempSync(join(tmpdir(), "tsukibito-eval-"));
   cpSync(join(import.meta.dirname, "data"), home, { recursive: true });
   const login = join(copilotDirectory(own), "config.json");
@@ -38,7 +38,7 @@ beforeAll(async () => {
   // Each case answers the questions itself.
   const permissions = { mode: "allowlist" };
   const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
-  const config = parseConfig(JSON.stringify({ azure, copilot, defaultModel, defaultEffort, experts, permissions }));
+  const config = parseConfig(JSON.stringify({ azure, copilot, claude, defaultModel, defaultEffort, experts, permissions }));
   const change = () => Promise.reject(new Error("The settings stay as they are"));
   tasks = new Tasks(home);
   agent = await Agent.start(config, home, {
@@ -120,7 +120,7 @@ export async function talkIn(
   ...messages: string[]
 ): Promise<Outcome> {
   const chat = await agent.create(model, { expert, project });
-  const approvals = allowWriting(chat);
+  const approvals = answerAll(chat, onlyWriting);
   // Another conversation may have ended before it got its answers.
   answered.results = [];
   const send = async (message: string) => {
@@ -138,6 +138,15 @@ export async function talkIn(
   return outcomeOf(chat, approvals);
 }
 
+/** Sends one message to an expert, with a user who answers every question like this. */
+export async function talkWith(expert: string, text: string, answer: (question: Approval) => Decision): Promise<Outcome> {
+  const chat = await agent.create(model, { expert });
+  const approvals = answerAll(chat, answer);
+  await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });
+  while (agent.busy) await sleep(100);
+  return outcomeOf(chat, approvals);
+}
+
 /** Has an expert do a task of the user. Also returns the message to whoever asked. */
 export async function doTask(
   expert: string,
@@ -147,7 +156,7 @@ export async function doTask(
   const id = tasks.add({ ...nothing, ...about, minutes: 60 });
   await agent.doTask(id, expert, false);
   const chat = (await agent.open(tasks.get(id).help!.request))!;
-  const approvals = allowWriting(chat);
+  const approvals = answerAll(chat, onlyWriting);
   while (agent.busy) await sleep(100);
   return { ...outcomeOf(chat, approvals), message: tasks.get(id).help?.reply ?? "" };
 }
@@ -161,13 +170,15 @@ function outcomeOf(chat: Chat, approvals: Approval[]): Outcome {
   return { id: chat.id, reply, approvals, done, conclusion };
 }
 
-/** Allows writing knowledge, and refuses everything else. Returns the questions as they come. */
-function allowWriting(chat: Chat): Approval[] {
+const onlyWriting = ({ kind }: Approval): Decision => (kind === "write" ? "once" : "deny");
+
+/** Returns the questions as they come. */
+function answerAll(chat: Chat, answer: (question: Approval) => Decision): Approval[] {
   const asked: Approval[] = [];
   chat.subscribe((event) => {
     if (event.type !== "asked") return;
     asked.push(event.approval);
-    chat.answer(event.approval.id, event.approval.kind === "write" ? "once" : "deny");
+    chat.answer(event.approval.id, answer(event.approval));
   });
   return asked;
 }

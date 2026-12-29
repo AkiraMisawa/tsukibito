@@ -81,6 +81,8 @@ export type EngineHooks = {
    * to tell the model with it, or null.
    */
   afterCommand(chatId: string, run: CommandRun): Promise<string | null>;
+  /** Called instead when the sandbox has stopped a command and the SDK asks to run it outside at once. */
+  stopped(chatId: string, command: string): void;
   /**
    * Called before a command runs. Whether it leaves the sandbox without a question, because the user
    * has allowed exactly this one. Counts as a use.

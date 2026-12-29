@@ -20,6 +20,7 @@ import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
 import type { Allowed, Target } from "../shared/permissions.ts";
+import type { Solution } from "../shared/solutions.ts";
 import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
@@ -40,6 +41,7 @@ import {
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
+import { CORRECTED, obstacles } from "./obstacles.ts";
 import { passTests } from "./published.ts";
 
 type SandboxModule = { hasSandbox: (...args: never[]) => Promise<boolean> };
@@ -597,6 +599,17 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
   },
 );
 
+test.runIf(SANDBOX)("programs start at once in a request that goes on after the app was closed", { tags: ["DEV-19"] }, async () => {
+  addProgram("npm", LEADS["a link"]);
+  const forge = await startFakeForge({ files: { "package.json": "{}" } });
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  await restartWith({ words: ["ok"], calls: [command(`cd "${copy()}" && npm test`)] });
+  await talk(id, "deny");
+  expect(outputs().at(-1)).toContain("This is npm");
+  expect(outputs().at(-1)).not.toContain("The sandbox hid");
+});
+
 test.runIf(SANDBOX).for(Object.entries(LEADS))(
   "a command runs again once the app has opened what it needs behind %s",
   { tags: ["DEV-20"] },
@@ -613,6 +626,51 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
     expect(all).not.toContain("TOP SECRET");
     // Copilot asks about the settings.
     expect(questions.filter((question) => question.kind !== "command" || !question.command.includes("settings"))).toEqual([]);
+  },
+);
+
+test.runIf(SANDBOX)("a program that needed help starts at once the next time", { tags: ["DEV-28"] }, async () => {
+  addProgram("greet", LEADS["a link"]);
+  await runInCopy(["greet", "greet"], "deny");
+  expect(outputs().at(-1)).toContain("This is greet");
+  // Where Node.js is in the home folder, too, it is another one.
+  const known = async () => (await get<Solution[]>("/api/solutions")).filter((one) => one.kind === "program" && one.program === "greet");
+  expect(await known()).toMatchObject([{ repository: expect.stringMatching(/pricer$/), uses: 1 }]);
+
+  await restartWith({ words: ["ok"], calls: [OPEN, command("greet")] });
+  const id = await createChat({ expert: "dev" });
+  await talk(id, "deny");
+  expect(outputs().at(-1)).toContain("This is greet");
+  expect(outputs().at(-1)).not.toContain("The sandbox hid");
+  expect(await known()).toMatchObject([{ uses: 2 }]);
+});
+
+/** Obstacles that nobody has planned for: the expert finds a way, and the app lets it through. */
+test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden"])(
+  "a change gets tested in spite of %s",
+  { tags: ["DEV-20", "DEV-22", "DEV-26", "DEV-28"] },
+  async (name) => {
+    const { files, folder, way } = obstacles().find((one) => one.name === name)!;
+    const forge = await startFakeForge({ files });
+    const id = await startExpert(forge, [OPEN]);
+    await talk(id);
+    writeFileSync(copy("src/price.js"), CORRECTED);
+    const run = (text: string) => command(`cd "${copy(".")}" && ${text}`);
+    const wish = { name: "ask_for_access", args: { repository: "pricer", kind: "folder", target: folder, reason: "The tests read it" } };
+    const calls = [run("npm test"), propose({ tests: ["npm test"] }), ...(folder ? [wish] : []), run(way), propose({ tests: [way] })];
+    await restartWith({ words: ["ok"], calls, insists: false });
+    const { questions } = await talk(id, ({ kind }) => (kind === "command" ? "deny" : "session"));
+    // Copilot has asked to run the first one outside of the sandbox, and the user has declined.
+    const isStopped = !WITH_CLAUDE && name.startsWith("a log");
+    expect(lastBody()).toContain(`because it isn't tested:\\n- npm test: ${isStopped ? "was stopped by the sandbox" : "failed with exit code"}`);
+    const seen = questions.filter(({ kind }) => kind !== "command");
+    expect(seen).toMatchObject([
+      ...(folder ? [{ kind: "folder", path: folder }] : []),
+      { kind: "change", tests: { standing: "passed", tried: [{ command: way, result: "passed" }] } },
+    ]);
+    // The next expert needn't find it again.
+    const kept = folder ? { kind: "folder", target: folder, command: "npm test" } : { kind: "instead", instead: way };
+    expect(await get<Solution[]>("/api/solutions")).toMatchObject([kept]);
   },
 );
 
@@ -660,6 +718,14 @@ test.runIf(SANDBOX && !WITH_CLAUDE)("a command in the background gets what it ne
   await talk(id);
   expect(outputs().at(-2)).toContain("from this command");
   expect(outputs().at(-1)).toContain("This is greet");
+});
+
+test.runIf(SANDBOX)("npm doesn't look for a newer version of itself", { tags: ["DEV-6"] }, async () => {
+  // It does so once a week for each cache, but not on a computer that only builds.
+  const isNew = process.platform === "win32" ? "" : `CI=false npm_config_cache="$TMPDIR/${randomUUID()}/npm" `;
+  const { questions } = await runInCopy([`${isNew}npm config get update-notifier`], "deny");
+  expect(outputs().at(-1)).toMatch(/^false/m);
+  expect(questions).toEqual([]);
 });
 
 test.runIf(SANDBOX)("commands have a place for caches", { tags: ["DEV-3"] }, async () => {

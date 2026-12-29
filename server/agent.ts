@@ -66,7 +66,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
-import type { OpenCopy } from "./openCopies.ts";
+import { whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
@@ -84,6 +84,7 @@ import { SecretGuard } from "./secretGuard.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
+import { Solutions } from "./solutions.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
@@ -197,6 +198,7 @@ export class Agent {
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
+  readonly solutions: Solutions;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -211,6 +213,8 @@ export class Agent {
   readonly #commentTokens: () => number;
   readonly #chats = new Map<string, Chat>();
   readonly #news = new WeakMap<Chat, ProjectNews>();
+  /** Conversations whose commands can start the programs of their copies */
+  readonly #ready = new WeakSet<Chat>();
   /** Of conversations with tsukibito. Only for notifications, so a restart may lose it */
   readonly #wentOn = new Map<string, ChatSummary["wentOn"]>();
   #creating = 0;
@@ -234,6 +238,7 @@ export class Agent {
     this.graphs = new GraphStore(join(home, "graphs"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
+    this.solutions = new Solutions(join(home, "solutions.json"), (target) => this.permissions.allows(target));
     // Named when it held only what has passed.
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.offers = new Offers(join(home, "offers.json"), this.judged, this.permissions);
@@ -313,6 +318,10 @@ export class Agent {
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
+      stopped: (chatId, command) => {
+        this.testRuns.note(chatId, { command, exitCode: null });
+        this.solutions.stopped(chatId, command, this.#copiesFor(chatId));
+      },
       leaves: (chatId, command) => this.#chats.get(chatId)?.leaves(command) ?? false,
     };
     const copilot = new CopilotEngine(config, home, hooks, onSignedIn);
@@ -847,10 +856,22 @@ export class Agent {
     await this.#interrupt(id);
   }
 
-  /** Lets the commands of a conversation start what is usual for a repository. Returns what still doesn't. */
-  async openPrograms(chatId: string, directory: string): Promise<{ opened: string[]; problems: string[] }> {
-    const { folders, problems } = await this.programs.forRepository(directory);
+  /** Lets the commands of a conversation start what is usual for the repository at `place`. Returns what still doesn't. */
+  async openPrograms(chatId: string, directory: string, place: string): Promise<{ opened: string[]; problems: string[] }> {
+    const known = this.solutions.programsFor(place);
+    const { folders, programs, problems } = await this.programs.forRepository(directory, known);
+    this.solutions.openedPrograms(chatId, place, known.filter((name) => programs.includes(name)));
     return { opened: await this.#chats.get(chatId)!.openPrograms(folders), problems };
+  }
+
+  /** A conversation that goes on after the app was closed has its copies, but nobody has tried their programs since. */
+  async #openProgramsAgain(chat: Chat): Promise<void> {
+    if (this.#ready.has(chat)) return;
+    this.#ready.add(chat);
+    for (const { directory, place } of this.#copiesFor(chat.id)) {
+      const { folders } = await this.programs.forRepository(directory, this.solutions.programsFor(place));
+      await chat.openPrograms(folders);
+    }
   }
 
   /** Opens what the user has allowed for good in a repository, and returns the commands that may leave the sandbox. */
@@ -860,23 +881,30 @@ export class Agent {
   }
 
   /** See `Chat` */
-  askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
-    return this.#chats.get(chatId)!.askForAccess(wanted);
+  async askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
+    const answer = await this.#chats.get(chatId)!.askForAccess(wanted);
+    const { kind, target } = answer.granted?.access ?? {};
+    if (target && (kind === "folder" || kind === "site")) this.solutions.opened(chatId, wanted.place, { kind, target });
+    return answer;
   }
 
   /** How the tests of a change to the repository at `place` stand */
   lookAtTests(chatId: string, place: string, change: { paths: string[]; named: string[]; missing?: string }): Tests {
-    const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
+    const copies = this.#copiesFor(chatId);
     return this.testRuns.look(chatId, { ...change, copies, copy: copies.find((copy) => copy.place === place)! });
   }
 
   /** Opens what a command was missing of a program. Tells the model to run it again then. */
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
     this.testRuns.note(chatId, run);
+    const copies = this.#copiesFor(chatId);
+    this.solutions.note(chatId, run, copies);
     if (!run.sandboxed) return null;
-    const { folders } = await this.programs.forCommand(run);
+    const { folders, programs } = await this.programs.forCommand(run);
     const opened = (await this.#chats.get(chatId)?.openPrograms(folders)) ?? [];
     if (opened.length === 0) return null;
+    const place = whereRun(run.command, copies)?.copy.place;
+    if (place) this.solutions.openedPrograms(chatId, place, programs);
     return `<The sandbox hid ${opened.join(" and ")} from this command. It can read that now, so run it again>`;
   }
 
@@ -1013,6 +1041,7 @@ export class Agent {
     this.answers.delete(id);
     this.permissions.forget(id);
     this.testRuns.forget(id);
+    this.solutions.forgetChat(id);
     this.judged.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
@@ -1129,6 +1158,7 @@ export class Agent {
       const had = [this.judged.leave(chatId), this.offers.leave(chatId)];
       if (had.includes(true)) this.#chats.get(chatId)?.showJudged();
     }
+    await this.#openProgramsAgain(chat);
     return chat;
   }
 
@@ -1578,6 +1608,11 @@ export class Agent {
   }
 
   /** The copies that a request has at the moment */
+  #copiesFor(chatId: string): OpenCopy[] {
+    const request = this.requests.get(chatId);
+    return request ? this.#copiesOf(chatId, request) : [];
+  }
+
   #copiesOf(chatId: string, request: RequestRecord): OpenCopy[] {
     if (request.workspace === undefined) return [];
     const { expert, project } = this.#basisOf(chatId, request);

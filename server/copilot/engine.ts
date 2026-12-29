@@ -318,9 +318,12 @@ export class CopilotEngine implements Engine {
         return { allowed: true };
       }
       const review = () => this.#hooks.review(id, action, givenUp);
-      return action.kind === "command" && !action.sandboxed
-        ? this.#reviewOnce(request.toolCallId!, review)
-        : review();
+      if (action.kind !== "command" || action.sandboxed) return review();
+      return this.#reviewOnce(request.toolCallId!, () => {
+        // The model has no way to ask for that itself.
+        if (sandboxed) this.#hooks.stopped(id, action.command);
+        return review();
+      });
     });
   }
 

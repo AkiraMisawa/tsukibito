@@ -85,7 +85,7 @@ export type Tests = {
 /** "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended */
 export type Tried = {
   command: string;
-  result: "passed" | "failed" | "outdated" | "hidden" | "not-run";
+  result: "passed" | "failed" | "outdated" | "hidden" | "stopped" | "not-run";
   exitCode?: number;
 };
 

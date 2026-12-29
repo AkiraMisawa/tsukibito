@@ -21,3 +21,9 @@ export function inCopy(command: string, copies: OpenCopy[]): { command: string; 
   if (!route) return { command: rest, copy };
   return /^[\w@+-][\w@+./\\-]*$/.test(route) && !route.includes("..") ? { command: `cd ${route} && ${rest}`, copy } : null;
 }
+
+/** The same. Without going anywhere, a command runs in the only copy. */
+export function whereRun(command: string, copies: OpenCopy[]): { command: string; copy: OpenCopy } | null {
+  const [only, ...others] = copies;
+  return inCopy(command, copies) ?? (only && others.length === 0 ? { command: command.trim(), copy: only } : null);
+}

@@ -91,6 +91,8 @@ export const CACHES = {
   NUGET_PACKAGES: "nuget",
   DOTNET_CLI_HOME: "dotnet",
 };
+/** With a new place for its cache, npm looks for a newer version of itself, and the user is asked about its site. */
+const NO_UPDATES = ["npm_config_update_notifier", "false"] as const;
 
 /**
  * A shell of an SDK runs this before each command. A sandbox closes the home folder of the user, where
@@ -103,7 +105,7 @@ export function beforeCommands(inSandbox: string, places: Partial<typeof CACHES>
   const caches = Object.entries(places).map(([name, folder]) => `${name}="$TMPDIR/${folder}"`);
   return `if ${inSandbox}; then
   export PATH='${path}':"$PATH"
-  export ${caches.join(" ")}
+  export ${[...caches, NO_UPDATES.join("=")].join(" ")}
 fi
 `;
 }
@@ -114,7 +116,8 @@ export function beforeCommandsOfWindows(inSandbox: string, places: Partial<typeo
   const caches = Object.entries(places).map(([name, folder]) => `  $env:${name} = Join-Path $env:TEMP '${folder}'\n`);
   return `if (${inSandbox}) {
   $env:Path = '${path}${delimiter}' + $env:Path
-${caches.join("")}}
+${caches.join("")}  $env:${NO_UPDATES[0]} = '${NO_UPDATES[1]}'
+}
 `;
 }
 
