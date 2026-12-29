@@ -39,7 +39,7 @@ async function show(id: string): Promise<void> {
   await page.evaluate((id) => (location.hash = `#${id}`), id);
 }
 
-test("the user reads what is different beside the conversation", { tags: ["DEV-30", "SCREEN-10"] }, async () => {
+test("the user reads what is different beside the conversation", { tags: ["DEV-31", "SCREEN-10"] }, async () => {
   const id = await openCopy({ "src/price.py": lines(40), "old.txt": "old\n" });
   await show(id);
   await message().waitFor();
@@ -76,7 +76,7 @@ test("the user reads what is different beside the conversation", { tags: ["DEV-3
   expect(await opener().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("in the thread of a project, the changes take the place of its conversation", { tags: ["DEV-30"] }, async () => {
+test("in the thread of a project, the changes take the place of its conversation", { tags: ["DEV-31"] }, async () => {
   addDeveloper(await startFakeForge());
   const thread = { expert: "dev", title: "Round prices", message: "Round them" };
   const asking = { by: "Like the manager of an entertainer", name: "ask_expert", args: thread };
@@ -103,7 +103,7 @@ test("in the thread of a project, the changes take the place of its conversation
   await expect.poll(() => asked.isVisible()).toBe(true);
 });
 
-test("what is written comes into view until the user reads something else", { tags: ["DEV-31"] }, async () => {
+test("what is written comes into view until the user reads something else", { tags: ["DEV-32"] }, async () => {
   const names = ["a.txt", "b.txt", "c.txt", "d.txt"];
   const id = await openCopy(Object.fromEntries(names.map((name) => [name, lines(80)])));
   const all = Object.fromEntries(Array.from({ length: 80 }, (_, index) => [index + 1, `new ${index + 1}`]));
@@ -150,7 +150,7 @@ test("what is written comes into view until the user reads something else", { ta
   await follow.waitFor({ state: "detached" });
 });
 
-test("the conversation and the list name the file that is being written", { tags: ["DEV-31"] }, () => {
+test("the conversation and the list name the file that is being written", { tags: ["DEV-32"] }, () => {
   const describe = (activity: Activity) => describeActivity(activity, en);
   expect(describe({ tool: "edit", file: "/work/pricer/src/price.py" })).toBe("Writing price.py");
   expect(describe({ tool: "create", file: "C:\\work\\pricer\\src\\price.py" })).toBe("Writing price.py");

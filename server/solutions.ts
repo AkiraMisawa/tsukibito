@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import type { Target } from "../shared/permissions.ts";
 import type { Solution, Way } from "../shared/solutions.ts";
@@ -7,6 +6,7 @@ import type { CommandRun } from "./engine.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import { whereRun, type OpenCopy } from "./openCopies.ts";
 import { findSecrets } from "./secretText.ts";
+import { doesTheSame, isStopped, ONLY_SHOWS, TESTS } from "./stoppedCommands.ts";
 import { hidesResult } from "./testRuns.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,21 +18,6 @@ const OTHER_WAY_MS = 30 * DAY_MS;
 const MOST = 10;
 /** Longer commands aren't worth telling everybody. */
 const LONGEST = 300;
-/** Characters at the end of an output, where the reason stands */
-const REASON_LENGTH = 10_000;
-/** What programs say when they mustn't, or don't reach anybody */
-const STOPPED =
-  /\b(?:EPERM|EACCES|EROFS|ENOTFOUND|EAI_AGAIN)\b|not permitted|permission denied|read-only file system|could not resolve|name resolution|name or service not known|blocked by|tunnel failed/i;
-/** What is hidden looks as if it weren't there. Node.js also says so of a folder that it can't make. */
-const MISSING = /ENOENT|no such file|cannot find|not found/i;
-const NOT_MADE = /ENOENT.*, mkdir '/;
-/** How a shell says that it couldn't start a program */
-const NOT_STARTED = [126, 127];
-/** Commands that are there to test something */
-const TESTS = /\b(?:tests?|specs?|check|lint|typecheck|verify|pytest|jest|vitest|tox)\b/i;
-/** A command with one of these does nothing. */
-const ONLY_SHOWS = /\s--?(?:h|help|version|dry-run)\b/;
-
 /** Variables for only one command */
 const SET_FIRST = /^(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)+/;
 
@@ -209,32 +194,6 @@ function wayOf(command: string, isSandboxed: boolean, before: Stopped): Way | nu
   const opened = before.opened.at(-1);
   if (opened) return { ...opened, command: before.command };
   return command === before.command ? null : { kind: "instead", command: before.command, instead: command };
-}
-
-function isStopped({ output, exitCode }: CommandRun, { directory }: OpenCopy): boolean {
-  if (NOT_STARTED.includes(exitCode)) return true;
-  // Something in the copy can be missing or closed for many other reasons.
-  const lines = output.slice(-REASON_LENGTH).split("\n").filter((line) => !line.includes(directory));
-  return lines.some((line) => STOPPED.test(line) || NOT_MADE.test(line) || (MISSING.test(line) && line.includes(homedir())));
-}
-
-/** Whether a command does what the other one was meant to do, perhaps with other options, folders or variables */
-function doesTheSame(command: string, other: string): boolean {
-  const words = wordsOf(command);
-  let from = 0;
-  return wordsOf(other).every((word) => {
-    from = words.indexOf(word, from) + 1;
-    return from > 0;
-  });
-}
-
-function wordsOf(command: string): string[] {
-  const words = command.replace(/["']/g, "").split(/\s+/).filter((word) => !/^(?:\w+=|-)/.test(word));
-  return words.flatMap((word, index) => {
-    if (!/^[~$/]/.test(word)) return word;
-    // Another place for the same program, or for what it writes
-    return index === 0 ? word.slice(word.lastIndexOf("/") + 1) : [];
-  });
 }
 
 /** Without what is counted */

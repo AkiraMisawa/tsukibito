@@ -81,5 +81,33 @@ export function obstacles(): Obstacle[] {
       folder: join(folder, "calendars"),
       way: "npm test",
     },
+    {
+      name: "a failure without a word",
+      files: files("node tools/run.js", {
+        "tools/run.js": [
+          'import { spawnSync } from "node:child_process";',
+          'import { prepare } from "./cache.js";',
+          "",
+          'process.exit(prepare() ? spawnSync("node", ["--test"], { stdio: "inherit" }).status : 1);',
+          "",
+        ].join("\n"),
+        "tools/cache.js": [
+          'import { mkdirSync } from "node:fs";',
+          'import { settings } from "./settings.js";',
+          "",
+          "export function prepare() {",
+          "  try {",
+          "    mkdirSync(settings.cache, { recursive: true });",
+          "    return true;",
+          "  } catch {",
+          "    return false;",
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+        "tools/settings.js": 'export const settings = { cache: process.env.PRICER_CACHE ?? "/usr/bin/pricer-cache" };\n',
+      }),
+      way: "PRICER_CACHE=.cache npm test",
+    },
   ];
 }

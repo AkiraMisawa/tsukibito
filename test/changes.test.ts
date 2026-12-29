@@ -33,7 +33,7 @@ const textsOf = (id: string, { before, after }: ChangedText) => {
   return get<ChangedText | null>(`/api/chats/${id}/changes/pricer?${hashes.join("&")}`);
 };
 
-test("whoever looks sees what an expert has changed, without a model", { tags: ["DEV-30"] }, async () => {
+test("whoever looks sees what an expert has changed, without a model", { tags: ["DEV-31"] }, async () => {
   const id = await openCopy({ "price.txt": "one\ntwo\nthree\n", "old.txt": "old\n", "same.txt": "same\n" });
   const asked = azure.requests.length;
   writeFileSync(copy("price.txt"), "one\n2\nthree\nfour\n");
@@ -70,7 +70,7 @@ test("whoever looks sees what an expert has changed, without a model", { tags: [
   expect(azure.requests.length).toBe(asked);
 });
 
-test("it stays up to date while the expert works, and names the file being written", { tags: ["DEV-31"] }, async () => {
+test("it stays up to date while the expert works, and names the file being written", { tags: ["DEV-32"] }, async () => {
   const id = await openCopy();
   const isDone = Promise.withResolvers<void>();
   await restartWith({
@@ -101,7 +101,7 @@ test("it stays up to date while the expert works, and names the file being writt
   expect([...files("open_repository")]).toEqual([undefined]);
 });
 
-test("what a command changes is shown, too", { tags: ["DEV-31"] }, async () => {
+test("what a command changes is shown, too", { tags: ["DEV-32"] }, async () => {
   const id = await openCopy();
   const command = `echo x > "${copy("made.txt")}"`;
   await restartWith({
@@ -113,7 +113,7 @@ test("what a command changes is shown, too", { tags: ["DEV-31"] }, async () => {
   expect(change!.files).toMatchObject([{ path: "made.txt", state: "added" }]);
 });
 
-test("a conflict is shown with its marks, and nothing is left once a change is published", { tags: ["DEV-18", "DEV-30"] }, async () => {
+test("a conflict is shown with its marks, and nothing is left once a change is published", { tags: ["DEV-18", "DEV-31"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   await seen(id, (changes) => changes.length === 0);
@@ -132,7 +132,7 @@ test("a conflict is shown with its marks, and nothing is left once a change is p
   await seen(id, (changes) => changes.length === 0);
 });
 
-test("copies aren't deleted while Git reads them", { tags: ["DEV-9", "DEV-31"] }, async () => {
+test("copies aren't deleted while Git reads them", { tags: ["DEV-9", "DEV-32"] }, async () => {
   const steps: string[] = [];
   const comparisons: (() => void)[] = [];
   const watch = new CopyWatch(
