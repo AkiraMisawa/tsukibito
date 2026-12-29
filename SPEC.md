@@ -350,7 +350,7 @@ What the user has to do. No model is involved in any of it.
 
 ## Screen
 
-- **SCREEN-1** `npm start` alone brings up the screen, or says why it cannot.
+- **SCREEN-1** `npm start` alone brings up the screen, or says why it cannot. Ctrl+C ends it at once.
 - **SCREEN-2** Enter sends the message. Shift+Enter and the Enter that confirms Japanese input do not.
 - **SCREEN-3** Reloading the page brings back the same conversation.
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.

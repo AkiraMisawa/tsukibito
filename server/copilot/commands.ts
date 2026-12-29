@@ -1,4 +1,4 @@
-import type { ResumeSessionConfig } from "@github/copilot-sdk";
+import type { SessionHooks } from "@microsoft/copilot-sdk";
 import type { CommandRun } from "../engine.ts";
 
 /** What the SDK adds when it takes the sandbox for the cause. The model gives up because of it. */
@@ -6,7 +6,7 @@ const SDK_NOTE = /\n?<this failure may be caused by the active sandbox policy[^>
 const NOTE =
   "<The sandbox may have stopped this. Find out what was missing, and look for a way that stays inside it. If there is none, say in your answer what is missing>";
 
-type AfterTool = NonNullable<NonNullable<ResumeSessionConfig["hooks"]>["onPostToolUse"]>;
+type AfterTool = NonNullable<SessionHooks["onPostToolUse"]>;
 
 /** What the types of the SDK leave out of a result. `contents` names a command that has ended. */
 type Details = {
