@@ -90,14 +90,16 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
 export const SENT_BACK = "The user hasn't seen this yet, because it isn't tested";
 
 /** What the expert hears when its change goes back */
-export function describeMissing({ tried }: Tests): string {
+export function describeMissing({ tried, said }: Tests): string {
   const open = tried.flatMap(({ command, result, exitCode }) =>
     result === "passed" ? [] : [`- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`],
   );
   return [
     `${SENT_BACK}:`,
-    ...(open.length > 0 ? open : ["- tests names no command that has passed, or untested says that something is missing"]),
-    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides.",
+    ...open,
+    ...(tried.length === 0 ? ["- tests names no command"] : []),
+    ...(said ? [`- untested says: ${said}`] : []),
+    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides. Leave it out if the tests have run in another way than usual, or for checks that nobody has set up.",
   ].join("\n");
 }
 
