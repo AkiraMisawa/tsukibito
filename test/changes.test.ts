@@ -1,5 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { expect, test, vi } from "vitest";
 import { CopyWatch } from "../server/copyWatch.ts";
 import type { Activity, ChangedCopy, ChangedText, ChatState } from "../shared/chat.ts";
@@ -101,8 +102,8 @@ test("it stays up to date while the expert works, and names the file being writt
   // It didn't wait for the end of the reply.
   expect(running).toBe(true);
   isDone.resolve();
-  const state = await watchUntil(id, (s) => !s.running);
-  expect(paths(state)).toEqual(["new.txt", "price.txt"]);
+  // Claude Code gives a new file another name while it writes it, and that can be seen for a moment.
+  await watchUntil(id, (state) => !state.running && isDeepStrictEqual(paths(state), ["new.txt", "price.txt"]));
   expect([...files("edit")]).toEqual([copy("price.txt")]);
   expect([...files("create")]).toEqual([copy("new.txt")]);
   expect([...files("open_repository")]).toEqual([undefined]);
