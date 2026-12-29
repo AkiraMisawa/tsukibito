@@ -11,6 +11,8 @@ import { fileLines, type ProjectChanges } from "./projectNews.ts";
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
 /** Feedback on a pull request: the user has passed it on, or the expert begins with it by itself */
 const FEEDBACK = /^<from-app kind="(feedback|comments)">\n([^]*?)\n<\/from-app>$/;
+/** What has an agent go on that was about to end its reply. The user doesn't see it. */
+const BEFORE_END = '<from-app kind="before-end">';
 /** What the user replies to, a question on a card that the message answers, or what the user has allowed */
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 /** What the user has added from a file */
@@ -20,6 +22,16 @@ const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
   /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?(?: reply="(\d+)")?>\n([^]*?)\n<\/answer>/g;
+
+/** What an agent hears that has to go on instead of ending its reply */
+export function beforeEnd(text: string): string {
+  return `${BEFORE_END}\n${escape(text)}\n</from-app>`;
+}
+
+/** Whether an SDK has kept something as a message that only the agent should hear */
+export function isBeforeEnd(sent: string): boolean {
+  return sent.startsWith(BEFORE_END);
+}
 
 /**
  * Has the model go on with a reply that was cut off by the end of the app, a pause of the project, or

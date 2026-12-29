@@ -9,7 +9,7 @@ import {
 } from "../../shared/chat.ts";
 import type { Effort } from "../../shared/effort.ts";
 import { providerOf } from "../../shared/models.ts";
-import { toMessage } from "../appMessages.ts";
+import { isBeforeEnd, toMessage } from "../appMessages.ts";
 import type { GraphData } from "../graphStore.ts";
 import { serverProblem } from "../mcp.ts";
 import { ToolEvents } from "../toolEvents.ts";
@@ -60,6 +60,7 @@ function toChatEvent(event: SessionEvent, hasCredits: boolean): ChatEvent | null
       return modelEvent(event.data.newModel, event.data.reasoningEffort);
     case "user.message": {
       const { content, attachments } = event.data;
+      if (isBeforeEnd(content)) return null;
       return { type: "message", message: toMessage(event.id, content, attachments?.map(attachmentName)) };
     }
     case "assistant.message_delta":

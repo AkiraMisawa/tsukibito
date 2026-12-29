@@ -22,6 +22,7 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 - ${MARK} stands for a password, key or token that the app keeps from you. Work without it, don't ask for it and leave it out of what you write`;
 
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
+const CAUSE_RULE = `When something fails, find out why first: read all it says and look at what it needs. Without a clue, test the likely causes one by one. If none is it, end with what you have ruled out`;
 const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it, with ask_for_decision if you can offer choices`;
 /** For an expert who helps with the request of someone else */
@@ -32,16 +33,17 @@ const knowledgeRules = (directory: string, finishing: string) => `# How to work
 Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 1. Read what the index below points to. Use a skill if one fits. Reuse what helps from similar requests (find_requests)
 2. Check what may be out of date against its source
-3. Often there is nothing to note. Keep in knowledge/ only what the next request would have to work out or ask again: where a figure comes from, what depends on what, what only people know, corrections
+3. ${CAUSE_RULE}
+4. Often there is nothing to note. Keep in knowledge/ only what the next request would have to work out or ask again: where a figure comes from, what depends on what, what only people know, corrections
    - Leave out figures that change, even as an example, what one look into a file shows, what you knew before, what you couldn't find out, what happened here, and secrets
    - In the user's language, one file per thing (item, file, process), named like stock-gap.md. Rather add to one that fits
    - Start with the kind of thing, links to related ones, the source and the date you checked it
    - For code, give repository, path, function and commit
    - Link it in knowledge/index.md with a line on what it holds
-4. Write skills/<name>/SKILL.md only for a procedure the user explained or that took several attempts. Start with name and description (when to use it) between --- lines. Facts stay in knowledge/
-5. ${READING_RULE}
-6. ${STEPS_RULE}
-7. ${finishing}`;
+5. Write skills/<name>/SKILL.md only for a procedure the user explained or that took several attempts. Start with name and description (when to use it) between --- lines. Facts stay in knowledge/
+6. ${READING_RULE}
+7. ${STEPS_RULE}
+8. ${finishing}`;
 
 const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. Only the request that opened one can change it. So whatever the user wants about it, such as to act on feedback or to resolve conflicts, continue that request: its expert can read what others say itself. If it should do that by itself, use begin_on_comments.`;
 
@@ -123,9 +125,10 @@ ${timeZone()}
 
 # How to work
 1. Look for what is known already with find_knowledge, which searches what the experts wrote down, and find_requests
-2. ${READING_RULE}
-3. ${STEPS_RULE}
-4. ${FINISHING_RULE}
+2. ${CAUSE_RULE}
+3. ${READING_RULE}
+4. ${STEPS_RULE}
+5. ${FINISHING_RULE}
 
 ${helpFrom(others)}
 ${repositories.length > 0 ? codeRules(repositories, triesWebApps) : ""}

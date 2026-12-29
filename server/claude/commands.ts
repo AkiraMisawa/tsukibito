@@ -33,6 +33,15 @@ export function commandHooks(
   return { PostToolUse: hooks, PostToolUseFailure: hooks };
 }
 
+/** Has the agent go on when it is about to end its reply, as long as there is something to do. */
+export function endingHook(ending: () => string | null): Options["hooks"] {
+  const hook: HookCallback = async (input) => {
+    const reason = input.hook_event_name === "Stop" && !input.stop_hook_active ? ending() : null;
+    return reason === null ? {} : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reason } };
+  };
+  return { Stop: [{ hooks: [hook] }] };
+}
+
 /** The input that has a command run outside of the sandbox, or undefined for what the app hasn't allowed to leave it */
 export function outside(input: HookInput, leaves: (command: string) => boolean): Record<string, unknown> | undefined {
   if (input.hook_event_name !== "PreToolUse" || input.tool_name !== "Bash") return undefined;

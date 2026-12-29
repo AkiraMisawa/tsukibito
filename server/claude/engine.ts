@@ -13,7 +13,7 @@ import { isInside } from "../permissions.ts";
 import { beforeCommands } from "../sandbox.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { hasPlan, isSignedIn } from "./account.ts";
-import { commandHooks, outside } from "./commands.ts";
+import { commandHooks, endingHook, outside } from "./commands.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
@@ -263,6 +263,7 @@ export class ClaudeEngine implements Engine {
       permissionMode: "default",
       hooks: {
         ...(workspace && commandHooks(sandboxed, (run) => this.#hooks.afterCommand(id, run))),
+        ...(workspace && endingHook(() => this.#hooks.ending(id))),
         // Without this, Claude Code would allow some calls by itself, such as reading in `cwd`.
         PreToolUse: [
           {
