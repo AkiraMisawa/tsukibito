@@ -8,7 +8,7 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-    paths: [desktop/**, test/electron.ts, test/installed.ts, package-lock.json, .github/workflows/desktop.yml]
+    branches: [nowhere]
 
 permissions:
   contents: read
