@@ -1,18 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, expect } from "vitest";
 import type { OpenView } from "../server/webPage.ts";
 
 const SIZE = { width: 1280, height: 800 };
 
 /** What the user has on each page, by its id */
 const users = new Map<string, { page: Page; onTouched: (signsIn: boolean) => void }>();
+/** The pages on which a press names a part, instead of doing something there */
+const picking = new Set<string>();
 
 /** Presses what has this name on a page, as the user does in the pane of the desktop app. */
 export async function pressAsUser(id: string, name: string): Promise<void> {
   const { page, onTouched } = users.get(id)!;
   onTouched(false);
   await page.getByText(name, { exact: true }).click();
+}
+
+/** Presses what has this name, once that names a part of the page. */
+export async function pointAsUser(id: string, name: string): Promise<void> {
+  const { page, onTouched } = users.get(id)!;
+  await expect.poll(() => picking.has(id)).toBe(true);
+  const { x, y, width, height } = (await page.getByText(name, { exact: true }).boundingBox())!;
+  await page.mouse.move(x + width / 2, y + height / 2);
+  onTouched(false);
+  await page.mouse.down();
+  await page.mouse.up();
 }
 
 /** Writes a password into the field for it and sends it off, as the user does there. */
@@ -67,7 +80,13 @@ export const openView: OpenView = async (reach) => {
         if (listener({ kind, text: dialog.message() }) === false) void dialog.dismiss();
       }),
     resize: (width) => page.setViewportSize({ ...SIZE, width: width ?? SIZE.width }),
-    send: (method, params) => protocol.send(method as never, params as never) as never,
+    send: async (method, params) => {
+      const answer = await protocol.send(method as never, params as never);
+      if (method !== "Overlay.setInspectMode") return answer;
+      if ((params as { mode: string }).mode === "none") picking.delete(id);
+      else picking.add(id);
+      return answer;
+    },
     on: (listener) => void protocol.on("event", ({ method, params }) => listener(method, params)),
     picture: () => page.screenshot(),
     close: () => {

@@ -432,6 +432,8 @@ The desktop app has a browser beside each conversation. Ask tsukibito or an expe
 
 Whoever works in the conversation can read what is open there, follow links, fill in forms and press buttons, and you look on. Below the page stands what is being done. As soon as you press something on that page, it is yours, and the work waits until you give it back.
 
+**Point at a part** above the page, then press what your next message is about, such as a column or a button. The message then says where it is on the page and what it says, so that you only write what you want.
+
 Three things stay up to you:
 
 - **Which sites are read.** The question comes before the model sees anything of a site, also when a link leads to another one. You allow it once, for the request or always. The automatic mode decides about that for you, but not any more once you have signed in to a site in this browser.

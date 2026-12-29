@@ -1469,6 +1469,10 @@ export const en = {
     full: "As wide as here",
     tablet: "768 Tablet",
     phone: "390 Phone",
+    /** The user presses a part of the page to say what their message is about. */
+    pick: "Point at a part",
+    stopPicking: "Stop",
+    picking: "Press the part of the page that your message is about.",
     more: "More",
     log: "Messages of the server",
     closeLog: "Close the messages",
