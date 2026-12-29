@@ -5,10 +5,10 @@ import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
 import { ja } from "../shared/locales/ja.ts";
 import { SAMPLE_RATE, type SpeechView } from "../shared/speech.ts";
-import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
+import { message, microphone, open, page, person, readyToSend, reply, tab } from "./browser.ts";
 import type { FakeSpeech } from "./fake-transcribe.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, get, home, post } from "./harness.ts";
+import { azure, changeSetting, createChat, FIRST, get, home, post, settle } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
 import { PATIENCE_MS } from "./patience.ts";
 import { fakeSpeechModel, given, recording, startFakeHub, voice } from "./speech.ts";
@@ -492,6 +492,21 @@ test("the user sees what was put right, takes it back and teaches it", { tags: [
   await button("Remember").click();
   await page.getByText('The glossary will write "limit" from now on.').waitFor();
   expect(await terms()).toContainEqual({ write: "limit", heard: [limit], origin: "learned", sources: [] });
+});
+
+test("an earlier message is no correction of what was said", { tags: ["VOICE-10", "CHAT-14"] }, async () => {
+  addExpert("pla", "PLA watch");
+  await post("/api/glossary", { write: "Vega", heard: [JAPANESE_SPEECH.vega], origin: "own" });
+  await post(`/api/chats/${await createChat()}/messages`, { text: "Look at the limits", model: FIRST });
+  await settle();
+  await openReady(JAPANESE_SPEECH.heard);
+  await person("PLA watch").first().waitFor();
+  await speak();
+  const fixed = page.getByText(`${JAPANESE_SPEECH.vega} → Vega`);
+  await fixed.waitFor();
+  await message().press("ArrowUp");
+  await expect.poll(text).toBe("Look at the limits");
+  await fixed.waitFor({ state: "detached" });
 });
 
 test("the settings have the model and the glossary", { tags: ["VOICE-3", "VOICE-4", "VOICE-11"] }, async () => {

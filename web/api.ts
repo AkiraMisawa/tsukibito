@@ -552,6 +552,11 @@ export async function fetchChats(query = ""): Promise<ChatSummary[]> {
   return (await request(`/api/chats?${new URLSearchParams({ q: query })}`)).json();
 }
 
+/** What the user has written there, newest first */
+export async function fetchSaid(chatId: string): Promise<string[]> {
+  return (await request(`/api/chats/${chatId}/said`)).json();
+}
+
 export async function deleteChat(chatId: string): Promise<void> {
   await request(`/api/chats/${chatId}`, { method: "DELETE" });
 }

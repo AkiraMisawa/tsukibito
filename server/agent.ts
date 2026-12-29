@@ -22,6 +22,7 @@ import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
+import { saidIn } from "../shared/said.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { countReplies } from "../shared/notes.ts";
@@ -398,6 +399,14 @@ export class Agent {
   async termTexts(): Promise<TermText[]> {
     const texts = await readTermTexts(this.experts, this.projects);
     return texts.map(({ source, text }) => ({ source, text: this.secrets.withoutSecrets(text) }));
+  }
+
+  /** What the user has written in a conversation, newest first */
+  async saidIn(id: string): Promise<string[]> {
+    const { askedBy, trigger } = this.requests.get(id) ?? {};
+    // The user may have deleted it.
+    const messages = await this.history.read(id).catch(() => []);
+    return saidIn([...(await this.#before(id)), ...messages], askedBy !== undefined || trigger !== undefined);
   }
 
   /** What the judge has let pass and stopped, newest first */
