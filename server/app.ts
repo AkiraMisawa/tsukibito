@@ -870,6 +870,12 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/pictures/:chat/:picture", async (c) => {
+    const found = (await host.agent).pictures.read(c.req.param("chat"), c.req.param("picture"));
+    if (!found) return c.notFound();
+    return c.body(Buffer.from(found.png, "base64"), 200, { "content-type": "image/png" });
+  });
+
   // Answers once the user has pressed something there. They leave it by ending the request.
   app.post("/api/chats/:id/browser/pick", async (c) => {
     const wish = await readBody(c, z.strictObject({ tab }));

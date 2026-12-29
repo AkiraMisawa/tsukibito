@@ -194,6 +194,8 @@ export class Agent {
   readonly requests: Requests;
   readonly inquiries: Inquiries;
   readonly graphs: GraphStore;
+  /** What web apps looked like when experts tried them */
+  readonly pictures: ChatStore<{ png: string }>;
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
   readonly repositories: Repositories;
@@ -260,6 +262,7 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.pictures = new ChatStore(join(home, "pictures"));
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
@@ -1225,6 +1228,7 @@ export class Agent {
     this.reviews.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
+    this.pictures.delete(id);
     this.answers.delete(id);
     this.permissions.forget(id);
     this.testRuns.forget(id);

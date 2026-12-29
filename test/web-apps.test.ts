@@ -5,6 +5,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { Browsers } from "../server/browsers.ts";
 import { removeFolder } from "../server/files.ts";
 import { programFolders } from "../server/sandbox.ts";
+import type { OpenView } from "../server/webPage.ts";
 import type { BrowserView } from "../shared/chat.ts";
 import { openView, pressAsUser } from "./view.ts";
 import { copyWebApp } from "./web-app/start.ts";
@@ -13,13 +14,13 @@ import { copyWebApp } from "./web-app/start.ts";
  * Starts the web app of the tests in the conversation "one". `seen` is what the user sees, newest last.
  * `expert.isAtWork` says whether a reply is in progress.
  */
-async function startWebApp({ path = "/", signal = new AbortController().signal } = {}) {
+async function startWebApp({ path = "/", signal = new AbortController().signal, open = openView as OpenView } = {}) {
   const home = mkdtempSync(join(tmpdir(), "tsukibito-"));
   onTestFinished(() => removeFolder(home));
   const seen: (BrowserView | null)[] = [];
   const expert = { isAtWork: true };
   const apps = new Browsers({
-    openView,
+    openView: open,
     own: () => "http://localhost:5990",
     onChange: (_chat, browser) => void seen.push(browser),
     isAtWork: () => expert.isAtWork,
@@ -51,6 +52,16 @@ test("steps are taken until one fails", { tags: ["WEB-5"] }, async () => {
   expect(again.text).toContain("The page said:\nwarning: The page asked");
   expect(again.text).not.toContain("The server said");
   expect((await use([])).text).not.toContain("The page said");
+});
+
+test("the latest pictures of the page have numbers", { tags: ["WEB-13"] }, async () => {
+  let picture = async () => Buffer.from("now");
+  const { apps, use } = await startWebApp({ open: async (reach) => ({ ...(await openView(reach)), picture: () => picture() }) });
+  for (let number = 2; number <= 41; number++) expect((await use([])).text).toMatch(new RegExp(`This was picture ${number}\\.$`));
+  expect([1, 2, 41, 42].map((number) => apps.pictureOf("one", number)?.toString())).toEqual([undefined, "now", "now", undefined]);
+  // The system can refuse one, which is no reason to end the work.
+  picture = () => Promise.reject(new Error("No picture"));
+  expect((await use(["press Plain"])).text).toMatch(/plain pressed(?!.*picture)/s);
 });
 
 test("there is one server for each conversation, which ends with it", { tags: ["WEB-3"] }, async () => {

@@ -39,6 +39,9 @@ type Wanted = Pick<Use, "part" | "picture" | "confirm">;
 /** A page as it is now, for the model. `site` is set if the user can find it beside the conversation since then */
 export type Look = { text: string; picture?: Buffer; site?: string };
 
+/** So many pictures of a web app are kept for the list of what an expert has tried. */
+const MOST_PICTURES = 40;
+
 type Options = {
   openView: OpenView;
   /** The address of the app itself, which no page may reach */
@@ -89,6 +92,11 @@ export class Browsers {
   /** What the user can see of it now. null if nothing is open */
   viewOf(chatId: string): BrowserView | null {
     return this.#browsers.get(chatId)?.view ?? null;
+  }
+
+  /** What a page of the web app looked like when the agent got it with this number */
+  pictureOf(chatId: string, number: number): Buffer | undefined {
+    return this.#browsers.get(chatId)?.pictures.get(number);
   }
 
   /** What the server of its web app has said lately */
@@ -163,6 +171,8 @@ class Browser {
   readonly #onChange: (view: BrowserView | null) => void;
   readonly #isAtWork: () => boolean;
   readonly #closing = new AbortController();
+  /** The latest ones of the web app, counted from 1 */
+  readonly pictures = new Map<number, Buffer>();
   #tabs: Tab[] = [];
   /** What the user looks at */
   #front: Tab | undefined;
@@ -555,6 +565,8 @@ class Browser {
     this.#keepOpen(tab);
     this.#show({ step: { kind: "look", on: "" } });
     const text = await page.read(part);
+    const seen = picture ? await page.picture() : undefined;
+    const number = tab.app && (await this.#keepPicture(page, seen));
     const messages = page.takeMessages();
     const log = tab.app?.server?.takeLog();
     return {
@@ -563,10 +575,21 @@ class Browser {
         text,
         messages.length > 0 && `The page said:\n${messages.join("\n")}`,
         log && `The server said:\n${log}`,
+        number && `This was picture ${number}.`,
       ].filter(Boolean).join("\n\n"),
-      picture: picture ? await page.picture() : undefined,
+      picture: seen,
       site: tab.app ? undefined : page.site,
     };
+  }
+
+  /** Returns the number of what the page looks like. The system can refuse a picture, and the work goes on without it. */
+  async #keepPicture(page: WebPage, seen?: Buffer): Promise<number | undefined> {
+    const picture = seen ?? (await page.picture().catch(() => undefined));
+    if (!picture?.length) return undefined;
+    const number = ([...this.pictures.keys()].at(-1) ?? 0) + 1;
+    this.pictures.set(number, picture);
+    this.pictures.delete(number - MOST_PICTURES);
+    return number;
   }
 
   /** Without the titles, because the user can have opened some of them for themselves. */

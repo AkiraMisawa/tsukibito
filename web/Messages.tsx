@@ -9,7 +9,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { startsReply, type Message, type RequestResult } from "../shared/chat.ts";
+import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
@@ -53,6 +53,8 @@ type Props = {
   renderFile: (saved: SavedFile) => ReactNode;
   /** Shows a web app or a site that was opened here. */
   renderOpened: (message: Message) => ReactNode;
+  /** Shows what was tried in a web app. */
+  renderTrials: (trials: Trial[]) => ReactNode;
   /** Shows the steps of the work where they were named */
   renderSteps: (message: Message) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
@@ -84,7 +86,7 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, renderOpened, renderSteps, renderNotes } = props;
+  const { renderRequest, renderResult, renderFile, renderOpened, renderTrials, renderSteps, renderNotes } = props;
   const { queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -237,6 +239,8 @@ export function Messages(props: Props) {
           renderFile(message.saved)
         ) : message.role === "webApp" || message.role === "site" ? (
           renderOpened(message)
+        ) : message.trials ? (
+          renderTrials(message.trials)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

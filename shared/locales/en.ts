@@ -175,6 +175,7 @@ export const en = {
     update_copy: "Getting what others have pushed",
     start_web_app: "Starting the web app",
     use_browser: "Using the browser",
+    show_trials: "Listing what it has tried",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -1454,6 +1455,19 @@ export const en = {
   },
   /** The browser beside a conversation */
   browser: {
+    /** What an expert has tried in its web app */
+    trials: {
+      label: "Tried on the page",
+      works: "Works",
+      fails: "Doesn't work",
+      corrected: "Corrected, and tried again",
+      show: "Show the page at that moment",
+      /** Below the picture */
+      seen: (what: string) => `The page when this was tried: ${what}`,
+      seenWrong: (problem: string) => `The page when this was wrong: ${problem}`,
+      back: "Back to the page",
+      close: "Close the picture",
+    },
     label: "Browser",
     /** In the conversation, before the name of the repository or the site */
     webApp: "Web app",

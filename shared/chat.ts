@@ -17,13 +17,14 @@ export type Message = {
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
    * "webApp" that an expert has started the web app of a repository, "site" that the agent has opened a
-   * site in the browser, "file" that someone saved a result in the project, and "steps" that an expert has
-   * named those of its work. `text` is then the title, if there is one, or names the web app or the site.
-   * The app itself sends "report", which has only `results`, "resume", which has the agent go on with a
-   * reply that was cut off, and "feedback", which has an expert go on with what checks and people say
-   * about its pull requests. "handover" is where the user has put someone else in charge.
+   * site in the browser, "trials" what an expert has tried in its web app, "file" that someone saved a result
+   * in the project, and "steps" that an expert has named those of its work. `text` is then the title, if
+   * there is one, or names the web app or the site. The app itself sends "report", which has only
+   * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
+   * an expert go on with what checks and people say about its pull requests. "handover" is where the user
+   * has put someone else in charge.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -47,6 +48,18 @@ export type Message = {
   saved?: SavedFile;
   /** With how many are done by now, or were when others took their place */
   steps?: Steps;
+  trials?: Trial[];
+};
+
+/** Something that an expert has tried on a page of its web app */
+export type Trial = {
+  what: string;
+  /** Whether it works in the end */
+  works: boolean;
+  /** The page at that moment, by its address below /api/pictures */
+  picture: string;
+  /** What was wrong at first, or still is */
+  problem?: { text: string; picture?: string };
 };
 
 /** Who was in charge of a thread before and after, by the id of the expert. null for tsukibito */
