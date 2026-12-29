@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
-import { access, glob, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { localDay, TIME_PATTERN } from "../shared/days.ts";
 import { efforts } from "../shared/effort.ts";
@@ -15,11 +14,10 @@ import type {
 } from "../shared/triggers.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { expandHome, readIfExists, writeJson } from "./files.ts";
+import { Folders, type Stamps } from "./folders.ts";
 
 const CHECK_INTERVAL_MS = 60_000;
-const MAX_FILES = 5000;
 const DAYS_PER_WEEK = 7;
-const WILDCARD = /[*?[\]{}]/;
 
 export const triggerSchema = z.strictObject({
   expert: z.string().min(1).describe("Id of the expert"),
@@ -66,9 +64,6 @@ type Stored = TriggerDraft & {
 
 type State = { paused: boolean; triggers: Stored[] };
 
-/** Size and time of files by path */
-type Stamps = Record<string, string>;
-
 /** Starts a run and returns its conversation. `files` are the new files, if it waits for files. */
 export type TriggerStart = (
   trigger: TriggerDraft & { id: string },
@@ -93,6 +88,7 @@ type Runner = {
 export class Triggers {
   readonly #directory: string;
   readonly #runner: Runner;
+  readonly #folders = new Folders();
   readonly #starting = new Set<string>();
   /** What the last check found, to notice files that are still being written */
   readonly #found = new Map<string, Stamps>();
@@ -120,6 +116,7 @@ export class Triggers {
 
   stop(): void {
     clearInterval(this.#timer);
+    this.#folders.stop();
   }
 
   list(now = new Date()): TriggerList {
@@ -185,7 +182,7 @@ export class Triggers {
   async runNow(id: string): Promise<void> {
     const trigger = this.#get(id);
     if (this.#isRunning(trigger)) throw new UserError("busy", undefined, 409);
-    const files = trigger.when.kind === "files" ? await newestFile(trigger.when) : [];
+    const files = trigger.when.kind === "files" ? await this.#newestFile(trigger.when) : [];
     await this.#run(trigger, files, new Date(), true);
   }
 
@@ -194,18 +191,21 @@ export class Triggers {
     if (this.#checking || this.#state.paused) return;
     this.#checking = true;
     try {
-      for (const trigger of this.#state.triggers) {
-        if (!this.#waits(trigger) || this.#isRunning(trigger)) continue;
-        try {
-          const files = await this.#due(trigger, now);
-          this.#problems.delete(trigger.id);
-          if (files) await this.#run(trigger, files, now);
-        } catch (error) {
-          this.#problems.set(trigger.id, toProblem(error));
-        }
-      }
+      const waiting = this.#state.triggers.filter((trigger) => this.#waits(trigger) && !this.#isRunning(trigger));
+      // At the same time, because a folder can take long to answer.
+      await Promise.all(waiting.map((trigger) => this.#check(trigger, now)));
     } finally {
       this.#checking = false;
+    }
+  }
+
+  async #check(trigger: Stored, now: Date): Promise<void> {
+    try {
+      const files = await this.#due(trigger, now);
+      this.#problems.delete(trigger.id);
+      if (files) await this.#run(trigger, files, now);
+    } catch (error) {
+      if (this.#isCurrent(trigger)) this.#problems.set(trigger.id, toProblem(error));
     }
   }
 
@@ -218,10 +218,16 @@ export class Triggers {
       return [];
     }
 
-    const known = this.#known(id);
     const before = this.#found.get(id) ?? {};
-    const files = await listFiles(when);
+    const files = await this.#listFiles(when);
+    // The user may have changed, deleted or paused it in the meantime.
+    if (!this.#isCurrent(trigger) || !this.#waits(trigger) || this.#state.paused) return null;
     this.#found.set(id, files);
+    const known = this.#known(id);
+    if (!known) {
+      writeJson(this.#knownPath(id), files);
+      return null;
+    }
     const added = Object.keys(files).filter((path) => files[path] !== known[path]);
     // A file is complete when it is the same in two checks. Waits for all, to start only once.
     if (added.length === 0 || added.some((path) => files[path] !== before[path])) return null;
@@ -266,6 +272,11 @@ export class Triggers {
     return enabled && (project === undefined || !this.#runner.isPaused(project));
   }
 
+  /** Whether it is neither changed nor deleted */
+  #isCurrent(trigger: Stored): boolean {
+    return this.#state.triggers.includes(trigger);
+  }
+
   #isRunning({ id, lastRun }: Pick<Stored, "id" | "lastRun">): boolean {
     return this.#starting.has(id) || (!!lastRun?.chatId && this.#runner.isRunning(lastRun.chatId));
   }
@@ -275,9 +286,26 @@ export class Triggers {
     trigger.handledUntil = new Date().toISOString();
     this.#problems.delete(trigger.id);
     if (trigger.when.kind !== "files") return;
-    // A folder that isn't there yet may still come. The next check reports it.
-    const files = await listFiles(trigger.when).catch(() => ({}));
-    writeJson(this.#knownPath(trigger.id), files);
+    try {
+      writeJson(this.#knownPath(trigger.id), await this.#listFiles(trigger.when));
+    } catch (error) {
+      const problem = toProblem(error);
+      if (trigger.enabled) this.#problems.set(trigger.id, problem);
+      // Which files are there already, the first answer of the folder tells.
+      if (problem.code === "trigger-folder-silent") rmSync(this.#knownPath(trigger.id), { force: true });
+      // A folder that isn't there yet may still come, and then all of its files are new.
+      else writeJson(this.#knownPath(trigger.id), {});
+    }
+  }
+
+  #listFiles({ path }: FileWatch): Promise<Stamps> {
+    return this.#folders.list(expandHome(path));
+  }
+
+  async #newestFile(when: FileWatch): Promise<string[]> {
+    const changedAt = ([, stamp]: [string, string]) => Number(stamp.split("/")[1]);
+    const files = Object.entries(await this.#listFiles(when)).sort((a, b) => changedAt(b) - changedAt(a));
+    return files.slice(0, 1).map(([path]) => path);
   }
 
   /** What the expert is told each time. Undefined if the automatic work is gone */
@@ -291,8 +319,9 @@ export class Triggers {
     return trigger;
   }
 
-  #known(id: string): Stamps {
-    return JSON.parse(readIfExists(this.#knownPath(id)) ?? "{}");
+  /** null if nobody knows yet which files were there from the beginning */
+  #known(id: string): Stamps | null {
+    return JSON.parse(readIfExists(this.#knownPath(id)) ?? "null");
   }
 
   get #listPath(): string {
@@ -325,42 +354,4 @@ function timesAround({ time, days }: Schedule, now: Date): Date[] {
     const day = now.getDate() + index - DAYS_PER_WEEK;
     return new Date(now.getFullYear(), now.getMonth(), day, hours, minutes);
   }).filter((date) => days.length === 0 || days.includes(date.getDay()));
-}
-
-async function listFiles({ path }: FileWatch): Promise<Stamps> {
-  const { folder, pattern } = splitPath(expandHome(path));
-  // Without this, a mistake in the path would look like a file that hasn't come yet.
-  await access(folder).catch(() => {
-    throw new UserError("trigger-folder-missing", folder);
-  });
-  const paths: string[] = [];
-  for await (const name of glob(pattern, { cwd: folder })) {
-    if (paths.push(join(folder, name)) > MAX_FILES) {
-      throw new UserError("trigger-too-many-files", String(MAX_FILES));
-    }
-  }
-
-  const stamps = await Promise.all(
-    paths.map(async (path) => {
-      // It may have been deleted in the meantime.
-      const found = await stat(path).catch(() => null);
-      return found?.isFile() ? [[path, `${found.size}/${found.mtimeMs}`] as const] : [];
-    }),
-  );
-  return Object.fromEntries(stamps.flat());
-}
-
-async function newestFile(when: FileWatch): Promise<string[]> {
-  const changedAt = ([, stamp]: [string, string]) => Number(stamp.split("/")[1]);
-  const files = Object.entries(await listFiles(when)).sort((a, b) => changedAt(b) - changedAt(a));
-  return files.slice(0, 1).map(([path]) => path);
-}
-
-/** Splits a path in front of the first part with a wildcard, or in front of the name. */
-function splitPath(path: string): { folder: string; pattern: string } {
-  const parts = path.split(sep === "\\" ? /[\\/]/ : "/");
-  const index = parts.findIndex((part) => WILDCARD.test(part));
-  if (index === -1) return { folder: dirname(path), pattern: basename(path) };
-  // The empty string is the first part of an absolute path.
-  return { folder: parts.slice(0, index).join(sep) || sep, pattern: parts.slice(index).join("/") };
 }

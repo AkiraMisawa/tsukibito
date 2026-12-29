@@ -103,6 +103,8 @@ export const ja: Texts = {
       `フォルダー ${folder} が見つかりません。つなぎ直すか、設定で別の場所を指定してください`,
     "hand-over-failed": (reason) => `ファイルを置けませんでした: ${reason}`,
     "trigger-folder-missing": (folder) => `フォルダー ${folder} を読めません`,
+    "trigger-folder-silent": (folder) =>
+      `フォルダー ${folder} が応答しません。ネットワーク上にある場合は、接続を確かめてください`,
     "trigger-limit": (limit) => `今日はもう${limit}回動いたので、始めませんでした`,
     "trigger-not-found": () => "この自動実行はもうありません",
     "trigger-path-relative": (path) => `${path} ではなく、省略しないパスを書いてください`,

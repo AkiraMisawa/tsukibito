@@ -1,8 +1,10 @@
-import { appendFileSync, existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { Chat } from "../server/chat.ts";
+import { Triggers as TriggerStore } from "../server/triggers.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -344,6 +346,92 @@ test("says what is wrong with a path or an expert", { tags: ["AUTO-6"] }, async 
     running: false,
     lastRun: { problem: { code: "expert-not-found", detail: "nobody" } },
   });
+});
+
+/** Automatic work beside the app. `starts` has what was started, with its files. */
+function watchFolders() {
+  const program = pathToFileURL(join(import.meta.dirname, "silent-folders.ts"));
+  vi.stubEnv("NODE_OPTIONS", `${process.env.NODE_OPTIONS ?? ""} --import ${program}`);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const starts: [string, string[]][] = [];
+  const runner = {
+    start: async ({ title }: { title: string }, files: string[]) => (starts.push([title, files]), title),
+    isRunning: () => false,
+    isPaused: () => false,
+  };
+  const store = new TriggerStore(join(home, "watched"), runner);
+  onTestFinished(() => store.stop());
+
+  const folder = (name: string) => join(home, name);
+  const file = (name: string) => join(folder(name), "1224.csv");
+  const hush = (name: string) => writeFileSync(`${folder(name)}.silent`, "");
+  const wake = (name: string) => rmSync(`${folder(name)}.silent`);
+  /** Until the store no longer waits for a folder */
+  const losePatience = () => void vi.advanceTimersByTime(20_000);
+  const add = async (title: string, when: object) => {
+    const { enabled, ...rest } = draft({ title, when });
+    await store.save(rest as Parameters<TriggerStore["save"]>[0], enabled);
+  };
+  const watch = (name: string) => add(name, { kind: "files", path: join(folder(name), "*.csv") });
+  const problems = () => Object.fromEntries(store.list().triggers.map(({ title, problem }) => [title, problem]));
+  return { store, starts, file, folder, hush, wake, losePatience, add, watch, problems };
+}
+
+test("a folder that doesn't answer keeps nothing else from starting", { tags: ["AUTO-10"] }, async () => {
+  const { store, starts, file, folder, hush, wake, losePatience, add, watch, problems } = watchFolders();
+  for (const name of ["share", "local"]) {
+    mkdirSync(folder(name));
+    await watch(name);
+  }
+  await add("noon", DAILY);
+  writeFileSync(file("local"), "");
+  await store.check();
+
+  hush("share");
+  writeFileSync(file("share"), "");
+  const checked = store.check(afternoon(1));
+  await expect.poll(() => starts.toSorted()).toEqual([["local", [file("local")]], ["noon", []]]);
+  losePatience();
+  await checked;
+  const problem = { code: "trigger-folder-silent", detail: folder("share") };
+  expect(problems()).toEqual({ share: problem, local: null, noon: null });
+
+  // What came meanwhile counts.
+  wake("share");
+  for (let checks = 0; checks < 2; checks++) await store.check(afternoon(1));
+  expect(starts.slice(2)).toEqual([["share", [file("share")]]]);
+  expect(problems()).toEqual({ share: null, local: null, noon: null });
+});
+
+test("files that a silent folder had from the beginning don't count", { tags: ["AUTO-2", "AUTO-10"] }, async () => {
+  const { store, starts, file, folder, hush, wake, losePatience, watch, problems } = watchFolders();
+  mkdirSync(folder("share"));
+  writeFileSync(file("share"), "old");
+  hush("share");
+  const saved = watch("share");
+  losePatience();
+  await saved;
+  expect(problems()).toMatchObject({ share: { code: "trigger-folder-silent" } });
+
+  wake("share");
+  for (let checks = 0; checks < 3; checks++) await store.check();
+  expect(starts).toEqual([]);
+  appendFileSync(file("share"), " and new");
+  for (let checks = 0; checks < 2; checks++) await store.check();
+  expect(starts).toEqual([["share", [file("share")]]]);
+});
+
+test("what was deleted doesn't start once its folder answers", { tags: ["AUTO-5"] }, async () => {
+  const { store, starts, file, folder, watch } = watchFolders();
+  mkdirSync(folder("share"));
+  await watch("share");
+  writeFileSync(file("share"), "");
+  await store.check();
+  const checked = store.check();
+  store.delete(store.list().triggers[0]!.id);
+  await checked;
+  expect(starts).toEqual([]);
 });
 
 test("says so when a path fits too many files", { tags: ["AUTO-6"] }, async () => {

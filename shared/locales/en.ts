@@ -107,6 +107,8 @@ export const en = {
       `The folder ${folder} isn't there. Connect it, or name another one in the settings.`,
     "hand-over-failed": (reason: string) => `The file could not be put there: ${reason}`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
+    "trigger-folder-silent": (folder: string) =>
+      `The folder ${folder} doesn't answer. If it is on a network, check the connection.`,
     "trigger-limit": (limit: string) => `Not started, because it has already run ${limit} times today.`,
     "trigger-not-found": () => "This automatic work doesn't exist any more.",
     "trigger-path-relative": (path: string) => `Write the whole path instead of ${path}.`,

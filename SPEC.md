@@ -352,6 +352,7 @@ What the user has to do. No model is involved in any of it.
 - **AUTO-7** tsukibito sets up automatic work only after the user has seen and allowed it.
 - **AUTO-8** A run needs the same permissions as any other work, and waits until the user gives them.
 - **AUTO-9** The browser notifies the user when an expert has ended or has a question, and when tsukibito has a question or has gone on by itself, while the user looks at something else. The user turns this on first.
+- **AUTO-10** A folder that doesn't answer, such as one on a network without a connection, keeps no other automatic work from starting. The reason stands beside the work that waits for its files. Once the folder answers again, the files that came meanwhile count.
 
 ## Charts
 
