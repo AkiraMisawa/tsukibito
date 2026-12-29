@@ -5,7 +5,22 @@ import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
-import { app, azure, createChat, FIRST, get, home, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
+import {
+  app,
+  azure,
+  createChat,
+  FIRST,
+  get,
+  home,
+  host,
+  ORIGIN,
+  post,
+  put,
+  restartWith,
+  settle,
+  start,
+  watchUntil,
+} from "./harness.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 import { makePdf } from "./pdf.ts";
 
@@ -197,12 +212,14 @@ test("keeps a file once until its last conversation is gone", { tags: ["FILE-5",
   expect(contents()).toHaveLength(2);
   const request = await requestTo("stock");
   const isKept = () => contents().some((folder) => readFileSync(join(home, "attachments", folder, readdirSync(join(home, "attachments", folder))[0]!)).equals(pdf));
-  // No SDK has a copy of its own.
+  // No SDK has a copy of its own. While they run, Windows doesn't let anybody read their databases.
+  await host.stop();
   const copies = (readdirSync(home, { recursive: true, withFileTypes: true }))
     .filter((entry) => entry.isFile())
     .map((entry) => readFileSync(join(entry.parentPath, entry.name)))
     .filter((bytes) => bytes.includes(pdf) || bytes.includes(pdf.toString("base64")));
   expect(copies).toHaveLength(1);
+  await start();
 
   const remove = (chat: string) => app.request(`${ORIGIN}/api/chats/${chat}`, { method: "DELETE" });
   await remove(id);

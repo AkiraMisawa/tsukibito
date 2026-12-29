@@ -2,7 +2,7 @@
 // forever or crash what reads it, which leaves the app alone.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { getDocument, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 /** `most` is after how many characters to stop, once a page is complete */
@@ -19,7 +19,8 @@ type CanvasFactory = {
 
 /** Of what the library needs for fonts and pictures that aren't complete in the file */
 const own = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
-const folder = (name: string) => join(own, name) + sep;
+// The library insists on this slash, also on Windows.
+const folder = (name: string) => `${join(own, name)}/`;
 
 async function read(path: string, order: PdfOrder): Promise<PdfAnswer> {
   const pdf = await getDocument({
