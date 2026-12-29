@@ -1,13 +1,14 @@
 import { z } from "zod";
-import type { PublishedChange } from "../shared/chat.ts";
+import { isUntested, type PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
 import { shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { News } from "./repositories.ts";
-import type { Repository } from "./repositoryAddress.ts";
+import { placeOf, type Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
+import { describeMissing } from "./testRuns.ts";
 import { tool } from "./tool.ts";
 
 /** Tools to change the code of repositories. `workspace` names the folder with the copies. */
@@ -53,7 +54,9 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
       z.strictObject({ repository: names }),
       async ({ repository: name }, { chatId }) => {
         const isMerged = await agent.pullRequests.isMerged(chatId, name);
-        const news = await copies.takeIn(workspace, find(name), isMerged);
+        const repository = find(name);
+        const news = await copies.takeIn(workspace, repository, isMerged);
+        if (news.branches.length > 0) agent.testRuns.takeIn(chatId, placeOf(repository.address));
         agent.pullRequests.settleConflicts(chatId, name);
         return describeNews(news);
       },
@@ -73,41 +76,59 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           .regex(/^[a-z0-9][a-z0-9-]{0,40}$/, "Use lowercase letters, digits and hyphens")
           .describe("Two or three words that name the branch, such as fix-rounding"),
         ...findingFields,
+        tests: z
+          .array(z.string().trim().min(1))
+          .optional()
+          .describe("The commands that have tested the files as they are now, just as you ran them. The app knows how they ended"),
+        untested: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe("For the user: what you couldn't test in any way, and why"),
       }),
       async (input, { chatId }) => {
-        const { repository: name, title, description, branch: words, structure, standards } = input;
+        const { repository: name, title, description, branch: words, structure, standards, untested } = input;
         const repository = find(name);
-        const { branch: before, files, tree, ...place } = await copies.change(workspace, repository);
+        const { branch: before, files, tree, ...target } = await copies.change(workspace, repository);
         if (files.length === 0) return "Failed: Nothing has changed";
-        if (!place.takesIn && (await agent.pullRequests.isMerged(chatId, name))) {
+        if (!target.takesIn && (await agent.pullRequests.isMerged(chatId, name))) {
           return "Failed: Your last pull request is merged. Call update_copy, so that the next one shows only what is new";
         }
         await agent.secrets.checkLeaving(chatId, name, [title, description], files);
         const checks = withAnswers(checksFor(repository), standards);
         requireAnswers(structure, checks);
 
+        const place = placeOf(repository.address);
+        const paths = files.map(({ path }) => path);
+        const tests = agent.lookAtTests(chatId, place, { paths, named: input.tests ?? [], missing: untested });
+        if (isUntested(tests) && agent.testRuns.sendsBack(chatId, place)) return describeMissing(tests);
+
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
-        const about = { repository: name, title, description, branch, again, ...place };
-        const findings = { structure: structure!, checks };
-        if (!(await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) }))) {
-          return "The user declined. Ask what to change";
-        }
+        const { address } = repository;
+        const about = { repository: name, place, title, description, branch, again, ...target };
+        const findings = { structure: structure!, checks, tests };
+        const unasked = !isUntested(tests) && agent.mayPublish(address);
+        const mayGoOn = await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) });
+        agent.testRuns.close(chatId, place);
+        if (!mayGoOn) return "The user declined. Ask what to change";
         const message = `${title}\n\n${description}`;
         const answer = await copies.publish(workspace, repository, { tree, branch, message }).catch((error: Error) => {
           throw new Error(`${error.message}\nIf others have pushed to this branch, call update_copy and propose the change again`);
         });
-        const published = { repository: name, branch };
+        const seen = { ...findings, conflicts: target.conflicts };
+        const published = { repository: name, branch, ...(unasked && { unasked: seen }) };
+        const note = unasked ? " The user wasn't asked, because they allow that for this repository" : "";
         try {
-          const { address } = repository;
-          const draft = { address, branch, base: place.base, title, description };
+          const draft = { address, branch, base: target.base, title, description };
           const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
           agent.pullRequests.add(chatId, { address, repository: name, number, title, url });
-          return report(`Published. Pull request: ${url}`, title, { ...published, url, opened: true });
+          return report(`Published. Pull request: ${url}${note}`, title, { ...published, url, opened: true });
         } catch (error) {
           const url = addressIn(answer);
           const next = url ? `The user can open it at ${url}` : "The user has to open it";
-          const text = `Published the branch ${branch}, but without a pull request: ${(error as Error).message}. ${next}`;
+          const text = `Published the branch ${branch}, but without a pull request: ${(error as Error).message}. ${next}${note}`;
           return report(text, title, { ...published, url, opened: false });
         }
       },

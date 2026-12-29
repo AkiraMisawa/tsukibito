@@ -2,6 +2,7 @@ import type { FileChange, PublishedChange, Question } from "../shared/chat.ts";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { TestResults } from "./TestResults.tsx";
 
 /** Up to this many files are open from the beginning. */
 export const FEW_FILES = 3;
@@ -11,10 +12,11 @@ type Proposal = Extract<Question, { kind: "change" }>;
 /** Everything that would be published */
 export function ProposedChange({ proposal }: { proposal: Proposal }) {
   const texts = useTexts().change;
-  const { title, description, structure, checks, files, base, takesIn, conflicts } = proposal;
+  const { title, description, structure, checks, tests, files, base, takesIn, conflicts } = proposal;
   const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
   return (
     <>
+      <TestResults tests={tests} />
       <h4>{title}</h4>
       <div className="message assistant">
         <ReplyText text={description} writing={false} />
@@ -48,8 +50,10 @@ export function ChangedFile({ file, open }: { file: FileChange; open: boolean })
 
 /** What was published, in the conversation */
 export function ChangeLine({ title, change }: { title: string; change: PublishedChange }) {
-  const texts = useTexts().change;
-  const { repository, branch, url, opened } = change;
+  const allTexts = useTexts();
+  const texts = allTexts.change;
+  const { repository, branch, url, opened, unasked } = change;
+  const broken = unasked?.checks.filter(({ verdict }) => verdict === "broken").length ?? 0;
   return (
     <div className="published">
       <p>{title}</p>
@@ -61,6 +65,17 @@ export function ChangeLine({ title, change }: { title: string; change: Published
       ) : (
         <p className="dim">{texts.onlyBranch}</p>
       )}
+      {unasked && (
+        <details>
+          <summary>
+            {texts.unasked}
+            {broken > 0 && <strong className="alert"> {allTexts.review.verdicts.broken(broken)}</strong>}
+          </summary>
+          <TestResults tests={unasked.tests} />
+          <Findings structure={unasked.structure} checks={unasked.checks} />
+        </details>
+      )}
+      {unasked && unasked.conflicts.length > 0 && <p className="notice">{texts.conflicts(unasked.conflicts)}</p>}
     </div>
   );
 }

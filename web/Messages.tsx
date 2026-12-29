@@ -15,10 +15,11 @@ import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { readable } from "./parts.ts";
-import { usePeople, type Person } from "./people.ts";
+import type { Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { useKept } from "./useWayBack.ts";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
 
@@ -26,7 +27,12 @@ const FOLLOW_DISTANCE_PX = 80;
 /** Room above the start of a long question */
 const QUESTION_MARGIN_PX = 16;
 
+/** What is at the top of the view: a part of the conversation, and how much of it is above */
+type Spot = { index: number; above: number };
+
 type Props = {
+  /** Names the conversation */
+  place: string;
   /** Whether it stands beside another conversation, which is what the page is about */
   inPane: boolean;
   messages: Message[];
@@ -36,7 +42,7 @@ type Props = {
   /** What is happening, while a reply is in progress */
   activity: string | null;
   /** Who wrote the first message, if not the user. For work that started by itself, what started it */
-  opening: "manager" | { event: string } | null;
+  opening: Person | { event: string } | null;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
   /** Shows what an expert has answered */
@@ -69,15 +75,16 @@ export type Placed = {
 };
 
 export function Messages(props: Props) {
-  const { inPane, person, running, activity, opening, questions, children } = props;
+  const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
-  const people = usePeople();
   const allTexts = useTexts();
   const texts = allTexts.chats;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  /** Where the user goes on reading, until they scroll. Not set if they haven't come back from the settings */
+  const spot = useRef(useKept(`${place} spot`, readSpot));
+  const following = useRef(!spot.current);
   const lastTop = useRef(0);
   const asked = useRef(0);
 
@@ -85,7 +92,25 @@ export function Messages(props: Props) {
   function follow() {
     // The user may have scrolled just now. The browser reports it later.
     noticeScroll();
-    if (following.current) scrollToEnd();
+    if (spot.current) scrollToSpot(spot.current);
+    else if (following.current) scrollToEnd();
+  }
+
+  function readSpot(): Spot | undefined {
+    if (following.current) return undefined;
+    const { top } = scroller.current!.getBoundingClientRect();
+    const parts = [...content.current!.children].map((part) => part.getBoundingClientRect());
+    const index = parts.findIndex(({ bottom }) => bottom > top);
+    return index === -1 ? undefined : { index, above: top - parts[index]!.top };
+  }
+
+  /** What is above can still get longer, for example when a graph appears. */
+  function scrollToSpot({ index, above }: Spot) {
+    const part = content.current!.children[index];
+    if (!part) return;
+    const element = scroller.current!;
+    element.scrollBy({ top: part.getBoundingClientRect().top - element.getBoundingClientRect().top + above });
+    lastTop.current = element.scrollTop;
   }
 
   function scrollToEnd() {
@@ -98,6 +123,8 @@ export function Messages(props: Props) {
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
+    if (sent === 0 && spot.current) return;
+    spot.current = undefined;
     following.current = true;
     scrollToEnd();
   }, [sent]);
@@ -129,6 +156,7 @@ export function Messages(props: Props) {
   function noticeScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
     const distance = scrollHeight - scrollTop - clientHeight;
+    if (scrollTop !== lastTop.current) spot.current = undefined;
     if (scrollTop < lastTop.current) {
       // Even a little way up means reading back, as a scroll begins small. When the content gets
       // shorter the view moves up by itself, but stays at the end.
@@ -148,15 +176,16 @@ export function Messages(props: Props) {
           {results.map((result, at) => (
             <Fragment key={at}>{renderResult(result)}</Fragment>
           ))}
+          {role === "user" && placedAt(id).map(renderPlaced)}
           {role === "user" && <OwnMessage message={message} />}
         </Fragment>
       );
     }
     if (message.role === "user") {
       if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} />;
-      if (opening === "manager") {
+      if ("name" in opening) {
         return (
-          <Line key={message.id} person={people()}>
+          <Line key={message.id} person={opening}>
             <p className="order">{message.text}</p>
           </Line>
         );
@@ -213,7 +242,8 @@ export function Messages(props: Props) {
       <div className="column" aria-live="polite" ref={content}>
         {messages.map((message, index) => (
           <Fragment key={message.id}>
-            {message.role === "user" && placedAt(message.id).map(renderPlaced)}
+            {/* Results come before what the user has said with them, and before what is about them. */}
+            {message.role === "user" && !message.results && placedAt(message.id).map(renderPlaced)}
             {renderMessage(message, index)}
           </Fragment>
         ))}
@@ -289,6 +319,8 @@ type LineProps = {
   person: Person;
   /** Whether the same person has just spoken. The face and the name are then left out */
   goesOn?: boolean;
+  /** Which thread it comes from, if not this one */
+  topic?: ReactNode;
   /** The words that the user can reply to */
   said?: string;
   /** The request that they belong to, if they stand in a conversation of tsukibito */
@@ -297,12 +329,13 @@ type LineProps = {
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, said, request, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, topic, said, request, children }: LineProps) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
   const about: Omit<Said, "text"> = { name, request: request ?? null };
   return (
     <div className="line" data-said={said === undefined ? undefined : JSON.stringify(about)}>
+      {topic}
       {goesOn ? <span /> : <Face shape={shape} />}
       <div>
         {!goesOn && (

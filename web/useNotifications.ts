@@ -4,6 +4,7 @@ import type { Project } from "../shared/projects.ts";
 import { useTexts } from "./language.ts";
 import { describeNews, newsOf, wantsNews, type News } from "./news.ts";
 import { chatLink } from "./place.ts";
+import { needsLook } from "./requests.ts";
 
 declare global {
   interface Window {
@@ -44,7 +45,7 @@ export function useNotifications(
       // tsukibito tells what came out of the requests that it made.
       const place = request?.askedBy?.chatId ?? id;
       // The list may arrive only after the user has read the answer and moved on.
-      const seen = isRead && !request.pullRequests.some(({ needsWork }) => needsWork);
+      const seen = isRead && !request.pullRequests.some(needsLook);
       const open = openChats.includes(id) || openChats.includes(place);
       if (document.hasFocus() && (seen || open)) continue;
 

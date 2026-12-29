@@ -1,11 +1,11 @@
-import type { Activity, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
-import type { Project } from "../shared/projects.ts";
+import type { Project, ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { currentStep } from "../shared/steps.ts";
 import { ask } from "./ApprovalCard.tsx";
-import { describeStanding } from "./PullRequestLine.tsx";
+import { describeStanding } from "./Made.tsx";
 
 const URGENCY = ["waiting", "working", "queued", "done"];
 
@@ -19,6 +19,12 @@ export function firstQuestion({ inquiry }: ChatSummary): string | undefined {
   return inquiry?.questions[0]?.question;
 }
 
+/** The results that a thread has made, with those of everybody who helps */
+export function madeIn({ id, request }: ChatSummary, files: ProjectFile[]): ProjectFile[] {
+  const ids = [id, ...(request?.parts ?? []).map((part) => part.id)];
+  return files.filter(({ kind, chatId }) => kind === "files" && chatId !== undefined && ids.includes(chatId));
+}
+
 /** What needs the user comes first, then what is in progress. Otherwise keeps the order. */
 export function byUrgency(chats: ChatSummary[]): ChatSummary[] {
   const rank = (chat: ChatSummary) => URGENCY.indexOf(stateOf(chat) ?? "done");
@@ -30,8 +36,24 @@ export function isOpen(chat: ChatSummary): boolean {
   return (stateOf(chat) ?? "done") !== "done" || !!chat.request?.unread;
 }
 
+/** Those who help with a request are up to whoever is in charge of it. */
 export function needsUser(chat: ChatSummary): boolean {
-  return stateOf(chat) === "waiting";
+  return stateOf(chat) === "waiting" && !chat.request?.helps;
+}
+
+/** What whoever works on a request needs a permission for, and those who help */
+export function approvalsOf({ approvals, parts = [] }: ExpertRequest): Approval[] {
+  return [...approvals, ...parts.flatMap(({ approvals }) => approvals)];
+}
+
+/** The requests without their parts. What the parts have made stands with them. */
+export function threadsOf(chats: ChatSummary[]): (ChatSummary & { request: ExpertRequest })[] {
+  const byId = new Map(chats.map(({ id, request }) => [id, request]));
+  return chats.flatMap(({ request, ...chat }) => {
+    if (!request || request.helps) return [];
+    const parts = request.parts?.flatMap(({ id }) => byId.get(id)?.pullRequests ?? []) ?? [];
+    return { ...chat, request: { ...request, pullRequests: [...request.pullRequests, ...parts] } };
+  });
 }
 
 /** Why a request hasn't begun yet, or doesn't go on. `limited` means that a usage limit holds it back. */
@@ -58,7 +80,7 @@ export function describeProgress(
   const question = firstQuestion(chat);
   if (question) return texts.home.asks(name, question);
   if (!request) return "";
-  const { state, approvals, pullRequests, steps, conclusion = "" } = request;
+  const { state, pullRequests, steps, conclusion = "" } = request;
   const review = describeReview(request, texts);
   if (state === "working") {
     if (!steps) return texts.home.working(name);
@@ -70,9 +92,10 @@ export function describeProgress(
     return describeWait(name, project, chat.resumesAt !== undefined, texts);
   }
   if (state === "done") return review ?? conclusion;
-  if (approvals[0]) return texts.home.asks(name, ask(approvals[0], texts));
+  const [approval] = approvalsOf(request);
+  if (approval) return texts.home.asks(name, ask(approval, texts));
   if (review) return review;
-  const needy = pullRequests.find(({ needsWork }) => needsWork);
+  const needy = pullRequests.find(needsLook);
   return needy ? describePullRequest(needy, texts) : texts.home.awaitsReply(name);
 }
 
@@ -90,10 +113,11 @@ export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest
 /** The same as `describeProgress`, but in words that go after a name, and with what the expert does */
 export function describeStep(chat: ChatSummary, project: Project | undefined, texts: Texts): string {
   const request = chat.request!;
-  const { state, problem, approvals, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
+  const { state, problem, pullRequests, activity, steps, stopped, conclusion, gist = "" } = request;
   const { list } = texts.project;
   if (problem) return explain(texts, problem);
-  if (approvals[0]) return ask(approvals[0], texts);
+  const [approval] = approvalsOf(request);
+  if (approval) return ask(approval, texts);
   const question = firstQuestion(chat);
   if (question) return question;
   if (state === "working") {
@@ -107,9 +131,10 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   }
   const review = describeReview(request, texts);
   if (review) return review;
-  if (state === "done") return conclusion || gist;
-  const needy = pullRequests.find(({ needsWork }) => needsWork);
-  if (needy) return describePullRequest(needy, texts);
+  const refused = refusedMerge(request);
+  if (refused) return describePullRequest(refused, texts);
+  // What a pull request needs stands beside its number.
+  if (state === "done" || pullRequests.some(({ needsWork }) => needsWork)) return conclusion || gist;
   return stopped ? list.stopped : gist || list.awaitsReply;
 }
 
@@ -129,5 +154,17 @@ export function describeReview(request: ExpertRequest | undefined, { review: tex
 
 /** A pull request and how it stands, in one line */
 export function describePullRequest(pullRequest: PullRequest, texts: Texts): string {
-  return `${texts.pullRequest.name(pullRequest.number)}: ${describeStanding(pullRequest, texts)}`;
+  const { number, needsWork, merge } = pullRequest;
+  const news = !needsWork && merge.problem ? explain(texts, merge.problem) : describeStanding(pullRequest, texts);
+  return `${texts.pullRequest.name(number)}: ${news}`;
+}
+
+/** The pull request that the app was to merge and didn't */
+export function refusedMerge({ pullRequests }: ExpertRequest): PullRequest | undefined {
+  return pullRequests.find(({ needsWork, merge }) => !needsWork && merge.problem);
+}
+
+/** Whether the user has to know what has come of it */
+export function needsLook({ needsWork, merge }: PullRequest): boolean {
+  return needsWork || merge.problem !== null;
 }

@@ -1,4 +1,4 @@
-import type { SystemMessageConfig } from "@github/copilot-sdk";
+import type { SystemMessageConfig } from "@microsoft/copilot-sdk";
 
 /** Parts of the SDK's instructions that this app has no use for. They would be sent every time */
 const UNUSED_BLOCKS = [

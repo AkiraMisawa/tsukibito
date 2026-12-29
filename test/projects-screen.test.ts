@@ -25,7 +25,7 @@ import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./ha
 const STOCK = "Instructions for stock";
 
 /** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 const heading = (name: string) => page.getByRole("heading", { name, exact: true });
 const ask = (title: string, expert = "stock"): Call => ({
   by: "ask_expert",
@@ -75,7 +75,7 @@ test(
     await heading("Move the stock").waitFor();
     expect(await readProject()).toMatchObject({ goal: "Empty by March", experts: ["stock"] });
 
-    await pane().getByText("No requests yet").waitFor();
+    await pane().getByText("No threads yet").waitFor();
     await page.getByText('What comes first for "Empty by March"?').waitFor();
     await send("How many are there?");
     await page.getByRole("main").getByRole("region", { name: "Question" }).waitFor();
@@ -182,7 +182,7 @@ test("a project needs no experts", { tags: ["PROJ-18"] }, async () => {
   await goTo("Move the stock");
   await send("How many are there?");
   await pane().getByRole("heading", { name: "To look at 1" }).waitFor();
-  await pane().getByText("tsukibito It is 16").waitFor();
+  await pane().getByText("It is 16").waitFor();
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText("Sixteen boxes").waitFor();
   await pane().getByPlaceholder("Ask tsukibito").waitFor();
@@ -376,6 +376,34 @@ test("the page of a project fits a narrow screen", { tags: ["PROJ-2", "SCREEN-10
   expect(await tooWide()).toBeLessThanOrEqual(0);
 });
 
+test("no button or field in the settings of a project covers what is below", { tags: ["SCREEN-10"] }, async () => {
+  addExpert("stock", "Stock");
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("textbox", { name: "Goal" }).waitFor();
+  const parts = page.getByRole("navigation", { name: "Parts of the settings" }).getByRole("link");
+  const names = await parts.allTextContents();
+  /** The names of those that reach over the end of their row or their section */
+  const covering = () =>
+    page.locator("main :is(section, .row)").evaluateAll((all) =>
+      all.flatMap((around) => {
+        const end = around.getBoundingClientRect().bottom + 1;
+        const inside = [...around.querySelectorAll("button, select, input, textarea")];
+        return inside.filter((e) => e.getBoundingClientRect().bottom > end).map((e) => e.ariaLabel ?? e.textContent);
+      }),
+    );
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of names) {
+      await settingsPart(name).click();
+      await expect.poll(() => settingsPart(name).getAttribute("aria-current")).toBe("page");
+      await expect.poll(covering, { message: `${name}, ${width} wide` }).toEqual([]);
+    }
+  }
+});
+
 test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["Certainly"], calls: [ask("Count"), learn()] });
@@ -446,7 +474,7 @@ test("a key closes the pane on the right and opens it again", { tags: ["SCREEN-1
   await pane().getByRole("heading", { name: "Count" }).waitFor();
   await page.keyboard.press("ControlOrMeta+.");
   await pane().waitFor({ state: "hidden" });
-  await page.getByRole("main").getByRole("link", { name: "Count" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Count", exact: true }).click();
   await pane().getByRole("heading", { name: "Count" }).waitFor();
 
   // Another conversation leaves it closed until something is opened in it.
@@ -477,7 +505,7 @@ test("a project is paused, archived, and brought back", { tags: ["PROJ-13", "PRO
   await page.getByText("This project is paused.").waitFor();
   expect(await message().count()).toBe(0);
   await pane().getByRole("heading", { name: "In line 1" }).waitFor();
-  await page.getByText("Stock goes on when the project does.").waitFor();
+  await pane().getByText("Goes on when the project does").waitFor();
   await page.getByRole("button", { name: "Resume" }).click();
   await message().waitFor();
   await pane().getByRole("heading", { name: "Needs you 1" }).waitFor();
@@ -701,9 +729,7 @@ test("the conversation says when it goes on after a usage limit", { tags: ["CHAT
   await open();
   await goTo("Move the stock");
   await send("Count the stock");
-  const waits = "Stock waits for the end of a usage limit, and then goes on.";
-  await expect.poll(() => page.getByText(waits).count()).toBe(2);
-  expect(await pane().getByText("Goes on once a usage limit is over").count()).toBe(2);
+  await expect.poll(() => pane().getByText("Goes on once a usage limit is over").count()).toBe(2);
   await pane().getByRole("link", { name: "Count" }).click();
   await pane().getByText(/A usage limit is reached. The next try is at \d\d:\d\d/).waitFor();
   expect(await page.getByRole("alert").count()).toBe(0);
@@ -818,7 +844,7 @@ test("automatic work is set up beside the conversation", { tags: ["PROJ-12"] }, 
   await pane().getByRole("button", { name: "Save" }).click();
   await pane().getByRole("button", { name: "Run now" }).click();
   await pane().getByRole("link", { name: /Needs you/ }).waitFor();
-  await pane().getByRole("link", { name: "Requests" }).click();
+  await pane().getByRole("link", { name: "Threads" }).click();
   await pane().getByRole("link", { name: "Morning count" }).waitFor();
 
   // The page for all automatic work says where it belongs, and a change keeps it there.

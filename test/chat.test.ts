@@ -9,13 +9,14 @@ import {
   type CopilotSession,
   type PermissionHandler,
   type PermissionRequestResult,
-} from "@github/copilot-sdk";
+} from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
 import { JudgedSteps } from "../server/judgedSteps.ts";
+import { Offers } from "../server/offers.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
@@ -244,12 +245,16 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     close: async () => {},
     ...change,
   };
+  const permissions = new PermissionStore(join(home, "permissions.json"));
+  const judged = new JudgedSteps(join(home, "passed.json"));
   return new Chat(session, {
-    access: { directory: home, writable: [], folders: [], workspace: null },
+    access: { directory: home, writable: [], folders: [], closed: [], workspace: null },
     programs: [],
-    permissions: new PermissionStore(join(home, "permissions.json")),
+    permissions,
     secrets: new SecretGuard(home, host.config, () => {}),
-    judged: new JudgedSteps(join(home, "passed.json")),
+    judged,
+    offers: new Offers(join(home, "offers.json"), judged, permissions),
+    onOpened: () => {},
     // Only the user decides.
     judge: { active: false } as Judge,
     basis: null,
@@ -292,7 +297,7 @@ test("the judge decides once about the same connection of a command", { tags: ["
     return { decision: isKnown ? "allow" : "stop", reason: "It gets the packages.", step };
   };
   const judged = new JudgedSteps(join(home, "passed.json"));
-  const access = { directory: home, writable: [], folders: [], workspace: home };
+  const access = { directory: home, writable: [], folders: [], closed: [], workspace: home };
   const chat = openStub({}, { access, judged, judge: { active: true, decide } as unknown as Judge });
   const run = (command: string) => chat.review({ kind: "command", command, sandboxed: true });
   const connect = (site: string) => chat.review({ kind: "network", site });
@@ -315,10 +320,24 @@ test("the judge decides once about the same connection of a command", { tags: ["
   expect(asked).toHaveLength(3);
 
   // What the user allows holds for all connections.
-  judged.allow(chat.id, chat.state.judged.open.map(({ id }) => id));
+  judged.allow(chat.id, judged.list(chat.id).flatMap(({ id, stopped }) => (stopped ? id : [])));
   await chat.send("Go on", "gpt-5");
   for (let count = 0; count < 2; count++) expect(await connect("a.invalid")).toEqual({ allowed: true });
   expect(asked).toHaveLength(3);
+});
+
+test("an agent that only tries the same again ends up with the user", { tags: ["SAFE-24"] }, async () => {
+  const decide = vi.fn(async (question: Question): Promise<Judgement> => ({
+    ...{ decision: "stop", reason: "It isn't needed." },
+    step: question as Step,
+  }));
+  const chat = openStub({}, { judge: { active: true, decide } as unknown as Judge });
+  const open = () => chat.review({ kind: "page", url: "https://a.invalid/" });
+  for (let count = 1; count < 20; count++) expect(await open()).toMatchObject({ allowed: false });
+  expect(chat.state.approvals).toEqual([]);
+  void open();
+  await expect.poll(() => chat.state.approvals).toMatchObject([{ kind: "page", doubt: "It isn't needed." }]);
+  expect(decide).toHaveBeenCalledOnce();
 });
 
 test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {
@@ -328,12 +347,15 @@ test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { ta
   const spy = vi.spyOn(CopilotClient.prototype, "createSession");
   onTestFinished(() => spy.mockRestore());
   spy.mockImplementation(async function (this: CopilotClient, config) {
-    const onPermissionRequest: PermissionHandler = async (...given) => {
-      const answer = await config.onPermissionRequest!(...given);
+    const onRequest: PermissionHandler = async (...given) => {
+      const answer = await config.permissions!.onRequest!(...given);
       answers.push(answer as PermissionRequestResult);
       return answer;
     };
-    return (session = await createSession.call(this, { ...config, onPermissionRequest }));
+    return (session = await createSession.call(this, {
+      ...config,
+      permissions: { ...config.permissions, onRequest },
+    }));
   });
   const pages = ["a", "b", "c"].map((name) => openPage(`https://${name}.invalid/`));
   await restartWith({ words: ["Yes"], calls: pages });
@@ -393,7 +415,7 @@ test("allows nothing while a reply is being stopped", { tags: ["CHAT-2"] }, asyn
 
 test("a site that a command may reach once is asked for again later", { tags: ["SAFE-3"] }, async () => {
   const permissions = new PermissionStore(join(home, "permissions.json"));
-  const access = { directory: home, writable: [], folders: [], workspace: home };
+  const access = { directory: home, writable: [], folders: [], closed: [], workspace: home };
   const open = () => {
     const asked: string[] = [];
     const onEvent: ChatOptions["onEvent"] = (event, chat) => {

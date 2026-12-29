@@ -28,7 +28,7 @@ export function StartPage({ person, chats, projects, greeting, children }: Props
   const language = useLanguage();
   const people = usePeople();
   const own = chats.filter(({ request }) => (request?.expert ?? null) === person.id);
-  const open = byUrgency((person.id ? own : chats).filter(isOpen));
+  const open = byUrgency((person.id ? own : chats).filter((chat) => isOpen(chat) && !chat.request?.helps));
   // tsukibito's conversations about a project stand on the page of the project.
   const earlier = own
     .filter((chat) => !isOpen(chat) && (person.id || !chat.project))

@@ -15,9 +15,11 @@ import type { Attachment } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import type { Judge } from "./judge.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
+import type { Offers } from "./offers.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
 import type { SecretGuard } from "./secretGuard.ts";
+import { placesAbove } from "./sites.ts";
 
 /** What the model hears of a question that ends without an answer */
 const CLOSED = "The app was closed before the user answered.";
@@ -32,7 +34,11 @@ const ASK_AT = { inARow: 3, inAll: 20 };
 const LATEST = 3;
 
 /** What comes of a question that the user hasn't answered before. `doubt` is the same as in `Approval` */
-type Outcome = { kind: "pass" } | { kind: "stop"; reason: string } | { kind: "ask"; doubt?: string | null };
+type Outcome =
+  | { kind: "pass" }
+  /** `again` is whether the agent has tried it before */
+  | { kind: "stop"; reason: string; again?: boolean }
+  | { kind: "ask"; doubt?: string | null };
 
 type Listener = (event: ChatEvent) => void;
 
@@ -44,6 +50,9 @@ type Options = {
   secrets: SecretGuard;
   judged: JudgedSteps;
   judge: Judge;
+  offers: Offers;
+  /** Called when the judge has let a page of this site pass for the user, not in work that began by itself */
+  onOpened: (site: string) => void;
   /** What it was opened with, to compare it with what would be used now */
   basis: unknown;
   /** Puts back what the app has left out of a message to the model */
@@ -93,7 +102,7 @@ export class Chat {
       ...session.state,
       messages: session.state.messages.map(complete),
       kept: options.secrets.list(session.id).length,
-      judged: options.judged.of(session.id),
+      judged: { ...options.judged.of(session.id), offer: options.offers.of(session.id) },
     };
     this.#options = options;
     session.on((event) =>
@@ -176,9 +185,10 @@ export class Chat {
     this.#publish({ type: "kept", count: this.#options.secrets.list(this.id).length });
   }
 
-  /** Called when the judge has decided about a step, or the user about what it has stopped. */
+  /** Called when the judge has decided about a step, or the user about what it has stopped or what is suggested. */
   showJudged(): void {
-    this.#publish({ type: "judged", judged: this.#options.judged.of(this.id) });
+    const { judged, offers } = this.#options;
+    this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
   }
 
   /**
@@ -186,7 +196,10 @@ export class Chat {
    * agent waits no longer.
    */
   async review(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
+    // What is stopped at the same time isn't what the agent does this instead of.
+    const stopped = this.#state.judged.open.map(({ id }) => id);
     const verdict = await this.#check(action, givenUp);
+    if (verdict.allowed && isStep(action) && this.#options.judged.skip(this.id, stopped)) this.showJudged();
     if (action.kind === "command" && verdict.allowed) {
       this.#commands = [...this.#commands, action.command].slice(-LATEST);
     }
@@ -222,23 +235,26 @@ export class Chat {
     if (this.#mayGoOn(question, givenUp)) return true;
     const outcome = await this.#decide(question, givenUp);
     if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return true;
-    if (outcome.kind === "stop") throw new Error(describeStop(outcome.reason));
+    if (outcome.kind === "stop") throw new Error(describeStop(outcome));
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
     this.#waiting.set(id, answer);
     const eachTime = permissions.mustAsk(question) || undefined;
-    this.#publish({ type: "asked", approval: { id, ...question, doubt: outcome.doubt, eachTime } });
+    const { doubt } = outcome;
+    // What the judge doubts is no reason to allow more than that.
+    const below = question.kind === "page" && doubt === undefined ? placesAbove(question.site)[0] : undefined;
+    this.#publish({ type: "asked", approval: { id, ...question, doubt, eachTime, below } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
     const decision = await answer.promise;
     const scope = scopeOf(question);
-    const target = targetOf(question);
+    const target = decision === "below" && below ? { kind: "site" as const, target: below } : targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
     if (decision === "deny" && !this.#stopping) permissions.add(this.id, REFUSED + (scope ?? question.kind));
-    if (outcome.doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
+    if (doubt && decision !== "deny") this.#refusals = { inARow: 0, inAll: 0 };
     // A command can connect to a site many times.
     if (scope && decision === "once" && question.kind === "network") this.#allowedOnce.add(scope);
-    if (target && decision === "always") {
+    if (target && (decision === "always" || decision === "below")) {
       permissions.allow(target);
       permissions.use(target);
     }
@@ -275,6 +291,13 @@ export class Chat {
     if (!judge.active || isRefused || permissions.mustAsk(question)) return { kind: "ask" };
     if (isCommand && access.foreign) return { kind: "ask" };
     if (scope && this.#judged.has(scope)) return { kind: "pass" };
+    const before = judged.again(this.id, question);
+    if (before !== null) {
+      this.showJudged();
+      // This ends an agent that does nothing but try again.
+      const inAll = ++this.#refusals.inAll;
+      return inAll >= ASK_AT.inAll ? { kind: "ask", doubt: before } : { kind: "stop", reason: before, again: true };
+    }
     const asking = { id: this.id, model: this.#state.model! };
     const signals = [this.#judging.signal, ...(givenUp ? [givenUp] : [])];
     const judgement = await judge.decide(question, asking, AbortSignal.any(signals));
@@ -294,6 +317,7 @@ export class Chat {
       if (scope && question.kind === "tool" && question.readOnly) this.#judged.add(scope);
     }
     judged.add({ chatId: this.id, step, reason, stopped: decision === "stop" ? "open" : undefined });
+    if (question.kind === "page" && decision === "allow" && !this.#automatic) this.#options.onOpened(question.site);
     this.showJudged();
     return decision === "stop" ? { kind: "stop", reason } : { kind: "pass" };
   }
@@ -370,9 +394,15 @@ export class Chat {
   }
 }
 
+/** Whether the agent gets on with its work by this. Looking into files that it may read doesn't count. */
+function isStep({ kind }: Action): boolean {
+  return kind === "page" || kind === "tool" || kind === "command";
+}
+
 /** What the model hears when the judge says no */
-function describeStop(reason: string): string {
-  return `The judge of the app stopped this, not the user: ${reason}\nFind another way that respects this, or go on without it. Don't get the same done by a detour. If you can't do without it, end with what you need and why. The user can allow it below your reply.`;
+function describeStop({ reason, again }: { reason: string; again?: boolean }): string {
+  if (again) return "The user sees this below your reply now and can allow it there. End your reply, and say what you need it for.";
+  return `The app stopped this, not the user: ${reason}\nFind another way that respects this, or go on without it. Don't get the same done by a detour. If you can't do without it, do the rest first and then try exactly this again. The user can then allow it below your reply.`;
 }
 
 /**
@@ -398,4 +428,10 @@ function scopeOf(question: Question): string | null {
     case "change":
       return null;
   }
+}
+
+/** The sites whose pages the user has refused in one of the conversations with these scopes */
+export function refusedSites(scopes: string[]): string[] {
+  const start = `${REFUSED}page:`;
+  return scopes.flatMap((scope) => (scope.startsWith(start) ? scope.slice(start.length) : []));
 }

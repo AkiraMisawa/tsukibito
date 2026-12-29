@@ -6,7 +6,7 @@ import { addExpert } from "./folders.ts";
 import { FIRST, get, post, put, restartWith, settle, watchUntil } from "./harness.ts";
 
 /** What stands beside the conversation */
-const pane = () => page.getByRole("complementary", { name: "Requests, tasks and files" });
+const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 const group = (name: string) => pane().getByRole("heading", { name, exact: true });
 /** Titles of the requests in the list */
 const titles = () => pane().locator(".request b:first-of-type").allTextContents();
@@ -50,31 +50,32 @@ test(
     await group("To look at 1").waitFor();
     await group("Needs you 1").waitFor();
     expect(await titles()).toEqual(["Sell", "Count"]);
-    await row("Sell").getByText("Sales Shall I sell the pears, too?").waitFor();
-    await row("Count").getByText("Stock It is 16").waitFor();
+    await row("Sell").getByText("Shall I sell the pears, too?").waitFor();
+    expect(await row("Sell").getByTitle("In charge").textContent()).toBe("Sales");
+    await row("Count").getByText("It is 16").waitFor();
     // Copilot dates the result.
     if (ahead === 0) await row("Count").getByText("now", { exact: true }).waitFor();
     await row("Count").getByRole("img", { name: "Not opened yet" }).waitFor();
 
-    const box = pane().getByRole("searchbox", { name: "Search the requests" });
+    const box = pane().getByRole("searchbox", { name: "Search the threads" });
     await box.fill("PEARS sales");
     await expect.poll(titles).toEqual(["Sell"]);
     await box.fill("count.csv");
     await expect.poll(titles).toEqual(["Count"]);
     await box.fill("apples");
-    await pane().getByText("No request fits.").waitFor();
+    await pane().getByText("No thread fits.").waitFor();
     await box.fill("");
-    await pane().getByRole("combobox", { name: "Whose requests to show" }).selectOption("Stock");
+    await pane().getByRole("combobox", { name: "Whose threads to show" }).selectOption("Stock");
     await expect.poll(titles).toEqual(["Count"]);
 
     // A look at one request doesn't change what the list shows, and the result is no longer new.
-    await row("Count").getByRole("link", { name: "Count Stock" }).click();
+    await row("Count").getByRole("link", { name: "Count It is 16" }).click();
     await pane().getByText("Please: Count").waitFor();
     await pane().locator(".file-card", { hasText: "count.csv" }).waitFor();
     await pane().getByRole("link", { name: "Back" }).click();
     await group("Done 1").waitFor();
     expect(await titles()).toEqual(["Count"]);
-    await pane().getByRole("combobox", { name: "Whose requests to show" }).selectOption("All experts");
+    await pane().getByRole("combobox", { name: "Whose threads to show" }).selectOption("All experts");
     await pane().getByRole("region").or(pane().locator(".newest")).getByRole("link", { name: "count.csv" }).click();
     await pane().getByRole("gridcell", { name: "West" }).waitFor();
   },
@@ -101,8 +102,7 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await person("Move the stock").click();
   await page.getByText("What comes first for").waitFor();
   await send("Compare the lists");
-  await row("Compare").getByText("Stock Compare the totals (2/3)").waitFor();
-  await page.getByText("Stock is at step 2 of 3: Compare the totals.").waitFor();
+  await row("Compare").getByText("Compare the totals (2/3)").waitFor();
 
   await row("Compare").getByRole("link").click();
   const steps = pane().locator(".steps");

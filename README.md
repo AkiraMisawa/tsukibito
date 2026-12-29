@@ -6,7 +6,7 @@ What it can do:
 
 - Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
-- Bring experts, repositories and folders together in a project for one goal. Its requests stand beside the conversation, and everybody who works on it shares a memory and the results. All of it stays on your computer
+- Bring experts, repositories and folders together in a project for one goal. Each topic is a thread beside the conversation, on which several experts can work together, and everybody shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
 - See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
@@ -157,11 +157,11 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 | Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
-Then ask for what you need, one thing after the other. The requests stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the request shows them all. Click on one to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
+Then ask for what you need. tsukibito makes a thread for each topic. The threads stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands and who works on it, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the thread shows them all. Click on a thread to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 
-A request goes to the expert that fits. If none does, tsukibito does it itself in the same way, with the folders and repositories of the project. So a project also works before you have any expert.
+The expert that fits is in charge of a thread. Where it needs what others know, it asks other experts of the project and goes on with their answers, all in the same thread. If no expert fits, tsukibito is in charge itself, with the folders and repositories of the project. So a project also works before you have any expert.
 
-Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its requests, or out again.
+Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its threads, or out again.
 
 Under **Files** is what the project keeps:
 
@@ -304,12 +304,13 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 
 1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
 2. It changes files in the copy and runs commands, such as the tests, without asking you
-3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
-4. If you ask for more in the same request, it goes into the same pull request. Someone has to review and merge it: the app never does
-5. Until then the app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, the request asks for you. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
-6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request. This takes Git 2.38 or newer
+3. When it is done, you see which commands have tested the change and how they ended, what it does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. The app doesn't take the word of the expert for the tests: it knows what has run since the files changed for the last time. A change that isn't tested goes back to the expert once. If something still can't be tested, the question says that first. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. With **Always allow**, it no longer asks for changes to this repository, unless something in them isn't tested. The conversation shows afterwards which commands have tested the change, what the expert says about the architecture and your standards, and which files had conflicts. For other servers it gives you the address to open one, if the server names it
+4. If you ask for more in the same request, it goes into the same pull request
+5. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
+6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request, unless you always allow that. This takes Git 2.38 or newer
+7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
 
-If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
+If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 
@@ -320,7 +321,19 @@ Commands run in the sandbox of the SDK:
 
 Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more, such as the sign-in for a private package registry, has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the [automatic mode](#permissions), what your request needs goes ahead. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+
+**Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
+
+```json
+"sandbox": { "homeFolder": "all", "open": ["~/.npmrc", "/mnt/results"], "closed": ["~/Documents/private"] }
+```
+
+- `homeFolder` is `programs` unless you change it. With `all`, commands see everything but the usual places of keys and sign-ins, such as `.ssh`, `.aws` and `.npmrc`, browser profiles, mail and the data of the app. Fewer commands fail then, but an expert can come across private files. It also reads what others have written, such as comments on a pull request, and those could try to lead it there
+- `open` lists folders and files that commands can always read. This is the place for a sign-in that they need, such as `~/.npmrc` for a private package registry
+- `closed` lists those that neither commands nor experts read. It counts more than everything that opens them
+
+The review agent works with the code of others, so its commands see only programs, whatever you choose.
 
 The copies are deleted when you delete the conversation.
 
@@ -400,10 +413,10 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 
 Before an expert or tsukibito opens a page or runs a tool, the app decides whether you have to be asked. There are two modes, in **Settings > Permissions**:
 
-- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. What the judge stops isn't done, and you aren't asked. The agent hears why and looks for another way
+- **Automatic**, which is the usual one. A model checks each step, and what your request needs goes ahead. A tool that can change something goes ahead only if you have clearly asked for that yourself. The rest is skipped, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
-When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a judge:
+When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |
@@ -412,17 +425,20 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
 | Sites that commands in the sandbox connect to | | Yes | Yes |
-| Commands outside of the sandbox, pull requests, new experts and automatic work, standards for reviews | | | Yes |
+| Changes to a repository, as pull requests | Yes, for one repository | | Yes |
+| Commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
-The same page lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`. What you haven't used for 3 months ends by itself, and you can bring it back there.
+
+When experts often open pages of several sites that belong together, the app suggests once to allow them as one, such as `*.example.com`. The question about a page offers that, too.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The model of the automatic mode checks pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. **Automatic mode** below a conversation opens what it checked there, with its reasons, and the settings list the latest of all conversations. What was skipped also stands below the reply if the agent found no other way. There you can allow exactly that once, and the work goes on. After three steps in a row that it doesn't let pass, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The model is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 

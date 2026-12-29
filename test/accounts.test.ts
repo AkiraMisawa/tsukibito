@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import type { CopilotClient } from "@github/copilot-sdk";
+import type { CopilotClient } from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { Agent } from "../server/agent.ts";
 import { parseConfig } from "../server/config.ts";
@@ -27,56 +27,55 @@ import {
 
 const { host: github } = NOWHERE.copilot;
 
-/**
- * Pretends to be the part of the SDK that needs GitHub's answers. `ended` is how a sign-in ends. As
- * the real one, it answers before a change is saved.
- */
+/** Pretends to be the part of the SDK that needs GitHub's answers. `ended` is how a sign-in ends. */
 function fakeClient(ended: Promise<object>) {
-  const commands: object[] = [];
+  const chosen: string[] = [];
   const account = (login: string, more: object) => ({
-    accountId: login,
+    accountId: `id of ${login}`,
     login,
     host: github,
     ...more,
   });
-  let active = "first";
-  const accounts = {
-    enumerate: async () => ({
-      kind: "accounts",
-      items: [
-        account("one", { active: active === "first", selectionId: "first", health: "ok" }),
-        account("two", { active: active === "second", selectionId: "second", health: "ok" }),
-        account("three", { active: false, health: "error", statusMessage: "expired" }),
+  const { promise: asked, resolve } = Promise.withResolvers<object>();
+  resolve({ kind: "open-url", url: `${github}/login` });
+  const steps = [asked, ended];
+  const rpc = {
+    account: {
+      list: async () => [
+        account("one", { health: "available" }),
+        account("two", { health: "warning", statusMessage: "not checked" }),
+        account("three", { health: "error", statusMessage: "expired" }),
       ],
-    }),
-    set: async ({ command }: { command: { selectionId: string } }) => {
-      commands.push(command);
-      setTimeout(() => (active = command.selectionId), 50);
-    },
-    login: {
-      begin: async () => ({ flowId: "flow", step: { kind: "open-url", url: `${github}/login` } }),
-      advance: () => ended,
+      getCurrentAuth: async () => ({ authInfo: { type: "user", host: github, login: "one" } }),
+      authenticate: {
+        begin: async () => ({ flowId: "flow" }),
+        advance: () => steps.shift(),
+        cancel: async () => {},
+      },
     },
   };
-  const client = { createSession: async () => ({ rpc: { accounts } }) };
-  return { client: client as unknown as CopilotClient, commands };
+  const setActive = async ({ accountId }: { accountId: string }) => void chosen.push(accountId);
+  const client = {
+    rpc,
+    createSession: async () => ({ sessionId: "hidden", rpc: { account: { setActive } } }),
+    deleteSession: async () => {},
+  };
+  return { client: client as unknown as CopilotClient, chosen };
 }
 
 test("lists the accounts and switches to one that can be used", { tags: ["CONF-14"] }, async () => {
-  const { client, commands } = fakeClient(Promise.resolve({}));
+  const { client, chosen } = fakeClient(Promise.resolve({}));
   const accounts = new CopilotAccounts(client, github, () => {});
   expect((await accounts.view()).accounts).toMatchObject([
     { login: "one", host: "a.invalid", active: true, canUse: true, problem: null },
     { login: "two", active: false, canUse: true, problem: null },
     { login: "three", active: false, canUse: false, problem: "expired" },
   ]);
-  await accounts.use("two");
-  // Whoever stops the client now doesn't lose the choice.
-  expect((await accounts.view()).accounts[1]).toMatchObject({ login: "two", active: true });
-  expect(commands).toEqual([{ kind: "switchActive", selectionId: "second" }]);
-  await expect(accounts.use("three")).rejects.toMatchObject({
+  await accounts.use("id of two");
+  await expect(accounts.use("id of three")).rejects.toMatchObject({
     problem: { code: "account-unavailable" },
   });
+  expect(chosen).toEqual(["id of two"]);
 });
 
 test("lets Copilot use the keychain", { tags: ["CONF-25"] }, async () => {
@@ -96,20 +95,24 @@ test("lets Copilot use the keychain", { tags: ["CONF-25"] }, async () => {
 });
 
 test("ends a sign-in, and says so if it can't be kept", { tags: ["CONF-10"] }, async () => {
-  const signIn = async (result: object) => {
+  const signIn = async (step: object) => {
     const onSignedIn = vi.fn();
     const { promise, resolve } = Promise.withResolvers<object>();
-    const { client } = fakeClient(promise);
+    const { client, chosen } = fakeClient(promise);
     const accounts = new CopilotAccounts(client, github, onSignedIn);
     await accounts.signIn();
     expect((await accounts.view()).signInUrl).toBe(`${github}/login`);
-    resolve({ kind: "completed", result });
+    resolve(step);
     await vi.waitFor(async () => expect((await accounts.view()).signInUrl).toBeNull());
-    return { problem: (await accounts.view()).problem, told: onSignedIn.mock.calls.length };
+    const { problem } = await accounts.view();
+    return { problem, chosen, told: onSignedIn.mock.calls.length };
   };
-  expect(await signIn({ status: "completed" })).toEqual({ problem: null, told: 1 });
-  const refused = await signIn({ status: "plaintext-consent-required" });
-  expect(refused).toMatchObject({ problem: { code: "no-secure-storage" }, told: 0 });
+  const completed = { kind: "completed", account: { accountId: "id of four" } };
+  expect(await signIn(completed)).toEqual({ problem: null, chosen: ["id of four"], told: 1 });
+  const unsafe = await signIn({ kind: "plaintext-consent-required" });
+  expect(unsafe).toMatchObject({ problem: { code: "no-secure-storage" }, chosen: [], told: 0 });
+  const failed = await signIn({ kind: "failed", reason: "other", message: "GitHub said no" });
+  expect(failed).toMatchObject({ problem: { detail: "GitHub said no" }, chosen: [], told: 0 });
 });
 
 type Listed = { accounts: { id: string; login: string; active: boolean; canUse: boolean }[] };
@@ -135,6 +138,16 @@ test("switches between real accounts and signs out for good", { tags: ["CONF-14"
   const init = { method: "DELETE", headers: { origin: ORIGIN } };
   expect((await app.request(`${ORIGIN}/api/accounts/${one}`, init)).status).toBe(204);
   expect((await listed()).map(({ login }) => login)).toEqual(["two"]);
+});
+
+test("shows the account of a token that is meant for Copilot", { tags: ["CONF-14"] }, async () => {
+  await host.stop();
+  await startFakeGitHub();
+  vi.stubEnv("COPILOT_GITHUB_TOKEN", "github_pat_sample");
+  await start(NOWHERE);
+  expect(await listed()).toMatchObject([
+    { id: null, login: "github_pat_sample", active: true, canUse: true },
+  ]);
 });
 
 test(

@@ -565,6 +565,43 @@ h1 {
   outline-offset: -2px;
 }
 
+/* Leads back from the settings */
+.back {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 22rem;
+  min-height: var(--control);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.back:hover {
+  text-decoration: underline;
+}
+
+.back > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.back > svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.back + h1 {
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+}
+
 /* The line below the header is theirs too. */
 header > .tabs {
   align-self: stretch;
@@ -739,6 +776,13 @@ a.chat-chip:hover {
   flex: none;
   width: 2rem;
   height: 2rem;
+}
+
+.face.project {
+  fill: none;
+  stroke: var(--manager);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
 }
 
 .eyes {
@@ -1227,16 +1271,52 @@ li:nth-child(3n) .eyes {
   margin-top: 8px;
 }
 
-.stopped > div:not(.choices) {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
+/* How much is allowed for good stands together with the button for it. */
+.choices .range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
 }
 
-.stopped > div + div:not(.choices) {
-  margin-top: 10px;
-  padding-top: 10px;
+.approval .range select {
+  border: 1px solid var(--edge);
+}
+
+.approval details {
+  margin-top: 6px;
+}
+
+.approval summary {
+  color: var(--dim);
+  cursor: pointer;
+}
+
+/* What was not done although the work needs it. No box, because nothing waits for the user */
+
+.not-done {
+  margin-top: 2px;
+  padding-top: 8px;
   border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.not-done > div + div {
+  margin-top: 8px;
+}
+
+:is(.not-done, .checks) code {
+  font: 400 var(--small)/1.6 var(--mono);
+}
+
+:is(.not-done, .checks) .content {
+  margin: 2px 0 4px;
+}
+
+button.go-on {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Questions with choices */
@@ -1255,6 +1335,13 @@ li:nth-child(3n) .eyes {
 .question + .question {
   padding-top: 10px;
   border-top: 1px solid var(--rule);
+}
+
+/* The pull requests that a card is about, in line with its text */
+.question .made-list {
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
 }
 
 /* One box with a line between the choices */
@@ -1329,6 +1416,17 @@ li:nth-child(3n) .eyes {
   white-space: nowrap;
 }
 
+/* It leads out of the app. */
+a.option {
+  color: inherit;
+  text-decoration: none;
+}
+
+a.option b {
+  color: var(--link);
+  text-decoration: underline;
+}
+
 .option.own {
   align-items: center;
   cursor: text;
@@ -1360,14 +1458,14 @@ li:nth-child(3n) .eyes {
   line-height: 1.3;
 }
 
-.pick {
+.pick-one {
   display: flex;
   align-items: center;
   height: 100%;
   cursor: pointer;
 }
 
-.pick input {
+.pick-one input {
   width: 1rem;
   height: 1rem;
   margin: 0 8px 0 0;
@@ -1550,8 +1648,62 @@ blockquote b {
   background: var(--card);
 }
 
-.published .button {
+.approval .said > span {
+  display: block;
+}
+
+.tests .notice {
   margin-top: 8px;
+}
+
+.tests .notice .said {
+  color: var(--ink);
+}
+
+.tests ul {
+  margin: 8px 0 0;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  list-style: none;
+}
+
+.tests li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 3px 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+.tests ul:empty {
+  display: none;
+}
+
+.tests .missing {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+.published .button,
+.published > details {
+  margin-top: 8px;
+}
+
+.published > .notice {
+  margin: 8px 0 0;
+}
+
+.published .tests {
+  margin-bottom: 14px;
+}
+
+.published .findings {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 /* Input */
@@ -1733,6 +1885,16 @@ input::placeholder {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+button.kept {
+  min-height: 1.7rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
 }
 
 .kept,
@@ -2267,6 +2429,84 @@ footer.sending {
   display: none;
 }
 
+/*
+ * What the automatic mode has checked, beside a conversation. The conversation has no box of its own:
+ * its parts stand one below the other in a page or a pane, which gets a second column for this.
+ */
+:is(.stage, .half):has(> .checks) {
+  container: talk / inline-size;
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+}
+
+.half:not(.panel):has(> .checks) {
+  position: relative;
+}
+
+:has(> .checks) > header {
+  grid-area: 1 / 1 / auto / -1;
+}
+
+:has(> .checks) > .topic {
+  grid-area: 2 / 1;
+}
+
+:has(> .checks) > .messages {
+  grid-area: 3 / 1;
+}
+
+:has(> .checks) > footer {
+  grid-area: 4 / 1;
+}
+
+.panel.checks {
+  --width: var(--pane-width, 24rem);
+  position: relative;
+  grid-area: 2 / 2 / -1;
+  width: clamp(20rem, var(--width), 100cqw - 26rem);
+  box-shadow: none;
+}
+
+@container talk (max-width: 46rem) {
+  .panel.checks {
+    position: absolute;
+    inset: 0 0 0 auto;
+    grid-area: 2 / 1 / -1 / -1;
+    width: min(max(20rem, var(--width)), 100%);
+    box-shadow: -12px 0 32px rgb(0 0 0 / 0.16);
+  }
+}
+
+@container talk (max-width: 30rem) {
+  .panel.checks {
+    width: 100%;
+  }
+}
+
+.checks li {
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.pane.checks details {
+  margin: 0;
+}
+
+.checks details li {
+  padding: 2px 0 2px 1rem;
+  border: 0;
+}
+
+.pane.checks .scroll summary {
+  color: inherit;
+  font-size: inherit;
+}
+
+.checks .scroll > p {
+  margin-top: 16px;
+}
+
 /* A file can be as wide as a table */
 .panel.pane.reading {
   --width: var(--file-width, 50%);
@@ -2429,7 +2669,7 @@ footer.sending {
   box-shadow: none;
 }
 
-/* The requests of a project */
+/* The threads of a project */
 
 .find {
   display: flex;
@@ -2494,10 +2734,14 @@ footer.sending {
 
 .request > a {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
+  grid-template-columns: 1.15rem minmax(0, 1fr);
   gap: 0 8px;
   color: inherit;
   text-decoration: none;
+}
+
+.request > a .mark {
+  margin: 0.2rem 0 0;
 }
 
 /* A click anywhere in the row opens it. */
@@ -2525,12 +2769,6 @@ footer.sending {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.request small i {
-  margin-right: 4px;
-  color: var(--ink);
-  font-style: normal;
 }
 
 .request .ago {
@@ -2604,11 +2842,175 @@ footer.sending {
   margin-bottom: 6px;
 }
 
+.request .below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 2px 0 2px calc(1.15rem + 8px);
+}
+
 .request .made {
   position: relative;
   z-index: 1;
+  max-width: 100%;
+  margin: 2px 0;
+}
+
+/* Who works on a thread */
+.crew {
+  display: inline-flex;
+  flex-wrap: wrap;
+  vertical-align: middle;
+  gap: 0 12px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.crew + span {
+  margin-left: 14px;
+}
+
+.crew > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+:is(.crew, .call > summary) .face {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.crew .helps .face {
+  opacity: 0.55;
+}
+
+/* The thread that a post belongs to, tied to the face below it */
+.topic-link {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
   width: fit-content;
-  margin: 4px 0 2px calc(2rem + 8px);
+  max-width: 100%;
+  margin-bottom: 2px;
+  color: var(--dim);
+  font-size: var(--small);
+  text-decoration: none;
+}
+
+.topic-link::before {
+  flex: none;
+  align-self: end;
+  width: 0.9rem;
+  height: 0.6rem;
+  margin-left: 1rem;
+  border: solid var(--edge);
+  border-width: 1px 0 0 1px;
+  border-top-left-radius: 6px;
+  content: "";
+}
+
+.topic-link svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.2;
+}
+
+.topic-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.topic-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* The threads that a message has begun */
+.begun {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule);
+  color: inherit;
+  text-decoration: none;
+}
+
+/* One below the other, like the rows of a list */
+.line:has(> div > .begun) + .line:has(> div > .begun) {
+  margin-top: -14px;
+}
+
+.begun .mark {
+  margin: 0;
+}
+
+.begun:hover b {
+  text-decoration: underline;
+}
+
+.app .peek[popover] {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  width: max-content;
+  max-width: min(26rem, 100vw - 32px);
+  margin: 2px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.peek .steps {
+  padding: 0;
+}
+
+.peek .steps p {
+  margin-left: calc(1.15rem + 6px);
+  color: var(--dim);
+}
+
+.peek .acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* What whoever is in charge of a thread has asked someone else */
+.call {
+  padding: 2px 0 6px 10px;
+  border-left: 2px solid var(--rule);
+}
+
+.call > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: var(--small);
+  cursor: pointer;
+}
+
+.call .order {
+  font-size: var(--small);
+}
+
+.call .line {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 4px;
+}
+
+.call .line > .face {
+  display: none;
 }
 
 .made-item {
@@ -2648,6 +3050,10 @@ footer.sending {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.made-item .needy {
+  color: var(--wait);
 }
 
 .made-list {
@@ -3721,30 +4127,6 @@ i.meeting {
 }
 
 /* A project in which nothing goes on */
-.pull-request {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  margin-bottom: 6px;
-  padding: 4px 4px 4px 10px;
-  border-radius: var(--corner);
-  background: var(--card);
-  font-size: var(--small);
-}
-
-.pull-request.needy {
-  background: var(--wait-back);
-}
-
-.pull-request p {
-  flex: 1 1 240px;
-}
-
-.pull-request small {
-  display: block;
-}
-
 .on-comments {
   display: flex;
   align-items: center;
@@ -4421,6 +4803,28 @@ i.automatic {
 
 .record > button {
   justify-self: start;
+}
+
+.record h4 {
+  margin: 8px 0 0;
+  font-size: inherit;
+}
+
+.record li.permission {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.record li.permission > div {
+  display: grid;
+}
+
+.record details {
+  border-top: 1px solid var(--rule);
+}
+
+.record details > summary {
+  padding: 6px 0;
+  cursor: pointer;
 }
 
 .record form {

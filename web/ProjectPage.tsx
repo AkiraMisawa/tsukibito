@@ -101,6 +101,7 @@ export function ProjectPage(props: Props) {
           expertId={request.request!.expert}
           project={project}
           renderFile={renderFile}
+          files={files}
           inPane
           problem={paneProblem}
           onProblem={setPaneProblem}
@@ -169,6 +170,7 @@ export function ProjectPage(props: Props) {
           expertId={null}
           project={project}
           renderFile={renderFile}
+          files={files}
           besideId={paneOpen ? open.request : null}
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
@@ -229,7 +231,9 @@ function Load({ chats, limit, usage }: LoadProps) {
   const allTexts = useTexts();
   const texts = allTexts.project.load;
   const language = useLanguage();
-  const count = (state: string) => chats.filter(({ request }) => request?.state === state).length;
+  // Whoever waits for those who help leaves the room to them.
+  const own = chats.flatMap(({ request }) => (request && !request.waitsForParts ? request : []));
+  const count = (state: string) => own.filter((request) => request.state === state).length;
   const working = count("working");
   const queued = count("queued");
   return (

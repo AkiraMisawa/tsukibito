@@ -49,6 +49,7 @@ import { useOpenChats } from "./useOpenChats.ts";
 import { emptyOverview, useOverview } from "./useOverview.ts";
 import { usePane, type Pane } from "./usePane.ts";
 import { useRoster } from "./useRoster.ts";
+import { useWayBack } from "./useWayBack.ts";
 
 type Props = {
   /** null if they can't be read */
@@ -92,6 +93,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     isLoaded ? namesInPane(place) || open.request !== null : undefined,
     !!chat?.request?.review || (!!project && !inProjectSettings),
   );
+  const back = useWayBack(inSettings, chat?.title ?? project?.name);
   /** The request that is on the screen beside a conversation */
   const besideId = pane?.isOpen ? open.request : null;
   useNotifications(isLoaded ? chats : undefined, projects, [open.talk, besideId]);
@@ -149,6 +151,19 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (inSettings) {
       return (
         <>
+          {back && (
+            <a
+              className="back"
+              href={back.link || homeLink}
+              aria-label={back.title && texts.settings.backTo(back.title)}
+              title={`${back.title ? texts.settings.backTo(back.title) : texts.settings.back} (Esc)`}
+            >
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M10 3L5 8l5 5" />
+              </svg>
+              <span>{back.title ?? texts.settings.back}</span>
+            </a>
+          )}
           <h1>{texts.sidebar.settings}</h1>
           <Tabs label={texts.settings.views.label} tabs={settingsTabs()} />
         </>

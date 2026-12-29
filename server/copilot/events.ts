@@ -1,4 +1,4 @@
-import type { CopilotSession, SessionEvent, UserMessageEvent } from "@github/copilot-sdk";
+import type { CopilotSession, SessionEvent, UserMessageEvent } from "@microsoft/copilot-sdk";
 import {
   addUsage,
   applyChatEvent,

@@ -5,12 +5,10 @@ import { useTexts } from "./language.ts";
 
 const PickGrid = lazy(() => import("./PickGrid.tsx"));
 
-const LETTERS = "ABCDEFG";
+export const LETTERS = "ABCDEFG";
 
 type Props = {
   inquiry: Inquiry;
-  /** Where to see the work of who asks, if that isn't on the screen */
-  work?: string;
   onAnswer: (answers: string[]) => void;
   /** The user wants to know more before deciding. */
   onAsk: (question: string) => void;
@@ -21,7 +19,7 @@ type Props = {
 type Choice = { picked: string[]; written: string };
 
 /** Lets the user decide something, with choices and in their own words. */
-export function InquiryCard({ inquiry: { questions }, work, onAnswer, onAsk, onClose }: Props) {
+export function InquiryCard({ inquiry: { questions }, onAnswer, onAsk, onClose }: Props) {
   const texts = useTexts().inquiry;
   const [choices, setChoices] = useState(() => questions.map(recommended));
   const [first] = questions as [InquiryQuestion];
@@ -99,11 +97,6 @@ export function InquiryCard({ inquiry: { questions }, work, onAnswer, onAsk, onC
         <button type="button" className="plain" onClick={() => onAsk(first.question)}>
           {texts.askFirst}
         </button>
-        {work && (
-          <a className="plain" href={work}>
-            {texts.seeWork}
-          </a>
-        )}
         <button type="button" className="plain" onClick={onClose}>
           {texts.close}
         </button>
@@ -118,16 +111,17 @@ function recommended({ options }: InquiryQuestion): Choice {
 
 type OptionProps = {
   letter: string;
-  /** Names the options that belong together */
-  group: string;
-  picked: boolean;
+  /** Names the options that belong together, if one is chosen before the answer is sent */
+  group?: string;
+  picked?: boolean;
   onPick?: () => void;
   /** Set if picking it is the answer */
   onAnswer?: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 };
 
-function Option({ letter, group, picked, onPick, onAnswer, children }: OptionProps) {
+export function Option({ letter, group, picked, onPick, onAnswer, disabled, children }: OptionProps) {
   const content = (
     <>
       <span className="letter" aria-hidden="true">
@@ -138,7 +132,7 @@ function Option({ letter, group, picked, onPick, onAnswer, children }: OptionPro
   );
   if (onAnswer) {
     return (
-      <button type="button" className="option" onClick={onAnswer}>
+      <button type="button" className="option" disabled={disabled} onClick={onAnswer}>
         {content}
       </button>
     );
@@ -161,7 +155,7 @@ type OwnAnswerProps = {
 };
 
 /** An answer in the user's own words. It belongs to this question, whatever else goes on around it. */
-function OwnAnswer({ letter, question, text, onChange, onAnswer }: OwnAnswerProps) {
+export function OwnAnswer({ letter, question, text, onChange, onAnswer }: OwnAnswerProps) {
   const texts = useTexts().inquiry;
   const isWritten = text.trim() !== "";
   return (

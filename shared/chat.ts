@@ -30,6 +30,8 @@ export type Message = {
   files?: string[];
   /** Set when the message continues an earlier request to an expert */
   requestId?: string;
+  /** What an expert was asked to do. `text` is only its title */
+  order?: string;
   /** What came out of requests to experts since the message before */
   results?: RequestResult[];
   graph?: Graph;
@@ -65,7 +67,28 @@ export type PublishedChange = {
   url: string | null;
   /** Whether the pull request exists */
   opened: boolean;
+  /** Set if the user wasn't asked, because they have allowed that for good. What they would have seen */
+  unasked?: { structure: string; checks: Check[]; tests: Tests; conflicts: string[] };
 };
+
+/** What the app knows about the tests of a change. Only "partly" and "untested" need the user in any case */
+export type Tests = {
+  /** "unneeded" if it only changes texts for people and pictures */
+  standing: "passed" | "partly" | "untested" | "unneeded";
+  /** The commands that the expert names */
+  tried: Tried[];
+  /** What couldn't be tested and why, in the words of the expert */
+  said?: string;
+};
+
+/** "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended */
+export type Tried = {
+  command: string;
+  result: "passed" | "failed" | "outdated" | "hidden" | "not-run";
+  exitCode?: number;
+};
+
+export const isUntested = ({ standing }: Tests): boolean => standing === "partly" || standing === "untested";
 
 /** An attachment on its way from the UI to the server */
 export type UploadedFile = {
@@ -115,6 +138,8 @@ export type Question =
       title?: string;
       /** How many tokens all such work may use per day */
       tokensPerDay: number;
+      /** Whether the user is asked before a change is published */
+      asksBefore: boolean;
     }
   /** To run it with all the rights of the user */
   | { kind: "command"; command: string }
@@ -139,7 +164,10 @@ export type Question =
   /** To publish a change to a repository */
   | {
       kind: "change";
+      /** Its name */
       repository: string;
+      /** The server and the path, whatever the address looks like */
+      place: string;
       title: string;
       description: string;
       branch: string;
@@ -155,6 +183,7 @@ export type Question =
       structure: string;
       /** The answers to the standards for the repository */
       checks: Check[];
+      tests: Tests;
       files: FileChange[];
     };
 
@@ -175,10 +204,13 @@ export type Approval = Question & {
   doubt?: string | null;
   /** Whether the user wants to be asked each time, so that they can only allow it once */
   eachTime?: boolean;
+  /** The sites of the same owner that the user can allow for good together with this one, such as "*.example.com" */
+  below?: string;
 };
 
-/** Allow once, for the rest of the conversation or for good, or deny */
-export type Decision = "once" | "session" | "always" | "deny";
+/** Allow once, for the rest of the conversation or for good, by itself or with all of `below`, or deny */
+export const approvalDecisions = ["once", "session", "always", "below", "deny"] as const;
+export type Decision = (typeof approvalDecisions)[number];
 
 /** The tool being run. `server` is set for tools of an MCP server */
 export type Activity = { tool: string; server?: string };
@@ -297,6 +329,12 @@ export type ExpertRequest = {
   /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
+  /** Set if it is a part of a thread that someone else is in charge of. The id of the request to them */
+  helps?: string;
+  /** Its parts, oldest first. Not set if nobody helps */
+  parts?: RequestPart[];
+  /** Whether only those who help are at work, or will be */
+  waitsForParts?: boolean;
   /** Set if it started by itself. The id of the trigger */
   trigger?: string;
   /** Set if the review agent began by itself */
@@ -323,6 +361,8 @@ export type ExpertRequest = {
   pullRequests: PullRequest[];
   /** Set if the expert begins by itself with what is new on them */
   onComments?: OnComments;
+  /** Whether the user is asked before the expert adds something to them */
+  asksBefore: boolean;
   /** Set if it is a review of a pull request, which the review agent does */
   review?: ReviewStanding;
   /** Included so the user can also answer from the conversation that made the request */
@@ -332,6 +372,9 @@ export type ExpertRequest = {
   /** What the user has said to the expert in a conversation of tsukibito, until it has answered */
   replies?: PendingReplies;
 };
+
+/** What someone else does for whoever is in charge of a request. It is a request of its own */
+export type RequestPart = Pick<ExpertRequest, "expert" | "approvals"> & { id: string };
 
 export type PendingReplies = {
   /** The conversation that shows them */

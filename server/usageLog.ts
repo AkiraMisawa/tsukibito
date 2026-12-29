@@ -51,6 +51,14 @@ export class UsageLog {
     }
   }
 
+  /** Tokens that conversations have used, all of them together */
+  total(chatIds: string[]): number {
+    return this.months()
+      .flatMap((month) => this.read(month))
+      .filter(({ chatId }) => chatIds.includes(chatId))
+      .reduce((sum, { input, output }) => sum + input + output, 0);
+  }
+
   /** Newest first */
   months(): string[] {
     return readdirSync(this.#directory)

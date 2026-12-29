@@ -24,8 +24,11 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
 const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it, with ask_for_decision if you can offer choices`;
+/** For an expert who helps with the request of someone else */
+const helpingRule = (asker: string) =>
+  `Your answer goes to ${asker}, who is in charge of this work and puts it together. Once it is complete, call finish_request with a one-line conclusion before it. If something only ${asker} or the user can say is missing, ask for it in your answer instead`;
 
-const knowledgeRules = (directory: string) => `# How to work
+const knowledgeRules = (directory: string, finishing: string) => `# How to work
 Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 1. Read what the index below points to. Use a skill if one fits. Reuse what helps from similar requests (find_requests)
 2. Check what may be out of date against its source
@@ -38,7 +41,7 @@ Your folder is ${directory}, with facts in knowledge/ and procedures in skills/.
 4. Write skills/<name>/SKILL.md only for a procedure the user explained or that took several attempts. Start with name and description (when to use it) between --- lines. Facts stay in knowledge/
 5. ${READING_RULE}
 6. ${STEPS_RULE}
-7. ${FINISHING_RULE}`;
+7. ${finishing}`;
 
 const ABOUT_PULL_REQUESTS = `The app watches the pull requests of experts, and find_requests says how they stand. Only the request that opened one can change it. So whatever the user wants about it, such as to act on feedback or to resolve conflicts, continue that request: its expert can read what others say itself. If it should do that by itself, use begin_on_comments.`;
 
@@ -51,8 +54,9 @@ export function managerInstructions(
   servers: string[],
   { hasCode, project, files }: { hasCode: boolean; project?: ProjectProfile; files: ProjectFile[] },
 ): string {
-  const available = experts.filter(({ problem }) => !problem);
-  const list = available.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`);
+  const work = project
+    ? "Hand each topic to the expert whose field is closest with ask_expert, as one request. If it spans several experts, that one asks the others itself. Ask about several topics at once."
+    : "Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another.";
   const whenNoneFits = project
     ? "If no expert fits, use ask_expert without naming one: you then do the work yourself in the background, where you can open files."
     : "If no expert fits, do the work yourself, with find_knowledge and find_requests.";
@@ -62,8 +66,8 @@ ${MANNERS}
 ${timeZone()}
 
 # Experts
-Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another. The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
-${list.join("\n") || "There are none yet."}
+${work} The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
+${listExperts(experts) || "There are none yet."}
 
 If an expert should start by itself, at set times or once files such as batch results are complete, set it up with save_trigger.${hasCode ? `\n\n${ABOUT_PULL_REQUESTS}` : ""}
 
@@ -85,7 +89,24 @@ type RequestPlace = {
   automatic: boolean;
   /** The task of the user that the request is about */
   task?: Task;
+  /** The experts that it can ask for a part of the work */
+  others: Expert[];
+  /** Set if it helps with the request of someone else, who has this name */
+  asker?: string;
 };
+
+function listExperts(experts: Expert[]): string {
+  return experts.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`).join("\n");
+}
+
+/** For whoever is in charge of a request in a project */
+function helpFrom(others: Expert[]): string {
+  if (others.length === 0) return "";
+  return `# Other experts
+You are in charge of this request. If a part needs the knowledge or code of another expert, ask them with ask_expert instead of working it out yourself. They work in the background: do the rest, then end your reply without waiting. You get their answers and go on. The user sees them, so say only what follows
+${listExperts(others)}
+`;
+}
 
 /** Instructions for whoever works on a request */
 export function requestInstructions({ expert, ...place }: RequestPlace): string {
@@ -93,7 +114,7 @@ export function requestInstructions({ expert, ...place }: RequestPlace): string 
 }
 
 /** For tsukibito, when it does a request itself */
-function ownInstructions({ repositories, project, files }: Omit<RequestPlace, "expert">): string {
+function ownInstructions({ repositories, project, files, others }: Omit<RequestPlace, "expert">): string {
   return `You are "tsukibito", who manages the user's work with the help of experts. You do one request that fits none of them, in the background. It comes from your conversation with the user, or from the user directly.
 ${MANNERS}
 ${timeZone()}
@@ -104,24 +125,26 @@ ${timeZone()}
 3. ${STEPS_RULE}
 4. ${FINISHING_RULE}
 
+${helpFrom(others)}
 ${repositories.length > 0 ? codeRules(repositories) : ""}
 ${project ? projectForRequest(project, files) : ""}`;
 }
 
 function expertInstructions(
   expert: ExpertProfile,
-  { repositories, project, files, automatic, task }: Omit<RequestPlace, "expert">,
+  { repositories, project, files, automatic, task, others, asker }: Omit<RequestPlace, "expert">,
 ): string {
   const folders = expert.folders.map(
     ({ name, path }) => `- ${name}: ${path ?? "not allowed yet. If you need it, ask the user to set it in your settings"}`,
   );
-  return `You are "${expert.name}", one of the experts who help the user. Requests come from tsukibito, who manages the experts, or from the user directly.
+  return `You are "${expert.name}", one of the experts who help the user. Requests come from ${asker ? "another expert" : "tsukibito, who manages the experts"}, or from the user directly.
 Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
 ${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
-${knowledgeRules(expert.directory)}
+${knowledgeRules(expert.directory, asker ? helpingRule(asker) : FINISHING_RULE)}
 
+${helpFrom(others)}
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
 ${repositories.length > 0 ? codeRules(repositories) : ""}
 ${expert.instructions}

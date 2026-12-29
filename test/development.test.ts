@@ -19,6 +19,7 @@ import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
+import type { Allowed, Target } from "../shared/permissions.ts";
 import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
@@ -29,7 +30,9 @@ import {
   changeSetting,
   createChat,
   FIRST,
+  get,
   home,
+  host,
   ORIGIN,
   post,
   restartWith,
@@ -37,6 +40,7 @@ import {
   watchUntil,
   WITH_CLAUDE,
 } from "./harness.ts";
+import { passTests } from "./published.ts";
 
 type SandboxModule = { hasSandbox: (...args: never[]) => Promise<boolean> };
 
@@ -64,6 +68,7 @@ const propose = (more: object = {}): Call => ({
     title: "Round prices",
     description: "Prices were not rounded",
     branch: "round-prices",
+    tests: ["npm test"],
     ...ANSWERS,
     ...more,
   },
@@ -93,6 +98,13 @@ async function talk(id: string, decision: Decision | ((question: Approval) => De
     await post(`/api/chats/${id}/approvals/${question.id}`, { decision: answer });
   }
 }
+
+const takeBack = (target: Target) =>
+  app.request(`${ORIGIN}/api/permissions`, {
+    method: "DELETE",
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify(target),
+  });
 
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 
@@ -227,6 +239,126 @@ test("a change becomes a pull request once the user allows it", { tags: ["DEV-7"
   expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
 });
 
+const placeIn = ({ address }: FakeForge) => `${new URL(address).host}/acme/pricer`;
+const allowPlace = (forge: FakeForge) => post("/api/permissions", [{ kind: "repository", target: placeIn(forge) }]);
+
+type Publishing = { call?: Call; answer?: Decision; isTested?: boolean };
+
+/** Changes a file and has the expert propose that. */
+async function publish(id: string, file: string, { call = propose(), answer = "deny", isTested = true }: Publishing = {}) {
+  writeFileSync(file, `${randomUUID()}\n`);
+  await restartWith({ words: ["ok"], calls: [call] });
+  if (isTested) await passTests(id, dirname(file));
+  const { questions, state } = await talk(id, answer);
+  return { questions, change: state.messages.findLast(({ role }) => role === "change")?.change };
+}
+
+test("changes to a repository go out without a question if the user allows that for good", { tags: ["DEV-7", "DEV-17", "SAFE-16"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const first = await publish(id, copy("price.txt"), { answer: "always" });
+  expect(first.questions).toMatchObject([{ kind: "change", repository: "pricer", place: placeIn(forge) }]);
+  // The user has seen it.
+  expect(first.change).toMatchObject({ opened: true });
+  expect(first.change).not.toHaveProperty("unasked");
+  expect(await get<Allowed[]>("/api/permissions")).toMatchObject([{ kind: "repository", target: placeIn(forge), uses: 1 }]);
+
+  const second = await publish(id, copy("price.txt"));
+  expect(second.questions).toEqual([]);
+  expect(lastBody()).toContain("The user wasn't asked");
+  const checks = expect.arrayContaining([expect.objectContaining({ verdict: "broken" })]);
+  const tests = { standing: "passed", tried: [{ command: "npm test", result: "passed" }] };
+  const unasked = { structure: ANSWERS.structure, checks, tests, conflicts: [] };
+  expect(second.change).toMatchObject({ opened: true, unasked });
+  expect(forge.pullRequests).toHaveLength(1);
+});
+
+test("the user is asked about a change that isn't tested, whatever they have allowed", { tags: ["DEV-17", "DEV-26"] }, async () => {
+  const forge = await startFakeForge();
+  await allowPlace(forge);
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  // That can't be allowed for good, so the next one is asked about, too.
+  for (const answer of ["always", "once"] as const) {
+    const { questions, change } = await publish(id, copy("price.txt"), { answer, isTested: false });
+    expect(questions).toMatchObject([{ kind: "change", tests: { standing: "untested" } }]);
+    expect(change).not.toHaveProperty("unasked");
+  }
+  expect(await get<Allowed[]>("/api/permissions")).toMatchObject([{ kind: "repository", uses: 0 }]);
+  expect((await publish(id, copy("price.txt"))).questions).toEqual([]);
+});
+
+test("that holds in every conversation, and for no other repository", { tags: ["DEV-17"] }, async () => {
+  const forge = await startFakeForge();
+  await allowPlace(forge);
+  const other = join(home, "tools.git");
+  await git(["clone", "--quiet", "--bare", forge.address, other]);
+  addExpert("dev", "Developer", `repositories: [${forge.address}, ${other}]\n`);
+  await restartWith({ words: ["ok"], calls: [OPEN, { name: "open_repository", args: { repository: "tools" } }] });
+  const id = await createChat({ expert: "dev" });
+  await talk(id);
+  expect((await publish(id, copy("price.txt"))).questions).toEqual([]);
+  expect(forge.pullRequests).toHaveLength(1);
+  const elsewhere = await publish(id, copy("..", "tools", "price.txt"), { call: propose({ repository: "tools" }) });
+  expect(elsewhere.questions).toMatchObject([{ kind: "change", repository: "tools" }]);
+});
+
+test("what is secret or has no answer to the standards stays here all the same", { tags: ["DEV-13", "DEV-17", "SAFE-14", "SAFE-17"] }, async () => {
+  const forge = await startFakeForge();
+  await allowPlace(forge);
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  await publish(id, copy("price.txt"), { call: propose({ structure: undefined }) });
+  expect(lastBody()).toContain("Nothing was taken");
+  await publish(id, copy("server.key"));
+  expect(lastBody()).toContain("The app has not done this");
+  rmSync(copy("server.key"));
+  await takeBack({ kind: "repository", target: placeIn(forge) });
+  expect((await publish(id, copy("price.txt"))).questions).toHaveLength(1);
+  expect(forge.pullRequests).toEqual([]);
+});
+
+test("every address of a repository is the same for a permission", { tags: ["DEV-17"] }, async () => {
+  await post("/api/permissions", [{ kind: "repository", target: "git.example.com/acme/pricer" }]);
+  const agent = await host.agent;
+  const same = ["https://git.example.com/acme/pricer.git", "git@git.example.com:Acme/Pricer.git", "ssh://git@git.example.com:22/acme/pricer/"];
+  expect(same.map((address) => agent.mayPublish(address))).toEqual([true, true, true]);
+  const others = ["https://git.example.com/acme/pricer-2", "https://example.com/acme/pricer", "https://git.example.com:8443/acme/pricer", "/srv/git.example.com/acme/pricer"];
+  expect(others.map((address) => agent.mayPublish(address))).toEqual([false, false, false, false]);
+});
+
+test("a change that isn't tested goes back to the expert once", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "2\n");
+  const untested = "There is no browser on this computer";
+  await restartWith({ words: ["ok"], calls: [propose(), propose({ untested })], insists: false });
+  const { questions } = await talk(id);
+  // The first time, only the expert has heard of it.
+  expect(outputs().at(-2)).toContain("The user hasn't seen this yet, because it isn't tested:\n- npm test: has not run");
+  const tests = { standing: "untested", tried: [{ command: "npm test", result: "not-run" }], said: untested };
+  expect(questions).toMatchObject([{ kind: "change", tests }]);
+  expect(forge.pullRequests).toHaveLength(1);
+});
+
+test.runIf(SANDBOX)("an expert tests its change before the user sees it", { tags: ["DEV-26", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "2\n");
+  const tests = ["grep -q 2 price.txt", "grep -q 3 price.txt"];
+  const run = (text: string) => command(`cd "${copy(".")}" && ${text}`);
+  const calls = [run(tests[0]!), run(tests[1]!), propose({ tests }), run("echo 3 >> price.txt"), ...tests.map(run), propose({ tests })];
+  await restartWith({ words: ["ok"], calls, insists: false });
+  const { questions } = await talk(id, "deny");
+  expect(outputs().at(-5)).toContain("- grep -q 3 price.txt: failed with exit code 1");
+  expect(outputs().at(-5)).not.toContain("- grep -q 2 price.txt");
+  const tried = tests.map((command) => ({ command, result: "passed" }));
+  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "passed", tried } }]);
+});
+
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {
   const forge = await startFakeForge({
     files: { "price.txt": "one\n", "REVIEW.md": "Be kind\n", "ARCHITECTURE.md": "One file per price\n", "ruff.toml": "" },
@@ -286,14 +418,18 @@ const command = (text: string, more: object = {}): Call => ({
   args: { command: text, description: "Test", ...more },
 });
 
-async function runInCopy(texts: string[], answer: Decision | ((question: Approval) => Decision)) {
+async function runInCopy(
+  texts: string[],
+  answer: Decision | ((question: Approval) => Decision),
+  settings?: object,
+) {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
   await restartWith({
     words: ["ok"],
     calls: texts.map((text) => command(`cd "${copy()}"; ${text}`)),
-  });
+  }, settings);
   return { id, ...(await talk(id, answer)) };
 }
 
@@ -377,6 +513,41 @@ test.runIf(SANDBOX)("commands find programs behind links in the home folder", { 
   expect(outputs().at(-1)).toContain("hello");
 });
 
+test.runIf(SANDBOX).for([
+  ["all", { homeFolder: "all" }],
+  ["a folder", { open: ["DATA"] }],
+] as const)("the user opens %s for commands", { tags: ["DEV-21", "DEV-4"] }, async ([, choice]) => {
+  // Other tests add folders to the real one and remove them, so that they could be gone when a command starts.
+  const user = mkdtempSync(join(homedir(), ".tsukibito-test-"));
+  onTestFinished(() => rmSync(user, { recursive: true }));
+  for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, user);
+  const data = join(user, "data");
+  mkdirSync(join(data, "private"), { recursive: true });
+  writeFileSync(join(data, "notes.txt"), "for everyone");
+  writeFileSync(join(data, "private", "notes.txt"), "TOP SECRET");
+  write("notes.txt", "TOP SECRET");
+  const own = dirname(write("experts/dev/private/notes.txt", "TOP SECRET"));
+  const settings = { ...choice, ...("open" in choice && { open: [data] }), closed: [join(data, "private"), own] };
+  const places = [data, join(data, "private"), own, home];
+  const { questions } = await runInCopy(
+    ["cat price.txt", ...places.map((place) => `cat "${place}/notes.txt"`)],
+    "deny",
+    { sandbox: settings },
+  );
+  expect(outputs().at(-5)).toContain("two");
+  expect(outputs().at(-4)).toContain("for everyone");
+  expect(lastBody()).not.toContain("TOP SECRET");
+  // Copilot asks to run what it can't read outside of the sandbox.
+  expect(questions.filter((one) => one.kind !== "command" || one.command.includes(`"${data}/notes`))).toEqual([]);
+
+  // With its other tools, the expert sees the same.
+  await restartWith({ words: ["ok"], calls: places.map((place) => ({ name: "view", args: { path: join(place, "notes.txt") } })) }, { sandbox: settings });
+  await talk(await createChat({ expert: "dev" }), "deny");
+  expect(outputs()[0]).toContain("for everyone");
+  for (const output of outputs().slice(1, 3)) expect(output).toContain("The user has closed it");
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
+
 /**
  * Adds a program to the PATH that only leads to its parts, which are in another folder of the home
  * folder, as that of an agent or of a version manager. Returns that folder.
@@ -450,6 +621,14 @@ test.runIf(SANDBOX)("an expert learns what doesn't start in the sandbox", { tags
   const id = await startExpert(forge, [OPEN, command(`cat "${own}/settings.json"`)]);
   await talk(id, "once");
   expect(outputs()[0]).toMatch(/When tried in a sandbox, these didn't start:\nnpm: cat: .*settings\.json/);
+
+  // Once the user opens that, there is nothing to say.
+  for (const sandbox of [{ open: [join(own, "settings.json")] }, { homeFolder: "all" }]) {
+    await restartWith({ words: ["ok"], calls: [OPEN] }, { sandbox });
+    await talk(await createChat({ expert: "dev" }), "once");
+    expect(outputs()[0]).toContain("Folder: ");
+    expect(outputs()[0]).not.toContain("didn't start");
+  }
 });
 
 test.runIf(SANDBOX)("what a command says opens nothing", { tags: ["DEV-20"] }, async () => {

@@ -1,4 +1,5 @@
-import type { Approval, Decision, Question } from "../shared/chat.ts";
+import { useState } from "react";
+import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
@@ -10,10 +11,14 @@ type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
 export function ApprovalCard({ approval, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
-  const { doubt, eachTime } = approval;
-  const { subject, ...lasting } = present(approval, texts);
+  const { doubt, eachTime, below } = approval;
+  /** How much the user allows for good */
+  const [range, setRange] = useState<"always" | "below">("always");
+  const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const canLast = !eachTime && targetOf(approval) !== null;
+  const isRisky = approval.kind === "change" && isUntested(approval.tests);
+  const allow = isRisky ? allTexts.tests.allow : allowAll ? texts.allowOnce : texts.allow;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
@@ -21,8 +26,8 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
       <Content question={approval} />
       <div className="choices">
-        <button type="button" className="main" onClick={() => onAnswer("once")}>
-          {allowAll ? texts.allowOnce : texts.allow}
+        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer("once")}>
+          {allow}
         </button>
         {allowAll && (
           <button type="button" onClick={() => onAnswer("session")}>
@@ -30,9 +35,17 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
           </button>
         )}
         {canLast && (
-          <button type="button" onClick={() => onAnswer("always")}>
-            {texts.always}
-          </button>
+          <span className="range">
+            {below && approval.kind === "page" && (
+              <select aria-label={texts.range} value={range} onChange={({ target }) => setRange(target.value as typeof range)}>
+                <option value="always">{texts.onlySite(approval.site)}</option>
+                <option value="below">{texts.allSites(below)}</option>
+              </select>
+            )}
+            <button type="button" onClick={() => onAnswer(range)}>
+              {texts.always}
+            </button>
+          </span>
         )}
         <button type="button" onClick={() => onAnswer("deny")}>
           {texts.deny}
@@ -80,13 +93,14 @@ type Presentation = {
   always?: string;
 };
 
-function present(question: Question, texts: Texts["approval"]): Presentation {
+/** `below` is set if the user wants to allow all of these sites for good */
+function present(question: Question, texts: Texts["approval"], below?: string): Presentation {
   switch (question.kind) {
     case "page":
       return {
         subject: question.url,
         allowAll: texts.allowPage(question.site),
-        always: targetOf(question) ? texts.alwaysPage(question.site) : undefined,
+        always: targetOf(question) ? texts.alwaysPage(below ?? question.site) : undefined,
       };
     case "tool": {
       const { server, tool, readOnly } = question;
@@ -113,7 +127,10 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
     case "standard":
       return { subject: question.name };
     case "change":
-      return { subject: texts.changeRoute(question) };
+      return {
+        subject: texts.changeRoute(question),
+        always: targetOf(question) ? texts.alwaysChange(question.place) : texts.neverUntested,
+      };
   }
 }
 
@@ -135,7 +152,7 @@ function Content({ question }: { question: Question }) {
     case "tool":
       return <pre className="content">{question.input}</pre>;
     case "comments":
-      return <p className="order">{texts.approval.commentsLimits(question.tokensPerDay)}</p>;
+      return <p className="order">{texts.approval.commentsLimits(question.tokensPerDay, question.asksBefore)}</p>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
     case "command":

@@ -107,31 +107,11 @@ export function Face({ shape, state = "done" }: FaceProps) {
   );
 }
 
-/** Where up to three faces stand together, as x, y and size */
-const PLACES = [
-  [[6, 6, 0.74]],
-  [
-    [1, 1, 0.56],
-    [18, 18, 0.56],
-  ],
-  [
-    [11, 0, 0.5],
-    [0, 21, 0.5],
-    [22, 21, 0.5],
-  ],
-];
-
-/** A project looks like the experts who work on it, or like tsukibito if none is chosen for it. */
-export function GroupFace({ shapes }: { shapes: Shape[] }) {
-  if (shapes.length === 0) return <Face />;
-  const places = PLACES[Math.min(shapes.length, PLACES.length) - 1]!;
+/** A folder, because a project is what the work is for and nobody who does it */
+export function ProjectIcon() {
   return (
-    <svg className="face" viewBox="0 0 44 44" aria-hidden="true">
-      {places.map(([x, y, size], index) => (
-        <g key={index} transform={`translate(${x} ${y}) scale(${size})`}>
-          <Features shape={shapes[index]} />
-        </g>
-      ))}
+    <svg className="face project" viewBox="0 0 44 44" aria-hidden="true">
+      <path d="M6 12.5a2.5 2.5 0 0 1 2.5-2.5h9l4 4.5h14a2.5 2.5 0 0 1 2.5 2.5v16a2.5 2.5 0 0 1-2.5 2.5h-27a2.5 2.5 0 0 1-2.5-2.5z" />
     </svg>
   );
 }

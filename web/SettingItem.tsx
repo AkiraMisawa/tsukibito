@@ -80,23 +80,13 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
         return choice(levels, texts.effort.standard, (level) => texts.effort.levels[level as Effort]);
       }
       case "permissions.mode":
-        return (
-          <div className="modes" role="radiogroup" aria-label={title}>
-            {Object.entries(texts.permissions.modes).map(([mode, { name, about }]) => (
-              <label key={mode}>
-                <input
-                  type="radio"
-                  checked={mode === (value ?? schema.default)}
-                  onChange={() => void change(mode)}
-                />
-                <span>
-                  <b>{name}</b>
-                  <span>{about}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        );
+        return explainedChoice(texts.permissions.modes);
+      case "sandbox.homeFolder":
+        return explainedChoice(texts.permissions.homeFolder);
+      case "sandbox.open":
+        return text(asLines, { multiline: true, placeholder: "~/data" });
+      case "sandbox.closed":
+        return text(asLines, { multiline: true, placeholder: "~/private" });
       case "instructions":
         return text(asText, { multiline: true });
       case "appearance.fontSize":
@@ -162,6 +152,27 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
     return <a href={settingsFileLink(key)}>{texts.settings.editJson}</a>;
   }
 
+  /** For options that need more than a name */
+  function explainedChoice(options: Record<string, { name: string; about: string }>) {
+    return (
+      <div className="modes" role="radiogroup" aria-label={title}>
+        {Object.entries(options).map(([option, { name, about }]) => (
+          <label key={option}>
+            <input
+              type="radio"
+              checked={option === (value ?? schema.default)}
+              onChange={() => void change(option)}
+            />
+            <span>
+              <b>{name}</b>
+              <span>{withCode(about)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    );
+  }
+
   /** `none` is the name of the default if it is none of the options. */
   function choice(options: string[], none: string | undefined, nameOf: (option: string) => string) {
     return (
@@ -211,6 +222,15 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
 type AzureModel = NonNullable<NonNullable<ConfigFile["azure"]>["models"]>[number];
 
 const asNumber: Format = { write: (value) => String(value ?? ""), read: Number };
+
+/** Without a line, it is reset. */
+const asLines: Format = {
+  write: (value) => ((value ?? []) as string[]).join("\n"),
+  read: (text) => {
+    const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+    return lines.length > 0 ? lines : undefined;
+  },
+};
 
 /** One model per line: "id" or "id = deployment". What else is set for a model stays. */
 const asModels = (current: AzureModel[]): Format => ({
