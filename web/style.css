@@ -1627,8 +1627,62 @@ blockquote b {
   background: var(--card);
 }
 
-.published .button {
+.approval .said > span {
+  display: block;
+}
+
+.tests .notice {
   margin-top: 8px;
+}
+
+.tests .notice .said {
+  color: var(--ink);
+}
+
+.tests ul {
+  margin: 8px 0 0;
+  padding: 0;
+  border-bottom: 1px solid var(--rule);
+  list-style: none;
+}
+
+.tests li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 3px 0;
+  border-top: 1px solid var(--rule);
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+
+.tests ul:empty {
+  display: none;
+}
+
+.tests .missing {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+.published .button,
+.published > details {
+  margin-top: 8px;
+}
+
+.published > .notice {
+  margin: 8px 0 0;
+}
+
+.published .tests {
+  margin-bottom: 14px;
+}
+
+.published .findings {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 /* Input */
@@ -4749,6 +4803,28 @@ i.automatic {
 
 .record > button {
   justify-self: start;
+}
+
+.record h4 {
+  margin: 8px 0 0;
+  font-size: inherit;
+}
+
+.record li.permission {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.record li.permission > div {
+  display: grid;
+}
+
+.record details {
+  border-top: 1px solid var(--rule);
+}
+
+.record details > summary {
+  padding: 6px 0;
+  cursor: pointer;
 }
 
 .record form {

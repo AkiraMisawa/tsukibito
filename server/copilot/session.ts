@@ -1,4 +1,4 @@
-import type { CopilotSession, SessionEvent } from "@github/copilot-sdk";
+import type { CopilotSession, SessionEvent } from "@microsoft/copilot-sdk";
 import { addUsage, applyChatEvent } from "../../shared/chat.ts";
 import type { Session } from "../engine.ts";
 import type { GraphData } from "../graphStore.ts";

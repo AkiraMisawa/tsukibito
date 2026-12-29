@@ -259,7 +259,7 @@ export class ClaudeEngine implements Engine {
       }),
       permissionMode: "default",
       hooks: {
-        ...(sandboxed && commandHooks((run) => this.#hooks.afterCommand(id, run))),
+        ...(workspace && commandHooks(sandboxed, (run) => this.#hooks.afterCommand(id, run))),
         // Without this, Claude Code would allow some calls by itself, such as reading in `cwd`.
         PreToolUse: [
           {

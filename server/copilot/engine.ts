@@ -3,11 +3,14 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   CopilotClient,
+  RuntimeConnection,
   type CopilotSession,
-  type ResumeSessionConfig,
+  type PermissionRequest,
+  type PermissionRequestResult,
+  type ResumeSessionOptions,
   type SessionEvent,
   type SessionMetadata,
-} from "@github/copilot-sdk";
+} from "@microsoft/copilot-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { azureModelId } from "../../shared/models.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
@@ -26,6 +29,7 @@ import { PendingPermissions } from "./pendingPermissions.ts";
 import { isPartOfCommand, leavesSandbox, toAction } from "./permissions.ts";
 import { hasSandbox, sandboxConfig } from "./sandbox.ts";
 import { openSession } from "./session.ts";
+import { stopClient } from "./stopClient.ts";
 import { systemMessage } from "./systemMessage.ts";
 import { toSdkTool } from "./tools.ts";
 
@@ -65,7 +69,9 @@ export class CopilotEngine implements Engine {
   readonly #client: CopilotClient;
   readonly #config: Config;
   readonly #hooks: EngineHooks;
-  readonly #commonConfig: ResumeSessionConfig;
+  readonly #commonConfig: ResumeSessionOptions;
+  readonly #workspace: string;
+  readonly #results: string;
   readonly #limit = limitTo(MOST_READERS);
   #hasSandbox?: Promise<boolean>;
   /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
@@ -80,45 +86,35 @@ export class CopilotEngine implements Engine {
   constructor(config: Config, home: string, hooks: EngineHooks, onSignedIn: () => void) {
     this.#config = config;
     this.#hooks = hooks;
-    const workspace = join(home, "workspace");
+    const workspace = (this.#workspace = join(home, "workspace"));
     mkdirSync(workspace, { recursive: true });
     // Long results of tools go here, and the model reads them in parts.
-    const results = join(home, "results");
-    rmSync(results, { recursive: true, force: true });
-    mkdirSync(results);
+    this.#results = join(home, "results");
+    rmSync(this.#results, { recursive: true, force: true });
+    mkdirSync(this.#results);
     this.#commonConfig = {
-      ...azureModels(config),
+      inference: azureModels(config),
       clientName: "tsukibito",
-      streaming: true,
-      disabledMcpServers: UNWANTED_SERVERS,
-      toolSearch: { enabled: true, deferThreshold: 0 },
-      infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT },
-      largeOutput: { outputDirectory: results },
-      onPermissionRequest: async (request, { sessionId }) => {
-        if (isPartOfCommand(request)) return { kind: "approve-once" };
-        return this.#pending.ask(sessionId, request, async (givenUp) => {
-          const sandboxed = await this.#isSandboxed();
-          // The SDK says it when a call begins, which it reports apart from its question.
-          const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
-          const action = toAction(request, sandboxed, Object.keys(config.mcpServers), readOnly);
-          if (action.kind === "read" && isInside(resolve(workspace, action.path), results)) {
-            return { allowed: true };
-          }
-          const review = () => hooks.review(sessionId, action, givenUp);
-          return action.kind === "command" && !action.sandboxed
-            ? this.#reviewOnce(request.toolCallId!, review)
-            : review();
-        });
+      events: { streaming: true },
+      mcp: { disabledServers: UNWANTED_SERVERS },
+      tools: {
+        search: { enabled: true, deferThreshold: 0 },
+        largeOutput: { outputDirectory: this.#results },
       },
+      state: { infiniteSessions: { backgroundCompactionThreshold: SUMMARIZE_AT } },
+      permissions: { onRequest: (request, { sessionId }) => this.#decide(sessionId, request) },
       workingDirectory: workspace,
     };
     const client = new CopilotClient({
       // Turns off all the tools and settings the SDK would load by itself. We add what we need.
       mode: "empty",
-      baseDirectory: copilotDirectory(home),
-      workingDirectory: workspace,
-      env: copilotEnv(config, home),
-      requestHandler: new Door(hooks.hide),
+      // In a process of its own, so that whatever happens there leaves the app alone.
+      runtime: RuntimeConnection.forSpawnedStdio({
+        baseDirectory: copilotDirectory(home),
+        workingDirectory: workspace,
+        env: copilotEnv(config, home),
+      }),
+      models: { requestHandler: new Door(hooks.hide) },
     });
     this.#client = withKeychain(client);
     this.accounts = new CopilotAccounts(this.#client, config.copilot.host, onSignedIn);
@@ -129,8 +125,7 @@ export class CopilotEngine implements Engine {
   }
 
   async stop(): Promise<void> {
-    await this.accounts.close();
-    await this.#client.stop();
+    await stopClient(this.#client);
   }
 
   async models(): Promise<Models> {
@@ -188,12 +183,14 @@ export class CopilotEngine implements Engine {
 
   async ask({ model, effort, instructions, text, signal }: Prompt): Promise<Answer> {
     await this.#checkModel(model);
+    const common = this.#commonConfig;
     const session = await this.#client.createSession({
-      ...this.#commonConfig,
-      ...{ sessionId: `${PASSING}${randomUUID()}`, model, reasoningEffort: effort ?? undefined },
+      ...common,
+      ...{ sessionId: `${PASSING}${randomUUID()}`, model },
+      inference: { ...common.inference, reasoningEffort: effort ?? undefined },
       // Without tools, it needs none of the instructions of the SDK.
       systemMessage: { mode: "replace", content: instructions },
-      availableTools: [],
+      tools: { ...common.tools, availableTools: [] },
     });
     const events: ChatEvent[] = [];
     const translate = eventTranslator(() => null);
@@ -225,7 +222,7 @@ export class CopilotEngine implements Engine {
       openFolders: async (folders) => {
         if (!workspace || !(await this.#isSandboxed())) return;
         workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
-        await session.rpc.options.update({ sandboxConfig: sandboxConfig(workspace) });
+        await session.rpc.options.update({ permissions: { sandbox: sandboxConfig(workspace) } });
       },
     });
   }
@@ -240,7 +237,7 @@ export class CopilotEngine implements Engine {
     return known;
   }
 
-  async #sessionConfig(id: string, role: Role): Promise<ResumeSessionConfig> {
+  async #sessionConfig(id: string, role: Role): Promise<ResumeSessionOptions> {
     const { directory, workspace, instructions, extraInstructions, tools, mcpServers } = role;
     const hasServers = Object.keys(mcpServers).length > 0;
     const availableTools =
@@ -252,32 +249,52 @@ export class CopilotEngine implements Engine {
       ...availableTools.map((name) => name.replace("builtin:", "")),
       ...tools.map(({ name }) => name),
     ]);
-    const config: ResumeSessionConfig = {
-      ...this.#commonConfig,
+    const common = this.#commonConfig;
+    const config: ResumeSessionOptions = {
+      ...common,
       systemMessage: systemMessage(instructions, extraInstructions),
-      tools: tools.map(toSdkTool),
-      mcpServers,
-      availableTools,
+      tools: { ...common.tools, definitions: tools.map(toSdkTool), availableTools },
+      mcp: { ...common.mcp, servers: mcpServers },
       hooks: {
-        onPreToolUse: ({ toolName, toolArgs }) => {
-          if (toolName === "create") makeFolderFor(toolArgs, role);
-          if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) return;
-          // Otherwise the SDK would run what only reads without a question: a tool whose MCP server says
-          // that, and commands that it knows, such as "cat" with any file of the user.
-          const permissionDecisionReason = "The app decides about this.";
-          return { permissionDecision: "ask", permissionDecisionReason };
+        handlers: {
+          onPreToolUse: ({ toolName, toolArgs }) => {
+            if (toolName === "create") makeFolderFor(toolArgs, role);
+            if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) return;
+            // Otherwise the SDK would run what only reads without a question: a tool whose MCP server says
+            // that, and commands that it knows, such as "cat" with any file of the user.
+            const permissionDecisionReason = "The app decides about this.";
+            return { permissionDecision: "ask", permissionDecisionReason };
+          },
+          onPostToolUse: commandHook((run) => this.#hooks.afterCommand(id, run)),
         },
-        onPostToolUse: commandHook((run) => this.#hooks.afterCommand(id, run)),
       },
     };
     if (directory === null) return config;
     return {
       ...config,
-      ...(workspace && sandboxed && { sandboxConfig: sandboxConfig(workspace) }),
-      enableSkills: true,
-      skillDirectories: [join(directory, "skills")],
+      ...(workspace && sandboxed && {
+        permissions: { ...common.permissions, sandbox: sandboxConfig(workspace) },
+      }),
+      skills: { enabled: true, directories: [join(directory, "skills")] },
       workingDirectory: directory,
     };
+  }
+
+  async #decide(id: string, request: PermissionRequest): Promise<PermissionRequestResult> {
+    if (isPartOfCommand(request)) return { kind: "approve-once" };
+    return this.#pending.ask(id, request, async (givenUp) => {
+      const sandboxed = await this.#isSandboxed();
+      // The SDK says it when a call begins, which it reports apart from its question.
+      const readOnly = request.kind === "hook" && (await this.#isReadOnly(request.toolCallId!).promise);
+      const action = toAction(request, sandboxed, Object.keys(this.#config.mcpServers), readOnly);
+      if (action.kind === "read" && isInside(resolve(this.#workspace, action.path), this.#results)) {
+        return { allowed: true };
+      }
+      const review = () => this.#hooks.review(id, action, givenUp);
+      return action.kind === "command" && !action.sandboxed
+        ? this.#reviewOnce(request.toolCallId!, review)
+        : review();
+    });
   }
 
   #reviewOnce(callId: string, review: () => Promise<Verdict>): Promise<Verdict> {

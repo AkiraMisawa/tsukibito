@@ -3,7 +3,7 @@ import {
   CopilotWebSocketForwarder,
   type CopilotRequestContext,
   type CopilotWebSocketHandler,
-} from "@github/copilot-sdk";
+} from "@microsoft/copilot-sdk";
 import type { EngineHooks } from "../engine.ts";
 import { readBody } from "../requestBody.ts";
 

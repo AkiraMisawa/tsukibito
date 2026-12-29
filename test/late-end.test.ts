@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CopilotSession, type SessionEvent } from "@github/copilot-sdk";
+import { CopilotSession, type SessionEvent } from "@microsoft/copilot-sdk";
 import { expect, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { ProjectState } from "../shared/projects.ts";

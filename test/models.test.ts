@@ -1,4 +1,4 @@
-import type { ModelInfo } from "@github/copilot-sdk";
+import type { Model } from "@microsoft/copilot-sdk";
 import { describe, expect, test } from "vitest";
 import { parseConfig } from "../server/config.ts";
 import { azureModels, azureOptions, copilotOptions } from "../server/copilot/models.ts";
@@ -10,7 +10,7 @@ const config = parseConfig(
   }),
 );
 
-function copilotModel(id: string, state: "enabled" | "disabled" = "enabled"): ModelInfo {
+function copilotModel(id: string, state: "enabled" | "disabled" = "enabled"): Model {
   const limits = { max_context_window_tokens: 1 };
   const supports = { vision: false, reasoningEffort: false };
   return { id, name: id, capabilities: { supports, limits }, policy: { state, terms: "" } };

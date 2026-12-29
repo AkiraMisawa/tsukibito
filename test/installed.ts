@@ -44,7 +44,9 @@ await step("installs", async () => {
 // GitHub's Macs don't check who has signed a library, so the app starts there with signatures that others refuse.
 if (!WINDOWS) {
   await step("has signatures that every Mac accepts", async () => {
-    const programs = `find "${folder}" -type f \\( -perm +111 -o -name "*.node" \\) -exec codesign -d -vv {} +`;
+    // Without --continue, it ends at the first script, because that has no signature.
+    const codesign = "codesign --continue -d -vv";
+    const programs = `find "${folder}" -type f \\( -perm +111 -o -name "*.node" \\) -exec ${codesign} {} +`;
     const signatures = await run("/bin/sh", "-c", `${programs} 2>&1 | grep -E "^(Executable|TeamIdentifier)=|flags="`);
     assert.match(signatures, /\/tsukibito\n.*\(adhoc\)/);
     for (const name of ["copilot-runtime", "runtime\\.node"]) {

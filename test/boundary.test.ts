@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 /** Folders that hold everything about one SDK, behind server/engine.ts */
 const HOMES = {
-  "@github/copilot-sdk": "server/copilot/",
+  "@microsoft/copilot-sdk": "server/copilot/",
   "@anthropic-ai/claude-agent-sdk": "server/claude/",
 };
 
