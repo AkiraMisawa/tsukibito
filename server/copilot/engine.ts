@@ -13,6 +13,7 @@ import {
 } from "@microsoft/copilot-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { azureModelId, providerOf } from "../../shared/models.ts";
+import { toMessage } from "../appMessages.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
@@ -60,6 +61,8 @@ const UNWANTED_SERVERS = ["github-mcp-server"];
 const SUMMARIZE_AT = 0.5;
 /** How many conversations are read at once. The SDK refuses more than 8. */
 const MOST_READERS = 4;
+/** Characters. The SDK also keeps so many of a first message. */
+const TITLE_LENGTH = 500;
 /** How the id of a conversation begins that is only there for one question of the app */
 const PASSING = "passing-";
 const MESSAGES = new Set<string>(["user.message", "assistant.message"]);
@@ -86,6 +89,8 @@ export class CopilotEngine implements Engine {
   readonly #pending = new PendingPermissions();
   /** The time of the last message in each conversation, as long as its file hasn't changed */
   readonly #lastMessages = new Map<string, { changedAt: string; at: string }>();
+  /** What the user has said first in the conversations in which the app has put something before it */
+  readonly #titles = new Map<string, string>();
 
   /** `onSignedIn` is called when a new account can be used, which takes a new engine. */
   constructor(config: Config, home: string, hooks: EngineHooks, onSignedIn: () => void) {
@@ -170,7 +175,7 @@ export class CopilotEngine implements Engine {
         .filter(({ sessionId, summary }) => summary && !sessionId.startsWith(PASSING))
         .map(async (session) => ({
           id: session.sessionId,
-          title: session.summary!,
+          title: await this.#limit(() => this.#titleOf(session)),
           updatedAt: await this.#limit(() => this.#lastMessageAt(session)),
           startedAt: session.startTime.toISOString(),
         })),
@@ -364,6 +369,22 @@ export class CopilotEngine implements Engine {
   }
 
   /** The SDK only tells when the file changed, which also happens when a conversation is closed. */
+  /** The SDK takes the beginning of the first message, which can be something that the app has written. */
+  async #titleOf({ sessionId, summary = "" }: SessionMetadata): Promise<string> {
+    if (!summary.startsWith("<")) return summary;
+    const known = this.#titles.get(sessionId);
+    if (known !== undefined) return known;
+
+    for await (const events of this.#savedPages(sessionId)) {
+      const texts = events.map((event) => (event.type === "user.message" ? toMessage("", event.data.content).text : ""));
+      const title = texts.find((text) => text)?.slice(0, TITLE_LENGTH);
+      if (title === undefined) continue;
+      this.#titles.set(sessionId, title);
+      return title;
+    }
+    return summary;
+  }
+
   async #lastMessageAt({ sessionId, modifiedTime }: SessionMetadata): Promise<string> {
     const changedAt = modifiedTime.toISOString();
     const known = this.#lastMessages.get(sessionId);
@@ -385,12 +406,16 @@ export class CopilotEngine implements Engine {
 
   async #savedEvents(sessionId: string): Promise<SessionEvent[]> {
     const events: SessionEvent[] = [];
+    for await (const page of this.#savedPages(sessionId)) events.push(...page);
+    return events;
+  }
+
+  async *#savedPages(sessionId: string): AsyncGenerator<SessionEvent[]> {
     let cursor: string | undefined;
-    for (;;) {
+    do {
       const page = await this.#client.rpc.sessions.readPersistedEvents({ sessionId, cursor });
-      events.push(...page.events);
-      if (!page.hasMore) return events;
-      cursor = page.cursor;
-    }
+      yield page.events;
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
   }
 }

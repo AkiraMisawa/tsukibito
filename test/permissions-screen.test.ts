@@ -358,7 +358,7 @@ test("the settings lead back to where the user was reading", { tags: ["SCREEN-22
   await checks().getByText("wiki.invalid 1").waitFor();
   expect(await place()).toBe(before);
   await checks().getByRole("link", { name: "Permission settings" }).click();
-  await page.getByRole("link", { name: "Back to First" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect.poll(place).toBe(before);
   // What was open beside it is open again.
   await checks().getByText("wiki.invalid 1").waitFor();
@@ -373,7 +373,7 @@ test("the settings lead back to where the user was reading", { tags: ["SCREEN-22
   await expect.poll(() => checks().count()).toBe(0);
   await page.getByRole("main").evaluate((element) => element.scrollTo(0, element.scrollHeight));
   await settingsLink.click();
-  await page.getByRole("link", { name: "Back to First" }).click();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
   await reply().waitFor();
   await expect.poll(belowView).toBeLessThan(2);
 });

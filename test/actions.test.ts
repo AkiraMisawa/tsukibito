@@ -487,7 +487,7 @@ test(
     ends.resolve();
     await expect.poll(told).toEqual(["Plums: Needs you"]);
     await clickLast();
-    await page.getByText("Needs a reply.").waitFor();
+    await page.locator("main .line", { hasText: "Plums" }).getByText("Needs a reply.").waitFor();
   },
 );
 

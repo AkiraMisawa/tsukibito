@@ -17,6 +17,7 @@ import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { readable, shortAddress } from "./parts.ts";
+import { useTaskTexts } from "./taskTexts.ts";
 import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
@@ -71,6 +72,8 @@ type Props = {
   placed: Placed[];
   /** How many questions to the user there are */
   questions: number;
+  /** Shows what was said before. Not set if all of it is on the screen */
+  onEarlier?: () => void;
   /** The questions that have to be answered first, which come last */
   children: ReactNode;
 };
@@ -88,7 +91,7 @@ export type Placed = {
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderSteps, renderEdits, renderNotes } = props;
-  const { queue, queueNote, onTakeBack, sent, placed } = props;
+  const { queue, queueNote, onTakeBack, sent, placed, onEarlier } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
@@ -100,6 +103,8 @@ export function Messages(props: Props) {
   const following = useRef(!spot.current);
   const lastTop = useRef(0);
   const asked = useRef(0);
+  /** What the user has seen first when they asked for what was before */
+  const first = useRef<{ element: Element; top: number }>(undefined);
 
   // Scrolls with new text only while the end is in view, not while the user reads back.
   function follow() {
@@ -133,6 +138,22 @@ export function Messages(props: Props) {
   }
 
   useEffect(follow, [props.messages, queue, activity]);
+
+  function showEarlier() {
+    const element = content.current!.querySelector(":scope > :not(.earlier)")!;
+    first.current = { element, top: element.getBoundingClientRect().top };
+    following.current = false;
+    onEarlier!();
+  }
+
+  // What the user was reading stays in its place when something comes above it.
+  useLayoutEffect(() => {
+    if (!first.current?.element.previousElementSibling?.matches(":not(.earlier)")) return;
+    const { element, top } = first.current;
+    first.current = undefined;
+    scroller.current!.scrollBy({ top: element.getBoundingClientRect().top - top });
+    lastTop.current = scroller.current!.scrollTop;
+  }, [props.messages]);
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
@@ -218,6 +239,7 @@ export function Messages(props: Props) {
         </p>
       );
     }
+    if (message.role === "part") return <PartLine key={message.id} day={message.text} />;
     if (message.steps) return <Fragment key={message.id}>{renderSteps(message)}</Fragment>;
     if (message.role === "resume") {
       return (
@@ -267,6 +289,13 @@ export function Messages(props: Props) {
   return (
     <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
       <div className="column" aria-live="polite" ref={content}>
+        {onEarlier && (
+          <p className="earlier">
+            <button type="button" className="plain" onClick={showEarlier}>
+              {texts.earlier}
+            </button>
+          </p>
+        )}
         {messages.map((message, index) => (
           <Fragment key={message.id}>
             {/* Results come before what the user has said with them, and before what is about them. */}
@@ -304,7 +333,7 @@ export function Messages(props: Props) {
 function isSavedAgain(messages: Message[], index: number): boolean {
   const file = messages[index]!.saved?.file;
   if (file === undefined) return false;
-  const next = messages.findIndex((message, at) => at > index && (startsReply(message) || message.role === "handover"));
+  const next = messages.findIndex((message, at) => at > index && (startsReply(message) || ["handover", "part"].includes(message.role)));
   const rest = messages.slice(index + 1, next === -1 ? undefined : next);
   return rest.some(({ saved }) => saved?.file === file);
 }
@@ -319,7 +348,14 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
  */
 export function isSpeaking(messages: Message[], index = messages.length): boolean {
   const last = messages[messages[index - 1]?.steps ? index - 2 : index - 1];
-  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "steps"].includes(last.role);
+  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "part", "steps"].includes(last.role);
+}
+
+/** Where the ongoing conversation went on, on another day or with another topic */
+export function PartLine({ day }: { day: string }) {
+  const { fullDay } = useTaskTexts();
+  const texts = useTexts().chats;
+  return <p className="part-line">{day ? fullDay(day) : texts.newTopic}</p>;
 }
 
 type EventProps = {

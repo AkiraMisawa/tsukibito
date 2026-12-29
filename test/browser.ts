@@ -133,10 +133,19 @@ export async function watchHeading(): Promise<() => Promise<string[]>> {
 }
 
 /**
- * Opens a new conversation with someone. What is typed before it is there would be lost.
- * The link leads to an open request until the list knows that it has ended, so wait for that.
+ * Opens a new conversation with an expert, or another topic with tsukibito if there was one before.
+ * What is typed before it is there would be lost. The link leads to an open request until the list
+ * knows that it has ended, so wait for that.
  */
 export async function talkTo(name: string): Promise<void> {
+  if (name === "tsukibito") {
+    await person(name).click();
+    const newTopic = page.getByRole("link", { name: "New topic" });
+    await newTopic.or(page.locator("p.when")).waitFor();
+    if (!(await newTopic.isVisible())) return;
+    await newTopic.click();
+    return page.getByText("tsukibito no longer reads what is above").waitFor();
+  }
   const toNewChat = page.locator('[href="#"], [href^="#expert/"]');
   await person(name).and(toNewChat).click();
   // The page before can have the name too, but only this one says what day it is.

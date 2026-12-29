@@ -42,7 +42,7 @@ export function findReplies(messages: Message[], chatId: string): Map<string, Re
     const reply = (counts.get(chat) ?? 0) + Number(startsReply(message));
     counts.set(chat, reply);
     const next = messages[index + 1];
-    const isLast = !next || startsReply(next) || next.role === "handover";
+    const isLast = !next || startsReply(next) || ["handover", "part"].includes(next.role);
     if (reply > 0 && isLast) replies.set(message.id, { chat, reply });
   }
   return replies;

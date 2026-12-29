@@ -4,7 +4,7 @@ A personal agent app that works like the manager of an entertainer (*tsukibito* 
 
 What it can do:
 
-- Talk with a model of your choice. Conversations are saved on your computer and can be continued at any time
+- Talk with tsukibito in one conversation that goes on from day to day, with a model of your choice. It is saved on your computer, as [One conversation](#one-conversation) describes
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Each topic is a thread beside the conversation, on which several experts can work together, and everybody shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
@@ -71,6 +71,14 @@ Go to **Settings**, and sign in to GitHub, set up Azure OpenAI or switch on Clau
 - **Claude**: only when you run the app from the source, because its terms don't say that others may hand it out. It runs with the [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview), the engine of Claude Code. Switch it on in the settings, then run `npm run login:claude` in a terminal to use your Claude plan. To pay by use instead, name the environment variable that holds an API key in `claude.apiKeyEnv`. The app doesn't touch the sign-in and the settings of a Claude Code that you use elsewhere, and doesn't use the connectors of your account. Claude Code tells the model the email address of the account, and has no setting against that.
 
 You can change the model in the middle of a conversation, but not between Claude and the others, because they keep conversations in different ways.
+
+## One conversation
+
+What you say to tsukibito outside of projects is one conversation, and the app opens it where it ended. A line shows where a day begins, and **Show earlier** brings back what was said before, one day at a time.
+
+The model gets only what was said today, so a long conversation costs no more than a short one. With the first message of a day it hears how the last one ended, and it looks up the rest when it needs it. For something else within a day, choose **New topic** above the conversation. From then on, the model no longer gets what is above.
+
+What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
 ## Experts
 
@@ -468,7 +476,7 @@ Automatic work needs the app to be running and the computer to be awake. If it m
 
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
-- Start a new conversation for a new topic. Everything said before is sent again with every message
+- Choose **New topic** when you begin with something else. Everything said before on that day is sent again with every message
 - Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before

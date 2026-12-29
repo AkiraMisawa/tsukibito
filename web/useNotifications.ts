@@ -3,7 +3,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import { useTexts } from "./language.ts";
 import { describeNews, newsOf, wantsNews, type News } from "./news.ts";
-import { chatLink } from "./place.ts";
+import { chatLink, homeLink } from "./place.ts";
 import { needsLook } from "./requests.ts";
 
 /**
@@ -26,6 +26,9 @@ export function useNotifications(
     known.current = new Map(chats.map((chat) => [chat.id, newsOf(chat)]));
     if (!before || !("Notification" in window) || Notification.permission !== "granted") return;
 
+    /** What was asked in the ongoing conversation is answered where it is now. */
+    const isPart = (id: string | null) => chats.some((chat) => chat.id === id && chat.part);
+
     for (const chat of chats) {
       const { id, title, request } = chat;
       const { question, end } = known.current.get(id)!;
@@ -37,9 +40,10 @@ export function useNotifications(
       if (!last && isRead) continue;
       // tsukibito tells what came out of the requests that it made.
       const place = request?.askedBy?.chatId ?? id;
+      const isOngoing = isPart(place);
       // The list may arrive only after the user has read the answer and moved on.
       const seen = isRead && !request.pullRequests.some(needsLook);
-      const open = openChats.includes(id) || openChats.includes(place);
+      const open = openChats.includes(id) || openChats.includes(place) || (isOngoing && openChats.some(isPart));
       if (document.hasFocus() && (seen || open)) continue;
 
       const notification = new Notification(title, { body: describeNews(chat, texts), tag: id });
@@ -47,7 +51,7 @@ export function useNotifications(
         window.focus();
         // The window of the desktop app may be hidden.
         window.desktop?.show();
-        location.hash = chatLink(place);
+        location.hash = isOngoing ? homeLink : chatLink(place);
         notification.close();
       };
     }
