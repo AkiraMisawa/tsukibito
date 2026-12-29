@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { TestRuns } from "../server/testRuns.ts";
+import { describeMissing, TestRuns } from "../server/testRuns.ts";
 import type { Tests } from "../shared/chat.ts";
 import { home } from "./harness.ts";
 
@@ -38,6 +38,16 @@ test("the app knows how the tests of a change ended", { tags: ["DEV-26"] }, () =
   expect(look([`cd "${copy.directory}" && npm test`, "npm test"])).toEqual({ standing: "passed", tried: passed });
   expect(look(["npm test", "npm run lint"])).toMatchObject({ standing: "partly" });
   expect(look(["npm test"], { missing: "No browser here" })).toMatchObject({ standing: "partly", said: "No browser here" });
+});
+
+test("the expert hears what is wrong with the tests, and nothing else", { tags: ["DEV-26"] }, () => {
+  const { look, inCopy } = makeCopy();
+  inCopy("npm test");
+  const reasons = (...args: Parameters<typeof look>) => describeMissing(look(...args)).split("\n").slice(1, -1);
+  expect(reasons([])).toEqual(["- tests names no command"]);
+  expect(reasons(["npm test", "npm run lint"])).toEqual(["- npm run lint: has not run in this copy, or was still running"]);
+  expect(reasons(["npm test"], { missing: "No linter" })).toEqual(["- untested says: No linter"]);
+  expect(reasons([], { missing: "No browser" })).toEqual(["- tests names no command", "- untested says: No browser"]);
 });
 
 test("tests count only for the files as they are", { tags: ["DEV-26"] }, () => {

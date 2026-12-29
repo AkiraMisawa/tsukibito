@@ -112,7 +112,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
           .trim()
           .min(1)
           .optional()
-          .describe("For the user: what you couldn't test in any way, and why"),
+          .describe("For the user: what of this change you couldn't test in any way, and why. Nothing else"),
       }),
       async (input, { chatId }) => {
         const { repository: name, title, description, branch: words, structure, standards, untested } = input;

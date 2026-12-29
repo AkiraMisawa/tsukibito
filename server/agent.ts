@@ -42,7 +42,7 @@ import {
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
 import { Browsers } from "./browsers.ts";
-import { Chat, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
+import { Chat, DECLINED, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
@@ -94,7 +94,7 @@ import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
 import { Solutions } from "./solutions.ts";
-import { describeUnsolved, Unsolved } from "./stoppedCommands.ts";
+import { describeUnsolved, LESS, Unsolved } from "./stoppedCommands.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
@@ -341,8 +341,12 @@ export class Agent {
     const hooks: EngineHooks = {
       review: async (chatId, action, givenUp) => {
         const verdict = await this.#chats.get(chatId)?.review(action, givenUp);
-        if (verdict?.allowed) this.#noteAction(chatId, action);
-        return verdict ?? { allowed: false, reason: "The user is not available." };
+        if (!verdict) return { allowed: false, reason: "The user is not available." };
+        if (verdict.allowed) this.#noteAction(chatId, action);
+        else if (action.kind === "command" && verdict.reason === DECLINED && this.unsolved.has(chatId)) {
+          return { allowed: false, reason: `${DECLINED} ${LESS}` };
+        }
+        return verdict;
       },
       noteRead: (chatId, path) => this.#noteAction(chatId, { kind: "read", path }),
       hide: (chatId, request) => this.secrets.hide(chatId, request),
