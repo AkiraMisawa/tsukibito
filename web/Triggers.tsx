@@ -9,7 +9,7 @@ import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts"
 import { formatMoment } from "./dates.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { usePeople } from "./people.ts";
+import { expertsIn, usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { describeLimits, describeStart } from "./triggerTexts.ts";
@@ -117,9 +117,7 @@ export function ProjectTriggers({ project, overview, ...rest }: ProjectProps) {
   const texts = useTexts();
   const [editing, setEditing] = useState<Editing>(null);
   const { triggers } = overview.triggers;
-  const choices = overview.experts.filter(
-    ({ id, problem }) => !problem && (project.experts.length === 0 || project.experts.includes(id)),
-  );
+  const choices = expertsIn(project, overview.experts);
   return (
     <section>
       <p className="dim small">{texts.project.triggersHint}</p>

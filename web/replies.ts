@@ -8,6 +8,8 @@ export type Said = {
   name: string;
   /** The request in which an expert has said it. null if the conversation itself is with them */
   request: string | null;
+  /** Whether they were in charge of the thread before, so that someone else gets the reply */
+  isFormer?: boolean;
 };
 
 /** Begins a reply. null where there is nobody to reply to */

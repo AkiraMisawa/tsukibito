@@ -212,7 +212,7 @@ test("a part goes on only in its thread", { tags: ["THREAD-1", "PROJ-20"] }, asy
   await restartWith({ words: ["ok"], calls });
   await say(id, "Ask sales again");
   await settle();
-  expect(JSON.stringify(lastTo(MANAGER))).toContain(`Request ${part} is a part of request ${thread}. Continue that one`);
+  expect(JSON.stringify(lastTo(MANAGER))).toContain(`Request ${part} is a part of request ${thread} to`);
 
   await restartWith({ words: ["Eight"], calls: [ask(STOCK, "sales", "What was sold", { request: part })] });
   await say(thread, "Ask sales again");
@@ -264,4 +264,123 @@ test("the pull request of the one who helps belongs to the thread", { tags: ["TH
   const { queue, messages } = await see(thread.id);
   expect(queue.flatMap(({ results = [] }) => results.map(({ text }) => text))).toEqual(["Corrected"]);
   expect(messages.at(-1)).toMatchObject({ role: "assistant", text: "ok" });
+});
+
+const takeOver = (id: string, expert: string | null) => put(`/api/chats/${id}/lead`, { expert });
+const stepsOf = (by: string): Call => ({ by, name: "show_steps", args: { steps: ["Look", "Count", "Order"], done: 1 } });
+
+test("someone else takes over a thread with all that has come of it", { tags: ["THREAD-7"] }, async () => {
+  const calls = [ask(MANAGER, "stock", "Why stock is missing"), stepsOf(STOCK)];
+  const id = await begin({ words: ["The count is wrong"], calls });
+  await settle();
+  const { id: before } = await find("Why stock is missing");
+  await say(before, "Use the figures of May");
+  await settle();
+  const asked = azure.requests.length;
+  const response = await takeOver(before, "sales");
+  expect(response.status).toBe(200);
+  const { id: after } = await response.json();
+  expect(after).not.toBe(before);
+
+  // It is the same thread, and nobody has begun with anything.
+  const [thread, part] = [after, before].map((id) => async () => (await requests()).find((chat) => chat.id === id)!);
+  expect(await thread!()).toMatchObject({
+    title: "Why stock is missing",
+    request: { expert: "sales", state: "waiting", steps: { done: 1 }, askedBy: { chatId: id } },
+  });
+  expect((await thread!()).request!.parts).toMatchObject([{ id: before, expert: "stock" }]);
+  expect((await part!()).request).toMatchObject({ helps: after, expert: "stock" });
+  const said = [
+    "user: Please: Why stock is missing",
+    "assistant: The count is wrong",
+    "user: Use the figures of May",
+    "assistant: The count is wrong",
+    "handover: ",
+  ];
+  const state = await see(after);
+  expect(state.before.map(describe)).toEqual(said);
+  expect(state.before.at(-1)).toMatchObject({ handover: { from: "stock", to: "sales" } });
+  expect(state.messages).toEqual([]);
+  expect(azure.requests).toHaveLength(asked);
+
+  // It hears of all that with the first message, once. A restart in between changes nothing.
+  await restartWith({ words: ["Order more"], calls: [finish(SALES, "More is ordered")] });
+  await say(after, "Go on");
+  await settle();
+  const sent = JSON.stringify(lastTo(SALES));
+  for (const text of ["instead of Stock", "Please: Why stock", "figures of May", "count is wrong", "1 are done"]) {
+    expect(sent.split(text)).toHaveLength(2);
+  }
+  const later = await see(after);
+  expect(later.before.map(describe)).toEqual(said);
+  expect(later.messages.map(describe)).toEqual(["user: Go on", "assistant: Order more"]);
+  expect((await see(id)).queue.map(describe).at(-1)).toContain("Why stock is missing: Order more");
+  await say(after, "Thanks");
+  await settle();
+  expect(JSON.stringify(lastTo(SALES)).split("instead of Stock")).toHaveLength(2);
+  expect((await thread!()).request).toMatchObject({ state: "waiting" });
+
+  // What the former one is asked for later belongs to their part, and not to what was said before.
+  await restartWith({ words: ["Counted again"], calls: [ask(SALES, "stock", "Count again", { request: before })] });
+  await say(after, "Count again");
+  await settle();
+  expect((await see(before)).messages.at(-1)).toMatchObject({ text: "Counted again" });
+  expect((await see(after)).before.map(describe)).toEqual(said);
+  expect(await requests()).toHaveLength(2);
+});
+
+test("an open question and the answers of others go to whoever takes over", { tags: ["THREAD-7", "ASK-4"] }, async () => {
+  const questions = [{
+    ...{ question: "Which month counts?", reason: "It is complete" },
+    options: [{ label: "May", recommended: true }, { label: "June" }],
+  }];
+  const decide = { by: ANSWERED, name: "ask_for_decision", args: { questions } };
+  await begin({ words: ["Seven"], calls: [...TOPIC, finish(SALES, "Seven were sold"), decide] });
+  await settle();
+  const { id: before, inquiry } = await find("Why stock is missing");
+  expect(inquiry).toMatchObject({ questions });
+  const { id: helper } = await find("What was sold");
+  const { id: second } = await (await takeOver(before, null)).json();
+  expect((await see(second)).before.at(-1)).toMatchObject({ handover: { from: "stock", to: null } });
+  const { id: after } = await (await takeOver(second, "sales")).json();
+  const all = await requests();
+  expect(all.find(({ id }) => id === after)).toMatchObject({
+    ...{ inquiry: { id: inquiry!.id, questions }, request: { expert: "sales", state: "waiting" } },
+  });
+  // All of them stay together, whoever has asked them.
+  for (const id of [before, helper]) {
+    expect(all.find((chat) => chat.id === id)).toMatchObject({ request: { helps: after } });
+  }
+  // tsukibito has had nothing to do with it.
+  expect(all).toHaveLength(3);
+  const { before: said } = await see(after);
+  expect(said.flatMap(({ handover = [] }) => handover)).toEqual([{ from: "stock", to: "sales" }]);
+
+  await post(`/api/chats/${after}/inquiry`, { id: inquiry!.id, answers: ["May"] });
+  await settle();
+  const sent = JSON.stringify(lastTo(SALES));
+  expect(sent).toContain("Which month counts?");
+  expect((await see(after)).messages[0]).toMatchObject({ role: "user", text: "May" });
+  expect((await requests()).find(({ id }) => id === after)!.inquiry).toBeUndefined();
+});
+
+test("a thread is taken over only while nobody is at work, and by who is in the project", { tags: ["THREAD-7"] }, async () => {
+  addExpert("other", "Other");
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const { reply, goOn } = held();
+  await restartWith({ ...reply, calls: TOPIC });
+  const id = await createChat({ project: await addProject({ experts: ["stock", "sales"] }) });
+  await say(id, "Why is stock missing?");
+  const { id: part } = await find("What was sold");
+  const { id: thread } = await find("Why stock is missing");
+  const refused = async (id: string, expert: string | null) => (await (await takeOver(id, expert)).json()).error.code;
+  expect(await refused(thread, "sales")).toBe("busy");
+  goOn();
+  await settle();
+  expect(await refused(thread, "other")).toBe("expert-not-in-project");
+  expect(await refused(thread, "stock")).toBe("bad-request");
+  expect(await refused(part, "stock")).toBe("bad-request");
+  expect(await refused(id, "stock")).toBe("chat-not-found");
+  expect(Object.keys(await states())).toHaveLength(2);
 });

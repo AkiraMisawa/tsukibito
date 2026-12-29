@@ -7,6 +7,15 @@ import type { Outgoing } from "./outbox.ts";
 /** What work that began by itself keeps to */
 export type Limits = Pick<Outgoing, "maxTokens" | "byHand">;
 
+/** Someone who was in charge of a thread before */
+export type Former = {
+  /** The conversation with them */
+  id: string;
+  expert: string | null;
+  /** How many messages they had got by then. What came later is help for whoever is in charge now */
+  until: number;
+};
+
 export type RequestRecord = {
   /** Expert id. null if tsukibito does it itself, which it only does in a project */
   expert: string | null;
@@ -34,6 +43,10 @@ export type RequestRecord = {
   automatic?: boolean;
   /** Whether the expert begins by itself with what is new on its pull requests */
   onComments?: boolean;
+  /** Who was in charge of it before, the first one first */
+  former?: Former[];
+  /** What its conversation begins with, if someone was in charge before */
+  model?: string;
   /** Names the folder with its copies of repositories, if the expert has any */
   workspace?: string;
   /** Why it ended early */
@@ -105,6 +118,33 @@ export class Requests {
   set(id: string, record: RequestRecord): void {
     this.#records.set(id, record);
     this.#save();
+  }
+
+  /**
+   * Puts someone else in charge of a request, in a conversation of its own. The one before keeps its
+   * copies of repositories, and is a part from then on. Returns false if there is nothing to keep of
+   * it, because whoever had taken over hadn't heard of it yet.
+   */
+  passOn(id: string, to: Required<Pick<RequestRecord, "expert" | "title" | "model">> & { id: string; until: number }): boolean {
+    const { expert, title, model, until } = to;
+    const record = this.#records.get(id)!;
+    const isKept = until > 0 || !record.former;
+    for (const helper of this.helpersOf(id)) {
+      const { askedBy, reportTo, ...rest } = this.#records.get(helper)!;
+      const next = { askedBy: { ...askedBy!, chatId: to.id }, reportTo: reportTo === id ? to.id : reportTo };
+      this.#records.set(helper, { ...rest, ...next });
+    }
+    this.#records.set(to.id, {
+      ...{ ...record, expert, title, model, askedAt: new Date().toISOString() },
+      former: [...(record.former ?? []), ...(isKept ? [{ id, expert: record.expert, until }] : [])],
+      ...{ workspace: undefined, problem: undefined, stopped: undefined },
+    });
+    const { askedAt, workspace, gist, conclusion } = record;
+    const own = { expert: record.expert, askedAt, workspace, gist, conclusion };
+    if (isKept) this.#records.set(id, { ...own, title, askedBy: { chatId: to.id }, done: true });
+    else this.#records.delete(id);
+    this.#save();
+    return isKept;
   }
 
   delete(id: string): void {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { globSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import type { McpServerStatus, ModelInfo, Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
@@ -8,6 +8,7 @@ import { CLAUDE, claudeModelId } from "../../shared/models.ts";
 import { claudeDirectory, claudeEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
+import { pathsIn } from "../files.ts";
 import { isInside } from "../permissions.ts";
 import { beforeCommands } from "../sandbox.ts";
 import { ToolEvents } from "../toolEvents.ts";
@@ -134,16 +135,16 @@ export class ClaudeEngine implements Engine {
     return this.#chats.list();
   }
 
-  async read(id: string): Promise<Message[]> {
-    return restore(this.#chats.read(id) ?? []).messages;
+  async read(id: string, { graphs } = { graphs: false }): Promise<Message[]> {
+    const readGraph = graphs ? (graphId: string) => this.#hooks.readGraph(id, graphId) : undefined;
+    return restore(this.#chats.read(id, readGraph) ?? []).messages;
   }
 
   async delete(id: string): Promise<void> {
     this.#chats.delete(id);
     // The SDK uses the id in the names of all files about a conversation.
-    for (const path of readdirSync(this.#directory, { recursive: true, encoding: "utf8" })) {
-      if (!basename(path).includes(sdkId(id))) continue;
-      rmSync(join(this.#directory, path), { recursive: true, force: true });
+    for (const path of pathsIn(this.#directory)) {
+      if (basename(path).includes(sdkId(id))) rmSync(path, { recursive: true, force: true });
     }
   }
 

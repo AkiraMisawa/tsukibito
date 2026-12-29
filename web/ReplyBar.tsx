@@ -7,10 +7,10 @@ import type { Said } from "./replies.ts";
 /** Enough to tell which words are meant. Whoever has said them knows the rest */
 const QUOTE_LENGTH = 300;
 
-export function toQuote({ text, name, request }: Said, direct: boolean): Quote {
+export function toQuote({ text, name, request, isFormer }: Said, direct: boolean): Quote {
   const quoted = shortened(plainLines(text).join("\n") || text, QUOTE_LENGTH);
-  // tsukibito has to be told whose words they are.
-  return request && !direct ? { text: quoted, from: name } : { text: quoted };
+  // Whoever hasn't said them has to be told whose words they are.
+  return isFormer || (request && !direct) ? { text: quoted, from: name } : { text: quoted };
 }
 
 type Props = {
