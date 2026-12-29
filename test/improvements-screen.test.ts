@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { open, page, readyToSend, send } from "./browser.ts";
+import { open, page, send } from "./browser.ts";
 import { addExpert, write } from "./folders.ts";
 import { get, restartWith, watchUntil } from "./harness.ts";
 
@@ -11,7 +11,7 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, asyn
   addExpert("dev", "Developer", "repositories: [https://forge.invalid/kim/tsukibito.git]\n");
   const at = new Date().toISOString();
   const seen = ["a", "b", "c"].flatMap((chat) => {
-    const one = { chat, place: "forge.invalid/acme/secret-plan", command: "npm run secret", at, program: "npm", code: "EPERM", outside: true };
+    const one = { chat, place: "forge.invalid/acme/roadrunner", command: "npm run roadrunner", at, program: "npm", code: "EPERM", outside: true };
     return [{ ...one, id: "listen", wanted: "listen" }, { ...one, id: "npm", wanted: null }];
   });
   write("improvements.json", JSON.stringify({ seen, answers: {} }));
@@ -23,7 +23,6 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, asyn
   await proposal(PROGRAM).getByRole("button", { name: "Not now" }).click();
   await proposal(PROGRAM).waitFor({ state: "detached" });
   // It doesn't stand in the way of a conversation, and comes back with the next day or topic.
-  await readyToSend();
   await send("Hello");
   await page.getByText("I'll look into it").waitFor();
   await proposal(SERVER).waitFor({ state: "detached" });
@@ -38,14 +37,16 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-31"] }, asyn
   expect(text).toContain("(EPERM), with npm");
   // Some of the walls are there on purpose.
   expect(text).toContain("What has to stay: all that the sandbox protects");
-  expect(text).not.toContain("secret");
+  expect(text).not.toContain("roadrunner");
   await proposal(SERVER).getByRole("button", { name: "Ask for it" }).click();
   await proposal(SERVER).waitFor({ state: "detached" });
 
   // The expert has it as a request, with the text that the user has seen.
-  await page.getByRole("main").getByRole("link", { name: SERVER }).click();
+  const link = page.getByRole("main").getByRole("link", { name: SERVER });
+  const id = new URL((await link.getAttribute("href"))!, page.url()).hash.slice(1);
+  await link.click();
+  await page.waitForURL(`**/#${id}`);
   await page.getByText("I'll look into it").first().waitFor();
-  const id = new URL(page.url()).hash.slice(1);
   const { messages } = await watchUntil(id, ({ running }) => !running);
   expect(messages[0]).toMatchObject({ role: "user", text });
   expect(await get("/api/improvements")).toEqual([]);
