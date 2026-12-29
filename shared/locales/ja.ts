@@ -53,6 +53,7 @@ export const ja: Texts = {
     "project-not-found": () => "このプロジェクトは見つかりません。",
     "expert-not-in-project": (name) => `${name}は、このプロジェクトの担当に入っていません。プロジェクトの設定で加えてください。`,
     "note-not-found": (file) => `${file} はもうありません`,
+    "notes-changed": (file) => `${file} がそのあとに変わったので、取り消せません`,
     "note-changed": (file) => `${file} は、その間に書き換えられました。中身を見てから、もう一度直してください`,
     "origin-missing": (path) => `${path} は、今は見つからないか、開けません`,
     "origin-no-table": (path) => `${path} は、CSVのような、表の入ったテキストのファイルではありません`,
@@ -645,6 +646,7 @@ export const ja: Texts = {
     going: { here: "このPCの中で文字にします", azure: "Azure OpenAI で文字にします" },
     silent: "声が聞こえなかったので、文字にしていません。マイクを確かめて、もう一度話してください。",
     refused: "マイクの使用が許可されていません。ブラウザーかPCの設定で許可してください。",
+    unsupported: "音声入力には、Chrome、Edge、デスクトップアプリのどれかが必要です。",
     noMicrophone: (reason) => `マイクを使えません: ${reason}`,
     fixed: "用語集に合わせて直した語:",
     takeBack: "直す前に戻す",
@@ -1238,6 +1240,12 @@ export const ja: Texts = {
     columns: { title: "項目", kind: "種類", file: "ファイル", updatedAt: "更新" },
     kinds: { knowledge: "知識", skills: "手順" },
     close: "閉じる",
+    used: "参照した知識",
+    learnt: (name) => `${name}が覚えました`,
+    forget: "取り消す",
+    forgotten: "取り消しました",
+    of: (name) => `${name}の知識`,
+    from: "覚えたスレッド:",
   },
 
   usage: {

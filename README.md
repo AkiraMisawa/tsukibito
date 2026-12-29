@@ -139,6 +139,8 @@ An expert writes down what took work to find out and what only people know, such
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
 
+Below a reply you see which knowledge and skills were read for it, with the face of the expert they belong to. If an expert has written something down, it says so there, and you can undo it. Both come from what the app has seen the model do, so they use no tokens. Whether what was read mattered for the answer, the app can't know.
+
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
 
 Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/experts`, choose another folder in the settings.
@@ -396,9 +398,9 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 ## Voice input
 
-Press the microphone in the message field, speak, and press Enter. The text appears where the cursor is, and you send it yourself. Esc throws the recording away. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other.
+Press the microphone in the message field and speak. Whenever you pause, what you have said appears where the cursor is, while you go on speaking. Enter ends the recording, and you send the text yourself. Esc throws the recording away with its text. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other. In a browser, voice input needs Chrome or Edge.
 
-The first time, the app asks whether to switch voice input on. It then fetches the model [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (1.7 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about a third as long as you spoke, and 1.7 GB of memory while the model is in use. Loading it takes longest the first time, above all on a Mac, so the app does that as soon as it has the model. The model is asked to leave out what people say while they think, which works only in part. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
+The first time, the app asks whether to switch voice input on. It then fetches the model [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (1.7 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about a third as long as you spoke, so at the end you wait only for what came after your last pause. The model takes 1.7 GB of memory while it is in use. Loading it takes longest the first time, above all on a Mac, so the app does that as soon as it has the model. The model is asked to leave out what people say while they think, which works only in part. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
 
 The **glossary** makes technical terms come out right, also in the middle of Japanese:
 

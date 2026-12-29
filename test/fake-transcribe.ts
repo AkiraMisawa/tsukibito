@@ -4,7 +4,8 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 
 export type FakeSpeech = {
-  hears: string;
+  /** With several, each recording gets the next one, and nothing after the last one. */
+  hears: string | string[];
   /** Why it can't turn anything into text */
   fails?: string;
   crashes?: boolean;
@@ -24,13 +25,14 @@ export const TranscribeModel = {
   async load(path: string) {
     const { hears, fails, crashes }: FakeSpeech = JSON.parse(readFileSync(path, "utf8"));
     writeFileSync(`${path}.loaded`, "");
+    const next = () => (Array.isArray(hears) ? (hears.shift() ?? "") : hears);
     return {
       async transcribe(samples: Float32Array, given: Given) {
         if (!(samples instanceof Float32Array)) throw new Error("This is no sound");
         appendFileSync(`${path}.given`, `${JSON.stringify(given)}\n`);
         if (crashes) process.exit(3);
         if (fails) throw new Error(fails);
-        return { text: hears };
+        return { text: next() };
       },
     };
   },

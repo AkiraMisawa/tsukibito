@@ -55,6 +55,7 @@ export const en = {
     "project-not-found": () => "This project doesn't exist.",
     "expert-not-in-project": (name: string) => `${name} doesn't work on this project. Add them in its settings.`,
     "note-not-found": (file: string) => `${file} doesn't exist any more.`,
+    "notes-changed": (file: string) => `${file} has changed since, so this can't be taken back.`,
     "note-changed": (file: string) =>
       `${file} has changed in the meantime. Look at it again, and then correct it.`,
     "origin-missing": (path: string) => `${path} isn't there now, or can't be opened.`,
@@ -679,6 +680,7 @@ export const en = {
     going: { here: "Becomes text on this computer", azure: "Becomes text at Azure OpenAI" },
     silent: "No voice was heard, so there is no text. Check the microphone and speak again.",
     refused: "The app may not use the microphone. Allow it in the settings of the browser or of the computer.",
+    unsupported: "Voice input needs Chrome, Edge or the desktop app.",
     noMicrophone: (reason: string) => `The microphone can't be used: ${reason}`,
     fixed: "Put right:",
     takeBack: "Take back",
@@ -1319,6 +1321,14 @@ export const en = {
     columns: { title: "Item", kind: "Kind", file: "File", updatedAt: "Updated" },
     kinds: { knowledge: "Knowledge", skills: "Procedure" },
     close: "Close",
+    /** Below a reply. The files that were read for it */
+    used: "Knowledge read",
+    learnt: (name: string) => `${name} learnt`,
+    forget: "Undo",
+    forgotten: "Undone",
+    of: (name: string) => `What ${name} knows`,
+    /** Followed by the title of a thread */
+    from: "Learnt in",
   },
 
   usage: {

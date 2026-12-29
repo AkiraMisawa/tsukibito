@@ -24,6 +24,7 @@ import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
+import { countReplies } from "../shared/notes.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
@@ -67,8 +68,11 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
+import { NoteLog } from "./noteLog.ts";
+import { noteAt } from "./notes.ts";
 import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
+import type { Action } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
 import { Programs, type Failed } from "./programs.ts";
@@ -197,6 +201,7 @@ export class Agent {
   readonly standards: Standards;
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
+  readonly notes: NoteLog;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
   readonly offers: Offers;
@@ -259,6 +264,7 @@ export class Agent {
     this.standards = new Standards(home, sharedExperts(config, home)?.directory ?? null);
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
+    this.notes = new NoteLog(home);
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
       isPaused: (chatId) => this.projects.isPaused(chatId),
@@ -319,11 +325,12 @@ export class Agent {
       onEnd: (message, ending) => this.#ended(message, ending),
     });
     const hooks: EngineHooks = {
-      review: async (chatId, action, givenUp) =>
-        (await this.#chats.get(chatId)?.review(action, givenUp)) ?? {
-          allowed: false,
-          reason: "The user is not available.",
-        },
+      review: async (chatId, action, givenUp) => {
+        const verdict = await this.#chats.get(chatId)?.review(action, givenUp);
+        if (verdict?.allowed) this.#noteAction(chatId, action);
+        return verdict ?? { allowed: false, reason: "The user is not available." };
+      },
+      noteRead: (chatId, path) => this.#noteAction(chatId, { kind: "read", path }),
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
@@ -407,7 +414,10 @@ export class Agent {
     const projects = this.projects.ofAll();
     return chats
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-      .map((chat) => ({ ...chat, project: projects.get(chat.id), inquiry: this.inquiries.of(chat.id) }))
+      .map((chat) => ({
+        ...{ ...chat, project: projects.get(chat.id) },
+        ...{ inquiry: this.inquiries.of(chat.id), notes: this.notes.of(chat.id) },
+      }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
         const resumesAt = this.#dispatcher.resumesAt(chat.id);
@@ -565,7 +575,7 @@ export class Agent {
       const said = messages.slice(0, incoming[until]).map((message) => this.#complete(id, message));
       const to = index + 1 < former.length ? former[index + 1]!.expert : expert;
       return [
-        ...said.map((message) => ({ ...message, by: from })),
+        ...said.map((message) => ({ ...message, by: { expert: from, request: id } })),
         { id: `${id}-handover`, role: "handover", text: "", handover: { from, to } },
       ];
     });
@@ -1019,6 +1029,29 @@ export class Agent {
     if (chat) this.#news.get(chat)?.knows(file, this.#filesFor(chatId));
   }
 
+  /** Notes what an expert reads and writes of its own knowledge. */
+  #noteAction(chatId: string, action: Action): void {
+    const { expert } = this.requests.get(chatId) ?? {};
+    if (!expert || (action.kind !== "read" && action.kind !== "write")) return;
+    const { directory } = this.experts.get(expert);
+    for (const path of action.kind === "read" ? [action.path] : action.paths) {
+      const file = noteAt(directory, path);
+      if (file) this.notes[action.kind](chatId, this.#replyOf(chatId), { expert, directory, file });
+    }
+  }
+
+  /** Notes that tsukibito or the review agent has read what an expert knows. `file` is relative to its knowledge. */
+  noteUse(chatId: string, expert: string, file: string): void {
+    const { directory } = this.experts.get(expert);
+    const note = noteAt(directory, join("knowledge", file));
+    if (note) this.notes.read(chatId, this.#replyOf(chatId), { expert, directory, file: note });
+  }
+
+  /** Which reply is in progress in a conversation, or was last. See `countReplies` */
+  #replyOf(chatId: string): number {
+    return countReplies(this.#chats.get(chatId)?.state.messages ?? []);
+  }
+
   /** Whether a conversation may read a file. Throws the reason if not. */
   async checkReading(chatId: string, path: string): Promise<void> {
     const verdict = await this.#chats.get(chatId)!.review({ kind: "read", path });
@@ -1143,6 +1176,7 @@ export class Agent {
     this.testRuns.forget(id);
     this.solutions.forgetChat(id);
     this.judged.forget(id);
+    this.notes.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       if (record.askedBy?.chatId === id) this.requests.set(each, { ...record, askerGone: true });
@@ -1325,7 +1359,9 @@ export class Agent {
     const all = messages.flatMap(({ saved }) => saved ?? []);
     // The last version of each
     const files = all.filter(({ file }, at) => at === all.findLastIndex((other) => other.file === file));
-    const more = files.length > 0 ? { files } : {};
+    const last = this.#replyOf(id);
+    const hasNotes = this.notes.of(id)?.some(({ reply }) => reply === last);
+    const more = { ...(files.length > 0 && { files }), ...(hasNotes && { reply: last }) };
     // What the expert has written goes before what it has asked afterwards.
     const at = replies && inquiry && inquiry.askedAt > replies.at ? replies.at : new Date().toISOString();
     const results = this.#dispatcher.held(chatId)?.results ?? [];
@@ -1532,6 +1568,8 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
+        // Before the result goes to whoever has asked
+        if (event.type === "finished") this.notes.settle(id);
         this.#dispatcher.notice(chat, event);
       },
     });

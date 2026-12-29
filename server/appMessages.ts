@@ -18,7 +18,7 @@ const PART = /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
-  /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?>\n([^]*?)\n<\/answer>/g;
+  /<answer request="([^"]*)" state="(done|waiting|failed)" title="([^"]*)"(?: kept="([\w-]+)")?(?: files="([^"]*)")?(?: reply="(\d+)")?>\n([^]*?)\n<\/answer>/g;
 
 /**
  * Has the model go on with a reply that was cut off by the end of the app, a pause of the project, or
@@ -143,8 +143,9 @@ export function withReport(text: string, { results, open, changes, feedback = []
   const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
   const news = [...(handover ? describeHandover(handover) : []), ...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
-  const answers = results.map(({ id, title, state, text, problem, kept, files, replies = [] }) => {
-    const more = [kept && ` kept="${kept}"`, files && ` files="${listSaved(files)}"`].filter(Boolean);
+  const answers = results.map(({ id, title, state, text, problem, kept, files, reply, replies = [] }) => {
+    const attributes = { kept, files: files && listSaved(files), reply };
+    const more = Object.entries(attributes).flatMap(([name, value]) => (value ? ` ${name}="${value}"` : []));
     const head = `<answer request="${id}" state="${state}" title="${inQuotes(title)}"${more.join("")}>`;
     const said = replies.map(
       (reply) => `<reply>\n${withAbout({ ...reply, text: escape(reply.text) })}\n</reply>\n`,
@@ -225,13 +226,14 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
   const [isFeedback, began, feedback = ""] = FEEDBACK.exec(rest) ?? [];
   if (isFeedback) return { id, role: "feedback", text: feedback, ...(began === "comments" && { automatic: true }) };
   const said = toReply(rest);
-  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, content = ""]) => {
+  const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, reply, content = ""]) => {
     const about = { id: id!, title: title!, state: state as RequestResult["state"] };
     const [before] = REPLIES.exec(content)!;
     const replies = [...before.matchAll(REPLY)].map(([, text]) => toReply(text!));
     const more = {
       ...(kept && { kept }),
       ...(files && { files: readSaved(files) }),
+      ...(reply && { reply: Number(reply) }),
       ...(replies.length > 0 && { replies }),
     };
     return toResult({ ...about, text: content.slice(before.length), ...more });
