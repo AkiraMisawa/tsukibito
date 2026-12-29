@@ -660,9 +660,8 @@ test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can'
     const calls = [run("npm test"), propose({ tests: ["npm test"] }), ...(folder ? [wish] : []), run(way), propose({ tests: [way] })];
     await restartWith({ words: ["ok"], calls, insists: false });
     const { questions } = await talk(id, ({ kind }) => (kind === "command" ? "deny" : "session"));
-    // Copilot has asked to run the first one outside of the sandbox, and the user has declined.
-    const isStopped = !WITH_CLAUDE && name.startsWith("a log");
-    expect(lastBody()).toContain(`because it isn't tested:\\n- npm test: ${isStopped ? "was stopped by the sandbox" : "failed with exit code"}`);
+    // Copilot asks to run it outside if it recognizes the sandbox, which differs between systems. The user declines.
+    expect(lastBody()).toMatch(/because it isn't tested:\\n- npm test: (?:was stopped by the sandbox|failed with exit code)/);
     const seen = questions.filter(({ kind }) => kind !== "command");
     expect(seen).toMatchObject([
       ...(folder ? [{ kind: "folder", path: folder }] : []),
