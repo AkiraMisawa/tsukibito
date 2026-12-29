@@ -216,7 +216,7 @@ test("the app measures the tests of a change, and sees when they end in two ways
   run("npm run lint", 0, 2);
   expect(measure("npm test", "npm run lint")).toEqual({ seconds: 42, unsteady: [] });
   run("npm run e2e", 1);
-  runs.interrupt("a");
+  runs.interrupt("a", time++);
   run("npm run e2e", 0);
   // How long that took isn't known.
   expect(measure("npm test", "npm run e2e")).toEqual({ seconds: null, unsteady: [] });

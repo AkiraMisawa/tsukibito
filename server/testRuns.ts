@@ -39,8 +39,8 @@ export class TestRuns {
   }
 
   /** Called when commands can do more than before, so that the same one may end in another way. */
-  interrupt(chatId: string): void {
-    this.#add(chatId, { command: "", exitCode: null, endedAt: Date.now(), isEmpty: false });
+  interrupt(chatId: string, endedAt = Date.now()): void {
+    this.#add(chatId, { command: "", exitCode: null, endedAt, isEmpty: false });
   }
 
   #add(chatId: string, run: Run): void {
