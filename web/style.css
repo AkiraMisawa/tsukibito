@@ -1979,8 +1979,11 @@ input::placeholder {
   display: none;
 }
 
-.message .file {
+:is(.message, .order) .file {
   margin: 0 6px 4px 0;
+}
+
+.message .file {
   background: var(--ground);
 }
 

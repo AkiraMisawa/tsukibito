@@ -55,11 +55,15 @@ test("the sandbox hides the data of the app, but not the copies", { tags: ["DEV-
 test("commands can read and reach what the user has opened, and no more", { tags: ["DEV-6", "DEV-22"] }, () => {
   const data = join(home, "data");
   mkdirSync(data);
+  const settings = write("config.json", "{}");
   const place = { ...workspace(), opened: [data] };
   const readable = sandboxOptions(place, home).filesystem.allowRead;
   expect(readable).toContain(data);
   const { filesystem, network } = sandboxConfig(place).userPolicy!;
   expect(filesystem!.readonlyPaths).toContain(data);
+  // On a Mac, nothing inside of a folder that is denied can be read.
+  const isDenied = (path: string) => filesystem!.deniedPaths!.some((denied) => isInside(path, denied));
+  expect([data, settings].map(isDenied)).toEqual([false, true]);
   expect(filesystem!.readwritePaths).toEqual([place.directory]);
   expect(network).toEqual({ allowOutbound: false, allowLocalNetwork: false });
   const sites = ["registry.invalid"];

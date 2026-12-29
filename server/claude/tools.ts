@@ -1,4 +1,5 @@
 import type { McpSdkServerConfigWithInstance, McpServerConfig } from "@anthropic-ai/claude-agent-sdk";
+import { binaryType } from "../attachments.ts";
 import type { Config } from "../config.ts";
 import type { Tool } from "../engine.ts";
 
@@ -52,7 +53,7 @@ export function ownServer(
         const output = await run(input, { chatId, callId, signal });
         const { text, log, picture } = typeof output === "string" ? { text: output } : output;
         if (log !== undefined) onLog(callId, log);
-        const image = picture && { type: "image" as const, mimeType: "image/png", data: picture.toString("base64") };
+        const image = picture && { type: "image" as const, mimeType: binaryType(picture)!, data: picture.toString("base64") };
         return { content: [{ type: "text", text }, ...(image ? [image] : [])] };
       },
       // Only tools that are marked as reading run at the same time. Ours ask the user themselves.

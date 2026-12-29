@@ -13,6 +13,7 @@ import {
 } from "@microsoft/copilot-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { azureModelId, providerOf } from "../../shared/models.ts";
+import { titleOf } from "../appMessages.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
@@ -170,7 +171,7 @@ export class CopilotEngine implements Engine {
         .filter(({ sessionId, summary }) => summary && !sessionId.startsWith(PASSING))
         .map(async (session) => ({
           id: session.sessionId,
-          title: session.summary!,
+          title: titleOf(session.summary!),
           updatedAt: await this.#limit(() => this.#lastMessageAt(session)),
           startedAt: session.startTime.toISOString(),
         })),

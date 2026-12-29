@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
+import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import { localDay, toDate } from "../shared/days.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
@@ -104,6 +105,12 @@ describe("tsukibito", () => {
   test("continues the request that opened a pull request", { tags: ["JUDGE-18"] }, async () => {
     await talk(undefined, messages.change, messages.conflict);
     expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["dev", undefined], ["dev", "dev-1"]]);
+  });
+
+  test("gives an expert a file from an earlier message", { tags: ["JUDGE-22"] }, async () => {
+    const data = Buffer.from("shelf,boxes\nA1,96\nA2,120\n").toString("base64");
+    await talk(undefined, { text: messages.keepFile, uploads: [toUpload({ name: "count.csv", data })] }, messages.compareFile);
+    expect(asked.map(({ expert, files }) => [expert, files])).toEqual([["stock", ["count.csv"]]]);
   });
 
   test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {
