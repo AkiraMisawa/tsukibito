@@ -1,0 +1,34 @@
+# Temporary: finds out how Safari and Firefox can hand on the whole sound. Removed before the pull request.
+name: voice-browsers
+on:
+  push:
+    branches: [claude/project-thread-0f3t77]
+permissions:
+  contents: read
+jobs:
+  hear:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Safari
+        if: runner.os == 'macOS'
+        run: |
+          sudo safaridriver --enable
+          safaridriver -p 4501 & sleep 3
+          node .github/voice/browsers.mjs safari 4501
+      - name: Firefox
+        if: always()
+        run: |
+          driver=$(command -v geckodriver || echo "$GECKOWEBDRIVER/geckodriver")
+          "$driver" --version | head -1
+          "$driver" --port 4502 & sleep 3
+          node .github/voice/browsers.mjs firefox 4502
