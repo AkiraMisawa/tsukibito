@@ -3,7 +3,7 @@ import { addDays, mondayOf } from "../shared/days.ts";
 import { makePlan } from "../shared/plan.ts";
 import type { Project } from "../shared/projects.ts";
 import { readMessage } from "../shared/readMessage.ts";
-import type { Task, TaskDraft, TaskHelper } from "../shared/tasks.ts";
+import { USUAL_MINUTES, type Task, type TaskDraft, type TaskHelper } from "../shared/tasks.ts";
 import { findHelper } from "./api.ts";
 import { isEnter } from "./enter.ts";
 import { usePeople } from "./people.ts";
@@ -12,7 +12,6 @@ import { useTaskTexts } from "./taskTexts.ts";
 import { useUnfinished } from "./unfinished.ts";
 import type { Board } from "./useBoard.ts";
 
-const USUAL_MINUTES = 60;
 const MAX_SOURCE_LENGTH = 20_000;
 const FRIDAY = 4;
 

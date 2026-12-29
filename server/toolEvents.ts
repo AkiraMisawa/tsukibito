@@ -32,6 +32,8 @@ export class ToolEvents {
   readonly #starts = new Set<string>();
   /** The running calls of save_to_project */
   readonly #savings = new Set<string>();
+  /** The running calls of manage_tasks */
+  readonly #tasks = new Set<string>();
   /** The running calls that say how far the work is, and whether they do so beside those that do it */
   readonly #progress = new Map<string, { isBeside: boolean }>();
   /** The running calls that can change files in the copies of repositories, or what these are compared with */
@@ -55,6 +57,7 @@ export class ToolEvents {
     if (tool === "open_repository" || tool === "ask_for_access") this.#openings.add(id);
     if (tool === "start_web_app" || tool === "use_browser") this.#starts.add(id);
     if (tool === "save_to_project") this.#savings.add(id);
+    if (tool === "manage_tasks") this.#tasks.add(id);
     if (tool !== "ask_expert") return [activity];
 
     const { title = "", message: order, request } = input as { title?: string; message?: string; request?: string };
@@ -64,7 +67,8 @@ export class ToolEvents {
 
   /**
    * `log` is what the tool saved with the conversation: the id of the data if a graph was drawn, or
-   * what was published, which result it is in the project, or the steps of the work.
+   * what was published, which result it is in the project, the steps of the work, or what has
+   * changed about tasks.
    */
   finished(id: string, log?: string): ChatEvent[] {
     const done: ChatEvent = { type: "activity", activity: null, ...(this.#writing.delete(id) && { wrote: true }) };
@@ -91,6 +95,9 @@ export class ToolEvents {
     if (this.#savings.delete(id) && log !== undefined) {
       const saved: SavedFile = JSON.parse(log);
       return [{ type: "message", message: { id, role: "file", text: nameOf(saved.file), saved } }, done];
+    }
+    if (this.#tasks.delete(id) && log !== undefined) {
+      return [{ type: "message", message: { id, role: "tasks", text: "", edits: JSON.parse(log) } }, done];
     }
     if (!asked || log === undefined) return [done];
 

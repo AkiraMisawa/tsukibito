@@ -15,9 +15,10 @@ const open = () => talk().getByRole("link", { name: FILE }).click();
 /** The grid takes the clicks on its cells, so don't wait for them to be on top. */
 const cell = (text: string) => pane().getByRole("gridcell", { name: text, exact: true });
 const choose = (text: string) => cell(text).first().click({ force: true });
-const type = async (cell: string, text: string) => {
+const type = async (cell: string, text: string, meanwhile?: () => Promise<void>) => {
   await choose(cell);
   await page.keyboard.type(text);
+  await meanwhile?.();
   await page.keyboard.press("Enter");
 };
 const compare = () => pane().getByRole("button", { name: "What changed" }).click();
@@ -75,8 +76,8 @@ test("nothing overwrites what somebody else has saved meanwhile", { tags: ["PROJ
   await open();
   await cell("11").waitFor();
   const conflict = pane().getByRole("alert").filter({ hasText: "Somebody else has saved this file meanwhile." });
-  await saveElsewhere(project, "Shelf,Boxes\nNorth,20");
-  await type("4", "5");
+  // Before the user types, the sheet would show it instead.
+  await type("4", "5", () => saveElsewhere(project, "Shelf,Boxes\nNorth,20"));
   await conflict.waitFor();
   // The user can go on until then.
   await type("7", "9");
@@ -87,8 +88,7 @@ test("nothing overwrites what somebody else has saved meanwhile", { tags: ["PROJ
   expect(await saved(project)).toBe(STOCK.replace("4", "5").replace("7", "9"));
   await expect.poll(() => versions().getByRole("option").count()).toBe(3);
 
-  await saveElsewhere(project, "Shelf,Boxes\nSouth,30");
-  await type("9", "1");
+  await type("9", "1", () => saveElsewhere(project, "Shelf,Boxes\nSouth,30"));
   await conflict.getByRole("button", { name: "Drop my last changes" }).click();
   await cell("30").waitFor();
   expect(await conflict.count()).toBe(0);
