@@ -167,6 +167,8 @@ test("what is written comes into view until the user reads something else", { ta
 test("the user adds lines to a message", { tags: ["DEV-33", "PROJ-41"] }, async () => {
   const id = await openCopy({ "src/price.py": lines(12) });
   writeFileSync(copy("src", "price.py"), lines(12, { 5: "added", 6: "line six" }).replace("added", "line 5\nadded"));
+  const hasColours = Promise.withResolvers<void>();
+  await page.route("**/assets/python-*.js", (route) => hasColours.promise.then(() => route.continue()));
   await show(id);
   await opener().click();
   const add = pane().getByRole("button", { name: "Add to message" });
@@ -183,6 +185,10 @@ test("the user adds lines to a message", { tags: ["DEV-33", "PROJ-41"] }, async 
     await expect.poll(() => marked().count()).toBe(0);
   };
   await row("line six").hover();
+  // It stays under a pointer that rests when the lines are drawn again, here with their colours.
+  await add.waitFor();
+  hasColours.resolve();
+  await expect.poll(() => part("price.py").locator("[data-line] span[style]").count()).toBeGreaterThan(0);
   await add.click();
   const added = () => page.locator("footer .part-name").allInnerTexts();
   await expect.poll(added).toEqual(["price.py 7: line six"]);

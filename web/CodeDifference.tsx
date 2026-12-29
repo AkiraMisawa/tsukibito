@@ -1,5 +1,5 @@
 import { createCSSVariablesTheme, i18n, registerCustomTheme, type SelectedLineRange } from "@pierre/diffs";
-import { MultiFileDiff } from "@pierre/diffs/react";
+import { MultiFileDiff, type MultiFileDiffProps } from "@pierre/diffs/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFile, ChangedText } from "../shared/chat.ts";
 import type { LinesPart } from "../shared/inquiries.ts";
@@ -56,6 +56,8 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
   /** The lines that the user is about to add to the message */
   const [marked, setMarked] = useState<SelectedLineRange | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  /** The last move of the pointer, while it is there */
+  const pointer = useRef<PointerEvent>(null);
   /** The text of the version before */
   const known = useRef<string>(undefined);
   useEffect(() => {
@@ -73,45 +75,64 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
     return { oldFile: version("before"), newFile: version("after") };
   }, [shown, path]);
 
+  const add = useRef(onAdd);
+  add.current = onAdd;
+  // The library draws everything again when one of these is new.
+  const options = useMemo<MultiFileDiffProps<undefined, undefined>["options"]>(
+    () => ({
+      theme: { light: THEME, dark: THEME },
+      themeType: "system",
+      diffStyle: split ? "split" : "unified",
+      disableFileHeader: true,
+      overflow: "wrap",
+      hunkSeparators: "line-info",
+      diffIndicators: "classic",
+      lineDiffType: "word-alt",
+      // A line that says that two lines are hidden is no shorter than these.
+      collapsedContextThreshold: 4,
+      enableGutterUtility: true,
+      onLineSelectionStart: setMarked,
+      onLineSelectionChange: setMarked,
+      onLineSelectionEnd: () => setMarked(null),
+      onGutterUtilityClick: (range) => {
+        const part = readLines(box.current, split, range);
+        const change = `${repository}/${path}`;
+        add.current({ file: { path: change, title: nameLines(change, part.lines) }, ...part, writer: null });
+      },
+      onPostRender: () => pointer.current && !buttonIn(box.current) && moveAgain(box.current, pointer.current),
+    }),
+    [split, repository, path],
+  );
+
   if (!file.texts || shown?.texts === null) return <p className="dim">{texts.noText}</p>;
   if (!files) return null;
   return (
-    <div ref={box} onPointerMove={() => nameButton(box.current, parts.add)}>
-      <MultiFileDiff
-        {...files}
-        selectedLines={marked}
-        options={{
-          theme: { light: THEME, dark: THEME },
-          themeType: "system",
-          diffStyle: split ? "split" : "unified",
-          disableFileHeader: true,
-          overflow: "wrap",
-          hunkSeparators: "line-info",
-          diffIndicators: "classic",
-          lineDiffType: "word-alt",
-          // A line that says that two lines are hidden is no shorter than these.
-          collapsedContextThreshold: 4,
-          enableGutterUtility: true,
-          onLineSelectionStart: setMarked,
-          onLineSelectionChange: setMarked,
-          onLineSelectionEnd: () => setMarked(null),
-          onGutterUtilityClick: (range) => {
-            const part = readLines(box.current, split, range);
-            const change = `${repository}/${path}`;
-            onAdd({ file: { path: change, title: nameLines(change, part.lines) }, ...part, writer: null });
-          },
-        }}
-      />
+    <div
+      ref={box}
+      onPointerMove={({ nativeEvent }) => {
+        pointer.current = nativeEvent;
+        // The library gives it no name.
+        const button = buttonIn(box.current);
+        if (button) button.title = parts.add;
+      }}
+      onPointerLeave={() => (pointer.current = null)}
+    >
+      <MultiFileDiff {...files} selectedLines={marked} options={options} />
     </div>
   );
 }
 
 const rootOf = (box: Element | null) => box?.querySelector("diffs-container")?.shadowRoot;
 
-/** The library puts a button on the line under the pointer, and gives it no name. */
-function nameButton(box: Element | null, name: string): void {
-  const button = rootOf(box)?.querySelector<HTMLElement>("[data-utility-button]");
-  if (button) button.title = name;
+/** The button on the line under the pointer */
+const buttonIn = (box: Element | null) => rootOf(box)?.querySelector<HTMLElement>("[data-utility-button]");
+
+/**
+ * The library puts the button on a line when the pointer moves there. So it is gone after the lines
+ * were drawn again under a pointer that rests, such as when they get their colours.
+ */
+function moveAgain(box: Element | null, last: PointerEvent): void {
+  rootOf(box)?.elementFromPoint(last.clientX, last.clientY)?.dispatchEvent(new PointerEvent("pointermove", last));
 }
 
 /** The lines on the screen. Side by side, a line that hasn't changed is there twice. */
