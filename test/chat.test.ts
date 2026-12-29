@@ -16,6 +16,7 @@ import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
 import { JudgedSteps } from "../server/judgedSteps.ts";
+import { Offers } from "../server/offers.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
@@ -244,12 +245,16 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     close: async () => {},
     ...change,
   };
+  const permissions = new PermissionStore(join(home, "permissions.json"));
+  const judged = new JudgedSteps(join(home, "passed.json"));
   return new Chat(session, {
     access: { directory: home, writable: [], folders: [], closed: [], workspace: null },
     programs: [],
-    permissions: new PermissionStore(join(home, "permissions.json")),
+    permissions,
     secrets: new SecretGuard(home, host.config, () => {}),
-    judged: new JudgedSteps(join(home, "passed.json")),
+    judged,
+    offers: new Offers(join(home, "offers.json"), judged, permissions),
+    onOpened: () => {},
     // Only the user decides.
     judge: { active: false } as Judge,
     basis: null,

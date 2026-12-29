@@ -17,6 +17,7 @@ describe("config", () => {
       port: 4321,
       startAtLogin: true,
       appearance: { fontSize: 14 },
+      voice: { azureDeployment: "gpt-transcribe" },
       instructions: "",
       parallelRequests: 3,
       experts: {},

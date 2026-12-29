@@ -12,6 +12,7 @@ import {
   powerMonitor,
   session,
   shell,
+  systemPreferences,
   Tray,
 } from "electron";
 import { homeDirectory } from "../server/config.ts";
@@ -54,8 +55,9 @@ async function start(): Promise<void> {
   if (MAC) useShellPath();
   const variables = join(home, ".env");
   if (existsSync(variables)) process.loadEnvFile(variables);
-  const { experts } = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
+  const { experts, models } = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
   if (experts) process.env.TSUKIBITO_EXPERTS ??= experts;
+  if (models) process.env.TSUKIBITO_MODELS ??= models;
 
   const { host: started, address } = await serveApp(home);
   host = started;
@@ -81,6 +83,12 @@ async function start(): Promise<void> {
 function createWindow(address: string): BrowserWindow {
   // Would fetch dictionaries from Google.
   session.defaultSession.setSpellCheckerLanguages([]);
+  // Electron allows its pages everything. On a Mac the user decides about the microphone, but unless the
+  // app asks, there is only silence.
+  session.defaultSession.setPermissionRequestHandler((_, permission, answer) => {
+    if (!MAC || permission !== "media") return answer(true);
+    systemPreferences.askForMediaAccess("microphone").then(answer, () => answer(false));
+  });
   const created = new BrowserWindow({
     name: "main",
     windowStatePersistence: true,

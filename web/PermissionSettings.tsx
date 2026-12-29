@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Allowed, AlwaysAsked, ShownAsked, ShownJudged } from "../shared/permissions.ts";
-import { alwaysAsk, askNoMore, fetchAsked, fetchJudged, fetchPermissions } from "./api.ts";
-import { AllowedList } from "./AllowedList.tsx";
+import type { AlwaysAsked, ShownAsked, ShownJudged } from "../shared/permissions.ts";
+import { alwaysAsk, askNoMore, fetchAsked, fetchJudged, fetchOffers, fetchPermissions, fetchUnused } from "./api.ts";
+import { AllowedList, type AllowedLists } from "./AllowedList.tsx";
 import { AlwaysAsk } from "./AlwaysAsk.tsx";
 import { JudgedList } from "./JudgedList.tsx";
 import { useTexts } from "./language.ts";
@@ -26,12 +26,15 @@ type Props = {
  */
 export function PermissionSettings({ children, reading, servers, isAim, onError }: Props) {
   const texts = useTexts().permissions;
-  const [allowed, setAllowed] = useState<Allowed[] | null>(null);
+  const [allowed, setAllowed] = useState<AllowedLists | null>(null);
   const [asked, setAsked] = useState<ShownAsked[]>([]);
   const [judged, setJudged] = useState<ShownJudged[]>([]);
   const section = useAim(isAim, allowed !== null);
 
-  const load = () => fetchPermissions().then(setAllowed);
+  const load = async () => {
+    const [current, unused, offers] = await Promise.all([fetchPermissions(), fetchUnused(), fetchOffers()]);
+    setAllowed({ current, unused, offers });
+  };
   const loadAsked = () => fetchAsked().then(setAsked);
   useEffect(
     () => void Promise.all([load(), loadAsked(), fetchJudged().then(setJudged)]).catch(onError),
@@ -47,7 +50,7 @@ export function PermissionSettings({ children, reading, servers, isAim, onError 
       <h2>{texts.title}</h2>
       <p>{texts.intro}</p>
       {children}
-      <AllowedList allowed={allowed} onAdd={load} onError={onError} />
+      <AllowedList {...allowed} onAdd={load} onError={onError} />
       <AlwaysAsk
         asked={asked}
         servers={servers}

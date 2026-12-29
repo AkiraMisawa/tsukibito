@@ -13,6 +13,7 @@ What it can do:
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
+- Speak instead of typing. The voice becomes text on your computer, with the technical terms of your experts written right, as [Voice input](#voice-input) describes
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. You decide what it may do without asking, as [Permissions](#permissions) describes
 - Open public web pages for current information. You decide about them in the same way. Internal pages can't be opened
@@ -234,7 +235,7 @@ An expert asks before it begins. In the settings of the expert you can let it be
 
 ## Your own repository
 
-The app can keep your settings, your own experts and your standards in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
+The app can keep your settings, your own experts, your standards and your glossary in a Git repository of yours. They then have a history, and they are the same on each of your computers. Create a private repository for them, which can stay empty. With the [GitHub CLI](https://cli.github.com):
 
 ```sh
 gh repo create tsukibito-settings --private
@@ -251,7 +252,7 @@ Then enter its address in **Settings > General** on each computer, such as `http
 
 - The app saves what changes every few minutes to the branch `tsukibito`, and takes in what your other computers saved there.
 - The main branch only changes when you merge that branch. The app opens a pull request for it, which also gets what is saved until you merge, and the settings page leads there. If you close it, the next one comes with the next change.
-- Only `config.json` and the experts in `~/.tsukibito/experts` are saved. Projects, tasks, calendars, conversations and sign-ins stay on the computer.
+- Only `config.json`, `glossary.json`, and the experts and standards in `~/.tsukibito` are saved. Projects, tasks, calendars, conversations and sign-ins stay on the computer.
 - If a computer already has other settings or experts, those in the repository count. The app moves the ones of the computer to `~/.tsukibito/replaced`.
 - To keep an expert on one computer only, say so in its tab **Settings**. An expert that is a Git repository itself is never saved.
 - The settings are the same everywhere, so write paths that start with `~` where you can.
@@ -321,7 +322,7 @@ Commands run in the sandbox of the SDK:
 
 Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the [automatic mode](#permissions), what your request needs goes ahead. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs and the packages that Go, Cargo, Maven and NuGet have downloaded, and they can't change these. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the [automatic mode](#permissions), what your request needs goes ahead. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
 **Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
 
@@ -387,6 +388,35 @@ tsukibito can raise or lower the effort when it asks an expert, if a task is unu
 
 If a model doesn't offer the chosen level, it gets the closest one. GitHub Copilot and Claude tell the app which levels a model offers. Azure OpenAI doesn't, so the app offers low, medium and high for reasoning models. Name others in `azure.models`, such as `{ "id": "gpt-5", "efforts": ["low", "high", "xhigh"] }`.
 
+## Voice input
+
+Press the microphone in the message field, speak, and press Enter. The text appears where the cursor is, and you send it yourself. Esc throws the recording away. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other.
+
+The first time, the app asks whether to switch voice input on. It then fetches the model [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (1.7 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about a third as long as you spoke, and 1.7 GB of memory while the model is in use. Loading it takes longest the first time, above all on a Mac, so the app does that as soon as it has the model. The model is asked to leave out what people say while they think, which works only in part. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
+
+The **glossary** makes technical terms come out right, also in the middle of Japanese:
+
+- The app finds the terms that are frequent in the knowledge of your experts and in the memory of your projects. This takes no model and no tokens.
+- A term that comes out in katakana is written as in the glossary if it sounds the same or nearly so. Azure OpenAI also gets the most important 100 terms as hints.
+- What is still wrong can be learned, such as *saber* for SABR or *swap shun* for swaption: when you replace it in the text, the app offers to remember it, and puts it right from then on. A term can have several such mistakes, in every language that you speak. In katakana, one is enough for all that sound nearly the same. Below the message you see which words were put right, and can take that back.
+- **Settings > Voice input** lists all terms. You can add your own there and remove any of them. They are kept in `~/.tsukibito/glossary.json`.
+
+Everything about it can be written in the settings file, too:
+
+```json
+{
+  "voice": {
+    "transcribe": "here",
+    "modelSource": "https://huggingface.example.com"
+  }
+}
+```
+
+- `transcribe` is `here`, `azure` for a deployment of `gpt-transcribe` at Azure OpenAI, or `off` for no microphone. Without it, the microphone asks.
+- `modelSource` is a mirror of Hugging Face, or a folder in which you have put the file of the model yourself. The variable `HF_TOKEN` can hold a token for the mirror. The app takes no other file than the one it knows.
+- `microphone` is the name of the microphone. Choosing one while you record writes it here.
+- `language` is `en` or `ja`, the language that you speak. English words may be in it. Without it, the app takes the language that it is shown in.
+
 ## Automatic work
 
 An expert can start by itself. Tell tsukibito what to do and when, or add it in the tab **Automatic work**. Only what you have agreed to runs, and one button stops all of it. What is in progress then breaks off, and goes on when you resume.
@@ -430,7 +460,9 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
-The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`.
+The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`. What you haven't used for 3 months ends by itself, and you can bring it back there.
+
+When experts often open pages of several sites that belong together, the app suggests once to allow them as one, such as `*.example.com`. The question about a page offers that, too.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
@@ -535,4 +567,5 @@ To hand out the app from another server, such as Artifactory, add these to the r
 | `BUILDS_URL` | Variable with the address of a folder on the server. Files are put there with `PUT` |
 | `BUILDS_TOKEN` | Secret that allows this |
 | `EXPERTS_URL` | Variable with the address of the repository with the shared experts. Users of these builds then have them without any setting. This one also works for releases |
+| `MODELS_URL` | Variable with the address of a mirror of Hugging Face that has the model for voice input. It also works for releases |
 | `ELECTRON_MIRROR` | Variable with an address that offers the [releases of Electron](https://github.com/electron/electron/releases/), if GitHub can't be reached. It ends with `/` |

@@ -211,10 +211,13 @@ export type Approval = Question & {
   doubt?: string | null;
   /** Whether the user wants to be asked each time, so that they can only allow it once */
   eachTime?: boolean;
+  /** The sites of the same owner that the user can allow for good together with this one, such as "*.example.com" */
+  below?: string;
 };
 
-/** Allow once, for the rest of the conversation or for good, or deny */
-export type Decision = "once" | "session" | "always" | "deny";
+/** Allow once, for the rest of the conversation or for good, by itself or with all of `below`, or deny */
+export const approvalDecisions = ["once", "session", "always", "below", "deny"] as const;
+export type Decision = (typeof approvalDecisions)[number];
 
 /** The tool being run. `server` is set for tools of an MCP server */
 export type Activity = { tool: string; server?: string };

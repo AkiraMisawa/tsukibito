@@ -9,9 +9,11 @@ import type {
   UploadedFile,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
+import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Reply } from "../shared/inquiries.ts";
+import type { Language } from "../shared/locales/index.ts";
 import type { Note } from "../shared/notes.ts";
-import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
+import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -29,6 +31,7 @@ import type { Remark, ReviewDecision, ReviewRequests, ReviewView } from "../shar
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { StandardDraft, Standards } from "../shared/standards.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
+import type { SpeechView, Spoken } from "../shared/speech.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
@@ -97,6 +100,16 @@ export async function fetchPermissions(): Promise<Allowed[]> {
   return (await request("/api/permissions")).json();
 }
 
+/** What has ended, because it wasn't used for long */
+export async function fetchUnused(): Promise<Allowed[]> {
+  return (await request("/api/permissions/unused")).json();
+}
+
+/** Which sites the user could allow together */
+export async function fetchOffers(): Promise<Offer[]> {
+  return (await request("/api/permissions/offers")).json();
+}
+
 /** What the judge has decided, newest first */
 export async function fetchJudged(): Promise<ShownJudged[]> {
   return (await request("/api/permissions/judged")).json();
@@ -121,6 +134,47 @@ export async function allowForGood(targets: Target[]): Promise<void> {
 
 export async function takeBack({ kind, target }: Target): Promise<void> {
   await send("DELETE", "/api/permissions", { kind, target });
+}
+
+export async function fetchSpeech(): Promise<SpeechView> {
+  return (await request("/api/speech")).json();
+}
+
+/** Begins to fetch the model for speech. */
+export async function fetchSpeechModel(): Promise<SpeechView> {
+  return (await send("POST", "/api/speech/model")).json();
+}
+
+/** Also stops fetching it. */
+export async function deleteSpeechModel(): Promise<SpeechView> {
+  return (await send("DELETE", "/api/speech/model")).json();
+}
+
+/** Tells that a recording will come, so that the model is ready then. */
+export async function beginSpeech(): Promise<void> {
+  await send("POST", "/api/speech/begin");
+}
+
+/** Returns null if nobody speaks. The terms of the expert and the project are the most likely ones. */
+export async function transcribe(
+  recording: Blob,
+  about: { language: Language; expert?: string; project?: string },
+): Promise<Spoken | null> {
+  const known = Object.entries(about).filter(([, id]) => id !== undefined) as [string, string][];
+  const path = `/api/speech?${new URLSearchParams(known)}`;
+  return (await request(path, { method: "POST", body: recording })).json();
+}
+
+export async function fetchGlossary(): Promise<Term[]> {
+  return (await request("/api/glossary")).json();
+}
+
+export async function addTerm({ write, heard, origin }: TermDraft): Promise<void> {
+  await send("POST", "/api/glossary", { write, heard, origin });
+}
+
+export async function removeTerm(write: string): Promise<void> {
+  await send("DELETE", "/api/glossary", { write });
 }
 
 /** What was kept from the models and from others, newest first */
@@ -575,6 +629,11 @@ export async function decideMerge(chatId: string, url: string, sha: string, deci
 
 export async function closeInquiry(chatId: string, id: string): Promise<void> {
   await request(`/api/chats/${chatId}/inquiry/${id}`, { method: "DELETE" });
+}
+
+/** Allows the sites that a conversation suggests, or not. */
+export async function answerOffer(chatId: string, answer: NonNullable<Offer["answer"]>): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/offer`, { answer });
 }
 
 /** Allows once what the judge has stopped, and has the work go on. `from` is as in `answerInquiry`. */

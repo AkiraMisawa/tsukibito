@@ -5,6 +5,7 @@ import { fetchSettings } from "./api.ts";
 import { AppearanceContext, useChosenAppearance } from "./appearance.ts";
 import { LanguageContext } from "./language.ts";
 import { askBeforeLeaving, useReturn } from "./leaving.ts";
+import { SettingsChangeContext } from "./settingsChange.ts";
 import { Workspace } from "./Workspace.tsx";
 
 /** How often to look whether changed settings are in use */
@@ -46,7 +47,9 @@ export function App() {
   return (
     <LanguageContext value={language}>
       <AppearanceContext value={appearance}>
-        <Workspace settings={settings} onSettingsChange={setSettings} />
+        <SettingsChangeContext value={setSettings}>
+          <Workspace settings={settings} onSettingsChange={setSettings} />
+        </SettingsChangeContext>
       </AppearanceContext>
     </LanguageContext>
   );

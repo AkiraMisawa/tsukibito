@@ -70,6 +70,19 @@ await step("updates from its menu", async () => {
     app.getLoginItemSettings({ args: ["--hidden"] }),
   );
   assert(openAtLogin, "It must start at login");
+  // The library for speech runs if it refuses a file that is no model.
+  const refusal = await electron.evaluate(async ({ app }) => {
+    const { fork } = globalThis.process.getBuiltinModule("node:child_process");
+    const program = `${app.getAppPath()}/server/speechProcess.ts`;
+    const child = fork(program, [app.getPath("exe")], { serialization: "advanced" });
+    const ended = new Promise<object>((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
+    const answered = new Promise<object>((resolve) => child.on("message", resolve));
+    child.send({ id: 1, samples: new Float32Array(1), hints: [] });
+    const answer = await Promise.race([answered, ended]);
+    child.kill();
+    return JSON.stringify(answer);
+  });
+  assert.match(refusal, /loading model/);
   const update = `Update to ${NEXT}`;
   await until(async () => (await iconMenu(electron)).includes(update));
   // Something else, such as a virus scanner, may still read a file when the app has ended.

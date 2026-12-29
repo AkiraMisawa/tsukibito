@@ -28,6 +28,7 @@ import {
   allowStopped,
   answerApproval,
   answerInquiry,
+  answerOffer,
   changeLead,
   closeInquiry,
   createChat,
@@ -62,6 +63,7 @@ import { MergeCard } from "./MergeCard.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotDone } from "./NotDone.tsx";
+import { OfferCard } from "./OfferCard.tsx";
 import { PartList } from "./PartList.tsx";
 import { toFilePart, type AddPart, type Offer, type Part } from "./parts.ts";
 import { crewOf, expertsIn, REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
@@ -368,7 +370,7 @@ export function Talk(props: TalkProps) {
       })),
     ),
   ];
-  const { passed, stopped, open } = chat.judged;
+  const { passed, stopped, open, offer } = chat.judged;
   /** What was stopped here and is still needed, and the same of the experts that were asked here */
   const stops: { id: string; steps: StoppedStep[]; from: Person }[] = [
     { id: chatId!, steps: chat.running ? [] : open, from: person },
@@ -686,6 +688,11 @@ export function Talk(props: TalkProps) {
               <NotDone steps={steps} onAllow={(ids) => allow(id, ids)} />
             </Line>
           ))}
+          {offer && !chat.running && (
+            <Line person={people()}>
+              <OfferCard offer={offer} onAnswer={(answer) => void answerOffer(chatId!, answer).catch(report)} />
+            </Line>
+          )}
         </Messages>
       ) : (
         <StartPage
@@ -741,6 +748,8 @@ export function Talk(props: TalkProps) {
             place={place}
             placeholder={placeholder()}
             initialText={draft}
+            expert={expertId ?? undefined}
+            project={project?.id}
             running={chat.running || !!request?.waitsForParts}
             disabled={!model || (expertId !== null && !!expert?.problem)}
             onSend={submit}
