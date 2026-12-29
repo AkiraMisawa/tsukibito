@@ -94,6 +94,7 @@ import { canFinish, describeActivity, describeProgress, describeWait, stateOf, t
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
+import { TaskEdits } from "./TaskEdits.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
@@ -733,6 +734,9 @@ export function Talk(props: TalkProps) {
             const state = (isCurrent && request?.state) || "queued";
             return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
           }}
+          renderEdits={(edits) => (
+            <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
+          )}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
             return isComplete && renderNotes(replyEnds.get(id));

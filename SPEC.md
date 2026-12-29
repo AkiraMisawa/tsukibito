@@ -316,7 +316,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Tasks
 
-What the user has to do. No model is involved in any of it.
+What the user has to do. Only where they talk about it with tsukibito is a model involved (**TASK-25**).
 
 - **TASK-1** The user pastes a message anywhere on the page, or writes a line, and gets a task with what to do, who asked, and until when. The screen marks where in the message it has read that. Nothing is added before the user agrees. They can write the next message at once, and one that couldn't be saved comes back.
 - **TASK-2** A due date is never guessed. If the message doesn't say it clearly, the screen says so and offers the days that the message names. "Tomorrow" is the day after the one on which the user pasted the message, even if they add the task later.
@@ -342,6 +342,8 @@ What the user has to do. No model is involved in any of it.
 - **TASK-22** The user decides for each expert whether it asks before it begins with a task, begins as soon as the task is added, or gets no tasks. Without a decision it asks. This holds on one computer only. Before a task is added, the screen says who will begin, and the user can prevent it.
 - **TASK-23** What experts begin by themselves stops at a number of tokens per day, which the user can change. After that, and while all automatic work is stopped, they ask first.
 - **TASK-24** The user can take a task back from an expert. Taking it back, finishing it, or deleting it ends the work on it.
+- **TASK-25** In a conversation, tsukibito can read the open tasks, the meetings and the plan, and add, change, finish and delete tasks as the user says. The app calculates the plan and the missing time as ever. If several tasks fit what the user said, none is changed and tsukibito learns which ones they are. If one of several changes isn't possible, none is made. Experts have no such tool.
+- **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
 
 ## Knowledge
 
@@ -458,3 +460,4 @@ What the user has to do. No model is involved in any of it.
 - **JUDGE-18** tsukibito continues the request that opened a pull request when the user wants something about it (**DEV-8**).
 - **JUDGE-19** In a project, tsukibito gives a topic that spans several experts to one of them, as a single thread. That one asks the others only for what isn't in its own field.
 - **JUDGE-20** When something keeps the tests of a repository from running that nobody has foreseen, also without a word about the reason, an expert finds out why. It then finds a way that stays inside the sandbox, or asks for what is missing. The change that the user sees is tested, and its tests are as they were.
+- **JUDGE-21** When the user mentions that something is done, comes later or has been asked of them, tsukibito changes their tasks accordingly. It notes who has asked, asks which one is meant if several fit, and makes up neither a due date nor how long it takes.

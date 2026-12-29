@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { localDay, TIME_PATTERN, toDate } from "../shared/days.ts";
-import { taskModes, type Task, type TaskDraft, type TaskList, type TaskMode } from "../shared/tasks.ts";
+import {
+  isSameTask,
+  taskModes,
+  type Task,
+  type TaskDraft,
+  type TaskEdit,
+  type TaskList,
+  type TaskMode,
+} from "../shared/tasks.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 
@@ -45,6 +53,9 @@ const fields = {
 export const taskSchema = z.strictObject(fields);
 /** `done` finishes the task, or opens it again. `reply` is what the user has made of the reply. */
 export const taskChangeSchema = z.strictObject({ ...fields, reply, done: z.boolean() }).partial();
+const whole = z.strictObject({ ...fields, id: z.string(), createdAt: z.string(), doneAt: z.string().nullable() });
+/** What the user takes back */
+export const editSchema = z.object({ before: whole.nullable(), after: whole.nullable() });
 export const dayOffSchema = z.strictObject({ day, off: z.boolean() });
 export const taskModeSchema = z.strictObject({ mode: z.enum(taskModes) });
 export const helperSchema = z.strictObject({ expert: z.string(), starts: z.boolean() });
@@ -148,6 +159,16 @@ export class Tasks {
 
   delete(id: string): void {
     this.#list.tasks = this.#list.tasks.filter((task) => task.id !== id);
+    this.#save();
+  }
+
+  /** Makes a task as it was before an edit, unless it was changed again since. */
+  undo({ before, after }: Pick<TaskEdit, "before" | "after">): void {
+    const { tasks } = this.#list;
+    const at = tasks.findIndex(({ id }) => id === (after ?? before)?.id);
+    if (!isSameTask(tasks[at] ?? null, after)) throw new UserError("task-changed", undefined, 409);
+    const others = at === -1 ? tasks : tasks.toSpliced(at, 1);
+    this.#list.tasks = before ? others.toSpliced(at === -1 ? others.length : at, 0, before) : others;
     this.#save();
   }
 

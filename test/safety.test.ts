@@ -29,6 +29,7 @@ const SHARED_TOOLS = ["ask_for_decision", "draw_graph", "find_requests", "read_r
 const KNOWLEDGE_TOOLS = ["find_knowledge", "read_knowledge"];
 const MANAGER_TOOLS = [
   "ask_expert",
+  "manage_tasks",
   "save_expert",
   "save_trigger",
   "stop_request",

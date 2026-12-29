@@ -35,7 +35,7 @@ import type { StandardDraft, Standards } from "../shared/standards.ts";
 import type { Accounts, SettingsView } from "../shared/settings.ts";
 import type { SpeechView, Spoken } from "../shared/speech.ts";
 import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
-import type { Task, TaskDraft, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
+import type { Task, TaskDraft, TaskEdit, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
 
@@ -295,6 +295,10 @@ export async function changeTask(id: string, change: TaskChange): Promise<void> 
 
 export async function deleteTask(id: string): Promise<void> {
   await request(`/api/tasks/${id}`, { method: "DELETE" });
+}
+
+export async function undoTaskEdit({ before, after }: TaskEdit): Promise<void> {
+  await send("POST", "/api/tasks/undo", { before, after });
 }
 
 /** Who could do the open tasks that nobody works on, by the id of the task */
