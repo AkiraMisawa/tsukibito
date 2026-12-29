@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { Improvement } from "../shared/improvements.ts";
 import type { Project } from "../shared/projects.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { Triggers } from "../shared/triggers.ts";
-import { fetchChats, fetchExperts, fetchProjects, fetchTasks, fetchTriggers } from "./api.ts";
+import { fetchChats, fetchExperts, fetchImprovements, fetchProjects, fetchTasks, fetchTriggers } from "./api.ts";
 import { useLanguage } from "./language.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
@@ -19,6 +20,8 @@ export type Overview = {
   triggers: Triggers;
   /** null until they are loaded */
   tasks: TaskView | null;
+  /** What tsukibito proposes to have improved in the app */
+  improvements: Improvement[];
 };
 
 export const emptyOverview: Overview = {
@@ -28,6 +31,7 @@ export const emptyOverview: Overview = {
   projects: [],
   triggers: { paused: false, triggers: [] },
   tasks: null,
+  improvements: [],
 };
 
 /** Conversations, experts, projects, automatic work and tasks. Reloads to show progress everywhere. */
@@ -39,16 +43,17 @@ export function useOverview(onError: (error: unknown) => void) {
 
   const reload = useCallback(async () => {
     loadedAt.current = Date.now();
-    const [chats, experts, projects, triggers, tasks] = await Promise.all([
+    const [chats, experts, projects, triggers, tasks, improvements] = await Promise.all([
       fetchChats(),
       fetchExperts(),
       fetchProjects(),
       fetchTriggers(),
       fetchTasks(),
+      fetchImprovements(),
     ]);
     const archived = projects.filter(({ state }) => state === "archived").map(({ id }) => id);
     const current = chats.filter(({ project }) => !project || !archived.includes(project));
-    const found = { chats, current, experts, projects, triggers, tasks };
+    const found = { chats, current, experts, projects, triggers, tasks, improvements };
     // Don't render again if nothing has changed.
     const text = JSON.stringify(found);
     if (text === loaded.current) return;

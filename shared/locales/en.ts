@@ -1,4 +1,8 @@
 import type { BrowserStep } from "../chat.ts";
+import type { Improvement } from "../improvements.ts";
+
+/** What the proposal to improve the app is made of. `names` are those of the programs. */
+type ImprovementText = Improvement & { title: string; names: string };
 
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
@@ -816,6 +820,7 @@ export const en = {
     waiting: (count: number) =>
       count === 1 ? "1 request needs your decision" : `${count} requests need your decision`,
     nothingWaiting: "Nothing needs you",
+    proposes: "Proposes an improvement",
   },
 
   tabs: {
@@ -1657,6 +1662,46 @@ export const en = {
     skipped: "Skipped",
     judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
+  /** The proposal to have the app improved */
+  improvement: {
+    question: "Shall I ask for a change to tsukibito?",
+    tried: {
+      listen: "wanted to start a server on this computer",
+      connect: "wanted to reach a server on this computer",
+      write: "wanted to write a file outside of their copy",
+      start: "wanted to start another program",
+    },
+    broken: (programs: string) => `used ${programs}`,
+    happened: ({ requests, repositories }: Improvement, since: string, tried: string) =>
+      `Since ${since}, commands of experts that ${tried} have failed in ${requests} requests${repositories === 1 ? "" : ` in ${repositories} repositories`}.`,
+    why: "Why they failed",
+    reason: ({ outside }: Improvement) =>
+      `So that a mistake does no harm, commands can touch only a small part of this computer (the sandbox). That seems to be too little for this work.${outside ? " Outside of it, they went well." : ""}`,
+    what: "What changes",
+    change: "The code of this app, tsukibito, so that it works in the sandbox, too. The repositories that the experts worked on stay as they are.",
+    content: "What I ask for",
+    wishes: {
+      listen: "Let commands in the sandbox start a server on this computer",
+      connect: "Let commands in the sandbox reach a server on this computer",
+      write: "Give programs in the sandbox a place for what they write outside of the copy",
+      start: "Let commands in the sandbox start the programs that they need",
+    },
+    works: (programs: string) => `Get ${programs} to work in the sandbox`,
+    text: ({ title, names, codes, requests, outside, system }: ImprovementText) =>
+      [
+        `${title}.`,
+        "",
+        `What happened: the sandbox stopped it in ${requests} requests on ${system}${codes.length > 0 ? ` (${codes.join(", ")})` : ""}${names && `, with ${names}`}`,
+        `What helps for now: ${outside ? "to run it outside of the sandbox" : "nothing that the app knows of"}`,
+        "What has to stay: all that the sandbox protects. Commands still can't reach tsukibito itself, change files outside of their copy or read secrets",
+        "How to check: a test stops at the same thing first, and then goes well without a question to the user",
+      ].join("\n"),
+    ask: "Ask for it",
+    later: "Not now",
+    never: "Never propose this",
+    hint: 'It becomes a request to the expert who works on the code of tsukibito, with exactly this text. "Not now" proposes it again if it goes on.',
+  },
+
   secrets: {
     /** What people call them, for finding them in a message */
     words: "password|passcode|passphrase",

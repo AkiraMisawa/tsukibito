@@ -164,7 +164,7 @@ test("what is written comes into view until the user reads something else", { ta
   await expect.poll(() => at(part("c.txt"))).toBe(0);
 });
 
-test("the user adds lines to a message", { tags: ["DEV-33", "PROJ-41"] }, async () => {
+test("the user adds lines to a message", { tags: ["DEV-34", "PROJ-41"] }, async () => {
   const id = await openCopy({ "src/price.py": lines(12) });
   writeFileSync(copy("src", "price.py"), lines(12, { 5: "added", 6: "line six" }).replace("added", "line 5\nadded"));
   const hasColours = Promise.withResolvers<void>();

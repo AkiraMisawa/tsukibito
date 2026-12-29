@@ -9,6 +9,7 @@ import { ArchivePage } from "./ArchivePage.tsx";
 import { thisMonth } from "./dates.ts";
 import { Edge } from "./Edge.tsx";
 import { ExpertSettings } from "./ExpertSettings.tsx";
+import { ImprovementCard } from "./ImprovementCard.tsx";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { NewProject } from "./NewProject.tsx";
@@ -16,6 +17,7 @@ import { meet, PeopleContext, REVIEWER } from "./people.ts";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
+import { describeManager } from "./news.ts";
 import {
   expertLink,
   homeLink,
@@ -342,7 +344,16 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         overview={overview}
         models={models}
         settings={settings?.values}
-        brief={!expertId && board && <TaskBrief board={board} />}
+        brief={
+          !expertId && (
+            <>
+              {board && <TaskBrief board={board} />}
+              {overview.improvements.map((one) => (
+                <ImprovementCard key={one.id} improvement={one} onChange={reload} onError={report} />
+              ))}
+            </>
+          )
+        }
         problem={problem}
         onProblem={setProblem}
         isOngoing={isOngoing}
@@ -392,8 +403,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  const waiting = overview.current.filter(needsUser).length;
-  const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
+  const news = describeManager(overview, texts);
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =
     !talks && !["home", "new-expert", "new-trigger", "new-topic", "project", "reviews", "standards"].includes(place.kind);

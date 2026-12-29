@@ -20,6 +20,7 @@ import type {
 } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { Improvement, ImprovementAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Situation } from "../shared/plan.ts";
@@ -66,6 +67,7 @@ import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { gistOf } from "./gist.ts";
+import { Improvements } from "./improvements.ts";
 import { Inquiries } from "./inquiries.ts";
 import { readTermTexts, type TermText } from "./glossary.ts";
 import { GraphStore } from "./graphStore.ts";
@@ -123,6 +125,8 @@ const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 const ANSWERS_LENGTH = 4000;
 /** The same where tsukibito goes on because of the answers */
 const NEEDED_ANSWERS_LENGTH = 12_000;
+/** The name of the repository with the code of the app, wherever it is */
+const OWN_REPOSITORY = "tsukibito";
 /** Characters of the last day that go to tsukibito with the first message of another */
 const RECALL_LENGTH = 3000;
 /** How often whoever is in charge of a request can ask others until the user writes again */
@@ -239,6 +243,7 @@ export class Agent {
   readonly testRuns = new TestRuns();
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
+  readonly #improvements: Improvements;
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
@@ -296,6 +301,9 @@ export class Agent {
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
     this.solutions = new Solutions(join(home, "solutions.json"), isAllowed, (id) => this.#modelOf(id));
+    this.#improvements = new Improvements(join(home, "improvements.json"), (target, repository) =>
+      this.permissions.allows({ kind: "command", target, repository }),
+    );
     // Named when it held only what has passed.
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.offers = new Offers(join(home, "offers.json"), this.judged, this.permissions);
@@ -383,12 +391,14 @@ export class Agent {
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
-      stopped: (chatId, command) => {
+      stopped: async (chatId, command) => {
         this.testRuns.note(chatId, { command, exitCode: null });
         const copies = this.#copiesFor(chatId);
         this.solutions.stopped(chatId, command, copies);
         this.unsolved.stopped(chatId, command, copies);
-        return this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
+        const again = await this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
+        if (again === null) this.#improvements.stopped(chatId, command, copies);
+        return again;
       },
       ending: (chatId) => {
         const commands = this.unsolved.take(chatId);
@@ -1124,6 +1134,24 @@ export class Agent {
     this.#launch({ ...prepared, text, maxTokens }, { expert, title });
   }
 
+  /** What the sandbox stops again and again. Empty if no expert works on the code of the app. */
+  get improvements(): Improvement[] {
+    const works = ({ id, problem }: Expert) =>
+      !problem && this.experts.get(id).repositories.some(({ name }) => name.toLowerCase() === OWN_REPOSITORY);
+    return this.#improvements.list(this.experts.list().find(works)?.id);
+  }
+
+  /** Answers a proposal to improve the app. To "ask", the expert gets the words that the user has seen. */
+  async improve(id: string, answer: ImprovementAnswer, { title, text }: { title: string; text: string }): Promise<void> {
+    const found = this.improvements.find((one) => one.id === id);
+    if (!found) throw new UserError("approval-over", undefined, 409);
+    if (answer === "ask") {
+      const { expert } = found;
+      this.#launch({ ...(await this.#prepare({ expert })), text }, { expert, title });
+    }
+    this.#improvements.answer(id, answer);
+  }
+
   /** Ends the work on a task, because the user needs no more of it. A result that is there stays. */
   async leaveTask(id: string): Promise<void> {
     const { help } = this.#tasks.get(id);
@@ -1205,6 +1233,7 @@ export class Agent {
     this.testRuns.note(chatId, run, copies);
     this.solutions.note(chatId, run, copies);
     this.unsolved.note(chatId, run, copies);
+    this.#improvements.note(chatId, run, copies);
     return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
   }
 

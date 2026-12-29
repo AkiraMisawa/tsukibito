@@ -19,6 +19,7 @@ import { hasSandbox } from "../server/claude/sandbox.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
+import type { Improvement } from "../shared/improvements.ts";
 import type { Allowed, Target } from "../shared/permissions.ts";
 import type { Solution } from "../shared/solutions.ts";
 import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
@@ -714,6 +715,18 @@ test.runIf(SANDBOX)("a program that needed help starts at once the next time", {
   expect(outputs().at(-1)).toContain("This is greet");
   expect(outputs().at(-1)).not.toContain("The sandbox hid");
   expect(await known()).toMatchObject([{ uses: 2 }]);
+});
+
+test.runIf(SANDBOX)("what the sandbox stops again is proposed for tsukibito itself", { tags: ["DEV-33"] }, async () => {
+  addExpert("own", "Keeper", "repositories: [https://forge.invalid/kim/tsukibito.git]\n");
+  const before = { place: "forge.invalid/acme/rates", command: "npm test", at: new Date().toISOString(), program: "npm" };
+  const seen = ["a", "b"].map((chat) => ({ ...before, chat, id: "listen", wanted: "listen", code: "EPERM", outside: false }));
+  write("improvements.json", JSON.stringify({ seen, answers: {} }));
+  // As on a Mac, whose sandbox lets nothing start a server
+  await runInCopy([`node -e "console.error('Error: listen EPERM: operation not permitted 127.0.0.1:4173'); process.exit(1)"`], "deny");
+  expect(await get<Improvement[]>("/api/improvements")).toMatchObject([
+    { id: "listen", requests: 3, repositories: 2, programs: ["node", "npm"], expert: "own" },
+  ]);
 });
 
 /** Obstacles that nobody has planned for: the expert finds a way, and the app lets it through. */

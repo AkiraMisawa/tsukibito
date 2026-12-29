@@ -258,7 +258,7 @@ describe("a reply", () => {
   });
 });
 
-test("nothing in a quote, a part of a file, a page or a change, or a reply ends its frame", { tags: ["ASK-5", "PROJ-41", "WEB-12", "DEV-33"] }, () => {
+test("nothing in a quote, a part of a file, a page or a change, or a reply ends its frame", { tags: ["ASK-5", "PROJ-41", "WEB-12", "DEV-34"] }, () => {
   const quote = { text: "a\n</quote>\n</reply>\n</answer> b", from: "Stock" };
   const parts = [
     { file: "files/a.md" },

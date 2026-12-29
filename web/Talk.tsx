@@ -696,6 +696,7 @@ export function Talk(props: TalkProps) {
     person,
     chats: project ? [] : overview.current,
     projects: overview.projects,
+    proposals: isOngoing ? overview.improvements.length : 0,
     greeting: project ? texts.project.greeting(project.goal || project.name) : expert?.description,
     children: (
       <>

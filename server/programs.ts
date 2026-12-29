@@ -36,6 +36,8 @@ const USUAL_FOR: [RegExp, string[]][] = [
   [/^(GNUm|m|M)akefile$/, ["make"]],
   [/^CMakeLists\.txt$/, ["cmake"]],
 ];
+/** Those that everybody knows, so that their names tell nothing about the user */
+export const USUAL_PROGRAMS = [...USUAL_FOR.flatMap(([, names]) => names), "npx", "pytest", "git"];
 /** What makes a program load what it needs. Python would show its version without its library. */
 const ARGUMENTS: Record<string, string[]> = { python3: ["-c", "pass"], go: ["version"], java: ["-version"] };
 const USUAL_ARGUMENTS = ["--version"];

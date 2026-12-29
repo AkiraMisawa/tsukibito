@@ -775,6 +775,7 @@ export const ja: Texts = {
     settings: "設定",
     waiting: (count) => `確認待ちが${count}件あります`,
     nothingWaiting: "確認待ちはありません",
+    proposes: "改善を提案しています",
   },
 
   tabs: {
@@ -1559,6 +1560,45 @@ export const ja: Texts = {
     skipped: "見送りました",
     judgedHint: "モデルが読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ確かめます。使ったトークンは、使用量の画面に入ります。",
   },
+  improvement: {
+    question: "tsukibitoを直す依頼を出しますか?",
+    tried: {
+      listen: "このPCでサーバーを起動しようとした",
+      connect: "このPCのサーバーに接続しようとした",
+      write: "作業用のコピーの外にファイルを書こうとした",
+      start: "別のプログラムを起動しようとした",
+    },
+    broken: (programs) => `${programs}を使った`,
+    happened: ({ requests, repositories }, since, tried) =>
+      `${since}から、${repositories === 1 ? "" : `${repositories}つのリポジトリの`}${requests}件の依頼で、${tried}コマンドが失敗しました。`,
+    why: "なぜ失敗したか",
+    reason: ({ outside }) =>
+      `専門家のコマンドは、間違えても困らないように、触れる範囲を狭くして動かしています（サンドボックス）。その範囲が、この作業には狭すぎるようです。${outside ? "範囲の外では、うまくいきました。" : ""}`,
+    what: "何を直すか",
+    change: "このアプリ（tsukibito）のコードを直し、サンドボックスの中でも動くようにします。専門家が作業していたリポジトリは変わりません。",
+    content: "頼む内容",
+    wishes: {
+      listen: "サンドボックスの中のコマンドが、このPCでサーバーを起動できるようにする",
+      connect: "サンドボックスの中のコマンドが、このPCのサーバーに接続できるようにする",
+      write: "サンドボックスの中のプログラムが、コピーの外に書くファイルの置き場所を用意する",
+      start: "サンドボックスの中のコマンドが、必要なプログラムを起動できるようにする",
+    },
+    works: (programs) => `${programs}がサンドボックスの中で動くようにする`,
+    text: ({ title, names, codes, requests, outside, system }) =>
+      [
+        `${title}。`,
+        "",
+        `起きたこと: ${system}の${requests}件の依頼で、サンドボックスが止めました${codes.length > 0 ? `（${codes.join("、")}）` : ""}${names && `。使っていたのは${names}です`}`,
+        `いまの解決策: ${outside ? "サンドボックスの外で実行する" : "アプリが知っているものはありません"}`,
+        "変えないこと: サンドボックスの守り。コマンドがtsukibito自身につなぐ、コピーの外のファイルを変える、パスワードなどを読むことは、できないままにする",
+        "確かめ方: 同じところで止まるテストを先に作り、利用者に確認せずに通るようにする",
+      ].join("\n"),
+    ask: "頼む",
+    later: "今はしない",
+    never: "この障害は提案しない",
+    hint: "tsukibitoのコードを担当する専門家への依頼になり、この文面だけが伝わります。「今はしない」を選んでも、また続くようなら提案します。",
+  },
+
   secrets: {
     /** What people call them, for finding them in a message */
     words: "パスワード|暗証番号|合言葉",
