@@ -1,7 +1,7 @@
 import { FRAME_SECONDS, mostSilence, volumeOf } from "../shared/volume.ts";
 
 const inFrames = (seconds: number) => Math.round(seconds / FRAME_SECONDS);
-/** A shorter piece leaves the model too little to understand a word by. */
+/** Each piece ends with a full stop, so shorter ones tear more sentences apart. The model also needs some words to understand one by. */
 const SHORTEST = inFrames(8);
 /** Between two words it is shorter. */
 const PAUSE = inFrames(0.6);
