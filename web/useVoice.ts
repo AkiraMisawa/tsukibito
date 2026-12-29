@@ -104,9 +104,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
 
   // What was sent or deleted needs no notes any more.
   useEffect(() => {
-    if (text !== "") return;
-    setSaid(NOTHING);
-    setOffer(null);
+    if (text === "") forget();
   }, [text]);
 
   useEffect(() => {
@@ -167,8 +165,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     // The user may have left while the browser was asking.
     if (isGone.current) return started.discard();
     turn.current = next;
-    setSaid(NOTHING);
-    setOffer(null);
+    forget();
     setAnswered([]);
     setRecording(started);
     setPhase("recording");
@@ -241,6 +238,12 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     area.current?.setSelectionRange(cursor, cursor);
   }
 
+  /** For a text that has nothing to do with what was said */
+  function forget() {
+    setSaid(NOTHING);
+    setOffer(null);
+  }
+
   /** Throws the recording away, with the text that it has given. */
   function discard() {
     if (turn.current) turn.current.isOver = true;
@@ -291,6 +294,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     press,
     finish,
     discard,
+    forget,
     chooseMicrophone,
     takeBack,
     answerOffer,
