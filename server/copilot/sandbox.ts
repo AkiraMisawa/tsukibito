@@ -6,7 +6,7 @@ import { isInside } from "../permissions.ts";
 import {
   beforeCommands,
   beforeCommandsOfWindows,
-  CACHES,
+  OFFLINE_CACHES,
   openHome,
   otherProgramFolders,
   programFolders,
@@ -59,11 +59,9 @@ export const OUTSIDE = "TSUKIBITO_OUTSIDE_SANDBOX";
 /** Writes what shells run before each command to `folder`, which commands can read, and returns the options. */
 export function shellOptions(folder: string) {
   mkdirSync(folder, { recursive: true });
-  // This sandbox has no network, so commands need the packages that are already in the home folder.
-  const { GOMODCACHE, NUGET_PACKAGES, ...caches } = CACHES;
   const bash = { path: join(folder, "before-commands.sh"), shell: "bash" as const };
-  writeFileSync(bash.path, beforeCommands(`[ "$${OUTSIDE}" != yes ]`, caches));
+  writeFileSync(bash.path, beforeCommands(`[ "$${OUTSIDE}" != yes ]`, OFFLINE_CACHES));
   const powershell = { path: join(folder, "before-commands.ps1"), shell: "powershell" as const };
-  writeFileSync(powershell.path, beforeCommandsOfWindows(`$env:${OUTSIDE} -ne 'yes'`, caches));
+  writeFileSync(powershell.path, beforeCommandsOfWindows(`$env:${OUTSIDE} -ne 'yes'`, OFFLINE_CACHES));
   return { initScripts: [bash, powershell] };
 }

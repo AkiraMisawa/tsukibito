@@ -88,6 +88,10 @@ export const CACHES = {
   DOTNET_CLI_HOME: "dotnet",
 };
 
+const { GOMODCACHE, NUGET_PACKAGES, ...rest } = CACHES;
+/** Those for a sandbox without a network, where commands need the packages that are already in the home folder */
+export const OFFLINE_CACHES = rest;
+
 /**
  * A shell of an SDK runs this before each command. A sandbox closes the home folder of the user, where
  * npm and others have their caches. On macOS they fail then, and on Linux they start from nothing. The

@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { removeFolder } from "./files.ts";
 import { enclose, type View } from "./ownSandbox.ts";
-import { CACHES, searchPath, secretVariables } from "./sandbox.ts";
+import { OFFLINE_CACHES, searchPath, secretVariables } from "./sandbox.ts";
 
 /** How long a server has until it answers */
 const START_LIMIT_MS = 90_000;
@@ -101,7 +101,10 @@ export class WebServer {
     const [program, ...args] = sandboxed ? enclose(["/bin/sh", "-c", ...inside], limits)! : [text];
     const child = spawn(program!, args, {
       cwd: directory,
-      env: variables(temporary, { PORT: String(port), API_PORT: String(apiPort) }),
+      env: {
+        ...variables({ PORT: String(port), API_PORT: String(apiPort) }),
+        ...(sandboxed && placesIn(temporary)),
+      },
       shell: !sandboxed,
       // So that all of its processes can be stopped together.
       detached: !WINDOWS,
@@ -179,17 +182,17 @@ function bridgeTo(path: string): Server {
 }
 
 /** The variables of the app without its secrets, and what keeps servers from opening a browser or colouring */
-function variables(temporary: string, ports: Record<string, string>): NodeJS.ProcessEnv {
-  const caches = Object.entries(CACHES).map(([name, folder]) => [name, join(temporary, folder)]);
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...Object.fromEntries(caches),
-    ...ports,
-    ...{ HOST: "127.0.0.1", BROWSER: "none", NO_COLOR: "1", TMPDIR: temporary },
-  };
+function variables(ports: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...ports, HOST: "127.0.0.1", BROWSER: "none", NO_COLOR: "1" };
   if (!WINDOWS) env.PATH = searchPath().join(":");
   for (const name of [...secretVariables(), "FORCE_COLOR"]) delete env[name];
   return env;
+}
+
+/** Where programs in the sandbox keep what they usually have in the home folder */
+function placesIn(temporary: string): NodeJS.ProcessEnv {
+  const caches = Object.entries(OFFLINE_CACHES).map(([name, folder]) => [name, join(temporary, folder)]);
+  return { ...Object.fromEntries(caches), TMPDIR: temporary };
 }
 
 /** Any answer counts, also that something is missing. */
