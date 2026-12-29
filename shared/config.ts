@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fontSizes } from "./appearance.ts";
+import { briefParts } from "./brief.ts";
 import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
@@ -221,6 +222,16 @@ export const configSchema = z.strictObject({
       buffer: z.int().min(0).max(480).default(90),
     })
     .refine(({ start, end }) => start < end, "The working day ends before it starts")
+    .prefault({})
+    .meta(shownIn("tasks")),
+  /** What tsukibito tells the user at the beginning of a working day. No model is asked */
+  brief: z
+    .strictObject({
+      /** Whether a notification says that it is there */
+      notify: z.boolean().default(true),
+      time: time("08:30"),
+      parts: z.array(z.enum(briefParts)).default([...briefParts]),
+    })
     .prefault({})
     .meta(shownIn("tasks")),
   /** What experts may use per day for tasks that they begin by themselves */

@@ -7,7 +7,7 @@ const proposal = (name: string) => page.getByRole("region", { name });
 const SERVER = "Let commands in the sandbox start a server on this computer";
 const PROGRAM = "Get npm to work in the sandbox";
 
-test("the user has the app improved, or puts it off", { tags: ["DEV-33"] }, async () => {
+test("the user has the app improved, or puts it off", { tags: ["DEV-33", "BRIEF-2"] }, async () => {
   addExpert("dev", "Developer", "repositories: [https://forge.invalid/kim/tsukibito.git]\n");
   const at = new Date().toISOString();
   const seen = ["a", "b", "c"].flatMap((chat) => {
@@ -26,6 +26,7 @@ test("the user has the app improved, or puts it off", { tags: ["DEV-33"] }, asyn
   await send("Hello");
   await page.getByText("I'll look into it").waitFor();
   await proposal(SERVER).waitFor({ state: "detached" });
+  await page.getByText("Nothing needs your decision now.").waitFor();
   await expect.poll(() => page.getByText("Proposes an improvement").count()).toBe(0);
   await page.getByRole("link", { name: "New topic" }).click();
   // Whoever doesn't know what a sandbox is learns what has failed, why, and what would change.

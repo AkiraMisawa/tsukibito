@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { composeBrief, type BriefPart } from "../shared/brief.ts";
 import type {
   ChangedCopy,
   ChangedFile,
@@ -98,7 +99,8 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
-import { Ongoing } from "./ongoing.ts";
+import { describeBrief } from "./briefText.ts";
+import { Ongoing, type Told } from "./ongoing.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -167,6 +169,8 @@ type AgentOptions = {
   tasks: Tasks;
   /** What the plan for the tasks is made for */
   situation: () => Promise<Situation>;
+  /** What the user wants to hear at the beginning of a day */
+  briefParts: () => BriefPart[];
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
   /** The browser of the app, which it only has in a window of its own */
@@ -234,6 +238,8 @@ export class Agent {
   readonly helpers: TaskHelpers;
   readonly desk: TaskDesk;
   readonly ongoing: Ongoing;
+  /** What there is to tell at the beginning of a day */
+  readonly #tell: () => Promise<Told>;
   readonly notes: NoteLog;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
@@ -276,7 +282,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, situation, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, situation, briefParts, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -353,6 +359,12 @@ export class Agent {
     };
     this.#commentTokens = tokensPerDay.comments;
     this.ongoing = new Ongoing(join(home, "ongoing.json"));
+    this.#tell = async () => {
+      const [chats, now] = await Promise.all([this.chats(), situation()]);
+      const known = { chats, tasks: tasks.list().tasks };
+      const brief = composeBrief({ ...known, situation: now, parts: briefParts() });
+      return { brief, lines: describeBrief(brief, known) };
+    };
     this.desk = new TaskDesk({ tasks, situation, leave: (id) => this.leaveTask(id) });
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
@@ -523,10 +535,12 @@ export class Agent {
   async #goOnIn(next: string, other: string | undefined): Promise<void> {
     if (other !== undefined) throw new UserError("bad-request");
     const { last } = this.ongoing;
-    const isUnused = last && (await this.readPart(last.id)).length === 1;
+    const isUnused = last && (await this.#read(last.id)).length === 0;
+    const isSameDay = last?.day === localDay(new Date());
+    const told = isSameDay ? isUnused && last.told : await this.#tell();
     // Another window can have begun one meanwhile.
     if (last !== this.ongoing.last || (last && this.#isOpen(last.id))) throw new UserError("busy");
-    this.ongoing.add(next);
+    this.ongoing.add(next, told || undefined);
     if (!last) return;
     this.#passOn(last.id, next);
     // The first message didn't get there.
@@ -570,14 +584,19 @@ export class Agent {
   async readPart(id: string): Promise<Message[]> {
     const part = this.ongoing.get(id);
     if (!part) throw new UserError("chat-not-found", undefined, 404);
-    const messages = this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id, { graphs: true }).catch(() => []));
+    const messages = await this.#read(id);
     const by = { expert: null, request: id };
-    return [this.#beginOf(part.id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
+    return [...this.#beginOf(id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
   }
 
-  #beginOf(id: string): Message {
-    const { day } = this.ongoing.get(id)!;
-    return { id: `${id}-part`, role: "part", text: day === this.ongoing.before(id)?.day ? "" : day };
+  async #read(id: string): Promise<Message[]> {
+    return this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id, { graphs: true }).catch(() => []));
+  }
+
+  #beginOf(id: string): Message[] {
+    const { day, told } = this.ongoing.get(id)!;
+    const line: Message = { id: `${id}-part`, role: "part", text: day === this.ongoing.before(id)?.day ? "" : day };
+    return told ? [line, { id: `${id}-brief`, role: "brief", text: "", brief: told.brief }] : [line];
   }
 
   /**
@@ -742,7 +761,7 @@ export class Agent {
   async #before(chatId: string): Promise<Message[]> {
     if (this.ongoing.get(chatId)) {
       const last = this.ongoing.before(chatId);
-      return [...(last ? await this.readPart(last.id) : []), this.#beginOf(chatId)];
+      return [...(last ? await this.readPart(last.id) : []), ...this.#beginOf(chatId)];
     }
     const { former = [], expert = null } = this.requests.get(chatId) ?? {};
     const parts = former.map(async ({ id, expert: from, until }, index): Promise<Message[]> => {
@@ -770,13 +789,14 @@ export class Agent {
   }
 
   /** What tsukibito has to know of the ongoing conversation with the first message of a day */
-  #recall(chatId: string): Recall | undefined {
+  #recall(chatId: string): { recall?: Recall; told?: string[] } {
+    const { day, told: { lines: told } = {} } = this.ongoing.get(chatId) ?? {};
     const last = this.ongoing.before(chatId);
-    if (!last || last.day === this.ongoing.get(chatId)!.day) return undefined;
+    if (!last || last.day === day) return { told };
     const { before } = this.#chats.get(chatId)!.state;
     const files = this.takeFiles(chatId, last.id, before.flatMap(({ files = [] }) => files));
     const [said, answered] = this.#endOf(before, RECALL_LENGTH);
-    return { ...last, said, answered, files };
+    return { recall: { id: last.id, day: last.day, said, answered, files }, told };
   }
 
   /** Lets a part of the ongoing conversation open what was attached in another one. A file can have another name there. */
@@ -1717,9 +1737,9 @@ export class Agent {
     const news = feedback ? [] : this.pullRequests.news(chatId);
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
-    const recall = earlier <= 0 ? this.#recall(chatId) : undefined;
+    const { recall, told } = (earlier <= 0 && this.#recall(chatId)) || {};
     return {
-      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall }),
+      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall, told }),
       files: attachments.filter(isShown).map((file) => {
         return { name: file.name, mimeType: file.mimeType, data: this.attachments.read(file).toString("base64") };
       }),

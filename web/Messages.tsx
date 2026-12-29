@@ -9,6 +9,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import type { Brief } from "../shared/brief.ts";
 import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import type { TaskEdit } from "../shared/tasks.ts";
@@ -27,7 +28,7 @@ import { useKept } from "./useWayBack.ts";
 const GraphView = lazy(() => import("./GraphView.tsx"));
 
 const FOLLOW_DISTANCE_PX = 80;
-/** Room above the start of a long question */
+/** Room above the start of what the user reads from its start */
 const QUESTION_MARGIN_PX = 16;
 
 /** What is at the top of the view: a part of the conversation, and how much of it is above */
@@ -61,6 +62,8 @@ type Props = {
   renderSteps: (message: Message) => ReactNode;
   /** Shows what tsukibito has changed about the user's tasks */
   renderEdits: (edits: TaskEdit[]) => ReactNode;
+  /** Shows what tsukibito has told at the beginning of a day */
+  renderBrief: (brief: Brief) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
   renderNotes: (message: Message) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
@@ -93,7 +96,7 @@ export type Placed = {
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
-  const { renderSteps, renderEdits, renderNotes } = props;
+  const { renderSteps, renderEdits, renderBrief, renderNotes } = props;
   const { queue, queueNote, onTakeBack, sent, placed, onEarlier } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -146,6 +149,7 @@ export function Messages(props: Props) {
     const element = content.current!.querySelector(":scope > :not(.earlier)")!;
     first.current = { element, top: element.getBoundingClientRect().top };
     following.current = false;
+    spot.current = undefined;
     onEarlier!();
   }
 
@@ -160,6 +164,8 @@ export function Messages(props: Props) {
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
+    const begin = [...content.current!.children].findIndex((part) => part.matches(".part-line.next"));
+    if (sent === 0 && begin >= 0) spot.current ??= { index: begin, above: -QUESTION_MARGIN_PX };
     if (sent === 0 && spot.current) return;
     spot.current = undefined;
     following.current = true;
@@ -246,6 +252,7 @@ export function Messages(props: Props) {
       );
     }
     if (message.role === "part") return <PartLine key={message.id} day={message.text} />;
+    if (message.brief) return <Fragment key={message.id}>{renderBrief(message.brief)}</Fragment>;
     if (message.steps) return <Fragment key={message.id}>{renderSteps(message)}</Fragment>;
     if (message.role === "resume") {
       return (
@@ -356,14 +363,17 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
  */
 export function isSpeaking(messages: Message[], index = messages.length): boolean {
   const last = messages[messages[index - 1]?.steps ? index - 2 : index - 1];
-  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "part", "steps"].includes(last.role);
+  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "part", "brief", "steps"].includes(last.role);
 }
 
-/** Where the ongoing conversation went on, on another day or with another topic */
-export function PartLine({ day }: { day: string }) {
+/**
+ * Where the ongoing conversation went on, on another day or with another topic. `isNext` is whether
+ * nothing has been said there yet. The user then reads what is below from its start.
+ */
+export function PartLine({ day, isNext = false }: { day: string; isNext?: boolean }) {
   const { fullDay } = useTaskTexts();
   const texts = useTexts().chats;
-  return <p className="part-line">{day ? fullDay(day) : texts.newTopic}</p>;
+  return <p className={isNext ? "part-line next" : "part-line"}>{day ? fullDay(day) : texts.newTopic}</p>;
 }
 
 type EventProps = {
@@ -401,13 +411,15 @@ type LineProps = {
   said?: string;
   /** The request that they belong to, if they stand in a conversation of tsukibito */
   request?: string;
+  /** Something about it, beside the name */
+  note?: ReactNode;
   /** Whether someone else is in charge of the thread by now */
   isFormer?: boolean;
   children: ReactNode;
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, topic, said, request, isFormer, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, topic, said, request, note, isFormer, children }: LineProps) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
   const about: Omit<Said, "text"> = { name, request: request ?? null, isFormer };
@@ -419,6 +431,7 @@ export function Line({ person: { name, shape }, goesOn = false, topic, said, req
         {!goesOn && (
           <p className="name">
             {name}
+            {note && <small className="dim">{note}</small>}
             {reply && said !== undefined && (
               <button
                 type="button"

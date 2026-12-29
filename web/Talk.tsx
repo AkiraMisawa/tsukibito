@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import type { Brief } from "../shared/brief.ts";
 import {
   applyChatEvent,
   emptyChat,
@@ -15,6 +16,7 @@ import {
   type Models,
   type RequestResult,
 } from "../shared/chat.ts";
+import { isOpen, stateOf } from "../shared/chatState.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
@@ -52,6 +54,7 @@ import {
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
@@ -64,6 +67,7 @@ import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
 import { FixCard } from "./FixCard.tsx";
+import { ImprovementCard } from "./ImprovementCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
@@ -92,10 +96,11 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { canFinish, describeActivity, describeProgress, describeWait, isOpen, stateOf, threadsOf } from "./requests.ts";
+import { canFinish, describeActivity, describeProgress, describeWait, threadsOf } from "./requests.ts";
 import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
+import { TaskBrief } from "./TaskBrief.tsx";
 import { TaskEdits } from "./TaskEdits.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
@@ -104,6 +109,7 @@ import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
+import type { Board } from "./useBoard.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
 import { useKeptState } from "./useWayBack.ts";
@@ -118,8 +124,8 @@ export type TalkProps = {
   expertId: string | null;
   /** The start of a message for the user to finish */
   draft?: string;
-  /** What else to say before a new conversation */
-  brief?: ReactNode;
+  /** The user's tasks and meetings, for what tsukibito says about them. null until they are loaded */
+  board?: Board | null;
   /** Whether it is the ongoing conversation with tsukibito, or what the user writes becomes a part of it */
   isOngoing?: boolean;
   /** Whether the user begins with something else there, and not with a new day */
@@ -154,7 +160,7 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, brief, isOngoing = false, isTopic, project, inPane = false, besideId, files, heading } = props;
+  const { chatId, expertId, draft, board = null, isOngoing = false, isTopic, project, inPane = false, besideId, files, heading } = props;
   // The conversation can have left its project.
   const renderFile = props.renderFile ?? (({ file }) => <GoneFile key={file} file={file} />);
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
@@ -465,12 +471,14 @@ export function Talk(props: TalkProps) {
   }
 
   /** Those with choices. `request` is that of the expert who asks, if it isn't this conversation */
-  const inquiries: { inquiry: Inquiry; request: string | null; from: Person }[] = [
+  const allInquiries: { inquiry: Inquiry; request: string | null; from: Person }[] = [
     ...(summary?.inquiry ? [{ inquiry: summary.inquiry, request: null, from: person }] : []),
     ...askedHere.flatMap(({ id, request, inquiry }) =>
       inquiry ? { inquiry, request: id, from: people(workerOn(request)) } : [],
     ),
   ];
+  const { brief } = messages.findLast(({ brief }) => brief) ?? {};
+  const inquiries = allInquiries.filter(({ inquiry }) => !brief || !asksInBrief(brief, inquiry.id));
   /** What experts are still to answer that the user has told them here */
   const unanswered = chats.filter(({ id, request }) => {
     const { replies } = request ?? {};
@@ -692,23 +700,51 @@ export function Talk(props: TalkProps) {
     />
   );
 
+  const noExperts = experts.length === 0 && overview !== emptyOverview && (
+    <p>
+      {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
+    </p>
+  );
+  const proposals = (isOngoing ? overview.improvements : []).map((one) => (
+    <ImprovementCard key={one.id} improvement={one} onChange={onChange} onError={report} />
+  ));
   const start = {
     person,
     chats: project ? [] : overview.current,
     projects: overview.projects,
-    proposals: isOngoing ? overview.improvements.length : 0,
+    proposals: proposals.length,
     greeting: project ? texts.project.greeting(project.goal || project.name) : expert?.description,
     children: (
       <>
-        {experts.length === 0 && overview !== emptyOverview && (
-          <p>
-            {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
-          </p>
-        )}
-        {brief}
+        {noExperts}
+        {isOngoing && board && <TaskBrief board={board} />}
+        {proposals}
       </>
     ),
   };
+
+  function renderBrief(brief: Brief, more?: ReactNode, proposals?: ReactNode[]) {
+    return (
+      <BriefView
+        brief={brief}
+        proposals={proposals}
+        chatId={chatId}
+        overview={overview}
+        board={board}
+        onAsk={reply}
+        onChange={onChange}
+        onError={report}
+      >
+        {more}
+      </BriefView>
+    );
+  }
+
+  /** How a conversation begins. Another topic of the same day begins with how things stand by then. */
+  function renderStart() {
+    if (!isOngoing || isTopic || draft) return <StartLine {...start} />;
+    return board && renderBrief(briefOf(board, overview), noExperts, proposals);
+  }
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;
   const working = chat.running && chat.approvals.length === 0;
@@ -799,6 +835,7 @@ export function Talk(props: TalkProps) {
           renderEdits={(edits) => (
             <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
           )}
+          renderBrief={renderBrief}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
             return isComplete && renderNotes(replyEnds.get(id));
@@ -847,15 +884,15 @@ export function Talk(props: TalkProps) {
           )}
           {!chatId && (
             <>
-              <PartLine day={isTopic ? "" : localDay(new Date())} />
+              <PartLine day={isTopic ? "" : localDay(new Date())} isNext />
               {isTopic && <p className="event">{texts.chats.newTopicHint}</p>}
-              <StartLine {...start} />
+              {renderStart()}
             </>
           )}
         </Messages>
       ) : (
         // The days before belong above it.
-        isPlaced && (!former.isLoading || problem) ? <StartPage {...start} /> : <main />
+        isPlaced && (!former.isLoading || problem) ? <StartPage>{renderStart()}</StartPage> : <main />
       )}
       <footer>
         {notices.map(({ text, link, error }) => (

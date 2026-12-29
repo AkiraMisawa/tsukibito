@@ -80,6 +80,14 @@ The model gets only what was said today, so a long conversation costs no more th
 
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
+### The morning brief
+
+Each day begins with a message from tsukibito: what waits for your decision, whether time is missing for your tasks, what experts have finished while you were away, and what is planned for today. The app puts it together from what it knows, so it costs no tokens.
+
+You can deal with it right there: answer a question, put off the task that makes room for the rest, or open the message that an expert has written for you to send. Or just answer in your own words, because tsukibito knows what the brief has said. The plan of today and of the next working day stands beside it.
+
+At 8:30 on working days, a notification says that the brief is there, if the app is running and may notify you. The settings under **Tasks** have the time and what the brief is about.
+
 ## Experts
 
 An expert takes care of one kind of work. It is a folder of plain Markdown files.

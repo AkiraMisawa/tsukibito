@@ -29,6 +29,7 @@ describe("config", () => {
         days: [1, 2, 3, 4, 5],
         buffer: 90,
       },
+      brief: { notify: true, time: "08:30", parts: ["decisions", "time", "ended", "today"] },
       taskTokensPerDay: 300_000,
       reviewTokensPerDay: 500_000,
       commentTokensPerDay: 2_000_000,

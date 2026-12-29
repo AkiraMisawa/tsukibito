@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { briefParts } from "../shared/brief.ts";
 import type { ModelOption } from "../shared/chat.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import { efforts, type Effort } from "../shared/effort.ts";
@@ -13,6 +14,7 @@ import { ModelPicker } from "./ModelPicker.tsx";
 import { settingsFileLink } from "./place.ts";
 import { ShortcutControl } from "./ShortcutControl.tsx";
 import { asText, TextControl, type Format, type TextProps } from "./TextControl.tsx";
+import { useAim } from "./useAim.ts";
 import { Weekdays } from "./Weekdays.tsx";
 
 type Props = {
@@ -21,6 +23,8 @@ type Props = {
   value: unknown;
   view: SettingsView;
   models: ModelOption[];
+  /** Whether the user has come for it */
+  isAim: boolean;
   /** Shown below, such as whether it works */
   note?: ReactNode;
   /** Without a value, the setting gets its default again. */
@@ -28,11 +32,12 @@ type Props = {
 };
 
 /** A setting with its explanation. It is marked if it was changed, and can be reset then. */
-export function SettingItem({ setting, value, view, models, note, onChange }: Props) {
+export function SettingItem({ setting, value, view, models, isAim, note, onChange }: Props) {
   const texts = useTexts();
   const { key, schema } = setting;
   const { title, help } = texts.settings.items[key];
   const id = useId();
+  const section = useAim(isAim, true);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const changed = value !== undefined;
@@ -131,6 +136,7 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
       case "workday.end":
       case "workday.breakStart":
       case "workday.breakEnd":
+      case "brief.time":
         // It has no placeholder, so it shows the default as its value.
         return text(asText, { type: "time", value: value ?? schema.default });
       case "workday.days":
@@ -140,6 +146,24 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
               chosen={(value ?? schema.default) as number[]}
               onChange={(days) => void change(days)}
             />
+          </div>
+        );
+      case "brief.parts":
+        return (
+          <div className="days" role="group" aria-label={title}>
+            {briefParts.map((part) => (
+              <label key={part}>
+                <input
+                  type="checkbox"
+                  checked={((value ?? schema.default) as string[]).includes(part)}
+                  onChange={({ target }) => {
+                    const others = ((value ?? schema.default) as string[]).filter((other) => other !== part);
+                    void change(target.checked ? [...others, part] : others);
+                  }}
+                />
+                {texts.brief.parts[part]}
+              </label>
+            ))}
           </div>
         );
     }
@@ -205,7 +229,7 @@ export function SettingItem({ setting, value, view, models, note, onChange }: Pr
   }
 
   return (
-    <section className={changed ? "setting changed" : "setting"} aria-labelledby={id}>
+    <section ref={section} className={changed ? "setting changed" : "setting"} aria-labelledby={id}>
       <div className="title">
         <h3 id={id}>{title}</h3>
         <code>{key}</code>

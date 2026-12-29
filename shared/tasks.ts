@@ -1,3 +1,4 @@
+import type { Config } from "./config.ts";
 import type { Workday } from "./plan.ts";
 
 // What the user has to do, shared by the server and the UI. Days and times are described in days.ts.
@@ -83,6 +84,7 @@ export type TaskHelper = {
 
 export type TaskView = TaskList & {
   workday: Workday;
+  brief: Config["brief"];
   /** By expert id. "ask" for those that aren't in it */
   modes: Record<string, TaskMode>;
 };

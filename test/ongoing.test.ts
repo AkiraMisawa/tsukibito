@@ -40,7 +40,7 @@ async function talk(id: string, text: string): Promise<ChatState> {
 test("goes on in another part on the next day", { tags: ["CHAT-15", "CHAT-16"] }, async () => {
   await restartWith({ words: ["Noted"] });
   const first = await goOn();
-  expect(roles((await watchUntil(first, () => true)).before)).toEqual(["part"]);
+  expect(roles((await watchUntil(first, () => true)).before)).toEqual(["part", "brief"]);
   const today = localDay(new Date());
   await talk(first, "The limit is 40 boxes");
   expect(lastBody()).not.toContain("goes on from day to day");
@@ -51,9 +51,9 @@ test("goes on in another part on the next day", { tags: ["CHAT-15", "CHAT-16"] }
   const second = await goOn();
   const { before } = await talk(second, "And now?");
   expect(await parts()).toEqual([[first, false], [second, true]]);
-  expect(roles(before)).toEqual(["part", "user", "assistant", "part"]);
-  expect([before[0]!.text, before[3]!.text]).toEqual([today, localDay(new Date())]);
-  expect(before[1]).toMatchObject({ text: "The limit is 40 boxes", by: { expert: null, request: first } });
+  expect(roles(before)).toEqual(["part", "brief", "user", "assistant", "part", "brief"]);
+  expect([before[0]!.text, before[4]!.text]).toEqual([today, localDay(new Date())]);
+  expect(before[2]).toMatchObject({ text: "The limit is 40 boxes", by: { expert: null, request: first } });
   // The model gets an extract with the first message, and no message of the day before.
   const { input } = azure.requests.at(-1)!.body as { input: { role?: string }[] };
   expect(input.filter(({ role }) => role === "assistant")).toEqual([]);
@@ -68,7 +68,7 @@ test("goes on in another part on the next day", { tags: ["CHAT-15", "CHAT-16"] }
   await talk(await goOn(), "Good morning");
   expect(lastBody()).toContain("And now?");
   expect(lastBody()).not.toContain("40 boxes");
-  expect(roles(await get<Message[]>(`/api/chats/${first}/part`))).toEqual(["part", "user", "assistant"]);
+  expect(roles(await get<Message[]>(`/api/chats/${first}/part`))).toEqual(["part", "brief", "user", "assistant"]);
 });
 
 test("a long day is cut for the model", { tags: ["CHAT-16"] }, async () => {
@@ -87,7 +87,8 @@ test("another topic of the same day begins without the one before", { tags: ["CH
   const second = await goOn();
   const { before } = await talk(second, "Something else");
   expect(lastBody()).not.toContain("40 boxes");
-  expect(before[3]).toMatchObject({ role: "part", text: "" });
+  // The day has its brief already.
+  expect(before.at(-1)).toMatchObject({ role: "part", text: "" });
   expect(await parts()).toEqual([[first, false], [second, true]]);
 
   // What nobody has written to is no part of it.

@@ -91,7 +91,7 @@ test(
 
     // The start page says which project it is.
     await person("tsukibito").click();
-    await page.getByRole("main").getByRole("heading", { name: "Move the stock" }).waitFor();
+    await page.getByRole("main").getByRole("listitem").filter({ hasText: "Move the stock · " }).waitFor();
     await tab("All requests").click();
     await expect.poll(cells).toContain("Move the stock");
     await page.getByRole("main").getByRole("link", { name: "Count" }).click();

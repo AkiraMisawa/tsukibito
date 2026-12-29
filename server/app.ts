@@ -542,7 +542,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.get("/api/tasks", (c) =>
-    c.json({ ...host.tasks.list(), workday: host.config.workday } satisfies TaskView),
+    c.json({ ...host.tasks.list(), workday: host.config.workday, brief: host.config.brief } satisfies TaskView),
   );
 
   app.get("/api/tasks/finished", (c) => c.json(host.tasks.finished()));

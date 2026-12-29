@@ -1,4 +1,5 @@
 import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import { stateOf } from "../shared/chatState.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import { nameOf, type Project, type ProjectFile } from "../shared/projects.ts";
@@ -8,11 +9,6 @@ import { ask } from "./ApprovalCard.tsx";
 import { describeStanding } from "./Made.tsx";
 
 const URGENCY = ["waiting", "working", "queued", "done"];
-
-/** tsukibito's own conversations have a state only while it asks something. */
-export function stateOf({ request, questions, inquiry }: ChatSummary): ExpertRequest["state"] | undefined {
-  return request?.state ?? (questions || inquiry ? "waiting" : undefined);
-}
 
 /** The first thing that the user has to decide on a card */
 export function firstQuestion({ inquiry }: ChatSummary): string | undefined {
@@ -29,16 +25,6 @@ export function madeIn({ id, request }: ChatSummary, files: ProjectFile[]): Proj
 export function byUrgency(chats: ChatSummary[]): ChatSummary[] {
   const rank = (chat: ChatSummary) => URGENCY.indexOf(stateOf(chat) ?? "done");
   return chats.toSorted((a, b) => rank(a) - rank(b));
-}
-
-/** Whether it needs the user, is in progress, or ended without the user having seen it */
-export function isOpen(chat: ChatSummary): boolean {
-  return (stateOf(chat) ?? "done") !== "done" || !!chat.request?.unread;
-}
-
-/** Those who help with a request are up to whoever is in charge of it. */
-export function needsUser(chat: ChatSummary): boolean {
-  return stateOf(chat) === "waiting" && !chat.request?.helps;
 }
 
 /** Whether the user can call it done. While someone works on it, that is up to them. */

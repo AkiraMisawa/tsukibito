@@ -11,6 +11,8 @@ const REFRESH_INTERVAL_MS = 60_000;
 
 /** The tasks, and what the plan makes of them now */
 export type Board = Pick<CalendarView, "calendars"> & {
+  /** Whether the calendars have been read */
+  hasMeetings: boolean;
   tasks: Task[];
   open: Task[];
   situation: Situation;
@@ -21,14 +23,13 @@ export type Board = Pick<CalendarView, "calendars"> & {
   /** The requests to the experts who do tasks */
   requests: Map<Task, ChatSummary>;
   modes: Record<string, TaskMode>;
+  /** What tsukibito tells at the beginning of a day, and when the app says so */
+  brief: TaskView["brief"];
 };
 
 /** Makes the plan again when a task or a meeting changes, and as time goes on. */
 export function useBoard(view: TaskView | null, chats: ChatSummary[]) {
-  const [{ calendars, meetings }, setCalendar] = useState<CalendarView>({
-    calendars: [],
-    meetings: [],
-  });
+  const [calendar, setCalendar] = useState<CalendarView>();
   const [now, setNow] = useState(() => new Date());
 
   const reloadCalendars = useCallback(async () => setCalendar(await fetchCalendars()), []);
@@ -46,7 +47,8 @@ export function useBoard(view: TaskView | null, chats: ChatSummary[]) {
 
   const board = useMemo((): Board | null => {
     if (!view) return null;
-    const { tasks, workday, daysOff, modes } = view;
+    const { tasks, workday, daysOff, modes, brief } = view;
+    const { calendars, meetings } = calendar ?? { calendars: [], meetings: [] };
     const situation = { workday, meetings, daysOff, now };
     const open = tasks.filter(({ doneAt }) => !doneAt);
     const plan = makePlan(open, situation);
@@ -58,8 +60,8 @@ export function useBoard(view: TaskView | null, chats: ChatSummary[]) {
       }),
     );
     const today = localDay(now);
-    return { calendars, tasks, open, situation, today, plan, late, requests, modes };
-  }, [view, chats, calendars, meetings, now]);
+    return { calendars, tasks, open, situation, today, plan, late, requests, modes, brief, hasMeetings: !!calendar };
+  }, [view, chats, calendar, now]);
 
   return { board, reloadCalendars };
 }

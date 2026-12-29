@@ -16,6 +16,7 @@ const SHARED_TESTS = [
   "access",
   "attachments",
   "background",
+  "brief",
   "browser-tools",
   "changes",
   "chat",
