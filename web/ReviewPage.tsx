@@ -17,6 +17,7 @@ import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { CommentCard, Editor, ReviewFile, type CommentActions } from "./ReviewDifference.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
+import { useUnfinished } from "./unfinished.ts";
 
 /** With more lines than this, files without a comment begin closed. */
 const MANY_LINES = 1500;
@@ -78,9 +79,9 @@ export function ReviewPage({ chat, talking, ...rest }: Props) {
           </header>
           {review?.files && <Findings {...review} />}
           {review?.files && (
-            <Summary review={review} onSave={(summary) => act(changeReviewSummary(id, summary))} />
+            <Summary id={id} review={review} onSave={(summary) => act(changeReviewSummary(id, summary))} />
           )}
-          {review && <Content review={review} actions={actions} />}
+          {review && <Content id={id} review={review} actions={actions} />}
         </main>
         {review?.files && (
           <Sending
@@ -111,7 +112,9 @@ export function ReviewPage({ chat, talking, ...rest }: Props) {
   );
 }
 
-function Content({ review: { files, comments }, actions }: { review: ReviewView; actions: CommentActions }) {
+type ContentProps = { id: string; review: ReviewView; actions: CommentActions };
+
+function Content({ id, review: { files, comments }, actions }: ContentProps) {
   const texts = useTexts().review;
   if (!files) return <p className="dim">{texts.loading}</p>;
   const isPlaced = (file: FileChange) => (comment: (typeof comments)[number]) =>
@@ -126,9 +129,10 @@ function Content({ review: { files, comments }, actions }: { review: ReviewView;
           {lost.map((comment) => (
             <CommentCard
               key={comment.id}
+              review={id}
               comment={comment}
               actions={actions}
-              place={`${comment.path}:${comment.line}`}
+              at={`${comment.path}:${comment.line}`}
             />
           ))}
         </section>
@@ -139,6 +143,7 @@ function Content({ review: { files, comments }, actions }: { review: ReviewView;
           return (
             <ReviewFile
               key={file.path}
+              review={id}
               file={file}
               comments={own}
               open={lines <= MANY_LINES || own.length > 0}
@@ -151,26 +156,24 @@ function Content({ review: { files, comments }, actions }: { review: ReviewView;
   );
 }
 
-type SummaryProps = { review: ReviewView; onSave: (summary: string) => Promise<void> };
+type SummaryProps = { id: string; review: ReviewView; onSave: (summary: string) => Promise<void> };
 
 /** What the review says as a whole */
-function Summary({ review: { summary }, onSave }: SummaryProps) {
+function Summary({ id, review: { summary }, onSave }: SummaryProps) {
   const texts = useTexts().review;
-  const [editing, setEditing] = useState(false);
+  const { value: editing, set: setEditing } = useUnfinished(`${id} summary`, false);
 
   return (
     <section className="summary" aria-label={texts.summary}>
       <h3>{texts.summary}</h3>
       {editing ? (
         <Editor
+          place={`${id} summary text`}
           label={texts.summary}
           initialText={summary}
           allowsNone
-          onCancel={() => setEditing(false)}
-          onSave={async (text) => {
-            await onSave(text);
-            setEditing(false);
-          }}
+          onSave={onSave}
+          onClose={() => setEditing(false)}
         />
       ) : (
         <>

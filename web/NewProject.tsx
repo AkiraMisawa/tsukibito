@@ -4,9 +4,10 @@ import type { Problem } from "../shared/problems.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import { createProject, moveChat, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
-import { chatLink, projectLink } from "./place.ts";
+import { chatLink, homeLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { TextControl, type Format } from "./TextControl.tsx";
+import { useUnfinished } from "./unfinished.ts";
 
 const NOTHING: ProjectDraft = {
   name: "",
@@ -38,10 +39,12 @@ type Props = {
 
 /** The page to create a project. What is missing here can follow in its settings. */
 export function NewProject({ from, experts, onChange }: Props) {
-  const texts = useTexts().project;
-  const [draft, setDraft] = useState({ ...NOTHING, name: nameFrom(from?.title) });
+  const { project: texts, chats } = useTexts();
+  const place = `${from?.id ?? "new"} project`;
+  const { value, set, finish } = useUnfinished<Partial<ProjectDraft>>(place, {}, { lasting: true });
+  const draft = { ...NOTHING, name: nameFrom(from?.title), ...value };
   const [problem, setProblem] = useState<Problem | null>(null);
-  const change = async (part: Partial<ProjectDraft>) => setDraft((draft) => ({ ...draft, ...part }));
+  const change = async (part: Partial<ProjectDraft>) => set((now) => ({ ...now, ...part }));
 
   async function create() {
     setProblem(null);
@@ -49,10 +52,16 @@ export function NewProject({ from, experts, onChange }: Props) {
       const expert = from?.request?.expert;
       // Whoever works on the conversation works on the project, too.
       const experts = [...new Set([...draft.experts, ...(expert ? [expert] : [])])];
-      const id = await createProject({ ...draft, experts: draft.experts.length > 0 ? experts : [] });
+      const id = await createProject({
+        ...draft,
+        experts: draft.experts.length > 0 ? experts : [],
+        // It can come from a field that the user hasn't left.
+        repositories: asLines.read(asLines.write(draft.repositories)) as string[],
+      });
       if (from) await moveChat(from.id, id);
       await onChange();
       location.hash = from ? chatLink(from.id) : projectLink(id);
+      finish();
     } catch (error) {
       setProblem(toProblem(error));
     }
@@ -68,7 +77,7 @@ export function NewProject({ from, experts, onChange }: Props) {
           }}
         >
           {from && <p>{texts.from(from.title)}</p>}
-          <AboutFields draft={draft} onChange={change} />
+          <AboutFields draft={draft} onChange={change} onType={change} />
           <MemberFields chosen={draft.experts} experts={experts} onChange={change} />
           <section>
             <h2>{texts.repositories}</h2>
@@ -80,6 +89,7 @@ export function NewProject({ from, experts, onChange }: Props) {
               value={draft.repositories}
               format={asLines}
               multiline
+              onType={(text) => change({ repositories: text.split("\n") })}
               onChange={(lines) => change({ repositories: (lines as string[]) ?? [] })}
             />
           </section>
@@ -88,6 +98,15 @@ export function NewProject({ from, experts, onChange }: Props) {
             <div className="choices">
               <button type="submit" className="main">
                 {texts.create}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  finish();
+                  location.hash = from ? chatLink(from.id) : homeLink;
+                }}
+              >
+                {chats.cancel}
               </button>
             </div>
           </section>

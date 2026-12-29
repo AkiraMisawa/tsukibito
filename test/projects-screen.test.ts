@@ -713,7 +713,7 @@ test("the user starts tsukibito anew in the settings of a project", { tags: ["PR
   await page.getByText("Certainly").waitFor();
 });
 
-test("the user corrects the memory in the settings of a project", { tags: ["PROJ-32", "PROJ-33"] }, async () => {
+test("the user corrects the memory in the settings of a project", { tags: ["PROJ-32", "PROJ-33", "SCREEN-25"] }, async () => {
   const project = await addProject({ goal: "Empty by March" });
   const memory = join(home, "projects", project, "memory");
   const saved = () => readFileSync(join(memory, "limit.md"), "utf8");
@@ -768,7 +768,9 @@ test("the user corrects the memory in the settings of a project", { tags: ["PROJ
   // What the user has corrected can be brought back.
   await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
   await settingsPart("Memory").click();
-  await limit.locator("summary").click();
+  // What the user was rewriting is still there.
+  await limit.getByText("This has changed since you began, so it can't be saved.").waitFor();
+  await limit.getByRole("button", { name: "Cancel" }).click();
   await limit.getByRole("link", { name: "Earlier versions" }).click();
   await page.getByRole("combobox", { name: "Versions" }).selectOption("1");
   await page.getByText("Because of the fire doors").waitFor();

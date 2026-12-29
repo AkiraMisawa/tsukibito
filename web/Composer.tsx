@@ -39,22 +39,20 @@ export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
   const { onSend, onStop, focusOn, proposal, about, children } = props;
   const texts = useTexts().composer;
-  const { draft, change, drop } = useDraft(place, initialText);
-  const { text, files } = draft;
+  const { text, files, setText, setFiles, drop } = useDraft(place, initialText);
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const hasContent = text.trim() !== "" || files.length > 0;
-  const onText = (next: (text: string) => string) => change(({ text }) => ({ text: next(text) }));
-  const voice = useVoice({ area, text, onText, expert, project });
+  const voice = useVoice({ area, text, onText: setText, expert, project });
   const isSpeaking = voice.phase === "recording" || voice.phase === "working";
   const canSend = !disabled && !sending && !isSpeaking && hasContent;
 
   function attach(list: FileList) {
     // A FileList changes with the next choice, so copy it first.
     const added = [...list];
-    change(({ files }) => ({ files: [...files, ...added] }));
+    setFiles((files) => [...files, ...added]);
   }
 
   // Files can be dropped anywhere. By default the browser would leave the page to open them.
@@ -77,7 +75,7 @@ export function Composer(props: Props) {
 
   useEffect(() => {
     if (!focusOn) return;
-    if (proposal) change(({ text }) => ({ text: text.trim() ? text : proposal }));
+    if (proposal) setText((text) => (text.trim() ? text : proposal));
     area.current!.focus();
   }, [focusOn]);
 
@@ -92,7 +90,7 @@ export function Composer(props: Props) {
   async function submit() {
     if (!canSend) return;
     setSending(true);
-    if (await onSend(text, files)) drop(draft);
+    if (await onSend(text, files)) drop(text, files);
     setSending(false);
   }
 
@@ -126,7 +124,7 @@ export function Composer(props: Props) {
               <button
                 type="button"
                 aria-label={texts.detach(file.name)}
-                onClick={() => change(({ files }) => ({ files: files.filter((other) => other !== file) }))}
+                onClick={() => setFiles((files) => files.filter((other) => other !== file))}
               >
                 ×
               </button>
@@ -163,7 +161,7 @@ export function Composer(props: Props) {
           aria-label={texts.label}
           onChange={({ target }) => {
             voice.dropNote();
-            change(() => ({ text: target.value }));
+            setText(target.value);
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}

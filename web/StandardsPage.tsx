@@ -4,11 +4,17 @@ import { explain, type Problem } from "../shared/problems.ts";
 import { translate, type Standard, type StandardDraft, type Standards } from "../shared/standards.ts";
 import { addStandard, changeStandard, deleteStandard, fetchStandards, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { useUnfinished, type Unfinished } from "./unfinished.ts";
 
 type Repository = Standards["repositories"][number];
 
-const NEW = "";
 const NOTHING: StandardDraft = { name: "", items: [], repositories: null };
+
+/** What the user has changed in a form. null while it is closed */
+type Changes = Unfinished<Partial<Fields> | null>;
+
+/** Does something with a standard and shows the outcome. Returns whether it worked. */
+type Run = (work: Promise<unknown>) => Promise<boolean>;
 
 /** What must hold in the code that the user reviews, and in which repositories */
 export function StandardsPage() {
@@ -16,35 +22,22 @@ export function StandardsPage() {
   const texts = allTexts.standards;
   const [found, setFound] = useState<Standards | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  /** The id of the one that the user changes. NEW stands for another one */
-  const [editing, setEditing] = useState<string | null>(null);
-  /** The id of the one that is gone after another click */
-  const [removing, setRemoving] = useState<string | null>(null);
+  const added = useUnfinished<Partial<Fields> | null>("standards new", null, { lasting: true });
 
-  /** Returns whether it worked. */
-  async function run(work?: Promise<unknown>): Promise<void> {
+  const run = async (work?: Promise<unknown>): Promise<boolean> => {
     setProblem(null);
     try {
       await work;
       setFound(await fetchStandards());
-      setEditing(null);
-      setRemoving(null);
+      return true;
     } catch (error) {
       setProblem(toProblem(error));
+      return false;
     }
-  }
+  };
   useEffect(() => void run(), []);
 
   const { standards = [], repositories = [] } = found ?? {};
-  const form = (draft: StandardDraft, save: (draft: StandardDraft) => Promise<unknown>, isShared = false) => (
-    <StandardForm
-      draft={draft}
-      isShared={isShared}
-      known={repositories}
-      onSave={(draft) => run(save(draft))}
-      onCancel={() => setEditing(null)}
-    />
-  );
   return (
     <main>
       <div className="column standards">
@@ -54,59 +47,92 @@ export function StandardsPage() {
             {explain(allTexts, problem)}
           </p>
         )}
-        {standards.map((standard) => {
-          const { id, source, replaces } = standard;
-          const shown = toShow(standard, allTexts);
-          return (
-            <section key={id} aria-label={shown.name}>
-              {editing === id ? (
-                form(shown, (draft) => changeStandard(id, draft), source === "shared")
-              ) : (
-                <>
-                  <header>
-                    <h2>{shown.name}</h2>
-                    <small>{texts.from[source]}</small>
-                    {!standard.problem && removing !== id && (
-                      <button type="button" aria-label={texts.editing(shown.name)} onClick={() => setEditing(id)}>
-                        {shown.repositories?.length === 0 ? texts.choose : texts.edit}
-                      </button>
-                    )}
-                    {source === "own" && removing !== id && (
-                      <button type="button" onClick={() => setRemoving(id)}>
-                        {replaces ? texts.restore : texts.remove}
-                      </button>
-                    )}
-                    {removing === id && (
-                      <>
-                        <button type="button" className="alert" onClick={() => void run(deleteStandard(id))}>
-                          {texts.confirmRemove}
-                        </button>
-                        <button type="button" onClick={() => setRemoving(null)}>
-                          {texts.cancel}
-                        </button>
-                      </>
-                    )}
-                  </header>
-                  {standard.problem ? (
-                    <p className="alert small">{explain(allTexts, standard.problem)}</p>
-                  ) : (
-                    <Content standard={shown} known={repositories} />
-                  )}
-                </>
-              )}
-            </section>
-          );
-        })}
+        {standards.map((standard) => (
+          <StandardPart key={standard.id} standard={standard} known={repositories} run={run} />
+        ))}
         {found &&
-          (editing === NEW ? (
-            <section>{form(NOTHING, addStandard)}</section>
+          (added.value ? (
+            <section>
+              <StandardForm
+                draft={NOTHING}
+                changes={added}
+                known={repositories}
+                onSave={async (draft) => {
+                  if (await run(addStandard(draft))) added.finish();
+                }}
+              />
+            </section>
           ) : (
-            <button type="button" onClick={() => setEditing(NEW)}>
+            <button type="button" onClick={() => added.set({})}>
               {texts.add}
             </button>
           ))}
       </div>
     </main>
+  );
+}
+
+/** A standard, or the form to change it */
+function StandardPart({ standard, known, run }: { standard: Standard; known: Repository[]; run: Run }) {
+  const allTexts = useTexts();
+  const texts = allTexts.standards;
+  /** Whether it is gone after another click */
+  const [removing, setRemoving] = useState(false);
+  const { id, source, replaces } = standard;
+  const shown = toShow(standard, allTexts);
+  const changes = useUnfinished<Partial<Fields> | null>(`${id} standard`, null, { original: shown });
+
+  if (changes.value) {
+    return (
+      <section aria-label={shown.name}>
+        <StandardForm
+          draft={shown}
+          changes={changes}
+          isShared={source === "shared"}
+          known={known}
+          onSave={async (draft) => {
+            if (await run(changeStandard(id, draft))) changes.finish();
+          }}
+        />
+      </section>
+    );
+  }
+  return (
+    <section aria-label={shown.name}>
+      <header>
+        <h2>{shown.name}</h2>
+        <small>{texts.from[source]}</small>
+        {!standard.problem && !removing && (
+          <button type="button" aria-label={texts.editing(shown.name)} onClick={() => changes.set({})}>
+            {shown.repositories?.length === 0 ? texts.choose : texts.edit}
+          </button>
+        )}
+        {source === "own" && !removing && (
+          <button type="button" onClick={() => setRemoving(true)}>
+            {replaces ? texts.restore : texts.remove}
+          </button>
+        )}
+        {removing && (
+          <>
+            <button
+              type="button"
+              className="alert"
+              onClick={() => void run(deleteStandard(id)).then((worked) => worked && setRemoving(false))}
+            >
+              {texts.confirmRemove}
+            </button>
+            <button type="button" onClick={() => setRemoving(false)}>
+              {texts.cancel}
+            </button>
+          </>
+        )}
+      </header>
+      {standard.problem ? (
+        <p className="alert small">{explain(allTexts, standard.problem)}</p>
+      ) : (
+        <Content standard={shown} known={known} />
+      )}
+    </section>
   );
 }
 
@@ -131,23 +157,40 @@ function Content({ standard, known }: { standard: StandardDraft; known: Reposito
   );
 }
 
-type FormProps = {
-  draft: StandardDraft;
-  isShared: boolean;
-  known: Repository[];
-  onSave: (draft: StandardDraft) => Promise<void>;
-  onCancel: () => void;
+/** What the form shows */
+type Fields = {
+  name: string;
+  /** One per line */
+  items: string;
+  forAll: boolean;
+  /** Addresses of those that the app knows */
+  chosen: string[];
+  /** Addresses of others, one per line */
+  others: string;
 };
 
-function StandardForm({ draft, isShared, known, onSave, onCancel }: FormProps) {
-  const texts = useTexts().standards;
+type FormProps = {
+  draft: StandardDraft;
+  changes: Changes;
+  isShared?: boolean;
+  known: Repository[];
+  onSave: (draft: StandardDraft) => Promise<void>;
+};
+
+function StandardForm({ draft, changes, isShared, known, onSave }: FormProps) {
+  const allTexts = useTexts();
+  const texts = allTexts.standards;
   const { repositories } = draft;
   const isKnown = (address: string) => known.some((one) => one.address === address);
-  const [name, setName] = useState(draft.name);
-  const [items, setItems] = useState(draft.items.join("\n"));
-  const [forAll, setForAll] = useState(repositories === null);
-  const [chosen, setChosen] = useState(repositories?.filter(isKnown) ?? []);
-  const [others, setOthers] = useState(repositories?.filter((one) => !isKnown(one)).join("\n") ?? "");
+  const { name, items, forAll, chosen, others }: Fields = {
+    name: draft.name,
+    items: draft.items.join("\n"),
+    forAll: repositories === null,
+    chosen: repositories?.filter(isKnown) ?? [],
+    others: repositories?.filter((one) => !isKnown(one)).join("\n") ?? "",
+    ...changes.value,
+  };
+  const change = (changed: Partial<Fields>) => changes.set((now) => ({ ...now, ...changed }));
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -159,21 +202,21 @@ function StandardForm({ draft, isShared, known, onSave, onCancel }: FormProps) {
     <form onSubmit={save}>
       <label>
         <b>{texts.name}</b>
-        <input required value={name} onChange={({ target }) => setName(target.value)} />
+        <input required value={name} onChange={({ target }) => change({ name: target.value })} />
       </label>
       <label>
         <b>{texts.items}</b>
         <small>{texts.itemsHint}</small>
-        <textarea required rows={4} value={items} onChange={({ target }) => setItems(target.value)} />
+        <textarea required rows={4} value={items} onChange={({ target }) => change({ items: target.value })} />
       </label>
       <fieldset>
         <legend>{texts.scope}</legend>
         <label>
-          <input type="radio" checked={forAll} onChange={() => setForAll(true)} />
+          <input type="radio" checked={forAll} onChange={() => change({ forAll: true })} />
           {texts.all}
         </label>
         <label>
-          <input type="radio" checked={!forAll} onChange={() => setForAll(false)} />
+          <input type="radio" checked={!forAll} onChange={() => change({ forAll: false })} />
           {texts.chosen}
         </label>
         {!forAll && (
@@ -185,7 +228,7 @@ function StandardForm({ draft, isShared, known, onSave, onCancel }: FormProps) {
                   checked={chosen.includes(address)}
                   onChange={({ target }) => {
                     const rest = chosen.filter((one) => one !== address);
-                    setChosen(target.checked ? [...rest, address] : rest);
+                    change({ chosen: target.checked ? [...rest, address] : rest });
                   }}
                 />
                 {name}
@@ -196,17 +239,18 @@ function StandardForm({ draft, isShared, known, onSave, onCancel }: FormProps) {
               aria-label={texts.others}
               placeholder={texts.others}
               value={others}
-              onChange={({ target }) => setOthers(target.value)}
+              onChange={({ target }) => change({ others: target.value })}
             />
           </div>
         )}
       </fieldset>
       {isShared && <p className="small dim">{texts.ownCopy}</p>}
+      {changes.isOutdated && <p className="notice">{allTexts.outdated.replaced}</p>}
       <div className="choices">
         <button type="submit" className="main" disabled={!name.trim() || linesOf(items).length === 0}>
           {texts.save}
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" onClick={changes.finish}>
           {texts.cancel}
         </button>
       </div>

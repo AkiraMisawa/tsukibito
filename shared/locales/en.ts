@@ -581,6 +581,12 @@ export const en = {
     save: "Save",
   },
 
+  /** Below what the user has written, if the original has changed since they began */
+  outdated: {
+    replaced: "This has changed since you began. If you save, what you have changed replaces it.",
+    refused: "This has changed since you began, so it can't be saved. Copy what you need, then cancel to see the new version.",
+  },
+
   memoryPart: {
     share: "Sent each time",
     shareHint:

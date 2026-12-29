@@ -17,12 +17,14 @@ export type TextProps = {
   placeholder?: string;
   /** The id of a list with suggestions */
   list?: string;
+  /** Gets the text as it is while the user types, for a form that keeps what isn't saved yet. */
+  onType?: (text: string) => void;
   onChange: (value: unknown) => Promise<void>;
 };
 
 /** Saves when the user leaves the field, or with Enter if it has one line. */
 export function TextControl(props: TextProps) {
-  const { label, value, format, multiline, type = "text", required, placeholder, list, onChange } = props;
+  const { label, value, format, multiline, type = "text", required, placeholder, list, onType, onChange } = props;
   const written = format.write(value);
   const [text, setText] = useState(written);
 
@@ -37,6 +39,7 @@ export function TextControl(props: TextProps) {
   function change(text: string) {
     typing.current = true;
     setText(text);
+    onType?.(text);
   }
 
   function save() {
