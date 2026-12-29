@@ -645,7 +645,6 @@ export const ja: Texts = {
     going: { here: "このPCの中で文字にします", azure: "Azure OpenAI で文字にします" },
     silent: "声が聞こえなかったので、文字にしていません。マイクを確かめて、もう一度話してください。",
     refused: "マイクの使用が許可されていません。ブラウザーかPCの設定で許可してください。",
-    unsupported: "音声入力には、Chrome、Edge、デスクトップアプリのどれかが必要です。",
     noMicrophone: (reason) => `マイクを使えません: ${reason}`,
     fixed: "用語集に合わせて直した語:",
     takeBack: "直す前に戻す",
