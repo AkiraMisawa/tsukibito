@@ -1,13 +1,9 @@
 import { SAMPLE_RATE } from "../shared/speech.ts";
+import { FRAME_SECONDS, noiseOf, volumeOf } from "../shared/volume.ts";
 import { UserError } from "./errors.ts";
 
 const HEADER_BYTES = 44;
-/** What the volume is measured over */
-const FRAME = SAMPLE_RATE / 50;
-/** Quieter than a whisper close to the microphone. 1 is the loudest sound */
-const QUIETEST_VOICE = 0.006;
-/** How much louder a voice is than what is always there */
-const ABOVE_NOISE = 3;
+const FRAME = SAMPLE_RATE * FRAME_SECONDS;
 /** Shorter than any word. A click is shorter still */
 const SHORTEST_VOICE_FRAMES = 8;
 
@@ -30,15 +26,10 @@ export function readSound(bytes: Uint8Array): Float32Array {
   );
 }
 
-/** Whether somebody speaks, judged by how the volume changes. A steady noise is no voice. */
+/** Whether somebody speaks, judged by how the volume changes. */
 export function hasVoice(samples: Float32Array): boolean {
   const volumes: number[] = [];
-  for (let at = 0; at + FRAME <= samples.length; at += FRAME) {
-    const frame = samples.subarray(at, at + FRAME);
-    volumes.push(Math.sqrt(frame.reduce((sum, sample) => sum + sample * sample, 0) / FRAME));
-  }
-  // Between words it is as quiet as it gets.
-  const noise = volumes.toSorted((a, b) => a - b)[Math.floor(volumes.length / 10)] ?? 0;
-  const least = Math.max(QUIETEST_VOICE, noise * ABOVE_NOISE);
-  return volumes.filter((volume) => volume > least).length >= SHORTEST_VOICE_FRAMES;
+  for (let at = 0; at + FRAME <= samples.length; at += FRAME) volumes.push(volumeOf(samples.subarray(at, at + FRAME)));
+  const noise = noiseOf(volumes);
+  return volumes.filter((volume) => volume > noise).length >= SHORTEST_VOICE_FRAMES;
 }

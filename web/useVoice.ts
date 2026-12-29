@@ -14,6 +14,7 @@ import {
 } from "./api.ts";
 import { findCorrections, type Correction } from "./correction.ts";
 import { useLanguage } from "./language.ts";
+import { exchange, find, place, type Placed } from "./placed.ts";
 import { record, type Recording } from "./recording.ts";
 import { SettingsChangeContext } from "./settingsChange.ts";
 
@@ -41,6 +42,24 @@ type Options = {
   project?: string;
 };
 
+/** What the last recording has given so far */
+type Said = {
+  pieces: Placed[];
+  /** The text that corrections are compared with */
+  base: string;
+  /** What the user has corrected before the last piece came */
+  corrected: Correction[];
+};
+const NOTHING: Said = { pieces: [], base: "", corrected: [] };
+
+/** A recording whose pieces are on their way. They become text in the order in which they were said. */
+type Turn = {
+  /** Whether those until now have given any */
+  hasText: Promise<boolean>;
+  /** Whether nothing more of it is wanted */
+  isOver: boolean;
+};
+
 export const isReady = ({ place, model }: SpeechView) =>
   place === "azure" || (place === "here" && model.state === "ready");
 
@@ -56,9 +75,8 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   const [view, setView] = useState<SpeechView | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [recording, setRecording] = useState<Recording | null>(null);
-  const [spoken, setSpoken] = useState<Spoken | null>(null);
-  /** The text that corrections are compared with */
-  const [base, setBase] = useState("");
+  const turn = useRef<Turn>(null);
+  const [said, setSaid] = useState(NOTHING);
   const [offer, setOffer] = useState<Correction | null>(null);
   /** The words that it was already asked about */
   const [answered, setAnswered] = useState<string[]>([]);
@@ -87,18 +105,18 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   // What was sent or deleted needs no notes any more.
   useEffect(() => {
     if (text !== "") return;
-    setSpoken(null);
+    setSaid(NOTHING);
     setOffer(null);
   }, [text]);
 
   useEffect(() => {
-    if (!spoken) return;
+    if (said.pieces.length === 0) return;
     const timer = setTimeout(() => {
-      const corrections = findCorrections(base, text, spoken.text);
+      const corrections = [...said.corrected, ...findCorrections(said.base, text, said.pieces)];
       setOffer(corrections.find(({ heard }) => !answered.includes(heard)) ?? null);
     }, PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [text, base, spoken, answered]);
+  }, [text, said, answered]);
 
   /** Shows what is there, and says how fetching the model has ended. */
   function follow(next: SpeechView) {
@@ -136,9 +154,10 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
 
   async function start(microphone: string | null) {
     setPhase("starting");
+    const next: Turn = { hasText: Promise.resolve(false), isOver: false };
     let started: Recording;
     try {
-      started = await record(microphone);
+      started = await record(microphone, (piece) => void write(next, piece).catch((error) => giveUp(next, error)));
     } catch (error) {
       const { name, message } = error as Error;
       setPhase("idle");
@@ -147,8 +166,10 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     }
     // The user may have left while the browser was asking.
     if (isGone.current) return started.discard();
-    setSpoken(null);
+    turn.current = next;
+    setSaid(NOTHING);
     setOffer(null);
+    setAnswered([]);
     setRecording(started);
     setPhase("recording");
     area.current?.focus();
@@ -156,13 +177,36 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   }
 
   async function finish() {
-    if (!recording) return;
+    if (!recording || !turn.current) return;
     setPhase("working");
-    await run(async () => {
-      const result = await transcribe(await recording.finish(), { language, expert, project });
-      if (result) insert(result);
-      else setNote({ kind: "silent" });
+    try {
+      if (!(await write(turn.current, recording.finish()))) setNote({ kind: "silent" });
+      end();
+    } catch (error) {
+      giveUp(turn.current, error);
+    }
+  }
+
+  /** Makes text of a piece, and tells whether the recording has given any so far. */
+  function write(turn: Turn, piece: Promise<Blob>): Promise<boolean> {
+    const result = piece.then((sound) => transcribe(sound, { language, expert, project }));
+    turn.hasText = Promise.all([turn.hasText, result]).then(([hasText, spoken]) => {
+      if (!spoken || turn.isOver) return hasText;
+      insert(spoken);
+      return true;
     });
+    return turn.hasText;
+  }
+
+  /** What has become text stays. */
+  function giveUp(turn: Turn, error: unknown) {
+    if (turn.isOver) return;
+    turn.isOver = true;
+    fail(error);
+    end();
+  }
+
+  function end() {
     setRecording(null);
     setPhase("idle");
     area.current?.focus();
@@ -178,33 +222,42 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
   }
 
   /** Puts the text where the cursor is, or at the end if the user looks at something else by now. */
-  function insert(result: Spoken) {
+  function insert(spoken: Spoken) {
     const { selectionStart: start, selectionEnd: end } = area.current ?? {};
-    let next = "";
+    let cursor = 0;
     flushSync(() => {
-      onText((text) => (next = text.slice(0, start) + result.text + text.slice(end ?? text.length)));
-      setSpoken(result);
-      setBase(next);
-      setAnswered([]);
+      onText((before) => {
+        const { text, piece } = place(before, spoken, start ?? before.length, end ?? before.length);
+        cursor = piece.at + piece.text.length;
+        setSaid(({ pieces, base, corrected }) => ({
+          pieces: [...pieces, piece],
+          base: text,
+          corrected: [...corrected, ...findCorrections(base, before, pieces)],
+        }));
+        return text;
+      });
     });
-    const cursor = (start ?? 0) + result.text.length;
     area.current?.setSelectionRange(cursor, cursor);
   }
 
+  /** Throws the recording away, with the text that it has given. */
   function discard() {
-    recording?.discard();
-    setRecording(null);
-    setPhase("idle");
-    area.current?.focus();
+    if (turn.current) turn.current.isOver = true;
+    onText((text) => exchange(text, said.pieces, ({ replaced }) => replaced));
+    setSaid(NOTHING);
+    end();
   }
 
   /** Brings back the text without what the glossary has put right. */
   function takeBack() {
-    if (!spoken) return;
-    const { text: written, heard } = spoken;
-    onText((text) => text.replace(written, () => heard));
-    setBase(base.replace(written, () => heard));
-    setSpoken({ ...spoken, text: heard, fixed: [] });
+    const isFixed = ({ fixed }: Placed) => fixed.length > 0;
+    const withoutFixes = (text: string) => exchange(text, said.pieces.filter(isFixed), ({ heard }) => heard);
+    onText(withoutFixes);
+    setSaid({
+      ...said,
+      pieces: said.pieces.map((piece) => (isFixed(piece) ? { ...piece, text: piece.heard, fixed: [] } : piece)),
+      base: withoutFixes(said.base),
+    });
     area.current?.focus();
   }
 
@@ -226,9 +279,11 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     view,
     phase,
     recording,
-    spoken,
-    /** Whether what came can still be taken back as a whole */
-    canTakeBack: spoken !== null && text.includes(spoken.text),
+    /** What the glossary has put right, and which other words are written as in it */
+    fixed: uniqueBy(said.pieces.flatMap(({ fixed }) => fixed), ({ from }) => from),
+    terms: uniqueBy(said.pieces.flatMap(({ terms }) => terms), (term) => term),
+    /** Whether something that was put right can still be taken back */
+    canTakeBack: said.pieces.some((piece) => piece.fixed.length > 0 && find(text, piece) !== -1),
     offer,
     note,
     longest: LONGEST_MS,
@@ -262,5 +317,9 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     dropNote: () => setNote(null),
   };
 }
+
+const uniqueBy = <Item>(items: Item[], key: (item: Item) => string) => [
+  ...new Map(items.map((item) => [key(item), item])).values(),
+];
 
 export type Voice = ReturnType<typeof useVoice>;

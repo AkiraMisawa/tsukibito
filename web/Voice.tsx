@@ -111,10 +111,10 @@ function RecordingBar({ recording, longest, onDiscard, onFinish }: RecordingProp
   const finish = useEffectEvent(onFinish);
 
   useEffect(() => {
-    const timer = setInterval(
-      () => setState(({ since, levels }) => ({ since, now: Date.now(), levels: [...levels, recording.level()].slice(-BARS) })),
-      TICK_MS,
-    );
+    const timer = setInterval(() => {
+      const level = recording.level();
+      setState(({ since, levels }) => ({ since, now: Date.now(), levels: [...levels, level].slice(-BARS) }));
+    }, TICK_MS);
     const end = setTimeout(() => finish(), longest);
     return () => {
       clearInterval(timer);
@@ -147,9 +147,8 @@ function RecordingBar({ recording, longest, onDiscard, onFinish }: RecordingProp
 export function VoiceNotes({ voice }: { voice: Voice }) {
   const allTexts = useTexts();
   const texts = allTexts.voice;
-  const { phase, spoken, canTakeBack, offer, note } = voice;
+  const { phase, fixed, terms, canTakeBack, offer, note } = voice;
   if (phase !== "idle") return null;
-  const { fixed = [], terms = [] } = spoken ?? {};
   if (fixed.length === 0 && terms.length === 0 && !offer && !note) return null;
 
   function describe(note: VoiceNote): ReactNode {

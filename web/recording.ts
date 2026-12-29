@@ -1,4 +1,6 @@
 import { SAMPLE_RATE } from "../shared/speech.ts";
+import listenerUrl from "./listener.ts?worker&url";
+import { Pieces } from "./pieces.ts";
 
 const HEADER_BYTES = 44;
 
@@ -10,9 +12,9 @@ export type Recording = {
   microphone: string;
   /** The names of all that can be chosen */
   microphones: string[];
-  /** How loud it is right now, from 0 to 1 */
+  /** How loud it was since the last call, from 0 to 1 */
   level: () => number;
-  /** Ends the recording and returns it as WAV. */
+  /** Ends the recording and returns its last piece. */
   finish: () => Promise<Blob>;
   discard: () => void;
 };
@@ -51,70 +53,83 @@ async function listen(wanted: string | null): Promise<MediaStream> {
   return open(better);
 }
 
-/** Begins to record with the microphone of the given name, if it is there. */
-export async function record(wanted: string | null): Promise<Recording> {
+/**
+ * Begins to record with the microphone of the given name, if it is there. `onPiece` gets what was said
+ * before a pause, as WAV.
+ */
+export async function record(wanted: string | null, onPiece: (piece: Promise<Blob>) => void): Promise<Recording> {
   const stream = await listen(wanted);
   const known = await listMicrophones();
   const used = known.find(({ deviceId }) => deviceId === deviceOf(stream));
   const microphones = known.filter((each) => !isAlias(each));
-  const recorder = new MediaRecorder(stream);
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = ({ data }) => chunks.push(data);
   const context = new AudioContext();
-  const analyser = context.createAnalyser();
-  context.createMediaStreamSource(stream).connect(analyser);
-  const wave = new Float32Array(analyser.fftSize);
-  recorder.start();
-
-  function release() {
+  function discard() {
     stop(stream);
     if (context.state !== "closed") void context.close();
   }
+  try {
+    await context.audioWorklet.addModule(listenerUrl);
+  } catch (error) {
+    discard();
+    throw error;
+  }
+  const listener = new AudioWorkletNode(context, "listener", {
+    numberOfOutputs: 0,
+    channelCount: 1,
+    channelCountMode: "explicit",
+  });
+  const pieces = new Pieces();
+  let loudest = 0;
+  listener.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+    loudest = Math.max(loudest, ...data.map(Math.abs));
+    const piece = pieces.add(data);
+    if (piece) onPiece(toWav(piece, context.sampleRate));
+  };
+  context.createMediaStreamSource(stream).connect(listener);
+
   return {
     microphone: (microphones.find(({ groupId }) => groupId === used?.groupId) ?? used)?.label ?? "",
     microphones: [...new Set(microphones.map(({ label }) => label))],
     level: () => {
-      analyser.getFloatTimeDomainData(wave);
-      return Math.max(...wave.map(Math.abs));
+      const level = loudest;
+      loudest = 0;
+      return level;
     },
-    finish: async () => {
-      const { promise, resolve } = Promise.withResolvers<unknown>();
-      recorder.onstop = resolve;
-      recorder.stop();
-      await promise;
-      release();
-      return toWav(await new Blob(chunks).arrayBuffer());
+    finish: () => {
+      discard();
+      return toWav(pieces.rest(), context.sampleRate);
     },
-    discard: () => {
-      recorder.stop();
-      release();
-    },
+    discard,
   };
 }
 
-/** Browsers record in different formats. This is one that everything can read. */
-async function toWav(recorded: ArrayBuffer): Promise<Blob> {
-  const audio = await new OfflineAudioContext(1, 1, SAMPLE_RATE).decodeAudioData(recorded);
-  const channels = Array.from({ length: audio.numberOfChannels }, (_, index) => audio.getChannelData(index));
-  const samples = Int16Array.from({ length: audio.length }, (_, at) => {
-    const sum = channels.reduce((sum, channel) => sum + channel[at]!, 0);
-    return Math.max(-1, Math.min(1, sum / channels.length)) * 0x7fff;
-  });
+/** Microphones have different rates. A decoder brings them to the one of the model without losing sounds. */
+async function toWav(samples: Float32Array<ArrayBuffer>, rate: number): Promise<Blob> {
+  const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+  const audio = await decoder.decodeAudioData(encode(samples, rate));
+  return new Blob([encode(audio.getChannelData(0), SAMPLE_RATE)], { type: "audio/wav" });
+}
 
-  const header = new DataView(new ArrayBuffer(HEADER_BYTES));
+/** Writes the samples as WAV with 16 bits. */
+function encode(samples: Float32Array, rate: number): ArrayBuffer {
+  const bytes = 2 * samples.length;
+  const file = new DataView(new ArrayBuffer(HEADER_BYTES + bytes));
   const name = (at: number, text: string) =>
-    [...text].forEach((letter, index) => header.setUint8(at + index, letter.charCodeAt(0)));
+    [...text].forEach((letter, index) => file.setUint8(at + index, letter.charCodeAt(0)));
   name(0, "RIFF");
-  header.setUint32(4, HEADER_BYTES - 8 + samples.byteLength, true);
+  file.setUint32(4, HEADER_BYTES - 8 + bytes, true);
   name(8, "WAVEfmt ");
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true);
-  header.setUint16(22, 1, true);
-  header.setUint32(24, SAMPLE_RATE, true);
-  header.setUint32(28, SAMPLE_RATE * 2, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
+  file.setUint32(16, 16, true);
+  file.setUint16(20, 1, true);
+  file.setUint16(22, 1, true);
+  file.setUint32(24, rate, true);
+  file.setUint32(28, rate * 2, true);
+  file.setUint16(32, 2, true);
+  file.setUint16(34, 16, true);
   name(36, "data");
-  header.setUint32(40, samples.byteLength, true);
-  return new Blob([header, samples], { type: "audio/wav" });
+  file.setUint32(40, bytes, true);
+  samples.forEach((sample, index) =>
+    file.setInt16(HEADER_BYTES + 2 * index, Math.max(-1, Math.min(1, sample)) * 0x7fff, true),
+  );
+  return file.buffer;
 }

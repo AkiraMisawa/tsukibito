@@ -1,0 +1,46 @@
+import { expect, test } from "vitest";
+import { FRAME_SECONDS } from "../shared/volume.ts";
+import { Pieces } from "../web/pieces.ts";
+import { voice } from "./speech.ts";
+
+const RATE = 48_000;
+
+/** Records what is heard at each time for so many seconds, and returns when each piece ends. */
+function cut(sound: (time: number) => number, seconds: number) {
+  const pieces = new Pieces();
+  const size = RATE * FRAME_SECONDS;
+  const found: Float32Array[] = [];
+  for (let at = 0; at < seconds * RATE; at += size) {
+    const piece = pieces.add(Float32Array.from({ length: size }, (_, index) => sound((at + index) / RATE)));
+    if (piece) found.push(piece);
+  }
+  let end = 0;
+  return [...found, pieces.rest()].map(({ length }) => (end += length / RATE));
+}
+
+/** Somebody who speaks except at these times, which are given as beginnings and ends */
+const pausing = (...pauses: [number, number][]) => (time: number) =>
+  pauses.some(([from, to]) => time >= from && time < to) ? 0 : voice(time);
+
+const between = (from: number, to: number) => ({
+  asymmetricMatch: (time: number) => time > from && time < to,
+  toString: () => `between ${from} and ${to}`,
+});
+
+test("a recording is cut in a pause", { tags: ["VOICE-16"] }, () => {
+  // The first pause comes after too few words, the second is only one between words.
+  const pauses = pausing([2, 3], [6, 6.4], [8, 9], [15, 16]);
+  expect(cut(pauses, 18)).toEqual([between(8, 9), between(15, 16), 18]);
+  // Nobody pauses.
+  expect(cut(voice, 20)).toEqual([20]);
+});
+
+test("a steady noise is a pause, too", { tags: ["VOICE-16"] }, () => {
+  const hum = (time: number) => 0.02 * Math.sin(2 * Math.PI * 100 * time);
+  expect(cut((time) => hum(time) + pausing([7, 8])(time), 9)).toEqual([between(7, 8), 9]);
+});
+
+test("silence before the first word is left out", { tags: ["VOICE-16"] }, () => {
+  expect(cut(() => 0, 60)).toEqual([1]);
+  expect(cut(pausing([0, 40]), 43)).toEqual([between(3.9, 4.1)]);
+});

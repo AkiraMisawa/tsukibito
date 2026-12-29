@@ -6,6 +6,7 @@ import type { Term } from "../shared/glossary.ts";
 import { ja } from "../shared/locales/ja.ts";
 import type { SpeechView } from "../shared/speech.ts";
 import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
+import type { FakeSpeech } from "./fake-transcribe.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, changeSetting, get, home, post } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
@@ -31,8 +32,8 @@ beforeEach(async () => {
 });
 
 /** Opens the screen with voice input switched on. */
-async function openReady(hears: string) {
-  const { url } = await startFakeHub(fakeSpeechModel({ hears }));
+async function openReady(hears: FakeSpeech["hears"], fails?: string) {
+  const { url } = await startFakeHub(fakeSpeechModel({ hears, fails }));
   await changeSetting("voice", { transcribe: "here", modelSource: url });
   await post("/api/speech/model", {});
   await vi.waitFor(async () => expect(await modelState()).toBe("ready"), PATIENCE_MS);
@@ -160,6 +161,72 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   await page.keyboard.press("Enter");
   await expect.poll(text).toBe("Typed. Right.");
   expect(azure.requests).toEqual([]);
+});
+
+/** Somebody who pauses for a second after five of them */
+const withPauses = recording((time) => (time < 5 ? voice(time) : 0), 6);
+
+/** Holds back the answer to the next recording, and returns what lets it go. */
+async function holdNext() {
+  const held = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  await page.route("**/api/speech?*", async (route) => {
+    const response = await route.fetch();
+    arrived.resolve();
+    await held.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { arrived: arrived.promise, release: held.resolve };
+}
+
+test("what was said before a pause becomes text while the user goes on", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  writeFileSync(microphone, withPauses);
+  await openReady(["The via is red.", "Check the limit.", "Thanks."]);
+  const { arrived, release } = await holdNext();
+  await message().fill("Note:");
+  await press();
+  await arrived;
+  // The second piece is there first, but it waits for its turn.
+  await page.waitForResponse("**/api/speech?*");
+  expect(await text()).toBe("Note:");
+  release();
+  await expect.poll(text).toBe("Note: The via is red. Check the limit.");
+  // The user corrects it before the last piece comes, and is asked about that at the end.
+  await message().fill("Note: The Vega is red. Check the limit.");
+  await recordingBar().locator("time", { hasText: /0:(1[3-9]|[2-5])/ }).waitFor();
+  await button("Make text").click();
+  await expect.poll(text).toBe("Note: The Vega is red. Check the limit. Thanks.");
+  await page.getByText('Write "Vega" instead of "via" from now on?').waitFor();
+});
+
+test("Esc takes back the text of a recording, too", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  writeFileSync(microphone, withPauses);
+  await openReady(["The PLA is red.", "Not wanted.", "The RTPL is green."]);
+  await message().fill("Say this");
+  await message().press("ControlOrMeta+Shift+ArrowLeft");
+  await press();
+  await expect.poll(text).toBe("Say The PLA is red.");
+  const { arrived, release } = await holdNext();
+  await arrived;
+  await message().press("Escape");
+  expect(await text()).toBe("Say this");
+  // The answer that was on its way comes too late.
+  const late = page.waitForResponse("**/api/speech?*");
+  release();
+  await late;
+  await message().press("End");
+  await speak();
+  await expect.poll(text).toBe("Say this The RTPL is green.");
+});
+
+test("a recording ends once a piece can't become text", { tags: ["VOICE-12"] }, async () => {
+  writeFileSync(microphone, withPauses);
+  await openReady("", "out of memory");
+  await message().fill("Typed");
+  await press();
+  await page.getByRole("alert").filter({ hasText: "out of memory" }).waitFor();
+  expect(await recordingBar().count()).toBe(0);
+  expect(await text()).toBe("Typed");
 });
 
 test("a recording ends by itself and is not kept", { tags: ["VOICE-7"] }, async () => {
