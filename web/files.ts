@@ -2,8 +2,8 @@ import { FRAME_SECONDS, volumeOf } from "../shared/volume.ts";
 import { Level, type Hearing, type OnPiece } from "./hearing.ts";
 import { Pauses } from "./pieces.ts";
 
-/** Safari can't read a shorter file. */
-const SHORTEST_MS = 500;
+/** Safari can't read a file that ends right after it began. */
+const SHORTEST_MS = 200;
 
 /**
  * Has the browser write files, and begins a new one where the user pauses. For Safari and Firefox, which
