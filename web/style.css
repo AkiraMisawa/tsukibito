@@ -1605,6 +1605,11 @@ blockquote b {
   display: block;
 }
 
+blockquote > code {
+  display: block;
+  white-space: pre-wrap;
+}
+
 .message.user blockquote {
   margin-bottom: 4px;
   padding-bottom: 4px;

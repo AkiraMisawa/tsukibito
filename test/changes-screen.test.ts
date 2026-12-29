@@ -11,7 +11,7 @@ import { describeActivity } from "../web/requests.ts";
 import { message, open, page, person, readyToSend } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
-import { createChat, post, restartWith } from "./harness.ts";
+import { azure, createChat, post, restartWith } from "./harness.ts";
 import { addDeveloper, say } from "./published.ts";
 
 const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
@@ -162,6 +162,57 @@ test("what is written comes into view until the user reads something else", { ta
   load.resolve();
   await part("c.txt").getByText("changed new 60").waitFor();
   await expect.poll(() => at(part("c.txt"))).toBe(0);
+});
+
+test("the user adds lines to a message", { tags: ["DEV-33", "PROJ-41"] }, async () => {
+  const id = await openCopy({ "src/price.py": lines(12) });
+  writeFileSync(copy("src", "price.py"), lines(12, { 5: "added", 6: "line six" }).replace("added", "line 5\nadded"));
+  await show(id);
+  await opener().click();
+  const add = pane().getByRole("button", { name: "Add to message" });
+  const row = (text: string) => part("price.py").getByText(text, { exact: true });
+  const marked = () => part("price.py").locator("[data-line][data-selected-line]");
+  /** Pulls the button of a line to another one */
+  const pull = async (from: Locator, to: Locator) => {
+    await from.hover();
+    await add.hover();
+    await page.mouse.down();
+    await to.hover();
+    await expect.poll(() => marked().count()).toBeGreaterThan(1);
+    await page.mouse.up();
+    await expect.poll(() => marked().count()).toBe(0);
+  };
+  await row("line six").hover();
+  await add.click();
+  const added = () => page.locator("footer .part-name").allInnerTexts();
+  await expect.poll(added).toEqual(["price.py 7: line six"]);
+  // The same doesn't come twice.
+  await add.click();
+  await pull(row("line 7"), row("added"));
+  await expect.poll(added).toEqual(["price.py 7: line six", "price.py 6–8: added line 6 line six line 7"]);
+  await row("line 6").hover();
+  await add.click();
+  await pane().getByRole("button", { name: "Side by side" }).click();
+  await expect.poll(() => part("price.py").locator("[data-code]").count()).toBe(2);
+  // From what there is now to what was there before
+  await pull(row("line 8").last(), row("line 6"));
+  // Only on the side of what was there before. A line that is still there has the number that it has now.
+  await pull(row("line 6"), row("line 7").first());
+  await expect.poll(added).toHaveLength(5);
+
+  await message().fill("Why?");
+  await message().press("Enter");
+  await page.locator(".message.user", { hasText: "Why?" }).getByText("price.py 6–8").waitFor();
+  const lineOf = (lines: string, text: string, kind = "changed") =>
+    `<${kind}-lines file="pricer/src/price.py" lines="${lines}">\n${text}\n</${kind}-lines>`;
+  const expected = [
+    lineOf("7", "+line six"),
+    lineOf("6-8", "+added\n-line 6\n+line six\n line 7"),
+    lineOf("6", "-line 6", "deleted"),
+    lineOf("7-9", "-line 6\n+line six\n line 7\n line 8"),
+    lineOf("8", "-line 6\n line 7"),
+  ];
+  await expect.poll(() => JSON.stringify(azure.requests.at(-1)?.body.input)).toContain(JSON.stringify([...expected, "Why?"].join("\n")).slice(1, -1));
 });
 
 test("the conversation and the list name the file that is being written", { tags: ["DEV-32"] }, () => {

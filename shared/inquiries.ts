@@ -53,7 +53,19 @@ export type PagePart = {
   text: string;
 };
 
-export type AddedPart = FilePart | PagePart;
+/** The same from what is different in a copy of a repository */
+export type LinesPart = {
+  /** The file, with the name of the repository in front of its path */
+  change: string;
+  /** The first and the last line, such as "8-13", or only one */
+  lines: string;
+  /** Set if none of them is in the new version. Their numbers are those of the version before then */
+  gone?: true;
+  /** The lines, each behind a "+" if it is new, a "-" if it is gone, or a space */
+  text: string;
+};
+
+export type AddedPart = FilePart | PagePart | LinesPart;
 
 /** What the user has said to an expert in a conversation of tsukibito */
 export type Reply = { text: string; quote?: Quote; parts?: AddedPart[] };

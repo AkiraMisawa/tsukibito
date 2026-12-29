@@ -971,6 +971,7 @@ export function Talk(props: TalkProps) {
           changes={chat.changes}
           writing={chat.activity?.file}
           running={chat.running}
+          onAdd={addPart}
           onClose={() => setBeside(null)}
           onError={report}
         />
