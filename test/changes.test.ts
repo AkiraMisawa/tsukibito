@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { CopyWatch } from "../server/copyWatch.ts";
 import type { Activity, ChangedCopy, ChangedText, ChatState } from "../shared/chat.ts";
 import type { Call } from "./fake-azure.ts";
@@ -114,6 +114,7 @@ test("what a command changes is shown, too", { tags: ["DEV-32"] }, async () => {
 });
 
 test("a conflict is shown with its marks, and nothing is left once a change is published", { tags: ["DEV-18", "DEV-31"] }, async () => {
+  const errors = vi.spyOn(console, "error");
   const forge = await startFakeForge();
   const id = await publish(forge);
   await seen(id, (changes) => changes.length === 0);
@@ -130,6 +131,8 @@ test("a conflict is shown with its marks, and nothing is left once a change is p
   await passTests(id);
   await say(id);
   await seen(id, (changes) => changes.length === 0);
+  // Nothing that is compared goes away meanwhile.
+  expect(errors.mock.calls).toEqual([]);
 });
 
 test("copies aren't deleted while Git reads them", { tags: ["DEV-9", "DEV-32"] }, async () => {

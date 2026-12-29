@@ -275,13 +275,13 @@ export class Repositories {
     const committed = await inStore(["commit-tree", tree, ...parents, "-F", "-"], { input: message });
     const commit = text(committed);
     const { stderr } = await inStore(["push", "origin", `${commit}:refs/heads/${branch}`]);
-    await inStore(["update-ref", "--stdin"], {
-      input: [
-        `update ${refs(workspace)}/published/${branch} ${commit}\n`,
-        ...(taken ? [`delete ${taken}\n`] : []),
-        `delete ${refs(workspace)}/conflicts\n`,
-      ].join(""),
-    });
+    const input = [
+      `update ${refs(workspace)}/published/${branch} ${commit}\n`,
+      ...(taken ? [`delete ${taken}\n`] : []),
+      `delete ${refs(workspace)}/conflicts\n`,
+    ].join("");
+    // Not while a comparison still needs what is deleted here
+    await this.#inOrder(this.#index(store, workspace), () => inStore(["update-ref", "--stdin"], { input }));
     return stderr;
   }
 
