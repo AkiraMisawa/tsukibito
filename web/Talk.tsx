@@ -89,7 +89,7 @@ import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
-import { StepLine, StepList } from "./StepList.tsx";
+import { StepBox, StepLine } from "./StepList.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
@@ -686,7 +686,7 @@ export function Talk(props: TalkProps) {
           renderSteps={({ id, steps }) => {
             const isCurrent = id === current?.id;
             const state = (isCurrent && request?.state) || "queued";
-            return <StepList steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
+            return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
           }}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;

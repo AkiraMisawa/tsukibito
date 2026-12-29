@@ -14,10 +14,23 @@ type ListProps = Props & {
   /** The first step to show, from 0, and the one after the last */
   from?: number;
   to?: number;
-  ref?: Ref<HTMLOListElement>;
 };
 
-export function StepList({ steps, state, from = 0, to, ref }: ListProps) {
+type BoxProps = Props & { ref?: Ref<HTMLElement> };
+
+/** All of the steps, in the conversation */
+export function StepBox({ steps, state, ref }: BoxProps) {
+  const { number, count } = currentStep(steps);
+  const title = useTexts().chats.steps(number, count);
+  return (
+    <section ref={ref} className="step-box" aria-label={title}>
+      <p className="dim small">{title}</p>
+      <StepList steps={steps} state={state} />
+    </section>
+  );
+}
+
+export function StepList({ steps, state, from = 0, to }: ListProps) {
   const { stepAhead } = useTexts().chats;
 
   function markOf(index: number): ExpertRequest["state"] {
@@ -26,7 +39,7 @@ export function StepList({ steps, state, from = 0, to, ref }: ListProps) {
   }
 
   return (
-    <ol ref={ref} className="steps">
+    <ol className="steps">
       {steps.names.slice(from, to).map((each, at) => {
         const mark = markOf(from + at);
         return (

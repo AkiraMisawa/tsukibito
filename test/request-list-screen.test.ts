@@ -106,7 +106,7 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await row("Compare").getByText("Compare the totals (2/3)").waitFor();
 
   await row("Compare").getByRole("link").click();
-  const steps = pane().locator(".steps");
+  const steps = pane().getByRole("region", { name: "Step 2/3" });
   const marks = () => steps.getByRole("img").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
   await steps.waitFor();
   expect(await steps.getByRole("listitem").allTextContents()).toEqual(names);

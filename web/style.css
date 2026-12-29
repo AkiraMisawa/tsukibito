@@ -1,6 +1,7 @@
 /*
  * A tool for work, dense and quiet like a spreadsheet or an editor:
- * - Lists and sections are divided by lines and alignment. Only what asks something has a box.
+ * - Lists and sections are divided by lines and alignment. Only what asks something has a box, and so
+ *   have files and steps in a conversation.
  * - There are two sizes of text, 1rem and --small, and two weights, 400 and 600. The settings choose
  *   how large 1rem is, and both fonts. What holds text is measured in rem, so that it grows with it.
  * - What can be pressed or filled in is --control high and has the border --edge.
@@ -882,9 +883,17 @@ li:nth-child(3n) .eyes {
   list-style: none;
 }
 
-/* Below the text of whoever names them */
-.column > .steps {
+/* In a conversation, below the text of whoever names them */
+.step-box {
   margin-left: calc(2rem + 10px);
+  padding: 6px 10px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+}
+
+.step-box > p {
+  margin: 0 0 4px;
 }
 
 .steps li {
