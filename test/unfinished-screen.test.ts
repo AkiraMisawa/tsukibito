@@ -176,6 +176,8 @@ test("a message and what it replies to stay over a restart", { tags: ["SCREEN-14
   await readyToSend();
   await message().press("Enter");
   await expect.poll(() => posts().count()).toBe(2);
+  // The text stays until the app has said that it is sent, which can be after the reply.
+  await expectText(message(), "");
   await page.reload();
   await posts().nth(1).waitFor();
   expect(await message().inputValue()).toBe("");
