@@ -29,15 +29,15 @@ const between = (from: number, to: number) => ({
 
 test("a recording is cut in a pause", { tags: ["VOICE-16"] }, () => {
   // The first pause comes after too few words, the second is only one between words.
-  const pauses = pausing([2, 3], [6, 6.4], [8, 9], [15, 16]);
-  expect(cut(pauses, 18)).toEqual([between(8, 9), between(15, 16), 18]);
+  const pauses = pausing([4, 5], [9, 9.4], [11, 12], [21, 22]);
+  expect(cut(pauses, 25)).toEqual([between(11, 12), between(21, 22), 25]);
   // Nobody pauses.
   expect(cut(voice, 20)).toEqual([20]);
 });
 
 test("a steady noise is a pause, too", { tags: ["VOICE-16"] }, () => {
   const hum = (time: number) => 0.02 * Math.sin(2 * Math.PI * 100 * time);
-  expect(cut((time) => hum(time) + pausing([7, 8])(time), 9)).toEqual([between(7, 8), 9]);
+  expect(cut((time) => hum(time) + pausing([9, 10])(time), 12)).toEqual([between(9, 10), 12]);
 });
 
 test("words that are said softly are neither cut nor left out", { tags: ["VOICE-16"] }, () => {

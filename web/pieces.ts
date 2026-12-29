@@ -2,7 +2,7 @@ import { FRAME_SECONDS, mostSilence, volumeOf } from "../shared/volume.ts";
 
 const inFrames = (seconds: number) => Math.round(seconds / FRAME_SECONDS);
 /** A shorter piece leaves the model too little to understand a word by. */
-const SHORTEST = inFrames(5);
+const SHORTEST = inFrames(8);
 /** Between two words it is shorter. */
 const PAUSE = inFrames(0.6);
 /** What stays of the silence before somebody speaks, because the first sound can be quiet */

@@ -163,8 +163,17 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   expect(azure.requests).toEqual([]);
 });
 
-/** Somebody who pauses for a second after five of them */
-const withPauses = recording((time) => (time < 5 ? voice(time) : 0), 6);
+/** Somebody who pauses for a second after eight of them */
+const withPauses = recording((time) => (time < 8 ? voice(time) : 0), 9);
+const clock = (time: RegExp) => recordingBar().locator("time", { hasText: time }).waitFor();
+/** Speaks until shortly before the first pause. */
+async function pressAndSpeak() {
+  writeFileSync(microphone, withPauses);
+  await press();
+  await clock(/0:(0[5-9]|[1-5])/);
+}
+/** Waits until the user has said something after the first pause. */
+const goOn = () => clock(/0:[1-5]/);
 
 /** Holds back the answer to the next recording, and returns what lets it go. */
 async function holdNext() {
@@ -180,50 +189,59 @@ async function holdNext() {
 }
 
 test("what was said before a pause becomes text while the user goes on", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
-  writeFileSync(microphone, withPauses);
-  await openReady(["The via is red.", "Check the limit.", "Thanks."]);
-  const { arrived, release } = await holdNext();
+  await openReady(["The via is red.", "Check the limit."]);
   await message().fill("Note:");
-  await press();
-  await arrived;
-  // The second piece is there first, but it waits for its turn.
-  await page.waitForResponse("**/api/speech?*");
-  expect(await text()).toBe("Note:");
-  release();
-  await expect.poll(text).toBe("Note: The via is red. Check the limit.");
-  // The user corrects it before the last piece comes, and is asked about that at the end.
-  await message().fill("Note: The Vega is red. Check the limit.");
-  await recordingBar().locator("time", { hasText: /0:(1[3-9]|[2-5])/ }).waitFor();
+  await pressAndSpeak();
+  await expect.poll(text).toBe("Note: The via is red.");
+  // The user corrects it before the rest comes, and is asked about that at the end.
+  await message().fill("Note: The Vega is red.");
+  await goOn();
   await button("Make text").click();
-  await expect.poll(text).toBe("Note: The Vega is red. Check the limit. Thanks.");
+  await expect.poll(text).toBe("Note: The Vega is red. Check the limit.");
   await page.getByText('Write "Vega" instead of "via" from now on?').waitFor();
 });
 
+test("the pieces of a recording keep their order", { tags: ["VOICE-16"] }, async () => {
+  await openReady(["The PLA is red.", "Check the limit."]);
+  const { arrived, release } = await holdNext();
+  await pressAndSpeak();
+  await arrived;
+  await goOn();
+  const second = page.waitForResponse("**/api/speech?*");
+  await button("Make text").click();
+  await second;
+  expect(await text()).toBe("");
+  release();
+  await expect.poll(text).toBe("The PLA is red. Check the limit.");
+});
+
 test("Esc takes back the text of a recording, too", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
-  writeFileSync(microphone, withPauses);
-  await openReady(["The PLA is red.", "Not wanted.", "The RTPL is green."]);
+  await openReady("The PLA is red.");
   await message().fill("Say this");
   await message().press("ControlOrMeta+Shift+ArrowLeft");
-  await press();
+  await pressAndSpeak();
   await expect.poll(text).toBe("Say The PLA is red.");
+  await message().press("Escape");
+  await expect.poll(text).toBe("Say this");
+});
+
+test("what becomes text after Esc doesn't come any more", { tags: ["VOICE-1"] }, async () => {
+  await openReady(["Not wanted.", "The RTPL is green."]);
   const { arrived, release } = await holdNext();
+  await pressAndSpeak();
   await arrived;
   await message().press("Escape");
-  expect(await text()).toBe("Say this");
-  // The answer that was on its way comes too late.
   const late = page.waitForResponse("**/api/speech?*");
   release();
   await late;
-  await message().press("End");
   await speak();
-  await expect.poll(text).toBe("Say this The RTPL is green.");
+  await expect.poll(text).toBe("The RTPL is green.");
 });
 
 test("a recording ends once a piece can't become text", { tags: ["VOICE-12"] }, async () => {
-  writeFileSync(microphone, withPauses);
   await openReady("", "out of memory");
   await message().fill("Typed");
-  await press();
+  await pressAndSpeak();
   await page.getByRole("alert").filter({ hasText: "out of memory" }).waitFor();
   expect(await recordingBar().count()).toBe(0);
   expect(await text()).toBe("Typed");
