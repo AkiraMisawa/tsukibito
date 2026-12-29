@@ -1,7 +1,7 @@
 import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import { stateOf } from "../shared/chatState.ts";
 import { useTexts } from "./language.ts";
 import { chatLink } from "./place.ts";
-import { stateOf } from "./requests.ts";
 
 type State = ExpertRequest["state"];
 

@@ -34,6 +34,16 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-18** What experts answer and ask is told where the conversation with tsukibito is now, on whatever day it was asked for.
 - **CHAT-19** The user can delete a day or a topic of the conversation, or move it to a project. What was asked for there goes along to the project. The rest of the conversation stays.
 
+## The morning brief
+
+- **BRIEF-1** Each day of the conversation with tsukibito begins with a message from it, the brief: what needs a decision, the tasks that are overdue and the time that is missing, what has ended unseen, and the meetings, the tasks and the work in progress of today. The app puts it together from what it knows, and asks no model.
+- **BRIEF-2** Until the user says something on that day, the brief shows how things stand now. Then it stays in the conversation as it was, only what it names goes on to show its state, and without the proposals of **DEV-33**. With the first message, the model hears in short what the brief has said.
+- **BRIEF-3** On its day, the user can answer the questions with choices in the brief itself, and gets from there to the messages that experts have written for whoever asked for a task.
+- **BRIEF-4** If time is missing and it is enough to put off one task without a time of day, the brief names the shortest such task and the next working day for it. One press puts it off, and another one takes that back.
+- **BRIEF-5** Beside the conversation stands the plan of today and of the next working day, with the meetings. It makes room for whatever else the user opens there, such as the browser.
+- **BRIEF-6** On working days, a notification says once that the brief is there, at the time that the user has set. It doesn't come if the user is looking at the brief or has said something on that day already.
+- **BRIEF-7** The user chooses in the settings which of its parts the brief has, and whether the notification comes.
+
 ## Attachments
 
 - **FILE-1** Images, PDFs, and text files reach the model in a form it can read, including Shift_JIS text.
@@ -211,6 +221,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-30** When an expert is about to end its answer although the sandbox has stopped a command, or tests have failed without a word, and nothing has done that work since, the app has it go on once: it looks for the cause and for another way, or asks for what is missing, and then answers. That doesn't happen after the user has declined what it asked for, or has seen how its change was tested.
 - **DEV-31** While a copy has changes that aren't published yet, a line above the input says how many files these are, and how many lines are new and gone. One press shows them beside the conversation, also during the work: every file with its differences, below or beside each other, and the unchanged lines around them on request. A place that still has the marks of a conflict is shown with them. No model is asked for any of this.
 - **DEV-32** What **DEV-31** shows is brought up to date after each edit and each command. What was written last comes into view until the user reads something else there, and again once they ask for it. The conversation says which file is being written.
+- **DEV-33** If the sandbox has stopped the same thing in three requests within a week, such as starting a server, and an expert works on the repository of tsukibito, tsukibito proposes to have that improved, before the first message of a day or a topic. It says what has failed, what the sandbox is for, and that the app would change, not the user's repositories. The user sees the text that the expert would get, and asks for it, puts it off until it has come back as often once more, or never hears of it again. The text names what was wanted, the error, usual programs, the system and how often, and says that what the sandbox protects has to stay protected, but it names no code, file, repository or command of the user, and no model writes it. What the user decides anyway, which folders and sites are open, isn't proposed.
 
 ## Web apps
 
@@ -252,7 +263,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself. Each names its project, and those of the same project come first.
-- **REQ-5** The start page names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
+- **REQ-5** Where the user begins something new with tsukibito, it names what needs the user, tsukibito's own questions included, what is in progress, and which work ended unseen. An expert in the list on the left leads to such a request, or to a new one if there is none.
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 - **REQ-8** Work that takes several steps shows them: all of them in a box in its conversation, where the expert has named them, with those that are done, and the current one wherever the app says that the work is in progress. While the list is out of view and the work isn't done, the current step stands above the input, and a click on it leads to the list. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done. New steps after that, or after a message of the user, get a list of their own.
@@ -351,7 +362,7 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-13** Meetings come from any number of calendars in the iCal format, such as the secret address of a Google calendar. This includes repeated, moved, and cancelled meetings, other time zones, and whole days. What the calendar shows as free, or the user has declined, takes no time.
 - **TASK-14** If a calendar can't be read, the screen says why, and the plan goes on with the meetings of the last time.
 - **TASK-15** The address of a calendar stays on this computer, outside the settings. Neither the screen nor an error shows it again.
-- **TASK-16** The start page of tsukibito says how many tasks are planned for today, and whether time is missing.
+- **TASK-16** Where the user begins something new with tsukibito, it says how many tasks are planned for today, and whether time is missing.
 - **TASK-17** A task can belong to a project, which lists its tasks beside the conversation.
 - **TASK-18** If a task fits the field of an expert, the screen offers that this expert does it, both before the task is added and later. The user can also give it to another expert. No model is used to find the expert. If several fit equally well, none is offered.
 - **TASK-19** The expert gets the title and the message of the task, and needs the same permissions as for any other request. What an expert works on, and what waits for the user, comes first in the list.

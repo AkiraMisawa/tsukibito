@@ -776,6 +776,7 @@ export const ja: Texts = {
     settings: "設定",
     waiting: (count) => `確認待ちが${count}件あります`,
     nothingWaiting: "確認待ちはありません",
+    proposes: "改善を提案しています",
   },
 
   tabs: {
@@ -996,6 +997,28 @@ export const ja: Texts = {
       tokens: "トークン",
     },
     origins: { user: "自分", automatic: "自動実行", expert: "ほかの専門家" },
+  },
+
+  brief: {
+    greetings: { morning: "おはようございます。", afternoon: "こんにちは。", evening: "こんばんは。" },
+    withoutModel: "モデルを使わずに作成",
+    parts: {
+      decisions: "決めてほしいこと",
+      time: "足りない時間",
+      ended: "いない間に終わったこと",
+      today: "今日の予定",
+    },
+    overdue: "期限を過ぎたもの",
+    proposals: "提案",
+    inTime: "期限のあるタスクは、すべて間に合います。",
+    canWait: (title, time, day) => `「${title}」（${time}）を${day}に回せば、残りは間に合います。`,
+    putOff: (day) => `${day}に回す`,
+    tasks: (count, end) => `タスクは${count}件で、${end}に終わる見込みです。`,
+    meetings: (count, time, title) =>
+      count === 1 ? `会議は1つで、${time}の「${title}」です。` : `会議は${count}つで、最初は${time}の「${title}」です。`,
+    plan: "計画",
+    nothingPlanned: "予定はありません。",
+    settings: "内容を変える",
   },
 
   home: {
@@ -1607,6 +1630,45 @@ export const ja: Texts = {
     skipped: "見送りました",
     judgedHint: "モデルが読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ確かめます。使ったトークンは、使用量の画面に入ります。",
   },
+  improvement: {
+    question: "tsukibitoを直す依頼を出しますか?",
+    tried: {
+      listen: "このPCでサーバーを起動しようとした",
+      connect: "このPCのサーバーに接続しようとした",
+      write: "作業用のコピーの外にファイルを書こうとした",
+      start: "別のプログラムを起動しようとした",
+    },
+    broken: (programs) => `${programs}を使った`,
+    happened: ({ requests, repositories }, since, tried) =>
+      `${since}から、${repositories === 1 ? "" : `${repositories}つのリポジトリの`}${requests}件の依頼で、${tried}コマンドが失敗しました。`,
+    why: "なぜ失敗したか",
+    reason: ({ outside }) =>
+      `専門家のコマンドは、間違えても困らないように、触れる範囲を狭くして動かしています（サンドボックス）。その範囲が、この作業には狭すぎるようです。${outside ? "範囲の外では、うまくいきました。" : ""}`,
+    what: "何を直すか",
+    change: "このアプリ（tsukibito）のコードを直し、サンドボックスの中でも動くようにします。専門家が作業していたリポジトリは変わりません。",
+    content: "頼む内容",
+    wishes: {
+      listen: "サンドボックスの中のコマンドが、このPCでサーバーを起動できるようにする",
+      connect: "サンドボックスの中のコマンドが、このPCのサーバーに接続できるようにする",
+      write: "サンドボックスの中のプログラムが、コピーの外に書くファイルの置き場所を用意する",
+      start: "サンドボックスの中のコマンドが、必要なプログラムを起動できるようにする",
+    },
+    works: (programs) => `${programs}がサンドボックスの中で動くようにする`,
+    text: ({ title, names, codes, requests, outside, system }) =>
+      [
+        `${title}。`,
+        "",
+        `起きたこと: ${system}の${requests}件の依頼で、サンドボックスが止めました${codes.length > 0 ? `（${codes.join("、")}）` : ""}${names && `。使っていたのは${names}です`}`,
+        `いまの解決策: ${outside ? "サンドボックスの外で実行する" : "アプリが知っているものはありません"}`,
+        "変えないこと: サンドボックスの守り。コマンドがtsukibito自身につなぐ、コピーの外のファイルを変える、パスワードなどを読むことは、できないままにする",
+        "確かめ方: 同じところで止まるテストを先に作り、利用者に確認せずに通るようにする",
+      ].join("\n"),
+    ask: "頼む",
+    later: "今はしない",
+    never: "この障害は提案しない",
+    hint: "tsukibitoのコードを担当する専門家への依頼になり、この文面だけが伝わります。「今はしない」を選んでも、また続くようなら提案します。",
+  },
+
   secrets: {
     /** What people call them, for finding them in a message */
     words: "パスワード|暗証番号|合言葉",
@@ -1808,6 +1870,15 @@ export const ja: Texts = {
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
         help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",
+      },
+      "brief.notify": {
+        title: "朝の一報を知らせる",
+        help: "付き人のその日の一報ができたことを、仕事の日に通知します。アプリが動いていて、通知が許可されているときだけ届きます。一報そのものは、いつでも会話で読めます。",
+      },
+      "brief.time": { title: "朝の一報の時刻", help: "この時刻に通知します。" },
+      "brief.parts": {
+        title: "朝の一報に入れるもの",
+        help: "アプリが、もう知っていることから組み立てます。モデルを使わないので、トークンはかかりません。",
       },
       "workday.days": { title: "仕事をする曜日", help: "1日だけの休みは、カレンダーで決めます。" },
       "workday.buffer": {

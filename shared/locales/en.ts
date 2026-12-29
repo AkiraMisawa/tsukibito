@@ -1,4 +1,8 @@
 import type { BrowserStep } from "../chat.ts";
+import type { Improvement } from "../improvements.ts";
+
+/** What the proposal to improve the app is made of. `names` are those of the programs. */
+type ImprovementText = Improvement & { title: string; names: string };
 
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
@@ -817,6 +821,7 @@ export const en = {
     waiting: (count: number) =>
       count === 1 ? "1 request needs your decision" : `${count} requests need your decision`,
     nothingWaiting: "Nothing needs you",
+    proposes: "Proposes an improvement",
   },
 
   tabs: {
@@ -1048,6 +1053,31 @@ export const en = {
       tokens: "Tokens",
     },
     origins: { user: "You", automatic: "Automatic", expert: "Another expert" },
+  },
+
+  /** What tsukibito tells at the beginning of a day */
+  brief: {
+    greetings: { morning: "Good morning.", afternoon: "Good afternoon.", evening: "Good evening." },
+    withoutModel: "Put together without a model",
+    parts: {
+      decisions: "For you to decide",
+      time: "Time that is missing",
+      ended: "Done while you were away",
+      today: "Today",
+    },
+    overdue: "Overdue",
+    proposals: "What I propose",
+    inTime: "Everything can be done in time.",
+    canWait: (title: string, time: string, day: string) =>
+      `If "${title}" (${time}) waits until ${day}, everything else can be done in time.`,
+    putOff: (day: string) => `Put it off until ${day}`,
+    /** `end` is when the plan ends the last one */
+    tasks: (count: number, end: string) => `${count === 1 ? "1 task" : `${count} tasks`}, done by ${end} if all goes to plan.`,
+    meetings: (count: number, time: string, title: string) =>
+      count === 1 ? `1 meeting, at ${time}: ${title}.` : `${count} meetings, the first at ${time}: ${title}.`,
+    plan: "Plan",
+    nothingPlanned: "Nothing is planned.",
+    settings: "Customize",
   },
 
   home: {
@@ -1705,6 +1735,46 @@ export const en = {
     skipped: "Skipped",
     judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
+  /** The proposal to have the app improved */
+  improvement: {
+    question: "Shall I ask for a change to tsukibito?",
+    tried: {
+      listen: "wanted to start a server on this computer",
+      connect: "wanted to reach a server on this computer",
+      write: "wanted to write a file outside of their copy",
+      start: "wanted to start another program",
+    },
+    broken: (programs: string) => `used ${programs}`,
+    happened: ({ requests, repositories }: Improvement, since: string, tried: string) =>
+      `Since ${since}, commands of experts that ${tried} have failed in ${requests} requests${repositories === 1 ? "" : ` in ${repositories} repositories`}.`,
+    why: "Why they failed",
+    reason: ({ outside }: Improvement) =>
+      `So that a mistake does no harm, commands can touch only a small part of this computer (the sandbox). That seems to be too little for this work.${outside ? " Outside of it, they went well." : ""}`,
+    what: "What changes",
+    change: "The code of this app, tsukibito, so that it works in the sandbox, too. The repositories that the experts worked on stay as they are.",
+    content: "What I ask for",
+    wishes: {
+      listen: "Let commands in the sandbox start a server on this computer",
+      connect: "Let commands in the sandbox reach a server on this computer",
+      write: "Give programs in the sandbox a place for what they write outside of the copy",
+      start: "Let commands in the sandbox start the programs that they need",
+    },
+    works: (programs: string) => `Get ${programs} to work in the sandbox`,
+    text: ({ title, names, codes, requests, outside, system }: ImprovementText) =>
+      [
+        `${title}.`,
+        "",
+        `What happened: the sandbox stopped it in ${requests} requests on ${system}${codes.length > 0 ? ` (${codes.join(", ")})` : ""}${names && `, with ${names}`}`,
+        `What helps for now: ${outside ? "to run it outside of the sandbox" : "nothing that the app knows of"}`,
+        "What has to stay: all that the sandbox protects. Commands still can't reach tsukibito itself, change files outside of their copy or read secrets",
+        "How to check: a test stops at the same thing first, and then goes well without a question to the user",
+      ].join("\n"),
+    ask: "Ask for it",
+    later: "Not now",
+    never: "Never propose this",
+    hint: 'It becomes a request to the expert who works on the code of tsukibito, with exactly this text. "Not now" proposes it again if it goes on.',
+  },
+
   secrets: {
     /** What people call them, for finding them in a message */
     words: "password|passcode|passphrase",
@@ -1909,6 +1979,15 @@ export const en = {
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
         help: "What experts may use per day for tasks that they begin by themselves. After that, they ask first. Which experts may do that is in their own settings.",
+      },
+      "brief.notify": {
+        title: "Notify you when the day begins",
+        help: "Says that tsukibito's message for the day is there, on working days, as long as the app runs and may notify you. The message itself is always there.",
+      },
+      "brief.time": { title: "Time of the message for the day", help: "When the app notifies you." },
+      "brief.parts": {
+        title: "What the message for the day is about",
+        help: "The app puts it together from what it knows. No model is asked, so it costs no tokens.",
       },
       "workday.days": { title: "Working days", help: "Single days off are set in the calendar." },
       "workday.buffer": {

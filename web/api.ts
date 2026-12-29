@@ -13,6 +13,7 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
+import type { Improvement, ImprovementAnswer } from "../shared/improvements.ts";
 import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
@@ -201,6 +202,19 @@ export async function fetchSolutions(): Promise<Solution[]> {
 
 export async function forgetSolution(id: string): Promise<void> {
   await send("DELETE", `/api/solutions/${id}`);
+}
+
+/** What the sandbox stops again and again, for the user to have the app improved */
+export async function fetchImprovements(): Promise<Improvement[]> {
+  return (await request("/api/improvements")).json();
+}
+
+/** `title` and `text` are what the user has seen, and what the expert gets. */
+export async function answerImprovement(
+  id: string,
+  said: { answer: ImprovementAnswer; title: string; text: string },
+): Promise<void> {
+  await send("POST", `/api/improvements/${id}`, said);
 }
 
 /** What was kept from the models and from others, newest first */

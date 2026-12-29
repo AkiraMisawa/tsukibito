@@ -38,7 +38,8 @@ afterAll(async () => {
 }, 60_000);
 
 beforeEach(async () => {
-  page = await browser.newPage();
+  // Chrome on Windows leaves TZ out of account, but the app doesn't.
+  page = await browser.newPage({ timezoneId: process.env.TZ });
   page.setDefaultTimeout(PATIENCE_MS);
   errors = [];
   // The screen itself reports the mistakes of a page that runs in it.

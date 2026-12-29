@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import { isOpen, stateOf } from "../shared/chatState.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
@@ -8,6 +9,7 @@ import { Face, ProjectIcon } from "./Face.tsx";
 import { forScreenReaders } from "./keys.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
+import { describeManager } from "./news.ts";
 import {
   chatLink,
   expertLink,
@@ -18,7 +20,7 @@ import {
   settingsLink,
   type Place,
 } from "./place.ts";
-import { byUrgency, isOpen, needsUser, stateOf, threadsOf } from "./requests.ts";
+import { byUrgency, threadsOf } from "./requests.ts";
 import { StateChip } from "./State.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import { useNumberKeys } from "./useNumberKeys.ts";
@@ -49,7 +51,6 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
   const language = useLanguage();
   const people = usePeople();
   const { kind } = place;
-  const waiting = chats.filter(needsUser).length;
   const own = experts.filter(({ shared }) => !shared);
   const shared = experts.filter(({ shared }) => shared);
   const { folded, toggle } = useFolded();
@@ -174,7 +175,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
         <span id="news-of-manager">
           <b>{people().name}</b>
           <span className="news">
-            {waiting > 0 ? texts.waiting(waiting) : texts.nothingWaiting}
+            {describeManager(overview, allTexts)}
           </span>
         </span>
       </a>

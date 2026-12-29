@@ -165,6 +165,8 @@ type Report = {
   feedback?: string[];
   handover?: Handover;
   recall?: Recall;
+  /** What the app has told the user since then */
+  told?: string[];
 };
 
 /** What has come of a thread, for whoever takes it over */
@@ -190,9 +192,9 @@ export type Handover = {
 export type Recall = Pick<Handover, "id" | "said" | "answered" | "files"> & { day: string };
 
 /** Puts what the model has to know before a message. */
-export function withReport(text: string, { results, open, changes, feedback = [], handover, recall }: Report): string {
+export function withReport(text: string, { results, open, changes, feedback = [], handover, recall, told = [] }: Report): string {
   const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
-  const past = [...(handover ? describeHandover(handover) : []), ...(recall ? describeRecall(recall) : [])];
+  const past = [...(handover ? describeHandover(handover) : []), ...(recall ? describeRecall(recall) : []), ...told];
   const news = [...past, ...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
   const answers = results.map(({ id, title, state, text, problem, kept, files, reply, replies = [] }) => {

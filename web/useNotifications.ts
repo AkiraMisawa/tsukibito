@@ -3,6 +3,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import { useTexts } from "./language.ts";
 import { describeNews, newsOf, wantsNews, type News } from "./news.ts";
+import { canNotify, notify } from "./notify.ts";
 import { chatLink, homeLink } from "./place.ts";
 import { needsLook } from "./requests.ts";
 
@@ -24,7 +25,7 @@ export function useNotifications(
     if (!chats) return;
     const before = known.current;
     known.current = new Map(chats.map((chat) => [chat.id, newsOf(chat)]));
-    if (!before || !("Notification" in window) || Notification.permission !== "granted") return;
+    if (!before || !canNotify()) return;
 
     /** What was asked in the ongoing conversation is answered where it is now. */
     const isPart = (id: string | null) => chats.some((chat) => chat.id === id && chat.part);
@@ -46,14 +47,7 @@ export function useNotifications(
       const open = openChats.includes(id) || openChats.includes(place) || (isOngoing && openChats.some(isPart));
       if (document.hasFocus() && (seen || open)) continue;
 
-      const notification = new Notification(title, { body: describeNews(chat, texts), tag: id });
-      notification.onclick = () => {
-        window.focus();
-        // The window of the desktop app may be hidden.
-        window.desktop?.show();
-        location.hash = isOngoing ? homeLink : chatLink(place);
-        notification.close();
-      };
+      notify(title, { body: describeNews(chat, texts), tag: id }, isOngoing ? homeLink : chatLink(place));
     }
   }, [chats]);
 }

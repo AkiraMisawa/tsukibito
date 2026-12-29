@@ -80,6 +80,14 @@ The model gets only what was said today, so a long conversation costs no more th
 
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
+### The morning brief
+
+Each day begins with a message from tsukibito: what waits for your decision, whether time is missing for your tasks, what experts have finished while you were away, and what is planned for today. The app puts it together from what it knows, so it costs no tokens.
+
+You can deal with it right there: answer a question, put off the task that makes room for the rest, or open the message that an expert has written for you to send. Or just answer in your own words, because tsukibito knows what the brief has said. The plan of today and of the next working day stands beside it.
+
+At 8:30 on working days, a notification says that the brief is there, if the app is running and may notify you. The settings under **Tasks** have the time and what the brief is about.
+
 ## Experts
 
 An expert takes care of one kind of work. It is a folder of plain Markdown files.
@@ -366,6 +374,8 @@ When a command doesn't work, the expert looks for the cause first and then for a
 When something else is missing, an expert can ask for a folder to read, for a site, or to run a command outside of the sandbox, and says why. You allow it for this request, or always for this repository, and the expert goes on. With **Always**, exactly this folder, site or command needs no question there any more. Such a command, for example `npm test`, has all your rights, whatever the expert has written into the tests. Nobody asks you for the places of keys and sign-ins: only the settings below open them. In the automatic mode, what your request needs [goes ahead](#permissions). You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
 The app remembers on this computer what has helped when the sandbox stopped a command: a program whose folder it had to open, another way to write the command, or something you allowed. The next expert who works on the same repository gets it as a hint, together with the model that found it, because what helped once can be a makeshift. A better way takes its place, and it goes away once the usual command works again, or after a month. It still asks you for what needs your permission. You find the list in the same settings, and can have the app forget each of them.
+
+If the sandbox stops the same thing again and again, such as starting a server, and one of your experts works on the repository of tsukibito, tsukibito proposes to have that improved, before your first message of a day or a topic. You see the text first. It names no code, file or repository of yours.
 
 If the expert changes a web app, it can also try it in the desktop app. It names the command that starts the server, and then reads the pages, fills in forms and presses buttons in the [browser](#browser) beside the conversation, where you can look on and take over. These pages need no question. The server runs in a sandbox that reaches nothing on the network, and the pages reach only that server, so an app that needs data from elsewhere shows none. On Windows, and on Linux without `bubblewrap`, the server runs outside of the sandbox, and starting it is a question like for any other command. The server ends with the conversation, or 15 minutes after its last use.
 

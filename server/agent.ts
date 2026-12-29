@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { composeBrief, type BriefPart } from "../shared/brief.ts";
 import type {
   ChangedCopy,
   ChangedFile,
@@ -20,6 +21,7 @@ import type {
 } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
+import type { Improvement, ImprovementAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Situation } from "../shared/plan.ts";
@@ -66,6 +68,7 @@ import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { gistOf } from "./gist.ts";
+import { Improvements } from "./improvements.ts";
 import { Inquiries } from "./inquiries.ts";
 import { readTermTexts, type TermText } from "./glossary.ts";
 import { GraphStore } from "./graphStore.ts";
@@ -96,7 +99,8 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
-import { Ongoing } from "./ongoing.ts";
+import { describeBrief } from "./briefText.ts";
+import { Ongoing, type Told } from "./ongoing.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -123,6 +127,8 @@ const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 const ANSWERS_LENGTH = 4000;
 /** The same where tsukibito goes on because of the answers */
 const NEEDED_ANSWERS_LENGTH = 12_000;
+/** The name of the repository with the code of the app, wherever it is */
+const OWN_REPOSITORY = "tsukibito";
 /** Characters of the last day that go to tsukibito with the first message of another */
 const RECALL_LENGTH = 3000;
 /** How often whoever is in charge of a request can ask others until the user writes again */
@@ -163,6 +169,8 @@ type AgentOptions = {
   tasks: Tasks;
   /** What the plan for the tasks is made for */
   situation: () => Promise<Situation>;
+  /** What the user wants to hear at the beginning of a day */
+  briefParts: () => BriefPart[];
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
   /** The browser of the app, which it only has in a window of its own */
@@ -230,6 +238,8 @@ export class Agent {
   readonly helpers: TaskHelpers;
   readonly desk: TaskDesk;
   readonly ongoing: Ongoing;
+  /** What there is to tell at the beginning of a day */
+  readonly #tell: () => Promise<Told>;
   readonly notes: NoteLog;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
@@ -239,6 +249,7 @@ export class Agent {
   readonly testRuns = new TestRuns();
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
+  readonly #improvements: Improvements;
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
@@ -271,7 +282,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, situation, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, situation, briefParts, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -296,6 +307,9 @@ export class Agent {
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
     this.solutions = new Solutions(join(home, "solutions.json"), isAllowed, (id) => this.#modelOf(id));
+    this.#improvements = new Improvements(join(home, "improvements.json"), (target, repository) =>
+      this.permissions.allows({ kind: "command", target, repository }),
+    );
     // Named when it held only what has passed.
     this.judged = new JudgedSteps(join(home, "passed.json"));
     this.offers = new Offers(join(home, "offers.json"), this.judged, this.permissions);
@@ -345,6 +359,12 @@ export class Agent {
     };
     this.#commentTokens = tokensPerDay.comments;
     this.ongoing = new Ongoing(join(home, "ongoing.json"));
+    this.#tell = async () => {
+      const [chats, now] = await Promise.all([this.chats(), situation()]);
+      const known = { chats, tasks: tasks.list().tasks };
+      const brief = composeBrief({ ...known, situation: now, parts: briefParts() });
+      return { brief, lines: describeBrief(brief, known) };
+    };
     this.desk = new TaskDesk({ tasks, situation, leave: (id) => this.leaveTask(id) });
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
@@ -383,12 +403,14 @@ export class Agent {
       hide: (chatId, request) => this.secrets.hide(chatId, request),
       readGraph: (chatId, graphId) => this.graphs.read(chatId, graphId),
       afterCommand: (chatId, run) => this.#afterCommand(chatId, run),
-      stopped: (chatId, command) => {
+      stopped: async (chatId, command) => {
         this.testRuns.note(chatId, { command, exitCode: null });
         const copies = this.#copiesFor(chatId);
         this.solutions.stopped(chatId, command, copies);
         this.unsolved.stopped(chatId, command, copies);
-        return this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
+        const again = await this.#openProgramsOf(chatId, { command, output: "", exitCode: null });
+        if (again === null) this.#improvements.stopped(chatId, command, copies);
+        return again;
       },
       ending: (chatId) => {
         const commands = this.unsolved.take(chatId);
@@ -513,10 +535,12 @@ export class Agent {
   async #goOnIn(next: string, other: string | undefined): Promise<void> {
     if (other !== undefined) throw new UserError("bad-request");
     const { last } = this.ongoing;
-    const isUnused = last && (await this.readPart(last.id)).length === 1;
+    const isUnused = last && (await this.#read(last.id)).length === 0;
+    const isSameDay = last?.day === localDay(new Date());
+    const told = isSameDay ? isUnused && last.told : await this.#tell();
     // Another window can have begun one meanwhile.
     if (last !== this.ongoing.last || (last && this.#isOpen(last.id))) throw new UserError("busy");
-    this.ongoing.add(next);
+    this.ongoing.add(next, told || undefined);
     if (!last) return;
     this.#passOn(last.id, next);
     // The first message didn't get there.
@@ -560,14 +584,19 @@ export class Agent {
   async readPart(id: string): Promise<Message[]> {
     const part = this.ongoing.get(id);
     if (!part) throw new UserError("chat-not-found", undefined, 404);
-    const messages = this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id, { graphs: true }).catch(() => []));
+    const messages = await this.#read(id);
     const by = { expert: null, request: id };
-    return [this.#beginOf(part.id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
+    return [...this.#beginOf(id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
   }
 
-  #beginOf(id: string): Message {
-    const { day } = this.ongoing.get(id)!;
-    return { id: `${id}-part`, role: "part", text: day === this.ongoing.before(id)?.day ? "" : day };
+  async #read(id: string): Promise<Message[]> {
+    return this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id, { graphs: true }).catch(() => []));
+  }
+
+  #beginOf(id: string): Message[] {
+    const { day, told } = this.ongoing.get(id)!;
+    const line: Message = { id: `${id}-part`, role: "part", text: day === this.ongoing.before(id)?.day ? "" : day };
+    return told ? [line, { id: `${id}-brief`, role: "brief", text: "", brief: told.brief }] : [line];
   }
 
   /**
@@ -732,7 +761,7 @@ export class Agent {
   async #before(chatId: string): Promise<Message[]> {
     if (this.ongoing.get(chatId)) {
       const last = this.ongoing.before(chatId);
-      return [...(last ? await this.readPart(last.id) : []), this.#beginOf(chatId)];
+      return [...(last ? await this.readPart(last.id) : []), ...this.#beginOf(chatId)];
     }
     const { former = [], expert = null } = this.requests.get(chatId) ?? {};
     const parts = former.map(async ({ id, expert: from, until }, index): Promise<Message[]> => {
@@ -760,13 +789,14 @@ export class Agent {
   }
 
   /** What tsukibito has to know of the ongoing conversation with the first message of a day */
-  #recall(chatId: string): Recall | undefined {
+  #recall(chatId: string): { recall?: Recall; told?: string[] } {
+    const { day, told: { lines: told } = {} } = this.ongoing.get(chatId) ?? {};
     const last = this.ongoing.before(chatId);
-    if (!last || last.day === this.ongoing.get(chatId)!.day) return undefined;
+    if (!last || last.day === day) return { told };
     const { before } = this.#chats.get(chatId)!.state;
     const files = this.takeFiles(chatId, last.id, before.flatMap(({ files = [] }) => files));
     const [said, answered] = this.#endOf(before, RECALL_LENGTH);
-    return { ...last, said, answered, files };
+    return { recall: { id: last.id, day: last.day, said, answered, files }, told };
   }
 
   /** Lets a part of the ongoing conversation open what was attached in another one. A file can have another name there. */
@@ -1124,6 +1154,24 @@ export class Agent {
     this.#launch({ ...prepared, text, maxTokens }, { expert, title });
   }
 
+  /** What the sandbox stops again and again. Empty if no expert works on the code of the app. */
+  get improvements(): Improvement[] {
+    const works = ({ id, problem }: Expert) =>
+      !problem && this.experts.get(id).repositories.some(({ name }) => name.toLowerCase() === OWN_REPOSITORY);
+    return this.#improvements.list(this.experts.list().find(works)?.id);
+  }
+
+  /** Answers a proposal to improve the app. To "ask", the expert gets the words that the user has seen. */
+  async improve(id: string, answer: ImprovementAnswer, { title, text }: { title: string; text: string }): Promise<void> {
+    const found = this.improvements.find((one) => one.id === id);
+    if (!found) throw new UserError("approval-over", undefined, 409);
+    if (answer === "ask") {
+      const { expert } = found;
+      this.#launch({ ...(await this.#prepare({ expert })), text }, { expert, title });
+    }
+    this.#improvements.answer(id, answer);
+  }
+
   /** Ends the work on a task, because the user needs no more of it. A result that is there stays. */
   async leaveTask(id: string): Promise<void> {
     const { help } = this.#tasks.get(id);
@@ -1205,6 +1253,7 @@ export class Agent {
     this.testRuns.note(chatId, run, copies);
     this.solutions.note(chatId, run, copies);
     this.unsolved.note(chatId, run, copies);
+    this.#improvements.note(chatId, run, copies);
     return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
   }
 
@@ -1688,9 +1737,9 @@ export class Agent {
     const news = feedback ? [] : this.pullRequests.news(chatId);
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
-    const recall = earlier <= 0 ? this.#recall(chatId) : undefined;
+    const { recall, told } = (earlier <= 0 && this.#recall(chatId)) || {};
     return {
-      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall }),
+      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall, told }),
       files: attachments.filter(isShown).map((file) => {
         return { name: file.name, mimeType: file.mimeType, data: this.attachments.read(file).toString("base64") };
       }),
