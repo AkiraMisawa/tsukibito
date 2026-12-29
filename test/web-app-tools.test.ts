@@ -42,8 +42,8 @@ test("an expert tries the web app that it changes", { tags: ["WEB-1", "WEB-2", "
   const { id, questions } = await work(await startForge(), [OPEN, START, USE]);
   if (await WebServer.hasSandbox()) expect(questions).toEqual([]);
   const body = lastBody();
-  expect(body).toContain("also try it with start_web_app");
-  expect(body).toContain("keep it as a test if the repository has some for a browser");
+  expect(body).toContain("Try a web app that you have changed with start_web_app");
+  expect(body).toContain("If the repository has browser tests, add it there");
   expect(body).toContain('/orders \\"Limits');
   expect(body).toContain("Loaded late");
   // The picture that it has asked for
