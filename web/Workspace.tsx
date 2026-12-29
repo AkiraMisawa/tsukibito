@@ -64,7 +64,7 @@ const EXPERT_PAGES = ["requests", "triggers", "knowledge", "settings"] as const;
 
 export function Workspace({ settings, onSettingsChange }: Props) {
   const texts = useTexts();
-  const place = usePlace();
+  const { place, address } = usePlace();
   const [models, setModels] = useState<Models | null>(null);
   /** What was used in this month */
   const [usage, setUsage] = useState<PricedUsage[]>([]);
@@ -96,6 +96,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const isLoaded = overview !== emptyOverview;
   const hasPlan = isHome && !!board && (board.open.length > 0 || board.situation.meetings.some(({ day }) => day >= board.today));
   const pane = usePane(
+    address,
     isLoaded ? namesInPane(place) || open.request !== null : undefined,
     !!chat?.request?.review || (!!project && !inProjectSettings) || hasPlan,
   );
@@ -115,7 +116,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (!inSettings) fetchModels().then(setModels, report);
   }, [inSettings]);
 
-  useEffect(() => setProblem(null), [location.hash]);
+  useEffect(() => setProblem(null), [address]);
 
   // From then on, the list tells which part of the ongoing conversation is the current one.
   useEffect(() => {
@@ -130,7 +131,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   function tabs(): Tab[] {
     if (!expertId) {
       const page = isReview ? "reviews" : MANAGER_PAGES.find((page) => page === place.kind);
-      const talk = (chatId && !isReview && location.hash) || homeLink;
+      const talk = (chatId && !isReview && address) || homeLink;
       return [
         { label: texts.tabs.talk, link: talk, current: !page },
         ...MANAGER_PAGES.map((each) => ({
@@ -140,9 +141,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         })),
       ];
     }
-    const talk = chatId ? location.hash : linkToExpert(chats, expertId);
+    const talk = chatId ? address : linkToExpert(chats, expertId);
     return [
-      { label: texts.tabs.talk, link: tab === "talk" ? location.hash : talk, current: tab === "talk" },
+      { label: texts.tabs.talk, link: tab === "talk" ? address : talk, current: tab === "talk" },
       ...EXPERT_PAGES.map((each) => ({
         label: texts.tabs[each],
         link: expertLink(expertId, each),
@@ -340,7 +341,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     const isOngoing = !expertId && (!chatId || !!begun?.ongoing || !!chat?.part);
     const talk = (
       <Talk
-        key={isHome ? chatId : location.hash}
+        key={isHome ? chatId : address}
         chatId={chatId}
         expertId={expertId}
         draft={drafts[place.kind]}

@@ -433,3 +433,26 @@ test("the settings say when the user works", { tags: ["TASK-6"] }, async () => {
   await page.goBack();
   await column(TUESDAY).getByRole("link", { name: "Count the pears 10:00" }).waitFor();
 });
+
+test("a task opens although the screen changes just when its link is pressed", { tags: ["SCREEN-18"] }, async () => {
+  await add("Count the pears");
+  // The browser has the new address at once, and tells the page of it a moment later. That moment ends here with "tell".
+  await page.addInitScript(() => {
+    let holds = false;
+    addEventListener("hold", () => (holds = true));
+    addEventListener("hashchange", (event) => holds && event.stopImmediatePropagation());
+    addEventListener("tell", () => {
+      holds = false;
+      dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+  });
+  const say = (what: string) => page.evaluate((what) => void dispatchEvent(new Event(what)), what);
+  await openTasks();
+  await say("hold");
+  await main().getByRole("link", { name: "Count the pears" }).click();
+  await add("Count the apples");
+  await main().getByText("Count the apples").waitFor();
+  expect(await pane().count()).toBe(0);
+  await say("tell");
+  await pane().getByRole("heading", { name: "Count the pears" }).waitFor();
+});

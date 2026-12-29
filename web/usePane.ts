@@ -15,24 +15,24 @@ export type Pane = {
 /**
  * The pane on the right, or null if the page has none. A shortcut closes it and opens it again.
  *
- * `isNamed` is whether the address names what the pane shows, such as a request. It is undefined
- * while that isn't known. `stays` is whether the pane has something to show without that, too.
+ * `isNamed` is whether the `address` of the page names what the pane shows, such as a request. It is
+ * undefined while that isn't known. `stays` is whether the pane has something to show without that, too.
  */
-export function usePane(isNamed: boolean | undefined, stays: boolean): Pane | null {
+export function usePane(address: string, isNamed: boolean | undefined, stays: boolean): Pane | null {
   const isOver = useNarrow(1240);
   /** Beside a page where the pane stays, it is open until the user closes it. */
   const [openBeside, setOpenBeside] = useState(() => localStorage.getItem(STORED) !== "closed");
   /** Elsewhere it is open for what the user has opened in it. */
   const [openHere, setOpenHere] = useState(false);
-  const [address, setAddress] = useState<string>();
+  const [before, setBefore] = useState<string>();
   const [isOpen, setOpen] =
     stays && !isOver ? ([openBeside, setOpenBeside] as const) : ([openHere, setOpenHere] as const);
 
   // Whoever opens something in the pane wants to see it. A reload opens nothing.
-  if (isNamed !== undefined && address !== location.hash) {
-    setAddress(location.hash);
+  if (isNamed !== undefined && before !== address) {
+    setBefore(address);
     setOpenHere(isNamed);
-    if (isNamed && address !== undefined) setOpen(true);
+    if (isNamed && before !== undefined) setOpen(true);
   }
 
   useEffect(() => localStorage.setItem(STORED, openBeside ? "open" : "closed"), [openBeside]);

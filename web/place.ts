@@ -113,12 +113,17 @@ function readPlace(): Place {
   return { kind, id, tab: EXPERT_TABS.find((each) => each === view) ?? "talk", file };
 }
 
-export function usePlace(): Place {
-  const [place, setPlace] = useState(readPlace);
+/**
+ * What is on the screen, and its address. `location` can be ahead of it: the browser changes that when
+ * a link is pressed, and tells the page only a moment later, in which it can be drawn once more.
+ */
+export function usePlace(): { place: Place; address: string } {
+  const read = () => ({ place: readPlace(), address: location.hash });
+  const [shown, setShown] = useState(read);
   useEffect(() => {
-    const onHashChange = () => setPlace(readPlace());
+    const onHashChange = () => setShown(read());
     addEventListener("hashchange", onHashChange);
     return () => removeEventListener("hashchange", onHashChange);
   }, []);
-  return place;
+  return shown;
 }
