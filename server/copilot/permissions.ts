@@ -7,7 +7,7 @@ export function isPartOfCommand(request: PermissionRequest): boolean {
   return request.kind === "url" && "fullCommandText" in request;
 }
 
-const isShell = (tool: string) => tool === "bash" || tool === "powershell";
+export const isShell = (tool: string) => tool === "bash" || tool === "powershell";
 
 /** Whether a call runs a command outside of a sandbox */
 export function leavesSandbox(tool: string, input: unknown, hasSandbox: boolean): boolean {

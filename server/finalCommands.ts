@@ -27,9 +27,9 @@ const SEND_FORMS = [
   /\bcurl\b[^|;&\n]*\s(-[a-zA-Z]*[dFT]|--data[a-z-]*|--json|--form[a-z-]*|--upload-file|(-[a-zA-Z]*X\s*|--request[\s=])(?!GET\b|HEAD\b)\w)/,
   /\bwget\b[^|;&\n]*\s--(post|body|method)/,
   /\b(invoke-restmethod|invoke-webrequest|irm|iwr)\b[^|;\n]*\s-(method\s+(?!get\b)|body|infile)/i,
-  // What comes from elsewhere runs at once
-  /\|\s*(\S*\/)?(sh|bash|zsh|fish|python3?|node|perl|ruby|pwsh|powershell|iex|invoke-expression)\b/i,
 ];
+/** What comes from elsewhere runs at once */
+const RUNS_INPUT = [/\|\s*(\S*\/)?(sh|bash|zsh|fish|python3?|node|perl|ruby|pwsh|powershell|iex|invoke-expression)\b/i];
 
 /**
  * Whether a command holds something that usually can't be undone, wherever it stands. It can take a
@@ -42,6 +42,11 @@ export function isFinal(command: string): boolean {
 
 /** The part of it that a sandbox doesn't keep in once the command reaches a site */
 export function sendsOut(command: string): boolean {
+  return sends(command) || holds(command, [], RUNS_INPUT);
+}
+
+/** Whether it is a usual way to send something to others */
+export function sends(command: string): boolean {
   return holds(command, SEND, SEND_FORMS);
 }
 

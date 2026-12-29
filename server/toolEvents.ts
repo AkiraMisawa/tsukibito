@@ -21,6 +21,8 @@ export class ToolEvents {
   readonly #graphs = new Map<string, Omit<Graph, "csv"> & { title: string }>();
   /** The running calls of propose_change */
   readonly #changes = new Set<string>();
+  /** The running calls of open_repository and ask_for_access */
+  readonly #openings = new Set<string>();
   /** The running calls of save_to_project */
   readonly #savings = new Set<string>();
   /** The running calls of show_steps, which go beside those that do the work */
@@ -39,6 +41,7 @@ export class ToolEvents {
     if (server !== undefined) return [activity];
     if (tool === "draw_graph") this.#graphs.set(id, input as never);
     if (tool === "propose_change") this.#changes.add(id);
+    if (tool === "open_repository" || tool === "ask_for_access") this.#openings.add(id);
     if (tool === "save_to_project") this.#savings.add(id);
     if (tool !== "ask_expert") return [activity];
 
@@ -59,6 +62,10 @@ export class ToolEvents {
     if (this.#changes.delete(id) && log !== undefined) {
       const { title, change } = JSON.parse(log);
       return [{ type: "message", message: { id, role: "change", text: title, change } }, done];
+    }
+    if (this.#openings.delete(id) && log !== undefined) {
+      const { access } = JSON.parse(log);
+      return [{ type: "message", message: { id, role: "access", text: "", access } }, done];
     }
     if (this.#savings.delete(id) && log !== undefined) {
       const saved: SavedFile = JSON.parse(log);

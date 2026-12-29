@@ -12,7 +12,7 @@ import { isInside } from "../permissions.ts";
 import { beforeCommands } from "../sandbox.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { hasPlan, isSignedIn } from "./account.ts";
-import { commandHooks } from "./commands.ts";
+import { commandHooks, outside } from "./commands.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
@@ -204,7 +204,7 @@ export class ClaudeEngine implements Engine {
       },
       openFolders: async (folders, query) => {
         if (!workspace || !(await this.#isSandboxed())) return;
-        workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
+        workspace = { ...workspace, opened: [...workspace.opened, ...folders] };
         await query?.applyFlagSettings({ sandbox: sandboxOptions(workspace, role.directory ?? this.#workspace) });
       },
     });
@@ -221,6 +221,8 @@ export class ClaudeEngine implements Engine {
     const hasServers = Object.keys(mcpServers).length > 0;
     const managerTools = hasServers ? [...COMMON_TOOLS, ...RESULT_TOOLS] : COMMON_TOOLS;
     const free = new Set([SEARCH_TOOL, ...tools.map(({ name }) => ownName(name))]);
+    /** The ids of the calls whose command the app has let out of the sandbox */
+    const leaving = new Set<string>();
     const sandboxed = workspace !== null && (await this.#isSandboxed());
     const saved = this.#findConversation(sdkId(id));
     const common = await this.#commonOptions(id);
@@ -264,18 +266,20 @@ export class ClaudeEngine implements Engine {
         PreToolUse: [
           {
             hooks: [
-              async (input) => ({
-                hookSpecificOutput: {
-                  hookEventName: "PreToolUse",
-                  permissionDecision:
-                    "tool_name" in input && free.has(input.tool_name) ? "allow" : "ask",
-                },
-              }),
+              async (input, callId) => {
+                const updatedInput = outside(input, (command) => this.#hooks.leaves(id, command));
+                if (updatedInput) leaving.add(callId!);
+                const isFree = updatedInput || ("tool_name" in input && free.has(input.tool_name));
+                const permissionDecision = isFree ? "allow" : "ask";
+                return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision, updatedInput } };
+              },
             ],
           },
         ],
       },
-      canUseTool: async (tool, given, { mcpServer, signal }) => {
+      canUseTool: async (tool, given, { mcpServer, signal, toolUseID }) => {
+        // Claude Code asks about a command outside of the sandbox even if the hook above allows it.
+        if (leaving.delete(toolUseID)) return { behavior: "allow", updatedInput: given };
         const input = withFullPaths(tool, given, cwd);
         const action = mcpServer
           ? toToolAction(tool, input, mcpServer.name, await readServers())

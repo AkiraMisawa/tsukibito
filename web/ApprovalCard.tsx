@@ -4,6 +4,7 @@ import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { Said } from "./Said.tsx";
 import { describeTrigger } from "./triggerTexts.ts";
 
 type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
@@ -11,14 +12,14 @@ type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
 export function ApprovalCard({ approval, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
-  const { doubt, eachTime, below } = approval;
+  const { doubt, eachTime, isFinal, below } = approval;
   /** How much the user allows for good */
   const [range, setRange] = useState<"always" | "below">("always");
-  const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
+  const { subject, isForRequest, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
-  const canLast = !eachTime && targetOf(approval) !== null;
+  const target = eachTime || isFinal ? null : targetOf(approval);
   const isRisky = approval.kind === "change" && isUntested(approval.tests);
-  const allow = isRisky ? allTexts.tests.allow : allowAll ? texts.allowOnce : texts.allow;
+  const allow = isRisky ? allTexts.tests.allow : allowAll || target?.repository ? texts.allowOnce : texts.allow;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
@@ -26,15 +27,15 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
       <Content question={approval} />
       <div className="choices">
-        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer("once")}>
-          {allow}
+        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer(isForRequest ? "session" : "once")}>
+          {isForRequest ? texts.allowForRequest : allow}
         </button>
         {allowAll && (
           <button type="button" onClick={() => onAnswer("session")}>
             {allowAll}
           </button>
         )}
-        {canLast && (
+        {target && (
           <span className="range">
             {below && approval.kind === "page" && (
               <select aria-label={texts.range} value={range} onChange={({ target }) => setRange(target.value as typeof range)}>
@@ -43,7 +44,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
               </select>
             )}
             <button type="button" onClick={() => onAnswer(range)}>
-              {texts.always}
+              {target.repository ? texts.alwaysHere : texts.always}
             </button>
           </span>
         )}
@@ -51,7 +52,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
           {texts.deny}
         </button>
       </div>
-      {always && <p className="dim small">{always}</p>}
+      {always && <p className="dim small">{isFinal ? texts.neverHere : always}</p>}
     </section>
   );
 }
@@ -74,7 +75,9 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
     case "repository":
       return texts.repository;
     case "command":
-      return texts.command;
+      return question.said ? texts.commandOutside : texts.command;
+    case "folder":
+      return question.isFile ? texts.file : texts.folder;
     case "network":
       return texts.network;
     case "standard":
@@ -87,6 +90,8 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
 type Presentation = {
   /** What it is about: a file, an address or a tool */
   subject?: string;
+  /** Whether allowing it once would make no sense, because commands need it again and again */
+  isForRequest?: boolean;
   /** Label for allowing the same thing in the whole conversation, where that is possible */
   allowAll?: string;
   /** What allowing it for good would mean, or why that isn't possible */
@@ -120,10 +125,17 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
       return { subject: question.title };
     case "repository":
       return { subject: question.address };
-    case "command":
-      return { subject: texts.commandRights };
-    case "network":
-      return { subject: question.site };
+    case "command": {
+      const { repository, inCopy } = question;
+      if (!repository || !inCopy) return { subject: texts.commandRights };
+      return { subject: texts.commandInCopy(repository.name), always: texts.alwaysCommand(repository.place) };
+    }
+    case "folder":
+    case "network": {
+      const { repository } = question;
+      const subject = question.kind === "folder" ? question.path : question.site;
+      return { subject, isForRequest: true, always: repository && texts.alwaysReach(repository.place) };
+    }
     case "standard":
       return { subject: question.name };
     case "change":
@@ -141,7 +153,15 @@ function Content({ question }: { question: Question }) {
     case "page":
     case "repository":
       return null;
+    case "folder":
+      return (
+        <>
+          <Said text={question.said} />
+          <p className="small dim">{texts.approval.onlyReads}</p>
+        </>
+      );
     case "network":
+      if (question.said) return <Said text={question.said} />;
       if (question.commands.length === 0) return null;
       return (
         <>
@@ -156,7 +176,12 @@ function Content({ question }: { question: Question }) {
     case "expert":
       return <pre className="content">{question.content}</pre>;
     case "command":
-      return <pre className="content">{question.command}</pre>;
+      return (
+        <>
+          <pre className="content">{question.inCopy ?? question.command}</pre>
+          <Said text={question.said} />
+        </>
+      );
     case "write":
       // A new file has no marks.
       if (question.content.startsWith("@@")) return <Difference text={question.content} />;

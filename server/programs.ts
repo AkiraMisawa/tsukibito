@@ -14,7 +14,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import type { CommandRun } from "./engine.ts";
 import { isInside } from "./permissions.ts";
 import type { HomeFolder } from "./homeFolder.ts";
-import { programFolders, searchPath, without, withoutLinks } from "./sandbox.ts";
+import { programFolders, searchPath, SHARED_PLACES, without, withoutLinks } from "./sandbox.ts";
 import { tryProgram, type View } from "./trial.ts";
 
 /** Programs, by the files that show the need for them */
@@ -50,15 +50,6 @@ const SYSTEM = ["/bin", "/usr/bin", "/sbin", "/usr/sbin"];
 
 /** Folders in which an installation keeps its parts */
 const PARTS = ["bin", "sbin", "lib", "lib64", "libexec"];
-/** Where many programs have a folder each, which can hold settings and sign-ins, too */
-const SHARED_PLACES = [
-  [],
-  [".config"],
-  [".local", "share"],
-  [".local", "state"],
-  ["Library"],
-  ["Library", "Application Support"],
-].map((parts) => parts.join(sep));
 
 /** What programs need to be open, and what those say that still don't start */
 type Needs = { folders: string[]; problems: string[] };
