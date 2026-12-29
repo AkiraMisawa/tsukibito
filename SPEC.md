@@ -145,6 +145,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **EXPERT-15** Stopping tsukibito leaves the experts at work. The user can stop an expert in its conversation, or have tsukibito do it. The request stays, with what was asked, and can go on later.
 - **EXPERT-16** tsukibito goes on by itself after the answers of experts only if it has said so when it asked them, and then once for all that it asked in one reply. If the user stops that reply, tsukibito doesn't go on.
 - **EXPERT-17** When the user goes on with an expert directly, the conversation that asked shows the final answer.
+- **EXPERT-18** `EXPERT.md` can have the name and the description in other languages, too. The screens show those of their language, and the first ones where there are none. The user can call the expert by any of its names.
 
 ## Personal repository
 

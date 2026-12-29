@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { ja } from "../shared/locales/ja.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import {
   card,
@@ -537,6 +538,24 @@ test("says so when a conversation doesn't exist", { tags: ["SCREEN-11"] }, async
   await open();
   await page.evaluate(() => void (location.hash = "unknown"));
   await page.getByText("This conversation doesn't exist.").waitFor();
+});
+
+test("an expert is called what it is called in the language of the screen", { tags: ["EXPERT-18"] }, async () => {
+  const about = (name: string, more = "") => `---\nname: ${name}\ndescription: About ${name}\n${more}---\n\nBe exact.\n`;
+  write("experts/stock/EXPERT.md", about("Stock keeper", "translations:\n  ja: { name: Zaiko, description: Souko }\n"));
+  write("experts/wind/EXPERT.md", about("Wind", "translations:\n  de: { name: Wetter, description: Wind }\n"));
+  await open();
+  await person("Stock keeper").getByText("About Stock keeper").waitFor();
+  await restartWith({ words: ["ok"] }, { language: "ja" });
+  await page.reload();
+  const link = (name: string) => page.getByRole("navigation").getByRole("link", { name });
+  await link("Zaiko").getByText("Souko").waitFor();
+  await link("Wind").getByText("About Wind").waitFor();
+  // Whichever name the user calls it by, tsukibito knows whom they mean.
+  await page.getByRole("textbox").fill("Ask Zaiko");
+  await page.getByRole("button", { name: ja.composer.send, exact: true }).click();
+  await reply().getByText("ok").waitFor();
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("- stock: Stock keeper, Zaiko. About Stock keeper");
 });
 
 test("an expert with a mistake says what it is", { tags: ["EXPERT-2"] }, async () => {

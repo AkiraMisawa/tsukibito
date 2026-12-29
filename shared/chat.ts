@@ -453,6 +453,8 @@ export type Expert = {
   id: string;
   name: string;
   description: string;
+  /** Both in other languages, by their codes, such as "ja" */
+  translations: Record<string, { name: string; description: string }>;
   /** Whether it comes from the repository that several people use */
   shared: boolean;
   /** One of the `FACES`, chosen when the expert was first seen */

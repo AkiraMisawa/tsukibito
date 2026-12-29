@@ -102,6 +102,7 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 | --- | --- | --- |
 | `name` | Name in the UI | Required |
 | `description` | The work it takes. tsukibito reads this to choose an expert | Required |
+| `translations` | `name` and `description` in other languages. See below | None |
 | `folders` | Names of folders it needs, such as code and result files. See below | Only its own folder |
 | `repositories` | Addresses of the Git repositories whose code it may change. See "Changing code" | None |
 | `mcpServers` | MCP servers it uses | All of them |
@@ -115,6 +116,15 @@ There are two warehouses, east and west. The count of a month is final on the 2n
 "experts": {
   "stock": { "folders": { "stock-batch": "~/work/stock-batch" }, "model": "azure/gpt-5" }
 }
+```
+
+If those who share an expert use the app in different languages, write its name and description in English and add the others:
+
+```yaml
+translations:
+  ja:
+    name: ...
+    description: ...
 ```
 
 If a folder is in the same place for everybody, such as a network drive, `folders` in `EXPERT.md` can have its path instead of a name. Then one click on the page of the expert allows it.

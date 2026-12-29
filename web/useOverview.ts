@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import { fetchChats, fetchExperts, fetchProjects, fetchTasks, fetchTriggers } from "./api.ts";
+import { useLanguage } from "./language.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
 /** Slower, but enough for notifications */
@@ -32,6 +33,7 @@ export const emptyOverview: Overview = {
 /** Conversations, experts, projects, automatic work and tasks. Reloads to show progress everywhere. */
 export function useOverview(onError: (error: unknown) => void) {
   const [overview, setOverview] = useState<Overview>();
+  const language = useLanguage();
   const loaded = useRef("");
   const loadedAt = useRef(0);
 
@@ -64,5 +66,12 @@ export function useOverview(onError: (error: unknown) => void) {
     return () => clearInterval(timer);
   }, []);
 
-  return { overview, reload };
+  const translated = useMemo(() => overview && inLanguage(overview, language), [overview, language]);
+  return { overview: translated, reload };
+}
+
+/** With the experts as their EXPERT.md calls them in this language */
+function inLanguage(overview: Overview, language: string): Overview {
+  const experts = overview.experts.map((expert) => ({ ...expert, ...expert.translations[language] }));
+  return { ...overview, experts };
 }
