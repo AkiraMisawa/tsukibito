@@ -48,8 +48,7 @@ test("the user reads what is different beside the conversation", { tags: ["DEV-3
   writeFileSync(copy("src", "price.py"), lines(40, { 20: "line twenty" }));
   writeFileSync(copy("raw.bin"), Buffer.from([0, 1, 2]));
   await page.reload();
-  await opener().waitFor();
-  expect(await opener().innerText()).toMatch(/2 changed files\s+\+1 −1/);
+  await expect.poll(() => opener().innerText()).toMatch(/2 changed files\s+\+1 −1/);
   expect(await pane().count()).toBe(0);
   await opener().click();
   const price = part("price.py");
@@ -106,6 +105,8 @@ test("in the thread of a project, the changes take the place of its conversation
 test("what is written comes into view until the user reads something else", { tags: ["DEV-32"] }, async () => {
   const names = ["a.txt", "b.txt", "c.txt", "d.txt"];
   const id = await openCopy(Object.fromEntries(names.map((name) => [name, lines(80)])));
+  // Nobody looks until all of them are changed.
+  await restartWith({ words: [] });
   const all = Object.fromEntries(Array.from({ length: 80 }, (_, index) => [index + 1, `new ${index + 1}`]));
   for (const name of names) writeFileSync(copy(name), lines(80, all));
   const edit = (name: string, line: string): Call => ({
