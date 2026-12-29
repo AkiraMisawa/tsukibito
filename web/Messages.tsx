@@ -53,6 +53,8 @@ type Props = {
   renderFile: (saved: SavedFile) => ReactNode;
   /** Shows a web app that was started here. */
   renderWebApp: (name: string) => ReactNode;
+  /** Shows the steps of the work where they were named */
+  renderSteps: (message: Message) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
   renderNotes: (message: Message) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
@@ -82,7 +84,8 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, renderWebApp, renderNotes, queue, queueNote, onTakeBack, sent, placed } = props;
+  const { renderRequest, renderResult, renderFile, renderWebApp, renderSteps, renderNotes } = props;
+  const { queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
@@ -212,6 +215,7 @@ export function Messages(props: Props) {
         </p>
       );
     }
+    if (message.steps) return <Fragment key={message.id}>{renderSteps(message)}</Fragment>;
     if (message.role === "resume") {
       return (
         <p key={message.id} className="event">
@@ -223,7 +227,7 @@ export function Messages(props: Props) {
       <Line
         key={message.id}
         person={message.by ? people(message.by.expert) : person}
-        goesOn={speaks(messages[index - 1])}
+        goesOn={isSpeaking(messages, index)}
         said={message.role === "assistant" ? message.text : undefined}
         isFormer={!!message.by}
       >
@@ -304,9 +308,13 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
   return <Fragment key={id}>{content}</Fragment>;
 }
 
-/** Whether a message shows the face of who replies, so that the next one can go on without it */
-export function speaks(message: Message | undefined): boolean {
-  return message !== undefined && !["user", "report", "resume", "feedback", "handover"].includes(message.role);
+/**
+ * Whether the face of who replies is shown already for what comes at `index`. The steps have none,
+ * because they are no words of anybody.
+ */
+export function isSpeaking(messages: Message[], index = messages.length): boolean {
+  const last = messages[messages[index - 1]?.steps ? index - 2 : index - 1];
+  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "steps"].includes(last.role);
 }
 
 type EventProps = {

@@ -86,8 +86,9 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   const by = "Instructions for stock";
   const names = ["Read the lists", "Compare the totals", "Write it down"];
   const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  const long = Array.from({ length: 60 }, (_, index) => `Shelf ${index + 1} is the same in both.\n\n`).join("");
   await restartWith({
-    words: ["I read. ", "Which list counts?"],
+    words: [long, "Which list counts?"],
     calls: [
       [ask("Compare", "stock")],
       [
@@ -105,18 +106,29 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await row("Compare").getByText("Compare the totals (2/3)").waitFor();
 
   await row("Compare").getByRole("link").click();
-  const steps = pane().locator(".steps");
+  const steps = pane().getByRole("region", { name: "Step 2/3" });
   const marks = () => steps.getByRole("img").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
-  await steps.getByText("Step 2/3").waitFor();
+  await steps.waitFor();
   expect(await steps.getByRole("listitem").allTextContents()).toEqual(names);
   expect(await marks()).toEqual(["Done", "Working", "Not begun"]);
+
+  // The text has pushed them out of view, so the current one stands above the input. It leads back to all.
+  const line = pane().getByRole("button", { name: "Compare the totals Step 2/3" });
+  await line.getByRole("img", { name: "Working" }).waitFor();
+  await line.click();
+  await expect.poll(() => line.count()).toBe(0);
+  await pane().getByText("Shelf 1 is").waitFor();
+  expect(await pane().locator(".messages").evaluate((element) => element.scrollTop)).toBeLessThan(200);
   goOn();
   await expect.poll(marks).toEqual(["Done", "Needs you", "Not begun"]);
+  expect(await line.count()).toBe(0);
+  await pane().getByText("Which list counts?").scrollIntoViewIfNeeded();
+  await line.getByRole("img", { name: "Needs you" }).waitFor();
 
   // When the user ends it, nothing says that the rest was done.
   await pane().getByRole("button", { name: "Mark as done" }).click();
-  await expect.poll(() => steps.getAttribute("open")).toBeNull();
-  await steps.getByText("Step 2/3 Compare the totals").waitFor();
+  await expect.poll(() => line.count()).toBe(0);
+  expect(await marks()).toEqual(["Done", "Not begun", "Not begun"]);
 });
 
 test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {

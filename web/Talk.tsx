@@ -62,7 +62,7 @@ import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
 import { MergeCard } from "./MergeCard.tsx";
-import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
+import { Line, Messages, OwnMessage, isSpeaking, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotDone } from "./NotDone.tsx";
 import { NotesLine } from "./NotesLine.tsx";
@@ -89,7 +89,7 @@ import { ReplyText } from "./ReplyText.tsx";
 import { describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
-import { StepList } from "./StepList.tsx";
+import { StepBox, StepLine } from "./StepList.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { UsageLine } from "./UsageLine.tsx";
@@ -149,6 +149,9 @@ export function Talk(props: TalkProps) {
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** Everything of the thread, whoever was in charge of it */
   const messages = useMemo(() => withLastWebApp([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
+  /** The last of the steps, which the work is at */
+  const current = messages.findLast(({ steps }) => steps);
+  const [stepList, setStepList] = useState<HTMLElement | null>(null);
   const replyEnds = useMemo(() => findReplies(messages, chatId ?? ""), [messages, chatId]);
   /** A model chosen in this view. Used from the next message on */
   const [picked, setPicked] = useState<string | null>(null);
@@ -694,6 +697,11 @@ export function Talk(props: TalkProps) {
               onOpen={canShowWebApp && !showsWebApp ? () => setBeside("webApp") : undefined}
             />
           )}
+          renderSteps={({ id, steps }) => {
+            const isCurrent = id === current?.id;
+            const state = (isCurrent && request?.state) || "queued";
+            return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
+          }}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
             return isComplete && renderNotes(replyEnds.get(id));
@@ -714,7 +722,7 @@ export function Talk(props: TalkProps) {
               key={approval.id}
               person={from}
               topic={topicOf(askedHere.find(({ id }) => id === chatId))}
-              goesOn={from.id === person.id && speaks(messages.at(-1))}
+              goesOn={from.id === person.id && isSpeaking(messages)}
             >
               <ApprovalCard
                 approval={approval}
@@ -729,7 +737,7 @@ export function Talk(props: TalkProps) {
               key={id}
               person={from}
               topic={topicOf(askedHere.find((asked) => asked.id === id))}
-              goesOn={from.id === person.id && speaks(messages.at(-1))}
+              goesOn={from.id === person.id && isSpeaking(messages)}
             >
               <NotDone steps={steps} onAllow={(ids) => allow(id, ids)} />
             </Line>
@@ -774,6 +782,7 @@ export function Talk(props: TalkProps) {
             </span>
           </p>
         )}
+        {request && current && <StepLine list={stepList} steps={current.steps!} state={request.state} />}
         <Made pullRequests={made} />
         {made.some(({ state }) => state === "open") && (
           <CommentsSwitch
@@ -974,7 +983,6 @@ function TopicLine(props: TopicProps) {
           </>
         )}
       </div>
-      {request?.steps && <StepList steps={request.steps} state={request.state} />}
     </div>
   );
 }
