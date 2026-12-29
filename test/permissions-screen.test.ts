@@ -16,6 +16,8 @@ const shop = (env: Record<string, string>) => ({
   args: [join(import.meta.dirname, "fake-mcp.mjs")],
   env,
 });
+/** Waits for the reply in another topic. That of the topic before stays above it. */
+const secondReply = () => expect.poll(() => reply().count()).toBe(2);
 const readsPage = (by: string) => ({ by, name: "web_fetch", args: { url: "https://wiki.invalid/a" } });
 
 test("a question says what always would mean, and is not asked again", { tags: ["SAFE-16"] }, async () => {
@@ -27,7 +29,7 @@ test("a question says what always would mean, and is not asked again", { tags: [
   await reply().waitFor();
   await talkTo("tsukibito");
   await send("Second");
-  await reply().waitFor();
+  await secondReply();
   expect(await card().count()).toBe(0);
 });
 
@@ -118,7 +120,7 @@ test("a question allows all sites next to a page if the user chooses that", { ta
   expect(await targets()).toEqual(["*.corp.invalid"]);
   await talkTo("tsukibito");
   await send("Second");
-  await reply().waitFor();
+  await secondReply();
   expect(await card().count()).toBe(0);
 });
 
@@ -248,10 +250,10 @@ test("the user sees why they are asked, and what went ahead by itself", { tags: 
   await send("Second");
   await card().getByText("It couldn't be checked automatically, so this is up to you.").waitFor();
   await card().getByRole("button", { name: "Deny" }).click();
-  await reply().waitFor();
+  await secondReply();
   await talkTo("tsukibito");
   await send("Third");
-  await reply().waitFor();
+  await secondReply();
   expect(await card().count()).toBe(0);
 
   await button("Automatic mode").click();
@@ -423,7 +425,7 @@ test("the user chooses in the settings what the app always asks about", { tags: 
   await card().getByText("You want to be asked about this each time. The settings change that.").waitFor();
   expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
   await card().getByRole("button", { name: "Allow" }).click();
-  await reply().waitFor();
+  await secondReply();
 
   // A new name of the server would end it without a word.
   await host.stop();
