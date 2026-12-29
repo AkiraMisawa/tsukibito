@@ -9,7 +9,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import type { Message, RequestResult } from "../shared/chat.ts";
+import { startsReply, type Message, type RequestResult } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
@@ -51,6 +51,8 @@ type Props = {
   renderResult: (result: RequestResult) => ReactNode;
   /** Shows a result where it was saved */
   renderFile: (saved: SavedFile) => ReactNode;
+  /** What a reply has to do with the knowledge of experts, below its last message */
+  renderNotes: (message: Message) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
   queue: Message[];
   /** Why the messages wait */
@@ -78,7 +80,7 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
+  const { renderRequest, renderResult, renderFile, renderNotes, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
@@ -218,10 +220,10 @@ export function Messages(props: Props) {
     return (
       <Line
         key={message.id}
-        person={message.by === undefined ? person : people(message.by)}
+        person={message.by ? people(message.by.expert) : person}
         goesOn={speaks(messages[index - 1])}
         said={message.role === "assistant" ? message.text : undefined}
-        isFormer={message.by !== undefined}
+        isFormer={!!message.by}
       >
         {message.role === "request" ? (
           renderRequest(message)
@@ -257,6 +259,7 @@ export function Messages(props: Props) {
             {/* Results come before what the user has said with them, and before what is about them. */}
             {message.role === "user" && !message.results && placedAt(message.id).map(renderPlaced)}
             {renderMessage(message, index)}
+            {renderNotes(message)}
           </Fragment>
         ))}
         {activity && (
@@ -288,7 +291,7 @@ export function Messages(props: Props) {
 function isSavedAgain(messages: Message[], index: number): boolean {
   const file = messages[index]!.saved?.file;
   if (file === undefined) return false;
-  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report", "feedback", "handover"].includes(role));
+  const next = messages.findIndex((message, at) => at > index && (startsReply(message) || message.role === "handover"));
   const rest = messages.slice(index + 1, next === -1 ? undefined : next);
   return rest.some(({ saved }) => saved?.file === file);
 }

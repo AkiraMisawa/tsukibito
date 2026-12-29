@@ -1,8 +1,9 @@
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import { open, page, person, posts, send } from "./browser.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
-import { post, restartWith } from "./harness.ts";
+import { home, post, restartWith } from "./harness.ts";
 
 const STOCK = "Instructions for stock";
 const SALES = "Instructions for sales";
@@ -172,6 +173,35 @@ test("the user puts someone else in charge of a thread", { tags: ["THREAD-7", "A
   await expect.poll(() => pane().locator(".message.user").last().textContent()).toContain("May");
   await pane().getByRole("link", { name: "Back" }).click();
   await expect.poll(() => crew(row("Missing pears"))).toEqual({ lead: ["Sales"], helpers: ["Stock"] });
+});
+
+test("the user sees what was read and learnt, opens it beside the conversation and takes it back", { tags: ["KNOW-7", "KNOW-8"] }, async () => {
+  const at = (file: string) => join(home, "experts/stock/knowledge", file);
+  const create = { by: STOCK, name: "create", args: { path: at("pears.md"), file_text: "# Pears come in bags\n\nSeven each" } };
+  const calls = [topic[0]!, { by: STOCK, name: "view", args: { path: at("facts.md") } }, create];
+  await begin({ words: ["In ", "bags"], calls });
+  await page.getByRole("button", { name: "Allow once" }).click();
+  // The result in the conversation of the project shows the same as the thread.
+  const talk = page.locator(".half:not(.pane)");
+  await talk.getByText("Stock learnt").waitFor();
+  await talk.getByRole("link", { name: "facts" }).click();
+  await pane().getByText("Body of the facts about stock").waitFor();
+  await pane().getByRole("link", { name: "What Stock knows" }).waitFor();
+
+  await pane().getByRole("link", { name: "Back" }).click();
+  await pane().getByRole("link", { name: "Pears come in bags" }).click();
+  await pane().getByText("Seven each").waitFor();
+  await pane().getByText("Learnt in Missing pears").waitFor();
+  await pane().getByRole("link", { name: "Missing pears" }).click();
+  await pane().getByRole("button", { name: "Undo" }).click();
+  await pane().getByText("Undone").waitFor();
+  await talk.getByText("Undone").waitFor();
+  expect(await page.getByRole("link", { name: "Pears come in bags" }).count()).toBe(0);
+
+  // It stays below its reply, also once someone else is in charge.
+  await lead().selectOption("Sales");
+  await pane().getByText("Sales is in charge now").waitFor();
+  await pane().getByText("Stock learnt").waitFor();
 });
 
 test("a message about what someone else has made goes to whoever is in charge", { tags: ["PROJ-41", "THREAD-4"] }, async () => {

@@ -1,10 +1,10 @@
 import { globSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Note } from "../shared/notes.ts";
 import { UserError } from "./errors.ts";
 import type { Experts } from "./experts.ts";
-import { isInside } from "./permissions.ts";
+import { isInside, routeInside } from "./permissions.ts";
 
 const HEADING = /^#+\s+(.+?)\s*#*$/m;
 const SKILL = "SKILL.md";
@@ -32,6 +32,15 @@ export async function readNote(experts: Experts, expert: string, file: string): 
   if (!known) throw new UserError("note-not-found", file, 404);
   const text = await readFile(join(experts.get(expert).directory, file), "utf8");
   return text.replace(/^---\r?\n.*?\r?\n---\r?\n/s, "");
+}
+
+/** Names a file in the folder of an expert as `listNotes` does. null if it is no note */
+export function noteAt(directory: string, path: string): string | null {
+  for (const kind of ["knowledge", "skills"]) {
+    const route = routeInside(resolve(directory, path), join(directory, kind))?.replaceAll("\\", "/");
+    if (route && (kind === "knowledge" ? /\.md$/ : /^[^/]+\/SKILL\.md$/).test(route)) return `${kind}/${route}`;
+  }
+  return null;
 }
 
 export function titleOf(file: string, text: string): string {

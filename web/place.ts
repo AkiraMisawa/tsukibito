@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { ChatSummary } from "../shared/chat.ts";
+import type { NoteRef } from "../shared/notes.ts";
 
 const PAGES = [
   "requests",
@@ -11,7 +13,7 @@ const PAGES = [
   "archive",
 ] as const;
 const EXPERT_TABS = ["requests", "triggers", "knowledge", "settings"] as const;
-const PROJECT_VIEWS = ["new", "requests", "tasks", "files", "triggers", "settings"] as const;
+const PROJECT_VIEWS = ["new", "requests", "tasks", "files", "triggers", "settings", "knowledge"] as const;
 export const TASK_VIEWS = ["list", "calendar", "finished"] as const;
 
 export type ExpertTab = (typeof EXPERT_TABS)[number] | "talk";
@@ -27,7 +29,7 @@ export type Place =
   | { kind: "new-project"; from?: string }
   /** `file` is the open one of what the expert knows */
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
-  /** `file` is the open one of what the project keeps, or the open part of its settings */
+  /** `file` is the open one of what the project keeps, the open part of its settings, or see `noteLink` */
   | { kind: "project"; id: string; view: ProjectView; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }
@@ -68,6 +70,18 @@ export function expertLink(id: string, tab: ExpertTab = "talk", file?: string): 
 
 export function projectLink(id: string, view: ProjectView = "talk", file?: string): string {
   return linkTo(PROJECT, id, view, file);
+}
+
+/** Opens what an expert knows, beside the conversation if it belongs to a project. */
+export function noteLink({ expert, file }: Omit<NoteRef, "title">, thread: ChatSummary | undefined): string {
+  if (!thread?.project) return expertLink(expert, "knowledge", file);
+  return projectLink(thread.project, "knowledge", [thread.id, expert, file].join("/"));
+}
+
+/** Reads what `noteLink` puts into the address of a project. */
+export function readNotePlace(place: string): Omit<NoteRef, "title"> & { thread: string } {
+  const [thread = "", expert = "", ...file] = place.split("/");
+  return { thread, expert, file: file.join("/") };
 }
 
 function linkTo(kind: string, id: string, view: string, file?: string): string {

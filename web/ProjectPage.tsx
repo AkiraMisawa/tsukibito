@@ -5,6 +5,7 @@ import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
 import { Edge } from "./Edge.tsx";
+import { ExpertNote } from "./ExpertNote.tsx";
 import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
@@ -12,7 +13,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { OfferButton } from "./PartList.tsx";
 import { Offer, type AddPart, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
-import { pageLink, projectLink, type ProjectView } from "./place.ts";
+import { chatLink, noteLink, pageLink, projectLink, readNotePlace, type ProjectView } from "./place.ts";
 import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { initialListView, RequestList } from "./RequestList.tsx";
@@ -66,10 +67,14 @@ export function ProjectPage(props: Props) {
   const [files, reloadFiles] = useProjectFiles(project.id);
   const request = own.find(({ id }) => id === open.request);
   const shownFile = files?.find((each) => each.file === file);
-  const back = projectLink(project.id, file ? "files" : "requests");
-  const title = request?.title ?? shownFile?.title ?? file;
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const reading = !request && file !== undefined;
+  const note = view === "knowledge" && file ? readNotePlace(file) : undefined;
+  const thread = note && chats.find(({ id }) => id === note.thread);
+  const back = thread?.request ? chatLink(thread.id) : projectLink(project.id, file ? "files" : "requests");
+  const noted = chats.flatMap(({ notes = [] }) => notes.flatMap(({ used, learnt }) => [...used, ...learnt]));
+  const known = noted.findLast((each) => each.expert === note?.expert && each.file === note.file);
+  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? file;
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
@@ -112,7 +117,15 @@ export function ProjectPage(props: Props) {
     return (
       <div className="scroll">
         {paneProblem && <PaneProblem problem={paneProblem} />}
-        {file ? (
+        {note ? (
+          <ExpertNote
+            key={file}
+            note={note}
+            chats={chats}
+            linkTo={(other) => noteLink({ ...note, file: other }, thread)}
+            onError={report}
+          />
+        ) : file ? (
           <FileView
             key={file}
             project={project.id}

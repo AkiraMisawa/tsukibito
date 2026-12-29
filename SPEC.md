@@ -337,6 +337,8 @@ What the user has to do. No model is involved in any of it.
 - **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
 - **KNOW-5** Before an index gets too long to be sent whole, its expert hears that it has to make room when it adds something. While there is enough room, nothing is said about it.
 - **KNOW-6** Whichever model it uses, an expert knows where its folder is, can search it, and can write its first knowledge and new skills there, for which there are no folders yet.
+- **KNOW-7** Below a reply, the user sees which knowledge and skills were read for it, each with the face of the expert it belongs to and a link to it. The result of a request shows them too. The index isn't one of them, because every request gets it. In a project, the link opens beside the conversation. All of this uses no tokens.
+- **KNOW-8** Below a reply in which an expert has added or changed knowledge or skills, the user sees what it has learnt, and can undo all of it at once. If a file has changed since, nothing is undone, and the user hears why.
 
 ## Automatic work
 

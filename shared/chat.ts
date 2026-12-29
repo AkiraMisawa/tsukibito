@@ -3,6 +3,7 @@ import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { FilePart, Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
+import type { ReplyNotes } from "./notes.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
@@ -22,8 +23,8 @@ export type Message = {
    */
   role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback" | "handover";
   text: string;
-  /** Who was in charge of the thread when it was written, if someone else is now. null for tsukibito */
-  by?: string | null;
+  /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
+  by?: { expert: string | null; request: string };
   handover?: Handover;
   /** Whether the expert has begun with feedback by itself */
   automatic?: boolean;
@@ -64,6 +65,8 @@ export type RequestResult = {
   problem?: Problem;
   /** What the user has said to the expert before that, in the conversation of tsukibito */
   replies?: Reply[];
+  /** Which reply of the expert it is, if that has read or changed knowledge. See `ReplyNotes` */
+  reply?: number;
   /** Until tsukibito has it: where it stands among what is new, in ISO 8601 */
   at?: string;
 };
@@ -449,6 +452,8 @@ export type ChatSummary = {
   resumesAt?: string;
   /** What the user has to decide for it */
   inquiry?: Inquiry;
+  /** What its replies have read and changed of the knowledge of experts. Not set if there is nothing */
+  notes?: ReplyNotes[];
 };
 
 /** Who a model comes from */
@@ -486,6 +491,11 @@ export const emptyChat: ChatState = {
   judged: { passed: 0, stopped: 0, open: [] },
   resumesAt: null,
 };
+
+/** Whether a message gets a reply of its own. One that was cut off and goes on is still the same. */
+export function startsReply({ role }: Message): boolean {
+  return role === "user" || role === "report" || role === "feedback";
+}
 
 export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
   switch (event.type) {

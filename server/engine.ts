@@ -74,6 +74,8 @@ export type EngineHooks = {
    * it without the secrets. `chatId` is null if the engine doesn't know the conversation.
    */
   hide(chatId: string | null, request: string): Promise<string>;
+  /** Called when the model gets a file that `review` doesn't hear of. */
+  noteRead(chatId: string, path: string): void;
   /** Returns the data that draw_graph saved. */
   readGraph(chatId: string, graphId: string): GraphData | null;
   /**
