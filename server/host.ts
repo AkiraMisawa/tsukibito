@@ -26,6 +26,7 @@ import { SharedCopy } from "./sharedCopy.ts";
 import { Speech } from "./speech.ts";
 import { Sync } from "./sync.ts";
 import { Tasks } from "./tasks.ts";
+import type { OpenView } from "./webPage.ts";
 
 /** How often to look at the settings file, and whether a new agent can take over */
 const CHECK_MS = 1000;
@@ -57,8 +58,11 @@ export class Host {
   /** Whether Git is changing files, and the settings file can be incomplete for a moment */
   #isTakingIn = false;
 
-  private constructor(home: string) {
+  readonly #openView: OpenView | undefined;
+
+  private constructor(home: string, openView?: OpenView) {
     this.home = home;
+    this.#openView = openView;
     this.tasks = new Tasks(home);
     this.calendars = new Calendars(home);
     this.speech = new Speech(home, () => this.#config);
@@ -89,8 +93,8 @@ export class Host {
     this.#agent = this.#start();
   }
 
-  static async start(home: string): Promise<Host> {
-    const host = new Host(home);
+  static async start(home: string, openView?: OpenView): Promise<Host> {
+    const host = new Host(home, openView);
     await host.#agent;
     host.#explainFile();
     // Reads the small file instead of watching it. Editors replace files in different ways, and
@@ -216,6 +220,7 @@ export class Host {
         reviews: () => this.#config.reviewTokensPerDay,
         comments: () => this.#config.commentTokensPerDay,
       },
+      openView: this.#openView,
     });
   }
 

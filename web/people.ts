@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Expert, ExpertRequest } from "../shared/chat.ts";
+import type { Project } from "../shared/projects.ts";
 import type { Shape } from "./Face.tsx";
 
 /** The id of the review agent. No expert can have it, because theirs name folders */
@@ -27,6 +28,13 @@ export function crewOf(request: ExpertRequest, people: People): Person[] {
   const lead = people(workerOn(request));
   const helpers = new Set(request.parts?.map(({ expert }) => expert));
   return [lead, ...[...helpers].filter((id) => id !== lead.id).map(people)];
+}
+
+/** The experts that can be asked in a project */
+export function expertsIn(project: Project, experts: Expert[]): Expert[] {
+  return experts.filter(
+    ({ id, problem }) => !problem && (project.experts.length === 0 || project.experts.includes(id)),
+  );
 }
 
 export function meet(experts: Expert[], manager: string, reviewer: string): People {

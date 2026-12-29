@@ -118,6 +118,14 @@ export class Tasks {
     this.#save();
   }
 
+  /** Someone else goes on with the request. */
+  passOn(request: string, next: string): void {
+    const task = this.ofRequest(request);
+    if (!task?.help) return;
+    task.help.request = next;
+    this.#save();
+  }
+
   /** The user does it without an expert, and needs the time for that again. */
   takeBack(id: string): void {
     const task = this.get(id);

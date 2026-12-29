@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, sep } from "node:path";
+import type { View } from "./ownSandbox.ts";
 import { isInside, realPath, routeBetween } from "./permissions.ts";
 
 /** Where an expert changes code, and what its commands may see */
@@ -71,6 +72,13 @@ export function openHome({ hidden, closed }: Pick<Workspace, "hidden" | "closed"
   const home = homedir();
   return hidden.includes(home) ? [] : without([...hidden, ...closed], home);
 }
+
+/** What a program in the sandbox of the app sees, the same as commands do, see ownSandbox.ts */
+export function whatCommandsSee({ readable, opened, hidden, closed }: Workspace): View {
+  const usual = programFolders().flatMap((folder) => without(closed, folder));
+  return { hidden: [...hidden, ...closed], open: [...readable, ...opened, ...usual] };
+}
+
 /** Where many programs have a folder each in the home folder, which can hold settings and sign-ins, too */
 export const SHARED_PLACES = [
   [],
@@ -93,6 +101,10 @@ export const CACHES = {
 };
 /** With a new place for its cache, npm looks for a newer version of itself, and the user is asked about its site. */
 const NO_UPDATES = ["npm_config_update_notifier", "false"] as const;
+
+const { GOMODCACHE, NUGET_PACKAGES, ...rest } = CACHES;
+/** Those for a sandbox without a network, where commands need the packages that are already in the home folder */
+export const OFFLINE_CACHES = rest;
 
 /**
  * A shell of an SDK runs this before each command. A sandbox closes the home folder of the user, where

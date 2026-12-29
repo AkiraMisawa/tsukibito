@@ -6,6 +6,9 @@ export type OpenCopy = { name: string; place: string; directory: string };
 /** The start of a command that goes to a folder, with or without quotes */
 const GO_TO = /^\s*cd\s+(?:"([^"$`]+)"|'([^']+)'|([^\s;&|"'$`]+))\s*(?:&&|;|\n)\s*/;
 
+/** The other way round */
+export const goTo = (folder: string, command: string) => `cd "${folder}" && ${command}`;
+
 /**
  * A command as it runs in the folder of a copy, whichever that is, and its repository. null if it
  * doesn't begin by going there, or names the folder once more.

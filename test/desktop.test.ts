@@ -8,16 +8,18 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath from "electron";
-import type { ElectronApplication } from "playwright-core";
+import type { ElectronApplication, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
 import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
+import type { Call } from "./fake-azure.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
 import { QUICK_BACKEND, recording, voice } from "./speech.ts";
+import { startForge } from "./web-app/start.ts";
 
 const WINDOWS = process.platform === "win32";
 
@@ -240,6 +242,66 @@ test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {
   await expect.poll(opened).toEqual(["https://example.com/a", "https://example.com/b"]);
   expect(electron.windows()).toHaveLength(1);
   expect(window.url()).toContain(`http://localhost:${port}/`);
+});
+
+/** Writes to the expert "dev", and lets it have its repository. Returns what its model has read after these calls. */
+async function askExpert(window: Page, calls: Call[]): Promise<string> {
+  window.setDefaultTimeout(PATIENCE_MS);
+  await window.evaluate(async () => {
+    const headers = { "content-type": "application/json" };
+    const body = JSON.stringify({ expert: "dev", model: "azure/gpt-5" });
+    const { id } = await (await fetch("/api/chats", { method: "POST", headers, body })).json();
+    location.hash = id;
+  });
+  await window.getByText("Work about web apps").waitFor();
+  const message = window.getByRole("textbox", { name: "Message" });
+  await message.fill("Try it");
+  await window.getByRole("button", { name: "Send", disabled: false }).click();
+  // Where there is no sandbox for the server, the model that judges commands allows it.
+  await window.getByRole("button", { name: "Allow", exact: true }).click();
+  // Each call has its own time, and the error names the one that takes too long.
+  for (const [index, { name }] of calls.entries()) {
+    const answered = () => azure.requests.length - 1;
+    await expect.poll(answered, { message: `${index + 1}: ${name}`, timeout: PATIENCE_MS }).toBeGreaterThan(index);
+  }
+  await window.locator(".message.assistant").getByText("Tried").waitFor();
+  return JSON.stringify(azure.requests.at(-1)!.body);
+}
+
+test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {
+  const reached: string[] = [];
+  const other = createServer(({ url }, response) => {
+    reached.push(url!);
+    response.setHeader("access-control-allow-origin", "*").end();
+  }).listen(0, "127.0.0.1");
+  other.on("upgrade", ({ url }, socket) => {
+    reached.push(url!);
+    socket.destroy();
+  });
+  await once(other, "listening");
+  onTestFinished(() => void other.close());
+  const elsewhere = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+
+  const forge = await startForge();
+  write("desktop/experts/dev/EXPERT.md", `---\nname: Developer\ndescription: Work about web apps\nrepositories: [${forge.address}]\n---\n`);
+  const app = { repository: "pricer", command: "node server.mjs $PORT", path: `/?elsewhere=${elsewhere}` };
+  const steps = ["press Elsewhere", "press Delete", "press Leave"];
+  const calls = [
+    { name: "open_repository", args: { repository: "pricer" } },
+    { name: "start_web_app", args: app },
+    { name: "use_web_app", args: { steps, picture: true } },
+    { name: "use_web_app", args: { steps: ["open /orders"] } },
+  ];
+  await restartWith({ words: ["Tried"], calls });
+  const { electron, window } = await openDesktop();
+  const body = await askExpert(window, calls);
+  expect(reached).toEqual([]);
+  for (const path of ["fetch", "beacon", "image", "script", "socket", "link"]) expect(body).toContain(`${elsewhere.slice(4)}/${path}`);
+  expect(body).toContain("Delete it?");
+  expect(body).toContain('/orders \\"Limits');
+  expect(body).toMatch(/iVBORw0KGgo[\w+/=]{1000}/);
+  const shown = await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isVisible()));
+  expect(shown.toSorted()).toEqual([false, true]);
 });
 
 /** Offers builds from memory, as a release or a server of a company would. */

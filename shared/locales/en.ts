@@ -163,6 +163,8 @@ export const en = {
     powershell: "Running a command",
     open_repository: "Getting the repository",
     update_copy: "Getting what others have pushed",
+    start_web_app: "Starting the web app",
+    use_web_app: "Trying the web app",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -941,6 +943,8 @@ export const en = {
     startedByItself: "Started by itself",
     /** How the work of an expert has ended, if it isn't done */
     results: { waiting: "Needs a reply.", failed: "Could not be finished." },
+    handover: (from: string, to: string) =>
+      `${to} is in charge now instead of ${from}. The steps and everything so far stay.`,
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
@@ -1092,7 +1096,11 @@ export const en = {
     backToTalk: "Back to the conversation",
     noRequests: "No threads yet. Each topic that you ask about in the conversation appears here.",
     /** Who works on a thread */
-    crew: { lead: "In charge", helps: "Helps" },
+    crew: {
+      lead: "In charge",
+      helps: "Helps",
+      later: "Someone else can take over once nobody is at work",
+    },
     /** The window beside a link to a thread */
     peek: {
       earlier: (count: number) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),

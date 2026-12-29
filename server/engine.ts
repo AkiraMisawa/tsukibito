@@ -28,8 +28,8 @@ export interface Engine {
   resume(id: string, role: Role): Promise<Session | undefined>;
   /** Conversations without any message are left out. */
   chats(): Promise<ChatSummary[]>;
-  /** The messages of a conversation, without opening it and without the data of graphs */
-  read(id: string): Promise<Message[]>;
+  /** The messages of a conversation, without opening it. The data of graphs takes longer to read */
+  read(id: string, options?: { graphs: boolean }): Promise<Message[]>;
   /** Deletes a closed conversation for good, including what is saved. */
   delete(id: string): Promise<void>;
   /**
@@ -158,5 +158,5 @@ export type Tool = {
 
 export type ToolCall = RequestOrigin & { signal?: AbortSignal };
 
-/** `log` is saved with the conversation, but the model doesn't get it. */
-export type ToolOutput = string | { text: string; log: string };
+/** `log` is saved with the conversation, but the model doesn't get it. `picture` is a PNG for the model. */
+export type ToolOutput = string | { text: string; log?: string; picture?: Buffer };

@@ -89,6 +89,16 @@ export class Inquiries {
     this.#save();
   }
 
+  /** Whoever goes on with the work of a conversation gets the answer. */
+  move(from: string, to: string): void {
+    const inquiry = this.#open.get(from);
+    if (!inquiry) return;
+    const { [from]: _, ...after } = inquiry.after;
+    this.#open.delete(from);
+    this.#open.set(to, { ...inquiry, after: { ...after, [to]: 0 } });
+    this.#save();
+  }
+
   /** Returns whether there was one. */
   close(chatId: string): boolean {
     const found = this.#open.delete(chatId);

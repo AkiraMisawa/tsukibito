@@ -93,6 +93,8 @@ type RequestPlace = {
   others: Expert[];
   /** Set if it helps with the request of someone else, who has this name */
   asker?: string;
+  /** Whether the app has a browser for the web apps that it changes */
+  triesWebApps: boolean;
 };
 
 function listExperts(experts: Expert[]): string {
@@ -114,7 +116,7 @@ export function requestInstructions({ expert, ...place }: RequestPlace): string 
 }
 
 /** For tsukibito, when it does a request itself */
-function ownInstructions({ repositories, project, files, others }: Omit<RequestPlace, "expert">): string {
+function ownInstructions({ repositories, project, files, others, triesWebApps }: Omit<RequestPlace, "expert">): string {
   return `You are "tsukibito", who manages the user's work with the help of experts. You do one request that fits none of them, in the background. It comes from your conversation with the user, or from the user directly.
 ${MANNERS}
 ${timeZone()}
@@ -126,13 +128,13 @@ ${timeZone()}
 4. ${FINISHING_RULE}
 
 ${helpFrom(others)}
-${repositories.length > 0 ? codeRules(repositories) : ""}
+${repositories.length > 0 ? codeRules(repositories, triesWebApps) : ""}
 ${project ? projectForRequest(project, files) : ""}`;
 }
 
 function expertInstructions(
   expert: ExpertProfile,
-  { repositories, project, files, automatic, task, others, asker }: Omit<RequestPlace, "expert">,
+  { repositories, project, files, automatic, task, others, asker, triesWebApps }: Omit<RequestPlace, "expert">,
 ): string {
   const folders = expert.folders.map(
     ({ name, path }) => `- ${name}: ${path ?? "not allowed yet. If you need it, ask the user to set it in your settings"}`,
@@ -146,7 +148,7 @@ ${knowledgeRules(expert.directory, asker ? helpingRule(asker) : FINISHING_RULE)}
 
 ${helpFrom(others)}
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
-${repositories.length > 0 ? codeRules(repositories) : ""}
+${repositories.length > 0 ? codeRules(repositories, triesWebApps) : ""}
 ${expert.instructions}
 ${project ? `\n${projectForRequest(project, files, true)}\n` : ""}${task ? `\n${describeTask(task)}\n` : ""}
 # Index of knowledge (knowledge/index.md)
@@ -243,7 +245,7 @@ function listFiles(files: ProjectFile[]): string {
   return `What there is, newest first:\n${fileLines(files, MAX_LISTED).join("\n")}`;
 }
 
-function codeRules(repositories: Repository[]): string {
+function codeRules(repositories: Repository[], triesWebApps: boolean): string {
   const list = repositories.map(({ name, address }) => `- ${name}: ${address}`);
   return `# Changing code
 You can change these repositories:
@@ -251,7 +253,7 @@ ${list.join("\n")}
 1. open_repository gives you a copy for this request, and says what to keep to. Read, change and test the code only there: use full paths, and start each command with cd to it
 2. Architecture first. Before you change anything, read what the repository says about its design, and look for parts that have such a job already. Decide which part the change belongs to, and keep the parts apart. If a clean solution needs a bigger change than what was asked for, say so instead of working around it
 3. Commands run in a sandbox where they can. Don't end the work at a denial: do what the app adds to the output, find another way inside the sandbox, such as a folder in the copy, or get what is missing with ask_for_access. Ask only for something that fails because of the sandbox
-4. Run the tests and the linters of the repository, and correct what they find rather than silence them. Look at git diff and check it against the standards of the user before you call propose_change. Correct what breaks one, or say in your answer why it has to stay. It commits and publishes, so never do that yourself. People review and merge
+4. Run the tests and the linters of the repository, and correct what they find rather than silence them. ${triesWebApps ? "If you have changed a web app, also try it with start_web_app and use_web_app, which you find by name. " : ""}Look at git diff and check it against the standards of the user before you call propose_change. Correct what breaks one, or say in your answer why it has to stay. It commits and publishes, so never do that yourself. People review and merge
 5. If a change spans several repositories, propose the one that others depend on first
 6. The app watches your pull requests and tells you when there is something new for read_feedback. If the user wants you to go on with that by yourself, use begin_on_comments
 `;

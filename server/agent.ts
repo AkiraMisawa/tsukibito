@@ -30,6 +30,7 @@ import {
   describeAnswers,
   describeAsked,
   describeGoAhead,
+  type Handover,
   isIncoming,
   shorten,
   withAbout,
@@ -66,7 +67,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
-import { whereRun, type OpenCopy } from "./openCopies.ts";
+import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import { PermissionStore } from "./permissionStore.ts";
 import { ProjectNews } from "./projectNews.ts";
@@ -76,7 +77,7 @@ import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
-import { whyClosed, type Wanted } from "./reach.ts";
+import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
@@ -88,6 +89,8 @@ import { Solutions } from "./solutions.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
+import { WebApps } from "./webApps.ts";
+import type { OpenView } from "./webPage.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
@@ -134,6 +137,8 @@ type AgentOptions = {
   tasks: Tasks;
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
+  /** The browser of the app, which it only has in a window of its own */
+  openView?: OpenView;
 };
 
 /** A conversation that is about to begin */
@@ -199,6 +204,8 @@ export class Agent {
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
   readonly solutions: Solutions;
+  /** null where the app has no browser */
+  readonly webApps: WebApps | null;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -225,8 +232,9 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
   ) {
+    this.webApps = openView ? new WebApps(openView) : null;
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
@@ -509,6 +517,74 @@ export class Agent {
   }
 
   /**
+   * Puts another expert of the project in charge of a thread, or tsukibito with null. They get a
+   * conversation of their own, and hear with the next message what has come of the thread so far.
+   * Returns its id.
+   */
+  async changeLead(id: string, expert: string | null): Promise<string> {
+    const project = this.projects.of(id);
+    const { title } = (await this.chats()).find((chat) => chat.id === id) ?? {};
+    const messages = this.#chats.get(id)?.state.messages ?? (await this.#engine.read(id).catch(() => []));
+    const usual = await this.#choose(expert, project);
+    const record = this.requests.get(id);
+    if (!record || title === undefined) throw new UserError("chat-not-found", undefined, 404);
+    const isThread = project !== undefined && !this.reviews.has(id) && this.requests.threadOf(id) === undefined;
+    if (!isThread || expert === record.expert) throw new UserError("bad-request");
+    if (!this.projects.includes(project, expert)) {
+      throw new UserError("expert-not-in-project", this.experts.get(expert!).name);
+    }
+    if (this.#isInProgress(id)) throw new UserError("busy");
+
+    // From here on nothing can come in between.
+    const next = this.#engine.newId(usual.model);
+    this.projects.addChat(next, project);
+    const until = messages.filter(isIncoming).length;
+    const isKept = this.requests.passOn(id, { id: next, expert, title, model: usual.model, until });
+    this.inquiries.move(id, next);
+    this.#tasks.passOn(id, next);
+    this.triggers.passOn(id, next);
+    this.judged.leave(id);
+    this.offers.leave(id);
+    const { results } = this.#dispatcher.held(id) ?? {};
+    this.#dispatcher.hold(id);
+    this.#dispatcher.hold(next, results);
+    // Its instructions and tools are those of someone who helps now.
+    const chat = this.#chats.get(id);
+    if (!isKept) await this.delete(id);
+    else if (chat) await this.#close(id, chat);
+    return next;
+  }
+
+  /** What was said in a thread until whoever is in charge now took over */
+  async #before(chatId: string): Promise<Message[]> {
+    const { former = [], expert = null } = this.requests.get(chatId) ?? {};
+    const parts = former.map(async ({ id, expert: from, until }, index): Promise<Message[]> => {
+      // The user may have deleted it.
+      const messages = await this.#engine.read(id, { graphs: true }).catch(() => []);
+      const incoming = messages.flatMap((message, at) => (isIncoming(message) ? at : []));
+      const said = messages.slice(0, incoming[until]).map((message) => this.#complete(id, message));
+      const to = index + 1 < former.length ? former[index + 1]!.expert : expert;
+      return [
+        ...said.map((message) => ({ ...message, by: from })),
+        { id: `${id}-handover`, role: "handover", text: "", handover: { from, to } },
+      ];
+    });
+    return (await Promise.all(parts)).flat();
+  }
+
+  /** What whoever has taken over a thread has to know with the first message */
+  #handoverTo(chatId: string, isFirst: boolean): Handover | undefined {
+    const { former, steps, title = "" } = this.requests.get(chatId) ?? {};
+    const last = former?.at(-1);
+    if (!last || !isFirst) return undefined;
+    const { before } = this.#chats.get(chatId)!.state;
+    const asked = before.flatMap((message) => (message.role === "user" && message.text ? withAbout(message) : []));
+    const answer = before.findLast(({ role }) => role === "assistant")?.text ?? "";
+    const [said, answered] = shorten([asked.join("\n\n"), answer], ANSWERS_LENGTH) as [string, string];
+    return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, steps };
+  }
+
+  /**
    * Without a conclusion, the user ends it, whatever is left to do. `reply` is for whoever has given
    * the user the task that the request is about.
    */
@@ -752,7 +828,7 @@ export class Agent {
     const project = this.projects.of(origin.chatId);
     const current = this.#dispatcher.current(origin.chatId);
     const helps = this.requests.get(origin.chatId) !== undefined;
-    if (helps) this.#checkHelp(expert, origin);
+    if (helps) this.#checkHelp(expert, origin, task.request);
     if (project === undefined && expert === null) throw new Error("Name an expert");
     if (project !== undefined && !this.projects.includes(project, expert)) {
       throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
@@ -786,10 +862,13 @@ export class Agent {
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
-  #checkHelp(expert: string | null, { chatId, callId }: RequestOrigin): void {
+  #checkHelp(expert: string | null, { chatId, callId }: RequestOrigin, request?: string): void {
     if (this.requests.threadOf(chatId)) throw new Error("Only whoever is in charge of the request can ask others");
     if (expert === null) throw new Error("Name an expert");
-    if (expert === this.requests.get(chatId)!.expert) throw new Error("That is your own field, so do it yourself");
+    // They may have worked on it before in another conversation, which has its own copies of repositories.
+    if (request === undefined && expert === this.requests.get(chatId)!.expert) {
+      throw new Error("That is your own field, so do it yourself");
+    }
     const current = this.#dispatcher.current(chatId);
     if (current?.feedback && isAutomatic(current)) {
       throw new Error("The user hasn't asked for this, so you can't. Say in your answer what you need");
@@ -807,11 +886,10 @@ export class Agent {
   #checkThread(request: string, thread: string | undefined): void {
     const own = this.requests.threadOf(request);
     if (own === thread) return;
-    throw new Error(
-      own === undefined
-        ? `Request ${request} is not a part of this one. Make a new request without its id`
-        : `Request ${request} is a part of request ${own}. Continue that one`,
-    );
+    if (own === undefined) throw new Error(`Request ${request} is not a part of this one. Make a new request without its id`);
+    const { expert } = this.requests.get(own)!;
+    const place = `request ${own} ${expert ? `to "${expert}"` : "without an expert"}`;
+    throw new Error(`Request ${request} is a part of ${place}. Continue that one`);
   }
 
   /**
@@ -887,6 +965,17 @@ export class Agent {
   async openAllowed(chatId: string, place: string): Promise<string[]> {
     await this.#chats.get(chatId)!.openFor(place);
     return this.permissions.commandsFor(place);
+  }
+
+  /** Asks whether a command may run in a copy, outside of a sandbox */
+  async confirmCommand(chatId: string, directory: string, command: string): Promise<boolean> {
+    const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
+    return this.confirm(chatId, withRepository({ kind: "command", command: goTo(directory, command) }, copies));
+  }
+
+  /** The folders that were opened to the commands of a conversation so far */
+  openedTo(chatId: string): string[] {
+    return this.#chats.get(chatId)!.openedFolders;
   }
 
   /** See `Chat` */
@@ -1037,7 +1126,7 @@ export class Agent {
     for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
-    await chat?.close();
+    await Promise.all([chat?.close(), this.webApps?.close(id)]);
     await this.#engine.delete(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
@@ -1070,6 +1159,7 @@ export class Agent {
     this.pullRequests.stop();
     this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
+    await this.webApps?.stop();
     await this.#engine.stop();
   }
 
@@ -1228,7 +1318,8 @@ export class Agent {
     if (inquiry && !replies && !problem) return;
     this.requests.set(id, { ...record, told: true, reportTo: done ? undefined : chatId, replies: undefined });
     const state = done ? "done" : problem ? "failed" : "waiting";
-    const messages = this.#chats.get(id)?.state.messages ?? [];
+    const { before = [], messages: own = [] } = this.#chats.get(id)?.state ?? {};
+    const messages = [...before, ...own];
     const answer = messages.findLast(({ role }) => role === "assistant");
     const text = (state !== "failed" && answer?.text) || "";
     const all = messages.flatMap(({ saved }) => saved ?? []);
@@ -1295,7 +1386,7 @@ export class Agent {
   }
 
   #compose(message: Outgoing): string {
-    const { id, chatId, text, answers, feedback, results = [] } = message;
+    const { id, chatId, text, answers, feedback, arrived = false, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -1311,7 +1402,9 @@ export class Agent {
     const composed = feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
     // Feedback has all of it already.
     const news = feedback ? [] : this.pullRequests.news(chatId);
-    return withReport(composed, { results: short, open, changes, feedback: news });
+    const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
+    const handover = this.#handoverTo(chatId, earlier <= 0);
+    return withReport(composed, { results: short, open, changes, feedback: news, handover });
   }
 
   /** Shows the user all of the answers of which tsukibito has got a part. */
@@ -1338,13 +1431,14 @@ export class Agent {
     const current = this.#dispatcher.current(id);
     const isSaid = current?.direct && current.text && !current.feedback && !current.quote?.allowed;
     const direct = isSaid ? [current.text] : [];
+    const before = wordsIn(this.#chats.get(id)?.state.before ?? []);
     return {
       user: [
         ...(above ? above.user : askedBy ? await this.#incoming(askedBy.chatId) : []),
         ...(setUp ? [setUp] : []),
         ...direct,
       ],
-      passedOn: [...(above?.passedOn ?? []), ...written.filter((text) => !direct.includes(text))],
+      passedOn: [...(above?.passedOn ?? []), ...before, ...written.filter((text) => !direct.includes(text))],
     };
   }
 
@@ -1355,8 +1449,7 @@ export class Agent {
   async #incoming(id: string): Promise<string[]> {
     // The user may have deleted it.
     const read = () => this.#engine.read(id).catch(() => []);
-    const messages = this.#chats.get(id)?.state.messages ?? (await read());
-    return messages.flatMap(({ role, text, quote }) => (role === "user" && text && !quote?.allowed ? text : []));
+    return wordsIn(this.#chats.get(id)?.state.messages ?? (await read()));
   }
 
   /** What is kept in the project of a conversation */
@@ -1400,27 +1493,30 @@ export class Agent {
   }
 
   async #resume(id: string): Promise<Chat | undefined> {
+    const before = await this.#before(id);
     const saved = this.requests.get(id);
     const request = saved && this.#withWorkspace(id, saved);
     if (request !== saved) this.requests.set(id, request!);
     const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.resume(id, role);
-    if (session) return this.#openChat(session, opening);
-    // It may not have begun yet, because it waits in line.
+    if (session) return this.#openChat(session, { ...opening, before });
+    // It may not have begun yet, because it waits in line or the user hasn't said anything since the last one.
     const [first] = this.#dispatcher.messages(id);
-    return first?.model ? this.#begin(id, first.model, request) : undefined;
+    const model = first?.model ?? request?.model;
+    return model ? this.#begin(id, model, request) : undefined;
   }
 
   async #begin(id: string, model: string, given?: RequestRecord): Promise<Chat> {
+    const before = await this.#before(id);
     const request = given && this.#withWorkspace(id, given);
     const { role, ...opening } = this.#roleFor(id, request);
     const session = await this.#engine.create(id, role, model);
     // What is known of it may have changed in the meantime.
     if (request) this.requests.set(id, { ...request, ...this.requests.get(id) });
-    return this.#openChat(session, opening);
+    return this.#openChat(session, { ...opening, before });
   }
 
-  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role">): Chat {
+  #openChat(session: Session, { files, ...opening }: Omit<Opening, "role"> & { before: Message[] }): Chat {
     const { id } = session;
     const news = new ProjectNews(files);
     const chat = new Chat(session, {
@@ -1546,26 +1642,32 @@ export class Agent {
     const copies = () => this.#copiesOf(chatId, request);
     const opened = this.#openedFor(chatId, copies());
     const targets = (kind: AllowedKind) => opened.flatMap((one) => (one.kind === kind ? one.target : []));
+    const commands = workspace === null ? null : {
+      directory: workspace,
+      readable: [
+        directory ?? [],
+        folders.flatMap((folder) => without(closed, folder)),
+        open,
+        repositories.map((one) => this.repositories.store(one)),
+      ].flat(),
+      opened: [...programs, ...targets("folder")],
+      sites: targets("connection"),
+      hidden,
+      closed,
+    };
     return {
       role: {
         directory,
         writable,
-        workspace: workspace === null ? null : {
-          directory: workspace,
-          readable: [
-            directory ?? [],
-            folders.flatMap((folder) => without(closed, folder)),
-            open,
-            repositories.map((one) => this.repositories.store(one)),
-          ].flat(),
-          opened: [...programs, ...targets("folder")],
-          sites: targets("connection"),
-          hidden,
-          closed,
-        },
-        instructions: requestInstructions({ ...place, files, automatic: trigger !== undefined }),
+        workspace: commands,
+        instructions: requestInstructions({
+          ...place,
+          files,
+          automatic: trigger !== undefined,
+          triesWebApps: this.webApps !== null,
+        }),
         extraInstructions,
-        tools: requestTools(this, { ...place, workspace: id }),
+        tools: requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
         mcpServers: Object.fromEntries(allowed),
       },
       // What its commands can read is open to its other tools, too.
@@ -1667,12 +1769,12 @@ export class Agent {
     return `${title} ${conclusion}`;
   }
 
-  /** Requests that an SDK doesn't know, because they wait in line or could not begin */
+  /** Requests that an SDK doesn't know, because they wait in line or for the user, or could not begin */
   #notBegun(begun: ChatSummary[], query: string): ChatSummary[] {
     const known = new Set(begun.map(({ id }) => id));
     const words = wordsOf(query);
-    return this.requests.all.flatMap(([id, { title = "", askedAt, problem }]) => {
-      if (!askedAt || known.has(id) || !(problem || this.#isOpen(id))) return [];
+    return this.requests.all.flatMap(([id, { title = "", askedAt, problem, former }]) => {
+      if (!askedAt || known.has(id) || !(problem || former || this.#isOpen(id))) return [];
       if (!words.every((word) => normalize(title).includes(word))) return [];
       return { id, title, updatedAt: askedAt, startedAt: askedAt };
     });
@@ -1732,8 +1834,8 @@ export class Agent {
   /** If someone opens it again in the meantime, they wait until it is closed. */
   #close(id: string, chat: Chat): Promise<void> {
     this.#chats.delete(id);
-    const closing = chat
-      .close()
+    const closing = Promise.all([chat.close(), this.webApps?.close(id)])
+      .then(() => {})
       .catch((error) => console.error("Could not close a conversation", error))
       .finally(() => this.#closing.delete(id));
     this.#closing.set(id, closing);
@@ -1755,6 +1857,11 @@ export class Agent {
       return false;
     }
   }
+}
+
+/** What the user has written, or whoever has asked for the work, without what the user has only allowed */
+function wordsIn(messages: Message[]): string[] {
+  return messages.flatMap(({ role, text, quote }) => (role === "user" && text && !quote?.allowed ? text : []));
 }
 
 /** For conversations whose commands get nothing more, or that have none */

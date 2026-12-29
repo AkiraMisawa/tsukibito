@@ -761,6 +761,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.put("/api/chats/:id/lead", async (c) => {
+    const { expert } = await readBody(c, z.strictObject({ expert: z.string().min(1).nullable() }));
+    return c.json({ id: await (await host.agent).changeLead(c.req.param("id"), expert) });
+  });
+
   app.put("/api/chats/:id/tidied", async (c) => {
     const { tidied } = await readBody(c, z.strictObject({ tidied: z.boolean() }));
     (await host.agent).tidyRequest(c.req.param("id"), tidied);
