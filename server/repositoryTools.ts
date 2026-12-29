@@ -133,6 +133,8 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
 
         if (tests.standing === "passed") agent.solutions.tested(chatId, place, tests.tried.map(({ command }) => command));
 
+        await agent.noteChange(chatId, repository, files, tests);
+
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
         const { address } = repository;

@@ -24,6 +24,6 @@ export type Improvement = {
   expert: string;
 };
 
-/** "later" until it has come back as often once more */
-export const improvementAnswers = ["ask", "later", "never"] as const;
-export type ImprovementAnswer = (typeof improvementAnswers)[number];
+/** What the user says to a proposal of the app. "later" until it has come back as often once more */
+export const proposalAnswers = ["ask", "later", "never"] as const;
+export type ProposalAnswer = (typeof proposalAnswers)[number];

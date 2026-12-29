@@ -13,7 +13,8 @@ import type {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
-import type { Improvement, ImprovementAnswer } from "../shared/improvements.ts";
+import type { Checkup } from "../shared/checkups.ts";
+import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
@@ -206,11 +207,19 @@ export async function fetchImprovements(): Promise<Improvement[]> {
 }
 
 /** `title` and `text` are what the user has seen, and what the expert gets. */
-export async function answerImprovement(
-  id: string,
-  said: { answer: ImprovementAnswer; title: string; text: string },
-): Promise<void> {
+export type AnsweredProposal = { answer: ProposalAnswer; title: string; text: string };
+
+export async function answerImprovement(id: string, said: AnsweredProposal): Promise<void> {
   await send("POST", `/api/improvements/${id}`, said);
+}
+
+/** Repositories whose verification is worth another look */
+export async function fetchCheckups(): Promise<Checkup[]> {
+  return (await request("/api/checkups")).json();
+}
+
+export async function answerCheckup(place: string, said: AnsweredProposal): Promise<void> {
+  await send("POST", `/api/checkups/${encodeURIComponent(place)}`, said);
 }
 
 /** What was kept from the models and from others, newest first */

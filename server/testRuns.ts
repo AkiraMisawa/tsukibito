@@ -5,7 +5,10 @@ import { inCopy, whereRun, type OpenCopy } from "./openCopies.ts";
 import { ranNoTest, writtenBy } from "./testOutput.ts";
 
 /** `exitCode` is null if the sandbox has stopped it. `isEmpty` if its output says that no test has run. */
-type Run = { command: string; exitCode: number | null; endedAt: number; isEmpty: boolean };
+type Run = { command: string; exitCode: number | null; endedAt: number; isEmpty: boolean; seconds?: number };
+
+/** A change to a repository, as far as its tests are concerned. `paths` are the files that it changes in the copy. */
+type Change = { copy: OpenCopy; copies: OpenCopy[]; paths: string[] };
 
 /** So many runs of each conversation are kept. */
 const LATEST = 200;
@@ -26,14 +29,22 @@ export class TestRuns {
 
   note(
     chatId: string,
-    { command, exitCode, output = "" }: Pick<Run, "command" | "exitCode"> & { output?: string },
+    { command, exitCode, seconds, output = "" }: Pick<Run, "command" | "exitCode" | "seconds"> & { output?: string },
     copies: OpenCopy[] = [],
     endedAt = Date.now(),
   ): void {
     const place = whereRun(command, copies);
     const isEmpty = ranNoTest(place ? `${output}\n${writtenBy(place.command, place.copy.directory)}` : output);
-    const runs = this.#runs.get(chatId) ?? [];
-    this.#runs.set(chatId, [...runs, { command, exitCode, endedAt, isEmpty }].slice(-LATEST));
+    this.#add(chatId, { command, exitCode, endedAt, isEmpty, seconds });
+  }
+
+  /** Called when commands can do more than before, so that the same one may end in another way. */
+  interrupt(chatId: string): void {
+    this.#add(chatId, { command: "", exitCode: null, endedAt: Date.now(), isEmpty: false });
+  }
+
+  #add(chatId: string, run: Run): void {
+    this.#runs.set(chatId, [...(this.#runs.get(chatId) ?? []), run].slice(-LATEST));
   }
 
   /** Called when a copy has got what others have changed. The tests then have to show that both work together. */
@@ -43,14 +54,13 @@ export class TestRuns {
 
   /**
    * How the tests of a change stand. `named` are the commands that the expert says have tested it,
-   * `paths` the files that it changes in the copy, and `missing` is what couldn't be tested and why.
+   * and `missing` is what couldn't be tested and why.
    */
-  look(chatId: string, change: { copy: OpenCopy; copies: OpenCopy[]; paths: string[]; named: string[]; missing?: string }): Tests {
+  look(chatId: string, change: Change & { named: string[]; missing?: string }): Tests {
     const { copy, copies, paths, named, missing } = change;
     if (paths.every((path) => NO_CODE.test(path))) return { standing: "unneeded", tried: [] };
     const runs = (this.#runs.get(chatId) ?? []).toReversed();
-    const takenIn = this.#takenIn.get(`${chatId} ${copy.place}`) ?? 0;
-    const changedAt = Math.max(takenIn, ...paths.map((path) => lastChange(join(copy.directory, path))));
+    const changedAt = this.#lastChange(chatId, change);
     const tried = [...new Set(named.map((command) => inCopy(command, [copy])?.command ?? command.trim()))].map(
       (command): Tried => {
         const run = runs.find((one) => ran(one, command, copy, copies));
@@ -66,6 +76,33 @@ export class TestRuns {
     const passed = tried.filter(({ result }) => result === "passed").length;
     if (passed > 0 && passed === tried.length && !missing) return { standing: "passed", tried };
     return { standing: passed > 0 ? "partly" : "untested", tried, ...(missing && { said: missing }) };
+  }
+
+  /**
+   * What the tests of a change take, in seconds, and which of them have ended in two ways: right one
+   * after the other, with the same files and nothing else in between.
+   */
+  measure(chatId: string, change: Change, { tried }: Tests): { seconds: number | null; unsteady: string[] } {
+    const { copy, copies } = change;
+    const runs = (this.#runs.get(chatId) ?? []).filter(({ endedAt }) => endedAt >= this.#lastChange(chatId, change));
+    const commands = tried.map(({ command }) => command);
+    const times = commands.map((command) => runs.findLast((run) => ran(run, command, copy, copies))?.seconds);
+    const isKnown = times.length > 0 && times.every((seconds) => seconds !== undefined);
+    return {
+      seconds: isKnown ? Math.round(times.reduce((sum, seconds) => sum + seconds, 0)) : null,
+      unsteady: commands.filter((command) =>
+        runs.some((run, index) => {
+          const next = runs[index + 1];
+          const isAgain = next?.command === run.command && ran(run, command, copy, copies);
+          return isAgain && run.exitCode !== null && next.exitCode !== null && (run.exitCode === 0) !== (next.exitCode === 0);
+        }),
+      ),
+    };
+  }
+
+  #lastChange(chatId: string, { copy, paths }: Change): number {
+    const takenIn = this.#takenIn.get(`${chatId} ${copy.place}`) ?? 0;
+    return Math.max(takenIn, ...paths.map((path) => lastChange(join(copy.directory, path))));
   }
 
   /** Whether a change that isn't tested goes back to its expert, which happens once for each change. */

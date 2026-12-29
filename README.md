@@ -368,6 +368,8 @@ The app remembers on this computer what has helped when the sandbox stopped a co
 
 If the sandbox stops the same thing again and again, such as starting a server, and one of your experts works on the repository of tsukibito, tsukibito proposes to have that improved, before your first message of a day or a topic. You see the text first. It names no code, file or repository of yours.
 
+It also proposes to look at how the changes to a repository are verified, but only if there is a reason: checks on GitHub fail although the tests have passed on your computer, the same tests end in two ways, nobody runs any, they take long, or the repository has got a new part, such as a backend beside a frontend. The app notices that without a model.
+
 If the expert changes a web app, it can also try it in the desktop app. It names the command that starts the server, and then reads the pages, fills in forms and presses buttons in the [browser](#browser) beside the conversation, where you can look on and take over. These pages need no question. The server runs in a sandbox that reaches nothing on the network, and the pages reach only that server, so an app that needs data from elsewhere shows none. On Windows, and on Linux without `bubblewrap`, the server runs outside of the sandbox, and starting it is a question like for any other command. The server ends with the conversation, or 15 minutes after its last use.
 
 The conversation then lists what it has tried, whether that works, and what it has corrected on the way. Press an entry to see the page as it was at that moment, also when the server has long stopped. Where the repository has tests for a browser, the expert keeps the same steps as a test.

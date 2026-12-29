@@ -1,5 +1,7 @@
 import type { Texts } from "./en.ts";
 
+const inMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
+
 export const ja: Texts = {
   languageName: "日本語",
   manager: "付き人",
@@ -1582,6 +1584,53 @@ export const ja: Texts = {
     skipped: "見送りました",
     judgedHint: "モデルが読むのは、自分が書いた依頼と、これからすることだけです。ツールの結果は読みません。読むだけのツールは、1つの会話で一度だけ確かめます。使ったトークンは、使用量の画面に入ります。",
   },
+  proposal: { content: "頼む内容", ask: "頼む", later: "今はしない" },
+
+  checkup: {
+    question: (name) => `${name}の検証を見直す依頼を出しますか?`,
+    title: (name) => `${name}の検証を見直す`,
+    happened: (name) =>
+      `専門家は、変更を終える前に、それが正しいかをテストなどで検証することになっています。${name}では、その検証に、直したほうがよさそうなところがあります。`,
+    noticed: "気づいたこと",
+    meaning: {
+      missed: "いまの検証では、見逃している間違いがあります。",
+      unsteady: "テストに合格しても、正しいとは言い切れません。",
+      untested: "正しいかどうかを、検証しないまま終えています。",
+      grown: "まだ検証の対象に入っていないかもしれません。",
+      slow: "変更のたびに、これだけ待つことになります。",
+    },
+    what: "何を直すか",
+    change: (name) => `${name}の検証のしかた（テストなど）を直します。いま検証できていることは減らしません。`,
+    reason: (reason) => {
+      switch (reason.kind) {
+        case "missed":
+          return `${reason.requests}件の依頼で、このPCではテストに合格したのに、GitHubのチェックが失敗しました`;
+        case "unsteady":
+          return `同じファイルのまま、成功したり失敗したりしました: ${reason.commands.join("、")}`;
+        case "untested":
+          return `最近の${reason.requests}件の依頼で、変更がテストされていませんでした`;
+        case "grown":
+          return `リポジトリに新しく加わったもの: ${reason.files.join("、")}`;
+        case "slow": {
+          const { seconds, before } = reason;
+          const now = `1回の変更のテストに、約${inMinutes(seconds)}分かかっています`;
+          return before === undefined ? now : `${now}（以前は約${inMinutes(before)}分）`;
+        }
+      }
+    },
+    text: (name, reasons) =>
+      [
+        `${name}の変更をどう検証しているかを見直し、改善してください。`,
+        "",
+        "アプリが気づいたこと:",
+        ...reasons.map((reason) => `- ${reason}`),
+        "",
+        "まず、それぞれの原因を調べてください。検証の専門家がいれば、相談してください。いま検証できていることは減らさず、正しくないものに合格を出さないようにしてください。",
+      ].join("\n"),
+    never: "このリポジトリでは提案しない",
+    hint: "このリポジトリを最後に変更した専門家への依頼になり、この文面だけが伝わります。「今はしない」を選んでも、また続くようなら提案します。",
+  },
+
   improvement: {
     question: "tsukibitoを直す依頼を出しますか?",
     tried: {
@@ -1598,7 +1647,6 @@ export const ja: Texts = {
       `専門家のコマンドは、間違えても困らないように、触れる範囲を狭くして動かしています（サンドボックス）。その範囲が、この作業には狭すぎるようです。${outside ? "範囲の外では、うまくいきました。" : ""}`,
     what: "何を直すか",
     change: "このアプリ（tsukibito）のコードを直し、サンドボックスの中でも動くようにします。専門家が作業していたリポジトリは変わりません。",
-    content: "頼む内容",
     wishes: {
       listen: "サンドボックスの中のコマンドが、このPCでサーバーを起動できるようにする",
       connect: "サンドボックスの中のコマンドが、このPCのサーバーに接続できるようにする",
@@ -1615,8 +1663,6 @@ export const ja: Texts = {
         "変えないこと: サンドボックスの守り。コマンドがtsukibito自身につなぐ、コピーの外のファイルを変える、パスワードなどを読むことは、できないままにする",
         "確かめ方: 同じところで止まるテストを先に作り、利用者に確認せずに通るようにする",
       ].join("\n"),
-    ask: "頼む",
-    later: "今はしない",
     never: "この障害は提案しない",
     hint: "tsukibitoのコードを担当する専門家への依頼になり、この文面だけが伝わります。「今はしない」を選んでも、また続くようなら提案します。",
   },

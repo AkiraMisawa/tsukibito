@@ -11,6 +11,7 @@ import type {
   ChatSummary,
   Expert,
   ExpertRequest,
+  FileChange,
   Message,
   ModelChoice,
   Models,
@@ -21,7 +22,8 @@ import type {
 } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { Improvement, ImprovementAnswer } from "../shared/improvements.ts";
+import type { Checkup } from "../shared/checkups.ts";
+import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Situation } from "../shared/plan.ts";
@@ -55,6 +57,7 @@ import { READ_ATTACHMENT } from "./attachmentTool.ts";
 import { Browsers } from "./browsers.ts";
 import { Chat, DECLINED, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
+import { Checkups, newParts } from "./checkups.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { sharedExperts, type Config } from "./config.ts";
@@ -250,6 +253,7 @@ export class Agent {
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
   readonly #improvements: Improvements;
+  readonly #checkups: Checkups;
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
@@ -307,6 +311,7 @@ export class Agent {
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
     this.solutions = new Solutions(join(home, "solutions.json"), isAllowed, (id) => this.#modelOf(id));
+    this.#checkups = new Checkups(join(home, "checkups.json"));
     this.#improvements = new Improvements(join(home, "improvements.json"), (target, repository) =>
       this.permissions.allows({ kind: "command", target, repository }),
     );
@@ -329,6 +334,7 @@ export class Agent {
       beginsByItself: (chatId) => ["begins", "stuck"].some((each) => each === this.#onComments(chatId)),
       isBusy: (chatId) => this.#isInProgress(chatId),
       begin: (chatId, feedback) => this.#beginWithFeedback(chatId, feedback),
+      onFailure: (chatId, address) => this.#checkups.failed(chatId, placeOf(address)),
     });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
@@ -1162,14 +1168,33 @@ export class Agent {
   }
 
   /** Answers a proposal to improve the app. To "ask", the expert gets the words that the user has seen. */
-  async improve(id: string, answer: ImprovementAnswer, { title, text }: { title: string; text: string }): Promise<void> {
+  async improve(id: string, answer: ProposalAnswer, { title, text }: { title: string; text: string }): Promise<void> {
     const found = this.improvements.find((one) => one.id === id);
     if (!found) throw new UserError("approval-over", undefined, 409);
-    if (answer === "ask") {
-      const { expert } = found;
-      this.#launch({ ...(await this.#prepare({ expert })), text }, { expert, title });
-    }
+    if (answer === "ask") await this.#ask(found.expert, null, { title, text });
     this.#improvements.answer(id, answer);
+  }
+
+  /** Repositories whose verification is worth another look, and why */
+  get checkups(): Checkup[] {
+    const experts = this.experts.list().flatMap(({ id, problem }) => (problem ? [] : id));
+    const isOpen = (id: string) => this.projects.has(id) && this.projects.stateOf(id) === "active";
+    return this.#checkups.list((expert, project) => {
+      return experts.includes(expert) && (project === null || (isOpen(project) && this.projects.includes(project, expert)));
+    });
+  }
+
+  /** Answers a proposal to look at the verification of a repository, as `improve` does. */
+  async checkUp(place: string, answer: ProposalAnswer, wish: { title: string; text: string }): Promise<void> {
+    const found = this.checkups.find((one) => one.place === place);
+    if (!found) throw new UserError("approval-over", undefined, 409);
+    if (answer === "ask") await this.#ask(found.expert, found.project, wish);
+    this.#checkups.answer(place, answer);
+  }
+
+  /** Makes a request with words of the app that the user has agreed to. */
+  async #ask(expert: string, project: string | null, { title, text }: { title: string; text: string }): Promise<void> {
+    this.#launch({ ...(await this.#prepare({ expert, project: project ?? undefined })), text }, { expert, title });
   }
 
   /** Ends the work on a task, because the user needs no more of it. A result that is there stays. */
@@ -1238,14 +1263,33 @@ export class Agent {
     // Then the expert has done what it could.
     if (answer.declined) this.unsolved.take(chatId);
     const { kind, target } = answer.granted?.access ?? {};
+    if (target) this.testRuns.interrupt(chatId);
     if (target && (kind === "folder" || kind === "site")) this.solutions.opened(chatId, wanted.place, { kind, target });
     return answer;
   }
 
   /** How the tests of a change to the repository at `place` stand */
   lookAtTests(chatId: string, place: string, change: { paths: string[]; named: string[]; missing?: string }): Tests {
+    return this.testRuns.look(chatId, { ...change, ...this.#copyAt(chatId, place) });
+  }
+
+  /** Called when the user gets to see a change. What its tests show about the verification stays on this computer. */
+  async noteChange(chatId: string, repository: Repository, files: FileChange[], tests: Tests): Promise<void> {
+    const { expert, workspace } = this.requests.get(chatId) ?? {};
+    if (tests.standing === "unneeded" || !expert || !workspace) return;
+    const place = placeOf(repository.address);
+    const paths = files.map(({ path }) => path);
+    this.#checkups.note({
+      ...{ place, name: repository.name, chat: chatId, expert, project: this.projects.of(chatId) ?? null },
+      ...this.testRuns.measure(chatId, { ...this.#copyAt(chatId, place), paths }, tests),
+      standing: tests.standing,
+      parts: newParts(files, await this.repositories.list(workspace, repository)),
+    });
+  }
+
+  #copyAt(chatId: string, place: string): { copy: OpenCopy; copies: OpenCopy[] } {
     const copies = this.#copiesFor(chatId);
-    return this.testRuns.look(chatId, { ...change, copies, copy: copies.find((copy) => copy.place === place)! });
+    return { copies, copy: copies.find((copy) => copy.place === place)! };
   }
 
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
@@ -1262,6 +1306,7 @@ export class Agent {
     const { folders, programs } = await this.programs.forCommand(run);
     const opened = (await this.#chats.get(chatId)?.openPrograms(folders)) ?? [];
     if (opened.length === 0) return null;
+    this.testRuns.interrupt(chatId);
     const place = whereRun(run.command, this.#copiesFor(chatId))?.copy.place;
     if (place) this.solutions.openedPrograms(chatId, place, programs);
     return `<The sandbox hid ${opened.join(" and ")} from this command. It can read that now, so run it again>`;

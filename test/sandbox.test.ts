@@ -5,7 +5,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { commandHooks } from "../server/claude/commands.ts";
 import { toAction as fromClaude } from "../server/claude/permissions.ts";
 import { sandboxOptions } from "../server/claude/sandbox.ts";
-import { commandHook } from "../server/copilot/commands.ts";
+import { commandHooks as copilotHooks } from "../server/copilot/commands.ts";
 import { toAction as fromCopilot } from "../server/copilot/permissions.ts";
 import { sandboxConfig } from "../server/copilot/sandbox.ts";
 import type { CommandRun } from "../server/engine.ts";
@@ -299,25 +299,25 @@ test("the app hears of commands that have ended, and the model what the app says
     const said = await hook!(event as never, undefined, { signal: new AbortController().signal });
     return (said as { hookSpecificOutput?: { additionalContext?: string } }).hookSpecificOutput?.additionalContext;
   };
-  const failed = { hook_event_name: "PostToolUseFailure", tool_input: { command: "a" }, error: "Exit code 127\nno a" };
+  const failed = { hook_event_name: "PostToolUseFailure", tool_input: { command: "a" }, error: "Exit code 127\nno a", duration_ms: 1500 };
   expect(await claude(failed)).toBe(answer);
   expect(await claude({ ...failed, error: "Stopped" })).toBeUndefined();
   await claude({ ...failed, tool_input: { command: "a", dangerouslyDisableSandbox: true } });
   const tool_response = { stdout: "b", stderr: "c" };
-  const ended = { hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response };
+  const ended = { hook_event_name: "PostToolUse", tool_input: { command: "a | b" }, tool_response, duration_ms: 2000 };
   await claude(ended);
   await claude({ ...ended, tool_response: { ...tool_response, returnCodeInterpretation: "Files differ" } });
   // These haven't ended by themselves.
   await claude({ ...ended, tool_response: { ...tool_response, backgroundTaskId: "1" } });
   await claude({ ...ended, tool_response: { ...tool_response, interrupted: true } });
   expect(runs.splice(0)).toEqual([
-    { command: "a", output: "no a", exitCode: 127, sandboxed: true },
-    { command: "a", output: "no a", exitCode: 127, sandboxed: false },
-    { command: "a | b", output: "b\nc", exitCode: 0, sandboxed: true },
-    { command: "a | b", output: "b\nc", exitCode: 1, sandboxed: true },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: true, seconds: 1.5 },
+    { command: "a", output: "no a", exitCode: 127, sandboxed: false, seconds: 1.5 },
+    { command: "a | b", output: "b\nc", exitCode: 0, sandboxed: true, seconds: 2 },
+    { command: "a | b", output: "b\nc", exitCode: 1, sandboxed: true, seconds: 2 },
   ]);
 
-  const hook = commandHook(afterCommand);
+  const { begin, onPostToolUse } = copilotHooks(afterCommand);
   const copilot = async (toolArgs: object, text: string, exitCode?: number, isSandboxed = true) => {
     const toolResult = {
       textResultForLlm: text,
@@ -325,18 +325,22 @@ test("the app hears of commands that have ended, and the model what the app says
       structuredContent: { shellId: "0" },
       toolTelemetry: { properties: { sandboxApplied: String(isSandboxed) } },
     };
-    const said = await hook({ toolName: "bash", toolArgs, toolResult } as never, { sessionId: "a" });
+    const said = await onPostToolUse({ toolName: "bash", toolArgs, toolResult, toolCallId: "1" } as never, { sessionId: "a" });
     return said && (said.modifiedResult as { textResultForLlm: string }).textResultForLlm;
   };
   expect(await copilot({ command: "a" }, "no a", 127)).toBe("no a\nRun it again");
   await copilot({ command: "a" }, "no a", 127, false);
   // This one goes on in the background until its output is read.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => void vi.useRealTimers());
+  begin("1");
   expect(await copilot({ command: "b" }, "")).toBeUndefined();
+  vi.advanceTimersByTime(3000);
   expect(await copilot({ shellId: "0" }, "no b", 1)).toBe("no b\nRun it again");
   expect(runs).toEqual([
     { command: "a", output: "no a", exitCode: 127, sandboxed: true },
     { command: "a", output: "no a", exitCode: 127, sandboxed: false },
-    { command: "b", output: "no b", exitCode: 1, sandboxed: true },
+    { command: "b", output: "no b", exitCode: 1, sandboxed: true, seconds: 3 },
   ]);
 
   answer = null;

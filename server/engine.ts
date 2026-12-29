@@ -101,7 +101,14 @@ export type EngineHooks = {
 };
 
 /** A command that has ended */
-export type CommandRun = { command: string; output: string; exitCode: number; sandboxed: boolean };
+export type CommandRun = {
+  command: string;
+  output: string;
+  exitCode: number;
+  sandboxed: boolean;
+  /** How long it ran, without the time that the user took to allow it. Not set if nobody knows */
+  seconds?: number;
+};
 
 /** An open conversation */
 export interface Session {

@@ -15,18 +15,27 @@ type Details = {
   toolTelemetry?: { properties?: { sandboxApplied?: string } };
 };
 
-/** Tells the app about every command that has ended, and the model what the app says to it. */
-export function commandHook(afterCommand: (run: CommandRun) => Promise<string | null>): AfterTool {
+/**
+ * Tells the app about every command that has ended, and the model what the app says to it. `begin`
+ * is for those that start without a question, so that the app knows how long they take.
+ */
+export function commandHooks(afterCommand: (run: CommandRun) => Promise<string | null>): {
+  begin: (toolCallId: string | undefined) => void;
+  onPostToolUse: AfterTool;
+} {
   /** Commands that go on in the background, by the id that reads their output */
-  const running = new Map<string, Pick<CommandRun, "command" | "sandboxed">>();
+  const running = new Map<string, Pick<CommandRun, "command" | "sandboxed"> & { begunAt?: number }>();
+  const begun = new Map<string | undefined, number>();
 
-  return async ({ toolArgs, toolResult }) => {
+  const onPostToolUse: AfterTool = async ({ toolArgs, toolResult, toolCallId }) => {
+    const begunAt = begun.get(toolCallId);
+    begun.delete(toolCallId);
     const { contents, structuredContent, toolTelemetry } = toolResult as Details;
     const { shellId } = structuredContent ?? {};
     if (shellId === undefined) return;
     const given = (toolArgs as { command?: string }).command;
     const sandboxed = toolTelemetry?.properties?.sandboxApplied === "true";
-    const started = given === undefined ? running.get(shellId) : { command: given, sandboxed };
+    const started = given === undefined ? running.get(shellId) : { command: given, sandboxed, begunAt };
     if (started === undefined) return;
     const ended = contents?.find(({ type }) => type === "shell_exit");
     if (!ended) return void running.set(shellId, started);
@@ -34,7 +43,11 @@ export function commandHook(afterCommand: (run: CommandRun) => Promise<string | 
 
     const text = toolResult.textResultForLlm;
     const output = text.replace(SDK_NOTE, "");
-    const note = (await afterCommand({ ...started, output, exitCode: ended.exitCode })) ?? (output === text ? null : NOTE);
+    const { command, begunAt: since } = started;
+    const seconds = since === undefined ? undefined : (Date.now() - since) / 1000;
+    const run = { command, sandboxed: started.sandboxed, output, exitCode: ended.exitCode, seconds };
+    const note = (await afterCommand(run)) ?? (output === text ? null : NOTE);
     return note === null ? undefined : { modifiedResult: { ...toolResult, textResultForLlm: `${output}\n${note}` } };
   };
+  return { begin: (toolCallId) => void begun.set(toolCallId, Date.now()), onPostToolUse };
 }

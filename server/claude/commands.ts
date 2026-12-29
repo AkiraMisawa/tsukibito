@@ -53,14 +53,15 @@ function toRun(input: HookInput, hasSandbox: boolean): CommandRun | null {
   if (input.hook_event_name !== "PostToolUse" && input.hook_event_name !== "PostToolUseFailure") return null;
   const { command, dangerouslyDisableSandbox } = input.tool_input as { command: string; dangerouslyDisableSandbox?: boolean };
   const sandboxed = hasSandbox && !dangerouslyDisableSandbox;
+  const seconds = input.duration_ms === undefined ? undefined : input.duration_ms / 1000;
   if (input.hook_event_name === "PostToolUse") {
     const { stdout, stderr, interrupted, backgroundTaskId, returnCodeInterpretation } = input.tool_response as Result;
     // It goes on in the background, or was stopped.
     if (interrupted || backgroundTaskId) return null;
-    return { command, output: `${stdout}\n${stderr}`, exitCode: returnCodeInterpretation ? 1 : 0, sandboxed };
+    return { command, output: `${stdout}\n${stderr}`, exitCode: returnCodeInterpretation ? 1 : 0, sandboxed, seconds };
   }
   // Without a code, the command was stopped.
   const [start, code] = EXIT_CODE.exec(input.error) ?? [];
   if (start === undefined) return null;
-  return { command, output: input.error.slice(start.length), exitCode: Number(code), sandboxed };
+  return { command, output: input.error.slice(start.length), exitCode: Number(code), sandboxed, seconds };
 }
