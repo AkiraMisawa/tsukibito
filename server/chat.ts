@@ -14,7 +14,7 @@ import {
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import { targetOf, type Target } from "../shared/permissions.ts";
-import type { Attachment } from "./attachments.ts";
+import type { ShownFile } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { isFinal, sends, sendsOut } from "./finalCommands.ts";
 import type { Judge } from "./judge.ts";
@@ -87,7 +87,7 @@ export type Options = {
 type SendOptions = {
   /** One that the model offers. The default of the model if not given */
   effort?: Effort | null;
-  attachments?: Attachment[];
+  files?: ShownFile[];
   /** Set when the message is not from the user, because the work started by itself */
   automatic?: boolean;
 };
@@ -170,6 +170,12 @@ export class Chat {
     return [...programs, ...opened.flatMap(({ kind, target }) => (kind === "folder" ? target : []))];
   }
 
+  /** Whether the agent can open the files of the user. Not among code of others, whose tests it runs */
+  get opensFiles(): boolean {
+    const { directory, foreign } = this.#options.access;
+    return directory !== null && !foreign;
+  }
+
   /** Whether a view is open */
   get watched(): boolean {
     return this.#listeners.size > 0;
@@ -191,7 +197,7 @@ export class Chat {
   }
 
   async send(text: string, model: string, options: SendOptions = {}): Promise<void> {
-    const { effort = null, attachments = [], automatic = false } = options;
+    const { effort = null, files = [], automatic = false } = options;
     this.#automatic = automatic;
     this.#stopping = undefined;
     this.#judging = new AbortController();
@@ -203,7 +209,7 @@ export class Chat {
       if (model !== this.#state.model || effort !== this.#state.effort) {
         await this.#session.switchTo(model, effort);
       }
-      await this.#session.send(text, attachments);
+      await this.#session.send(text, files);
     } catch (error) {
       this.#publish({ type: "failed", error: (error as Error).message });
       this.#publish({ type: "finished" });
@@ -492,6 +498,15 @@ export class Chat {
     if (question.kind === "command") return !this.#options.access.foreign && !isFinal(question.command);
     if (question.kind === "network") return !this.#options.access.foreign && !sendsOut(question.commands.join("\n"));
     return true;
+  }
+
+  /** Lets the agent and its commands open files that were attached, if it can open any. */
+  async openAttached(folders: string[]): Promise<void> {
+    const { access } = this.#options;
+    const added = folders.filter((folder) => !access.folders.includes(folder));
+    if (!this.opensFiles || added.length === 0) return;
+    await this.#session.openFolders(added);
+    access.folders.push(...added);
   }
 
   /** Lets commands read the folders of programs. Returns those that they couldn't read before. */

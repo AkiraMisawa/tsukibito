@@ -15,7 +15,7 @@ import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
-import { toAttachment } from "./attachments.ts";
+import { toUpload } from "./attachments.ts";
 import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
@@ -687,8 +687,8 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/chats/:id/messages", async (c) => {
     const { files, ...message } = await readBody(c, messageSchema);
-    const attachments = files.map(toAttachment);
-    await (await host.agent).send(c.req.param("id"), { ...message, attachments });
+    const uploads = files.map(toUpload);
+    await (await host.agent).send(c.req.param("id"), { ...message, uploads });
     return c.body(null, 202);
   });
 
@@ -699,8 +699,8 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/chats/:id/replies", async (c) => {
     const { files, ...message } = await readBody(c, replySchema);
-    const attachments = files.map(toAttachment);
-    await (await host.agent).reply(c.req.param("id"), { ...message, attachments });
+    const uploads = files.map(toUpload);
+    await (await host.agent).reply(c.req.param("id"), { ...message, uploads });
     return c.body(null, 202);
   });
 
@@ -726,8 +726,8 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/reviews", async (c) => {
     const { files, ...message } = await readBody(c, messageSchema);
-    const attachments = files.map(toAttachment);
-    const id = await (await host.agent).startReview({ ...message, attachments });
+    const uploads = files.map(toUpload);
+    const id = await (await host.agent).startReview({ ...message, uploads });
     return c.json({ id }, 201);
   });
 

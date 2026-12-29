@@ -1,6 +1,7 @@
 import type { ChatEvent, UsageLimit } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import { isIncoming, resume } from "./appMessages.ts";
+import type { ShownFile } from "./attachments.ts";
 import type { Chat } from "./chat.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { isAutomatic, type Outbox, type Outgoing } from "./outbox.ts";
@@ -28,8 +29,8 @@ type Hooks = {
   /** Whether a message goes on by itself once a usage limit is over */
   resumes: (message: Outgoing) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
-  /** Writes the text of a message at the last moment. */
-  compose: (message: Outgoing) => string;
+  /** Writes the text of a message at the last moment, and loads the files that go along with it. */
+  compose: (message: Outgoing) => { text: string; files: ShownFile[] };
   /** What waits for a conversation has changed. */
   onQueue: (chatId: string) => void;
   /** Called when a reply is complete, or can't be had. */
@@ -265,7 +266,7 @@ export class Dispatcher {
   }
 
   async #deliver(active: Active): Promise<void> {
-    const { chatId, attempts, model, effort, attachments, arrived, refusals = 0 } = active.message;
+    const { chatId, attempts, model, effort, arrived, refusals = 0 } = active.message;
     try {
       if (attempts >= MAX_ATTEMPTS) throw new UserError("interrupted");
       const chat = await this.#hooks.open(active.message);
@@ -275,10 +276,10 @@ export class Dispatcher {
       if (!arrived) this.#addHeld(active.message);
       this.#outbox.save(active.message);
       const composed = this.#hooks.compose(active.message);
-      const text = arrived ? resume(composed, refusals > 1) : composed;
+      const text = arrived ? resume(composed.text, refusals > 1) : composed.text;
       await chat.send(text, model ?? chat.state.model!, {
         effort: effort === undefined ? chat.state.effort : effort,
-        attachments: arrived ? [] : attachments,
+        files: arrived ? [] : composed.files,
         automatic: isAutomatic(active.message),
       });
       active.sent = true;

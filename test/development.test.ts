@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -83,8 +83,8 @@ async function startExpert(forge: FakeForge, calls: FakeOptions["calls"] = []): 
 }
 
 /** Sends a message, answers every question, and returns the questions and the last state. */
-async function talk(id: string, decision: Decision | ((question: Approval) => Decision) = "once") {
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
+async function talk(id: string, decision: Decision | ((question: Approval) => Decision) = "once", more: object = {}) {
+  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST, ...more });
   const questions: Approval[] = [];
   for (;;) {
     const state = await watchUntil(
@@ -533,6 +533,19 @@ test.runIf(SANDBOX)("commands in the sandbox see no secrets", { tags: ["DEV-4"] 
   expect(lastBody()).not.toContain("TOP SECRET");
 });
 
+test.runIf(SANDBOX)("commands read what is attached, but can't change it", { tags: ["FILE-6", "DEV-4"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  // The checksum of the content names the folder.
+  const place = join(home, "attachments", createHash("sha256").update("96 boxes").digest("hex").slice(0, 32), "file.txt");
+  const calls = [command(`cp "${place}" "${copy("count.txt")}"`), command(`echo x >> "${place}"`)];
+  await restartWith({ words: ["ok"], calls });
+  await talk(id, "deny", { files: [{ name: "count.txt", data: Buffer.from("96 boxes").toString("base64") }] });
+  expect(readFileSync(copy("count.txt"), "utf8")).toBe("96 boxes");
+  expect(readFileSync(place, "utf8")).toBe("96 boxes");
+});
+
 test.runIf(SANDBOX)("commands find programs behind links in the home folder", { tags: ["DEV-3"] }, async () => {
   const tools = mkdtempSync(join(tmpdir(), "tsukibito-tools-"));
   const own = mkdtempSync(join(homedir(), ".tsukibito-test-"));
@@ -629,6 +642,19 @@ test.runIf(SANDBOX).for(Object.entries(LEADS))(
     expect(lastBody()).not.toContain("TOP SECRET");
   },
 );
+
+test.runIf(SANDBOX)("a program starts at once although the one that it starts is hidden, too", { tags: ["DEV-19", "DEV-20"] }, async () => {
+  const helper = addProgram("salute", LEADS["a link"]);
+  addProgram("npm", (_, bin) => writeFileSync(bin, "#!/bin/sh\nexec salute\n", { mode: 0o755 }));
+  const forge = await startFakeForge({ files: { "package.json": "{}" } });
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  expect(lastBody()).not.toContain("didn't start");
+  await restartWith({ words: ["ok"], calls: [OPEN, command("npm test"), command(`cat "${helper}/settings.json"`)] });
+  await talk(id, "deny");
+  expect(outputs().at(-2)).toContain("This is salute");
+  expect(lastBody()).not.toContain("TOP SECRET");
+});
 
 test.runIf(SANDBOX)("programs start at once in a request that goes on after the app was closed", { tags: ["DEV-19"] }, async () => {
   addProgram("npm", LEADS["a link"]);
@@ -825,7 +851,9 @@ test.runIf(SANDBOX)("an expert that may not leave the sandbox can still ask for 
 test.runIf(SANDBOX)("npm doesn't look for a newer version of itself", { tags: ["DEV-6"] }, async () => {
   // It does so once a week for each cache, but not on a computer that only builds.
   const isNew = process.platform === "win32" ? "" : `CI=false npm_config_cache="$TMPDIR/${randomUUID()}/npm" `;
-  const { questions } = await runInCopy([`${isNew}npm config get update-notifier`], "deny");
+  const text = `${isNew}npm config get update-notifier`;
+  // Where npm is in the home folder, the first run only shows what it needs.
+  const { questions } = await runInCopy([text, text], "deny");
   expect(outputs().at(-1)).toMatch(/^false/m);
   expect(questions).toEqual([]);
 });
@@ -902,13 +930,15 @@ test("without a sandbox, the user is asked about each command", { tags: ["DEV-5"
   const secret = join(home, "secret.txt");
   writeFileSync(secret, "only for the user");
   const commands = ["echo one > one.txt", "echo two > two.txt", `cat "${secret}"`, "echo three"];
+  // Whole commands, because the name of a temporary folder can contain any short word.
+  const declined = [commands[0]!, commands[2]!];
   const { questions } = await runInCopy(commands, (question) =>
-    question.kind === "command" && /one|cat/.test(question.command) ? "deny" : "once",
+    question.kind === "command" && declined.some((text) => question.command.endsWith(text)) ? "deny" : "once",
   );
   expect(questions.map(({ kind }) => kind)).toEqual(commands.map(() => "command"));
   expect(lastBody()).not.toContain("only for the user");
   expect(existsSync(copy("one.txt"))).toBe(false);
-  expect(existsSync(copy("two.txt"))).toBe(true);
+  expect(existsSync(copy("two.txt")), outputs().join("\n")).toBe(true);
 });
 
 test.runIf(SANDBOX)("commands reach a site only after the user allows it", { tags: ["DEV-6"] }, async () => {
