@@ -284,6 +284,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/solutions", async (c) => c.json((await host.agent).solutions.all));
+
+  app.delete("/api/solutions/:id", async (c) => {
+    (await host.agent).solutions.forget(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
   app.get("/api/secrets", async (c) => c.json(await host.read((agent) => agent.keptSecrets())));
 
   app.post("/api/secrets/:id", async (c) => {

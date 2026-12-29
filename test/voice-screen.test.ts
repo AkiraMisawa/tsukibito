@@ -4,8 +4,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
 import { ja } from "../shared/locales/ja.ts";
-import type { SpeechView } from "../shared/speech.ts";
+import { SAMPLE_RATE, type SpeechView } from "../shared/speech.ts";
 import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
+import type { FakeSpeech } from "./fake-transcribe.ts";
 import { addExpert, write } from "./folders.ts";
 import { azure, changeSetting, get, home, post } from "./harness.ts";
 import { JAPANESE_SPEECH } from "./multilingual.ts";
@@ -13,6 +14,12 @@ import { PATIENCE_MS } from "./patience.ts";
 import { fakeSpeechModel, given, recording, startFakeHub, voice } from "./speech.ts";
 
 // Voice input on the screen, with a real recording from a pretended microphone.
+
+declare global {
+  interface Window {
+    MediaStreamTrackProcessor: new (given: object) => { readable: ReadableStream };
+  }
+}
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const press = () => button("Speak").click();
@@ -31,8 +38,8 @@ beforeEach(async () => {
 });
 
 /** Opens the screen with voice input switched on. */
-async function openReady(hears: string) {
-  const { url } = await startFakeHub(fakeSpeechModel({ hears }));
+async function openReady(hears: FakeSpeech["hears"], fails?: string) {
+  const { url } = await startFakeHub(fakeSpeechModel({ hears, fails }));
   await changeSetting("voice", { transcribe: "here", modelSource: url });
   await post("/api/speech/model", {});
   await vi.waitFor(async () => expect(await modelState()).toBe("ready"), PATIENCE_MS);
@@ -160,6 +167,136 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   await page.keyboard.press("Enter");
   await expect.poll(text).toBe("Typed. Right.");
   expect(azure.requests).toEqual([]);
+});
+
+test("the recording shows once there is sound", { tags: ["VOICE-1"] }, async () => {
+  await openReady("");
+  await page.evaluate(() => {
+    const Real = window.MediaStreamTrackProcessor;
+    async function start() {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      Object.assign(window, { hasSound: true });
+    }
+    window.MediaStreamTrackProcessor = class {
+      readable: ReadableStream;
+      constructor(given: object) {
+        this.readable = new Real(given).readable.pipeThrough(new TransformStream({ start }));
+      }
+    };
+  });
+  await press();
+  await recordingBar().waitFor();
+  expect(await page.evaluate(() => "hasSound" in window)).toBe(true);
+});
+
+test("a recording is complete, also right after another one and while the page is busy", { tags: ["VOICE-1"] }, async () => {
+  await openReady("Right.");
+  await press();
+  await recordingBar().waitFor();
+  await page.keyboard.press("Escape");
+  await press();
+  await recordingBar().waitFor();
+  const spoken = await page.evaluate(() => {
+    const begin = performance.now();
+    while (performance.now() < begin + 1500);
+    return (performance.now() - begin) / 1000;
+  });
+  const sent = page.waitForRequest("**/api/speech?*");
+  await page.keyboard.press("Enter");
+  const bytes = Number(await (await sent).headerValue("content-length"));
+  // What was on its way when the recording ended may be missing.
+  expect(bytes / 2 / SAMPLE_RATE).toBeGreaterThan(spoken - 0.1);
+});
+
+test("a browser that doesn't hand on the sound can't be used", { tags: ["VOICE-12"] }, async () => {
+  await openReady("");
+  await page.evaluate(() => Reflect.deleteProperty(window, "MediaStreamTrackProcessor"));
+  await press();
+  await page.getByRole("alert").filter({ hasText: "Voice input needs Chrome" }).waitFor();
+});
+
+/** Somebody who pauses often. The microphone speaks before the app listens, so nobody knows which pause ends the first piece. */
+const withPauses = recording((time) => (time < 1 ? voice(time) : 0));
+const clock = (time: RegExp) => recordingBar().locator("time", { hasText: time }).waitFor();
+/** Speaks until the first piece is almost long enough. */
+async function pressAndSpeak() {
+  writeFileSync(microphone, withPauses);
+  await press();
+  await clock(/0:(0[7-9]|[1-5])/);
+}
+/** Waits until the user has said something after the first piece. */
+const goOn = () => clock(/0:(1[2-9]|[2-5])/);
+
+/** Holds back the answer to the next recording, and returns what lets it go. */
+async function holdNext() {
+  const held = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  await page.route("**/api/speech?*", async (route) => {
+    const response = await route.fetch();
+    arrived.resolve();
+    await held.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { arrived: arrived.promise, release: held.resolve };
+}
+
+test("what was said before a pause becomes text while the user goes on", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  await openReady(["The via is red.", "Check the limit."]);
+  await message().fill("Note:");
+  await pressAndSpeak();
+  await expect.poll(text).toBe("Note: The via is red.");
+  // The user corrects it before the rest comes, and is asked about that at the end.
+  await message().fill("Note: The Vega is red.");
+  await goOn();
+  await button("Make text").click();
+  await expect.poll(text).toBe("Note: The Vega is red. Check the limit.");
+  await page.getByText('Write "Vega" instead of "via" from now on?').waitFor();
+});
+
+test("the pieces of a recording keep their order", { tags: ["VOICE-16"] }, async () => {
+  await openReady(["The PLA is red.", "Check the limit."]);
+  const { arrived, release } = await holdNext();
+  await pressAndSpeak();
+  await arrived;
+  await goOn();
+  const second = page.waitForResponse("**/api/speech?*");
+  await button("Make text").click();
+  await second;
+  expect(await text()).toBe("");
+  release();
+  await expect.poll(text).toBe("The PLA is red. Check the limit.");
+});
+
+test("Esc takes back the text of a recording, too", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
+  await openReady("The PLA is red.");
+  await message().fill("Say this");
+  await message().evaluate((field: HTMLTextAreaElement) => field.setSelectionRange("Say ".length, field.value.length));
+  await pressAndSpeak();
+  await expect.poll(text).toBe("Say The PLA is red.");
+  await message().press("Escape");
+  await expect.poll(text).toBe("Say this");
+});
+
+test("what becomes text after Esc doesn't come any more", { tags: ["VOICE-1"] }, async () => {
+  await openReady(["Not wanted.", "The RTPL is green."]);
+  const { arrived, release } = await holdNext();
+  await pressAndSpeak();
+  await arrived;
+  await message().press("Escape");
+  const late = page.waitForResponse("**/api/speech?*");
+  release();
+  await late;
+  await speak();
+  await expect.poll(text).toBe("The RTPL is green.");
+});
+
+test("a recording ends once a piece can't become text", { tags: ["VOICE-12"] }, async () => {
+  await openReady("", "out of memory");
+  await message().fill("Typed");
+  await pressAndSpeak();
+  await page.getByRole("alert").filter({ hasText: "out of memory" }).waitFor();
+  expect(await recordingBar().count()).toBe(0);
+  expect(await text()).toBe("Typed");
 });
 
 test("a recording ends by itself and is not kept", { tags: ["VOICE-7"] }, async () => {

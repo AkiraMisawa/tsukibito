@@ -224,7 +224,7 @@ export async function startFakeForge({
 
   // The Git of the user, with a sign-in. Commands may read the settings, but not the sign-in.
   const settings = mkdtempSync(join(tmpdir(), "tsukibito-git-"));
-  onTestFinished(() => rmSync(settings, { recursive: true }));
+  onTestFinished(() => removeFolder(settings));
   const signIns = join(home, "git-credentials");
   writeFileSync(signIns, `username=me\npassword=${TOKEN}\n`);
   const config = join(settings, "gitconfig");
