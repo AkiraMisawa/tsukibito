@@ -62,7 +62,14 @@ test("a server ends some time after its last use", { tags: ["WEB-3"] }, async ()
 test("an expert learns that the server has ended", { tags: ["WEB-1"] }, async () => {
   const { apps, address } = await startWebApp();
   await isThere(`${address}/ends`);
-  await expect(apps.use("one", { steps: [] })).rejects.toThrow(/^The server is stopped\. It has ended with exit code 3\nGood bye$/);
+  // On Windows, the shell that has started it ends a moment later.
+  const said: string[] = [];
+  const look = async () => {
+    said.push(await apps.use("one", { steps: [] }).then(({ text }) => text, ({ message }: Error) => message));
+    return said.at(-1);
+  };
+  await expect.poll(look).toMatch(/^The server is stopped\. It has ended with exit code 3/);
+  expect(said.join("\n")).toContain("Good bye");
   await expect(apps.use("one", { steps: [] })).rejects.toThrow("No web app is open");
 });
 

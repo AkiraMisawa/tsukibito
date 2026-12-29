@@ -13,7 +13,6 @@ import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, v
 import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
-import { WebServer } from "../server/webServer.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
 import { write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
@@ -244,8 +243,8 @@ test("opens links in the usual browser", { tags: ["APP-8"] }, async () => {
   expect(window.url()).toContain(`http://localhost:${port}/`);
 });
 
-/** Writes to the expert "dev", and allows what it asks for. Returns what its model has read in the end. */
-async function askExpert(window: Page, questions: string[]): Promise<string> {
+/** Writes to the expert "dev", and lets it have its repository. Returns what its model has read in the end. */
+async function askExpert(window: Page): Promise<string> {
   window.setDefaultTimeout(PATIENCE_MS);
   await window.evaluate(async () => {
     const headers = { "content-type": "application/json" };
@@ -257,10 +256,8 @@ async function askExpert(window: Page, questions: string[]): Promise<string> {
   const message = window.getByRole("textbox", { name: "Message" });
   await message.fill("Try it");
   await window.getByRole("button", { name: "Send", disabled: false }).click();
-  for (const question of questions) {
-    const card = window.locator(".approval", { hasText: question });
-    await card.getByRole("button", { name: /^Allow( once)?$/ }).click();
-  }
+  // Where there is no sandbox for the server, the model that judges commands allows it.
+  await window.getByRole("button", { name: "Allow", exact: true }).click();
   await window.locator(".message.assistant").getByText("Tried").waitFor();
   return JSON.stringify(azure.requests.at(-1)!.body);
 }
@@ -291,8 +288,7 @@ test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-
   ];
   await restartWith({ words: ["Tried"], calls });
   const { electron, window } = await openDesktop();
-  const isSandboxed = await WebServer.hasSandbox();
-  const body = await askExpert(window, [forge.address, ...(isSandboxed ? [] : [app.command])]);
+  const body = await askExpert(window);
   expect(reached).toEqual([]);
   for (const path of ["fetch", "beacon", "image", "script", "socket", "link"]) expect(body).toContain(`${elsewhere.slice(4)}/${path}`);
   expect(body).toContain("Delete it?");

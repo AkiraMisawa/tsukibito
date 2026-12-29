@@ -33,6 +33,8 @@ export async function openView(address: string): Promise<View> {
   webContents.on("will-prevent-unload", (event) => event.preventDefault());
   await webContents.loadURL("about:blank");
   webContents.debugger.attach();
+  // Otherwise Electron soon draws a page that nobody sees only once in a while, and each step waits for that.
+  webContents.beginFrameSubscription(true, () => {});
   return {
     send: (method, params) => webContents.debugger.sendCommand(method, params),
     on: (listener) => void webContents.debugger.on("message", (_event, method, params) => listener(method, params)),

@@ -387,13 +387,19 @@ const FILL = `function (text) {
   return { done: text === "" };
 }`;
 
-/** Whether nothing changes for a while. What is still to be drawn comes first, or a click would get lost. */
-const IS_QUIET = `(quiet) => new Promise((done) => {
-  const watcher = new MutationObserver(() => end(false));
-  const end = (isQuiet) => { watcher.disconnect(); done(isQuiet); };
-  setTimeout(end, 1000, false);
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+/**
+ * Whether nothing changes for a while. What is still to be drawn comes first, or a click would get lost.
+ * If the computer draws nothing at the moment, such as with its screen off, that can't be waited for.
+ */
+const IS_QUIET = `async (quiet) => {
+  await new Promise((drawn) => {
+    requestAnimationFrame(() => requestAnimationFrame(drawn));
+    setTimeout(drawn, 500);
+  });
+  return new Promise((done) => {
+    const watcher = new MutationObserver(() => end(false));
+    const end = (isQuiet) => { watcher.disconnect(); done(isQuiet); };
     watcher.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
     setTimeout(end, quiet, true);
-  }));
-})`;
+  });
+}`;
