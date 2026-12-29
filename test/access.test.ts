@@ -7,6 +7,7 @@ import { inCopy } from "../server/openCopies.ts";
 import { whyClosed } from "../server/reach.ts";
 import type { Approval, Decision, Message } from "../shared/chat.ts";
 import type { Allowed } from "../shared/permissions.ts";
+import type { Solution } from "../shared/solutions.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert, hiddenFolder } from "./folders.ts";
@@ -107,6 +108,31 @@ test.runIf(SANDBOX)("a folder can stay open for one repository", { tags: ["DEV-2
   expect((await app.request(`${ORIGIN}/api/permissions`, { method: "DELETE", headers, body })).status).toBe(204);
   await talk(other, "deny", "Then");
   expect(outputs(1)[0]).not.toContain("four apples");
+});
+
+test.runIf(SANDBOX)("the next expert learns what has helped", { tags: ["DEV-28", "DEV-29"] }, async () => {
+  const id = await startExpert();
+  const data = join(hiddenFolder(), "data");
+  const read = command(`cat "${data}/prices.txt"`);
+  const calls = [{ ...read, by: "First step" }, { ...wish("folder", data), by: "Second step" }, { ...read, by: "Second step" }];
+  await restartWith({ words: ["ok"], calls });
+  // Copilot asks to run it outside of the sandbox, which the user doesn't want.
+  await talk(id, "deny", "First step");
+  await talk(id, "session", "Second step");
+  expect(outputs(1)[0]).toContain("four apples");
+  const [known, ...others] = await get<Solution[]>("/api/solutions");
+  expect(known).toMatchObject({ kind: "folder", target: data, command: `cat "${data}/prices.txt"`, model: FIRST.split("/").at(-1), uses: 1 });
+  expect(others).toEqual([]);
+
+  const openAgain = async () => {
+    await restartWith({ words: ["ok"], calls: [OPEN] });
+    await talk(await createChat({ expert: "dev" }));
+    return outputs(1)[0];
+  };
+  expect(await openAgain()).toContain(`- cat "${data}/prices.txt": the folder ${data} (found by ${known!.model}). Get it with ask_for_access`);
+  const headers = { origin: ORIGIN };
+  expect((await app.request(`${ORIGIN}/api/solutions/${known!.id}`, { method: "DELETE", headers })).status).toBe(204);
+  expect(await openAgain()).not.toContain("prices.txt");
 });
 
 test("an expert can't ask for what stays closed", { tags: ["DEV-22"] }, async () => {
