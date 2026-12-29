@@ -93,8 +93,12 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
 
   const choose = (key: string, open: boolean) => setChosen((chosen) => ({ ...chosen, [key]: open }));
 
-  /** Brings a file into view, or a line of it. */
+  /** What was brought into view, until the user moves on */
+  const aim = useRef<[key: string, line?: Element] | null>(null);
+
+  /** Brings a file into view, or a line of it. It stays there while the differences above it are loading. */
   function goTo(key: string, line?: Element) {
+    aim.current = [key, line];
     const box = differences.current!;
     const part = [...box.children].find((part) => (part as HTMLElement).dataset.key === key);
     if (!part) return;
@@ -123,7 +127,10 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
   }
 
   /** Whoever does something there wants to read, and not to be taken somewhere else. */
-  const stay = () => setFollows(false);
+  function stay() {
+    aim.current = null;
+    setFollows(false);
+  }
 
   return (
     <aside className="panel pane beside changes" aria-label={texts.title}>
@@ -168,7 +175,10 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
                 <Suspense>
                   <CodeDifference
                     {...{ chatId, repository, file, split, onError }}
-                    onWritten={follows && key === last ? (line) => goTo(key, line) : undefined}
+                    onShown={(line) => {
+                      if (follows && key === last) goTo(key, line);
+                      else if (aim.current) goTo(...aim.current);
+                    }}
                   />
                 </Suspense>
               )}

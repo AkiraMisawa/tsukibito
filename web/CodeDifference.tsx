@@ -19,13 +19,13 @@ type Props = {
   file: ChangedFile;
   /** Whether what was there stands on the left, and what is new on the right */
   split: boolean;
-  /** Called once a new version is on the screen, with the first line that is new in it. Without one for a new file */
-  onWritten?: (line?: Element) => void;
+  /** Called once a version is on the screen, with the first line that is new in it. Without one for the first version */
+  onShown: (line?: Element) => void;
   onError: (error: unknown) => void;
 };
 
 /** What is different in a file. Stays as it is until the next version has loaded */
-export default function CodeDifference({ chatId, repository, file, split, onWritten, onError }: Props) {
+export default function CodeDifference({ chatId, repository, file, split, onShown, onError }: Props) {
   const language = useLanguage();
   const texts = useTexts().changes;
   const { path } = file;
@@ -54,7 +54,7 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
   useEffect(() => {
     if (!shown) return;
     const text = shown.texts?.after ?? "";
-    onWritten?.(known.current === undefined ? undefined : findLine(box.current, known.current, text));
+    onShown(known.current === undefined ? undefined : findLine(box.current, known.current, text));
     known.current = text;
   }, [shown]);
 

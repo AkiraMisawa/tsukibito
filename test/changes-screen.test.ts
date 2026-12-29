@@ -148,6 +148,19 @@ test("what is written comes into view until the user reads something else", { ta
   finish.resolve();
   // Then there is nothing to follow.
   await follow.waitFor({ state: "detached" });
+
+  // What the user chooses stays there while what stands above it loads.
+  const load = Promise.withResolvers<void>();
+  await page.route("**/changes/pricer?*", async (route) => {
+    await load.promise;
+    await route.continue();
+  });
+  await pane().getByRole("button", { name: "Close" }).click();
+  await opener().click();
+  await pane().getByRole("navigation").getByRole("button", { name: /c\.txt/ }).click();
+  load.resolve();
+  await part("c.txt").getByText("changed new 60").waitFor();
+  await expect.poll(() => at(part("c.txt"))).toBe(0);
 });
 
 test("the conversation and the list name the file that is being written", { tags: ["DEV-32"] }, () => {
