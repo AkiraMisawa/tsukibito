@@ -163,17 +163,17 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
   expect(azure.requests).toEqual([]);
 });
 
-/** Somebody who pauses for a second after eight of them */
-const withPauses = recording((time) => (time < 8 ? voice(time) : 0), 9);
+/** Somebody who pauses often. The microphone speaks before the app listens, so nobody knows which pause ends the first piece. */
+const withPauses = recording((time) => (time < 1 ? voice(time) : 0));
 const clock = (time: RegExp) => recordingBar().locator("time", { hasText: time }).waitFor();
-/** Speaks until shortly before the first pause. */
+/** Speaks until the first piece is almost long enough. */
 async function pressAndSpeak() {
   writeFileSync(microphone, withPauses);
   await press();
-  await clock(/0:(0[5-9]|[1-5])/);
+  await clock(/0:(0[7-9]|[1-5])/);
 }
-/** Waits until the user has said something after the first pause. */
-const goOn = () => clock(/0:[1-5]/);
+/** Waits until the user has said something after the first piece. */
+const goOn = () => clock(/0:(1[2-9]|[2-5])/);
 
 /** Holds back the answer to the next recording, and returns what lets it go. */
 async function holdNext() {
@@ -218,7 +218,7 @@ test("the pieces of a recording keep their order", { tags: ["VOICE-16"] }, async
 test("Esc takes back the text of a recording, too", { tags: ["VOICE-1", "VOICE-16"] }, async () => {
   await openReady("The PLA is red.");
   await message().fill("Say this");
-  await message().press("ControlOrMeta+Shift+ArrowLeft");
+  await message().evaluate((field: HTMLTextAreaElement) => field.setSelectionRange("Say ".length, field.value.length));
   await pressAndSpeak();
   await expect.poll(text).toBe("Say The PLA is red.");
   await message().press("Escape");
