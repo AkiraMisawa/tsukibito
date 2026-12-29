@@ -276,9 +276,10 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
   const [folder, notes] = [dirname(table), given("notes.md", "# Shelves")];
   write("desktop/projects/stock/PROJECT.md", "---\nname: Move the stock\n---\n");
   const { window } = await openDesktop();
-  await window.getByRole("link", { name: "Move the stock" }).click();
+  // The screen of a Mac on GitHub is 1024 pixels wide, and sometimes the window is, too. Then the pane is only
+  // open for what the address names.
+  await window.evaluate(() => (location.hash = "project/stock/files"));
   const pane = window.getByRole("complementary", { name: "Threads, tasks and files" });
-  await pane.getByRole("link", { name: "Files", exact: true }).click();
   const search = pane.getByRole("searchbox", { name: "Find a file" });
   const zone = (text: string) => pane.locator(".drop-area > div", { hasText: text });
   const drop = async (paths: string[], place: string) => {

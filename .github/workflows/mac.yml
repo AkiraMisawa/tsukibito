@@ -46,5 +46,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx vitest run test/zzprobe.test.ts --repeats=24 --coverage.enabled=false || true
-      - run: cut -c1-1500 /tmp/probe.out
+      - run: npm test
+        if: github.event_name != 'pull_request'
+      - run: npm test -- $MAC_TESTS
+        if: github.event_name == 'pull_request'
+      - run: npm run test:changed -- $MAC_TESTS
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: HEAD^1 # See check.yml
