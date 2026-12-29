@@ -186,7 +186,7 @@ function isProgram(path: string): boolean {
 }
 
 /** The files of the programs that a line names which says that something is missing */
-function programsIn(line: string): string[] {
+export function programsIn(line: string): string[] {
   if (!LOOKS_BLOCKED.test(line)) return [];
   return (line.match(WORDS) ?? []).flatMap((name) => {
     const path = findProgram(name);
