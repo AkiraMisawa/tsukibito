@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -12,6 +13,7 @@ import type {
   Models,
   Question,
   RequestOrigin,
+  Tests,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
@@ -63,6 +65,7 @@ import {
 import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { mcpServers } from "./mcp.ts";
+import type { OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
 import type { Access } from "./permissions.ts";
 import { PermissionStore } from "./permissionStore.ts";
@@ -71,7 +74,7 @@ import { Programs } from "./programs.ts";
 import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
-import { isSameOnWeb, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
+import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
@@ -80,6 +83,7 @@ import { SecretGuard } from "./secretGuard.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
+import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
 
@@ -187,6 +191,7 @@ export class Agent {
   readonly judged: JudgedSteps;
   readonly judge: Judge;
   readonly secrets: SecretGuard;
+  readonly testRuns = new TestRuns();
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -577,7 +582,7 @@ export class Agent {
     const canChangeCode = this.requests.withHelpers(id).some((each) => this.requests.get(each)?.workspace);
     if (expert === undefined || !canChangeCode) throw new Error("No such request, or it can't change code");
     const { name = expert } = this.experts.list().find(({ id }) => id === expert) ?? {};
-    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
+    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens(), asksBefore: this.#asksBefore(id) };
   }
 
   /**
@@ -590,6 +595,18 @@ export class Agent {
     if (!record) throw new UserError("chat-not-found", undefined, 404);
     this.requests.set(thread, { ...record, onComments: on || undefined });
     if (on) for (const each of this.requests.withHelpers(thread)) void this.pullRequests.look(each);
+  }
+
+  /** Whether changes to a repository leave the computer without a question */
+  mayPublish(address: string): boolean {
+    return this.permissions.allows({ kind: "repository", target: placeOf(address) });
+  }
+
+  /** Whether the user is asked before an expert adds something to the pull requests of a thread */
+  #asksBefore(id: string): boolean {
+    const everyone = this.requests.withHelpers(this.requests.threadOf(id) ?? id);
+    const addresses = everyone.flatMap((each) => this.pullRequests.repositoriesOf(each));
+    return addresses.length === 0 || !addresses.every((address) => this.mayPublish(address));
   }
 
   /** undefined if the user decides when the expert goes on */
@@ -651,11 +668,6 @@ export class Agent {
     const message = describeGoAhead(steps, text);
     if (from) await this.reply(chatId, { ...message, from });
     else await this.#dispatch({ chatId, ...message, direct: true });
-  }
-
-  /** The user doesn't want what the judge has stopped. */
-  leaveStopped(chatId: string): void {
-    if (this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
   }
 
   /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
@@ -822,8 +834,27 @@ export class Agent {
     return problems;
   }
 
+  /** How the tests of a change to the repository at `place` stand */
+  lookAtTests(chatId: string, place: string, change: { paths: string[]; named: string[]; missing?: string }): Tests {
+    const copies = this.#copiesOf(chatId, this.requests.get(chatId)!);
+    return this.testRuns.look(chatId, { ...change, copies, copy: copies.find((copy) => copy.place === place)! });
+  }
+
+  /** The copies that a request has at the moment */
+  #copiesOf(chatId: string, request: RequestRecord): OpenCopy[] {
+    if (request.workspace === undefined) return [];
+    const { expert, project } = this.#basisOf(chatId, request);
+    const folder = this.repositories.workspace(request.workspace);
+    return repositoriesOf(expert, project).flatMap(({ name, address }) => {
+      const directory = join(folder, name);
+      return existsSync(directory) ? { name, place: placeOf(address), directory } : [];
+    });
+  }
+
   /** Opens what a command was missing of a program. Tells the model to run it again then. */
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
+    this.testRuns.note(chatId, run);
+    if (!run.sandboxed) return null;
     const { folders } = await this.programs.forCommand(run);
     const opened = (await this.#chats.get(chatId)?.openPrograms(folders)) ?? [];
     if (opened.length === 0) return null;
@@ -962,6 +993,7 @@ export class Agent {
     this.graphs.delete(id);
     this.answers.delete(id);
     this.permissions.forget(id);
+    this.testRuns.forget(id);
     this.judged.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
@@ -1074,7 +1106,7 @@ export class Agent {
     const record = this.requests.get(chatId);
     if (record) this.requests.set(chatId, goOn(record));
     // Results of experts and an interrupted reply don't change what the user can allow.
-    if (text && !arrived && !quote?.allowed) this.leaveStopped(chatId);
+    if (text && !arrived && !quote?.allowed && this.judged.leave(chatId)) this.#chats.get(chatId)?.showJudged();
     return chat;
   }
 
@@ -1568,6 +1600,7 @@ export class Agent {
       problem: isInProgress ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       onComments: this.#onComments(id),
+      asksBefore: this.#asksBefore(id),
       review: this.reviews.standing(id),
     };
   }

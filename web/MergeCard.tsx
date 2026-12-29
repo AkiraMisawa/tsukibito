@@ -6,8 +6,6 @@ import { useTexts } from "./language.ts";
 
 type Props = {
   pullRequest: PullRequest;
-  /** Where to see the work behind it, if that isn't on the screen */
-  work?: string;
   /** Whether the expert can go on. A conversation knows its model only a moment after the page is there */
   ready: boolean;
   onDecide: (decision: MergeDecision) => void;
@@ -16,7 +14,7 @@ type Props = {
 };
 
 /** Lets the user decide whether the app merges a pull request, and says so until it has. */
-export function MergeCard({ pullRequest, work, ready, onDecide, onAnswer }: Props) {
+export function MergeCard({ pullRequest, ready, onDecide, onAnswer }: Props) {
   const all = useTexts();
   const { merge: texts, inquiry } = all;
   const [written, setWritten] = useState("");
@@ -77,11 +75,6 @@ export function MergeCard({ pullRequest, work, ready, onDecide, onAnswer }: Prop
         </ul>
       </div>
       <div className="choices">
-        {work && (
-          <a className="plain" href={work}>
-            {inquiry.seeWork}
-          </a>
-        )}
         <button type="button" className="plain" onClick={() => onDecide("leave")}>
           {texts.leave}
         </button>

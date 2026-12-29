@@ -772,6 +772,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/chats/:id/judged-steps", async (c) =>
+    c.json((await host.agent).judged.list(c.req.param("id"))),
+  );
+
   app.post("/api/chats/:id/merge", async (c) => {
     const { url, sha, decision } = await readBody(c, mergeSchema);
     (await host.agent).decideMerge(c.req.param("id"), url, sha, decision);
@@ -782,11 +786,6 @@ export function createApp(host: Host, webRoot: string): Hono {
     const answer = await readBody(c, goAheadSchema);
     await (await host.agent).allowStopped(c.req.param("id"), answer);
     return c.body(null, 202);
-  });
-
-  app.delete("/api/chats/:id/stopped-steps", async (c) => {
-    (await host.agent).leaveStopped(c.req.param("id"));
-    return c.body(null, 204);
   });
 
   app.post("/api/chats/:id/stop", async (c) => {

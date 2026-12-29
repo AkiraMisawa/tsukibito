@@ -86,7 +86,6 @@ To decide differently, write a new decision that says in its context what has ch
 | [tsukibito gets only a part of a long answer](0021-tsukibito-gets-only-a-part-of-a-long-answer.md) | server/appMessages.ts, server/chatStore.ts, TOKEN-2 |
 | [The app takes no review or change that skips a standard](0022-the-app-takes-no-review-or-change-that-skips-a-standard.md) | server/standards.ts, server/answers.ts, REVIEW-11, REVIEW-12, DEV-13 |
 | [Secrets are hidden in the requests to the models](0023-secrets-are-hidden-in-the-requests-to-the-models.md) | server/secretGuard.ts, server/claude/door.ts, server/copilot/door.ts, SAFE-13 |
-| [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16 |
 | [A spreadsheet is an Excel file that models write as CSV](0025-a-spreadsheet-is-an-excel-file-that-models-write-as-csv.md) | server/spreadsheets.ts, shared/workbook.ts, web/SheetView.tsx, PROJ-35, PROJ-36 |
 | [A question to the user ends the reply](0027-a-question-to-the-user-ends-the-reply.md) | server/inquiries.ts, ASK-2, ASK-3 |
 | [What the judge stops goes back to the agent](0028-what-the-judge-stops-goes-back-to-the-agent.md) | server/judge.ts, server/judgedSteps.ts, server/chat.ts, SAFE-19, SAFE-20, SAFE-24, SAFE-25 |
@@ -94,10 +93,12 @@ To decide differently, write a new decision that says in its context what has ch
 | [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
 | [A report names the files of its tables and charts](0031-a-report-names-the-files-of-its-tables-and-charts.md) | shared/figures.ts, server/figures.ts, web/FigureView.tsx, PROJ-44, PROJ-45 |
 | [A thread is a topic, and its expert asks the others](0032-a-thread-is-a-topic-and-its-expert-asks-the-others.md) | server/agent.ts, server/requests.ts, server/instructions.ts, THREAD-1, THREAD-2, THREAD-3, THREAD-4 |
-| [Speech becomes text on the user's computer](0033-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
+| [The user can have changes to a repository published unasked](0033-the-user-can-have-changes-to-a-repository-published-unasked.md) | server/permissions.ts, server/permissionStore.ts, shared/permissions.ts, SAFE-3, SAFE-16, DEV-17 |
+| [Speech becomes text on the user's computer](0034-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
 
 ## Replaced
 
 - [The screen is a roster of experts](0009-the-screen-is-a-roster-of-experts.md), by [0016-the-screen-lists-projects-above-the-experts.md](0016-the-screen-lists-projects-above-the-experts.md)
 - [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md), by [0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md)
+- [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md), by [0033-the-user-can-have-changes-to-a-repository-published-unasked.md](0033-the-user-can-have-changes-to-a-repository-published-unasked.md)
 - [A model asked by the app judges steps, not the SDKs](0026-a-model-asked-by-the-app-judges-steps-not-the-sdks.md), by [0028-what-the-judge-stops-goes-back-to-the-agent.md](0028-what-the-judge-stops-goes-back-to-the-agent.md)

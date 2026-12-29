@@ -305,13 +305,13 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 
 1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
 2. It changes files in the copy and runs commands, such as the tests, without asking you
-3. When it is done, you see what the change does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. For other servers it gives you the address to open one, if the server names it
+3. When it is done, you see which commands have tested the change and how they ended, what it does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. The app doesn't take the word of the expert for the tests: it knows what has run since the files changed for the last time. A change that isn't tested goes back to the expert once. If something still can't be tested, the question says that first. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. With **Always allow**, it no longer asks for changes to this repository, unless something in them isn't tested. The conversation shows afterwards which commands have tested the change, what the expert says about the architecture and your standards, and which files had conflicts. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request
 5. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
-6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request. This takes Git 2.38 or newer
+6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request, unless you always allow that. This takes Git 2.38 or newer
 7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
 
-If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
+If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
 Commands run in the sandbox of the SDK:
 
@@ -322,7 +322,7 @@ Commands run in the sandbox of the SDK:
 
 Ubuntu restricts `bubblewrap` until you [allow it](https://code.claude.com/docs/en/sandbox-troubleshooting#apparmor-restriction-stops-bubblewrap). Where the sandbox doesn't work, every command counts as one outside of it.
 
-In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the automatic mode, [the judge](#permissions) lets pass what your request needs. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
+In the sandbox, commands can write only to the copies of the request and to temporary files. They see neither the data of the app nor your home folder, except for programs. The programs that a repository needs, such as npm, are tried in a sandbox before the work begins. If one has its parts elsewhere in your home folder, commands can read these from then on, but no settings beside them. A command that needs more has to leave the sandbox. Claude asks for each site that commands want to reach, and with the others such commands have to leave the sandbox. In the [automatic mode](#permissions), what your request needs goes ahead. You are always asked before a command deletes, sends or publishes something out there, and about every command while the review agent looks at code of others. In the other mode, you are asked each time.
 
 **Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
 
@@ -443,10 +443,10 @@ The app sends short instructions, loads the descriptions of MCP tools and of rar
 
 Before an expert or tsukibito opens a page or runs a tool, the app decides whether you have to be asked. There are two modes, in **Settings > Permissions**:
 
-- **Automatic**, which is the usual one. A judge, which is a model, lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that yourself. What the judge stops isn't done, and you aren't asked. The agent hears why and looks for another way
+- **Automatic**, which is the usual one. A model checks each step, and what your request needs goes ahead. A tool that can change something goes ahead only if you have clearly asked for that yourself. The rest is skipped, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
-When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a judge:
+When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |
@@ -455,17 +455,18 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
 | Sites that commands in the sandbox connect to | | Yes | Yes |
-| Commands outside of the sandbox, pull requests, new experts and automatic work, standards for reviews | | | Yes |
+| Changes to a repository, as pull requests | Yes, for one repository | | Yes |
+| Commands outside of the sandbox, new experts and automatic work, standards for reviews | | | Yes |
 
 If you'd rather be asked each time, for example before a mail is sent, choose the tool in **Settings > Permissions** under **Always ask**, or all tools of its MCP server that don't say they only read. That counts more than everything that you have allowed, and in both modes.
 
-The same page lists what is always allowed and when it was last used. Take back what you don't need any more, or allow a site ahead. `*.example.com` stands for all sites below `example.com`.
+The same page lists all that is always allowed, first what holds everywhere and then by repository, and when it was last used. Take back what you don't need any more, or add a site. `*.example.com` stands for all sites below `example.com`.
 
 A shared expert can name what it uses, with `sites` and `mcpServers` in its `EXPERT.md`. That alone allows nothing. Its page shows what you haven't allowed yet, and one click allows it.
 
 An allowed site sees every address that is opened there, and whether a tool only reads is what its server says. So allow only what you trust.
 
-The judge decides about pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. The page lists what it let pass and what it stopped, and the conversation says how many there were. What it has stopped also stands below the reply. There you can allow exactly that once, and the work goes on. After three stops in a row, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The judge is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
+The model of the automatic mode checks pages, tools of MCP servers, commands outside of the sandbox and sites that commands in it want to reach. It reads what you have written, what tsukibito has passed on to the expert, and the step, but no results of tools, because those could contain orders. It sees a command, but not what a script in it does. It doesn't know the instructions of your experts and projects. **Automatic mode** below a conversation opens what it checked there, with its reasons, and the settings list the latest of all conversations. What was skipped also stands below the reply if the agent found no other way. There you can allow exactly that once, and the work goes on. After three steps in a row that it doesn't let pass, or twenty in all, the app asks you instead. Every decision takes a moment and some tokens, which count for the conversation on the page **Usage**. The model is Claude Haiku if Copilot or your Claude account offers it, because it made no mistake in our trials. Otherwise, as with Azure OpenAI, it is the model of the conversation. `permissions.model` chooses another one.
 
 ## Passwords, keys and tokens
 

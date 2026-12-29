@@ -19,6 +19,7 @@ import {
   page,
   paste,
   person,
+  posts,
   readyToSend,
   reply,
   send,
@@ -149,7 +150,7 @@ test(
     await send("Count, please");
     await card().getByText("Counted in bags").waitFor();
     await card().getByRole("button", { name: "Allow once" }).click();
-    await page.getByText("is finished.").waitFor();
+    await posts().waitFor();
     expect(existsSync(pears)).toBe(true);
 
     await person("Stock").click();

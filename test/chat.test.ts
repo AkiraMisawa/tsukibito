@@ -9,7 +9,7 @@ import {
   type CopilotSession,
   type PermissionHandler,
   type PermissionRequestResult,
-} from "@github/copilot-sdk";
+} from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { toAttachment } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
@@ -315,10 +315,24 @@ test("the judge decides once about the same connection of a command", { tags: ["
   expect(asked).toHaveLength(3);
 
   // What the user allows holds for all connections.
-  judged.allow(chat.id, chat.state.judged.open.map(({ id }) => id));
+  judged.allow(chat.id, judged.list(chat.id).flatMap(({ id, stopped }) => (stopped ? id : [])));
   await chat.send("Go on", "gpt-5");
   for (let count = 0; count < 2; count++) expect(await connect("a.invalid")).toEqual({ allowed: true });
   expect(asked).toHaveLength(3);
+});
+
+test("an agent that only tries the same again ends up with the user", { tags: ["SAFE-24"] }, async () => {
+  const decide = vi.fn(async (question: Question): Promise<Judgement> => ({
+    ...{ decision: "stop", reason: "It isn't needed." },
+    step: question as Step,
+  }));
+  const chat = openStub({}, { judge: { active: true, decide } as unknown as Judge });
+  const open = () => chat.review({ kind: "page", url: "https://a.invalid/" });
+  for (let count = 1; count < 20; count++) expect(await open()).toMatchObject({ allowed: false });
+  expect(chat.state.approvals).toEqual([]);
+  void open();
+  await expect.poll(() => chat.state.approvals).toMatchObject([{ kind: "page", doubt: "It isn't needed." }]);
+  expect(decide).toHaveBeenCalledOnce();
 });
 
 test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { tags: ["CHAT-13"] }, async () => {
@@ -328,12 +342,15 @@ test.skipIf(WITH_CLAUDE)("Copilot gets no answer that it doesn't wait for", { ta
   const spy = vi.spyOn(CopilotClient.prototype, "createSession");
   onTestFinished(() => spy.mockRestore());
   spy.mockImplementation(async function (this: CopilotClient, config) {
-    const onPermissionRequest: PermissionHandler = async (...given) => {
-      const answer = await config.onPermissionRequest!(...given);
+    const onRequest: PermissionHandler = async (...given) => {
+      const answer = await config.permissions!.onRequest!(...given);
       answers.push(answer as PermissionRequestResult);
       return answer;
     };
-    return (session = await createSession.call(this, { ...config, onPermissionRequest }));
+    return (session = await createSession.call(this, {
+      ...config,
+      permissions: { ...config.permissions, onRequest },
+    }));
   });
   const pages = ["a", "b", "c"].map((name) => openPage(`https://${name}.invalid/`));
   await restartWith({ words: ["Yes"], calls: pages });

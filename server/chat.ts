@@ -32,7 +32,11 @@ const ASK_AT = { inARow: 3, inAll: 20 };
 const LATEST = 3;
 
 /** What comes of a question that the user hasn't answered before. `doubt` is the same as in `Approval` */
-type Outcome = { kind: "pass" } | { kind: "stop"; reason: string } | { kind: "ask"; doubt?: string | null };
+type Outcome =
+  | { kind: "pass" }
+  /** `again` is whether the agent has tried it before */
+  | { kind: "stop"; reason: string; again?: boolean }
+  | { kind: "ask"; doubt?: string | null };
 
 type Listener = (event: ChatEvent) => void;
 
@@ -186,7 +190,10 @@ export class Chat {
    * agent waits no longer.
    */
   async review(action: Action, givenUp?: AbortSignal): Promise<Verdict> {
+    // What is stopped at the same time isn't what the agent does this instead of.
+    const stopped = this.#state.judged.open.map(({ id }) => id);
     const verdict = await this.#check(action, givenUp);
+    if (verdict.allowed && isStep(action) && this.#options.judged.skip(this.id, stopped)) this.showJudged();
     if (action.kind === "command" && verdict.allowed) {
       this.#commands = [...this.#commands, action.command].slice(-LATEST);
     }
@@ -222,7 +229,7 @@ export class Chat {
     if (this.#mayGoOn(question, givenUp)) return true;
     const outcome = await this.#decide(question, givenUp);
     if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return true;
-    if (outcome.kind === "stop") throw new Error(describeStop(outcome.reason));
+    if (outcome.kind === "stop") throw new Error(describeStop(outcome));
 
     const id = randomUUID();
     const answer = Promise.withResolvers<Decision>();
@@ -275,6 +282,13 @@ export class Chat {
     if (!judge.active || isRefused || permissions.mustAsk(question)) return { kind: "ask" };
     if (isCommand && access.foreign) return { kind: "ask" };
     if (scope && this.#judged.has(scope)) return { kind: "pass" };
+    const before = judged.again(this.id, question);
+    if (before !== null) {
+      this.showJudged();
+      // This ends an agent that does nothing but try again.
+      const inAll = ++this.#refusals.inAll;
+      return inAll >= ASK_AT.inAll ? { kind: "ask", doubt: before } : { kind: "stop", reason: before, again: true };
+    }
     const asking = { id: this.id, model: this.#state.model! };
     const signals = [this.#judging.signal, ...(givenUp ? [givenUp] : [])];
     const judgement = await judge.decide(question, asking, AbortSignal.any(signals));
@@ -370,9 +384,15 @@ export class Chat {
   }
 }
 
+/** Whether the agent gets on with its work by this. Looking into files that it may read doesn't count. */
+function isStep({ kind }: Action): boolean {
+  return kind === "page" || kind === "tool" || kind === "command";
+}
+
 /** What the model hears when the judge says no */
-function describeStop(reason: string): string {
-  return `The judge of the app stopped this, not the user: ${reason}\nFind another way that respects this, or go on without it. Don't get the same done by a detour. If you can't do without it, end with what you need and why. The user can allow it below your reply.`;
+function describeStop({ reason, again }: { reason: string; again?: boolean }): string {
+  if (again) return "The user sees this below your reply now and can allow it there. End your reply, and say what you need it for.";
+  return `The app stopped this, not the user: ${reason}\nFind another way that respects this, or go on without it. Don't get the same done by a detour. If you can't do without it, do the rest first and then try exactly this again. The user can then allow it below your reply.`;
 }
 
 /**

@@ -55,7 +55,7 @@ const [folder] = await packager({
     identityValidation: false,
     optionsForFile: () => ({ hardenedRuntime: false }),
     // The keychain gives Copilot's sign-in only to programs with the signature of GitHub.
-    ignore: "/node_modules/@github/",
+    ignore: "/node_modules/@microsoft/",
   },
 });
 

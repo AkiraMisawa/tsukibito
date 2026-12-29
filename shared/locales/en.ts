@@ -195,10 +195,11 @@ export const en = {
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
     comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
-    commentsLimits: (tokens: number) =>
-      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
+    commentsLimits: (tokens: number, asksBefore: boolean) =>
+      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are tested are published without asking you, as you have allowed for the repository."}`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
+    said: "Reason in the words of the expert",
     commandRights: "It runs outside of the sandbox, with all your rights.",
     network: "May commands in this conversation connect to this site?",
     latestCommands: "One of the latest commands wants to connect:",
@@ -218,21 +219,34 @@ export const en = {
       `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
     alwaysTool: (server: string) =>
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
+    alwaysChange: (place: string) =>
+      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. You are still asked about changes that aren't tested and before anything is merged. Secrets are kept back.`,
+    neverUntested: "You are asked about a change that isn't tested each time, also where you always allow changes.",
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
-    doubt: (reason: string) => `The judge leaves this to you: ${reason}`,
-    noJudgement: "The judge gave no answer, so this is up to you.",
+    doubt: (reason: string) => `Why it didn't go ahead by itself: ${reason}`,
+    noJudgement: "It couldn't be checked automatically, so this is up to you.",
     eachTime: "You want to be asked about this each time. The settings change that.",
     deny: "Deny",
   },
 
-  /** What the judge has stopped */
-  stopped: {
-    label: "Stopped by the judge",
-    title: "The judge stopped this",
-    allow: "Allow once and go on",
-    allowChosen: (count: number) => `Allow the chosen ${count === 1 ? "one" : count} once and go on`,
+  /** What the automatic mode has checked in a conversation */
+  checks: {
+    /** Below the conversation */
+    open: (skipped: number) => (skipped > 0 ? `Automatic mode, ${skipped} skipped` : "Automatic mode"),
+    title: "Checked automatically",
     close: "Close",
+    skipped: (count: number) => `Skipped: ${count}`,
+    passed: (count: number) => `Went ahead: ${count}`,
+    count: (count: number) => `${count}`,
+    commands: "Commands outside of the sandbox",
+    connections: (site: string) => `Commands that connect to ${site}`,
+    allowedLater: "Skipped, then allowed by you",
+    settings: "Permission settings",
+    /** Below a reply that needs something that was skipped */
+    notDone: "Not done yet",
+    allow: "Allow once and go on",
+    allowAll: (count: number) => `Allow all ${count} once and go on`,
     /** What the user says with it */
     goAhead: (count: number): string =>
       count === 1 ? "I allow this. Do exactly that, and go on." : "I allow these. Do exactly that, and go on.",
@@ -251,7 +265,6 @@ export const en = {
     none: "None of them",
     sendOwn: "Send this answer",
     askFirst: "Ask before deciding",
-    seeWork: "See the work of this expert",
     close: "Close without an answer",
   },
 
@@ -271,11 +284,28 @@ export const en = {
     remove: (name: string) => `Take ${name} out of the message`,
   },
 
+  /** Of a change, before the user allows it */
+  tests: {
+    label: "Tests of this change",
+    untested: "Not tested",
+    partly: "Tested only in part",
+    none: "No command has tested this change.",
+    unneeded: "It changes only texts and pictures, so there is nothing to test.",
+    results: {
+      passed: () => "Passed",
+      failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
+      outdated: () => "Ran before the last change",
+      hidden: () => "Result unknown",
+      "not-run": () => "Not run",
+    },
+    allow: "Allow without tests",
+  },
   change: {
     tooLong: "This difference is too long to show here.",
     see: "See the pull request",
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
+    unasked: "Published without asking you, as you have allowed for this repository",
     takesIn: (base: string) =>
       `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
     conflicts: (files: string[]) =>
@@ -301,6 +331,7 @@ export const en = {
     onComments: {
       label: "Go on with the pull request by itself",
       begins: "With failed checks, conflicts and comments of the team. It asks before it publishes.",
+      publishes: "With failed checks, conflicts and comments of the team. Tested changes go out unasked.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
@@ -889,12 +920,8 @@ export const en = {
     new: "New conversation",
     newRequest: "New request",
     startedByItself: "Started by itself",
-    results: {
-      done: "is finished.",
-      waiting: "needs a reply.",
-      failed: "could not be finished.",
-      replied: "has an answer for you.",
-    },
+    /** How the work of an expert has ended, if it isn't done */
+    results: { waiting: "Needs a reply.", failed: "Could not be finished." },
     resumed: "This was interrupted in the middle. The work goes on from there.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
@@ -973,7 +1000,7 @@ export const en = {
     allowFolder: (path: string) => `Allow reading ${path}`,
     uses: "What it uses",
     usesHint:
-      "Its file names these. What you allow here goes ahead without a question or a judge, for the other experts, too. That doesn't include tools that can change something.",
+      "Its file names these. What you allow here goes ahead without a question or a check, for the other experts, too. That doesn't include tools that can change something.",
     useAllowed: "Allowed",
     allowUses: (count: number) => (count === 1 ? "Allow the chosen one" : `Allow the chosen ${count}`),
     foldersMissing: (names: string) => `This expert can't read these folders yet: ${names}`,
@@ -1047,6 +1074,14 @@ export const en = {
     noRequests: "No threads yet. Each topic that you ask about in the conversation appears here.",
     /** Who works on a thread */
     crew: { lead: "In charge", helps: "Helps" },
+    /** The window beside a link to a thread */
+    peek: {
+      earlier: (count: number) => (count === 1 ? "1 earlier step" : `${count} earlier steps`),
+      later: (count: number) => `${count} more`,
+      review: "See the pull request",
+      answer: "Answer in the thread",
+      open: "Open the thread",
+    },
     /** The list of threads */
     list: {
       find: "Search the threads",
@@ -1326,11 +1361,11 @@ export const en = {
       auto: {
         name: "Automatic",
         about:
-          "What you have always allowed goes ahead. A judge, which is a model, looks at all other pages, tools and commands outside of the sandbox, and lets pass what your request needs. A tool that can change something passes only if you have clearly asked for that, and you are always asked about commands that can't be undone. What it stops isn't done. tsukibito or the expert hears why and looks for another way, and you can still allow it below the reply.",
+          "A model checks each page, tool and command outside of the sandbox, and only what your request needs goes ahead. The list below can stay empty. A tool that can change something goes ahead only if you have clearly asked for that. If the work can't do without something that was skipped, you can allow it below the reply.",
       },
       allowlist: {
         name: "Only what I allow",
-        about: "What you have always allowed goes ahead, and you are asked about everything else. No model decides.",
+        about: "Only what is in the list below goes ahead, and you are asked about everything else. No model checks it.",
       },
     },
     homeFolder: {
@@ -1345,40 +1380,38 @@ export const en = {
       },
     },
     list: "Always allowed",
-    none: 'Nothing yet. When you are asked, you can choose "Always allow".',
+    listHint: 'When you are asked and choose "Always allow", it comes here. The rest is asked or checked each time.',
+    everywhere: "Everywhere",
+    byRepository: "By repository",
     tools: (server: string) => `Tools of ${server} that only read`,
-    used: (count: number, last: string) => (count === 1 ? `Used once, ${last}` : `Used ${count} times, last ${last}`),
-    unused: "Not used yet",
+    repository: () => "Opening pull requests and adding to them",
+    used: (since: string, count: number, last: string) =>
+      `Since ${since}, used ${count === 1 ? "once" : `${count} times`}, last ${last}`,
+    unused: (since: string) => `Since ${since}, not used yet`,
     old: "Not used for over 3 months. Do you still need it?",
     remove: "Take back",
     removeOf: (target: string) => `Take back ${target}`,
     removed: "Taken back",
     undo: "Undo",
     undoOf: (target: string) => `Allow ${target} again`,
-    ahead: "Allow a site ahead",
+    ahead: "Add a site",
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
-    hint: "In both modes, you are asked about pull requests, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down.",
     ask: "Always ask",
-    askHint: "You are asked about these each time, whatever else is allowed, and also in the automatic mode.",
+    askHint: "In both modes, you are asked about changes that aren't tested, pull requests to repositories that aren't allowed above, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down. The tools that you add here are asked about each time, too, whatever else is allowed.",
+    askedSince: (since: string) => `Since ${since}`,
     askAbout: "Ask about",
     changes: (server: string) => `${server}: all tools that don't say they only read`,
     choose: "Choose a tool",
     addAsk: "Always ask",
-    askOf: (tool: string) => `Always ask about ${tool}`,
+    removeAsk: "Take back",
     removeAskOf: (tool: string) => `No longer always ask about ${tool}`,
     noServer: "The settings have no such MCP server any more.",
-    judged: "What the judge decided",
-    stopped: "Stopped",
-    allowedLater: "Stopped, then allowed by you",
-    judgedHint: "It reads what you have written and the step, but no results. For a tool that only reads, it decides once in a conversation. What it uses is on the usage page.",
-    noneJudged: "Nothing yet.",
-    allJudged: (count: number) => `Show all ${count}`,
-    allowAlways: "Always allow",
-    allowAlwaysOf: (target: string) => `Always allow ${target}`,
-    /** Below a conversation */
-    judgedHere: (passed: number, stopped: number) =>
-      `Judge: ${[passed && `${passed} passed`, stopped && `${stopped} stopped`].filter(Boolean).join(", ")}`,
+    record: "Record",
+    recordHint: "Open it only if you want to know. There is nothing to look after.",
+    judged: "What the automatic mode checked",
+    skipped: "Skipped",
+    judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
   secrets: {
     /** What people call them, for finding them in a message */
@@ -1420,6 +1453,9 @@ export const en = {
     kept: (count: number) => (count === 1 ? "1 secret kept back" : `${count} secrets kept back`),
   },
   settings: {
+    /** Leads to the page from which the user has come. `title` is that of the conversation, if it was one */
+    back: "Back",
+    backTo: (title: string) => `Back to ${title}`,
     views: { label: "Ways to edit", page: "Page", json: "JSON" },
     search: "Search settings",
     notFound: "No setting matches.",
@@ -1554,8 +1590,8 @@ export const en = {
       },
       "permissions.mode": { title: "When you are asked", help: "How the app decides about pages, tools and commands." },
       "permissions.model": {
-        title: "Model of the judge",
-        help: "It decides in the automatic mode. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
+        title: "Model for the automatic mode",
+        help: "It checks each step. A small one is fast and takes few tokens, but the smallest ones can let a wrong step pass.",
       },
       "sandbox.homeFolder": {
         title: "What commands can read",

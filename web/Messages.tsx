@@ -19,6 +19,7 @@ import type { Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { useKept } from "./useWayBack.ts";
 
 const GraphView = lazy(() => import("./GraphView.tsx"));
 
@@ -26,7 +27,12 @@ const FOLLOW_DISTANCE_PX = 80;
 /** Room above the start of a long question */
 const QUESTION_MARGIN_PX = 16;
 
+/** What is at the top of the view: a part of the conversation, and how much of it is above */
+type Spot = { index: number; above: number };
+
 type Props = {
+  /** Names the conversation */
+  place: string;
   /** Whether it stands beside another conversation, which is what the page is about */
   inPane: boolean;
   messages: Message[];
@@ -69,14 +75,16 @@ export type Placed = {
 };
 
 export function Messages(props: Props) {
-  const { inPane, person, running, activity, opening, questions, children } = props;
+  const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  /** Where the user goes on reading, until they scroll. Not set if they haven't come back from the settings */
+  const spot = useRef(useKept(`${place} spot`, readSpot));
+  const following = useRef(!spot.current);
   const lastTop = useRef(0);
   const asked = useRef(0);
 
@@ -84,7 +92,25 @@ export function Messages(props: Props) {
   function follow() {
     // The user may have scrolled just now. The browser reports it later.
     noticeScroll();
-    if (following.current) scrollToEnd();
+    if (spot.current) scrollToSpot(spot.current);
+    else if (following.current) scrollToEnd();
+  }
+
+  function readSpot(): Spot | undefined {
+    if (following.current) return undefined;
+    const { top } = scroller.current!.getBoundingClientRect();
+    const parts = [...content.current!.children].map((part) => part.getBoundingClientRect());
+    const index = parts.findIndex(({ bottom }) => bottom > top);
+    return index === -1 ? undefined : { index, above: top - parts[index]!.top };
+  }
+
+  /** What is above can still get longer, for example when a graph appears. */
+  function scrollToSpot({ index, above }: Spot) {
+    const part = content.current!.children[index];
+    if (!part) return;
+    const element = scroller.current!;
+    element.scrollBy({ top: part.getBoundingClientRect().top - element.getBoundingClientRect().top + above });
+    lastTop.current = element.scrollTop;
   }
 
   function scrollToEnd() {
@@ -97,6 +123,8 @@ export function Messages(props: Props) {
 
   // Whoever sends a message wants to see the reply.
   useLayoutEffect(() => {
+    if (sent === 0 && spot.current) return;
+    spot.current = undefined;
     following.current = true;
     scrollToEnd();
   }, [sent]);
@@ -128,6 +156,7 @@ export function Messages(props: Props) {
   function noticeScroll() {
     const { scrollTop, scrollHeight, clientHeight } = scroller.current!;
     const distance = scrollHeight - scrollTop - clientHeight;
+    if (scrollTop !== lastTop.current) spot.current = undefined;
     if (scrollTop < lastTop.current) {
       // Even a little way up means reading back, as a scroll begins small. When the content gets
       // shorter the view moves up by itself, but stays at the end.
@@ -290,6 +319,8 @@ type LineProps = {
   person: Person;
   /** Whether the same person has just spoken. The face and the name are then left out */
   goesOn?: boolean;
+  /** Which thread it comes from, if not this one */
+  topic?: ReactNode;
   /** The words that the user can reply to */
   said?: string;
   /** The request that they belong to, if they stand in a conversation of tsukibito */
@@ -298,12 +329,13 @@ type LineProps = {
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, said, request, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, topic, said, request, children }: LineProps) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
   const about: Omit<Said, "text"> = { name, request: request ?? null };
   return (
     <div className="line" data-said={said === undefined ? undefined : JSON.stringify(about)}>
+      {topic}
       {goesOn ? <span /> : <Face shape={shape} />}
       <div>
         {!goesOn && (

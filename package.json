@@ -28,7 +28,7 @@
     "@ex-grid/data": "^0.8.0",
     "@ex-grid/sheet-engine": "^0.8.0",
     "@ex-grid/sheet-xlsx": "^0.8.0",
-    "@github/copilot-sdk": "^1.0.34",
+    "@microsoft/copilot-sdk": "^2.0.16",
     "@hono/node-server": "^2.2.0",
     "diff": "^9.0.0",
     "hono": "^5.0.6",

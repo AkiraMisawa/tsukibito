@@ -1,13 +1,29 @@
 import type { HookCallback, HookInput, Options } from "@anthropic-ai/claude-agent-sdk";
 import type { CommandRun } from "../engine.ts";
 
+/** The result of a command, which the types of the SDK leave open */
+type Result = {
+  stdout: string;
+  stderr: string;
+  interrupted?: boolean;
+  backgroundTaskId?: string;
+  /** Set for exit code 1 of programs such as "diff" and "grep", which Claude Code doesn't take for a failure */
+  returnCodeInterpretation?: string;
+};
+
 /** How the error of a command begins */
 const EXIT_CODE = /^Exit code (\d+)\n?/;
 
-/** Tells the app about every command in the sandbox that has ended, and the model what the app says to it. */
-export function commandHooks(afterCommand: (run: CommandRun) => Promise<string | null>): Options["hooks"] {
+/**
+ * Tells the app about every command that has ended, and the model what the app says to it.
+ * `hasSandbox` tells whether commands run in a sandbox unless they leave it.
+ */
+export function commandHooks(
+  hasSandbox: boolean,
+  afterCommand: (run: CommandRun) => Promise<string | null>,
+): Options["hooks"] {
   const hook: HookCallback = async (input) => {
-    const run = toRun(input);
+    const run = toRun(input, hasSandbox);
     const additionalContext = run && (await afterCommand(run));
     if (!additionalContext) return {};
     const hookEventName = input.hook_event_name as "PostToolUse" | "PostToolUseFailure";
@@ -17,16 +33,18 @@ export function commandHooks(afterCommand: (run: CommandRun) => Promise<string |
   return { PostToolUse: hooks, PostToolUseFailure: hooks };
 }
 
-function toRun(input: HookInput): CommandRun | null {
+function toRun(input: HookInput, hasSandbox: boolean): CommandRun | null {
   if (input.hook_event_name !== "PostToolUse" && input.hook_event_name !== "PostToolUseFailure") return null;
-  const given = input.tool_input as { command: string; dangerouslyDisableSandbox?: boolean };
-  if (given.dangerouslyDisableSandbox) return null;
+  const { command, dangerouslyDisableSandbox } = input.tool_input as { command: string; dangerouslyDisableSandbox?: boolean };
+  const sandboxed = hasSandbox && !dangerouslyDisableSandbox;
   if (input.hook_event_name === "PostToolUse") {
-    const { stdout, stderr } = input.tool_response as { stdout: string; stderr: string };
-    return { command: given.command, output: `${stdout}\n${stderr}`, exitCode: 0 };
+    const { stdout, stderr, interrupted, backgroundTaskId, returnCodeInterpretation } = input.tool_response as Result;
+    // It goes on in the background, or was stopped.
+    if (interrupted || backgroundTaskId) return null;
+    return { command, output: `${stdout}\n${stderr}`, exitCode: returnCodeInterpretation ? 1 : 0, sandboxed };
   }
   // Without a code, the command was stopped.
   const [start, code] = EXIT_CODE.exec(input.error) ?? [];
   if (start === undefined) return null;
-  return { command: given.command, output: input.error.slice(start.length), exitCode: Number(code) };
+  return { command, output: input.error.slice(start.length), exitCode: Number(code), sandboxed };
 }

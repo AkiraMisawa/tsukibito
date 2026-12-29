@@ -32,7 +32,7 @@ function note(side: Side, { id, method, params, error }: Message): void {
 
 // The SDK brings this module along.
 const { resolve } = createRequire(import.meta.url);
-const pipes: Pipes = createRequire(resolve("@github/copilot-sdk"))("vscode-jsonrpc/node");
+const pipes: Pipes = createRequire(resolve("@microsoft/copilot-sdk"))("vscode-jsonrpc/node");
 const { listen } = pipes.StreamMessageReader.prototype;
 const { write } = pipes.StreamMessageWriter.prototype;
 pipes.StreamMessageReader.prototype.listen = function (listener) {

@@ -10,8 +10,6 @@ type Props = {
   pullRequests: PullRequest[];
   /** Who works on them */
   name: string;
-  /** Where to see that work, if it isn't on the screen */
-  work?: string;
   /** Whether the expert can go on. A conversation knows its model only a moment after the page is there */
   ready: boolean;
   /** Has the expert go on with them. */
@@ -22,7 +20,7 @@ type Props = {
 };
 
 /** Lets the user decide what happens with failed checks, conflicts and comments. */
-export function FixCard({ pullRequests, name, work, ready, onFix, onAnswer, onLeave }: Props) {
+export function FixCard({ pullRequests, name, ready, onFix, onAnswer, onLeave }: Props) {
   const texts = useTexts();
   const { fix, inquiry } = texts;
   const [written, setWritten] = useState("");
@@ -68,11 +66,6 @@ export function FixCard({ pullRequests, name, work, ready, onFix, onAnswer, onLe
         </ul>
       </div>
       <div className="choices">
-        {work && (
-          <a className="plain" href={work}>
-            {inquiry.seeWork}
-          </a>
-        )}
         <button type="button" className="plain" onClick={onLeave}>
           {fix.leave}
         </button>

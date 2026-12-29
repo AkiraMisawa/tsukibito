@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
 import { brotliCompressSync, deflateSync, gzipSync, zstdCompressSync } from "node:zlib";
-import { CopilotClient } from "@github/copilot-sdk";
+import { CopilotClient, RuntimeConnection } from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { Door as ClaudeDoor } from "../server/claude/door.ts";
@@ -119,16 +119,21 @@ test("hides secrets from the models of Copilot that keep a connection open", { t
   });
   const client = new CopilotClient({
     mode: "empty",
-    baseDirectory: join(home, "copilot"),
-    workingDirectory: home,
-    requestHandler: new CopilotDoor(hide),
+    runtime: RuntimeConnection.forSpawnedStdio({
+      baseDirectory: join(home, "copilot"),
+      workingDirectory: home,
+    }),
+    models: { requestHandler: new CopilotDoor(hide) },
   });
   const session = await client.createSession({
     sessionId: "chat-1",
-    model: "gpt-x",
-    availableTools: [],
-    provider: { type: "openai", baseUrl: url, apiKey: "k", wireApi: "responses", transport: "websockets" },
-    onPermissionRequest: () => ({ kind: "reject" }),
+    model: "fake/gpt-x",
+    tools: { availableTools: [] },
+    inference: {
+      providers: [{ name: "fake", type: "openai", baseUrl: url, apiKey: "k", wireApi: "responses", transport: "websockets" }],
+      models: [{ id: "gpt-x", provider: "fake" }],
+    },
+    permissions: { onRequest: () => ({ kind: "reject" }) },
   });
   // Windows can't remove the folder of the test while the client runs in it.
   const reply = await session.sendAndWait("a secret").finally(() => client.stop());
