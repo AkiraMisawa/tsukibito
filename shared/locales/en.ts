@@ -105,6 +105,7 @@ export const en = {
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
     "task-limit": (limit: string) =>
       `Stopped, because the tasks that experts begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "task-changed": () => "This task has changed again since, so this can't be undone here.",
     "task-not-begun": () =>
       "The expert hasn't begun by itself, because automatic work is stopped or has used today's tokens. The task is in the plan.",
     "task-not-found": () => "This task doesn't exist any more.",
@@ -194,6 +195,7 @@ export const en = {
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
     read_knowledge: "Looking through the knowledge of the experts",
+    manage_tasks: "Looking at your tasks",
     save_to_project: "Keeping something in the project",
     read_from_project: "Reading what the project keeps",
     find_requests: "Looking through past requests",
@@ -345,6 +347,8 @@ export const en = {
       failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
       outdated: () => "Ran before the last change",
       hidden: () => "Result unknown",
+      empty: () => "Ran no test",
+      "no-test": () => "Tests nothing",
       stopped: () => "Stopped by the sandbox",
       "not-run": () => "Not run",
     },
@@ -901,6 +905,17 @@ export const en = {
     moved: (title: string, day: string) => `"${title}" is planned for ${day}.`,
     dueChanged: (title: string, until: string) => `"${title}" has to be done ${until} now.`,
     undo: "Undo",
+
+    /** What tsukibito has changed */
+    edits: {
+      added: "New task",
+      changed: "Changed",
+      finished: "Done",
+      reopened: "Open again",
+      deleted: "Deleted",
+      undone: "Undone",
+      planned: (day: string, time: string) => `planned for ${day}, ${time}`,
+    },
 
     forToday: "Today",
     nothingToday: "Nothing is left for today.",

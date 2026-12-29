@@ -11,6 +11,7 @@ import {
 } from "react";
 import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
 import type { SavedFile } from "../shared/projects.ts";
+import type { TaskEdit } from "../shared/tasks.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
@@ -57,6 +58,8 @@ type Props = {
   renderTrials: (trials: Trial[]) => ReactNode;
   /** Shows the steps of the work where they were named */
   renderSteps: (message: Message) => ReactNode;
+  /** Shows what tsukibito has changed about the user's tasks */
+  renderEdits: (edits: TaskEdit[]) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
   renderNotes: (message: Message) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
@@ -86,7 +89,8 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, renderOpened, renderTrials, renderSteps, renderNotes } = props;
+  const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
+  const { renderSteps, renderEdits, renderNotes } = props;
   const { queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -241,6 +245,8 @@ export function Messages(props: Props) {
           renderOpened(message)
         ) : message.trials ? (
           renderTrials(message.trials)
+        ) : message.edits ? (
+          renderEdits(message.edits)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

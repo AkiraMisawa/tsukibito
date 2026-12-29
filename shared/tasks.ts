@@ -2,6 +2,9 @@ import type { Workday } from "./plan.ts";
 
 // What the user has to do, shared by the server and the UI. Days and times are described in days.ts.
 
+/** What a new task takes, in minutes, until somebody says it */
+export const USUAL_MINUTES = 60;
+
 export type TaskDraft = {
   title: string;
   /** Who asked for it. Empty if nobody did */
@@ -47,6 +50,24 @@ export type TaskList = {
   /** Days without work, in addition to those that the settings leave out */
   daysOff: string[];
 };
+
+/** When the plan begins with a task: the day, and minutes since midnight */
+export type PlannedAt = { day: string; at: number };
+
+/** What tsukibito has changed about a task. null where there was none before, or is none any more */
+export type TaskEdit = {
+  before: Task | null;
+  after: Task | null;
+  /** null if the plan had or has no time for it */
+  planned: { before: PlannedAt | null; after: PlannedAt | null };
+};
+
+/** Whether nothing about a task has changed */
+export function isSameTask(one: Task | null, other: Task | null): boolean {
+  const facts = (task: Task | null) =>
+    JSON.stringify(task && Object.entries(task).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return facts(one) === facts(other);
+}
 
 /** Whether an expert begins with a task when the user agrees, by itself, or never */
 export const taskModes = ["ask", "auto", "never"] as const;

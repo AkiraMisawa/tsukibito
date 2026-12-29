@@ -36,6 +36,7 @@ import { standardSchema } from "./standards.ts";
 import { fileChangeSchema, settingChangeSchema, viewSettings } from "./settings.ts";
 import {
   dayOffSchema,
+  editSchema,
   helperSchema,
   taskChangeSchema,
   taskModeSchema,
@@ -528,6 +529,11 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   app.post("/api/tasks", async (c) => {
     return c.json({ id: host.tasks.add(await readBody(c, taskSchema)) }, 201);
+  });
+
+  app.post("/api/tasks/undo", async (c) => {
+    host.tasks.undo(await readBody(c, editSchema));
+    return c.body(null, 204);
   });
 
   app.post("/api/tasks/days-off", async (c) => {

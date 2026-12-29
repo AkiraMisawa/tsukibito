@@ -20,12 +20,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // added 1,100 for an expert, and looking for the cause of a failure 200 for each.
 // Trying web apps added 1,100 for an expert with repositories, most of it the search for its two tools.
 // Using web pages in the browser added the same search, 600, for an expert that has no other rare tool.
+// Reading and changing tasks added 1,300 for tsukibito.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 10_200],
+  ["tsukibito", {}, 11_500],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_200],
-  ["tsukibito in a project", { project: "move" }, 13_900],
+  ["tsukibito in a project", { project: "move" }, 15_200],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_200 : 19_600],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_800 : 26_600],
 ] as const)(

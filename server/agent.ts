@@ -18,6 +18,7 @@ import type {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
+import type { Situation } from "../shared/plan.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
 import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
@@ -90,6 +91,7 @@ import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
 import { SecretGuard } from "./secretGuard.ts";
+import { TaskDesk } from "./taskDesk.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
 import { managerTools, projectTools, requestTools, reviewerTools } from "./tools.ts";
@@ -145,6 +147,8 @@ type AgentOptions = {
   parallelRequests: () => number;
   permissions: () => Config["permissions"];
   tasks: Tasks;
+  /** What the plan for the tasks is made for */
+  situation: () => Promise<Situation>;
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
   /** The browser of the app, which it only has in a window of its own */
@@ -209,6 +213,7 @@ export class Agent {
   readonly standards: Standards;
   readonly reviewRequests: ReviewRequests;
   readonly helpers: TaskHelpers;
+  readonly desk: TaskDesk;
   readonly notes: NoteLog;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
@@ -246,7 +251,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, situation, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -318,6 +323,7 @@ export class Agent {
       }),
     };
     this.#commentTokens = tokensPerDay.comments;
+    this.desk = new TaskDesk({ tasks, situation, leave: (id) => this.leaveTask(id) });
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
       repositories: () => [...this.#knownRepositories().map(({ address }) => address), ...reviews.repositories],
@@ -1070,8 +1076,8 @@ export class Agent {
   }
 
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {
-    this.testRuns.note(chatId, run);
     const copies = this.#copiesFor(chatId);
+    this.testRuns.note(chatId, run, copies);
     this.solutions.note(chatId, run, copies);
     this.unsolved.note(chatId, run, copies);
     return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
