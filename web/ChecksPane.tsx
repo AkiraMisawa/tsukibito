@@ -36,7 +36,7 @@ export function ChecksPane({ chatId, judged, running, onAllow, onClose, onError 
   const passed = checks.filter(({ stopped }) => !stopped);
   const groups = Map.groupBy(passed, ({ step }) => describeGroup(step, texts));
   return (
-    <aside className="panel pane checks" aria-label={texts.title}>
+    <aside className="panel pane beside checks" aria-label={texts.title}>
       <Edge of="pane" />
       <header>
         <h2 title={texts.title}>{texts.title}</h2>

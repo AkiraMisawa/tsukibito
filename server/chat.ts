@@ -9,6 +9,7 @@ import {
   type Message,
   type OpenedAccess,
   type Question,
+  type WebAppView,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import { targetOf, type Target } from "../shared/permissions.ts";
@@ -223,6 +224,11 @@ export class Chat {
   showJudged(): void {
     const { judged, offers } = this.#options;
     this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
+  }
+
+  /** Called with every change of the web app that the expert tries. */
+  showWebApp(webApp: WebAppView): void {
+    this.#publish({ type: "webApp", webApp });
   }
 
   /**

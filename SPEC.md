@@ -197,11 +197,14 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Web apps
 
-- **WEB-1** In the desktop app, an expert tries a web app that it changes, in a browser that the user doesn't see. It names the command that starts the server in its copy, and the app opens the page as soon as the server answers. If it doesn't, the expert learns what the server has said.
+- **WEB-1** In the desktop app, an expert tries a web app that it changes, in a browser of its own. It names the command that starts the server in its copy, and the app opens the page as soon as the server answers. If it doesn't, the expert learns what the server has said.
 - **WEB-2** The server runs without a question in a sandbox that shows it what commands see (**DEV-4**). It writes only to the copy and to temporary files, and reaches neither the network nor other servers on this computer, only a second one of its own. On a computer without this sandbox, it is a command outside of it (**DEV-5**).
-- **WEB-3** Only this computer reaches the server. The app stops one that also answers others, and tells the expert why. The server ends with the conversation, with the app, when the expert starts another one, and 15 minutes after its last use.
+- **WEB-3** Only this computer reaches the server. The app stops one that also answers others, and tells the expert why. The server ends with the conversation, with the app, when the expert starts another one, when the user stops it, and 15 minutes after its last use, unless the user looks at it then.
 - **WEB-4** A page reaches only the server that it comes from. What it would load or open elsewhere, the browser doesn't, and the expert learns the address. The browser shows the user no questions of a page, and forgets everything when the page is closed.
-- **WEB-5** The expert reads a page as text, with its errors and what the server has said since the last time. It presses, types, picks an option, or waits for a text, in several steps at once. If one fails, the rest isn't done, and the expert learns why. It gets a picture only if it asks for one.
+- **WEB-5** The expert reads a page as text, with its errors and what the server has said since the last time. It presses, types, picks an option, waits for a text, or changes the width of the page, in several steps at once. If one fails, the rest isn't done, and the expert learns why. It gets a picture only if it asks for one.
+- **WEB-6** The page stands beside the conversation in the desktop app until the user closes it there, and in the thread of a project once the user opens it. The user goes back and forward, reloads it, opens another address of the web app, and has it as wide as a tablet or a phone. Below the page stands what the expert does on it, and what it is about to press is marked. The user can also read what the server says. Nothing of the app is hidden behind the page.
+- **WEB-7** Whoever presses or types something on the page while the expert is at work takes it over. The expert waits until the user gives it back or the reply ends, takes no further steps then, and sees the page as the user has left it.
+- **WEB-8** The user stops the server and starts it again without a model. The expert learns that it was stopped.
 
 ## Reviews
 

@@ -16,8 +16,9 @@ const START_LIMIT_MS = 90_000;
 const ASK_AGAIN_MS = 100;
 /** How long an address of this computer has to answer */
 const ADDRESS_LIMIT_MS = 1000;
-/** Characters of what the server says */
+/** Characters of what the server says, for the model at once and for the user */
 const LOG_LENGTH = 3000;
+const WHOLE_LOG_LENGTH = 20_000;
 
 const WINDOWS = process.platform === "win32";
 
@@ -54,6 +55,7 @@ export class WebServer {
   /** Leads to the file in `DOOR` */
   readonly #bridge: Server | undefined;
   #log = "";
+  #wholeLog = "";
   #problem: string | undefined;
 
   private constructor(ports: [number, number], child: ChildProcess, temporary: string, bridge?: Server) {
@@ -62,7 +64,10 @@ export class WebServer {
     this.#child = child;
     this.#temporary = temporary;
     this.#bridge = bridge;
-    const note = (text: Buffer) => (this.#log = (this.#log + text.toString()).slice(-LOG_LENGTH));
+    const note = (text: Buffer) => {
+      this.#log = (this.#log + text.toString()).slice(-LOG_LENGTH);
+      this.#wholeLog = (this.#wholeLog + text.toString()).slice(-WHOLE_LOG_LENGTH);
+    };
     child.stdout!.on("data", note);
     child.stderr!.on("data", note);
     child.on("error", ({ message }) => (this.#problem = `It couldn't start: ${message}`));
@@ -130,6 +135,16 @@ export class WebServer {
     // On Linux, the sandbox has a network of its own.
     const place = this.#bridge ? null : await findOpenPlace(this.#ports);
     if (place) throw new Error(`Other computers can reach it at ${place}. Have it listen on 127.0.0.1 only`);
+  }
+
+  /** Calls this once it has ended, and has said everything. */
+  onEnd(listener: () => void): void {
+    this.#child.on("close", listener);
+  }
+
+  /** All that it has said lately */
+  get log(): string {
+    return stripVTControlCharacters(this.#wholeLog).trim();
   }
 
   /** What it has said since the last time */

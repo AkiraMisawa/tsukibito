@@ -51,6 +51,8 @@ type Props = {
   renderResult: (result: RequestResult) => ReactNode;
   /** Shows a result where it was saved */
   renderFile: (saved: SavedFile) => ReactNode;
+  /** Shows a web app that was started here. */
+  renderWebApp: (name: string) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
   queue: Message[];
   /** Why the messages wait */
@@ -78,7 +80,7 @@ export type Placed = {
 
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
-  const { renderRequest, renderResult, renderFile, queue, queueNote, onTakeBack, sent, placed } = props;
+  const { renderRequest, renderResult, renderFile, renderWebApp, queue, queueNote, onTakeBack, sent, placed } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
@@ -227,6 +229,8 @@ export function Messages(props: Props) {
           renderRequest(message)
         ) : message.saved ? (
           renderFile(message.saved)
+        ) : message.role === "webApp" ? (
+          renderWebApp(message.text)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

@@ -230,7 +230,13 @@ export class Agent {
     home: string,
     { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
   ) {
-    this.webApps = openView ? new WebApps(openView) : null;
+    this.webApps = openView
+      ? new WebApps({
+          openView,
+          onChange: (id, webApp) => this.#chats.get(id)?.showWebApp(webApp),
+          isAtWork: (id) => this.#chats.get(id)?.state.running ?? false,
+        })
+      : null;
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
@@ -1491,6 +1497,7 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
+        if (event.type === "finished") this.webApps?.rest(id);
         this.#dispatcher.notice(chat, event);
       },
     });

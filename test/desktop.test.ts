@@ -285,7 +285,8 @@ test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-
   const forge = await startForge();
   write("desktop/experts/dev/EXPERT.md", `---\nname: Developer\ndescription: Work about web apps\nrepositories: [${forge.address}]\n---\n`);
   const app = { repository: "pricer", command: "node server.mjs $PORT", path: `/?elsewhere=${elsewhere}` };
-  const steps = ["press Elsewhere", "press Delete", "press Leave"];
+  // A page that is wider than its place gets smaller, and is still pressed at the right place.
+  const steps = ["press Elsewhere", "width 1600", "press Delete", "press Leave"];
   const calls = [
     { name: "open_repository", args: { repository: "pricer" } },
     { name: "start_web_app", args: app },
@@ -302,6 +303,61 @@ test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-
   expect(body).toMatch(/iVBORw0KGgo[\w+/=]{1000}/);
   const shown = await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isVisible()));
   expect(shown.toSorted()).toEqual([false, true]);
+});
+
+/** What the window shows of the page that the expert has opened, and how the user presses on it */
+const tried = {
+  /** Where it is in the window, or null if it is hidden */
+  place: (electron: ElectronApplication) =>
+    electron.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows().find((one) => one.isVisible())!;
+      return window.contentView.children.at(-1)?.getBounds() ?? null;
+    }),
+  /** Presses what has this text, as the mouse does. */
+  press: (electron: ElectronApplication, text: string) =>
+    electron.evaluate(async ({ webContents }, text) => {
+      const page = webContents.getAllWebContents().find((one) => one.getURL().endsWith("/orders"))!;
+      const find = `[...document.querySelectorAll("div")].find((one) => one.textContent === ${JSON.stringify(text)})`;
+      const { x, y } = await page.executeJavaScript(`(({ x, y }) => ({ x: x + 5, y: y + 5 }))(${find}.getBoundingClientRect())`);
+      for (const type of ["mouseDown", "mouseUp"] as const) {
+        page.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: "left", clickCount: 1 });
+      }
+    }, text),
+};
+
+test("the user sees the web app beside the conversation and takes it over", { tags: ["WEB-6", "WEB-7"] }, async () => {
+  const forge = await startForge();
+  write("desktop/experts/dev/EXPERT.md", `---\nname: Developer\ndescription: Work about web apps\nrepositories: [${forge.address}]\n---\n`);
+  const calls = [
+    { name: "open_repository", args: { repository: "pricer" } },
+    { name: "start_web_app", args: { repository: "pricer", command: "node server.mjs $PORT", path: "/orders" } },
+    { name: "use_web_app", args: { steps: ["wait plain pressed", "press Delete"] } },
+  ];
+  await restartWith({ words: ["Tried"], calls });
+  const { electron, window } = await openDesktop();
+  const body = askExpert(window, calls);
+  // What fails before it is needed is reported below.
+  body.catch(() => {});
+
+  const pane = window.getByRole("complementary", { name: "Web app: pricer" });
+  await pane.getByText("waits for “plain pressed”").waitFor();
+  const { x, y, width, height } = (await pane.locator(".place").boundingBox())!;
+  const [left, top, right, bottom] = [x, y, x + width, y + height].map(Math.round) as [number, number, number, number];
+  const beside = { x: left, y: top, width: right - left, height: bottom - top };
+  await expect.poll(() => tried.place(electron)).toEqual(beside);
+
+  await tried.press(electron, "Plain text");
+  await pane.getByText("You have the page. Developer waits.").waitFor();
+  await pane.getByRole("button", { name: "Give back to Developer" }).click();
+  const said = await body;
+  expect(said).toContain('The user has used the page. The steps from \\"press Delete\\" on were not taken');
+  expect(said).not.toContain("Delete it?");
+
+  // Closing the pane hides the page, which goes on.
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(() => tried.place(electron)).toBeNull();
+  await window.getByRole("button", { name: "Open beside" }).click();
+  await expect.poll(() => tried.place(electron)).toEqual(beside);
 });
 
 /** Offers builds from memory, as a release or a server of a company would. */
