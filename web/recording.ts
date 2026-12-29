@@ -1,10 +1,12 @@
 import { SAMPLE_RATE } from "../shared/speech.ts";
-import listenerUrl from "./listener.ts?worker&url";
+import { framesOf } from "./frames.ts";
 import { Pieces } from "./pieces.ts";
 
 const HEADER_BYTES = 44;
 /** A microphone that is switched off gives nothing but zeros. */
 const LONGEST_START_MS = 3000;
+/** One that was pulled out gives nothing more. */
+const LONGEST_END_MS = 1000;
 
 /** What makes calls pleasant takes away parts of words that a model needs. A quiet voice is made louder. */
 const UNFILTERED = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
@@ -16,7 +18,7 @@ export type Recording = {
   microphones: string[];
   /** How loud it was since the last call, from 0 to 1 */
   level: () => number;
-  /** Ends the recording and returns its last piece. */
+  /** Ends the recording and returns its last piece. Another one may come before that. */
   finish: () => Promise<Blob>;
   discard: () => void;
 };
@@ -64,35 +66,28 @@ export async function record(wanted: string | null, onPiece: (piece: Promise<Blo
   const known = await listMicrophones();
   const used = known.find(({ deviceId }) => deviceId === deviceOf(stream));
   const microphones = known.filter((each) => !isAlias(each));
-  const context = new AudioContext();
-  function discard() {
-    stop(stream);
-    if (context.state !== "closed") void context.close();
-  }
-  try {
-    await context.audioWorklet.addModule(listenerUrl);
-  } catch (error) {
-    discard();
-    throw error;
-  }
-  const listener = new AudioWorkletNode(context, "listener", {
-    numberOfOutputs: 0,
-    channelCount: 1,
-    channelCountMode: "explicit",
-  });
+  const discard = () => stop(stream);
   const pieces = new Pieces();
   let loudest = 0;
+  let rate = SAMPLE_RATE;
+  /** When the user has ended it. What they said before that may still be on its way, above all if the page is busy. */
+  let end = Infinity;
   const hasSound = Promise.withResolvers<void>();
-  listener.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-    loudest = Math.max(loudest, ...data.map(Math.abs));
-    if (loudest > 0) hasSound.resolve();
-    const piece = pieces.add(data);
-    if (piece) onPiece(toWav(piece, context.sampleRate));
-  };
-  context.createMediaStreamSource(stream).connect(listener);
-  // A Mac can take more than a second for that. Who speaks earlier loses the first words.
-  setTimeout(hasSound.resolve, LONGEST_START_MS);
-  await hasSound.promise;
+  async function hear() {
+    let delay = Infinity;
+    for await (const frame of framesOf(stream.getAudioTracks()[0]!)) {
+      rate = frame.rate;
+      loudest = Math.max(loudest, ...frame.samples.map(Math.abs));
+      if (loudest > 0) hasSound.resolve();
+      const piece = pieces.add(frame.samples);
+      if (piece) onPiece(toWav(piece, rate));
+      delay = Math.min(delay, performance.now() - frame.time);
+      if (frame.time + delay >= end) return;
+    }
+  }
+  const heard = hear();
+  // Who speaks before that loses the first words.
+  await atMost(LONGEST_START_MS, hasSound.promise);
 
   return {
     microphone: (microphones.find(({ groupId }) => groupId === used?.groupId) ?? used)?.label ?? "",
@@ -102,13 +97,18 @@ export async function record(wanted: string | null, onPiece: (piece: Promise<Blo
       loudest = 0;
       return level;
     },
-    finish: () => {
+    finish: async () => {
+      end = performance.now();
+      await atMost(LONGEST_END_MS, heard);
       discard();
-      return toWav(pieces.rest(), context.sampleRate);
+      return toWav(pieces.rest(), rate);
     },
     discard,
   };
 }
+
+const atMost = (longest: number, promise: Promise<void>) =>
+  Promise.race([promise, new Promise((resolve) => setTimeout(resolve, longest))]);
 
 /** Microphones have different rates. A decoder brings them to the one of the model without losing sounds. */
 async function toWav(samples: Float32Array<ArrayBuffer>, rate: number): Promise<Blob> {

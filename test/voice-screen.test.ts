@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { configPath } from "../server/config.ts";
 import type { Term } from "../shared/glossary.ts";
 import { ja } from "../shared/locales/ja.ts";
-import type { SpeechView } from "../shared/speech.ts";
+import { SAMPLE_RATE, type SpeechView } from "../shared/speech.ts";
 import { message, microphone, open, page, readyToSend, reply, tab } from "./browser.ts";
 import type { FakeSpeech } from "./fake-transcribe.ts";
 import { addExpert, write } from "./folders.ts";
@@ -14,6 +14,12 @@ import { PATIENCE_MS } from "./patience.ts";
 import { fakeSpeechModel, given, recording, startFakeHub, voice } from "./speech.ts";
 
 // Voice input on the screen, with a real recording from a pretended microphone.
+
+declare global {
+  interface Window {
+    MediaStreamTrackProcessor: new (given: object) => { readable: ReadableStream };
+  }
+}
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const press = () => button("Speak").click();
@@ -166,22 +172,47 @@ test("Esc throws the recording away, and Enter makes text of it", { tags: ["VOIC
 test("the recording shows once there is sound", { tags: ["VOICE-1"] }, async () => {
   await openReady("");
   await page.evaluate(() => {
-    const { prototype } = AudioContext;
-    const listen = prototype.createMediaStreamSource;
-    prototype.createMediaStreamSource = function (stream) {
-      const late = this.createGain();
-      late.gain.value = 0;
-      listen.call(this, stream).connect(late);
-      setTimeout(() => {
-        late.gain.value = 1;
-        Object.assign(window, { hasSound: true });
-      }, 1000);
-      return late as AudioNode as MediaStreamAudioSourceNode;
+    const Real = window.MediaStreamTrackProcessor;
+    async function start() {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      Object.assign(window, { hasSound: true });
+    }
+    window.MediaStreamTrackProcessor = class {
+      readable: ReadableStream;
+      constructor(given: object) {
+        this.readable = new Real(given).readable.pipeThrough(new TransformStream({ start }));
+      }
     };
   });
   await press();
   await recordingBar().waitFor();
   expect(await page.evaluate(() => "hasSound" in window)).toBe(true);
+});
+
+test("a recording is complete, also right after another one and while the page is busy", { tags: ["VOICE-1"] }, async () => {
+  await openReady("Right.");
+  await press();
+  await recordingBar().waitFor();
+  await page.keyboard.press("Escape");
+  await press();
+  await recordingBar().waitFor();
+  const spoken = await page.evaluate(() => {
+    const begin = performance.now();
+    while (performance.now() < begin + 1500);
+    return (performance.now() - begin) / 1000;
+  });
+  const sent = page.waitForRequest("**/api/speech?*");
+  await page.keyboard.press("Enter");
+  const bytes = Number(await (await sent).headerValue("content-length"));
+  // What was on its way when the recording ended may be missing.
+  expect(bytes / 2 / SAMPLE_RATE).toBeGreaterThan(spoken - 0.1);
+});
+
+test("a browser that doesn't hand on the sound can't be used", { tags: ["VOICE-12"] }, async () => {
+  await openReady("");
+  await page.evaluate(() => Reflect.deleteProperty(window, "MediaStreamTrackProcessor"));
+  await press();
+  await page.getByRole("alert").filter({ hasText: "Voice input needs Chrome" }).waitFor();
 });
 
 /** Somebody who pauses often. The microphone speaks before the app listens, so nobody knows which pause ends the first piece. */

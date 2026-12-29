@@ -174,7 +174,7 @@ export function VoiceNotes({ voice }: { voice: Voice }) {
     }
   }
 
-  const isAlert = note && ["problem", "refused", "no-microphone"].includes(note.kind);
+  const isAlert = note && ["problem", "refused", "unsupported", "no-microphone"].includes(note.kind);
   return (
     <div className="voice-notes">
       {note && (

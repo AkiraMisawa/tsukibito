@@ -13,6 +13,7 @@ import {
   transcribe,
 } from "./api.ts";
 import { findCorrections, type Correction } from "./correction.ts";
+import { canListen } from "./frames.ts";
 import { useLanguage } from "./language.ts";
 import { exchange, find, place, type Placed } from "./placed.ts";
 import { record, type Recording } from "./recording.ts";
@@ -28,7 +29,7 @@ type Phase = "idle" | "asking" | "starting" | "recording" | "working";
 
 /** What the screen says about the last thing that happened */
 export type VoiceNote =
-  | { kind: "ready" | "hidden" | "silent" | "refused" }
+  | { kind: "ready" | "hidden" | "silent" | "refused" | "unsupported" }
   | { kind: "no-microphone"; reason: string }
   | { kind: "problem"; problem: Problem }
   | { kind: "learned"; write: string };
@@ -142,6 +143,7 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
 
   function press() {
     if (phase === "recording") return finish();
+    if (!canListen()) return setNote({ kind: "unsupported" });
     return run(async () => {
       // The settings may have changed since.
       const now = await fetchSpeech();
@@ -180,7 +182,8 @@ export function useVoice({ area, text, onText, expert, project }: Options) {
     if (!recording || !turn.current) return;
     setPhase("working");
     try {
-      if (!(await write(turn.current, recording.finish()))) setNote({ kind: "silent" });
+      const last = await recording.finish();
+      if (!(await write(turn.current, Promise.resolve(last)))) setNote({ kind: "silent" });
       end();
     } catch (error) {
       giveUp(turn.current, error);
