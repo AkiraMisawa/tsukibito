@@ -18,6 +18,7 @@ import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type
 import { toProblem, UserError } from "../errors.ts";
 import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
+import type { Workspace } from "../sandbox.ts";
 import { CopilotAccounts } from "./accounts.ts";
 import { commandHook } from "./commands.ts";
 import { Door } from "./door.ts";
@@ -27,7 +28,7 @@ import { azureModels, azureOptions, copilotOptions } from "./models.ts";
 import { makeFolderFor } from "./newFolder.ts";
 import { PendingPermissions } from "./pendingPermissions.ts";
 import { isPartOfCommand, leavesSandbox, toAction } from "./permissions.ts";
-import { hasSandbox, sandboxConfig } from "./sandbox.ts";
+import { hasSandbox, OUTSIDE, sandboxConfig, shellOptions } from "./sandbox.ts";
 import { openSession } from "./session.ts";
 import { stopClient } from "./stopClient.ts";
 import { systemMessage } from "./systemMessage.ts";
@@ -72,6 +73,9 @@ export class CopilotEngine implements Engine {
   readonly #commonConfig: ResumeSessionOptions;
   readonly #workspace: string;
   readonly #results: string;
+  /** Scripts that commands start with. They can read this folder */
+  readonly #scripts: string;
+  readonly #shell: ReturnType<typeof shellOptions>;
   readonly #limit = limitTo(MOST_READERS);
   #hasSandbox?: Promise<boolean>;
   /** What the user said to a command outside of a sandbox. The SDK can ask twice about one. */
@@ -92,6 +96,8 @@ export class CopilotEngine implements Engine {
     this.#results = join(home, "results");
     rmSync(this.#results, { recursive: true, force: true });
     mkdirSync(this.#results);
+    this.#scripts = join(home, "before-commands");
+    this.#shell = shellOptions(this.#scripts);
     this.#commonConfig = {
       inference: azureModels(config),
       clientName: "tsukibito",
@@ -112,7 +118,7 @@ export class CopilotEngine implements Engine {
       runtime: RuntimeConnection.forSpawnedStdio({
         baseDirectory: copilotDirectory(home),
         workingDirectory: workspace,
-        env: copilotEnv(config, home),
+        env: { ...copilotEnv(config, home), [OUTSIDE]: "yes" },
       }),
       models: { requestHandler: new Door(hooks.hide) },
     });
@@ -208,7 +214,8 @@ export class CopilotEngine implements Engine {
     return toAnswer(events);
   }
 
-  #open(session: CopilotSession, { workspace }: Role): Promise<Session> {
+  async #open(session: CopilotSession, { workspace }: Role): Promise<Session> {
+    if (workspace && (await this.#isSandboxed())) await session.rpc.options.update({ tools: { shell: this.#shell } });
     session.on("tool.execution_start", ({ data: { toolCallId, readOnly = false } }) =>
       this.#isReadOnly(toolCallId).resolve(readOnly),
     );
@@ -220,13 +227,17 @@ export class CopilotEngine implements Engine {
       openFolders: async (folders) => {
         if (!workspace || !(await this.#isSandboxed())) return;
         workspace = { ...workspace, programs: [...workspace.programs, ...folders] };
-        await session.rpc.options.update({ permissions: { sandbox: sandboxConfig(workspace) } });
+        await session.rpc.options.update({ permissions: { sandbox: this.#sandboxFor(workspace) } });
       },
     });
   }
 
   #isSandboxed(): Promise<boolean> {
     return (this.#hasSandbox ??= hasSandbox(this.#client));
+  }
+
+  #sandboxFor(workspace: Workspace) {
+    return sandboxConfig({ ...workspace, readable: [...workspace.readable, this.#scripts] });
   }
 
   #isReadOnly(callId: string): PromiseWithResolvers<boolean> {
@@ -271,7 +282,7 @@ export class CopilotEngine implements Engine {
     return {
       ...config,
       ...(workspace && sandboxed && {
-        permissions: { ...common.permissions, sandbox: sandboxConfig(workspace) },
+        permissions: { ...common.permissions, sandbox: this.#sandboxFor(workspace) },
       }),
       skills: { enabled: true, directories: [join(directory, "skills")] },
       workingDirectory: directory,

@@ -1,6 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { commandHooks } from "../server/claude/commands.ts";
 import { toAction as fromClaude } from "../server/claude/permissions.ts";
@@ -12,7 +12,7 @@ import type { CommandRun } from "../server/engine.ts";
 import { applyRules, isInside } from "../server/permissions.ts";
 import { homeFolder, type HomeFolder } from "../server/homeFolder.ts";
 import { ownFolder } from "../server/programs.ts";
-import { openHome, programFolders, withoutLinks } from "../server/sandbox.ts";
+import { openHome, otherProgramFolders, programFolders, withoutLinks } from "../server/sandbox.ts";
 import { configSchema } from "../shared/config.ts";
 import { addExpert, write } from "./folders.ts";
 import { home } from "./harness.ts";
@@ -97,11 +97,32 @@ test("commands see only programs in the home folder", { tags: ["DEV-4"] }, () =>
   expect(opened(".gitconfig")).toBe(true);
   expect(opened(".local", "lib", "python3.14")).toBe(true);
   expect(opened(".local", "share", "keyrings")).toBe(false);
+  expect(opened(".cargo", "registry")).toBe(true);
   expect(opened(".cargo", "credentials.toml")).toBe(false);
+  expect(opened(".m2", "settings.xml")).toBe(false);
 
-  const { readonlyPaths } = sandboxConfig(place).userPolicy!.filesystem!;
-  const nix = existsSync("/nix/store") ? ["/nix/store"] : [];
-  expect(readonlyPaths).toEqual([...place.readable, ...nix]);
+  // The SDK of Copilot would open the settings of programs, too.
+  const { allowDevToolAccess, userPolicy } = sandboxConfig(place);
+  expect(allowDevToolAccess).toBe(false);
+  const { readonlyPaths } = userPolicy!.filesystem!;
+  expect(readonlyPaths).toEqual(expect.arrayContaining(place.readable));
+  expect(readonlyPaths!.filter((path) => isInside(homedir(), path))).toEqual([]);
+});
+
+test("commands see programs outside of the home folder with their parts", { tags: ["DEV-4"] }, () => {
+  const above = dirname(homedir());
+  const path = [resolve("/opt/tools/bin"), resolve("/srv/scripts"), resolve("/bin"), join(above, "bin"), join(homedir(), "bin")];
+  const env = { PATH: path.join(delimiter), JAVA_HOME: resolve("/opt/java"), GOROOT: above };
+  // Neither the whole disk nor what the home folder is in
+  expect(otherProgramFolders(env)).toEqual([
+    resolve("/opt/tools/bin"),
+    resolve("/opt/tools"),
+    resolve("/srv/scripts"),
+    withoutLinks(resolve("/bin")),
+    ...(withoutLinks(resolve("/bin")) === "/usr/bin" ? ["/usr"] : []),
+    join(above, "bin"),
+    resolve("/opt/java"),
+  ]);
 });
 
 test("the settings choose what commands can read in the home folder", { tags: ["DEV-21"] }, () => {
