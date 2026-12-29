@@ -4,6 +4,10 @@ import { Pauses } from "./pieces.ts";
 
 /** Safari can't read a file that ends right after it began. */
 const SHORTEST_MS = 200;
+/** How often to look for a pause */
+const LOOK_MS = 50;
+/** The samples that can wait for the next look. That is over half a second, because a busy page looks late. */
+const MOST_WAITING = 32_768;
 
 /**
  * Has the browser write files, and begins a new one where the user pauses. For Safari and Firefox, which
@@ -14,21 +18,26 @@ export function hearFiles(stream: MediaStream, onPiece: OnPiece): Hearing {
   const level = new Level();
   const pauses = new Pauses();
   const context = new AudioContext();
-  const analyser = new AnalyserNode(context, { fftSize: 1024 });
+  const analyser = new AnalyserNode(context, { fftSize: MOST_WAITING });
   context.createMediaStreamSource(stream).connect(analyser);
-  const samples = new Float32Array(analyser.fftSize);
+  const waiting = new Float32Array(MOST_WAITING);
+  const frameLength = Math.round(context.sampleRate * FRAME_SECONDS);
   let file = begin(stream);
-  let time = 0;
+  let framesHeard = 0;
   const timer = setInterval(() => {
-    if (context.currentTime === time) return;
-    time = context.currentTime;
-    analyser.getFloatTimeDomainData(samples);
-    level.hear(samples);
-    if (!pauses.add(volumeOf(samples))) return;
-    const piece = file;
-    file = begin(stream);
-    onPiece(piece.end());
-  }, FRAME_SECONDS * 1000);
+    const frames = Math.floor((context.currentTime * context.sampleRate) / frameLength);
+    analyser.getFloatTimeDomainData(waiting);
+    for (let start = MOST_WAITING - (frames - framesHeard) * frameLength; start < MOST_WAITING; start += frameLength) {
+      if (start < 0) continue;
+      const frame = waiting.subarray(start, start + frameLength);
+      level.hear(frame);
+      if (!pauses.add(volumeOf(frame))) continue;
+      const piece = file;
+      file = begin(stream);
+      onPiece(piece.end());
+    }
+    framesHeard = frames;
+  }, LOOK_MS);
   return {
     level,
     rest: () => {

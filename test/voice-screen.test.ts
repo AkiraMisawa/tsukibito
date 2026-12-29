@@ -301,7 +301,10 @@ async function onlyFiles(volume?: (time: number) => number) {
     const passed = () => (measure ? (performance.now() - begin) / 1000 : 0);
     // The real one stands still now and then in Chrome on a Mac.
     Object.defineProperty(AudioContext.prototype, "currentTime", { get: passed });
-    AnalyserNode.prototype.getFloatTimeDomainData = (samples) => void samples.fill(measure ? measure(passed()) : 0);
+    AnalyserNode.prototype.getFloatTimeDomainData = function (samples) {
+      const now = passed();
+      samples.forEach((_, at) => (samples[at] = measure ? measure(now - (samples.length - at) / this.context.sampleRate) : 0));
+    };
   }, volume?.toString());
 }
 /** How many seconds each recording has that the page sends from now on */
