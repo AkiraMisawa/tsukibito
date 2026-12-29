@@ -57,21 +57,25 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await open();
   await page.getByRole("link", { name: "Settings" }).click();
   await button("Permissions").click();
-  await entry("wiki.invalid").getByText("Not used yet").waitFor();
-  await entry("Tools of shop that only read").getByText(/^Used 4 times, last /).waitFor();
+  await entry("wiki.invalid").getByText(/^Since .+, not used yet$/).waitFor();
+  await entry("Tools of shop that only read").getByText(/^Since .+, used 4 times, last /).waitFor();
   expect(await permissions().getByText("Do you still need it?").count()).toBe(1);
-  await entry("Pull requests to git.invalid/acme/pricer").waitFor();
+  // What holds for one repository stands in a line of its own, which opens.
+  const publishing = entry("Opening pull requests and adding to them");
+  expect(await publishing.isVisible()).toBe(false);
+  await permissions().getByText("git.invalid/acme/pricer 1").click();
+  await publishing.getByText(/^Since .+, not used yet$/).waitFor();
   await button("Take back git.invalid/acme/pricer").click();
-  await entry("git.invalid/acme/pricer").getByText("Taken back", { exact: true }).waitFor();
+  await publishing.getByText("Taken back", { exact: true }).waitFor();
 
   await button("Take back wiki.invalid").click();
   await entry("wiki.invalid").getByText("Taken back", { exact: true }).waitFor();
   expect(await targets()).toEqual(["shop"]);
   await button("Allow wiki.invalid again").click();
-  await entry("wiki.invalid").getByText("Not used yet").waitFor();
+  await entry("wiki.invalid").getByText("not used yet").waitFor();
   expect(await targets()).toEqual(["shop", "wiki.invalid"]);
 
-  const ahead = permissions().getByRole("textbox", { name: "Allow a site ahead" });
+  const ahead = permissions().getByRole("textbox", { name: "Add a site" });
   await ahead.fill("*.invalid");
   await ahead.press("Enter");
   await permissions().getByRole("alert").getByText('"*.invalid" is no site.').waitFor();
@@ -81,7 +85,7 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   expect(await ahead.inputValue()).toBe("");
   expect(await permissions().getByRole("alert").count()).toBe(0);
 
-  await page.getByRole("searchbox").fill("allow a site");
+  await page.getByRole("searchbox").fill("add a site");
   await expect.poll(() => page.locator("[data-group]").count()).toBe(1);
   await permissions().waitFor();
 });
@@ -200,18 +204,14 @@ test("the user sees why they are asked, and what went ahead by itself", { tags: 
 
   await checks().getByRole("link", { name: "Permission settings" }).click();
   await expect.poll(async () => (await permissions().boundingBox())!.y).toBeLessThan(300);
+  // The record is closed, because nobody has to look after it.
+  expect(await entry("shop / other0").isVisible()).toBe(false);
+  await permissions().getByText("What the automatic mode checked 8").click();
   const wiki = permissions().getByRole("listitem").filter({ hasText: "https://wiki.invalid/" });
   await entry("shop / other0").getByText('"item": "pears"').waitFor();
   await entry("shop / other0").getByText("You have asked for it").waitFor();
-  expect(await wiki.count()).toBe(4);
-  await button("Show all 8").click();
   expect(await wiki.count()).toBe(5);
   await entry("https://charts.invalid/draw?loss=1").getByText("Skipped", { exact: true }).waitFor();
-  // What may change something can't be allowed for good.
-  expect(await entry("shop / other0").getByRole("button").allTextContents()).toEqual(["Always ask"]);
-  await wiki.first().getByRole("button", { name: "Always allow wiki.invalid" }).click();
-  await expect.poll(targets).toEqual(["wiki.invalid"]);
-  await expect.poll(() => button("Always allow wiki.invalid").count()).toBe(0);
   await wiki.first().getByRole("link", { name: "Third" }).click();
   await button("Automatic mode").waitFor();
 });
@@ -352,10 +352,10 @@ test("the user chooses in the settings what the app always asks about", { tags: 
   await choice.selectOption(all);
   await permissions().getByRole("button", { name: "Always ask", exact: true }).click();
   await button(`No longer always ask about ${all}`).waitFor();
-  // Its own button is gone, because that covers it.
-  expect(await button("Always ask about shop / other0").count()).toBe(0);
   await button(`No longer always ask about ${all}`).click();
-  await button("Always ask about shop / other0").click();
+  await expect.poll(() => choice.getByRole("option").allTextContents()).toContain(all);
+  await choice.selectOption("shop / other0");
+  await permissions().getByRole("button", { name: "Always ask", exact: true }).click();
   await button("No longer always ask about shop / other0").waitFor();
 
   await talkTo("tsukibito");

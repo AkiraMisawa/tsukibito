@@ -59,6 +59,9 @@ const BELOW = /^\*\.(?=[^.]+\.[^.])/;
 /** How a site is written in the list, and in `EXPERT.md` */
 export const SITE = /^(\*\.[a-z0-9-]+\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/;
 
+/** The repository that a permission is for. null for one that holds everywhere */
+export const repositoryOf = ({ kind, target }: Target) => (kind === "repository" ? target : null);
+
 /** Whether the user has allowed this, by itself or with others */
 export function covers(allowed: Target, { kind, target }: Target): boolean {
   if (allowed.kind !== kind) return false;
