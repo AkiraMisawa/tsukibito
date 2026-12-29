@@ -16,7 +16,7 @@ import type {
   Tests,
 } from "../shared/chat.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
-import type { FilePart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
+import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
@@ -134,7 +134,7 @@ type UserMessage = {
   text: string;
   /** What it replies to */
   quote?: Quote;
-  parts?: FilePart[];
+  parts?: AddedPart[];
   model: string;
   effort: Effort | null;
   uploads?: Upload[];

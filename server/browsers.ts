@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserStep, BrowserTab, BrowserView, BrowserWish, Deed, Question } from "../shared/chat.ts";
+import type { PagePart } from "../shared/inquiries.ts";
 import { UserError } from "./errors.ts";
 import { isOwn } from "./ownAddress.ts";
 import type { View } from "./ownSandbox.ts";
@@ -78,6 +79,11 @@ export class Browsers {
   /** Does what the user wants, also while the expert is at work. */
   async wish(chatId: string, wish: BrowserWish): Promise<void> {
     await this.#of(chatId).wish(wish);
+  }
+
+  /** Lets the user name a part of a page by pressing it. null if they don't */
+  async pick(chatId: string, tab: string, signal: AbortSignal): Promise<PagePart | null> {
+    return this.#of(chatId).pick(tab, signal);
   }
 
   /** What the user can see of it now. null if nothing is open */
@@ -271,6 +277,12 @@ class Browser {
     if (wish.do === "reload") await page.reload();
     if (wish.do === "back") await page.travel(-1);
     if (wish.do === "forward") await page.travel(1);
+  }
+
+  pick(id: string, signal: AbortSignal): Promise<PagePart | null> {
+    const page = this.#tabs.find((tab) => tab.id === id)?.page;
+    if (!page) throw new UserError("browser-tab-closed", undefined, 409);
+    return page.pick(signal);
   }
 
   /** Called when a reply ends. The next one begins with what the user looks at then, and has to ask anew. */
