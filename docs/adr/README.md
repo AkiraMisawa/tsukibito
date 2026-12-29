@@ -94,6 +94,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [A page is one HTML file that can reach nothing](0030-a-page-is-one-html-file-that-can-reach-nothing.md) | server/pages.ts, web/PageView.tsx, PROJ-42, SAFE-28 |
 | [A report names the files of its tables and charts](0031-a-report-names-the-files-of-its-tables-and-charts.md) | shared/figures.ts, server/figures.ts, web/FigureView.tsx, PROJ-44, PROJ-45 |
 | [A thread is a topic, and its expert asks the others](0032-a-thread-is-a-topic-and-its-expert-asks-the-others.md) | server/agent.ts, server/requests.ts, server/instructions.ts, THREAD-1, THREAD-2, THREAD-3, THREAD-4 |
+| [Whoever takes over a thread begins a new conversation](0033-whoever-takes-over-a-thread-begins-a-new-conversation.md) | server/requests.ts, THREAD-7 |
 
 ## Replaced
 

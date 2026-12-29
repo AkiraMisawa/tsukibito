@@ -159,7 +159,7 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 
 Then ask for what you need. tsukibito makes a thread for each topic. The threads stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands and who works on it, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the thread shows them all. Click on a thread to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
 
-The expert that fits is in charge of a thread. Where it needs what others know, it asks other experts of the project and goes on with their answers, all in the same thread. If no expert fits, tsukibito is in charge itself, with the folders and repositories of the project. So a project also works before you have any expert.
+The expert that fits is in charge of a thread. Where it needs what others know, it asks other experts of the project and goes on with their answers, all in the same thread. If no expert fits, tsukibito is in charge itself, with the folders and repositories of the project. So a project also works before you have any expert. You can put someone else in charge above the thread. They take over the steps, the conversation so far and an open question, and hear of all that with the next message.
 
 Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its threads, or out again.
 

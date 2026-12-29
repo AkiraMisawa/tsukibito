@@ -15,7 +15,7 @@ import { ChangeLine } from "./ChangeView.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
 import { readable } from "./parts.ts";
-import type { Person } from "./people.ts";
+import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { ReplyText } from "./ReplyText.tsx";
@@ -35,6 +35,7 @@ type Props = {
   place: string;
   /** Whether it stands beside another conversation, which is what the page is about */
   inPane: boolean;
+  /** All of the thread, also what was said before someone else took over */
   messages: Message[];
   /** Who replies */
   person: Person;
@@ -80,6 +81,7 @@ export function Messages(props: Props) {
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
+  const people = usePeople();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   /** Where the user goes on reading, until they scroll. Not set if they haven't come back from the settings */
@@ -197,6 +199,14 @@ export function Messages(props: Props) {
       const { automatic = false } = message;
       return <Event key={message.id} title={automatic ? began : feedback} text={message.text} automatic={automatic} />;
     }
+    if (message.handover) {
+      const { from, to } = message.handover;
+      return (
+        <p key={message.id} className="event">
+          {texts.handover(people(from).name, people(to).name)}
+        </p>
+      );
+    }
     if (message.role === "resume") {
       return (
         <p key={message.id} className="event">
@@ -207,9 +217,10 @@ export function Messages(props: Props) {
     return (
       <Line
         key={message.id}
-        person={person}
+        person={message.by === undefined ? person : people(message.by)}
         goesOn={speaks(messages[index - 1])}
         said={message.role === "assistant" ? message.text : undefined}
+        isFormer={message.by !== undefined}
       >
         {message.role === "request" ? (
           renderRequest(message)
@@ -276,7 +287,7 @@ export function Messages(props: Props) {
 function isSavedAgain(messages: Message[], index: number): boolean {
   const file = messages[index]!.saved?.file;
   if (file === undefined) return false;
-  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report", "feedback"].includes(role));
+  const next = messages.findIndex(({ role }, at) => at > index && ["user", "report", "feedback", "handover"].includes(role));
   const rest = messages.slice(index + 1, next === -1 ? undefined : next);
   return rest.some(({ saved }) => saved?.file === file);
 }
@@ -287,7 +298,7 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
 
 /** Whether a message shows the face of who replies, so that the next one can go on without it */
 export function speaks(message: Message | undefined): boolean {
-  return message !== undefined && !["user", "report", "resume", "feedback"].includes(message.role);
+  return message !== undefined && !["user", "report", "resume", "feedback", "handover"].includes(message.role);
 }
 
 type EventProps = {
@@ -325,14 +336,16 @@ type LineProps = {
   said?: string;
   /** The request that they belong to, if they stand in a conversation of tsukibito */
   request?: string;
+  /** Whether someone else is in charge of the thread by now */
+  isFormer?: boolean;
   children: ReactNode;
 };
 
 /** What someone other than the user says */
-export function Line({ person: { name, shape }, goesOn = false, topic, said, request, children }: LineProps) {
+export function Line({ person: { name, shape }, goesOn = false, topic, said, request, isFormer, children }: LineProps) {
   const reply = useContext(ReplyContext);
   const texts = useTexts().replies;
-  const about: Omit<Said, "text"> = { name, request: request ?? null };
+  const about: Omit<Said, "text"> = { name, request: request ?? null, isFormer };
   return (
     <div className="line" data-said={said === undefined ? undefined : JSON.stringify(about)}>
       {topic}

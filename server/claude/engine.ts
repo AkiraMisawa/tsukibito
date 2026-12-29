@@ -133,8 +133,9 @@ export class ClaudeEngine implements Engine {
     return this.#chats.list();
   }
 
-  async read(id: string): Promise<Message[]> {
-    return restore(this.#chats.read(id) ?? []).messages;
+  async read(id: string, { graphs } = { graphs: false }): Promise<Message[]> {
+    const readGraph = graphs ? (graphId: string) => this.#hooks.readGraph(id, graphId) : undefined;
+    return restore(this.#chats.read(id, readGraph) ?? []).messages;
   }
 
   async delete(id: string): Promise<void> {

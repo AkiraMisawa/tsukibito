@@ -2796,6 +2796,23 @@ footer.sending {
   margin-left: 14px;
 }
 
+/* Who works on a thread needs a line of its own beside what can be done with it. */
+@container (max-width: 34rem) {
+  .topic > div:has(.crew) {
+    flex-wrap: wrap;
+  }
+
+  .topic .chip {
+    margin-right: auto;
+  }
+
+  .topic p:has(.crew) {
+    flex: 1 0 100%;
+    order: 1;
+    white-space: normal;
+  }
+}
+
 .crew > span {
   display: inline-flex;
   align-items: center;
@@ -2809,6 +2826,10 @@ footer.sending {
 
 .crew .helps .face {
   opacity: 0.55;
+}
+
+.crew select {
+  margin-left: -6px;
 }
 
 /* The thread that a post belongs to, tied to the face below it */

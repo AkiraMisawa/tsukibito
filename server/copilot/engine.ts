@@ -175,13 +175,15 @@ export class CopilotEngine implements Engine {
     );
   }
 
-  async read(id: string): Promise<Message[]> {
+  async read(id: string, { graphs } = { graphs: false }): Promise<Message[]> {
     const events = await this.#limit(() => this.#savedEvents(id));
-    return restoreChat(events, eventTranslator(() => null)).messages;
+    const readGraph = (graphId: string) => (graphs ? this.#hooks.readGraph(id, graphId) : null);
+    return restoreChat(events, eventTranslator(readGraph)).messages;
   }
 
   async delete(id: string): Promise<void> {
-    await this.#client.deleteSession(id);
+    // There is nothing to delete before the first message.
+    if (await this.#client.getSessionMetadata(id)) await this.#client.deleteSession(id);
   }
 
   async ask({ model, effort, instructions, text, signal }: Prompt): Promise<Answer> {
