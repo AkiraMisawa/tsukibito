@@ -166,7 +166,7 @@ test("the user stops the server and starts it again", { tags: ["WEB-3", "WEB-8"]
 test("a server that doesn't start again says why", { tags: ["WEB-8"] }, async () => {
   const { apps, start, seen } = await startWebApp();
   await apps.wish("one", { do: "stop" });
-  await expect(start("echo No such port; exit 4")).rejects.toThrow("exit code 4");
+  await expect(start("echo No such port && exit 4")).rejects.toThrow("exit code 4");
   await expect(apps.wish("one", { do: "start" })).rejects.toThrow("The web app didn't start");
   expect(seen.at(-1)).toMatchObject({ page: null, step: null });
   expect(apps.logOf("one")).toContain("No such port");

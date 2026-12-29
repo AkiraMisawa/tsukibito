@@ -1,4 +1,4 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { WebServer } from "../server/webServer.ts";
 import { message, open, page, person, send, talkTo } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
@@ -20,8 +20,6 @@ type Watched = { placed: Place | null };
 
 /** Starts the app with an expert for the web app, on the desktop unless told otherwise. */
 async function begin(more: Call[], { until, inDesktop = true }: { until?: Promise<void>; inDesktop?: boolean } = {}) {
-  // The question without a sandbox is in web-app-tools.test.ts.
-  if (!(await WebServer.hasSandbox())) vi.spyOn(WebServer, "hasSandbox").mockResolvedValue(true);
   const forge = await startForge();
   addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
   desktop.openView = openView;
@@ -39,7 +37,11 @@ async function begin(more: Call[], { until, inDesktop = true }: { until?: Promis
 
 const pane = () => page.getByRole("complementary", { name: "Web app: pricer" });
 const button = (name: string) => pane().getByRole("button", { name, exact: true });
-const allow = () => page.getByRole("button", { name: "Allow", exact: true }).click();
+/** Lets the expert have its repository, and the server run outside of a sandbox where there is none. */
+async function allow(): Promise<void> {
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  if (!(await WebServer.hasSandbox())) await page.getByRole("button", { name: "Allow once", exact: true }).click();
+}
 const placed = () => page.evaluate(() => (window as unknown as Watched).placed);
 const line = () => page.locator(".web-app-line");
 const address = () => pane().getByRole("textbox", { name: "Address" });
