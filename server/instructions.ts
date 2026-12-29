@@ -103,7 +103,11 @@ type RequestPlace = {
 };
 
 function listExperts(experts: Expert[]): string {
-  return experts.map(({ id, name, description }) => `- ${id}: ${name}. ${description}`).join("\n");
+  const lines = experts.map(({ id, name, description, translations }) => {
+    const names = new Set([name, ...Object.values(translations).map((one) => one.name)]);
+    return `- ${id}: ${[...names].join(", ")}. ${description}`;
+  });
+  return lines.join("\n");
 }
 
 /** For whoever is in charge of a request in a project */

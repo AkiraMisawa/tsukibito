@@ -22,6 +22,9 @@ const settingsSchema = z.strictObject({
     .string()
     .min(1)
     .describe("Which requests it takes. tsukibito reads this to choose an expert"),
+  translations: z
+    .record(z.string(), z.strictObject({ name: z.string().min(1), description: z.string().min(1) }))
+    .default({}),
   model: z.string().min(1).optional().describe("Model id. Defaults to the model of the asker"),
   effort: z
     .enum(efforts)
@@ -46,7 +49,7 @@ const fileName = z
   .regex(/^[a-z0-9][a-z0-9-]*$/, "Use lowercase letters, digits and hyphens");
 
 /** A new expert as written by tsukibito */
-export const draftSchema = settingsSchema.extend({
+export const draftSchema = settingsSchema.omit({ translations: true }).extend({
   id: fileName.describe("Folder name: lowercase letters, digits and hyphens"),
   folders: z
     .array(
@@ -87,6 +90,7 @@ export type ExpertProfile = {
   directory: string;
   name: string;
   description: string;
+  translations: Expert["translations"];
   usual: ModelChoice;
   recommended: ModelChoice;
   chosen: ModelChoice;
@@ -140,13 +144,13 @@ export class Experts {
       const { onlyHere = false } = this.#choices.read()[id] ?? {};
       const about = { id, shared, onlyHere, face: faces[index]! };
       try {
-        const { name, description, usual, recommended, chosen, folders, uses } = this.#read(id);
+        const { name, description, translations, usual, recommended, chosen, folders, uses } = this.#read(id);
         const choices = { usual, recommended, chosen, folders, uses };
-        return { ...about, name, description, ...choices, problem: null };
+        return { ...about, name, description, translations, ...choices, problem: null };
       } catch (error) {
         const none = { model: null, effort: null };
         const choices = { usual: none, recommended: none, chosen: none, folders: [], uses: [] };
-        return { ...about, name: id, description: "", ...choices, problem: toProblem(error) };
+        return { ...about, name: id, description: "", translations: {}, ...choices, problem: toProblem(error) };
       }
     });
   }
@@ -207,12 +211,12 @@ export class Experts {
     if (!settings.success) {
       throw new UserError("expert-profile-invalid", z.prettifyError(settings.error));
     }
-    const { name, description, mcpServers, sites = [], folders, repositories } = settings.data;
+    const { name, description, translations, mcpServers, sites = [], folders, repositories } = settings.data;
     const { model = null, effort = null } = settings.data;
     this.#checkServers(mcpServers);
     const chosen = { model: null, effort: null, ...this.#choices.read()[id] };
     return {
-      ...{ id, directory, name, description, mcpServers },
+      ...{ id, directory, name, description, translations, mcpServers },
       usual: { model: chosen.model ?? model, effort: chosen.effort ?? effort },
       recommended: { model, effort },
       chosen: { model: chosen.model, effort: chosen.effort },
