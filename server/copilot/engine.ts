@@ -13,7 +13,7 @@ import {
 } from "@microsoft/copilot-sdk";
 import type { ChatEvent, ChatSummary, Message, ModelOption, Models } from "../../shared/chat.ts";
 import { azureModelId, providerOf } from "../../shared/models.ts";
-import { toMessage } from "../appMessages.ts";
+import { titleOf, toMessage } from "../appMessages.ts";
 import { copilotDirectory, copilotEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
@@ -371,18 +371,18 @@ export class CopilotEngine implements Engine {
   /** The SDK only tells when the file changed, which also happens when a conversation is closed. */
   /** The SDK takes the beginning of the first message, which can be something that the app has written. */
   async #titleOf({ sessionId, summary = "" }: SessionMetadata): Promise<string> {
-    if (!summary.startsWith("<")) return summary;
+    if (!summary.startsWith("<")) return titleOf(summary);
     const known = this.#titles.get(sessionId);
     if (known !== undefined) return known;
 
     for await (const events of this.#savedPages(sessionId)) {
-      const texts = events.map((event) => (event.type === "user.message" ? toMessage("", event.data.content).text : ""));
-      const title = texts.find((text) => text)?.slice(0, TITLE_LENGTH);
+      const messages = events.flatMap((event) => (event.type === "user.message" ? toMessage("", event.data.content) : []));
+      const title = messages.map(({ text, files = [] }) => text || files.join(", ")).find(Boolean)?.slice(0, TITLE_LENGTH);
       if (title === undefined) continue;
       this.#titles.set(sessionId, title);
       return title;
     }
-    return summary;
+    return titleOf(summary);
   }
 
   async #lastMessageAt({ sessionId, modifiedTime }: SessionMetadata): Promise<string> {

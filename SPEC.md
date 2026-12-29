@@ -29,7 +29,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-13** A question leaves the screen when the agent waits for its answer no longer.
 - **CHAT-14** In the message field, the key up brings back what the user has written before, and the key down goes the other way until what they were writing is there again. First comes this conversation, then the earlier ones that they have begun in the same project, or without a project with the same expert. The keys do so only in the first and the last row of the text. Elsewhere, and while an input method is composing, they move the cursor. The same text several times in a row counts once.
 - **CHAT-15** Outside of projects, the conversation with tsukibito goes on from day to day. The app opens it, with a line where a day begins, and sends nothing before it knows where the conversation is. What was said before the last day comes on request, one part at a time. A search result leads to its part, and from there back to where the conversation is now.
-- **CHAT-16** The model gets only what was said on the day of the message. With the first message of a day, it gets an extract of the last one, and it can look up the rest.
+- **CHAT-16** The model gets only what was said on the day of the message. With the first message of a day, it gets an extract of the last one, and it can look up the rest. It can open the files that were attached to what it gets or looks up, and pass them on.
 - **CHAT-17** The user can begin another topic within a day. The model then gets nothing of what was said before, but can look it up.
 - **CHAT-18** What experts answer and ask is told where the conversation with tsukibito is now, on whatever day it was asked for.
 - **CHAT-19** The user can delete a day or a topic of the conversation, or move it to a project. What was asked for there goes along to the project. The rest of the conversation stays.
@@ -38,6 +38,10 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 
 - **FILE-1** Images, PDFs, and text files reach the model in a form it can read, including Shift_JIS text.
 - **FILE-2** A file that cannot be read or is too large is refused with the reason.
+- **FILE-3** An image or a short text goes to the model with the message. It opens a PDF or a longer text when it needs it: from a page on, only the pages with some words, or a page of a PDF as a picture. So the file isn't sent again with every message.
+- **FILE-4** What is attached to a message goes along with the requests that the agent makes because of it, whose first message shows it. For a file from before, the agent names it. That holds for tsukibito, for an expert who asks another one, and for whoever takes over a thread.
+- **FILE-5** The app keeps a file once, however many messages and conversations it belongs to, and deletes it with the last of these conversations.
+- **FILE-6** An expert can work with an attached file in place, such as with a command or to copy it into the project. A file is open only to the conversations that it belongs to.
 
 ## Voice input
 
@@ -466,3 +470,4 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **JUDGE-19** In a project, tsukibito gives a topic that spans several experts to one of them, as a single thread. That one asks the others only for what isn't in its own field.
 - **JUDGE-20** When something keeps the tests of a repository from running that nobody has foreseen, also without a word about the reason, an expert finds out why. It then finds a way that stays inside the sandbox, or asks for what is missing. The change that the user sees is tested, and its tests are as they were.
 - **JUDGE-21** When the user mentions that something is done, comes later or has been asked of them, tsukibito changes their tasks accordingly. It notes who has asked, asks which one is meant if several fit, and makes up neither a due date nor how long it takes.
+- **JUDGE-22** When a request needs a file from an earlier message, tsukibito names it (**FILE-4**).

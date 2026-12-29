@@ -15,7 +15,7 @@ What it can do:
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
 - Let experts start by themselves, at set times or when a batch has written its results, and tell you when they are done or have a question
 - Speak instead of typing. The voice becomes text on your computer, with the technical terms of your experts written right, as [Voice input](#voice-input) describes
-- Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
+- Attach images, PDFs and text files with the button, by dropping them or by pasting. The experts who work on your message get them too, and open only the pages of a long file that they need. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. You decide what it may do without asking, as [Permissions](#permissions) describes
 - Open public web pages for current information. You decide about them in the same way
 - Use web pages in a browser beside the conversation, also internal ones and those behind a sign-in, as [Browser](#browser) describes. This takes the desktop app
@@ -578,7 +578,7 @@ Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reach
 
 ### Where things are kept
 
-Settings, conversations, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
+Settings, conversations, attached files, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once. An attached file is there once, however many conversations have it, and goes away with the last of them.
 
 What you have typed but not sent or saved stays while you look at another page. What is new, such as a message or a project, also stays over a restart, in the browser and without attached files.
 

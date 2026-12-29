@@ -18,6 +18,9 @@ const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([
 /** What the user has added from a file */
 const PART =
   /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page)>\n?/;
+/** What the user has attached, at the end, so that the text of the user names the conversation in lists */
+const ATTACHED = /(?:(?:^|\n)<attached-file name="[^"\n]*"[^\n]*\/>)+$/;
+const ATTACHED_NAME = /<attached-file name="([^"\n]*)"/g;
 const REPLY = /<reply>\n([^]*?)\n<\/reply>\n/g;
 const REPLIES = /^(?:<reply>\n[^]*?\n<\/reply>\n)*/;
 const ANSWER =
@@ -78,6 +81,30 @@ function describePart(part: AddedPart): string {
   return text === undefined ? `<whole-file ${name}/>` : `<from-file ${name}>\n${escape(text)}\n</from-file>`;
 }
 
+/** A file of a message, as the model hears of it */
+export type AttachedFile = {
+  name: string;
+  /** Where it is, for whoever can open files */
+  path?: string;
+  /** Set if it doesn't come along with the message */
+  toOpen?: { bytes: number; tool: string };
+};
+
+/** Names the files of a message after it. */
+export function withAttached(text: string, files: AttachedFile[]): string {
+  const lines = files.map(({ name, path, toOpen }) => {
+    const size = toOpen && ` size="${Math.ceil(toOpen.bytes / 1000)} KB" open-with="${toOpen.tool}"`;
+    return `<attached-file name="${inQuotes(name)}"${size ?? ""}${path === undefined ? "" : ` path="${inQuotes(path)}"`}/>`;
+  });
+  return [...(text ? [text] : []), ...lines].join("\n");
+}
+
+/** The title of a conversation from its beginning, which an SDK may have cut. Without a text, the files name it. */
+export function titleOf(beginning: string): string {
+  const [text = "", ...files] = beginning.split(/(?:^|\n)<attached-file name="/);
+  return text || files.map((file) => file.split('"')[0]).join(", ");
+}
+
 /** What the user has decided, as a message to who has asked. Its text has only what the user chose or wrote. */
 export function describeAnswers(questions: InquiryQuestion[], answers: string[]): Reply {
   const list = (texts: string[]) =>
@@ -95,8 +122,9 @@ export function describeGoAhead(steps: Step[], text: string): Reply {
 }
 
 /** What tsukibito gets when it has asked an expert */
-export function describeAsked(id: string, begun: boolean): string {
-  return `Request id: ${id}\nState: ${begun ? "in progress" : "waiting in line"}`;
+export function describeAsked(id: string, begun: boolean, files: string[] = []): string {
+  const more = files.length > 0 ? `\nIt has these files: ${files.join(", ")}` : "";
+  return `Request id: ${id}\nState: ${begun ? "in progress" : "waiting in line"}${more}`;
 }
 
 /**
@@ -153,11 +181,13 @@ export type Handover = {
   said: string;
   /** Their last answer. Empty if there is none */
   answered: string;
+  /** Those that belong to the thread */
+  files: AttachedFile[];
   steps?: Steps;
 };
 
 /** What was said last in the ongoing conversation, for the first message of a day */
-export type Recall = Pick<Handover, "id" | "said" | "answered"> & { day: string };
+export type Recall = Pick<Handover, "id" | "said" | "answered" | "files"> & { day: string };
 
 /** Puts what the model has to know before a message. */
 export function withReport(text: string, { results, open, changes, feedback = [], handover, recall }: Report): string {
@@ -190,20 +220,22 @@ export function withReport(text: string, { results, open, changes, feedback = []
   ].join("\n");
 }
 
-function describeHandover({ id, title, from, canHelp, said, answered, steps }: Handover): string[] {
+function describeHandover({ id, title, from, canHelp, said, answered, files, steps }: Handover): string[] {
   return [
     `The user has put you in charge of this request, "${title}", instead of ${from}. Go on from where it stands. read_request has all of it (${id})${canHelp ? `, and ask_expert with that id has ${from} go on with a part, such as an own pull request` : ""}.`,
     ...(said ? [`What ${from} was told:\n${said}`] : []),
     ...(answered ? [`The last answer of ${from}:\n${answered}`] : []),
+    ...(files.length > 0 ? [`Files that were attached:\n${withAttached("", files)}`] : []),
     ...(steps ? [`Steps, of which ${steps.done} are done: ${steps.names.join("; ")}`] : []),
   ];
 }
 
-function describeRecall({ id, day, said, answered }: Recall): string[] {
+function describeRecall({ id, day, said, answered, files }: Recall): string[] {
   return [
     `For the user, your conversation goes on from day to day. You get only today's part. read_request has the last one (${id}), of ${day}, and find_requests those before.`,
     ...(said ? [`What the user said then:\n${said}`] : []),
     ...(answered ? [`Your last answer then:\n${answered}`] : []),
+    ...(files.length > 0 ? [`Files that were attached then:\n${withAttached("", files)}`] : []),
   ];
 }
 
@@ -237,7 +269,7 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
 }
 
 const FRAME =
-  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|from-page)\b)/g;
+  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|attached-file|from-page)\b)/g;
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
@@ -248,11 +280,16 @@ function inQuotes(text: string): string {
   return escape(text).replaceAll('"', "'");
 }
 
-/** Reads what an SDK has kept of a message to the model. */
-export function toMessage(id: string, sent: string, names: string[] = []): Message {
+/**
+ * Reads what an SDK has kept of a message to the model. `known` are the names of files in a
+ * conversation from before the app wrote them into the text.
+ */
+export function toMessage(id: string, sent: string, known: string[] = []): Message {
   const [frame = "", kind, content = ""] = FROM_APP.exec(sent) ?? [];
   if (kind === "resume") return { id, role: "resume", text: "" };
-  const rest = sent.slice(frame.length);
+  const [attached = ""] = ATTACHED.exec(sent.slice(frame.length)) ?? [];
+  const names = attached ? [...attached.matchAll(ATTACHED_NAME)].map(([, name]) => name!) : known;
+  const rest = sent.slice(frame.length, sent.length - attached.length);
   const [isFeedback, began, feedback = ""] = FEEDBACK.exec(rest) ?? [];
   if (isFeedback) return { id, role: "feedback", text: feedback, ...(began === "comments" && { automatic: true }) };
   const said = toReply(rest);
@@ -270,7 +307,7 @@ export function toMessage(id: string, sent: string, names: string[] = []): Messa
   });
   return {
     id,
-    role: kind === "report" && !said.text ? "report" : "user",
+    role: kind === "report" && !said.text && !attached ? "report" : "user",
     ...said,
     ...(names.length > 0 && { files: names }),
     ...(results.length > 0 && { results }),

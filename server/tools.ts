@@ -4,7 +4,8 @@ import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
-import { isIncoming } from "./appMessages.ts";
+import { isIncoming, withAttached } from "./appMessages.ts";
+import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
 import type { Tool, ToolOutput } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
@@ -39,6 +40,10 @@ const askSchema = z.strictObject({
     .min(1)
     .describe("What to do. The expert can't see this conversation, so include all the background"),
   request: z.string().optional().describe("Id of the earlier request, to continue it"),
+  files: z
+    .array(z.string())
+    .optional()
+    .describe("Attached files that it needs. Default: those of this message"),
   effort: z
     .enum(["low", "medium", "high"])
     .optional()
@@ -123,6 +128,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     ),
     ...(hasCode ? [commentsTool(agent)] : []),
     askingTool(agent),
+    attachmentTool(agent),
     taskTool(agent, project),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
@@ -191,7 +197,7 @@ type RequestPlace = {
 
 /** Tools of the review agent. It gets none that could take what others have written elsewhere. */
 export function reviewerTools(agent: Agent): Tool[] {
-  return [...reviewTools(agent), ...knowledgeTools(agent)];
+  return [...reviewTools(agent), attachmentTool(agent), ...knowledgeTools(agent)];
 }
 
 /** Tools of whoever works on a request */
@@ -226,6 +232,7 @@ export function requestTools(
         return withSteps(agent, chatId, "Marked as done");
       },
     ),
+    attachmentTool(agent),
     // Only whoever is in charge asks the user to decide something.
     ...(asker === undefined ? [askingTool(agent)] : []),
     ...(others.length > 0
@@ -363,7 +370,10 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
         const messages = await agent.history.read(id);
         const text = messages
           .filter(({ role }) => role !== "steps")
-          .map((message) => `[${isIncoming(message) ? "request" : "reply"}]\n${message.text}`)
+          .map((message) => {
+            const said = withAttached(message.text, agent.takeFiles(chatId, id, message.files ?? []));
+            return `[${isIncoming(message) ? "request" : "reply"}]\n${said}`;
+          })
           .join("\n\n");
         const pages = Math.max(1, Math.ceil(text.length / PAGE_LENGTH));
         if (page > pages) throw new Error(`There are only ${pages} pages`);

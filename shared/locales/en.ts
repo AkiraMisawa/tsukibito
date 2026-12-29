@@ -8,8 +8,6 @@ export const en = {
 
   problems: {
     "attachment-too-large": (name: string) => `${name} is too large. Each file can be up to 10 MB.`,
-    "attachment-too-long": (name: string) =>
-      `${name} is too long. Text can be up to 200,000 characters.`,
     "attachment-unreadable": (name: string) =>
       `${name} is in a format that can't be read. Attach images, PDFs or text files.`,
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
@@ -193,6 +191,7 @@ export const en = {
     ask_for_access: "Asking for what the sandbox keeps back",
     draw_graph: "Drawing a graph",
     find_knowledge: "Looking through the knowledge of the experts",
+    read_attachment: "Reading an attached file",
     read_knowledge: "Looking through the knowledge of the experts",
     manage_tasks: "Looking at your tasks",
     save_to_project: "Keeping something in the project",

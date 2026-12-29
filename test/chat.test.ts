@@ -11,7 +11,7 @@ import {
   type PermissionRequestResult,
 } from "@microsoft/copilot-sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { toAttachment } from "../server/attachments.ts";
+import { toUpload } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
@@ -149,7 +149,7 @@ test("lists and searches more conversations than the SDK reads at once", { tags:
   expect(found.map(({ length }) => length)).toEqual([12, 12, 12]);
 });
 
-test("passes attached images and text on in a form the model can read", { tags: ["FILE-1"] }, async () => {
+test("passes attached images and text on in a form the model can read", { tags: ["FILE-1", "FILE-3"] }, async () => {
   const id = await createChat();
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -164,6 +164,9 @@ test("passes attached images and text on in a form the model can read", { tags: 
   const input = JSON.stringify(azure.requests[0]!.body.input);
   expect(input).toContain(`data:image/png;base64,${png}`);
   expect(input).toContain(JAPANESE_TEXT);
+  // It can name them, but has nothing left to open.
+  expect(input).toContain('<attached-file name=\\"screen.png\\"/>');
+  expect(input).not.toContain("open-with");
 });
 
 test("refuses attachments it can't read and says why", { tags: ["FILE-2"] }, async () => {
@@ -697,20 +700,12 @@ test("the user's own instructions reach tsukibito and the experts", { tags: ["CH
   }
 });
 
-test("a PDF reaches the model as it is", { tags: ["FILE-1"] }, async () => {
-  const id = await createChat();
-  const data = Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
-  await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files: [{ name: "a.pdf", data }] });
-  await watchUntil(id, (s) => !s.running);
-  expect(JSON.stringify(azure.requests[0]!.body.input)).toContain(data);
-});
-
 test("knows the kinds of images by their content", { tags: ["FILE-1"] }, () => {
   const kind = (...bytes: (string | number)[]) => {
     const data = Buffer.concat(
       bytes.map((part) => (typeof part === "string" ? Buffer.from(part) : Buffer.from([part]))),
     );
-    return (toAttachment({ name: "a", data: data.toString("base64") }) as { mimeType: string }).mimeType;
+    return toUpload({ name: "a", data: data.toString("base64") }).mimeType;
   };
   expect(kind(0xff, 0xd8, 0xff, 0xe0)).toBe("image/jpeg");
   expect(kind("GIF89a")).toBe("image/gif");
@@ -736,7 +731,7 @@ test.skipIf(WITH_CLAUDE)("speaks to Azure OpenAI the way the settings say", { ta
 
 test("a file that is too large is refused with the reason", { tags: ["FILE-2"] }, async () => {
   const id = await createChat();
-  const contents = { "long.txt": "a".repeat(200_001), "big.pdf": "%PDF-".padEnd(10 * 1024 * 1024 + 1) };
+  const contents = { "long.txt": "a".repeat(10 * 1024 * 1024 + 1), "big.pdf": "%PDF-".padEnd(10 * 1024 * 1024 + 1) };
   for (const [name, content] of Object.entries(contents)) {
     const files = [{ name, data: Buffer.from(content).toString("base64") }];
     const response = await post(`/api/chats/${id}/messages`, { text: "Read", model: FIRST, files });
