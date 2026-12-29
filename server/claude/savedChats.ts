@@ -10,8 +10,10 @@ import {
 import { readIfExists } from "../files.ts";
 import type { GraphData } from "../graphStore.ts";
 
+const SAVED = ["model", "message", "steps", "used"] as const;
+
 /** What is left of a conversation when it is opened again */
-export type SavedEvent = Extract<ChatEvent, { type: "model" | "message" | "used" }>;
+export type SavedEvent = Extract<ChatEvent, { type: (typeof SAVED)[number] }>;
 
 type Line = SavedEvent & {
   /** ISO 8601 */
@@ -25,7 +27,7 @@ type ReadGraph = (graphId: string) => GraphData | null;
 const EXTENSION = ".jsonl";
 
 export function isSaved(event: ChatEvent): event is SavedEvent {
-  return event.type === "model" || event.type === "message" || event.type === "used";
+  return SAVED.some((type) => type === event.type);
 }
 
 /**

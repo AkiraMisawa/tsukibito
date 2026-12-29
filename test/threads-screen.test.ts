@@ -157,7 +157,9 @@ test("the user puts someone else in charge of a thread", { tags: ["THREAD-7", "A
   expect(await pane().getByTitle("Helps").allTextContents()).toEqual(["Stock"]);
   const said = pane().locator(".line", { hasText: "Two are missing" });
   const former = said.first();
-  await pane().getByText("Step 2/2").waitFor();
+  const labels = (all: Element[]) => all.map((each) => each.getAttribute("aria-label"));
+  const marks = () => pane().locator(".steps").getByRole("img").evaluateAll(labels);
+  await expect.poll(marks).toEqual(["Done", "Needs you"]);
   await page.getByRole("main").getByRole("link", { name: "Needs you Missing pears Sales" }).waitFor();
 
   // What the former one has said is quoted with the name.

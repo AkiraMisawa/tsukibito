@@ -292,6 +292,7 @@ test("someone else takes over a thread with all that has come of it", { tags: ["
   expect((await part!()).request).toMatchObject({ helps: after, expert: "stock" });
   const said = [
     "user: Please: Why stock is missing",
+    "steps: ",
     "assistant: The count is wrong",
     "user: Use the figures of May",
     "assistant: The count is wrong",
@@ -313,7 +314,7 @@ test("someone else takes over a thread with all that has come of it", { tags: ["
   }
   const later = await see(after);
   expect(later.before.map(describe)).toEqual(said);
-  expect(later.messages.map(describe)).toEqual(["user: Go on", "assistant: Order more"]);
+  expect(later.messages.map(describe)).toEqual(["user: Go on", "steps: ", "assistant: Order more"]);
   expect((await see(id)).queue.map(describe).at(-1)).toContain("Why stock is missing: Order more");
   await say(after, "Thanks");
   await settle();
