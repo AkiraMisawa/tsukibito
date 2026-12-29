@@ -139,6 +139,8 @@ An expert writes down what took work to find out and what only people know, such
 
 An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
 
+Below a reply you see which knowledge and skills were read for it, with the face of the expert they belong to. If an expert has written something down, it says so there, and you can undo it. Both come from what the app has seen the model do, so they use no tokens. Whether what was read mattered for the answer, the app can't know.
+
 On Windows, its folder can't be moved or deleted while Claude works in it, and for up to 6 minutes after.
 
 Experts keep knowledge about your work. If it may not stay in `~/.tsukibito/experts`, choose another folder in the settings.

@@ -130,7 +130,8 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
 }
 
 /** Tools to look into what the experts know */
-function knowledgeTools({ experts }: Agent): Tool[] {
+function knowledgeTools(agent: Agent): Tool[] {
+  const { experts } = agent;
   return [
     tool(
       "find_knowledge",
@@ -145,7 +146,11 @@ function knowledgeTools({ experts }: Agent): Tool[] {
       "read_knowledge",
       "Read a file from find_knowledge, or one that such a file links to",
       z.strictObject({ expert: z.string(), file: z.string() }),
-      ({ expert, file }) => readKnowledge(experts, expert, file),
+      async ({ expert, file }, { chatId }) => {
+        const text = await readKnowledge(experts, expert, file);
+        agent.noteUse(chatId, expert, file);
+        return text;
+      },
     ),
   ];
 }

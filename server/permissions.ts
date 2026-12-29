@@ -124,7 +124,7 @@ export function isInside(path: string, folder: string): boolean {
 }
 
 /** The way from a folder to a path inside it, after following symbolic links. Null outside. */
-function routeInside(path: string, folder: string): string | null {
+export function routeInside(path: string, folder: string): string | null {
   const target = realPath(path);
   const root = realPath(folder);
   return target === null || root === null ? null : routeBetween(root, target);

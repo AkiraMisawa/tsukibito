@@ -18,6 +18,7 @@ import {
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
+import { findReplies, type ReplyKey } from "../shared/notes.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
@@ -35,6 +36,7 @@ import {
   decideMerge,
   deleteChat,
   finishRequest,
+  forgetNotes,
   moveChat,
   passFeedback,
   replyTo,
@@ -63,6 +65,7 @@ import { MergeCard } from "./MergeCard.tsx";
 import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotDone } from "./NotDone.tsx";
+import { NotesLine } from "./NotesLine.tsx";
 import { OfferCard } from "./OfferCard.tsx";
 import { PartList } from "./PartList.tsx";
 import { toFilePart, type AddPart, type Offer, type Part } from "./parts.ts";
@@ -72,6 +75,7 @@ import {
   expertLink,
   homeLink,
   newProjectLink,
+  noteLink,
   pageLink,
   projectLink,
   secretsLink,
@@ -145,6 +149,7 @@ export function Talk(props: TalkProps) {
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** Everything of the thread, whoever was in charge of it */
   const messages = useMemo(() => withLastWebApp([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
+  const replyEnds = useMemo(() => findReplies(messages, chatId ?? ""), [messages, chatId]);
   /** A model chosen in this view. Used from the next message on */
   const [picked, setPicked] = useState<string | null>(null);
   /** The same for the effort. null stands for the default of the model */
@@ -284,6 +289,28 @@ export function Talk(props: TalkProps) {
     }
   }
 
+  /** What a reply has read and changed of the knowledge of experts, once it is complete */
+  function renderNotes(key: ReplyKey | undefined, isBelow = false): ReactNode {
+    const from = chats.find(({ id }) => id === key?.chat);
+    const notes = from?.notes?.find(({ reply }) => reply === key!.reply);
+    if (!notes) return null;
+    // A part has no place of its own in the list of threads.
+    const thread = threads.get(from!.request?.helps ?? "") ?? from;
+    const line = (
+      <NotesLine
+        notes={notes}
+        linkTo={(note) => noteLink(note, thread)}
+        onForget={() => void act(() => forgetNotes(key!))}
+      />
+    );
+    return isBelow ? line : (
+      <div className="line">
+        <span />
+        {line}
+      </div>
+    );
+  }
+
   /** What whoever is in charge here has asked others, and what came of it, by the id of the call */
   const answers = request ? matchAnswers([...messages, ...chat.queue], findAsked) : new Map<string, RequestResult>();
 
@@ -328,6 +355,7 @@ export function Talk(props: TalkProps) {
             <ReplyText text={text} writing={false} />
           </div>
           {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
+          {result.reply && renderNotes({ chat: id, reply: result.reply }, true)}
         </Line>
       </>
     );
@@ -666,6 +694,10 @@ export function Talk(props: TalkProps) {
               onOpen={canShowWebApp && !showsWebApp ? () => setBeside("webApp") : undefined}
             />
           )}
+          renderNotes={({ id }) => {
+            const isComplete = !chat.running || id !== messages.at(-1)?.id;
+            return isComplete && renderNotes(replyEnds.get(id));
+          }}
           queue={chat.queue}
           queueNote={
             chat.running
