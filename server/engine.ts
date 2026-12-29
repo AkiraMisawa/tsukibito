@@ -153,5 +153,5 @@ export type Tool = {
 
 export type ToolCall = RequestOrigin & { signal?: AbortSignal };
 
-/** `log` is saved with the conversation, but the model doesn't get it. */
-export type ToolOutput = string | { text: string; log: string };
+/** `log` is saved with the conversation, but the model doesn't get it. `picture` is a PNG for the model. */
+export type ToolOutput = string | { text: string; log?: string; picture?: Buffer };

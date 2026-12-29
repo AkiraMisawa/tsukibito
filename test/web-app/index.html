@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <title>Limits</title>
+  <style>
+    #cover { position: fixed; inset: 0; background: #0008 }
+    [hidden] { display: none !important }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+  </style>
+  <h1>Limits of today</h1>
+  <p>Read the <a href="/orders">orders</a> first.</p>
+  <label>Name <input id="name"></label>
+  <label>Kind <select id="kind"><option value="fx">Rates</option><option value="eq">Shares</option></select></label>
+  <label>Day <input id="day" type="date"></label>
+  <label>Note <textarea id="note">old note</textarea></label>
+  <label><input id="open" type="checkbox"> Only open ones</label>
+  <label>File <input id="file" type="file"></label>
+  <input id="fixed" aria-label="Fixed" value="1" readonly>
+  <button id="find">Find</button>
+  <button id="ask">Delete</button>
+  <button id="fail">Fail</button>
+  <button id="bare" style="width: 0; height: 0; padding: 0; border: 0; overflow: hidden">Bare</button>
+  <div onclick="say('plain pressed')">Plain text</div>
+  <div onclick="fetch('/missing')">Missing</div>
+  <div onclick="setTimeout(say, 1500, 'It is later now')">Later</div>
+  <div onclick="reachElsewhere()">Elsewhere</div>
+  <div onclick="location.href = elsewhere + '/link'">Leave</div>
+  <div onclick="document.body.innerText = Array.from({ length: 2000 }, (_, line) => `Line ${line}`).join('\n')">Long</div>
+  <table>
+    <tr><th>Desk</th><th>Limit</th></tr>
+    <tr><td>Tokyo</td><td>30 <button onclick="say('more for Tokyo')">More</button></td></tr>
+  </table>
+  <ul><li>First<ul><li>Below it</li></ul></li></ul>
+  <img alt="A chart" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10">
+  <p id="said" role="status"></p>
+  <div id="cover" hidden><div role="dialog" aria-label="Sure?"><button id="close">Close</button></div></div>
+  <script>
+    const at = (id) => document.getElementById(id);
+    /** Another server, which the address of the page names */
+    const elsewhere = new URLSearchParams(location.search).get("elsewhere");
+    const reachElsewhere = () => {
+      fetch(`${elsewhere}/fetch`, { mode: "no-cors" }).catch(() => {});
+      navigator.sendBeacon(`${elsewhere}/beacon`);
+      new Image().src = `${elsewhere}/image`;
+      document.head.append(Object.assign(document.createElement("script"), { src: `${elsewhere}/script` }));
+      new WebSocket(`${elsewhere.replace("http", "ws")}/socket`);
+      open(`${elsewhere}/window`);
+    };
+    const say = (text) => (at("said").textContent = text);
+    const shown = () => JSON.stringify({ name: at("name").value, kind: at("kind").value, day: at("day").value, note: at("note").value, open: at("open").checked });
+    at("find").onclick = async () => {
+      const answer = await (await fetch("/slow")).text();
+      say(`${answer}: ${shown()}`);
+    };
+    at("ask").onclick = () => say(confirm("Delete it?") ? "deleted" : "kept");
+    at("fail").onclick = () => {
+      console.warn("Watch out", 7);
+      at("cover").hidden = false;
+      throw new Error("No limit for Osaka");
+    };
+    at("bare").onclick = () => say("bare pressed");
+    at("close").onclick = () => (at("cover").hidden = true);
+    onkeydown = ({ key, ctrlKey }) => ctrlKey && key === "k" && say("shortcut");
+    at("name").onkeydown = ({ key }) => key === "Enter" && say(`entered ${at("name").value}`);
+  </script>
+</html>

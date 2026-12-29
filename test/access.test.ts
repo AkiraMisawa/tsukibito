@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 import { hasSandbox as canClaude } from "../server/claude/sandbox.ts";
 import { inCopy } from "../server/openCopies.ts";
 import { whyClosed } from "../server/reach.ts";
@@ -9,7 +9,7 @@ import type { Approval, Decision, Message } from "../shared/chat.ts";
 import type { Allowed } from "../shared/permissions.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
-import { addExpert } from "./folders.ts";
+import { addExpert, hiddenFolder } from "./folders.ts";
 import { app, azure, createChat, FIRST, get, home, ORIGIN, post, restartWith, SHELL_TOOL, watchUntil, WITH_CLAUDE } from "./harness.ts";
 
 /** Whether both SDKs can run commands in a sandbox on this computer. They need the same on Linux. */
@@ -58,15 +58,6 @@ const outputs = (count: number) => {
   const input = azure.requests.at(-1)!.body.input as { type?: string; output?: unknown }[];
   return input.flatMap(({ type, output }) => (type === "function_call_output" ? String(output) : [])).slice(-count);
 };
-
-/** A folder in the home folder, which commands don't see */
-function hiddenFolder(): string {
-  const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
-  onTestFinished(() => rmSync(folder, { recursive: true }));
-  mkdirSync(join(folder, "data"));
-  writeFileSync(join(folder, "data", "prices.txt"), "four apples");
-  return folder;
-}
 
 const inFirstCopy = (text: string) => `cd "${copies()[0]!}" && ${text}`;
 const always = () => get<Allowed[]>("/api/permissions");
