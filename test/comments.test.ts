@@ -1,6 +1,7 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { placeOf } from "../server/repositoryAddress.ts";
 import type { ChatState, ChatSummary, Message } from "../shared/chat.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
@@ -29,6 +30,7 @@ import {
   FAILED,
   openPullRequest,
   PASSED,
+  passTests,
   propose,
   publish,
   requestOf,
@@ -349,6 +351,39 @@ test("what an expert changes by itself is published only if the user agrees", { 
   expect((await begun(id)).map(({ text }) => text.includes("Or three"))).toEqual([false, true]);
 });
 
+test("where the user always allows changes, it answers comments without them", { tags: ["DEV-15", "DEV-17"] }, async () => {
+  const id = await publish(forge);
+  const { head } = forge.pullRequests[0]!;
+  expect((await requestOf(id)).asksBefore).toBe(true);
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  expect((await requestOf(id)).asksBefore).toBe(false);
+  // One of them is enough to ask.
+  const other = await createChat({ expert: "dev" });
+  await say(other);
+  expect((await requestOf(other)).asksBefore).toBe(true);
+  const { pullRequests, requests } = await host.agent;
+  for (const address of [forge.address, "/srv/tools.git"]) {
+    pullRequests.add(other, { address, repository: "tools", number: 1, title: "Tools", url: `${address}/1` });
+  }
+  expect((await requestOf(other)).asksBefore).toBe(true);
+  // The switch counts for the whole thread, with the parts of others.
+  const record = requests.get(other)!;
+  requests.set(other, { ...record, askedBy: { chatId: id, callId: "call" } });
+  expect((await requestOf(id)).asksBefore).toBe(true);
+  requests.set(other, record);
+  await switchOver(id);
+  const change = { title: "Two", description: "As asked", branch: "round" };
+  const finish = { name: "finish_request", args: { conclusion: "It is two now" } };
+  await restartWith({ words: ["Done"], calls: [propose(change), finish] });
+  writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+  await passTests(id);
+  forge.opinions.talk = [byTeam("ann", "Make it two", "01:00:00")];
+  await check(6);
+  await settle();
+  expect(await forge.read(head, "price.txt")).toBe("2\n");
+  expect(await standing(id)).toMatchObject({ state: "done", pullRequest: { comments: 0, needsWork: false } });
+});
+
 test("the expert and tsukibito can switch it on if the user agrees", { tags: ["DEV-15"] }, async () => {
   const { manager, id } = await askManager();
   const state = async () => (await requestOf(id)).onComments;
@@ -356,7 +391,7 @@ test("the expert and tsukibito can switch it on if the user agrees", { tags: ["D
   await restartWith({ words: ["ok"], calls: [choice(true)] });
   await post(`/api/chats/${id}/messages`, { text: "Begin by yourself", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  const question = { kind: "comments", name: "Developer", title: "Round prices", tokensPerDay: 2_000_000 };
+  const question = { kind: "comments", name: "Developer", title: "Round prices", tokensPerDay: 2_000_000, asksBefore: true };
   expect(approvals).toMatchObject([question]);
   await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
   await settle();

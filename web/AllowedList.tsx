@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { Allowed, Target } from "../shared/permissions.ts";
+import { repositoryOf, type Allowed, type Target } from "../shared/permissions.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { allowForGood, takeBack, toProblem } from "./api.ts";
 import { formatDay, formatMoment } from "./dates.ts";
@@ -18,15 +18,19 @@ type Props = {
   onError: (error: unknown) => void;
 };
 
-/** All that the user has allowed for good. They take it back here, and can allow a site ahead. */
+/**
+ * All that the user has allowed for good: first what holds everywhere, then by repository. They take
+ * it back here, and can allow a site ahead.
+ */
 export function AllowedList({ allowed, onAdd, onError }: Props) {
   const allTexts = useTexts();
-  const { permissions: texts } = allTexts;
+  const { permissions: texts, checks } = allTexts;
   const language = useLanguage();
   /** What was taken back since the page was opened. It stays in the list, to allow it again. */
   const [removed, setRemoved] = useState<string[]>([]);
   const [site, setSite] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const { everywhere = [], ...repositories } = Object.groupBy(allowed, (entry) => repositoryOf(entry) ?? "everywhere");
 
   async function allowSite(event: FormEvent) {
     event.preventDefault();
@@ -74,7 +78,8 @@ export function AllowedList({ allowed, onAdd, onError }: Props) {
     <>
       <h3>{texts.list}</h3>
       <p className="dim small">{texts.listHint}</p>
-      <ul>{allowed.map(describe)}</ul>
+      <h4>{texts.everywhere}</h4>
+      <ul>{everywhere.map(describe)}</ul>
       <form onSubmit={(event) => void allowSite(event)}>
         <label>
           {texts.ahead}
@@ -94,6 +99,15 @@ export function AllowedList({ allowed, onAdd, onError }: Props) {
           {explain(allTexts, problem)}
         </p>
       )}
+      {Object.keys(repositories).length > 0 && <h4>{texts.byRepository}</h4>}
+      {Object.entries(repositories).map(([repository, entries = []]) => (
+        <details key={repository}>
+          <summary>
+            <code>{repository}</code> <span className="dim small">{checks.count(entries.length)}</span>
+          </summary>
+          <ul>{entries.map(describe)}</ul>
+        </details>
+      ))}
     </>
   );
 }

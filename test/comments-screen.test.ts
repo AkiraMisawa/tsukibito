@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
+import { placeOf } from "../server/repositoryAddress.ts";
 import { card, open, page, reply, send } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
-import { host, put, restartWith, settle } from "./harness.ts";
+import { host, post, put, restartWith, settle } from "./harness.ts";
 import { by, byTeam, check, FAILED, publish, requestOf } from "./published.ts";
 
 const LABEL = "Go on with the pull request by itself";
@@ -65,7 +66,7 @@ test("the request says why the expert doesn't go on with failed checks", { tags:
   await page.getByRole("region", { name: "Needs work" }).getByRole("button", { name: "Have Developer look at it" }).waitFor();
 });
 
-test("a card says what beginning with comments means", { tags: ["DEV-15"] }, async () => {
+test("a card says what beginning with comments means", { tags: ["DEV-15", "DEV-17"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   const calls = [{ name: "begin_on_comments", args: { on: true } }];
@@ -75,8 +76,17 @@ test("a card says what beginning with comments means", { tags: ["DEV-15"] }, asy
   await onOff().waitFor();
   await send("Begin as soon as they comment");
   await card().getByRole("heading", { name: "May I let Developer begin by itself with what is new on its pull requests?" }).waitFor();
-  expect(await card().textContent()).toContain("up to 1,234,567 tokens per day");
-  await card().getByRole("button", { name: "Allow", exact: true }).click();
+  expect(await card().textContent()).toContain("up to 1,234,567 tokens per day. You are still asked before a change is published.");
+  await card().getByRole("button", { name: "Deny" }).click();
   await reply().getByText("I will").waitFor();
+  await settle();
+
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  await restartWith({ words: ["Now I will"], calls });
+  await page.reload();
+  await send("Do begin");
+  await card().getByText("Changes that are tested are published without asking you, as you have allowed for the repository.").waitFor();
+  await card().getByRole("button", { name: "Allow", exact: true }).click();
+  await reply().getByText("Now I will").waitFor();
   await page.getByRole("switch", { name: LABEL, checked: true }).waitFor();
 });

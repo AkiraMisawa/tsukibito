@@ -44,6 +44,7 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await post("/api/permissions", [
     { kind: "site", target: "wiki.invalid" },
     { kind: "tools", target: "shop" },
+    { kind: "repository", target: "git.invalid/acme/pricer" },
   ]);
   // One was last used long ago.
   await host.stop();
@@ -59,6 +60,13 @@ test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async 
   await entry("wiki.invalid").getByText(/^Since .+, not used yet$/).waitFor();
   await entry("Tools of shop that only read").getByText(/^Since .+, used 4 times, last /).waitFor();
   expect(await permissions().getByText("Do you still need it?").count()).toBe(1);
+  // What holds for one repository stands in a line of its own, which opens.
+  const publishing = entry("Opening pull requests and adding to them");
+  expect(await publishing.isVisible()).toBe(false);
+  await permissions().getByText("git.invalid/acme/pricer 1").click();
+  await publishing.getByText(/^Since .+, not used yet$/).waitFor();
+  await button("Take back git.invalid/acme/pricer").click();
+  await publishing.getByText("Taken back", { exact: true }).waitFor();
 
   await button("Take back wiki.invalid").click();
   await entry("wiki.invalid").getByText("Taken back", { exact: true }).waitFor();

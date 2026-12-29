@@ -180,10 +180,11 @@ export const ja: Texts = {
     expert: (name) => `専門家「${name}」を作ってもいいですか?`,
     trigger: (expert) => `${expert}がこの仕事を自動で始めるようにしてもいいですか?`,
     comments: (expert) => `プルリクエストに問題や指摘が出たら、${expert}が自動で対応してもいいですか?`,
-    commentsLimits: (tokens) =>
-      `対応するのは、チェックの失敗、競合と、あなたや同じリポジトリで開発している人のコメントです。使うトークンは、ほかの依頼と合わせて1日${tokens.toLocaleString("ja")}までです。変更を公開する前には、これまでどおり確認します。`,
+    commentsLimits: (tokens, asksBefore) =>
+      `対応するのは、チェックの失敗、競合と、あなたや同じリポジトリで開発している人のコメントです。使うトークンは、ほかの依頼と合わせて1日${tokens.toLocaleString("ja")}までです。${asksBefore ? "変更を公開する前には、これまでどおり確認します。" : "このリポジトリは許可済みなので、テスト済みの変更は確認なしで公開します。"}`,
     repository: "このリポジトリを取得して、コピーで作業してもいいですか?",
     command: "このコマンドを実行してもいいですか?",
+    said: "専門家が書いた理由",
     commandRights: "サンドボックスの外で、あなたと同じ権限で動きます。",
     network: "この会話のコマンドがこのサイトに接続してもいいですか?",
     latestCommands: "直近のコマンドのどれかが接続しようとしています。",
@@ -202,6 +203,9 @@ export const ja: Texts = {
       `「これからも許可」にすると、${site} のページは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     alwaysTool: (server) =>
       `「これからも許可」にすると、${server} の読むだけのツールは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
+    alwaysChange: (place) =>
+      `「これからも許可」にすると、${place} へのプルリクエストは、作成も更新も確認なしで進めます。設定で取り消せます。未テストの変更とマージの前には、これまでどおり確認します。シークレットが入った変更は止めます。`,
+    neverUntested: "未テストの変更は、「これからも許可」にしているリポジトリでも毎回確認します。",
     neverTool: (server) =>
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
     doubt: (reason) => `自動で進めなかった理由: ${reason}`,
@@ -239,7 +243,6 @@ export const ja: Texts = {
     none: "どれも選ばない",
     sendOwn: "この答えを送る",
     askFirst: "決める前に聞く",
-    seeWork: "この専門家の作業を見る",
     close: "答えずに閉じる",
   },
 
@@ -259,11 +262,27 @@ export const ja: Texts = {
     remove: (name) => `${name} をメッセージから外す`,
   },
 
+  tests: {
+    label: "この変更のテスト",
+    untested: "未テスト",
+    partly: "一部が未テスト",
+    none: "この変更を確かめたコマンドはありません。",
+    unneeded: "文章と画像だけの変更なので、テストするものはありません。",
+    results: {
+      passed: () => "合格",
+      failed: (exitCode = 1) => `失敗（終了コード${exitCode}）`,
+      outdated: () => "最後の変更より前に実行",
+      hidden: () => "結果が不明",
+      "not-run": () => "未実行",
+    },
+    allow: "未テストのまま許可",
+  },
   change: {
     tooLong: "差分が長いため、ここには表示できません。",
     see: "プルリクエストを見る",
     open: "プルリクエストを作る",
     onlyBranch: "ブランチを送りました。プルリクエストは、リポジトリのある場所で作ってください。",
+    unasked: "許可済みのリポジトリなので、確認なしで公開しました",
     takesIn: (base) =>
       `${base}にマージされたほかの人の変更も取り込みます。下に出ているのは、このプルリクエストが変えるすべての内容です。`,
     conflicts: (files) => `${files.join("、")}では同じ箇所が変更されていました。どう解消したかを確かめてください。`,
@@ -287,6 +306,7 @@ export const ja: Texts = {
     onComments: {
       label: "プルリクエストに自動で対応する",
       begins: "チェックの失敗、競合、開発メンバーのコメントに対応します。公開前には確認します。",
+      publishes: "チェックの失敗、競合、開発メンバーのコメントに対応します。テスト済みなら確認せず公開します。",
       paused: "自動実行を止めている間は始めません。",
       "used-up": "今日のトークンを使い切ったので、続きは明日始めます。",
       stuck: "何度か直してもチェックが通らないので、あなたを待っています。",
@@ -782,12 +802,7 @@ export const ja: Texts = {
     new: "新しい会話",
     newRequest: "新しい依頼",
     startedByItself: "自動で始めました",
-    results: {
-      done: "が終わりました。",
-      waiting: "が返事を待っています。",
-      failed: "は途中で止まりました。",
-      replied: "から返信です。",
-    },
+    results: { waiting: "返事を待っています。", failed: "途中で止まりました。" },
     resumed: "途中で中断したので、続きから再開しました。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",
@@ -922,6 +937,13 @@ export const ja: Texts = {
     backToTalk: "会話に戻る",
     noRequests: "まだスレッドがありません。会話から頼むと、話題ごとにここに並びます。",
     crew: { lead: "担当", helps: "手伝い" },
+    peek: {
+      earlier: (count) => `前の手順 ${count}`,
+      later: (count) => `あと ${count}`,
+      review: "PRを見る",
+      answer: "スレッドで答える",
+      open: "スレッドを開く",
+    },
     list: {
       find: "スレッドを探す",
       worker: "専門家で絞る",
@@ -1205,7 +1227,10 @@ export const ja: Texts = {
     },
     list: "これからも許可したもの",
     listHint: "確認のカードで「これからも許可」を選ぶと、ここに入ります。",
+    everywhere: "どこでも",
+    byRepository: "リポジトリごと",
     tools: (server) => `${server} の読むだけのツール`,
+    repository: () => "プルリクエストの作成と更新",
     used: (since, count, last) => `${since}から${count}回、最後は ${last}`,
     unused: (since) => `${since}から。まだ使っていません`,
     old: "3か月より長く使っていません。まだ必要ですか?",
@@ -1218,7 +1243,7 @@ export const ja: Texts = {
     placeholder: "wiki.example.com か *.example.com",
     allow: "許可",
     ask: "必ず聞く",
-    askHint: "プルリクエスト、サンドボックスの外で何かを削除、送信、公開するコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらのモードでも確認します。ここに足したツールも、ほかで許可していても毎回確認します。",
+    askHint: "未テストの変更、上の一覧にないリポジトリへのプルリクエスト、サンドボックスの外で何かを削除、送信、公開するコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらのモードでも確認します。ここに足したツールも、ほかで許可していても毎回確認します。",
     askedSince: (since) => `${since}から`,
     askAbout: "必ず聞くツール",
     changes: (server) => `${server}: 「読むだけ」と示していないツールすべて`,

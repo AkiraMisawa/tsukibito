@@ -101,6 +101,7 @@ export function ProjectPage(props: Props) {
           expertId={request.request!.expert}
           project={project}
           renderFile={renderFile}
+          files={files}
           inPane
           problem={paneProblem}
           onProblem={setPaneProblem}
@@ -169,6 +170,7 @@ export function ProjectPage(props: Props) {
           expertId={null}
           project={project}
           renderFile={renderFile}
+          files={files}
           besideId={paneOpen ? open.request : null}
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
