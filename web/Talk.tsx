@@ -67,6 +67,7 @@ import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
 import { FixCard } from "./FixCard.tsx";
+import { ImprovementCard } from "./ImprovementCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
@@ -704,23 +705,29 @@ export function Talk(props: TalkProps) {
       {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
     </p>
   );
+  const proposals = (isOngoing ? overview.improvements : []).map((one) => (
+    <ImprovementCard key={one.id} improvement={one} onChange={onChange} onError={report} />
+  ));
   const start = {
     person,
     chats: project ? [] : overview.current,
     projects: overview.projects,
+    proposals: proposals.length,
     greeting: project ? texts.project.greeting(project.goal || project.name) : expert?.description,
     children: (
       <>
         {noExperts}
         {isOngoing && board && <TaskBrief board={board} />}
+        {proposals}
       </>
     ),
   };
 
-  function renderBrief(brief: Brief, more?: ReactNode) {
+  function renderBrief(brief: Brief, more?: ReactNode, proposals?: ReactNode[]) {
     return (
       <BriefView
         brief={brief}
+        proposals={proposals}
         chatId={chatId}
         overview={overview}
         board={board}
@@ -736,7 +743,7 @@ export function Talk(props: TalkProps) {
   /** How a conversation begins. Another topic of the same day begins with how things stand by then. */
   function renderStart() {
     if (!isOngoing || isTopic || draft) return <StartLine {...start} />;
-    return board && renderBrief(briefOf(board, overview), noExperts);
+    return board && renderBrief(briefOf(board, overview), noExperts, proposals);
   }
 
   const claudeIsOff = chat.model && providerOf(chat.model) === "claude" && !settings?.claude?.enabled;

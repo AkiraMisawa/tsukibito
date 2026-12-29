@@ -35,6 +35,8 @@ export function asksInBrief({ at, parts, inquiries }: Brief, inquiry: string): b
 
 type Props = {
   brief: Brief;
+  /** Cards of what tsukibito proposes besides. They are not kept in the conversation. */
+  proposals?: ReactNode[];
   /** The conversation that it stands in. null if nothing has been said on this day yet */
   chatId: string | null;
   overview: Overview;
@@ -51,7 +53,8 @@ type Props = {
  * What tsukibito tells at the beginning of a day. What it is about shows how it stands now, and on the
  * same day the user can deal with it right there.
  */
-export function BriefView({ brief, chatId, overview, board, onAsk, onChange, onError, children }: Props) {
+export function BriefView(props: Props) {
+  const { brief, proposals = [], chatId, overview, board, onAsk, onChange, onError, children } = props;
   const allTexts = useTexts();
   const texts = allTexts.brief;
   const taskTexts = useTaskTexts();
@@ -191,7 +194,7 @@ export function BriefView({ brief, chatId, overview, board, onAsk, onChange, onE
         </>
       }
     >
-      <p>{sentence(brief)}</p>
+      <p>{sentence(brief, proposals.length)}</p>
       {children}
       {brief.parts.map(
         (part) =>
@@ -202,20 +205,26 @@ export function BriefView({ brief, chatId, overview, board, onAsk, onChange, onE
             </section>
           ),
       )}
+      {proposals.length > 0 && (
+        <section>
+          <h2 className="label">{texts.proposals}</h2>
+          {proposals}
+        </section>
+      )}
     </Line>
   );
 }
 
 /** The brief in one or two sentences, for its beginning and for the notification */
-export function useBriefSentence(): (brief: Brief) => string {
+export function useBriefSentence(): (brief: Brief, proposals: number) => string {
   const { brief: texts, home } = useTexts();
   const { texts: tasks, nameDue, nameDuration } = useTaskTexts();
-  return ({ at, parts, decisions, shortage, tasks: planned }) => {
+  return ({ at, parts, decisions, shortage, tasks: planned }, proposals) => {
     const hour = new Date(at).getHours();
     const time = shortage ? tasks.missing(nameDuration(shortage.minutes), nameDue(shortage)) : planned && texts.inTime;
     return [
       texts.greetings[hour < 11 ? "morning" : hour < 18 ? "afternoon" : "evening"],
-      parts.includes("decisions") && home.decisions(decisions.length),
+      parts.includes("decisions") && home.decisions(decisions.length + proposals),
       parts.includes("time") && time,
     ]
       .filter(Boolean)

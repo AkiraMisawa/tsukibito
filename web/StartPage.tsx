@@ -63,6 +63,8 @@ type Props = {
   person: Person;
   chats: ChatSummary[];
   projects: Project[];
+  /** What needs a decision besides */
+  proposals?: number;
   /** The first sentence. How much needs a decision if not given */
   greeting?: string;
   /** What else to say */
@@ -70,7 +72,7 @@ type Props = {
 };
 
 /** One message about what is open */
-export function StartLine({ person, chats, projects, greeting, children }: Props) {
+export function StartLine({ person, chats, projects, proposals = 0, greeting, children }: Props) {
   const texts = useTexts();
   const own = chats.filter(({ request }) => (request?.expert ?? null) === person.id);
   const open = byUrgency((person.id ? own : chats).filter((chat) => isOpen(chat) && !chat.request?.helps));
@@ -79,7 +81,7 @@ export function StartLine({ person, chats, projects, greeting, children }: Props
     .filter((chat) => !isOpen(chat) && (person.id || !(chat.project || chat.part)))
     .slice(0, MAX_EARLIER);
   // An expert that can't be read has no description.
-  const sentence = greeting ?? texts.home.decisions(open.filter(needsUser).length);
+  const sentence = greeting ?? texts.home.decisions(open.filter(needsUser).length + proposals);
 
   const list = (chats: ChatSummary[]) => <ChatList chats={chats} projects={projects} />;
 

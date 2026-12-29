@@ -18,6 +18,7 @@ import { PlanPane } from "./PlanPane.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
+import { describeManager } from "./news.ts";
 import {
   expertLink,
   homeLink,
@@ -403,8 +404,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  const waiting = overview.current.filter(needsUser).length;
-  const news = waiting > 0 ? texts.sidebar.waiting(waiting) : texts.sidebar.nothingWaiting;
+  const news = describeManager(overview, texts);
   const talks = place.kind === "chat" || (place.kind === "expert" && tab === "talk");
   const showsProblem =
     !talks && !["home", "new-expert", "new-trigger", "new-topic", "project", "reviews", "standards"].includes(place.kind);

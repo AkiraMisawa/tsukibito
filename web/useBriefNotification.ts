@@ -26,6 +26,6 @@ export function useBriefNotification(board: Board | null, overview: Overview, is
     const isTime = isWorkday(today, situation) && minutesOf(situation.now) >= toMinutes(brief.time);
     if (!brief.notify || !isTime || localStorage.getItem(STORED) === today) return;
     localStorage.setItem(STORED, today);
-    if (!isSeen) notify(texts.manager, { body: sentence(briefOf(board, overview)), tag: STORED }, homeLink);
+    if (!isSeen) notify(texts.manager, { body: sentence(briefOf(board, overview), overview.improvements.length), tag: STORED }, homeLink);
   }, [board]);
 }
