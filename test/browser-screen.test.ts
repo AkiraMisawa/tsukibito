@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import type { Allowed } from "../shared/permissions.ts";
-import { card, open, page, reply, send } from "./browser.ts";
+import { card, message, open, page, reply, send } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { azure, desktop, get, restartWith } from "./harness.ts";
 import { address, button, isInPlace, pane, placed, pretendDesktop } from "./pane.ts";
-import { openView, signInAsUser } from "./view.ts";
+import { openView, pointAsUser, signInAsUser } from "./view.ts";
 import { startSite } from "./web-site.ts";
 
 const use = (...steps: string[]): Call => ({ name: "use_browser", args: { steps } });
@@ -156,4 +156,40 @@ test("the user signs in beside the conversation, and the agent goes on", { tags:
   await button("Give back to tsukibito").click();
   await reply().waitFor();
   expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Tokyo has 30.");
+});
+
+test("the user points at parts of a page for the next message", { tags: ["WEB-12", "PROJ-41"] }, async () => {
+  const { site, address: start } = await startSite();
+  await begin();
+  await reply().waitFor();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  expect(await button("Point at a part").isDisabled()).toBe(true);
+  await goTo(site);
+  await expect.poll(isInPlace).toBe(true);
+  const added = page.locator("footer .part");
+
+  await button("Point at a part").click();
+  await pane().getByText("Press the part of the page that your message is about.").waitFor();
+  await pointAsUser((await placed())!.id, "Delete all");
+  await added.getByText(`${site}: Delete all`).waitFor();
+  await button("Point at a part").click();
+  await pointAsUser((await placed())!.id, "Save");
+  await expect.poll(() => added.count()).toBe(2);
+  // Escape ends only the pointing at first.
+  await button("Point at a part").click();
+  await page.keyboard.press("Escape");
+  await button("Point at a part").waitFor();
+  await expect.poll(isInPlace).toBe(true);
+
+  await page.getByRole("button", { name: `Take ${site} out of the message` }).last().click();
+  await message().fill("Make it red");
+  await message().press("Enter");
+  await expect.poll(() => reply().count()).toBe(2);
+  const part = `<from-page address="${start}/" at="button#delete">\nDelete all\n</from-page>\nMake it red`;
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain(JSON.stringify(part).slice(1, -1));
+  const sent = page.locator(".message.user blockquote");
+  await sent.getByText("Delete all").waitFor();
+  await page.reload();
+  await sent.getByText("Delete all").waitFor();
+  await sent.getByText(site).waitFor();
 });

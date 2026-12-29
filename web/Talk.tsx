@@ -73,7 +73,7 @@ import { NotDone } from "./NotDone.tsx";
 import { NotesLine } from "./NotesLine.tsx";
 import { OfferCard } from "./OfferCard.tsx";
 import { PartList } from "./PartList.tsx";
-import { toFilePart, type AddPart, type Offer, type Part } from "./parts.ts";
+import { toAddedPart, type AddPart, type Offer, type Part } from "./parts.ts";
 import { crewOf, expertsIn, REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
@@ -241,7 +241,7 @@ export function Talk(props: TalkProps) {
     const message = {
       text,
       quote: said ? toQuote(said, direct) : undefined,
-      parts: parts.length > 0 ? parts.map(toFilePart) : undefined,
+      parts: parts.length > 0 ? parts.map(toAddedPart) : undefined,
     };
     const isSent =
       receiver && direct
@@ -893,6 +893,7 @@ export function Talk(props: TalkProps) {
           running={chat.running}
           isAsking={chat.approvals.length > 0}
           onSignedIn={signIn && (() => void answerApproval(chatId!, signIn.id, "once").then(onChange).catch(report))}
+          onAdd={addPart}
           onClose={() => setBeside(null)}
           onError={report}
         />

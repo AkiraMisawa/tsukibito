@@ -75,6 +75,7 @@ async function start(): Promise<void> {
   });
   powerMonitor.on("shutdown", () => (ending = true));
   ipcMain.on("show", show);
+  ipcMain.on("focus", () => window.webContents.focus());
   ipcMain.on("place", (_, id: string, bounds: Rectangle | null) => {
     placeView(window, id, bounds && zoomed(bounds, window.webContents.zoomFactor));
   });

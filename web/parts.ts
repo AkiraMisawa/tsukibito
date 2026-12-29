@@ -1,9 +1,12 @@
-import type { FilePart } from "../shared/inquiries.ts";
+import type { AddedPart } from "../shared/inquiries.ts";
 import { plainLines, shortened } from "../shared/plainText.ts";
 
-/** Something in a file of the project that the user can add to a message */
+/** Something in a file of the project, or on a page in the browser, that the user can add to a message */
 export type Part = {
+  /** For a page, its address */
   file: { path: string; title: string };
+  /** Only for a page: where it is there. See `PagePart` */
+  at?: string;
   /** In Markdown, or what the marked words or the selected cells show. Empty for the whole file */
   text: string;
   /** For the user, if the text would tell too late which part it is */
@@ -21,14 +24,18 @@ export type Writer = { name: string; request: string };
 const PART_LENGTH = 300;
 
 /** Whoever corrects a file has to find the place, so the marks of Markdown stay. */
-export const toFilePart = ({ file, text }: Part): FilePart => ({
-  file: file.path,
-  ...(text && { text: shortened(text, PART_LENGTH) }),
-});
+export function toAddedPart({ file, at, text }: Part): AddedPart {
+  if (at !== undefined) return { page: file.path, at, text };
+  return { file: file.path, ...(text && { text: shortened(text, PART_LENGTH) }) };
+}
 
 /** Whether a message would say no more with it. A part of a file names the file already. */
-export const isIn = (parts: Part[], { file, text }: Part): boolean =>
-  parts.some((part) => part.file.path === file.path && (!text || part.text === text));
+export const isIn = (parts: Part[], { file, at, text }: Part): boolean =>
+  parts.some((part) => part.file.path === file.path && part.at === at && (!text || part.text === text));
+
+/** An address as people read it. One without encryption stays as it is, except on this computer. */
+export const shortAddress = (url: string) =>
+  url.replace(/^https:\/\/|^http:\/\/(?=localhost[:/])/, "").replace(/^([^/]+)\/$/, "$1");
 
 /** Markdown without its marks, or cells side by side */
 export function readable(text: string): string {

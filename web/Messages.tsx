@@ -15,7 +15,7 @@ import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { readable } from "./parts.ts";
+import { readable, shortAddress } from "./parts.ts";
 import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
@@ -399,10 +399,10 @@ export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps)
           {quote.text}
         </blockquote>
       )}
-      {parts?.map(({ file, text }, index) => (
+      {parts?.map((part, index) => (
         <blockquote key={index}>
-          <b>{file.replace(/^files\//, "")}</b>
-          {text && readable(text)}
+          <b>{"page" in part ? shortAddress(part.page) : part.file.replace(/^files\//, "")}</b>
+          {part.text && ("page" in part ? part.text : readable(part.text))}
         </blockquote>
       ))}
       {files?.map((name, index) => (

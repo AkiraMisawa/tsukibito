@@ -90,7 +90,14 @@ const askedSchema = z.strictObject({ kind: z.enum(askedKinds), target: z.string(
 const saidSchema = z.strictObject({
   text: z.string().trim(),
   quote: z.strictObject({ text: z.string().min(1), from: z.string().min(1).optional() }).optional(),
-  parts: z.array(z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() })).optional(),
+  parts: z
+    .array(
+      z.union([
+        z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() }),
+        z.strictObject({ page: z.string().min(1), at: z.string().min(1), text: z.string() }),
+      ]),
+    )
+    .optional(),
   files: z.array(z.strictObject({ name: z.string().min(1), data: z.base64() })).default([]),
 });
 /** What the agent answers with */
@@ -871,6 +878,12 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { id } = await openChat(c.req.param("id"));
     await (await browsersOf()).wish(id, wish);
     return c.body(null, 204);
+  });
+
+  // Answers once the user has pressed something there. They leave it by ending the request.
+  app.post("/api/chats/:id/browser/pick", async (c) => {
+    const wish = await readBody(c, z.strictObject({ tab }));
+    return c.json({ part: await (await browsersOf()).pick(c.req.param("id"), wish.tab, c.req.raw.signal) });
   });
 
   app.get("/api/chats/:id/browser/log", async (c) =>
