@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import type { ChatSummary, ExpertRequest, Message } from "../shared/chat.ts";
+import { localDay } from "../shared/days.ts";
 import type { ProjectDraft } from "../shared/projects.ts";
 import type { Triggers } from "../shared/triggers.ts";
+import type { UsageReport } from "../shared/usage.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
@@ -72,6 +74,12 @@ async function states(): Promise<Record<string, ExpertRequest["state"]>> {
 async function find(title: string): Promise<ChatSummary> {
   await expect.poll(states).toHaveProperty([title]);
   return (await requests()).find((chat) => chat.title === title)!;
+}
+
+/** The tokens that were sent for a conversation */
+async function used(id: string): Promise<number> {
+  const { records } = await get<UsageReport>(`/api/usage?month=${localDay(new Date()).slice(0, "yyyy-mm".length)}`);
+  return records.filter(({ chatId }) => chatId === id).reduce((sum, { input }) => sum + input, 0);
 }
 
 const describe = ({ role, text, results }: Message) =>
@@ -384,4 +392,45 @@ test("a thread is taken over only while nobody is at work, and by who is in the 
   expect(await refused(part, "stock")).toBe("bad-request");
   expect(await refused(id, "stock")).toBe("chat-not-found");
   expect(Object.keys(await states())).toHaveLength(2);
+});
+
+test("the title that the user gives a thread stays", { tags: ["THREAD-8"] }, async () => {
+  await begin({});
+  await settle();
+  const { id } = await find("Why stock is missing");
+  const title = "Find the missing stock";
+  expect((await put(`/api/chats/${id}/title`, { title: `  ${title} ` })).status).toBe(204);
+  expect((await put(`/api/chats/${id}/title`, { title: " " })).status).toBe(400);
+  expect((await put("/api/chats/none/title", { title })).status).toBe(404);
+
+  await say(id, "Go on");
+  await settle();
+  await restartWith({ words: ["ok"] });
+  await expect.poll(states).toHaveProperty([title]);
+  const found = await get<ChatSummary[]>("/api/chats?q=missing+stock+find");
+  expect(found.map(({ title }) => title)).toContain(title);
+
+  const { id: next } = await (await put(`/api/chats/${id}/lead`, { expert: "sales" })).json();
+  expect((await find(title)).request!.expert).toBe("sales");
+  expect((await requests()).find((chat) => chat.id === next)!.title).toBe(title);
+});
+
+test("a title is suggested from what a thread is about, and isn't saved", { tags: ["THREAD-8"] }, async () => {
+  const answers = ['"Find the missing stock."', " ** \n"];
+  await begin({ calls: [...TOPIC, finish(SALES, "Four boxes")], judge: () => answers.shift()! });
+  await settle();
+  const { id } = await find("Why stock is missing");
+  const before = await used(id);
+  const suggest = () => post(`/api/chats/${id}/title-suggestion`, {});
+  expect(await (await suggest()).json()).toEqual({ title: "Find the missing stock" });
+  await expect.poll(states).toHaveProperty(["Why stock is missing"]);
+  const [asked] = azure.judged;
+  expect(asked!.text).toContain("Please: Why stock is missing");
+  // What the user has said to tsukibito can be about other threads.
+  expect(asked!.text).not.toContain("Why is stock missing?");
+  expect(await used(id)).toBeGreaterThan(before);
+
+  const refused = await suggest();
+  expect((await refused.json()).error.code).toBe("no-title");
+  expect((await post("/api/chats/none/title-suggestion", {})).status).toBe(404);
 });

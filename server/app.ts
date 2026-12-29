@@ -26,6 +26,7 @@ import { resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
+import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
 import { readAgain, rowsOf, stateOf } from "./origins.ts";
@@ -792,6 +793,17 @@ export function createApp(host: Host, webRoot: string): Hono {
     (await host.agent).tidyRequest(c.req.param("id"), tidied);
     return c.body(null, 204);
   });
+
+  app.put("/api/chats/:id/title", async (c) => {
+    const { title } = await readBody(c, z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }));
+    (await host.agent).renameRequest(c.req.param("id"), title);
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/title-suggestion", async (c) =>
+    // It stops when the user has left the field.
+    c.json({ title: await (await host.agent).suggestTitle(c.req.param("id"), c.req.raw.signal) }),
+  );
 
   app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
     const { decision } = await readBody(c, answerSchema);

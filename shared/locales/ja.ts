@@ -93,6 +93,7 @@ export const ja: Texts = {
       `「${site}」はサイトの名前ではありません。wiki.example.com か、下のサイトをまとめるなら *.example.com と書いてください`,
     "comment-not-found": () => "このコメントは、もう下書きではありません",
     "no-model": () => "使えるモデルがありません",
+    "no-title": () => "タイトルの案が返ってきませんでした。もう一度試すか、自分で書いてください",
     "no-connection": () => "アプリにつながりません。tsukibitoが動いているか確かめてください",
     "no-secure-storage": () =>
       "このPCにはログイン情報を安全に置く場所がありません。ターミナルで `npm run login` を実行してください",
@@ -1088,8 +1089,18 @@ export const ja: Texts = {
       tidy: (title) => `「${title}」を片付ける`,
       reopen: (title) => `「${title}」を開き直す`,
       unopened: "まだ開いていません",
+      menu: (title) => `「${title}」のメニュー`,
+      rename: "名前を変える",
+      putAway: "片付ける",
+      getBack: "開き直す",
       newest: "新しい成果物",
       allFiles: "すべて見る",
+    },
+    naming: {
+      rename: (title) => `「${title}」の名前を変える`,
+      field: "タイトル",
+      suggest: "タイトルの案を出す",
+      suggesting: "案を考えています…",
     },
     made: {
       pullRequests: (count) => `プルリクエスト ${count}件`,

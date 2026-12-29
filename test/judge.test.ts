@@ -467,6 +467,8 @@ test("the judge can be another model, and what it uses is counted", { tags: ["SA
   expect(azure.judged.map(({ model }) => model)).toEqual([SECOND_NAME]);
   const { records } = await get<UsageReport>(`/api/usage?month=${localDay(new Date()).slice(0, "yyyy-mm".length)}`);
   const used = records.map(({ chatId, model, input }) => ({ chatId, model, input }));
+  // Only Copilot reports credits.
+  expect(records.every(({ unreported }) => unreported === undefined)).toBe(true);
   expect(used).toHaveLength(2);
   expect(used).toContainEqual({ chatId: id, model: WITH_CLAUDE ? SECOND_NAME : "gpt-4.1", input: 100 });
 });

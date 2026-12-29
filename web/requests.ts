@@ -41,6 +41,11 @@ export function needsUser(chat: ChatSummary): boolean {
   return stateOf(chat) === "waiting" && !chat.request?.helps;
 }
 
+/** Whether the user can call it done. While someone works on it, that is up to them. */
+export function canFinish({ state, since, waitsForParts }: ExpertRequest): boolean {
+  return state === "waiting" && !since && !waitsForParts;
+}
+
 /** What whoever works on a request needs a permission for, and those who help */
 export function approvalsOf({ approvals, parts = [] }: ExpertRequest): Approval[] {
   return [...approvals, ...parts.flatMap(({ approvals }) => approvals)];

@@ -99,6 +99,7 @@ export const en = {
       `"${site}" is no site. Write it as wiki.example.com, or as *.example.com for all sites below one.`,
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
+    "no-title": () => "No title came back. Try again, or write one yourself.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
@@ -1160,8 +1161,19 @@ export const en = {
       tidy: (title: string) => `Put "${title}" away`,
       reopen: (title: string) => `Get "${title}" back`,
       unopened: "Not opened yet",
+      menu: (title: string) => `More for "${title}"`,
+      rename: "Rename",
+      putAway: "Put away",
+      getBack: "Get back",
       newest: "New results",
       allFiles: "See all",
+    },
+    /** Another title for a thread */
+    naming: {
+      rename: (title: string) => `Rename "${title}"`,
+      field: "Title",
+      suggest: "Suggest a title",
+      suggesting: "Looking for a title…",
     },
     /** What a request has made */
     made: {

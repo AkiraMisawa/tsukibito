@@ -22,12 +22,11 @@ export type EventTranslator = (event: SessionEvent) => ChatEvent[];
 
 /**
  * Returns a translator for the events of one conversation, which it has to get in their order.
- * `readGraph` returns the data that draw_graph saved.
+ * `readGraph` returns the data that draw_graph saved. `hasCredits` tells whether Copilot bills the
+ * replies, and not Azure OpenAI, until an event names the model.
  */
-export function eventTranslator(readGraph: (id: string) => GraphData | null): EventTranslator {
+export function eventTranslator(readGraph: (id: string) => GraphData | null, hasCredits = true): EventTranslator {
   const tools = new ToolEvents(readGraph);
-  /** Whether Copilot bills the replies, and not Azure OpenAI */
-  let hasCredits = true;
 
   return (event) => {
     if (event.type === "tool.execution_start") {

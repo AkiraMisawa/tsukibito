@@ -88,7 +88,7 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
+import { canFinish, describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
@@ -683,7 +683,7 @@ export function Talk(props: TalkProps) {
           others={others}
           onLead={(expert) => void passOn(expert)}
           onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
-          canFinish={request?.state === "waiting" && !chat.running && !request.waitsForParts}
+          canFinish={!!request && canFinish(request) && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
         />
