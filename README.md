@@ -450,7 +450,7 @@ The browser doesn't download files, and gives pages neither the camera nor your 
 An expert can start by itself. Tell tsukibito what to do and when, or add it in the tab **Automatic work**. Only what you have agreed to runs, and one button stops all of it. What is in progress then breaks off, and goes on when you resume.
 
 - **At a set time**, on every day or on some days of the week
-- **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count
+- **When a file is complete**. The path can contain `*` for a part that changes, such as `~/batch/*/summary.csv`. Best is a file that is written last or that marks the end. A file counts as complete when it hasn't changed for a minute. Only files that are new or have changed since you switched it on count. If a folder on the network doesn't answer, the page says so, and the files that came meanwhile count once it does
 
 Each run is a request of its own in the list of the expert. Reading the folders of the expert needs no answer from you. For everything else, such as web pages, MCP tools and new knowledge, it waits for you as usual. The desktop app notifies you, also while its window is closed. The browser can do so too, as long as the app is open in a tab.
 
