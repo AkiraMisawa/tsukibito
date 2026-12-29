@@ -1,6 +1,7 @@
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
+  BrowserWish,
   ChatEvent,
   ChatSummary,
   Decision,
@@ -604,6 +605,16 @@ export async function tidyRequest(chatId: string, tidied: boolean): Promise<void
   await send("PUT", `/api/chats/${chatId}/tidied`, { tidied });
 }
 
+export async function renameRequest(chatId: string, title: string): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/title`, { title });
+}
+
+/** Asks a model for a title. It isn't saved. */
+export async function suggestTitle(chatId: string, signal: AbortSignal): Promise<string> {
+  const { title } = await (await request(`/api/chats/${chatId}/title-suggestion`, { method: "POST", signal })).json();
+  return title;
+}
+
 export async function sendMessage(
   chatId: string,
   message: Reply,
@@ -662,6 +673,16 @@ export async function allowStopped(chatId: string, ids: string[], text: string, 
 /** What the judge has decided in a conversation, newest first */
 export async function fetchChecks(chatId: string): Promise<Judged[]> {
   return (await request(`/api/chats/${chatId}/judged-steps`)).json();
+}
+
+/** Does something with the browser beside a conversation. */
+export async function wishBrowser(chatId: string, wish: BrowserWish): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/browser`, wish);
+}
+
+/** What the server of the web app has said lately */
+export async function fetchBrowserLog(chatId: string): Promise<string> {
+  return (await (await request(`/api/chats/${chatId}/browser/log`)).json()).log;
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */

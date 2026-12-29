@@ -8,7 +8,7 @@ import { usePeople, workerOn } from "./people.ts";
 import { chatLink } from "./place.ts";
 import { describeStep, firstQuestion, madeIn } from "./requests.ts";
 import { StateMark } from "./State.tsx";
-import { StepItems } from "./StepList.tsx";
+import { StepList } from "./StepList.tsx";
 
 /** How many steps the window shows, from the last one that is done */
 const SHOWN_STEPS = 4;
@@ -83,9 +83,9 @@ function Peek({ thread, project, files = [] }: Omit<Props, "isOpen">) {
     const from = Math.max(0, steps.done - 1);
     const later = steps.names.length - from - SHOWN_STEPS;
     return (
-      <div className="steps">
+      <div className="near-steps">
         {from > 0 && <p>{texts.earlier(from)}</p>}
-        <StepItems steps={steps} state={state} from={from} to={from + SHOWN_STEPS} />
+        <StepList steps={steps} state={state} from={from} to={from + SHOWN_STEPS} />
         {later > 0 && <p>{texts.later(later)}</p>}
       </div>
     );

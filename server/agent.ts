@@ -40,6 +40,7 @@ import {
   withReport,
 } from "./appMessages.ts";
 import type { Attachment } from "./attachments.ts";
+import { Browsers } from "./browsers.ts";
 import { Chat, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
@@ -69,6 +70,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
+import { describeWork, NAMING, readTitle } from "./naming.ts";
 import { NoteLog } from "./noteLog.ts";
 import { noteAt } from "./notes.ts";
 import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
@@ -95,12 +97,13 @@ import { describeUnsolved, Unsolved } from "./stoppedCommands.ts";
 import { TestRuns } from "./testRuns.ts";
 import { Triggers, type TriggerStart } from "./triggers.ts";
 import { UsageLog } from "./usageLog.ts";
-import { WebApps } from "./webApps.ts";
 import type { OpenView } from "./webPage.ts";
 
 /** How long a conversation that nobody looks at stays open. It can be continued after that too. */
 const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
+/** How long the user waits for the title that a model suggests */
+const TITLE_TIMEOUT_MS = 30_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 /** Characters of answers that go to tsukibito with a message. The user has seen all of them */
@@ -213,7 +216,7 @@ export class Agent {
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
   /** null where the app has no browser */
-  readonly webApps: WebApps | null;
+  readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
   readonly #engine: Engine;
   readonly #home: string;
@@ -242,7 +245,14 @@ export class Agent {
     home: string,
     { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, tokensPerDay, openView }: AgentOptions,
   ) {
-    this.webApps = openView ? new WebApps(openView) : null;
+    this.browsers = openView
+      ? new Browsers({
+          openView,
+          own: () => `http://localhost:${config.port}`,
+          onChange: (id, browser) => this.#chats.get(id)?.showBrowser(browser),
+          isAtWork: (id) => this.#chats.get(id)?.state.running ?? false,
+        })
+      : null;
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
@@ -525,6 +535,36 @@ export class Agent {
     if (!tidied) return;
     this.inquiries.close(id);
     for (const each of this.requests.withHelpers(id)) this.pullRequests.settle(each);
+  }
+
+  /** Gives a request another title. */
+  renameRequest(id: string, title: string): void {
+    const record = this.requests.get(id);
+    if (!record) throw new UserError("chat-not-found", undefined, 404);
+    this.requests.set(id, { ...record, title });
+  }
+
+  /** Asks a model for a title that fits what a request is about by now. It isn't saved. */
+  async suggestTitle(id: string, signal: AbortSignal): Promise<string> {
+    const chat = (await this.chats()).find((chat) => chat.id === id);
+    const record = this.requests.get(id);
+    if (!chat || !record) throw new UserError("chat-not-found", undefined, 404);
+    const { steps, conclusion, gist } = record;
+    const work = { title: chat.title, messages: await this.#incoming(id), steps, result: conclusion ?? gist };
+    // It stays with the supplier of the conversation, which only an open one names.
+    const own = (await this.open(id))?.state.model ?? record.model;
+    const model = await this.judge.modelFor(own ?? (await this.#choose(record.expert, this.projects.of(id))).model);
+    const { text, used } = await this.#engine.ask({
+      model,
+      effort: await this.#closestEffort("low", model),
+      instructions: NAMING,
+      text: this.secrets.withoutSecrets(describeWork(work)),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]),
+    });
+    for (const event of used) this.#count(event, { id, model, automatic: false });
+    const title = readTitle(text);
+    if (title === undefined) throw new UserError("no-title");
+    return title;
   }
 
   /** Whoever works on a request says which steps it takes, or else keeps to those from before. */
@@ -1036,6 +1076,11 @@ export class Agent {
     return this.#chats.get(chatId)!.confirm(question);
   }
 
+  /** The same for a step in the browser. See `Chat` */
+  confirmStep(chatId: string, question: Question): Promise<boolean> {
+    return this.#chats.get(chatId)!.confirmStep(question);
+  }
+
   /** Called when a conversation has changed a file of its project. */
   noteOwnChange(chatId: string, file: string): void {
     const chat = this.#chats.get(chatId);
@@ -1172,7 +1217,7 @@ export class Agent {
     for (const helper of this.requests.helpersOf(id)) await this.delete(helper);
     const chat = this.#chats.get(id) ?? (await this.#opening.get(id));
     this.#chats.delete(id);
-    await Promise.all([chat?.close(), this.webApps?.close(id)]);
+    await Promise.all([chat?.close(), this.browsers?.close(id)]);
     await this.#engine.delete(id);
     const { workspace } = this.requests.get(id) ?? {};
     if (workspace) await this.repositories.remove(workspace);
@@ -1207,7 +1252,7 @@ export class Agent {
     this.pullRequests.stop();
     this.reviewRequests.stop();
     await Promise.all([...this.#chats.values()].map((chat) => chat.close()));
-    await this.webApps?.stop();
+    await this.browsers?.stop();
     await this.#engine.stop();
   }
 
@@ -1583,11 +1628,14 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
         if (event.type === "message" && isIncoming(event.message)) news.told();
+        if (event.type === "finished") this.browsers?.rest(id);
         // Before the result goes to whoever has asked
         if (event.type === "finished") this.notes.settle(id);
         this.#dispatcher.notice(chat, event);
       },
     });
+    // It goes on while the conversation is closed.
+    chat.showBrowser(this.browsers?.viewOf(id) ?? null);
     this.#chats.set(id, chat);
     this.#news.set(chat, news);
     this.#showQueue(id);
@@ -1717,7 +1765,7 @@ export class Agent {
           ...place,
           files,
           automatic: trigger !== undefined,
-          triesWebApps: this.webApps !== null,
+          triesWebApps: this.browsers !== null,
         }),
         extraInstructions,
         tools: requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
@@ -1887,8 +1935,8 @@ export class Agent {
   /** If someone opens it again in the meantime, they wait until it is closed. */
   #close(id: string, chat: Chat): Promise<void> {
     this.#chats.delete(id);
-    const closing = Promise.all([chat.close(), this.webApps?.close(id)])
-      .then(() => {})
+    const closing = chat
+      .close()
       .catch((error) => console.error("Could not close a conversation", error))
       .finally(() => this.#closing.delete(id));
     this.#closing.set(id, closing);

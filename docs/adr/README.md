@@ -97,7 +97,9 @@ To decide differently, write a new decision that says in its context what has ch
 | [Speech becomes text on the user's computer](0034-speech-becomes-text-on-the-users-computer.md) | server/speech.ts, server/speechProcess.ts, server/speechModel.ts, server/sounds.ts, VOICE-3, VOICE-4, VOICE-6, VOICE-14, VOICE-15 |
 | [Experts ask for what the sandbox keeps back](0035-experts-ask-for-what-the-sandbox-keeps-back.md) | server/reach.ts, server/chat.ts, server/permissionStore.ts, DEV-22, DEV-23, DEV-24 |
 | [Whoever takes over a thread begins a new conversation](0036-whoever-takes-over-a-thread-begins-a-new-conversation.md) | server/requests.ts, THREAD-7 |
-| [The app runs the servers of web apps in its own sandbox](0037-the-app-runs-the-servers-of-web-apps-in-its-own-sandbox.md) | server/ownSandbox.ts, server/webServer.ts, server/webApps.ts, desktop/view.ts, DEV-10, WEB-2, WEB-3, WEB-4 |
+| [The app runs the servers of web apps in its own sandbox](0037-the-app-runs-the-servers-of-web-apps-in-its-own-sandbox.md) | server/ownSandbox.ts, server/webServer.ts, server/browsers.ts, desktop/view.ts, DEV-10, WEB-2, WEB-3, WEB-4 |
+| [Unfinished input lives outside of the pages](0038-unfinished-input-lives-outside-of-the-pages.md) | web/unfinished.ts, web/useSaveOnLeave.ts, web/useOverview.ts, web/place.ts, SCREEN-14, SCREEN-23, SCREEN-24 |
+| [Experts use sites in the browser of the app](0039-experts-use-sites-in-the-browser-of-the-app.md) | server/browsers.ts, server/browserTools.ts, server/webPage.ts, desktop/view.ts, WEB-9, WEB-10, WEB-11 |
 
 ## Replaced
 

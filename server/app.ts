@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { approvalDecisions, type ChatEvent } from "../shared/chat.ts";
+import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
@@ -16,6 +16,7 @@ import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
 import { toAttachment } from "./attachments.ts";
+import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
@@ -25,6 +26,7 @@ import { resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
+import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
 import { readAgain, rowsOf, stateOf } from "./origins.ts";
@@ -111,6 +113,14 @@ const goAheadSchema = z.strictObject({
   from: z.string().min(1).optional(),
 });
 
+const tab = z.string().min(1);
+const browserWishSchema = z.discriminatedUnion("do", [
+  z.strictObject({ do: z.literal("give") }),
+  z.strictObject({ do: z.enum(["take", "show", "close", "back", "forward", "reload", "start", "stop"]), tab }),
+  z.strictObject({ do: z.literal("open"), tab: tab.nullable(), address: z.string() }),
+  z.strictObject({ do: z.literal("width"), tab, width: z.number().int().nullable() }),
+]) satisfies z.ZodType<BrowserWish>;
+
 /** `updatedAt` is that of the file that the user has corrected. */
 const correctionSchema = z.strictObject({
   file: z.string().regex(/^(memory|files)\/[^/\\]+$/),
@@ -139,6 +149,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     const chat = await (await host.agent).open(id);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     return chat;
+  };
+
+  /** Only the desktop app has browsers. */
+  const browsersOf = async (): Promise<Browsers> => {
+    const { browsers } = await host.agent;
+    if (!browsers) throw new UserError("browser-missing", undefined, 409);
+    return browsers;
   };
 
   // Outside of the next one, because a page has limits of its own.
@@ -777,6 +794,17 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.put("/api/chats/:id/title", async (c) => {
+    const { title } = await readBody(c, z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }));
+    (await host.agent).renameRequest(c.req.param("id"), title);
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/title-suggestion", async (c) =>
+    // It stops when the user has left the field.
+    c.json({ title: await (await host.agent).suggestTitle(c.req.param("id"), c.req.raw.signal) }),
+  );
+
   app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
     const { decision } = await readBody(c, answerSchema);
     const chat = await openChat(c.req.param("id"));
@@ -823,6 +851,17 @@ export function createApp(host: Host, webRoot: string): Hono {
     await (await host.agent).stopReply(c.req.param("id"));
     return c.body(null, 202);
   });
+
+  app.post("/api/chats/:id/browser", async (c) => {
+    const wish = await readBody(c, browserWishSchema);
+    const { id } = await openChat(c.req.param("id"));
+    await (await browsersOf()).wish(id, wish);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/chats/:id/browser/log", async (c) =>
+    c.json({ log: (await browsersOf()).logOf(c.req.param("id")) }),
+  );
 
   app.use(serveStatic({ root: webRoot }));
 

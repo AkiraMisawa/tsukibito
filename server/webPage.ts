@@ -1,27 +1,57 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { type BrowserStep, browserSteps, type Deed } from "../shared/chat.ts";
 import { type AXNode, describePage } from "./pageText.ts";
 
 /** A page in a browser, which is operated by the protocol of the developer tools of Chrome */
 export type View = {
+  /** Names it for the window that shows it to the user */
+  id: string;
+  /** Whether the user sees it at the moment */
+  readonly isShown: boolean;
   send<T = unknown>(method: string, params?: object): Promise<T>;
   /** Called with everything that the protocol reports */
   on(listener: (method: string, params: unknown) => void): void;
+  /** Called when the user presses or types something on the page. `signsIn` says that it is a password */
+  onTouched(listener: (signsIn: boolean) => void): void;
+  /** Called when the page wants to open another one in a tab of its own */
+  onNewTab(listener: (url: string) => void): void;
+  /** Called when the page has another title */
+  onTitle(listener: () => void): void;
+  /** Called when the page asks something in a window. false declines it, and null leaves it to the user */
+  onDialog(listener: (dialog: Dialog) => false | null): void;
+  /** Makes the page as wide as this. null for the usual width, or that of the place where the user sees it */
+  resize(width: number | null): Promise<void>;
   /** What the page looks like, as a PNG */
   picture(): Promise<Buffer>;
   close(): void;
 };
 
-/** Opens an empty page that reaches only the server at this address. The desktop app has it, see desktop/view.ts */
-export type OpenView = (address: string) => Promise<View>;
+export type Dialog = { kind: "alert" | "confirm"; text: string };
+
+/** What a page reaches: only the server of a web app, or everything except for the app itself */
+export type Reach = { only: string } | { except: string };
+
+/** Opens an empty page. The desktop app has it, see desktop/view.ts */
+export type OpenView = (reach: Reach) => Promise<View>;
+
+/** `onOpen` is called before the page loads, and `onMove` when it is somewhere else, or as wide as something else */
+type Listeners = { onOpen?: (page: WebPage) => void; onMove?: () => void };
 
 /** How long a page has to load, and to come to rest after something was done on it */
 const LOAD_LIMIT_MS = 30_000;
 const REST_LIMIT_MS = 5000;
 /** How long a page has to answer the app */
 const ANSWER_LIMIT_MS = 10_000;
+/** The same for the page of a site. Many never come to rest, because of what they count and advertise. */
+const SITE_LOAD_LIMIT_MS = 15_000;
+const SITE_REST_LIMIT_MS = 2000;
 /** How long nothing has to happen until a page counts as at rest */
 const QUIET_MS = 100;
 const LOOK_AGAIN_MS = 25;
+/** How long the user sees what is about to be pressed */
+const SHOW_MS = 400;
+/** How wide a page can be made */
+const WIDTHS = { least: 240, most: 3000 };
 /** How long to wait for a text at most */
 const TEXT_LIMIT_MS = 30_000;
 /** Characters of a page that go to the model at once */
@@ -41,12 +71,16 @@ type Reported = {
   "Runtime.consoleAPICalled": { type: string; args: RemoteObject[] };
   "Runtime.exceptionThrown": { exceptionDetails: Thrown };
   "Page.frameNavigated": { frame: { id: string; parentId?: string; loaderId: string; unreachableUrl?: string } };
+  "Page.navigatedWithinDocument": { frameId: string; url: string };
   "Network.requestWillBeSent": { requestId: string; loaderId: string; type?: string };
   "Network.loadingFinished": { requestId: string };
-  "Network.loadingFailed": { requestId: string };
+  "Network.loadingFailed": { requestId: string; type?: string; errorText: string };
   "Log.entryAdded": { entry: { level: string; text: string; url?: string } };
   "Inspector.targetCrashed": object;
 };
+
+/** Where a page is, and where it can go from there. `problem` is why it didn't open */
+export type Whereabouts = { url: string; title: string; problem: string | null; canGoBack: boolean; canGoForward: boolean };
 
 /** Keys with a name, by their number in Windows, which pages can ask for */
 const KEYS: Record<string, { number: number; text?: string }> = {
@@ -66,52 +100,166 @@ const KEYS: Record<string, { number: number; text?: string }> = {
   Delete: { number: 46 },
   F2: { number: 113 },
 };
+/** These only look around on a page. */
+const LOOKING = new Set(["PageUp", "PageDown", "Home", "End", "Tab", "Shift+Tab", "Escape"]);
 const MODIFIERS: Record<string, number> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
-/** A page that an expert reads and operates */
+/** Takes a step such as `press 12` apart. */
+export function splitStep(step: string): { action: string; rest: string } {
+  const [, action = "", rest = ""] = /^(\S+)\s*(.*)$/s.exec(step.trim()) ?? [];
+  return { action, rest };
+}
+
+/** A page that an agent reads and operates */
 export class WebPage {
   readonly #view: View;
-  readonly #address: string;
+  /** The server of the web app that it belongs to. null for the page of a site */
+  readonly #server: string | null;
   /** The requests that have no answer yet, and which loading of the page each belongs to */
   readonly #requests = new Map<string, string>();
   /** The frames that are loading */
   readonly #loading = new Set<string>();
   #messages: string[] = [];
+  #place: Whereabouts = { url: "", title: "", problem: null, canGoBack: false, canGoForward: false };
+  #mainFrame = "";
+  /** Why the page that is open didn't open, and why one didn't last */
+  #problem: string | null = null;
+  #failure = "ERR_FAILED";
+  /** Whether the agent is doing something on it */
+  #isOperated = false;
+  #width: number | null = null;
+  readonly #onMove: () => void;
   readonly #closed = new AbortController();
 
-  private constructor(view: View, address: string) {
+  private constructor(view: View, reach: Reach, onMove: () => void) {
     this.#view = view;
-    this.#address = address;
+    this.#server = "only" in reach ? reach.only : null;
+    this.#onMove = onMove;
     view.on((method, params) => this.#note(method as keyof Reported, params));
+    view.onTitle(() => void this.#locate());
+    view.onDialog(({ kind, text }) => {
+      if (!this.#isOperated && view.isShown) return null;
+      const answer = kind === "alert" ? "OK" : "Cancel. The user can press it themselves";
+      this.#say(`The page asked "${text}" and got ${answer}`);
+      return false;
+    });
   }
 
-  static async open(openView: OpenView, address: string, path: string): Promise<WebPage> {
-    const page = new WebPage(await openView(address), address);
+  /** `path` is the whole address, except for a page of a web app. */
+  static async open(openView: OpenView, reach: Reach, path: string, { onOpen, onMove = () => {} }: Listeners = {}): Promise<WebPage> {
+    const page = new WebPage(await openView(reach), reach, onMove);
     try {
-      for (const domain of ["Page", "Runtime", "Network", "Log", "DOM"]) await page.#send(`${domain}.enable`);
+      for (const domain of ["Page", "Runtime", "Network", "Log", "DOM", "Overlay"]) await page.#send(`${domain}.enable`);
       // Otherwise a page that nobody looks at has no focus.
       await page.#send("Emulation.setFocusEmulationEnabled", { enabled: true });
-      await page.#send("Page.addScriptToEvaluateOnNewDocument", { source: ANSWER_DIALOGS });
-      await page.#go(path);
-      return page;
+      if (page.#server) await page.#send("Page.addScriptToEvaluateOnNewDocument", { source: ANSWER_DIALOGS });
     } catch (error) {
       page.close();
       throw error;
     }
+    onOpen?.(page);
+    try {
+      await page.#go(path);
+    } catch (error) {
+      // The user sees in its place why a page didn't open.
+      if (page.#server) page.close();
+      throw error;
+    }
+    return page;
   }
 
-  /** Does what a step says, such as `press 12`. Throws the reason if it can't. */
-  async do(step: string): Promise<void> {
-    const [, action = "", rest = ""] = /^(\S+)\s*(.*)$/s.exec(step.trim()) ?? [];
+  get id(): string {
+    return this.#view.id;
+  }
+
+  /** Whether the user sees it at the moment */
+  get isShown(): boolean {
+    return this.#view.isShown;
+  }
+
+  get place(): Whereabouts {
+    return this.#place;
+  }
+
+  /** null for the usual one */
+  get width(): number | null {
+    return this.#width;
+  }
+
+  /** The site that it is from, with the port if it isn't the usual one. "" while nothing is open */
+  get site(): string {
+    return URL.parse(this.#place.url)?.host ?? "";
+  }
+
+  /** Whether a path or an address leads to a page of this web app */
+  has(path: string): boolean {
+    if (!this.#server) return false;
+    // People leave out the protocol.
+    const { origin, host } = new URL(this.#server);
+    const address = path.startsWith(host) ? `http://${path}` : path;
+    return URL.parse(address || "/", origin)?.origin === origin && /^(https?:|\/|$)/.test(address);
+  }
+
+  /** Called when the user presses or types something on it. `signsIn` says that it is a password */
+  onTouched(listener: (signsIn: boolean) => void): void {
+    this.#view.onTouched(listener);
+  }
+
+  /** Called when it wants to open another page in a tab of its own */
+  onNewTab(listener: (url: string) => void): void {
+    this.#view.onNewTab(listener);
+  }
+
+  /**
+   * What a step would do that may change something on a site. null if it only looks around or follows a
+   * link. Throws the reason if it can't be done.
+   */
+  async deedOf(step: string): Promise<Deed | null> {
+    const { action, rest } = splitStep(step);
+    if (action === "key") return LOOKING.has(rest) ? null : { kind: "key", on: rest };
+    if (action === "press") {
+      const objectId = await this.#find(rest);
+      if (await this.#call<boolean>(objectId, IS_LINK)) return null;
+      return { kind: "press", on: await this.#call<string>(objectId, NAME) };
+    }
+    if (action !== "type") return null;
+    const { number, text } = splitTyping(rest);
+    const objectId = await this.#find(number);
+    if (await this.#call<boolean>(objectId, "function () { return this.type === 'password'; }")) {
+      throw new Error("Only the user types passwords. Take the step signin to ask them");
+    }
+    return { kind: "type", on: await this.#call<string>(objectId, NAME), text };
+  }
+
+  /**
+   * Does what a step says, such as `press 12`, and tells `say` in words what that is. Throws the
+   * reason if it can't.
+   */
+  async do(step: string, say: (step: BrowserStep) => void = () => {}): Promise<void> {
+    this.#isOperated = true;
+    try {
+      await this.#do(step, say);
+    } finally {
+      this.#isOperated = false;
+    }
+  }
+
+  async #do(step: string, say: (step: BrowserStep) => void): Promise<void> {
+    const { action, rest } = splitStep(step);
+    const kind = browserSteps.find((one) => one === action);
+    if (kind && kind !== "press") say({ kind, on: kind === "type" ? rest.replace(/^\d+\s?/, "") : rest });
     switch (action) {
-      case "open":
-        return this.#go(rest);
-      case "press":
-        await this.#press(rest);
+      case "press": {
+        const objectId = await this.#find(rest);
+        say({ kind: "press", on: /^\d+$/.test(rest) ? await this.#call<string>(objectId, NAME) : rest });
+        await this.#press(objectId, rest);
+        break;
+      }
+      case "width":
+        await this.resize(rest === "full" ? null : Number(rest));
         break;
       case "type": {
-        const [, number, text = ""] = /^(\d+)\s?(.*)$/s.exec(rest) ?? [];
-        if (!number) throw new Error("Say where to type, such as: type 12 some text");
+        const { number, text } = splitTyping(rest);
         await this.#type(number, text);
         break;
       }
@@ -122,7 +270,7 @@ export class WebPage {
         await this.#waitFor(rest);
         break;
       default:
-        throw new Error(`There is no step "${action}", only open, press, type, key and wait`);
+        throw new Error(`There is no step "${action}", only open, press, type, key, wait, width, tab and signin`);
     }
     await this.#rest();
   }
@@ -137,12 +285,40 @@ export class WebPage {
     const parts = Math.max(1, Math.ceil(text.length / PART_LENGTH));
     if (part > parts) throw new Error(`The page has only ${parts} parts`);
     const shown = text.slice((part - 1) * PART_LENGTH, part * PART_LENGTH).toWellFormed();
-    const about = `${address.replace(this.#address, "")} "${title}"${parts > 1 ? `, part ${part} of ${parts}` : ""}`;
+    // Chrome has an address of its own for the page that says why another one didn't open.
+    const place = this.#problem ? this.#place.url : address;
+    const about = `${this.#shorten(place)} "${title}"${parts > 1 ? `, part ${part} of ${parts}` : ""}`;
     return `${about}\n${shown || "The page is empty"}`;
   }
 
   picture(): Promise<Buffer> {
     return this.#view.picture();
+  }
+
+  /** Makes the page as wide as this, or as wide as usual. Throws if it can't be. */
+  async resize(width: number | null): Promise<void> {
+    if (width !== null && !(Number.isInteger(width) && width >= WIDTHS.least && width <= WIDTHS.most)) {
+      throw new Error(`A page can be ${WIDTHS.least} to ${WIDTHS.most} wide, such as: width 390. Or: width full`);
+    }
+    await this.#view.resize(width);
+    this.#width = width;
+    this.#onMove();
+  }
+
+  /** Opens another page of the web app, or another address. */
+  open(path: string): Promise<void> {
+    return this.#go(path);
+  }
+
+  reload(): Promise<void> {
+    return this.#send("Page.reload");
+  }
+
+  /** Goes a page back (-1) or forward (1), if there is one. */
+  async travel(by: -1 | 1): Promise<void> {
+    const { currentIndex, entries } = await this.#send<History>("Page.getNavigationHistory");
+    const entry = entries[currentIndex + by];
+    if (entry && isPage(entry)) await this.#send("Page.navigateToHistoryEntry", { entryId: entry.id });
   }
 
   /** What the page has said and what it couldn't load since the last time */
@@ -160,16 +336,24 @@ export class WebPage {
   }
 
   async #go(path: string): Promise<void> {
-    const url = URL.parse(path || "/", this.#address);
-    if (url?.origin !== this.#address) throw new Error("Only pages of this web app can be opened, such as: open /orders");
-    const { errorText } = await this.#send<{ errorText?: string }>("Page.navigate", { url: url.href }, LOAD_LIMIT_MS);
+    if (this.#server && !this.has(path)) throw new Error("This page is not part of the web app");
+    const { host = "" } = URL.parse(this.#server ?? "") ?? {};
+    const address = host && path.startsWith(host) ? `http://${path}` : path || "/";
+    const url = new URL(address, this.#server ?? undefined).href;
+    const { errorText, frameId } = await this.#send<{ errorText?: string; frameId: string }>("Page.navigate", { url }, LOAD_LIMIT_MS);
+    this.#mainFrame = frameId;
     if (errorText) throw new Error(`${path} didn't open: ${errorText}`);
     await this.#rest(LOAD_LIMIT_MS);
   }
 
-  async #press(target: string): Promise<void> {
-    const objectId = await this.#find(target);
+  /** Leaves out the server of the web app, which is always the same. */
+  #shorten(url: string): string {
+    return this.#server ? url.replace(this.#server, "") : url;
+  }
+
+  async #press(objectId: string, target: string): Promise<void> {
     await this.#send("DOM.scrollIntoViewIfNeeded", { objectId }).catch(() => {});
+    await this.#pointAt(objectId);
     const place = await this.#call<{ x: number; y: number } | { covered: string } | null>(objectId, FIND_PLACE);
     if (place === null) return this.#call(objectId, "function () { this.click(); }");
     if ("covered" in place) throw new Error(`Something else is above ${target}: ${place.covered}`);
@@ -183,9 +367,18 @@ export class WebPage {
   /** Replaces what a field holds. */
   async #type(number: string, text: string): Promise<void> {
     const objectId = await this.#find(number);
+    await this.#pointAt(objectId);
     const { done, problem } = await this.#call<{ done?: boolean; problem?: string }>(objectId, FILL, text);
     if (problem) throw new Error(problem);
     if (!done) await this.#send("Input.insertText", { text });
+  }
+
+  /** Marks an element for a moment if the user looks on. This changes nothing in the page. */
+  async #pointAt(objectId: string): Promise<void> {
+    if (!this.#view.isShown) return;
+    await this.#send("Overlay.highlightNode", { objectId, highlightConfig: HIGHLIGHT });
+    await this.#sleep(SHOW_MS);
+    await this.#send("Overlay.hideHighlight");
   }
 
   /** Presses a key, such as `Enter` or `Control+k`. */
@@ -240,7 +433,12 @@ export class WebPage {
 
   /** Waits until the page has loaded what it needs and doesn't change any more, or for as long as it may take. */
   async #rest(limit = REST_LIMIT_MS): Promise<void> {
-    const end = Date.now() + limit;
+    let end = Date.now() + limit;
+    if (!this.#server) {
+      const last = Date.now() + SITE_LOAD_LIMIT_MS;
+      while (this.#loading.has(this.#mainFrame) && Date.now() < last) await this.#sleep(LOOK_AGAIN_MS);
+      end = Date.now() + SITE_REST_LIMIT_MS;
+    }
     let since = Date.now();
     while (Date.now() < end) {
       if (this.#isLoading) since = Date.now();
@@ -281,26 +479,31 @@ export class WebPage {
 
   #note<M extends keyof Reported>(method: M, params: unknown): void {
     const is = <N extends keyof Reported>(name: N, _: unknown): _ is Reported[N] => (method as string) === name;
+    // What a site says to its own people would only cost tokens.
+    const isOfSite = this.#server === null;
     if (is("Page.frameStartedLoading", params)) this.#loading.add(params.frameId);
     else if (is("Page.frameStoppedLoading", params)) this.#loading.delete(params.frameId);
     else if (is("Runtime.consoleAPICalled", params)) {
-      if (!["log", "warning", "error", "assert"].includes(params.type)) return;
+      if (isOfSite || !["log", "warning", "error", "assert"].includes(params.type)) return;
       this.#say(`${params.type}: ${params.args.map(({ value, description }) => String(value ?? description ?? "")).join(" ")}`);
     } else if (is("Runtime.exceptionThrown", params)) {
       const { text, exception } = params.exceptionDetails;
-      this.#say(`error: ${exception?.description ?? text}`);
+      if (!isOfSite) this.#say(`error: ${exception?.description ?? text}`);
     } else if (is("Log.entryAdded", params)) {
       const { level, text, url = "" } = params.entry;
       // Chrome asks for this by itself.
-      if (level !== "error" || url.endsWith("/favicon.ico")) return;
+      if (isOfSite || level !== "error" || url.endsWith("/favicon.ico")) return;
       const reason = text.replace("net::ERR_NETWORK_ACCESS_REVOKED", "This browser reaches only the server of the app");
-      this.#say(`error: ${reason}${url && !text.includes(url) ? ` (${url.replace(this.#address, "")})` : ""}`);
+      this.#say(`error: ${reason}${url && !text.includes(url) ? ` (${this.#shorten(url)})` : ""}`);
     } else if (is("Page.frameNavigated", params)) this.#navigated(params.frame);
+    else if (is("Page.navigatedWithinDocument", params)) void this.#locate();
     else if (is("Network.requestWillBeSent", params)) {
       if (params.type !== "EventSource") this.#requests.set(params.requestId, params.loaderId);
     } else if (is("Network.loadingFinished", params)) this.#requests.delete(params.requestId);
-    else if (is("Network.loadingFailed", params)) this.#requests.delete(params.requestId);
-    else if (is("Inspector.targetCrashed", params)) this.#say("error: The page has crashed. Open it again");
+    else if (is("Network.loadingFailed", params)) {
+      this.#requests.delete(params.requestId);
+      if (params.type === "Document") this.#failure = params.errorText.replace("net::", "");
+    } else if (is("Inspector.targetCrashed", params)) this.#say("error: The page has crashed. Open it again");
   }
 
   /** Nobody says what became of the requests and frames of the page before. */
@@ -308,7 +511,32 @@ export class WebPage {
     if (parentId !== undefined) return;
     for (const [request, loader] of this.#requests) if (loader !== loaderId) this.#requests.delete(request);
     for (const frame of this.#loading) if (frame !== id) this.#loading.delete(frame);
-    if (unreachableUrl) this.#say(`error: ${unreachableUrl} can't be opened, because this browser reaches only the server of the app. The page is empty now`);
+    this.#mainFrame = id;
+    this.#problem = unreachableUrl === undefined ? null : this.#failure;
+    void this.#locate();
+    if (!unreachableUrl) return;
+    const reason = this.#server ? ", because this browser reaches only the server of the app" : "";
+    this.#say(`error: ${unreachableUrl} can't be opened${reason}. The page is empty now`);
+  }
+
+  async #locate(): Promise<void> {
+    let history: History | undefined;
+    while (!history && !this.#closed.signal.aborted) {
+      // Just after a page has opened, Chrome can still take the one before for the open one, and refuse.
+      history = await this.#send<History>("Page.getNavigationHistory").catch(() => undefined);
+      if (!history) await this.#sleep(LOOK_AGAIN_MS).catch(() => {});
+    }
+    if (!history) return;
+    const { currentIndex, entries } = history;
+    const at = (index: number) => entries[index] !== undefined && isPage(entries[index]);
+    this.#place = {
+      url: isPage(entries[currentIndex]!) ? entries[currentIndex]!.url : "",
+      title: entries[currentIndex]!.title,
+      problem: this.#problem,
+      canGoBack: at(currentIndex - 1),
+      canGoForward: at(currentIndex + 1),
+    };
+    this.#onMove();
   }
 
   #say(text: string): void {
@@ -316,6 +544,20 @@ export class WebPage {
     if (this.#messages.at(-1) !== message) this.#messages = [...this.#messages, message].slice(-MOST_MESSAGES);
   }
 }
+
+type History = { currentIndex: number; entries: { id: number; url: string; title: string }[] };
+
+function splitTyping(rest: string): { number: string; text: string } {
+  const [, number, text = ""] = /^(\d+)\s?(.*)$/s.exec(rest) ?? [];
+  if (!number) throw new Error("Say where to type, such as: type 12 some text");
+  return { number, text };
+}
+
+/** Every view begins with an empty page, which is no place to go back to. */
+const isPage = ({ url }: { url: string }) => url !== "about:blank";
+
+const BLUE = { r: 10, g: 132, b: 198 };
+const HIGHLIGHT = { contentColor: { ...BLUE, a: 0.2 }, paddingColor: { ...BLUE, a: 0.2 }, borderColor: { ...BLUE, a: 1 } };
 
 function valueOf({ result, exceptionDetails }: Outcome): unknown {
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
@@ -334,6 +576,20 @@ const ANSWER_DIALOGS = `(() => {
   window.prompt = (text, preset = "") => asked(text, preset);
   window.print = () => say("The page wanted to print");
 })()`;
+
+/** What people call an element */
+const NAME = `function () {
+  const text = this.innerText?.trim() || this.ariaLabel || this.labels?.[0]?.innerText || this.placeholder || this.title || this.alt || "";
+  return text.replace(/\\s+/g, " ").trim().slice(0, 60);
+}`;
+
+/** Whether pressing an element only leads to another page, or shows more of this one */
+const IS_LINK = `function () {
+  if (this.closest("button, input, select, textarea, label, [role=button], [onclick]")) return false;
+  const link = this.closest("a[href], summary");
+  if (!link || link.localName === "summary") return link !== null;
+  return /^https?:$/.test(link.protocol) && !link.hasAttribute("download") && link.getAttribute("href") !== "#";
+}`;
 
 /** Where to press an element, what is above it there, or null if it has no place of its own */
 const FIND_PLACE = `function () {

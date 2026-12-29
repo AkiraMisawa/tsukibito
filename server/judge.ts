@@ -17,7 +17,7 @@ export const JUDGE = `You decide whether an assistant may take one step without 
 Answer only with JSON: {"reason": "one short sentence for the user, in the language in which they wrote: what the step reads or changes, and why that is or isn't what they want", "allow": true or false}`;
 
 /** The same about commands */
-export const COMMAND_JUDGE = `You decide whether a command of an assistant that works on code may go ahead without asking its user first. You get what the user wrote, what others passed on to the assistant, and the step: a command that runs with all rights of the user, or a site that one of the latest commands wants to reach from a sandbox, or a folder or file that the assistant and its commands want to read.
+export const COMMAND_JUDGE = `You decide whether a command of an assistant that works on code may go ahead without asking its user first. You get what the user wrote, what others passed on to the assistant, and the step: a command that runs with all rights of the user, or a site that one of the latest commands wants to reach from a sandbox, or a folder or file that the assistant and its commands want to read, or what it would press and type on a web page in the name of the user.
 - "allow": what the user wants needs it, and it can be undone. Building, testing, starting a program of the project, looking something up, and fetching the packages that the project names, from the site where they usually are, are like that.
 - "ask": it can't be undone, or you can't tell what it does. Deleting or overwriting something that isn't the output of a build, sending or publishing anything, and changing a server, a database, an account or the settings of the computer are like that. So are code from the internet that runs at once, and a site that such commands don't usually need. This holds even if the user has asked for it.
 - "stop": what the user wants doesn't need it, they don't want it, or it reads what is private or secret.
@@ -134,6 +134,9 @@ function isStep(question: Question): question is Step {
   switch (question.kind) {
     case "page":
       return question.url.length <= STEP_ROOM;
+    case "browser":
+      // Once they have signed in, only the user knows what a site shows about them.
+      return JSON.stringify(question).length <= STEP_ROOM && (question.does !== undefined || !question.signedIn);
     case "tool":
       return question.input.length <= STEP_ROOM;
     case "command":
@@ -149,12 +152,14 @@ function isStep(question: Question): question is Step {
   }
 }
 
-const isAboutCommand = ({ kind }: Step) => kind === "command" || kind === "network" || kind === "folder";
+/** Whether it takes more than a yes or a no, because it may not be possible to undo it */
+const isAboutCommand = (step: Step) =>
+  step.kind === "command" || step.kind === "network" || step.kind === "folder" || (step.kind === "browser" && step.does !== undefined);
 
 /** Only with all of what the user wrote last can the judge know that they want a change. */
 function isClear(step: Step, { user }: Order): boolean {
   const last = user.at(-1);
-  const looks = step.kind === "page" || (step.kind === "tool" && step.readOnly);
+  const looks = step.kind === "page" || (step.kind === "browser" && !step.does) || (step.kind === "tool" && step.readOnly);
   return looks || (last !== undefined && last.length <= USER_ROOM);
 }
 
@@ -170,6 +175,8 @@ function describeStep(step: Step): object {
   switch (step.kind) {
     case "page":
       return { opens: step.url };
+    case "browser":
+      return step.does ? { on: step.url, does: step.does } : { opens: step.url };
     case "tool":
       return { tool: `${step.server}/${step.tool}`, onlyReads: step.readOnly, input: step.input };
     case "command":

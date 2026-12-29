@@ -1,6 +1,7 @@
 /*
  * A tool for work, dense and quiet like a spreadsheet or an editor:
- * - Lists and sections are divided by lines and alignment. Only what asks something has a box.
+ * - Lists and sections are divided by lines and alignment. Only what asks something has a box, and so
+ *   have files and steps in a conversation.
  * - There are two sizes of text, 1rem and --small, and two weights, 400 and 600. The settings choose
  *   how large 1rem is, and both fonts. What holds text is measured in rem, so that it grows with it.
  * - What can be pressed or filled in is --control high and has the border --edge.
@@ -877,30 +878,22 @@ li:nth-child(3n) .eyes {
 }
 
 .steps {
-  padding-bottom: 12px;
-  font-size: var(--small);
-}
-
-.steps summary {
-  color: var(--dim);
-  cursor: pointer;
-}
-
-.steps summary span {
-  margin-left: 6px;
-}
-
-/* The list says it. */
-.steps[open] summary span {
-  display: none;
-}
-
-.steps ol {
-  max-height: 12rem;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
+}
+
+/* In a conversation, below the text of whoever names them */
+.step-box {
+  margin-left: calc(2rem + 10px);
+  padding: 6px 10px 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+}
+
+.step-box > p {
+  margin: 0 0 4px;
 }
 
 .steps li {
@@ -922,6 +915,41 @@ li:nth-child(3n) .eyes {
 
 .steps .mark {
   margin: 0.05rem 0 0;
+}
+
+/* The current one, above the input */
+.step-line {
+  display: flex;
+  align-items: center;
+  min-height: 1.7rem;
+  margin-bottom: 6px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  font-size: var(--small);
+  text-align: left;
+}
+
+.step-line:hover {
+  background: var(--bubble);
+}
+
+.step-line .mark {
+  flex: none;
+}
+
+.step-line span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-line small {
+  flex: none;
+  margin-left: 12px;
+  color: var(--dim);
 }
 
 .topic + :is(main, .messages) > .column {
@@ -2563,36 +2591,36 @@ footer.sending {
 }
 
 /*
- * What the automatic mode has checked, beside a conversation. The conversation has no box of its own:
+ * What stands beside a conversation, such as what the automatic mode has checked. The conversation has no box of its own:
  * its parts stand one below the other in a page or a pane, which gets a second column for this.
  */
-:is(.stage, .half):has(> .checks) {
+:is(.stage, .half):has(> .beside) {
   container: talk / inline-size;
   display: grid;
   grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
 }
 
-.half:not(.panel):has(> .checks) {
+.half:not(.panel):has(> .beside) {
   position: relative;
 }
 
-:has(> .checks) > header {
+:has(> .beside) > header {
   grid-area: 1 / 1 / auto / -1;
 }
 
-:has(> .checks) > .topic {
+:has(> .beside) > .topic {
   grid-area: 2 / 1;
 }
 
-:has(> .checks) > .messages {
+:has(> .beside) > .messages {
   grid-area: 3 / 1;
 }
 
-:has(> .checks) > footer {
+:has(> .beside) > footer {
   grid-area: 4 / 1;
 }
 
-.panel.checks {
+.panel.beside {
   --width: var(--pane-width, 24rem);
   position: relative;
   grid-area: 2 / 2 / -1;
@@ -2601,7 +2629,7 @@ footer.sending {
 }
 
 @container talk (max-width: 46rem) {
-  .panel.checks {
+  .panel.beside {
     position: absolute;
     inset: 0 0 0 auto;
     grid-area: 2 / 1 / -1 / -1;
@@ -2611,7 +2639,7 @@ footer.sending {
 }
 
 @container talk (max-width: 30rem) {
-  .panel.checks {
+  .panel.beside {
     width: 100%;
   }
 }
@@ -2640,21 +2668,176 @@ footer.sending {
   margin-top: 16px;
 }
 
+/* The browser. The desktop app draws the page above its place. */
+.panel.beside.browser {
+  --width: var(--file-width, 60cqw);
+  display: flex;
+  flex-direction: column;
+}
+
+.browser > nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 2.2rem;
+  padding: 0 6px;
+}
+
+.browser > nav > span {
+  display: flex;
+  flex: 0 1 12rem;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--corner);
+}
+
+.browser > nav > span:has([aria-current="true"]) {
+  background: var(--bubble);
+}
+
+.browser > nav > span > button:first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  font-size: var(--small);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The one that closes all of it */
+.browser > nav > button:last-child {
+  margin-left: auto;
+}
+
+.panel.browser > header {
+  gap: 2px;
+  padding: 0 6px;
+}
+
+.browser > header form {
+  flex: 1;
+  min-width: 6rem;
+}
+
+.browser > header input {
+  width: 100%;
+  min-height: 1.85rem;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: 400 var(--small) var(--mono);
+}
+
+.browser > header select {
+  flex: 0 1 auto;
+  min-width: 4rem;
+}
+
+.browser > .alert {
+  margin: 0;
+  padding: 0 12px 6px;
+  font-size: var(--small);
+}
+
+.browser .icon:disabled {
+  opacity: 0.35;
+}
+
+.browser > .place {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--side);
+}
+
+.browser > .place img {
+  height: 100%;
+}
+
+.browser .ended {
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  max-width: 26rem;
+  padding: 16px;
+  text-align: center;
+}
+
+.browser .ended > * {
+  margin: 0;
+}
+
+.panel.pane.browser > .log {
+  margin: 0;
+  padding: 0;
+}
+
+.browser > .log pre {
+  max-height: 12rem;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+  font-size: var(--small);
+}
+
+.browser > .acting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 2.8rem;
+  padding: 4px 8px 4px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--bubble);
+}
+
+.browser > .acting[hidden] {
+  display: none;
+}
+
+.browser > .acting span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-block: 1px solid var(--rule);
+}
+
 /* A file can be as wide as a table */
 .panel.pane.reading {
   --width: var(--file-width, 50%);
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole) {
+.with-panel:has(> .whole, > .pane > .browser) {
   position: relative;
 }
 
-.with-panel:has(> .whole) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > .browser) > .half:not(.pane) {
   visibility: hidden;
 }
 
-.panel.pane.whole {
+/* A browser beside a thread in a pane needs the room, too. */
+.panel.pane:is(.whole, :has(> .browser)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -2662,7 +2845,7 @@ footer.sending {
   border-left: 0;
 }
 
-.whole > .edge {
+:is(.whole, :has(> .browser)) > .edge {
   display: none;
 }
 
@@ -2683,6 +2866,30 @@ footer.sending {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pane > header > h2:has(button) {
+  overflow: visible;
+}
+
+.pane > header > h2 button {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  border-color: transparent;
+  background: none;
+  font-weight: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.pane > header > h2 button:hover {
+  border-color: var(--edge);
 }
 
 .pane > .scroll {
@@ -2865,7 +3072,7 @@ footer.sending {
   background: var(--bubble);
 }
 
-.request > a {
+.request > .head {
   display: grid;
   grid-template-columns: 1.15rem minmax(0, 1fr);
   gap: 0 8px;
@@ -2873,7 +3080,7 @@ footer.sending {
   text-decoration: none;
 }
 
-.request > a .mark {
+.request > .head .mark {
   margin: 0.2rem 0 0;
 }
 
@@ -2884,7 +3091,7 @@ footer.sending {
   content: "";
 }
 
-.request.tidied > a {
+.request.tidied > .head {
   opacity: 0.75;
 }
 
@@ -2892,12 +3099,12 @@ footer.sending {
   display: block;
 }
 
-.request > a b {
+.request > .head b {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.request > a small {
+.request > .head small {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -2921,49 +3128,141 @@ footer.sending {
   margin-right: 6px;
 }
 
-.request .tidy {
+.request .tools {
   position: absolute;
   z-index: 1;
   top: 3px;
-  right: 6px;
-  width: 2rem;
-  min-height: 0;
-  height: 1.6rem;
-  padding: 0;
+  right: 4px;
+  display: flex;
   opacity: 0;
 }
 
-.request .tidy svg {
+.request .tools .icon {
+  width: 1.7rem;
+  min-height: 0;
+  height: 1.6rem;
+}
+
+.request .tools .icon:hover {
+  background: var(--rule);
+}
+
+.request .tools svg {
   width: 1.1rem;
   height: 1.1rem;
   fill: none;
-  stroke: currentColor;
+}
+
+.request .tools path {
   stroke-width: 1.5;
 }
 
-.request:hover .tidy,
-.request .tidy:focus-visible {
+.request .tools [popovertarget] path {
+  stroke-width: 2.2;
+}
+
+.request:hover .tools,
+.request .tools:is(:focus-within, :has(:popover-open)) {
   opacity: 1;
 }
 
-.request:hover:has(.tidy) .ago,
-.request:has(.tidy:focus-visible) .ago {
+.request:hover:has(.tools) .ago,
+.request:has(.tools:is(:focus-within, :has(:popover-open))) .ago {
   visibility: hidden;
 }
 
 /* Where nothing can hover, both stay in view. */
 @media (hover: none) {
-  .request .tidy {
+  .request .tools {
     top: 1.8rem;
     opacity: 1;
   }
 
-  .request:hover:has(.tidy) .ago {
+  .request:hover:has(.tools) .ago {
     visibility: visible;
   }
 
-  .request:has(.tidy) > a small {
-    padding-right: 2.5rem;
+  .request:has(.tools) > .head small {
+    padding-right: 4rem;
+  }
+}
+
+.row-menu[popover] {
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block;
+  min-width: 13rem;
+  margin: 2px 0;
+  padding: 4px;
+  outline: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: inherit;
+}
+
+.row-menu > * {
+  margin: 0;
+  padding: 5px 8px;
+}
+
+.row-menu > button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+
+.row-menu > button.alert {
+  color: var(--alert);
+}
+
+.row-menu > button:hover {
+  background: var(--bubble);
+}
+
+.row-menu kbd {
+  color: var(--dim);
+  font: inherit;
+}
+
+/* The title of a thread while the user changes it */
+.title-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title-field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 1.8rem;
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.request .title-field {
+  margin: -2px 0 2px;
+}
+
+.title-field .icon[aria-busy="true"] {
+  color: var(--work);
+  animation: wait 1.2s infinite;
+}
+
+@keyframes wait {
+  50% {
+    opacity: 0.35;
   }
 }
 
@@ -3180,11 +3479,11 @@ a.topic-link:hover {
   color: var(--ink);
 }
 
-.peek .steps {
-  padding: 0;
+.peek .near-steps {
+  font-size: var(--small);
 }
 
-.peek .steps p {
+.peek .near-steps p {
   margin-left: calc(1.15rem + 6px);
   color: var(--dim);
 }
@@ -4740,6 +5039,40 @@ i.automatic {
   font: 400 var(--small) var(--mono);
 }
 
+.shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.shortcut > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shortcut > .recording {
+  border-color: var(--link);
+  color: var(--link);
+}
+
+.shortcut kbd {
+  font: inherit;
+  font-weight: 600;
+}
+
+.shortcut svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.shortcut .icon {
+  color: var(--dim);
+}
+
 .link {
   min-height: 0;
   padding: 0;
@@ -5156,7 +5489,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane.whole {
+  .panel.pane:is(.whole, :has(> .browser)) {
     width: 100%;
   }
 }

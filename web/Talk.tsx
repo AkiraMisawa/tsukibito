@@ -49,6 +49,8 @@ import {
   watchChat,
 } from "./api.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { BrowserLine } from "./BrowserLine.tsx";
+import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
@@ -62,7 +64,7 @@ import { InquiryCard } from "./InquiryCard.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Made } from "./Made.tsx";
 import { MergeCard } from "./MergeCard.tsx";
-import { Line, Messages, OwnMessage, speaks, type Placed } from "./Messages.tsx";
+import { Line, Messages, OwnMessage, isSpeaking, type Placed } from "./Messages.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotDone } from "./NotDone.tsx";
 import { NotesLine } from "./NotesLine.tsx";
@@ -86,12 +88,13 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
+import { canFinish, describeActivity, describeProgress, describeWait, stateOf, threadsOf } from "./requests.ts";
 import { StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
-import { StepList } from "./StepList.tsx";
+import { StepBox, StepLine } from "./StepList.tsx";
 import { BegunThread, TopicLink } from "./ThreadLink.tsx";
 import { describeStart } from "./triggerTexts.ts";
+import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -146,7 +149,10 @@ export function Talk(props: TalkProps) {
   const people = usePeople();
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   /** Everything of the thread, whoever was in charge of it */
-  const messages = useMemo(() => [...chat.before, ...chat.messages], [chat.before, chat.messages]);
+  const messages = useMemo(() => withLastOpened([...chat.before, ...chat.messages]), [chat.before, chat.messages]);
+  /** The last of the steps, which the work is at */
+  const current = messages.findLast(({ steps }) => steps);
+  const [stepList, setStepList] = useState<HTMLElement | null>(null);
   const replyEnds = useMemo(() => findReplies(messages, chatId ?? ""), [messages, chatId]);
   /** A model chosen in this view. Used from the next message on */
   const [picked, setPicked] = useState<string | null>(null);
@@ -154,12 +160,22 @@ export function Talk(props: TalkProps) {
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
   /** How many messages were sent in this view */
   const [sent, setSent] = useState(0);
-  const place = chatId ?? JSON.stringify([expertId, project?.id, draft]);
+  /** Where the user writes the message, which stays there until it is sent */
+  const place = chatId ?? project?.id ?? ["new", expertId, draft].filter(Boolean).join(" ");
   const { about, change, add, takeOut, drop } = useAbout(place);
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
-  /** Whether what the automatic mode has checked stands beside the conversation */
-  const [showsChecks, setShowsChecks] = useKeptState(`${place} checks`, false);
+  /** What stands beside the conversation: what the automatic mode has checked, or the browser. Undefined until the user has chosen */
+  const [beside, setBeside] = useKeptState<"checks" | "browser" | null | undefined>(`${place} beside`, undefined);
+  const { browser } = chat;
+  const hasBrowser = window.desktop !== undefined && chatId !== null;
+  const showsBrowser = beside === "browser" && hasBrowser;
+  // Where there is room, whoever hasn't closed it sees at once what the agent opens.
+  if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
+  const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
+  useEffect(() => {
+    if (signIn && hasBrowser) setBeside("browser");
+  }, [signIn?.id]);
   /** Set anew whenever the user has said what the message is about, and goes on in the text */
   const [aim, setAim] = useState<{ proposal?: string } | null>(null);
 
@@ -273,6 +289,7 @@ export function Talk(props: TalkProps) {
   async function remove() {
     try {
       await deleteChat(chatId!);
+      forget(chatId!);
       if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
       else if (expertId) location.hash = expertLink(expertId, "requests");
       else location.hash = pageLink(request?.review ? "reviews" : "requests");
@@ -437,6 +454,7 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(chats.find(({ id }) => id === request))}>
         <InquiryCard
+          place={`${asker} inquiry ${inquiry.id}`}
           inquiry={inquiry}
           onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
           onAsk={(text) => reply({ text, name: from.name, request })}
@@ -488,10 +506,11 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(asked)}>
         <MergeCard
+          place={`${asked.id} merge ${url}`}
           pullRequest={pullRequest}
           ready={asked.id !== chatId || model !== undefined}
           onDecide={(decision) => void act(() => decideMerge(asked.id, url, merge.commit!, decision))}
-          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onAnswer={(question, answer) => tell(asked, question, answer)}
         />
       </Line>
     );
@@ -502,11 +521,12 @@ export function Talk(props: TalkProps) {
     return (
       <Line person={from} topic={topicOf(asked)}>
         <FixCard
+          place={`${asked.id} fix`}
           pullRequests={needy}
           name={from.name}
           ready={asked.id !== chatId || model !== undefined}
           onFix={() => void fixPullRequests(asked)}
-          onAnswer={(question, answer) => void tell(asked, question, answer)}
+          onAnswer={(question, answer) => tell(asked, question, answer)}
           onLeave={() => void act(() => leave(asked.id, needy))}
         />
       </Line>
@@ -663,7 +683,7 @@ export function Talk(props: TalkProps) {
           others={others}
           onLead={(expert) => void passOn(expert)}
           onMove={(target) => void moveChat(summary.id, target).then(onChange).catch(report)}
-          canFinish={request?.state === "waiting" && !chat.running && !request.waitsForParts}
+          canFinish={!!request && canFinish(request) && !chat.running}
           onFinish={() => void finishRequest(summary.id).then(onChange).catch(report)}
           onDelete={() => void remove()}
         />
@@ -680,6 +700,18 @@ export function Talk(props: TalkProps) {
           renderRequest={renderRequest}
           renderResult={renderResult}
           renderFile={renderFile}
+          renderOpened={({ role, text }) => (
+            <BrowserLine
+              open={role === "webApp" ? { webApp: text } : { site: text }}
+              browser={browser}
+              onOpen={hasBrowser && !showsBrowser ? () => setBeside("browser") : undefined}
+            />
+          )}
+          renderSteps={({ id, steps }) => {
+            const isCurrent = id === current?.id;
+            const state = (isCurrent && request?.state) || "queued";
+            return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
+          }}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
             return isComplete && renderNotes(replyEnds.get(id));
@@ -700,7 +732,7 @@ export function Talk(props: TalkProps) {
               key={approval.id}
               person={from}
               topic={topicOf(askedHere.find(({ id }) => id === chatId))}
-              goesOn={from.id === person.id && speaks(messages.at(-1))}
+              goesOn={from.id === person.id && isSpeaking(messages)}
             >
               <ApprovalCard
                 approval={approval}
@@ -715,7 +747,7 @@ export function Talk(props: TalkProps) {
               key={id}
               person={from}
               topic={topicOf(askedHere.find((asked) => asked.id === id))}
-              goesOn={from.id === person.id && speaks(messages.at(-1))}
+              goesOn={from.id === person.id && isSpeaking(messages)}
             >
               <NotDone steps={steps} onAllow={(ids) => allow(id, ids)} />
             </Line>
@@ -760,6 +792,7 @@ export function Talk(props: TalkProps) {
             </span>
           </p>
         )}
+        {request && current && <StepLine list={stepList} steps={current.steps!} state={request.state} />}
         <Made pullRequests={made} />
         {made.some(({ state }) => state === "open") && (
           <CommentsSwitch
@@ -796,12 +829,17 @@ export function Talk(props: TalkProps) {
           >
             <ModelPicker options={options} value={model} onChange={setPicked} />
             <EffortPicker offered={efforts} value={effort} onChange={setPickedEffort} />
+            {hasBrowser && !showsBrowser && (
+              <button type="button" className="kept" onClick={() => setBeside("browser")}>
+                {texts.browser.label}
+              </button>
+            )}
             {passed + stopped > 0 && (
               <button
                 type="button"
                 className="kept"
-                aria-expanded={showsChecks}
-                onClick={() => setShowsChecks(!showsChecks)}
+                aria-expanded={beside === "checks"}
+                onClick={() => setBeside(beside === "checks" ? null : "checks")}
               >
                 {texts.checks.open(stopped)}
               </button>
@@ -815,18 +853,37 @@ export function Talk(props: TalkProps) {
           </Composer>
         )}
       </footer>
-      {showsChecks && (
+      {showsBrowser && (
+        <BrowserPane
+          key={chatId}
+          chatId={chatId!}
+          browser={browser}
+          person={person}
+          running={chat.running}
+          isAsking={chat.approvals.length > 0}
+          onSignedIn={signIn && (() => void answerApproval(chatId!, signIn.id, "once").then(onChange).catch(report))}
+          onClose={() => setBeside(null)}
+          onError={report}
+        />
+      )}
+      {beside === "checks" && (
         <ChecksPane
           chatId={chatId!}
           judged={chat.judged}
           running={chat.running}
           onAllow={(ids) => allow(chatId!, ids)}
-          onClose={() => setShowsChecks(false)}
+          onClose={() => setBeside(null)}
           onError={report}
         />
       )}
     </ReplyContext>
   );
+}
+
+/** Leaves out what was opened in the browser before the last time, separately for web apps and sites. */
+function withLastOpened(messages: Message[]): Message[] {
+  const last = [messages.findLast(({ role }) => role === "webApp"), messages.findLast(({ role }) => role === "site")];
+  return messages.filter((message) => (message.role !== "webApp" && message.role !== "site") || last.includes(message));
 }
 
 /** Finds which answer belongs to which question. The same expert can have been asked several times. */
@@ -943,7 +1000,6 @@ function TopicLine(props: TopicProps) {
           </>
         )}
       </div>
-      {request?.steps && <StepList steps={request.steps} state={request.state} />}
     </div>
   );
 }

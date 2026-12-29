@@ -9,6 +9,8 @@ export function scopeOf(question: Question): string | null {
   switch (question.kind) {
     case "page":
       return `page:${question.site}`;
+    case "browser":
+      return question.does ? null : `browser:${question.site}`;
     case "tool":
       return `tool:${question.server}/${question.tool}`;
     case "write":
@@ -17,6 +19,7 @@ export function scopeOf(question: Question): string | null {
       return `network:${question.site}`;
     case "folder":
       return `folder:${question.path}`;
+    case "signIn":
     case "expert":
     case "trigger":
     case "comments":

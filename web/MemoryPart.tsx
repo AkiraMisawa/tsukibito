@@ -19,6 +19,7 @@ import { chatLink, projectLink } from "./place.ts";
 import { useProjectFiles } from "./ProjectFiles.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { Rewriting } from "./Rewriting.tsx";
+import { useUnfinished } from "./unfinished.ts";
 
 type Props = {
   project: Project;
@@ -110,34 +111,39 @@ type NoteProps = {
   onError: (error: unknown) => void;
 };
 
+/** What a note says, and which state of the file that is. `text` is null if it can't be corrected here */
+type Shown = { text: string | null; updatedAt: string };
+
 /** A note that opens in place. What it says is loaded only then. */
 function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
   const { memoryPart: texts, project: projectTexts } = useTexts();
   const origin = useOrigin();
   const { file, title, chatId, updatedAt, version } = note;
-  const [open, setOpen] = useState(false);
-  /** What it says, and which state of the file that is. null if it can't be corrected here */
-  const [shown, setShown] = useState<{ text: string | null; updatedAt: string }>();
-  const [writing, setWriting] = useState(false);
+  const place = `${project} corrected ${file}`;
+  /** What the user is rewriting. That stays until they are done, so that nobody's change is lost unseen. */
+  const { value: begun, set: begin, finish } = useUnfinished<Shown | null>(place, null);
+  const [open, setOpen] = useState(begun !== null);
+  const [loaded, setLoaded] = useState<Shown>();
+  const shown = begun ?? loaded;
+  const writing = begun !== null;
 
-  // While the user writes, what they began with stays, so that nobody's change is lost unseen.
   useEffect(() => {
     if (!open || writing) return;
     let current = true;
     fetchProjectFile(project, file, version).then(({ text, cut }) => {
-      if (current) setShown({ text: cut ? null : text, updatedAt });
+      if (current) setLoaded({ text: cut ? null : text, updatedAt });
     }, onError);
     return () => {
       current = false;
     };
   }, [open, project, file, updatedAt, writing]);
 
-  async function save(text: string) {
-    if (await run(() => correctFile(project, file, text, shown!.updatedAt))) {
-      await onChange();
-      setShown({ ...shown!, text });
-      setWriting(false);
-    }
+  async function save(text: string): Promise<boolean> {
+    if (!(await run(() => correctFile(project, file, text, shown!.updatedAt)))) return false;
+    await onChange();
+    setLoaded({ ...shown!, text });
+    finish();
+    return true;
   }
 
   async function remove() {
@@ -161,7 +167,7 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
             />
           </div>
           <div className="choices">
-            <button type="button" className="plain" onClick={() => setWriting(true)}>
+            <button type="button" className="plain" onClick={() => begin(shown)}>
               {texts.rewrite}
             </button>
             {hasSource && (
@@ -179,7 +185,15 @@ function Note({ project, note, hasSource, run, onChange, onError }: NoteProps) {
         </>
       )}
       {writing && (
-        <Rewriting label={title} text={shown!.text!} required onSave={save} onCancel={() => setWriting(false)} />
+        <Rewriting
+          place={`${place} text`}
+          label={title}
+          text={shown!.text!}
+          required
+          isOutdated={shown!.updatedAt !== updatedAt}
+          onSave={save}
+          onCancel={finish}
+        />
       )}
     </details>
   );
@@ -190,7 +204,7 @@ type TellProps = Pick<Props, "project" | "models" | "usualEffort" | "onError">;
 /** Tells tsukibito in words what to correct, in a new and therefore short conversation. */
 function Tell({ project, models, usualEffort, onError }: TellProps) {
   const texts = useTexts().memoryPart;
-  const [text, setText] = useState("");
+  const { value: text, set: setText } = useUnfinished(`${project.id} told`, "", { lasting: true });
   const [chatId, setChatId] = useState<string>();
   const { id: model, efforts = [] } =
     models.find(({ id }) => id === project.managerModel) ?? models[0] ?? {};

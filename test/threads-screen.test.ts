@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { open, page, person, posts, send } from "./browser.ts";
+import { message, open, page, person, posts, send } from "./browser.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
-import { home, post, restartWith } from "./harness.ts";
+import { home, post, restartWith, settle } from "./harness.ts";
 
 const STOCK = "Instructions for stock";
 const SALES = "Instructions for sales";
@@ -157,7 +157,9 @@ test("the user puts someone else in charge of a thread", { tags: ["THREAD-7", "A
   expect(await pane().getByTitle("Helps").allTextContents()).toEqual(["Stock"]);
   const said = pane().locator(".line", { hasText: "Two are missing" });
   const former = said.first();
-  await pane().getByText("Step 2/2").waitFor();
+  const labels = (all: Element[]) => all.map((each) => each.getAttribute("aria-label"));
+  const marks = () => pane().locator(".steps").getByRole("img").evaluateAll(labels);
+  await expect.poll(marks).toEqual(["Done", "Needs you"]);
   await page.getByRole("main").getByRole("link", { name: "Needs you Missing pears Sales" }).waitFor();
 
   // What the former one has said is quoted with the name.
@@ -211,4 +213,41 @@ test("a message about what someone else has made goes to whoever is in charge", 
   await pane().getByRole("link", { name: "count.csv" }).first().click();
   await page.getByTitle("Add to message").click();
   await page.getByText("Goes straight to Stock.").waitFor();
+});
+
+test("the user gives a thread another title, and gets one suggested", { tags: ["THREAD-8", "SCREEN-23"] }, async () => {
+  const suggestion = Promise.withResolvers<void>();
+  await begin({ judge: () => "Find the missing pears" });
+  await settle();
+  await row("Missing pears").getByRole("link").first().click();
+  const heading = (name: string) => pane().getByRole("heading", { name, exact: true });
+  const field = pane().getByRole("textbox", { name: "Title" });
+
+  await heading("Missing pears").getByRole("button").click();
+  await field.fill("Something else");
+  await page.keyboard.press("Escape");
+  await heading("Missing pears").waitFor();
+
+  // Leaving the field saves it, and an empty title changes nothing.
+  await heading("Missing pears").getByRole("button").click();
+  await field.fill("Pears");
+  await message().first().click();
+  await heading("Pears").getByRole("button").click();
+  await field.fill("");
+  await page.keyboard.press("Enter");
+  await heading("Pears").waitFor();
+
+  await page.route("**/title-suggestion", async (route) => {
+    await suggestion.promise;
+    await route.continue();
+  });
+  await heading("Pears").getByRole("button").click();
+  await pane().getByRole("button", { name: "Suggest a title" }).click();
+  await pane().getByRole("button", { name: "Looking for a title…" }).waitFor();
+  suggestion.resolve();
+  await expect.poll(() => field.inputValue()).toBe("Find the missing pears");
+  await page.keyboard.press("Enter");
+  await heading("Find the missing pears").waitFor();
+  await pane().getByRole("link", { name: "Back" }).click();
+  await expect.poll(titles).toEqual(["Find the missing pears"]);
 });

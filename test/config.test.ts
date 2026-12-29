@@ -34,6 +34,7 @@ describe("config", () => {
       commentTokensPerDay: 2_000_000,
       permissions: { mode: "auto" },
       sandbox: { homeFolder: "programs", open: [], closed: [] },
+      shortcuts: { list: "Mod+B", pane: "Mod+." },
       sharing: { autoUpdate: true },
       mcpServers: {},
       prices: {},
@@ -51,6 +52,15 @@ describe("config", () => {
   test("refuses an API key in the file", { tags: ["CONF-3"] }, () => {
     const azure = { baseUrl: "https://example.com", models: [{ id: "gpt-5" }], apiKey: "secret" };
     expect(() => parseConfig(JSON.stringify({ azure }))).toThrow(/apiKey/);
+  });
+
+  test("refuses shortcuts that can't work", { tags: ["SCREEN-26"] }, () => {
+    const read = (shortcuts: object) => () => parseConfig(JSON.stringify({ shortcuts }));
+    expect(read({ list: "Mod+Shift+P", pane: "mod+b" })()).toMatchObject({ shortcuts: { pane: "mod+b" } });
+    expect(read({ list: "", pane: "" })).not.toThrow();
+    expect(read({ list: "Alt+B" })).toThrow(/Mod\+Shift\+B/);
+    expect(read({ pane: "Mod+C" })).toThrow(/something else/);
+    expect(read({ pane: "mod+b" })).toThrow(/same keys/);
   });
 
   test("keeps comments with the setting before them", { tags: ["CONF-7"] }, () => {

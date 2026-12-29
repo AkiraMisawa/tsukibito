@@ -1,3 +1,5 @@
+import type { BrowserStep } from "../chat.ts";
+
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
   languageName: "English",
@@ -13,6 +15,10 @@ export const en = {
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
     "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
+    "browser-missing": () => "Only the desktop app has a browser beside the conversation.",
+    "browser-tab-closed": () => "This tab is closed.",
+    "browser-no-address": (text: string) => `"${text}" is no address that can be opened here. Write it like example.com.`,
+    "web-app-not-started": () => "The web app didn't start. The messages of the server say why.",
     "account-unavailable": () => "This account can't be used now. Sign in again.",
     "api-key-missing": (variable: string) =>
       `Set the environment variable ${variable} to your Azure OpenAI API key, then restart.`,
@@ -93,6 +99,7 @@ export const en = {
       `"${site}" is no site. Write it as wiki.example.com, or as *.example.com for all sites below one.`,
     "comment-not-found": () => "This comment is not a draft any more.",
     "no-model": () => "No model is available.",
+    "no-title": () => "No title came back. Try again, or write one yourself.",
     "no-connection": () => "The app can't be reached. Check that tsukibito is still running.",
     "no-secure-storage": () =>
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
@@ -149,6 +156,8 @@ export const en = {
     cut: "Cut",
     copy: "Copy",
     paste: "Paste",
+    ok: "OK",
+    cancel: "Cancel",
   },
 
   activities: {
@@ -165,7 +174,7 @@ export const en = {
     open_repository: "Getting the repository",
     update_copy: "Getting what others have pushed",
     start_web_app: "Starting the web app",
-    use_web_app: "Trying the web app",
+    use_browser: "Using the browser",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -194,6 +203,22 @@ export const en = {
   approval: {
     label: "Question",
     page: "May I open this page?",
+    /** To read a site in the browser beside the conversation */
+    browser: "May I use this site in the browser?",
+    browserReads: "I open and read pages there, and follow links.",
+    browserSignedIn: "I open and read pages there, and follow links. The site may show me what it shows only to you, because you have signed in in this browser.",
+    browserDoes: "May I do this on the site?",
+    /** What may change something on a site. `on` names the field, the button or the key */
+    deeds: {
+      press: (on: string, _text: string) => (on ? `Press “${on}”` : "Press a button without a name"),
+      type: (on: string, text: string) => `Write into ${on ? `“${on}”` : "a field without a name"}: ${text}`,
+      key: (on: string, _text: string) => `Press the key ${on}`,
+    },
+    browserEachTime: "You are asked each time about what may change something on the site, unless it is checked automatically and can be undone.",
+    signIn: (site: string) => `Please sign in to ${site}`,
+    signInHint: "Do that in the browser beside this conversation. I don't see what you write there. After that, I read the site with your sign-in.",
+    signedIn: "I have signed in",
+    notSignedIn: "Go on without it",
     tool: "May I run this tool?",
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
@@ -582,6 +607,12 @@ export const en = {
     save: "Save",
   },
 
+  /** Below what the user has written, if the original has changed since they began */
+  outdated: {
+    replaced: "This has changed since you began. If you save, what you have changed replaces it.",
+    refused: "This has changed since you began, so it can't be saved. Copy what you need, then cancel to see the new version.",
+  },
+
   memoryPart: {
     share: "Sent each time",
     shareHint:
@@ -680,7 +711,6 @@ export const en = {
     going: { here: "Becomes text on this computer", azure: "Becomes text at Azure OpenAI" },
     silent: "No voice was heard, so there is no text. Check the microphone and speak again.",
     refused: "The app may not use the microphone. Allow it in the settings of the browser or of the computer.",
-    unsupported: "Voice input needs Chrome, Edge or the desktop app.",
     noMicrophone: (reason: string) => `The microphone can't be used: ${reason}`,
     fixed: "Put right:",
     takeBack: "Take back",
@@ -1131,8 +1161,19 @@ export const en = {
       tidy: (title: string) => `Put "${title}" away`,
       reopen: (title: string) => `Get "${title}" back`,
       unopened: "Not opened yet",
+      menu: (title: string) => `More for "${title}"`,
+      rename: "Rename",
+      putAway: "Put away",
+      getBack: "Get back",
       newest: "New results",
       allFiles: "See all",
+    },
+    /** Another title for a thread */
+    naming: {
+      rename: (title: string) => `Rename "${title}"`,
+      field: "Title",
+      suggest: "Suggest a title",
+      suggesting: "Looking for a title…",
     },
     /** What a request has made */
     made: {
@@ -1411,6 +1452,66 @@ export const en = {
     command: "Can run outside of the sandbox:",
     byUser: "(allowed by you)",
   },
+  /** The browser beside a conversation */
+  browser: {
+    label: "Browser",
+    /** In the conversation, before the name of the repository or the site */
+    webApp: "Web app",
+    site: "In the browser:",
+    starting: "is starting",
+    running: "is running",
+    stopped: "has stopped",
+    open: "Open beside",
+    close: "Close the browser",
+    tabs: "Tabs",
+    newTab: "New tab",
+    closeTab: (name: string) => `Close ${name}`,
+    /** Name of a tab in which nothing is open yet */
+    empty: "New tab",
+    emptyHint: (name: string) =>
+      `Write an address above. You can open any page. ${name} uses it only if you ask for that and allow the site.`,
+    failed: "The page didn't open",
+    openOutside: "Open in the usual browser",
+    back: "Back",
+    forward: "Forward",
+    reload: "Reload",
+    address: "Address",
+    addressHint: "example.com",
+    width: "Width of the page",
+    full: "As wide as here",
+    tablet: "768 Tablet",
+    phone: "390 Phone",
+    more: "More",
+    log: "Messages of the server",
+    closeLog: "Close the messages",
+    noLog: "The server has said nothing yet.",
+    stop: "Stop the server",
+    start: "Start",
+    /** In place of the page */
+    isStarting: (name: string) => `${name} is starting`,
+    hasStopped: (name: string) => `${name} has stopped`,
+    endedHint: "Start it again to see the page. The expert can do that, too.",
+    take: "Take over",
+    giveBack: (name: string) => `Give back to ${name}`,
+    signIn: (name: string) => `Sign in here. ${name} doesn't see what you write.`,
+    taken: (name: string) => `You have the page. ${name} waits.`,
+    free: (name: string) => `Try it yourself. ${name} sees the page as you leave it.`,
+    /** What the agent does, after its name */
+    does: (name: string, step: string) => `${name}: ${step}`,
+    working: "at work",
+    asking: "waits for your answer",
+    steps: {
+      start: () => "starts the server",
+      look: () => "looks at the page",
+      open: (on: string) => `opens ${on || "/"}`,
+      press: (on: string) => (on ? `presses “${on}”` : "presses a button"),
+      type: (on: string) => (on ? `types “${on}”` : "empties a field"),
+      key: (on: string) => `presses the key ${on}`,
+      wait: (on: string) => `waits for “${on}”`,
+      width: () => "changes the width",
+      signin: () => "waits for you to sign in",
+    } satisfies Record<BrowserStep["kind"], (on: string) => string>,
+  },
   permissions: {
     title: "Permissions",
     intro:
@@ -1442,6 +1543,7 @@ export const en = {
     everywhere: "Everywhere",
     byRepository: "By repository",
     reach: { folder: "Can be read", connection: "Can be reached by commands", command: "Runs outside of the sandbox" },
+    browser: (site: string) => `${site} in the browser, to read it`,
     learned: {
       title: "Learned on this computer",
       hint: "What has helped when the sandbox stopped a command. Experts who work on the same repository get it as a hint, and a better way takes its place. The app opens only the own folders of programs without asking you.",
@@ -1542,6 +1644,7 @@ export const en = {
     groups: {
       general: "General",
       appearance: "Appearance",
+      shortcuts: "Shortcuts",
       voice: "Voice input",
       models: "Models",
       copilot: "GitHub Copilot",
@@ -1571,6 +1674,14 @@ export const en = {
       "appearance.codeFontFamily": {
         title: "Font for code",
         help: "Also for paths, changes to files and `config.json`.",
+      },
+      "shortcuts.list": {
+        title: "List on the left",
+        help: "Closes it and opens it again.",
+      },
+      "shortcuts.pane": {
+        title: "Pane on the right",
+        help: "Closes it and opens it again.",
       },
       "voice.transcribe": {
         title: "Where speech becomes text",
@@ -1739,6 +1850,17 @@ export const en = {
       notOpened: (reason: string) => `The app couldn't open a pull request for them: ${reason}`,
       replaced: (directory: string) =>
         `The repository had other versions of some files. The ones of this computer are now in ${directory}`,
+    },
+    shortcut: {
+      none: "No keys",
+      change: (name: string) => `Choose the keys for "${name}"`,
+      remove: (name: string) => `Take the keys of "${name}" away`,
+      removeIt: "Take the keys away",
+      press: "Press the keys",
+      pressHint: "Escape leaves it as it is. If nothing happens, another app has taken these keys.",
+      incomplete: (held: string) => `Hold ${held}, and Shift if you like, and press one more key.`,
+      needed: (keys: string) => `${keys} already does something else in the browser or the app. Choose other keys.`,
+      taken: (keys: string, name: string) => `${keys} belongs to "${name}". Choose other keys.`,
     },
     reset: "Reset",
     editJson: "Edit as JSON",

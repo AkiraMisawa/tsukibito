@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import {
   applyChatEvent,
+  type BrowserView,
   type ChatEvent,
   type ChatState,
   type Decision,
@@ -225,6 +226,11 @@ export class Chat {
     this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
   }
 
+  /** Called with every change of the browser beside the conversation. */
+  showBrowser(browser: BrowserView | null): void {
+    this.#publish({ type: "browser", browser });
+  }
+
   /**
    * Called before the agent uses a tool. Waits for the user's answer if one is needed, or until the
    * agent waits no longer.
@@ -351,7 +357,15 @@ export class Chat {
     return (await this.#settle(question, givenUp)) !== null;
   }
 
-  /** The same, and returns who has agreed, or null for nobody. */
+  /** The same for a step in the browser, which the agent may take in place of one that was stopped */
+  async confirmStep(question: Question): Promise<boolean> {
+    const stopped = this.#state.judged.open.map(({ id }) => id);
+    const allowed = await this.confirm(question);
+    if (allowed && this.#options.judged.skip(this.id, stopped)) this.showJudged();
+    return allowed;
+  }
+
+  /** The same as `confirm`, and returns who has agreed, or null for nobody. */
   async #settle(question: Question, givenUp?: AbortSignal): Promise<AllowedBy | null> {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);

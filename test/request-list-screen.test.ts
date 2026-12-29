@@ -86,8 +86,9 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   const by = "Instructions for stock";
   const names = ["Read the lists", "Compare the totals", "Write it down"];
   const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  const long = Array.from({ length: 60 }, (_, index) => `Shelf ${index + 1} is the same in both.\n\n`).join("");
   await restartWith({
-    words: ["I read. ", "Which list counts?"],
+    words: [long, "Which list counts?"],
     calls: [
       [ask("Compare", "stock")],
       [
@@ -105,18 +106,29 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await row("Compare").getByText("Compare the totals (2/3)").waitFor();
 
   await row("Compare").getByRole("link").click();
-  const steps = pane().locator(".steps");
+  const steps = pane().getByRole("region", { name: "Step 2/3" });
   const marks = () => steps.getByRole("img").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
-  await steps.getByText("Step 2/3").waitFor();
+  await steps.waitFor();
   expect(await steps.getByRole("listitem").allTextContents()).toEqual(names);
   expect(await marks()).toEqual(["Done", "Working", "Not begun"]);
+
+  // The text has pushed them out of view, so the current one stands above the input. It leads back to all.
+  const line = pane().getByRole("button", { name: "Compare the totals Step 2/3" });
+  await line.getByRole("img", { name: "Working" }).waitFor();
+  await line.click();
+  await expect.poll(() => line.count()).toBe(0);
+  await pane().getByText("Shelf 1 is").waitFor();
+  expect(await pane().locator(".messages").evaluate((element) => element.scrollTop)).toBeLessThan(200);
   goOn();
   await expect.poll(marks).toEqual(["Done", "Needs you", "Not begun"]);
+  expect(await line.count()).toBe(0);
+  await pane().getByText("Which list counts?").scrollIntoViewIfNeeded();
+  await line.getByRole("img", { name: "Needs you" }).waitFor();
 
   // When the user ends it, nothing says that the rest was done.
   await pane().getByRole("button", { name: "Mark as done" }).click();
-  await expect.poll(() => steps.getAttribute("open")).toBeNull();
-  await steps.getByText("Step 2/3 Compare the totals").waitFor();
+  await expect.poll(() => line.count()).toBe(0);
+  expect(await marks()).toEqual(["Done", "Not begun", "Not begun"]);
 });
 
 test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
@@ -149,4 +161,51 @@ test("the user puts requests away", { tags: ["PROJ-26"] }, async () => {
   await watchUntil(id, (s) => !s.running);
   await row("Sell").getByText("Sold them all").waitFor();
   expect((await put("/api/chats/none/tidied", { tidied: true })).status).toBe(404);
+});
+
+test("a menu in the list does what the user wants with a thread", { tags: ["THREAD-8", "THREAD-9"] }, async () => {
+  await fill();
+  await group("Needs you 1").waitFor();
+  await settle();
+  const menu = (title: string) => pane().getByRole("group", { name: `More for "${title}"` });
+  const openMenu = async (title: string) => {
+    await row(title).hover();
+    await row(title).getByRole("button", { name: `More for "${title}"` }).click();
+    await menu(title).waitFor();
+  };
+  const items = (title: string) => menu(title).getByRole("button").evaluateAll((all) => all.map((each) => each.ariaLabel));
+  const field = pane().getByRole("textbox", { name: "Title" });
+
+  await openMenu("Count");
+  expect(await items("Count")).toEqual(["Rename", "Put away", "Delete"]);
+  await page.keyboard.press("Escape");
+  await openMenu("Sell");
+  expect(await items("Sell")).toEqual(["Rename", "Mark as done", "Put away", "Delete"]);
+  await page.keyboard.press("r");
+  await expect.poll(() => field.inputValue()).toBe("Sell");
+
+  // The field stays where it is while the thread gets into another group.
+  await field.fill("Sell the p");
+  await post(`/api/chats/${(await find("Sell")).id}/finish`, {});
+  await expect.poll(() => person("Move the stock").textContent()).not.toContain("Needs you");
+  await field.pressSequentially("ears");
+  await page.keyboard.press("Enter");
+  // Either of them can have ended last.
+  await expect.poll(async () => (await titles()).toSorted()).toEqual(["Count", "Sell the pears"]);
+  expect(await group("Needs you 1").count()).toBe(0);
+
+  await openMenu("Count");
+  await menu("Count").getByRole("button", { name: "Put away" }).click();
+  await group("Put away 1").getByRole("button").click();
+  await openMenu("Count");
+  await menu("Count").getByRole("button", { name: "Get back" }).click();
+  await expect.poll(() => group("Put away 1").count()).toBe(0);
+
+  await openMenu("Count");
+  await page.keyboard.press("Backspace");
+  await menu("Count").getByRole("button", { name: "Cancel" }).click();
+  await menu("Count").getByRole("button", { name: "Delete" }).click();
+  await menu("Count").getByText("This can't be undone.").waitFor();
+  await menu("Count").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(titles).toEqual(["Sell the pears"]);
 });

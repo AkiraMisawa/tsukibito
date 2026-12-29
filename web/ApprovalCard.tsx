@@ -19,7 +19,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const target = eachTime || isFinal ? null : targetOf(approval);
   const isRisky = approval.kind === "change" && isUntested(approval.tests);
-  const allow = isRisky ? allTexts.tests.allow : allowAll || target?.repository ? texts.allowOnce : texts.allow;
+  const allow = isRisky ? allTexts.tests.allow : approval.kind === "signIn" ? texts.signedIn : allowAll || target?.repository ? texts.allowOnce : texts.allow;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
@@ -49,7 +49,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
           </span>
         )}
         <button type="button" onClick={() => onAnswer("deny")}>
-          {texts.deny}
+          {approval.kind === "signIn" ? texts.notSignedIn : texts.deny}
         </button>
       </div>
       {always && <p className="dim small">{isFinal ? texts.neverHere : always}</p>}
@@ -62,6 +62,10 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
   switch (question.kind) {
     case "page":
       return texts.page;
+    case "browser":
+      return question.does ? texts.browserDoes : texts.browser;
+    case "signIn":
+      return texts.signIn(question.site);
     case "tool":
       return texts.tool;
     case "write":
@@ -107,6 +111,15 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
         allowAll: texts.allowPage(question.site),
         always: targetOf(question) ? texts.alwaysPage(below ?? question.site) : undefined,
       };
+    case "browser":
+      if (question.does) return { subject: question.site, always: texts.browserEachTime };
+      return {
+        subject: question.url,
+        allowAll: texts.allowForRequest,
+        always: targetOf(question) ? `${texts.alwaysPage(question.site)} ${texts.browserEachTime}` : texts.browserEachTime,
+      };
+    case "signIn":
+      return {};
     case "tool": {
       const { server, tool, readOnly } = question;
       return {
@@ -169,6 +182,19 @@ function Content({ question }: { question: Question }) {
           <pre className="content">{question.commands.join("\n")}</pre>
         </>
       );
+    case "browser":
+      if (question.does) {
+        return (
+          <ul>
+            {question.does.map(({ kind, on, text = "" }, index) => (
+              <li key={index}>{texts.approval.deeds[kind](on, text)}</li>
+            ))}
+          </ul>
+        );
+      }
+      return <p className="small dim">{question.signedIn ? texts.approval.browserSignedIn : texts.approval.browserReads}</p>;
+    case "signIn":
+      return <p className="small dim">{texts.approval.signInHint}</p>;
     case "tool":
       return <pre className="content">{question.input}</pre>;
     case "comments":

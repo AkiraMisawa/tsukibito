@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { pickLanguage } from "../shared/locales/index.ts";
 import type { SettingsView } from "../shared/settings.ts";
+import { usualShortcuts } from "../shared/shortcuts.ts";
 import { fetchSettings } from "./api.ts";
 import { AppearanceContext, useChosenAppearance } from "./appearance.ts";
 import { LanguageContext } from "./language.ts";
 import { askBeforeLeaving, useReturn } from "./leaving.ts";
 import { SettingsChangeContext } from "./settingsChange.ts";
+import { ShortcutsContext } from "./shortcuts.ts";
 import { Workspace } from "./Workspace.tsx";
 
 /** How often to look whether changed settings are in use */
@@ -16,6 +18,7 @@ export function App() {
   const [settings, setSettings] = useState<SettingsView | null>();
   const language = settings?.values.language ?? pickLanguage(navigator.languages);
   const appearance = useChosenAppearance(settings?.values.appearance);
+  const shortcuts = { ...usualShortcuts, ...settings?.values.shortcuts };
 
   useEffect(() => {
     fetchSettings().then(setSettings, () => setSettings(null));
@@ -47,9 +50,11 @@ export function App() {
   return (
     <LanguageContext value={language}>
       <AppearanceContext value={appearance}>
-        <SettingsChangeContext value={setSettings}>
-          <Workspace settings={settings} onSettingsChange={setSettings} />
-        </SettingsChangeContext>
+        <ShortcutsContext value={shortcuts}>
+          <SettingsChangeContext value={setSettings}>
+            <Workspace settings={settings} onSettingsChange={setSettings} />
+          </SettingsChangeContext>
+        </ShortcutsContext>
       </AppearanceContext>
     </LanguageContext>
   );

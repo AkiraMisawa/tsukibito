@@ -8,7 +8,7 @@ import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
-import type { Steps } from "./steps.ts";
+import { goesOnWith, type Steps } from "./steps.ts";
 import type { TriggerDraft } from "./triggers.ts";
 
 export type Message = {
@@ -16,12 +16,14 @@ export type Message = {
   /**
    * "request" means tsukibito asked an expert, "graph" that the agent drew something, "change" that
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
-   * and "file" that someone saved a result in the project. `text` is then the title. The app itself sends "report", which has only `results`,
-   * "resume", which has the agent go on with a reply that was cut off, and "feedback", which has an
-   * expert go on with what checks and people say about its pull requests. "handover" is where the
-   * user has put someone else in charge.
+   * "webApp" that an expert has started the web app of a repository, "site" that the agent has opened a
+   * site in the browser, "file" that someone saved a result in the project, and "steps" that an expert has
+   * named those of its work. `text` is then the title, if there is one, or names the web app or the site.
+   * The app itself sends "report", which has only `results`, "resume", which has the agent go on with a
+   * reply that was cut off, and "feedback", which has an expert go on with what checks and people say
+   * about its pull requests. "handover" is where the user has put someone else in charge.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "file" | "report" | "resume" | "feedback" | "handover";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "file" | "steps" | "report" | "resume" | "feedback" | "handover";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -43,6 +45,8 @@ export type Message = {
   change?: PublishedChange;
   access?: OpenedAccess;
   saved?: SavedFile;
+  /** With how many are done by now, or were when others took their place */
+  steps?: Steps;
 };
 
 /** Who was in charge of a thread before and after, by the id of the expert. null for tsukibito */
@@ -118,6 +122,19 @@ export type UploadedFile = {
 /** Something the agent may only do if the user agrees */
 export type Question =
   | { kind: "page"; url: string; site: string }
+  /** To use a site in the browser beside the conversation */
+  | {
+      kind: "browser";
+      /** With the port, if it isn't the usual one */
+      site: string;
+      url: string;
+      /** What may change something there. Without it, it is about reading, and following links */
+      does?: Deed[];
+      /** Whether the user has signed in anywhere in this browser, so that the site can know them */
+      signedIn?: boolean;
+    }
+  /** To have the user sign in there */
+  | { kind: "signIn"; site: string }
   | {
       kind: "tool";
       server: string;
@@ -273,6 +290,54 @@ export type Usage = {
   models: string[];
 };
 
+/** The browser beside a conversation */
+export type BrowserView = {
+  tabs: BrowserTab[];
+  /** The one that the user sees, by its id */
+  front: string;
+  /** The one in which the agent works during a reply. null while it hasn't used any */
+  at: string | null;
+  /** What the agent is doing there */
+  step: BrowserStep | null;
+  /** Whether the user has taken the page over, and the agent waits for it */
+  taken: boolean;
+};
+
+/** A page, or the web app that an expert tries */
+export type BrowserTab = {
+  id: string;
+  /** Names the page for the desktop app, which draws it. null once the server of the web app has ended */
+  page: string | null;
+  /** The repository that the web app is from. null for the page of a site */
+  webApp: string | null;
+  /** The server of the web app, such as "http://localhost:5173" */
+  server: string | null;
+  /** The whole address of what is open, or about to be. "" for nothing */
+  url: string;
+  title: string;
+  /** Why it didn't open, as Chrome calls it, such as "ERR_NAME_NOT_RESOLVED" */
+  problem: string | null;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** How wide the page is. null for as wide as its place */
+  width: number | null;
+};
+
+/** What the user does with it. `tab` is an id, and null opens an address in a new tab */
+export type BrowserWish =
+  | { do: "give" }
+  | { do: "take" | "show" | "close" | "back" | "forward" | "reload" | "start" | "stop"; tab: string }
+  | { do: "open"; tab: string | null; address: string }
+  | { do: "width"; tab: string; width: number | null };
+
+/** `on` is the text or the name of what it is about, or what is typed, if there is any */
+export type BrowserStep = { kind: (typeof browserSteps)[number]; on: string };
+
+export const browserSteps = ["start", "look", "open", "press", "type", "key", "wait", "width", "signin"] as const;
+
+/** What an agent wants to do on the page of a site, and with what: the name of a button or a field, or a key */
+export type Deed = { kind: "press" | "type" | "key"; on: string; text?: string };
+
 export type ChatState = {
   /** What was said in the thread until whoever is in charge now took over */
   before: Message[];
@@ -295,6 +360,8 @@ export type ChatState = {
   kept: number;
   /** What the judge has decided in it */
   judged: JudgedHere;
+  /** null if nothing is open there */
+  browser: BrowserView | null;
   /** When the reply goes on that a usage limit has broken off (ISO 8601) */
   resumesAt: string | null;
 };
@@ -305,6 +372,7 @@ export type ChatEvent =
   | { type: "started" }
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
+  | { type: "steps"; id: string; steps: Steps }
   | { type: "queue"; messages: Message[]; resumesAt: string | null }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
@@ -315,6 +383,7 @@ export type ChatEvent =
   | { type: "failed"; error: string; limit?: UsageLimit }
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
+  | { type: "browser"; browser: BrowserView | null }
   | { type: "finished" };
 
 /** Why a provider refuses a request that it would answer later */
@@ -489,6 +558,7 @@ export const emptyChat: ChatState = {
   error: null,
   kept: 0,
   judged: { passed: 0, stopped: 0, open: [] },
+  browser: null,
   resumesAt: null,
 };
 
@@ -511,6 +581,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     }
     case "message":
       return withMessage(state, event.message);
+    case "steps":
+      return withSteps(state, event);
     case "queue":
       return { ...state, queue: event.messages, resumesAt: event.resumesAt };
     case "asked":
@@ -532,6 +604,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, kept: event.count };
     case "judged":
       return { ...state, judged: event.judged };
+    case "browser":
+      return { ...state, browser: event.browser };
     case "finished":
       return { ...state, running: false, activity: null };
   }
@@ -555,4 +629,13 @@ function withMessage(state: ChatState, message: Message): ChatState {
   const messages =
     index === -1 ? [...state.messages, message] : state.messages.with(index, message);
   return { ...state, messages };
+}
+
+/** Shows them where they were named, however far the work is by now. */
+function withSteps(state: ChatState, { id, steps }: { id: string; steps: Steps }): ChatState {
+  const index = state.messages.findLastIndex((message) => message.steps);
+  const last = state.messages[index];
+  const hasSpoken = state.messages.slice(index + 1).some(({ role }) => role === "user");
+  const goesOn = last !== undefined && goesOnWith(last.steps!, steps, hasSpoken);
+  return withMessage(state, goesOn ? { ...last, steps } : { id, role: "steps", text: "", steps });
 }

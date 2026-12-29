@@ -1,16 +1,17 @@
-import { isUntested, type Question } from "./chat.ts";
+import { type Deed, isUntested, type Question } from "./chat.ts";
 
 /**
- * What the user can allow for good: a site, the tools of an MCP server that only read, or changes to
- * a repository. The others are for commands that work on one repository: a folder that they can read,
- * a site that they can reach, and a command that runs outside of the sandbox.
+ * What the user can allow for good: to read a site by its address or in the browser beside the
+ * conversation, the tools of an MCP server that only read, or changes to a repository. The others
+ * are for commands that work on one repository: a folder that they can read, a site that they can
+ * reach, and a command that runs outside of the sandbox.
  */
-export const allowedKinds = ["site", "tools", "repository", "folder", "connection", "command"] as const;
+export const allowedKinds = ["site", "browser", "tools", "repository", "folder", "connection", "command"] as const;
 export type AllowedKind = (typeof allowedKinds)[number];
 
 /**
- * `target` is a site, all sites below one such as "*.example.com", the name of a server, the place of
- * a repository, a path, or a whole command
+ * `target` is a site, for "site" also all sites below one such as "*.example.com", the name of a
+ * server, the place of a repository, a path, or a whole command
  */
 export type Target = {
   kind: AllowedKind;
@@ -20,7 +21,7 @@ export type Target = {
 };
 
 /** Something that a model can judge in place of the user */
-export type Step = Extract<Question, { kind: "page" | "tool" | "command" | "network" | "folder" }>;
+export type Step = Extract<Question, { kind: "page" | "browser" | "tool" | "command" | "network" | "folder" }>;
 
 /** A step that the judge has decided about, and why */
 export type Judged = {
@@ -111,6 +112,8 @@ export function describeStep(step: Step): { subject: string; content?: string } 
   switch (step.kind) {
     case "page":
       return { subject: step.url };
+    case "browser":
+      return step.does ? { subject: step.site, content: step.does.map(describeDeed).join("\n") } : { subject: step.url };
     case "tool":
       return { subject: `${step.server} / ${step.tool}`, content: step.input };
     case "command": {
@@ -123,6 +126,8 @@ export function describeStep(step: Step): { subject: string; content?: string } 
       return { subject: step.path, ...(step.commands.length > 0 && { content: step.commands.join("\n") }) };
   }
 }
+
+const describeDeed = ({ on, text }: Deed) => (text === undefined ? `[${on}]` : `[${on}] ${text}`);
 
 /** Whether the user wants to be asked about this each time */
 export function mustAsk(asked: readonly AlwaysAsked[], question: Question): boolean {
@@ -141,6 +146,7 @@ export const toolTarget = ({ server, tool }: { server: string; tool: string }) =
  */
 export function targetOf(question: Question): Target | null {
   if (question.kind === "page" && SITE.test(question.site)) return { kind: "site", target: question.site };
+  if (question.kind === "browser" && !question.does) return { kind: "browser", target: question.site };
   if (question.kind === "tool" && question.readOnly) return { kind: "tools", target: question.server };
   if (question.kind === "change" && !isUntested(question.tests)) return { kind: "repository", target: question.place };
   if (question.kind !== "command" && question.kind !== "network" && question.kind !== "folder") return null;

@@ -141,6 +141,55 @@ test("the size of the text and the fonts change everything at once", { tags: ["S
   expect(await look("body")).toMatchObject({ fontSize: "18px", font: '"IBM Plex Sans JP"' });
 });
 
+test("the user chooses the keys of the shortcuts", { tags: ["SCREEN-26"] }, async () => {
+  await openSettings();
+  const list = page.getByRole("navigation", { name: "tsukibito and the experts" });
+  const toggle = page.getByRole("button", { name: "Menu", exact: true });
+  const [own, other] = [setting("List on the left"), setting("Pane on the right")];
+  const choose = (part = own) => part.getByRole("button", { name: /^Choose the keys/ });
+  const mod = IS_MAC ? "⌘" : "Ctrl+";
+  await expect.poll(() => choose().innerText()).toBe(`${mod}B`);
+
+  // What copies, what the pane has, and a key alone are refused. None of them does anything.
+  await choose().click();
+  const press = own.getByRole("button", { name: "Press the keys" });
+  for (const [keys, reason] of [
+    ["c", "press one more key"],
+    ["ControlOrMeta+c", "already does something else"],
+    ["ControlOrMeta+1", "already does something else"],
+    ["ControlOrMeta+.", 'belongs to "Pane on the right"'],
+  ] as const) {
+    await press.press(keys);
+    await own.getByRole("alert").getByText(reason).waitFor();
+  }
+  await press.press("Escape");
+  await expect.poll(() => choose().innerText()).toBe(`${mod}B`);
+  expect(await setting("Port").isVisible()).toBe(true);
+
+  await choose().click();
+  await press.press("ControlOrMeta+Shift+P");
+  await own.getByText("Saved").waitFor();
+  expect(JSON.parse(readText()).shortcuts).toEqual({ list: "Mod+Shift+P" });
+  expect(await choose().innerText()).toBe(IS_MAC ? "⇧⌘P" : "Ctrl+Shift+P");
+  expect(await toggle.getAttribute("title")).toContain(await choose().innerText());
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await list.waitFor({ state: "hidden" });
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await list.waitFor();
+
+  // The old keys are free for the other one. Then nothing is left for the first one but no keys.
+  await choose(other).click();
+  await other.getByRole("button", { name: "Press the keys" }).press("ControlOrMeta+b");
+  await expect.poll(() => choose(other).innerText()).toBe(`${mod}B`);
+  await own.getByRole("button", { name: /^Take the keys/ }).click();
+  await expect.poll(() => choose().innerText()).toBe("No keys");
+  expect(JSON.parse(readText()).shortcuts).toEqual({ list: "", pane: "Mod+B" });
+  expect(await toggle.getAttribute("title")).toBe("Menu");
+  await other.getByRole("button", { name: "Reset" }).click();
+  await expect.poll(() => choose(other).innerText()).toBe(`${mod}.`);
+});
+
 test("a font that isn't on this computer is named and not suggested", { tags: ["SCREEN-16"] }, async () => {
   await openSettings();
   const font = setting("Font for code");

@@ -10,40 +10,54 @@ const LEAD = inFrames(1);
 /** How long the noise around is remembered */
 const MEMORY = inFrames(30);
 
-/** Cuts a recording where the user pauses, so that the beginning becomes text while they go on. */
-export class Pieces {
-  #frames: Float32Array[] = [];
+/** Finds the pauses in which a recording can be cut, so that the beginning becomes text while the user goes on. */
+export class Pauses {
   #volumes: number[] = [];
   #hasVoice = false;
   /** For how many frames nobody has spoken */
   #quiet = 0;
+  /** How many of the last frames belong to the next piece */
+  length = 0;
 
-  /** Takes the next part of the recording, and returns the piece that ends with it, if there is one. */
-  add(frame: Float32Array): Float32Array<ArrayBuffer> | null {
-    const volume = volumeOf(frame);
-    this.#frames.push(frame);
+  /** Takes the volume of the next frame. Returns whether to cut, and then half of the pause belongs to the next piece. */
+  add(volume: number): boolean {
     this.#volumes = [...this.#volumes.slice(1 - MEMORY), volume];
     const isVoice = volume > mostSilence(this.#volumes);
     this.#hasVoice ||= isVoice;
     this.#quiet = isVoice ? 0 : this.#quiet + 1;
-    if (!this.#hasVoice) this.#frames = this.#frames.slice(-LEAD);
-    if (!this.#hasVoice || this.#quiet < PAUSE || this.#frames.length < SHORTEST) return null;
-    const next = this.#frames.splice(-PAUSE / 2);
-    const piece = this.rest();
-    this.#frames = next;
+    this.length++;
+    if (!this.#hasVoice) this.length = Math.min(this.length, LEAD);
+    if (!this.#hasVoice || this.#quiet < PAUSE || this.length < SHORTEST) return false;
     this.#hasVoice = false;
-    return piece;
+    this.length = PAUSE / 2;
+    return true;
+  }
+}
+
+/** Collects the frames of a recording, and cuts it where the user pauses. */
+export class Pieces {
+  readonly #pauses = new Pauses();
+  #frames: Float32Array[] = [];
+
+  /** Takes the next part of the recording, and returns the piece that ends with it, if there is one. */
+  add(frame: Float32Array): Float32Array<ArrayBuffer> | null {
+    this.#frames.push(frame);
+    const isEnd = this.#pauses.add(volumeOf(frame));
+    const before = this.#frames.splice(0, this.#frames.length - this.#pauses.length);
+    return isEnd ? join(before) : null;
   }
 
   /** What isn't in a piece yet */
-  rest(): Float32Array<ArrayBuffer> {
-    // Nothing can decode an empty recording.
-    const samples = new Float32Array(this.#frames.reduce((sum, { length }) => sum + length, 0) || 1);
-    let at = 0;
-    for (const frame of this.#frames) {
-      samples.set(frame, at);
-      at += frame.length;
-    }
-    return samples;
+  rest = () => join(this.#frames);
+}
+
+function join(frames: Float32Array[]): Float32Array<ArrayBuffer> {
+  // Nothing can decode an empty recording.
+  const samples = new Float32Array(frames.reduce((sum, { length }) => sum + length, 0) || 1);
+  let at = 0;
+  for (const frame of frames) {
+    samples.set(frame, at);
+    at += frame.length;
   }
+  return samples;
 }

@@ -8,7 +8,7 @@ What it can do:
 - Keep any number of experts. tsukibito hands work to them, or you talk to them directly. Each expert collects knowledge and procedures in its own folder, and tsukibito can search the knowledge of all of them
 - Bring experts, repositories and folders together in a project for one goal. Each topic is a thread beside the conversation, on which several experts can work together, and everybody shares a memory and the results. All of it stays on your computer
 - Go on talking while the experts work in the background, several at once if you like. What was cut off when the app closed goes on by itself
-- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
+- See on the left who is working and who needs a decision from you. Hold ⌘ (Ctrl on Windows and Linux) to see the numbers of the first nine entries, and press one to go there. ⌘B (Ctrl+B) closes the list and opens it again, and ⌘. (Ctrl+.) does so with the pane on the right. The settings change these keys, for example if another app has taken them. Drag their edges to change how wide they are. A click on a heading folds the projects or the experts. All requests are in one table to sort, filter and search
 - Choose the model and how much it thinks for everything, for an expert or for a single message
 - Let experts change code: they work in copies of your repositories, run the tests in a sandbox, show you the difference and open a pull request
 - Have a review agent read the pull requests of others and draft comments on their lines. You correct them beside the difference and send them to GitHub as your review
@@ -16,7 +16,8 @@ What it can do:
 - Speak instead of typing. The voice becomes text on your computer, with the technical terms of your experts written right, as [Voice input](#voice-input) describes
 - Attach images, PDFs and text files with the button, by dropping them or by pasting. Excel and Word files are not supported yet
 - Use internal and external tools through MCP servers. You decide what it may do without asking, as [Permissions](#permissions) describes
-- Open public web pages for current information. You decide about them in the same way. Internal pages can't be opened
+- Open public web pages for current information. You decide about them in the same way
+- Use web pages in a browser beside the conversation, also internal ones and those behind a sign-in, as [Browser](#browser) describes. This takes the desktop app
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
 - Read code in replies in the colours of its language, and copy it with one click
 - Turn messages into tasks and plan them between the meetings of your calendar, without a model. Experts do the tasks in their field and write the reply for you to check and send
@@ -160,7 +161,7 @@ An expert takes care of a kind of work for years. A project has one goal, can ne
 | Model and effort of requests | For its requests and automatic work. An expert with its own keeps it | As in the settings |
 | Notifications | What you hear of while you look at something else: of tsukibito, and of all requests, those that need you, or none | All, once the browser may show them |
 
-Then ask for what you need. tsukibito makes a thread for each topic. The threads stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands and who works on it, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the thread shows them all. Click on a thread to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new.
+Then ask for what you need. tsukibito makes a thread for each topic. The threads stand beside the conversation: first those that need you, then results that you haven't seen and pull requests that are open. Each says in one line how it stands and who works on it, and links to the files and pull requests that it has made. For work of several steps, the line names the current one, such as *Compare the totals (2/5)*, and the thread shows them all where the expert has named them. While you read elsewhere in the thread, the current one stands above the input, and a click on it leads to the list. Click on a thread to read along, to answer its question, or to add something. What you are through with you put away with ✓. It comes back when there is something new. **…** beside it gives a thread another title, marks it as done, or deletes it. The title of an open thread changes with a click on it. The light bulb beside the field suggests one, for which a model gets what the thread is about.
 
 The expert that fits is in charge of a thread. Where it needs what others know, it asks other experts of the project and goes on with their answers, all in the same thread. If no expert fits, tsukibito is in charge itself, with the folders and repositories of the project. So a project also works before you have any expert. You can put someone else in charge above the thread. They take over the steps, the conversation so far and an open question, and hear of all that with the next message.
 
@@ -332,7 +333,7 @@ When something else is missing, an expert can ask for a folder to read, for a si
 
 The app remembers on this computer what has helped when the sandbox stopped a command: a program whose folder it had to open, another way to write the command, or something you allowed. The next expert who works on the same repository gets it as a hint, together with the model that found it, because what helped once can be a makeshift. A better way takes its place, and it goes away once the usual command works again, or after a month. It still asks you for what needs your permission. You find the list in the same settings, and can have the app forget each of them.
 
-If the expert changes a web app, it can also try it in the desktop app. It names the command that starts the server, and then reads the pages, fills in forms and presses buttons in a browser that you don't see. The server runs in a sandbox that reaches nothing on the network, and the pages reach only that server, so an app that needs data from elsewhere shows none. On Windows, and on Linux without `bubblewrap`, the server runs outside of the sandbox, and starting it is a question like for any other command. The server ends with the conversation, or 15 minutes after its last use.
+If the expert changes a web app, it can also try it in the desktop app. It names the command that starts the server, and then reads the pages, fills in forms and presses buttons in the [browser](#browser) beside the conversation, where you can look on and take over. These pages need no question. The server runs in a sandbox that reaches nothing on the network, and the pages reach only that server, so an app that needs data from elsewhere shows none. On Windows, and on Linux without `bubblewrap`, the server runs outside of the sandbox, and starting it is a question like for any other command. The server ends with the conversation, or 15 minutes after its last use.
 
 **Settings > Permissions** changes what commands can read in your home folder. In the settings file, it looks like this:
 
@@ -400,7 +401,7 @@ If a model doesn't offer the chosen level, it gets the closest one. GitHub Copil
 
 ## Voice input
 
-Press the microphone in the message field and speak. Whenever you pause, what you have said appears where the cursor is, while you go on speaking. Enter ends the recording, and you send the text yourself. Esc throws the recording away with its text. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other. In a browser, voice input needs Chrome or Edge.
+Press the microphone in the message field and speak. Whenever you pause, what you have said appears where the cursor is, while you go on speaking. Enter ends the recording, and you send the text yourself. Esc throws the recording away with its text. The app never saves a recording. Below the message you see which microphone is in use, and can choose another one. An iPhone nearby, which a Mac offers as a microphone, is used only if you choose it or there is no other.
 
 The first time, the app asks whether to switch voice input on. It then fetches the model [Cohere Transcribe 2](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf) (1.7 GB, Apache 2.0) once and runs it on your computer, so the voice goes nowhere and costs no tokens. A computer without a graphics card takes about a third as long as you spoke, so at the end you wait only for what came after your last pause. The model takes 1.7 GB of memory while it is in use. Loading it takes longest the first time, above all on a Mac, so the app does that as soon as it has the model. The model is asked to leave out what people say while they think, which works only in part. Windows needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which most computers have.
 
@@ -426,6 +427,20 @@ Everything about it can be written in the settings file, too:
 - `modelSource` is a mirror of Hugging Face, or a folder in which you have put the file of the model yourself. The variable `HF_TOKEN` can hold a token for the mirror. The app takes no other file than the one it knows.
 - `microphone` is the name of the microphone. Choosing one while you record writes it here.
 - `language` is `en` or `ja`, the language that you speak. English words may be in it. Without it, the app takes the language that it is shown in.
+
+## Browser
+
+The desktop app has a browser beside each conversation. Ask tsukibito or an expert to open a page there, or press **Browser** below the message and write an address yourself. It has tabs, and a page that opens another one gets a new tab.
+
+Whoever works in the conversation can read what is open there, follow links, fill in forms and press buttons, and you look on. Below the page stands what is being done. As soon as you press something on that page, it is yours, and the work waits until you give it back.
+
+Three things stay up to you:
+
+- **Which sites are read.** The question comes before the model sees anything of a site, also when a link leads to another one. You allow it once, for the request or always. The automatic mode decides about that for you, but not any more once you have signed in to a site in this browser.
+- **What changes something.** Pressing a button, writing into a field or pressing a key is a question of its own each time, with the text that would go in. For steps that belong together, there is one question. In the automatic mode, only what can't be undone is, such as sending or deleting.
+- **Signing in.** The model asks you to, and sees the page again once you say that you are done. It can't write into the field for a password. The sign-ins hold in all conversations, and are gone when you quit the app.
+
+The browser doesn't download files, and gives pages neither the camera nor your place. For that, **More > Open in the usual browser** takes the page there. A page that only the model has used closes 15 minutes after its last use. What you have opened stays until you close it.
 
 ## Automatic work
 
@@ -461,6 +476,8 @@ When you are asked, you can allow it once, in the whole conversation, or always.
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |
 | Pages, by site | Yes | Yes | Yes |
+| Sites that are read in the browser beside the conversation | Yes, one by one | Yes | Yes |
+| Pressing and writing something there | | | Yes |
 | Tools of an MCP server that says they only read | Yes, all of them at once | Yes | Yes |
 | Other tools of MCP servers | | Yes | Yes |
 | Writing down knowledge and skills | | Yes | Yes |
@@ -545,6 +562,8 @@ Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reach
 ### Where things are kept
 
 Settings, conversations, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once.
+
+What you have typed but not sent or saved stays while you look at another page. What is new, such as a message or a project, also stays over a restart, in the browser and without attached files.
 
 ## Development
 

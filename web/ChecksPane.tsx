@@ -36,7 +36,7 @@ export function ChecksPane({ chatId, judged, running, onAllow, onClose, onError 
   const passed = checks.filter(({ stopped }) => !stopped);
   const groups = Map.groupBy(passed, ({ step }) => describeGroup(step, texts));
   return (
-    <aside className="panel pane checks" aria-label={texts.title}>
+    <aside className="panel pane beside checks" aria-label={texts.title}>
       <Edge of="pane" />
       <header>
         <h2 title={texts.title}>{texts.title}</h2>
@@ -98,7 +98,7 @@ export function ChecksPane({ chatId, judged, running, onAllow, onClose, onError 
 function describeGroup(step: Step, texts: ReturnType<typeof useTexts>["checks"]): string {
   if (step.kind === "command") return texts.commands;
   if (step.kind === "network") return texts.connections(step.site);
-  return step.kind === "page" ? step.site : describeStep(step).subject;
+  return step.kind === "page" || step.kind === "browser" ? step.site : describeStep(step).subject;
 }
 
 function describeDetail(step: Step): string {

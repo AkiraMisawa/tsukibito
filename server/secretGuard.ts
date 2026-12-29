@@ -225,6 +225,10 @@ function describe(question: Question): { place: string; text: string } | null {
   switch (question.kind) {
     case "page":
       return { place: question.site, text: `${question.url}\n${decode(question.url)}` };
+    case "browser": {
+      const typed = question.does?.map(({ text = "" }) => text) ?? [];
+      return { place: question.site, text: [question.url, decode(question.url), ...typed].join("\n") };
+    }
     case "tool":
       return { place: `${question.server} / ${question.tool}`, text: question.input };
     case "write":
