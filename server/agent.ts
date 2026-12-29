@@ -30,6 +30,7 @@ import { countReplies } from "../shared/notes.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
+  type AttachedFile,
   beforeEnd,
   describeAnswers,
   describeAsked,
@@ -38,10 +39,12 @@ import {
   isIncoming,
   shorten,
   withAbout,
+  withAttached,
   withFeedback,
   withReport,
 } from "./appMessages.ts";
-import type { Attachment } from "./attachments.ts";
+import { type Attachment, Attachments, isShown, type ShownFile, type Upload } from "./attachments.ts";
+import { READ_ATTACHMENT } from "./attachmentTool.ts";
 import { Browsers } from "./browsers.ts";
 import { Chat, DECLINED, type AccessAnswer, type Options as ChatOptions } from "./chat.ts";
 import { ChatStore } from "./chatStore.ts";
@@ -124,6 +127,8 @@ type ExpertTask = {
   title: string;
   message: string;
   request?: string;
+  /** Names of attached files. Those of the current message when omitted */
+  files?: string[];
   effort?: Effort;
   /** Whether tsukibito goes on when the answers are there */
   follow_up?: boolean;
@@ -136,7 +141,7 @@ type UserMessage = {
   parts?: AddedPart[];
   model: string;
   effort: Effort | null;
-  attachments?: Attachment[];
+  uploads?: Upload[];
 };
 
 type AgentOptions = {
@@ -159,7 +164,7 @@ type AgentOptions = {
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
 
 /** What the user says to an expert in a conversation of tsukibito, which is `from` */
-type ReplyFrom = Pick<Outgoing, "text" | "quote" | "parts" | "answers" | "attachments"> & { from: string };
+type ReplyFrom = Pick<Outgoing, "text" | "quote" | "parts" | "answers"> & Pick<UserMessage, "uploads"> & { from: string };
 
 /** What the user allows after the judge has stopped it */
 type GoAhead = {
@@ -181,7 +186,7 @@ type InquiryAnswer = {
 };
 
 /** The first message of a request */
-type Launch = Prepared & Pick<Outgoing, "text" | "attachments" | "maxTokens" | "byHand">;
+type Launch = Prepared & Pick<Outgoing, "text" | "maxTokens" | "byHand"> & Pick<UserMessage, "uploads">;
 
 /** Where a new conversation belongs: to an expert, to a project, or to neither */
 type Belonging = { expert?: string; project?: string };
@@ -200,6 +205,7 @@ export class Agent {
   readonly requests: Requests;
   readonly inquiries: Inquiries;
   readonly graphs: GraphStore;
+  readonly attachments: Attachments;
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
   readonly repositories: Repositories;
@@ -268,6 +274,7 @@ export class Agent {
     this.requests = new Requests(join(home, "requests.json"));
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
+    this.attachments = new Attachments(home);
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
@@ -616,6 +623,7 @@ export class Agent {
     // From here on nothing can come in between.
     const next = this.#engine.newId(usual.model);
     this.projects.addChat(next, project);
+    this.attachments.share(next, this.attachments.of(id));
     const until = messages.filter(isIncoming).length;
     const isKept = this.requests.passOn(id, { id: next, expert, title, model: usual.model, until });
     this.inquiries.move(id, next);
@@ -658,8 +666,9 @@ export class Agent {
     const { before } = this.#chats.get(chatId)!.state;
     const asked = before.flatMap((message) => (message.role === "user" && message.text ? withAbout(message) : []));
     const answer = before.findLast(({ role }) => role === "assistant")?.text ?? "";
+    const files = this.attachments.of(chatId).map((file) => this.#describeFile(chatId, file));
     const [said, answered] = shorten([asked.join("\n\n"), answer], ANSWERS_LENGTH) as [string, string];
-    return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, steps };
+    return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps };
   }
 
   /**
@@ -687,9 +696,10 @@ export class Agent {
   }
 
   /** Sends a message from the user. While a reply is in progress, it waits for its turn. */
-  async send(chatId: string, message: UserMessage): Promise<void> {
+  async send(chatId: string, { uploads = [], ...message }: UserMessage): Promise<void> {
     await this.#checkModel(chatId, message.model);
-    await this.#dispatch({ chatId, ...message, direct: true });
+    const attachments = this.attachments.keep(chatId, uploads);
+    await this.#dispatch({ chatId, ...message, attachments, direct: true });
   }
 
   async #checkModel(chatId: string, model: string): Promise<void> {
@@ -700,9 +710,10 @@ export class Agent {
   }
 
   /** Sends an expert what the user says to it in a conversation of tsukibito. That takes no model of its own. */
-  async reply(id: string, { from, ...message }: ReplyFrom): Promise<void> {
+  async reply(id: string, { from, uploads = [], ...message }: ReplyFrom): Promise<void> {
     this.#answerIn(from, id, { text: message.text, quote: message.quote, parts: message.parts });
-    await this.#dispatch({ chatId: id, ...message, direct: true });
+    const attachments = this.attachments.keep(id, uploads);
+    await this.#dispatch({ chatId: id, ...message, attachments, direct: true });
   }
 
   /** Has the conversation in which the user has dealt with a request show how it goes on. */
@@ -917,6 +928,7 @@ export class Agent {
     }
     if (known) this.#checkProject(task.request!, project);
     if (known) this.#checkThread(task.request!, helps ? origin.chatId : undefined);
+    const files = task.files?.map((name) => this.attachments.get(origin.chatId, name)) ?? current?.attachments ?? [];
     const usual = this.#usualFor(expert, project);
     const model = known ? undefined : (usual.model ?? (await this.#inherited(asker.model!, project)));
     const id = task.request ?? this.#engine.newId(model!);
@@ -935,8 +947,9 @@ export class Agent {
       ...{ reportTo: origin.chatId, followUp, limits, told: undefined, done: false, problem: undefined },
     });
     // What goes wrong from here on is part of the result.
-    void this.#dispatch({ chatId: id, text: task.message, model, effort, ...limits }).catch(() => {});
-    return describeAsked(id, this.#dispatcher.isActive(id));
+    const attachments = this.attachments.share(id, files);
+    void this.#dispatch({ chatId: id, text: task.message, attachments, model, effort, ...limits }).catch(() => {});
+    return describeAsked(id, this.#dispatcher.isActive(id), files.map(({ name }) => name));
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
@@ -1248,6 +1261,7 @@ export class Agent {
     this.reviews.forget(id);
     this.projects.forgetChat(id);
     this.graphs.delete(id);
+    this.attachments.forget(id);
     this.answers.delete(id);
     this.permissions.forget(id);
     this.testRuns.forget(id);
@@ -1316,13 +1330,13 @@ export class Agent {
 
   /** Begins a request. Returns its id. */
   #launch(
-    message: Launch,
+    { uploads = [], ...message }: Launch,
     about: Pick<RequestRecord, "expert" | "title" | "trigger" | "automatic" | "workspace">,
   ): string {
     const { chatId } = message;
     this.requests.set(chatId, { ...about, askedAt: new Date().toISOString(), done: false });
     // If it can't begin, the request says why.
-    void this.#dispatch(message).catch(() => {});
+    void this.#dispatch({ ...message, attachments: this.attachments.keep(chatId, uploads) }).catch(() => {});
     return chatId;
   }
 
@@ -1373,6 +1387,7 @@ export class Agent {
       if (had.includes(true)) this.#chats.get(chatId)?.showJudged();
     }
     await this.#openProgramsAgain(chat);
+    await chat.openAttached(this.attachments.foldersOf(chatId));
     return chat;
   }
 
@@ -1500,8 +1515,17 @@ export class Agent {
     if (needed) this.#dispatcher.release(chatId, needed[1].limits);
   }
 
-  #compose(message: Outgoing): string {
-    const { id, chatId, text, answers, feedback, arrived = false, results = [] } = message;
+  /** `along` means that the model gets what it can see at once with the message. */
+  #describeFile(chatId: string, file: Attachment, along = false): AttachedFile {
+    return {
+      name: file.name,
+      path: this.#chats.get(chatId)!.opensFiles ? this.attachments.pathOf(file) : undefined,
+      toOpen: along && isShown(file) ? undefined : { bytes: file.size, tool: READ_ATTACHMENT },
+    };
+  }
+
+  #compose(message: Outgoing): { text: string; files: ShownFile[] } {
+    const { id, chatId, text, answers, feedback, attachments = [], arrived = false, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -1514,12 +1538,18 @@ export class Agent {
       return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
     });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    const composed = feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
+    const about = feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
+    const composed = withAttached(about, attachments.map((file) => this.#describeFile(chatId, file, true)));
     // Feedback has all of it already.
     const news = feedback ? [] : this.pullRequests.news(chatId);
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
-    return withReport(composed, { results: short, open, changes, feedback: news, handover });
+    return {
+      text: withReport(composed, { results: short, open, changes, feedback: news, handover }),
+      files: attachments.filter(isShown).map((file) => {
+        return { name: file.name, mimeType: file.mimeType, data: this.attachments.read(file).toString("base64") };
+      }),
+    };
   }
 
   /** Shows the user all of the answers of which tsukibito has got a part. */
@@ -1744,6 +1774,7 @@ export class Agent {
     const writable = expert ? KNOWLEDGE_FOLDERS : [];
     const repositories = repositoriesOf(expert, project);
     const folders = readableFolders(expert, project);
+    const attached = this.attachments.foldersOf(chatId);
     const { hidden, open, closed } = this.#homeFolder;
     const { workspace: id, trigger } = request;
     const workspace = id === undefined ? null : this.repositories.workspace(id);
@@ -1767,6 +1798,7 @@ export class Agent {
       readable: [
         directory ?? [],
         folders.flatMap((folder) => without(closed, folder)),
+        attached,
         open,
         repositories.map((one) => this.repositories.store(one)),
       ].flat(),
@@ -1793,7 +1825,7 @@ export class Agent {
       // What its commands can read is open to its other tools, too.
       access: {
         ...{ directory, writable, closed, workspace },
-        folders: workspace === null ? folders : [...folders, ...this.#open, ...targets("folder")],
+        folders: [...folders, ...attached, ...(workspace === null ? [] : [...this.#open, ...targets("folder")])],
       },
       ...{ programs, opened, copies },
       basis: { folders, project },

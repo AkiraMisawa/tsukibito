@@ -6,7 +6,6 @@ export const ja: Texts = {
 
   problems: {
     "attachment-too-large": (name) => `${name} は大きすぎます。1つ10MBまでです`,
-    "attachment-too-long": (name) => `${name} は長すぎます。文章は20万文字までです`,
     "attachment-unreadable": (name) =>
       `${name} は読めない形式です。画像、PDF、文章のファイルを添付できます`,
     "attachments-too-large": () => "添付が多すぎます。合わせて30MBまでです",
@@ -185,6 +184,7 @@ export const ja: Texts = {
     ask_for_access: "サンドボックスの外のものが必要なので、確認しています",
     draw_graph: "グラフを描いています",
     find_knowledge: "専門家の知識を調べています",
+    read_attachment: "添付を読んでいます",
     read_knowledge: "専門家の知識を調べています",
     manage_tasks: "タスクを見ています",
     save_to_project: "プロジェクトに書き残しています",

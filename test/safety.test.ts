@@ -25,7 +25,7 @@ import {
   WITH_CLAUDE,
 } from "./harness.ts";
 
-const SHARED_TOOLS = ["ask_for_decision", "draw_graph", "find_requests", "read_request", "web_fetch"];
+const SHARED_TOOLS = ["ask_for_decision", "draw_graph", "find_requests", "read_attachment", "read_request", "web_fetch"];
 const KNOWLEDGE_TOOLS = ["find_knowledge", "read_knowledge"];
 const MANAGER_TOOLS = [
   "ask_expert",
@@ -36,9 +36,9 @@ const MANAGER_TOOLS = [
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,
 ];
-const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "show_steps", "view"];
-// Claude reads skills like other files, and has to look for the tool that opens pages.
-EXPERT_TOOLS.push(WITH_CLAUDE ? "tool_search_tool" : "skill");
+const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "show_steps", "tool_search_tool", "view"];
+// Claude reads skills like other files.
+if (!WITH_CLAUDE) EXPERT_TOOLS.push("skill");
 const REFUSED = /The user declined/g;
 
 type Body = { tools: { name: string }[]; input: { content?: { text?: string }[] }[] };

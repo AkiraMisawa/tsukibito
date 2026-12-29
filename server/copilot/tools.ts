@@ -1,5 +1,6 @@
 import { defineTool, type Tool as SdkTool } from "@microsoft/copilot-sdk";
 import { z } from "zod";
+import { binaryType } from "../attachments.ts";
 import type { Tool } from "../engine.ts";
 
 export function toSdkTool({ name, description, parameters, rare, run }: Tool): SdkTool {
@@ -18,7 +19,7 @@ export function toSdkTool({ name, description, parameters, rare, run }: Tool): S
         resultType: "success",
         sessionLog: log,
         ...(picture && {
-          binaryResultsForLlm: [{ type: "image", mimeType: "image/png", data: picture.toString("base64") }],
+          binaryResultsForLlm: [{ type: "image", mimeType: binaryType(picture)!, data: picture.toString("base64") }],
         }),
       };
     },

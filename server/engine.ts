@@ -10,7 +10,7 @@ import type {
   RequestOrigin,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
-import type { Attachment } from "./attachments.ts";
+import type { ShownFile } from "./attachments.ts";
 import type { Config } from "./config.ts";
 import type { GraphData } from "./graphStore.ts";
 import type { Action, Verdict } from "./permissions.ts";
@@ -114,9 +114,10 @@ export interface Session {
   switchTo(model: string, effort: Effort | null): Promise<void>;
   /**
    * Resolves when the message is on its way. The event "finished" tells when the reply is complete.
-   * The text can come from the app itself, so read it back with `toMessage`.
+   * The text can come from the app itself, so read it back with `toMessage`. It names all attached
+   * files, also those that the model has to open itself.
    */
-  send(text: string, attachments: Attachment[]): Promise<void>;
+  send(text: string, files: ShownFile[]): Promise<void>;
   /** Lets commands in the sandbox read more folders from now on. */
   openFolders(folders: string[]): Promise<void>;
   /**
@@ -165,5 +166,5 @@ export type Tool = {
 
 export type ToolCall = RequestOrigin & { signal?: AbortSignal };
 
-/** `log` is saved with the conversation, but the model doesn't get it. `picture` is a PNG for the model. */
+/** `log` is saved with the conversation, but the model doesn't get it. `picture` is an image for the model. */
 export type ToolOutput = string | { text: string; log?: string; picture?: Buffer };
