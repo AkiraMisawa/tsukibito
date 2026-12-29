@@ -9,13 +9,14 @@ import { claudeDirectory, claudeEnv, type Config } from "../config.ts";
 import { toAnswer, type Answer, type Engine, type EngineHooks, type Prompt, type Role, type Session } from "../engine.ts";
 import { toProblem, UserError } from "../errors.ts";
 import { isInside } from "../permissions.ts";
+import { beforeCommands } from "../sandbox.ts";
 import { ToolEvents } from "../toolEvents.ts";
 import { hasPlan, isSignedIn } from "./account.ts";
 import { commandHooks } from "./commands.ts";
 import { Door } from "./door.ts";
 import { ClaudeEvents } from "./events.ts";
 import { toAction, toToolAction, withFullPaths } from "./permissions.ts";
-import { beforeCommands, hasSandbox, sandboxOptions } from "./sandbox.ts";
+import { hasSandbox, IN_SANDBOX, sandboxOptions } from "./sandbox.ts";
 import { isSaved, restore, SavedChats, type SavedEvent } from "./savedChats.ts";
 import { ClaudeSession } from "./session.ts";
 import { describeSkills } from "./skills.ts";
@@ -89,7 +90,7 @@ export class ClaudeEngine implements Engine {
     this.#workspace = join(home, "workspace");
     mkdirSync(this.#workspace, { recursive: true });
     this.#beforeCommands = join(this.#directory, "before-commands.sh");
-    writeFileSync(this.#beforeCommands, beforeCommands());
+    writeFileSync(this.#beforeCommands, beforeCommands(IN_SANDBOX));
     this.#env = { ...claudeEnv(config, home), ...ENVIRONMENT };
     // A proxy can't reach the door.
     const direct = [this.#env.NO_PROXY ?? this.#env.no_proxy, "127.0.0.1"].filter(Boolean).join(",");
