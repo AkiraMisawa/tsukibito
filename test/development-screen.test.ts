@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
+import { placeOf } from "../server/repositoryAddress.ts";
+import { card, message, open, page, readyToSend, reply, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { home, host, restartWith, SHELL_TOOL } from "./harness.ts";
+import { FIRST, home, host, post, restartWith, settle, SHELL_TOOL } from "./harness.ts";
 import { check, passTests, propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
@@ -87,6 +88,45 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await link.waitFor();
 });
 
+test("the user lets changes to a repository out for good", { tags: ["DEV-15", "DEV-17"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  const place = `${new URL(forge.address).host}/acme/pricer`;
+  const change = async (price: string) => {
+    await settle();
+    writeFileSync(join(copies()[0]!, "price.txt"), price);
+    const calls = [propose({ title: `Price of ${price}`, description: "As asked", branch: "round" })];
+    await restartWith({ words: [`Now ${price}`], calls });
+    await passTests(id);
+  };
+  await change("2");
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  const line = page.locator(".on-comments");
+  await line.getByText("It asks before it publishes.").waitFor();
+  await ask("Two");
+  await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
+  await button("Always allow").click();
+  await reply().getByText("Now 2").waitFor();
+  await line.getByText("Tested changes go out unasked.").waitFor();
+  expect(await page.getByText("Published without asking you").count()).toBe(0);
+
+  await change("3");
+  await page.reload();
+  await ask("Three");
+  await reply().getByText("Now 3").waitFor();
+  const published = page.locator(".published").filter({ hasText: "Price of 3" });
+  const more = published.getByText("Published without asking you, as you have allowed for this repository");
+  await more.waitFor();
+  expect(await more.textContent()).toContain("1 broken");
+  expect(await published.getByText("The price is not the job of this file.").isVisible()).toBe(false);
+  await more.click();
+  await published.getByText("The price is not the job of this file.").waitFor();
+  const tests = published.getByRole("region", { name: "Tests of this change" });
+  expect(await tests.getByRole("listitem").allTextContents()).toEqual(["npm testPassed"]);
+});
+
 test("the user has conflicts resolved, and sees which files had some", { tags: ["DEV-11", "DEV-12", "DEV-18"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
@@ -129,9 +169,31 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
 });
 
-test("the user sees first that a change isn't tested", { tags: ["DEV-27"] }, async () => {
+test("where the user always allows changes, they still see which files had conflicts", { tags: ["DEV-17", "DEV-18"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
+  await forge.commit({ "price.txt": "one\ntwo\n3\n" });
+  await restartWith({ words: ["Resolved"], calls: [{ name: "update_copy", args: { repository: "pricer" } }] });
+  await post(`/api/chats/${id}/messages`, { text: "Take in main", model: FIRST });
+  await settle();
+
+  writeFileSync(join(copies()[0]!, "price.txt"), "1\n3\n");
+  const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
+  await restartWith({ words: ["Published"], calls: [propose(change)] });
+  await passTests(id);
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  await ask("Publish it");
+  const published = page.locator(".published").filter({ hasText: "Take in main" });
+  await published.getByText("Both sides had changed the same place in price.txt. Check how that is resolved.").waitFor();
+  expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
+});
+
+test("the user sees first that a change isn't tested", { tags: ["DEV-17", "DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
   const change = propose({ title: "Two", description: "As asked", branch: "round" });
   const untested = "The tests need a **database** that this computer doesn't reach.";
@@ -151,6 +213,7 @@ test("the user sees first that a change isn't tested", { tags: ["DEV-27"] }, asy
   await about.getByText(untested).waitFor();
   expect(await about.getByRole("listitem").allTextContents()).toEqual(["npm testFailed (exit code 2)", "npm run lintPassed"]);
   expect(await card().getByRole("button").allTextContents()).toEqual(["Allow without tests", "Deny"]);
+  await card().getByText("You are asked about a change that isn't tested each time").waitFor();
   await button("Allow without tests").click();
   await page.locator(".message.assistant").last().getByText("Done").waitFor();
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("2\n");

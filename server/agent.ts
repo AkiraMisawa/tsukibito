@@ -575,7 +575,7 @@ export class Agent {
     const canChangeCode = this.requests.withHelpers(id).some((each) => this.requests.get(each)?.workspace);
     if (expert === undefined || !canChangeCode) throw new Error("No such request, or it can't change code");
     const { name = expert } = this.experts.list().find(({ id }) => id === expert) ?? {};
-    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens() };
+    return { kind: "comments", name, title, tokensPerDay: this.#commentTokens(), asksBefore: this.#asksBefore(id) };
   }
 
   /**
@@ -588,6 +588,18 @@ export class Agent {
     if (!record) throw new UserError("chat-not-found", undefined, 404);
     this.requests.set(thread, { ...record, onComments: on || undefined });
     if (on) for (const each of this.requests.withHelpers(thread)) void this.pullRequests.look(each);
+  }
+
+  /** Whether changes to a repository leave the computer without a question */
+  mayPublish(address: string): boolean {
+    return this.permissions.allows({ kind: "repository", target: placeOf(address) });
+  }
+
+  /** Whether the user is asked before an expert adds something to the pull requests of a thread */
+  #asksBefore(id: string): boolean {
+    const everyone = this.requests.withHelpers(this.requests.threadOf(id) ?? id);
+    const addresses = everyone.flatMap((each) => this.pullRequests.repositoriesOf(each));
+    return addresses.length === 0 || !addresses.every((address) => this.mayPublish(address));
   }
 
   /** undefined if the user decides when the expert goes on */
@@ -1581,6 +1593,7 @@ export class Agent {
       problem: isInProgress ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
       onComments: this.#onComments(id),
+      asksBefore: this.#asksBefore(id),
       review: this.reviews.standing(id),
     };
   }

@@ -1666,8 +1666,23 @@ blockquote b {
   font-weight: 600;
 }
 
-.published .button {
+.published .button,
+.published > details {
   margin-top: 8px;
+}
+
+.published > .notice {
+  margin: 8px 0 0;
+}
+
+.published .tests {
+  margin-bottom: 14px;
+}
+
+.published .findings {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 /* Input */

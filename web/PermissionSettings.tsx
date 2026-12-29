@@ -172,7 +172,7 @@ function Entry({ entry, isRemoved, onChange }: EntryProps) {
       <time dateTime={since}>{formatMoment(since, language)}</time>
       <div>
         <span className={isRemoved ? "dim" : undefined}>
-          {kind === "site" ? <code>{target}</code> : texts.tools(target)}
+          {kind === "site" ? <code>{target}</code> : texts[kind](target)}
         </span>
         <span className="dim small">
           {isRemoved ? texts.removed : last ? texts.used(uses, formatMoment(last, language)) : texts.unused}

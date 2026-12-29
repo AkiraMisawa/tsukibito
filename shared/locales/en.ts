@@ -186,8 +186,8 @@ export const en = {
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
     comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
-    commentsLimits: (tokens: number) =>
-      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
+    commentsLimits: (tokens: number, asksBefore: boolean) =>
+      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are tested are published without asking you, as you have allowed for the repository."}`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     said: "Reason in the words of the expert",
@@ -210,6 +210,9 @@ export const en = {
       `"Always" holds for all of ${site} and for every expert and project, until you take it back in the settings.`,
     alwaysTool: (server: string) =>
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
+    alwaysChange: (place: string) =>
+      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. You are still asked about changes that aren't tested and before anything is merged. Secrets are kept back.`,
+    neverUntested: "You are asked about a change that isn't tested each time, also where you always allow changes.",
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     doubt: (reason: string) => `Why it didn't go ahead by itself: ${reason}`,
@@ -293,6 +296,7 @@ export const en = {
     see: "See the pull request",
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
+    unasked: "Published without asking you, as you have allowed for this repository",
     takesIn: (base: string) =>
       `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
     conflicts: (files: string[]) =>
@@ -318,6 +322,7 @@ export const en = {
     onComments: {
       label: "Go on with the pull request by itself",
       begins: "With failed checks, conflicts and comments of the team. It asks before it publishes.",
+      publishes: "With failed checks, conflicts and comments of the team. Tested changes go out unasked.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
@@ -1296,6 +1301,7 @@ export const en = {
     list: "Always allowed",
     none: 'Nothing yet. When you are asked, you can choose "Always allow".',
     tools: (server: string) => `Tools of ${server} that only read`,
+    repository: (place: string) => `Pull requests to ${place}`,
     used: (count: number, last: string) => (count === 1 ? `Used once, ${last}` : `Used ${count} times, last ${last}`),
     unused: "Not used yet",
     old: "Not used for over 3 months. Do you still need it?",
@@ -1307,7 +1313,7 @@ export const en = {
     ahead: "Allow a site ahead",
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
-    hint: "In both modes, you are asked about pull requests, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down.",
+    hint: "In both modes, you are asked about changes that aren't tested, pull requests to other repositories, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down.",
     ask: "Always ask",
     askHint: "You are asked about these each time, whatever else is allowed, and also in the automatic mode.",
     askAbout: "Ask about",
