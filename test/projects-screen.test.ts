@@ -21,7 +21,7 @@ import {
 import { ahead } from "./conditions.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, FIRST, get, home, post, restartWith, SECOND, settle } from "./harness.ts";
+import { azure, FIRST, get, home, patch, post, restartWith, SECOND, settle } from "./harness.ts";
 
 const STOCK = "Instructions for stock";
 
@@ -438,6 +438,27 @@ test("what is typed into the settings is saved however the user leaves them", { 
   await port.fill("5000");
   await port.press("ControlOrMeta+1");
   await expect.poll(async () => (await get<SettingsView>("/api/settings")).values.port).toBe(5000);
+});
+
+test("a change from elsewhere doesn't replace what the user is typing", { tags: ["SCREEN-23"] }, async () => {
+  const id = await addProject({ goal: "Before March" });
+  await open();
+  await goTo("Move the stock");
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  const goal = page.getByRole("textbox", { name: "Goal" });
+  const change = async (goal: string, name: string) => {
+    await patch(`/api/projects/${id}`, { goal, name });
+    // From then on, the page has both.
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+  };
+
+  await change("Before April", "Move it");
+  await expect.poll(() => goal.inputValue()).toBe("Before April");
+  await goal.fill("Before May");
+  await change("Before June", "Move all of it");
+  expect(await goal.inputValue()).toBe("Before May");
+  await goal.press("ControlOrMeta+1");
+  await expect.poll(async () => (await readProject()).goal).toBe("Before May");
 });
 
 test("the projects and the experts are folded, each with its heading", { tags: ["SCREEN-19"] }, async () => {

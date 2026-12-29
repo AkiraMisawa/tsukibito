@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSaveOnLeave } from "./useSaveOnLeave.ts";
 
 /** How a value is written in a text field. An empty field stands for the default. */
@@ -26,10 +26,21 @@ export function TextControl(props: TextProps) {
   const written = format.write(value);
   const [text, setText] = useState(written);
 
-  // It can change elsewhere, for example in the file.
-  useEffect(() => setText(written), [written]);
+  /** Whether the user has typed something that isn't saved yet */
+  const typing = useRef(false);
+
+  // It can change elsewhere, for example in the file. What the user is typing stays.
+  useEffect(() => {
+    if (!typing.current) setText(written);
+  }, [written]);
+
+  function change(text: string) {
+    typing.current = true;
+    setText(text);
+  }
 
   function save() {
+    typing.current = false;
     if (text.trim() !== written) void onChange(text.trim() ? format.read(text) : undefined);
   }
 
@@ -41,14 +52,14 @@ export function TextControl(props: TextProps) {
     ...useSaveOnLeave(save),
   };
   if (multiline) {
-    return <textarea rows={2} {...field} onChange={(event) => setText(event.target.value)} />;
+    return <textarea rows={2} {...field} onChange={(event) => change(event.target.value)} />;
   }
   return (
     <input
       type={type}
       list={list}
       {...field}
-      onChange={(event) => setText(event.target.value)}
+      onChange={(event) => change(event.target.value)}
       onKeyDown={({ key, nativeEvent }) => key === "Enter" && !nativeEvent.isComposing && save()}
     />
   );
