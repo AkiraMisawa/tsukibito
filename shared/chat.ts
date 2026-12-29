@@ -68,8 +68,27 @@ export type PublishedChange = {
   /** Whether the pull request exists */
   opened: boolean;
   /** Set if the user wasn't asked, because they have allowed that for good. What they would have seen */
-  unasked?: { structure: string; checks: Check[]; conflicts: string[] };
+  unasked?: { structure: string; checks: Check[]; tests: Tests; conflicts: string[] };
 };
+
+/** What the app knows about the tests of a change. Only "partly" and "untested" need the user in any case */
+export type Tests = {
+  /** "unneeded" if it only changes texts for people and pictures */
+  standing: "passed" | "partly" | "untested" | "unneeded";
+  /** The commands that the expert names */
+  tried: Tried[];
+  /** What couldn't be tested and why, in the words of the expert */
+  said?: string;
+};
+
+/** "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended */
+export type Tried = {
+  command: string;
+  result: "passed" | "failed" | "outdated" | "hidden" | "not-run";
+  exitCode?: number;
+};
+
+export const isUntested = ({ standing }: Tests): boolean => standing === "partly" || standing === "untested";
 
 /** An attachment on its way from the UI to the server */
 export type UploadedFile = {
@@ -164,6 +183,7 @@ export type Question =
       structure: string;
       /** The answers to the standards for the repository */
       checks: Check[];
+      tests: Tests;
       files: FileChange[];
     };
 

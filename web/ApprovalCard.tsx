@@ -1,4 +1,4 @@
-import type { Approval, Decision, Question } from "../shared/chat.ts";
+import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
@@ -14,6 +14,8 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
   const { subject, ...lasting } = present(approval, texts);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const canLast = !eachTime && targetOf(approval) !== null;
+  const isRisky = approval.kind === "change" && isUntested(approval.tests);
+  const allow = isRisky ? allTexts.tests.allow : allowAll ? texts.allowOnce : texts.allow;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
@@ -21,8 +23,8 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
       <Content question={approval} />
       <div className="choices">
-        <button type="button" className="main" onClick={() => onAnswer("once")}>
-          {allowAll ? texts.allowOnce : texts.allow}
+        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer("once")}>
+          {allow}
         </button>
         {allowAll && (
           <button type="button" onClick={() => onAnswer("session")}>
@@ -113,7 +115,10 @@ function present(question: Question, texts: Texts["approval"]): Presentation {
     case "standard":
       return { subject: question.name };
     case "change":
-      return { subject: texts.changeRoute(question), always: texts.alwaysChange(question.place) };
+      return {
+        subject: texts.changeRoute(question),
+        always: targetOf(question) ? texts.alwaysChange(question.place) : texts.neverUntested,
+      };
   }
 }
 

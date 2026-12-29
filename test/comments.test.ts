@@ -30,6 +30,7 @@ import {
   FAILED,
   openPullRequest,
   PASSED,
+  passTests,
   propose,
   publish,
   requestOf,
@@ -375,6 +376,7 @@ test("where the user always allows changes, it answers comments without them", {
   const finish = { name: "finish_request", args: { conclusion: "It is two now" } };
   await restartWith({ words: ["Done"], calls: [propose(change), finish] });
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+  await passTests(id);
   forge.opinions.talk = [byTeam("ann", "Make it two", "01:00:00")];
   await check(6);
   await settle();

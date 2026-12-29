@@ -7,13 +7,13 @@ governs: [server/permissions.ts, server/permissionStore.ts, shared/permissions.t
 
 ## Context
 
-Only sites and tools that only read could be allowed for good. Experts could work by themselves, but every change waited for the user, also in their own repositories, where a person merges it anyway.
+Only sites and tools that only read could be allowed for good. Experts could work by themselves, but every change waited for the user, also in personal repositories, where a person merges anyway.
 
 ## Decision
 
-- As before, code of the app decides what needs a question, with the same rules for both SDKs. Each SDK has to ask the app about every tool that isn't the app's own.
+- Code of the app still decides what needs a question, with the same rules for both SDKs. Each SDK has to ask the app about every tool that isn't the app's own.
 - What the user allows for good is saved in the words of the app and holds for every expert and project: a site, an MCP server whose tools say they only read, or a repository. Whoever changes what an entry means converts the saved ones.
-- Pull requests to such a repository need no question. The app still looks for secrets, wants an answer to every standard, and merges only on the user's word.
+- Pull requests to such a repository need no question if the change is tested. The app still looks for secrets, wants an answer to every standard, and merges only on the user's word.
 
 ## Cost
 
@@ -23,7 +23,7 @@ Only sites and tools that only read could be allowed for good. Experts could wor
 
 ## Rejected
 
-- **Never ask about pull requests.** At work, others get mail about them.
+- **Never ask about pull requests.** Others get mail about them.
 - **Let the judge decide.** It doesn't see whether a change is good.
 - **A permission for one project or expert.** Each new one would ask again.
 - **The rules of the SDKs.** They differ, and change with updates.

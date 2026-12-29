@@ -11,7 +11,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Reply } from "../shared/inquiries.ts";
 import type { Note } from "../shared/notes.ts";
-import type { Allowed, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
+import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
   FileVersion,
@@ -576,8 +576,9 @@ export async function allowStopped(chatId: string, ids: string[], text: string, 
   await send("POST", `/api/chats/${chatId}/stopped-steps`, { ids, text, from });
 }
 
-export async function leaveStopped(chatId: string): Promise<void> {
-  await request(`/api/chats/${chatId}/stopped-steps`, { method: "DELETE" });
+/** What the judge has decided in a conversation, newest first */
+export async function fetchChecks(chatId: string): Promise<Judged[]> {
+  return (await request(`/api/chats/${chatId}/judged-steps`)).json();
 }
 
 /** Takes back a message that hasn't been sent to the model yet. */

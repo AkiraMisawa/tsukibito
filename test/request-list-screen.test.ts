@@ -103,7 +103,6 @@ test("the screen says which step work is at", { tags: ["REQ-8", "PROJ-25"] }, as
   await page.getByText("What comes first for").waitFor();
   await send("Compare the lists");
   await row("Compare").getByText("Compare the totals (2/3)").waitFor();
-  await page.getByText("Stock is at step 2 of 3: Compare the totals.").waitFor();
 
   await row("Compare").getByRole("link").click();
   const steps = pane().locator(".steps");

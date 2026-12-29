@@ -9,8 +9,6 @@ export const LETTERS = "ABCDEFG";
 
 type Props = {
   inquiry: Inquiry;
-  /** Where to see the work of who asks, if that isn't on the screen */
-  work?: string;
   onAnswer: (answers: string[]) => void;
   /** The user wants to know more before deciding. */
   onAsk: (question: string) => void;
@@ -21,7 +19,7 @@ type Props = {
 type Choice = { picked: string[]; written: string };
 
 /** Lets the user decide something, with choices and in their own words. */
-export function InquiryCard({ inquiry: { questions }, work, onAnswer, onAsk, onClose }: Props) {
+export function InquiryCard({ inquiry: { questions }, onAnswer, onAsk, onClose }: Props) {
   const texts = useTexts().inquiry;
   const [choices, setChoices] = useState(() => questions.map(recommended));
   const [first] = questions as [InquiryQuestion];
@@ -99,11 +97,6 @@ export function InquiryCard({ inquiry: { questions }, work, onAnswer, onAsk, onC
         <button type="button" className="plain" onClick={() => onAsk(first.question)}>
           {texts.askFirst}
         </button>
-        {work && (
-          <a className="plain" href={work}>
-            {texts.seeWork}
-          </a>
-        )}
         <button type="button" className="plain" onClick={onClose}>
           {texts.close}
         </button>
