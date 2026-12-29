@@ -190,6 +190,7 @@ export const en = {
       `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. You are still asked before a change is published.`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
+    said: "Reason in the words of the expert",
     commandRights: "It runs outside of the sandbox, with all your rights.",
     network: "May commands in this conversation connect to this site?",
     latestCommands: "One of the latest commands wants to connect:",
@@ -271,6 +272,22 @@ export const en = {
     remove: (name: string) => `Take ${name} out of the message`,
   },
 
+  /** Of a change, before the user allows it */
+  tests: {
+    label: "Tests of this change",
+    untested: "Not tested",
+    partly: "Tested only in part",
+    none: "No command has tested this change.",
+    unneeded: "It changes only texts and pictures, so there is nothing to test.",
+    results: {
+      passed: () => "Passed",
+      failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
+      outdated: () => "Ran before the last change",
+      hidden: () => "Result unknown",
+      "not-run": () => "Not run",
+    },
+    allow: "Allow without tests",
+  },
   change: {
     tooLong: "This difference is too long to show here.",
     see: "See the pull request",

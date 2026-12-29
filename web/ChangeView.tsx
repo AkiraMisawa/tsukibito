@@ -2,6 +2,7 @@ import type { FileChange, PublishedChange, Question } from "../shared/chat.ts";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { TestResults } from "./TestResults.tsx";
 
 /** Up to this many files are open from the beginning. */
 export const FEW_FILES = 3;
@@ -11,10 +12,11 @@ type Proposal = Extract<Question, { kind: "change" }>;
 /** Everything that would be published */
 export function ProposedChange({ proposal }: { proposal: Proposal }) {
   const texts = useTexts().change;
-  const { title, description, structure, checks, files, base, takesIn, conflicts } = proposal;
+  const { title, description, structure, checks, tests, files, base, takesIn, conflicts } = proposal;
   const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
   return (
     <>
+      <TestResults tests={tests} />
       <h4>{title}</h4>
       <div className="message assistant">
         <ReplyText text={description} writing={false} />

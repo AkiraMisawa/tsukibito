@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ALLOWED, isJudging, type Call, type FakeModel, type FakeOptions } from "./fake-azure.ts";
+import { ALLOWED, isJudging, pickCalls, type Call, type FakeModel, type FakeOptions } from "./fake-azure.ts";
 
 type Block = { type: string; text?: string; [name: string]: unknown };
 type Message = { role: string; content: string | Block[] };
@@ -43,7 +43,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
   const { delayMs = 0, until, judge = () => ALLOWED } = options;
   const requests: FakeModel["requests"] = [];
   const judged: FakeModel["judged"] = [];
-  const calls = (options.calls ?? []).map((call) => [call].flat()).flatMap(withReading);
+  const pick = pickCalls(options, withReading);
 
   const server = createServer(async (req, res) => {
     const text = Buffer.concat(await req.toArray()).toString();
@@ -82,8 +82,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
       return answer(404, { type: "error", error });
     }
 
-    const index = calls.findIndex(([call]) => !call!.by || content.includes(call!.by));
-    const [next] = isReply && index !== -1 ? calls.splice(index, 1) : [];
+    const next = isReply ? pick(content, recorded.body.input) : undefined;
     const id = `msg_${randomUUID()}`;
     // Claude Code decides from these numbers when a conversation has become too long.
     const input_tokens = content.length > 200_000 ? Math.round(content.length / 4) : 20;

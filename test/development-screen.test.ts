@@ -4,8 +4,8 @@ import { expect, test } from "vitest";
 import { card, message, open, page, readyToSend, talkTo } from "./browser.ts";
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { home, restartWith, SHELL_TOOL } from "./harness.ts";
-import { check, propose, publish } from "./published.ts";
+import { home, host, restartWith, SHELL_TOOL } from "./harness.ts";
+import { check, passTests, propose, publish } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -51,13 +51,17 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
           title: "Round prices",
           description: "Prices were **not** rounded.",
           branch: "round-prices",
+          tests: ["npm test"],
           ...ANSWERS,
         },
       },
     ],
   });
+  await passTests(new URL(page.url()).hash.slice(1), copy);
   await ask("Go on");
   await card().getByText("May I open a pull request").waitFor();
+  const tests = card().getByRole("region", { name: "Tests of this change" });
+  expect(await tests.getByRole("listitem").allTextContents()).toEqual(["npm testPassed"]);
   expect(await card().getByRole("heading").allTextContents()).toContain("Round prices");
   expect(await card().locator("strong").allTextContents()).toEqual(["not", "own file"]);
   // What the expert says about the standards comes before the files, and stays on this computer.
@@ -85,7 +89,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
 
 test("the user has conflicts resolved, and sees which files had some", { tags: ["DEV-11", "DEV-12", "DEV-18"] }, async () => {
   const forge = await startFakeForge();
-  await publish(forge);
+  const id = await publish(forge);
   const others = Object.fromEntries(["a", "b", "c", "d"].map((name) => [`${name}.txt`, `in ${name}\n`]));
   await forge.commit({ ...others, "price.txt": "one\ntwo\n3\n" });
   await check(6);
@@ -112,6 +116,7 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   for (const name of ["e", "f", "g"]) writeFileSync(join(copy, `${name}.txt`), `in ${name}\n`);
   const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
   await restartWith({ words: ["Published"], calls: [propose(change)] });
+  await passTests(id);
   await ask("Publish it");
   await card().getByText("Both sides had changed the same place in price.txt").waitFor();
   await card().getByText("takes in what others have merged into main").waitFor();
@@ -122,4 +127,31 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   await button("Allow").click();
   await page.locator(".published").getByText("Take in main").waitFor();
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
+});
+
+test("the user sees first that a change isn't tested", { tags: ["DEV-27"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
+  const change = propose({ title: "Two", description: "As asked", branch: "round" });
+  const untested = "The tests need a **database** that this computer doesn't reach.";
+  const tests = ["npm test", "npm run lint"];
+  const calls = [{ ...change, args: { ...change.args, tests, untested } }];
+  await restartWith({ words: ["Done"], calls });
+  const { testRuns } = await host.agent;
+  testRuns.note(id, { command: "npm run lint", exitCode: 0 });
+  testRuns.note(id, { command: "npm test", exitCode: 2 });
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  await ask("Two");
+  const about = card().getByRole("region", { name: "Tests of this change" });
+  await about.getByText("Tested only in part").waitFor();
+  // It is a quote, not the app's own text.
+  await about.getByText("Reason in the words of the expert").waitFor();
+  await about.getByText(untested).waitFor();
+  expect(await about.getByRole("listitem").allTextContents()).toEqual(["npm testFailed (exit code 2)", "npm run lintPassed"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow without tests", "Deny"]);
+  await button("Allow without tests").click();
+  await page.locator(".message.assistant").last().getByText("Done").waitFor();
+  expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("2\n");
 });
