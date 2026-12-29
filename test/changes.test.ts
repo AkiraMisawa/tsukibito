@@ -35,6 +35,8 @@ const textsOf = (id: string, { before, after }: ChangedText) => {
 
 test("whoever looks sees what an expert has changed, without a model", { tags: ["DEV-31"] }, async () => {
   const id = await openCopy({ "price.txt": "one\ntwo\nthree\n", "old.txt": "old\n", "same.txt": "same\n" });
+  // Nobody looks until all of it is there.
+  await restartWith({ words: [] });
   const asked = azure.requests.length;
   writeFileSync(copy("price.txt"), "one\n2\nthree\nfour\n");
   rmSync(copy("old.txt"));
