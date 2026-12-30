@@ -2333,17 +2333,20 @@ input[type="search"]:focus-visible {
   color: var(--ink);
 }
 
-.title-link {
+.cell-link {
   max-width: 100%;
   overflow: hidden;
   color: var(--ink);
-  font-weight: 600;
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.title-link:hover {
+.title-link {
+  font-weight: 600;
+}
+
+.cell-link:hover {
   text-decoration: underline;
 }
 
@@ -2761,6 +2764,7 @@ footer.sending {
   flex: 1;
   min-height: 0;
   padding: 0 16px 20px;
+  outline: 0;
   overflow: auto;
   overflow-wrap: anywhere;
 }

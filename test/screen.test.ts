@@ -223,15 +223,48 @@ test(
   },
 );
 
-test("the user reads what an expert has written down", { tags: ["KNOW-4"] }, async () => {
+test("the user reads what an expert has written down", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
   addExpert("stock", "Stock");
   await open();
   await talkTo("Stock");
   await tab("What it knows").click();
-  await page.getByRole("main").getByRole("link", { name: "index" }).click();
+  const pane = page.getByRole("complementary");
+  const link = (name: string) => page.getByRole("main").getByRole("link", { name, exact: true });
+  await link("index").click();
   // Links between the files lead to the next one on the same page.
-  await page.getByRole("complementary").getByRole("link", { name: "facts" }).click();
-  await page.getByRole("complementary").getByText("Body of the facts about stock").waitFor();
+  await pane.getByRole("link", { name: "facts" }).click();
+  await pane.getByText("Body of the facts about stock").waitFor();
+  await page.keyboard.press("Escape");
+  await pane.waitFor({ state: "detached" });
+
+  // The name of the file opens it as well.
+  await link("skills/count/SKILL.md").click();
+  await pane.getByText("Body of the skill for stock").waitFor();
+  // Whoever has selected a cell meanwhile
+  await page.getByRole("grid").focus();
+  await page.keyboard.press("Escape");
+  await pane.waitFor({ state: "detached" });
+});
+
+test("the keyboard goes from the list to what it opens, and back", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
+  addExpert("stock", "Stock");
+  // All columns fit beside the text. Without one of them, the list would begin at its first cell.
+  await page.setViewportSize({ width: 1800, height: 720 });
+  await open();
+  await talkTo("Stock");
+  await tab("What it knows").click();
+  const pane = page.getByRole("complementary");
+  const link = page.getByRole("main").getByRole("link", { name: "count", exact: true });
+  await clickPart(page.getByRole("gridcell", { name: "Procedure" }));
+  await page.keyboard.press("ArrowLeft");
+  for (const _ of ["once", "again"]) {
+    await page.keyboard.press("Space");
+    await link.and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Enter");
+    await pane.getByText("Body of the skill for stock").waitFor();
+    await page.keyboard.press("Escape");
+    await pane.waitFor({ state: "detached" });
+  }
 });
 
 test("every page fits a narrow screen", { tags: ["SCREEN-10"] }, async () => {

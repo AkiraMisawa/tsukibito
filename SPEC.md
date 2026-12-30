@@ -417,7 +417,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added. If the index is long, the expert gets the beginning and hears that there is more.
 - **KNOW-2** An expert can use the skills in its folder.
 - **KNOW-3** tsukibito can search and read the knowledge of every expert, and nothing else in their folders.
-- **KNOW-4** The user can read what an expert has written down as knowledge and skills. Nothing else in its folder is shown.
+- **KNOW-4** The user can read what an expert has written down as knowledge and skills. A click on the title or the name of a file in the list opens it beside the list. Nothing else in its folder is shown.
 - **KNOW-5** Before an index gets too long to be sent whole, its expert hears that it has to make room when it adds something. While there is enough room, nothing is said about it.
 - **KNOW-6** Whichever model it uses, an expert knows where its folder is, can search it, and can write its first knowledge and new skills there, for which there are no folders yet.
 - **KNOW-7** Below a reply, the user sees which knowledge and skills were read for it, each with the face of the expert it belongs to and a link to it. The result of a request shows them too. The index isn't one of them, because every request gets it. In a project, the link opens beside the conversation. All of this uses no tokens.
@@ -494,6 +494,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-25** If what the user is changing has been changed elsewhere since they began, the form says so before they save it.
 - **SCREEN-26** In the settings the user chooses the keys for the list on the left, the pane on the right and the changes (**DEV-36**) by pressing them, or takes them away. They hold ⌘, on Windows and Linux Ctrl, and Shift if they like. Keys that the browser or the app needs for something else, and those of another shortcut, are refused with the reason. The keys count at once.
 - **SCREEN-27** The state of a request has the same picture everywhere, also beside its name, and a tick only when it is done. Nothing looks like an empty checkbox but what the user can tick.
+- **SCREEN-28** Escape closes a file or a task that is open beside a page, as its button does. If something else has opened after it, such as **DEV-31**, each press closes one of them, the last one first. A text field and a spreadsheet in what is open keep the key for themselves.
 
 ## Desktop app
 

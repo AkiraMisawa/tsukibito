@@ -26,6 +26,7 @@ import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
+import { useEscapeFrom } from "./useEscape.ts";
 import { useNarrow } from "./useNarrow.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
@@ -87,6 +88,8 @@ export function ProjectPage(props: Props) {
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
+  const pane = useRef<HTMLElement>(null);
+  useEscapeFrom(pane, reading && paneOpen ? back : null);
 
   /** The conversation may be hidden behind the file. */
   function addPart(part: Part, proposal?: string) {
@@ -223,7 +226,7 @@ export function ProjectPage(props: Props) {
         />
       </div>
       {paneOpen && (
-        <aside className={`half panel pane ${look}`} aria-label={texts.pane}>
+        <aside className={`half panel pane ${look}`} aria-label={texts.pane} ref={pane}>
           <Edge of={reading ? "file" : "pane"} />
           <header>
             {title === undefined ? (
@@ -237,7 +240,7 @@ export function ProjectPage(props: Props) {
               />
             ) : (
               <>
-                <a className="plain" href={back}>
+                <a className="plain" href={back} title={reading ? `${texts.back} (Esc)` : undefined}>
                   {texts.back}
                 </a>
                 {request && <Face shape={people(request.request!.expert).shape} state={stateOf(request)} />}
