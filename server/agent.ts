@@ -63,6 +63,7 @@ import { ChatStore } from "./chatStore.ts";
 import { Checkups, newParts } from "./checkups.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
+import { Conditions } from "./conditions.ts";
 import { sharedExperts, type Config } from "./config.ts";
 import { type Consent, readConsent } from "./consent.ts";
 import { correctDiagrams, CORRECTING, type Wish } from "./corrections.ts";
@@ -273,6 +274,8 @@ export class Agent {
   readonly judge: Judge;
   readonly secrets: SecretGuard;
   readonly testRuns = new TestRuns();
+  /** What has to hold before the work of a request counts as done */
+  readonly conditions: Conditions;
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
   readonly #improvements: Improvements;
@@ -326,6 +329,7 @@ export class Agent {
     this.experts = new Experts(config, home, choices);
     this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
+    this.conditions = new Conditions(this.requests, (id) => this.#chats.get(id)?.showConditions());
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.pictures = new ChatStore(join(home, "pictures"));
@@ -444,7 +448,9 @@ export class Agent {
       },
       ending: (chatId) => {
         const commands = this.unsolved.take(chatId);
-        return commands.length > 0 ? beforeEnd(describeUnsolved(commands)) : null;
+        const news = [commands.length > 0 ? describeUnsolved(commands) : null, this.conditions.news(chatId)];
+        const text = news.filter((each) => each !== null).join("\n\n");
+        return text ? beforeEnd(text) : null;
       },
       leaves: (chatId, command) => this.#chats.get(chatId)?.leaves(command) ?? false,
     };
@@ -865,7 +871,7 @@ export class Agent {
     if (!last || !isFirst) return undefined;
     const files = this.attachments.of(chatId).map((file) => this.#describeFile(chatId, file));
     const [said, answered] = this.#endOf(this.#chats.get(chatId)!.state.before, ANSWERS_LENGTH);
-    return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps };
+    return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps, conditions: this.conditions.current(chatId) };
   }
 
   /**
@@ -1824,7 +1830,9 @@ export class Agent {
     // What the user has replied to stays where they read it.
     if (!this.requests.get(chatId)?.replies) this.#dropResult(chatId);
     const record = this.requests.get(chatId);
-    if (record) this.requests.set(chatId, goOn(record));
+    const isOpen = this.pullRequests.of(chatId).some(({ state }) => state === "open");
+    if (record) this.requests.set(chatId, goOn(record, isOpen));
+    if (record?.conditions) this.#chats.get(chatId)?.showConditions();
     if (!arrived) this.unsolved.take(chatId);
     // Results of experts and an interrupted reply don't change what the user can allow.
     if (text && !arrived && !quote?.allowed) {
@@ -1990,8 +1998,11 @@ export class Agent {
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
     const { recall, told } = earlier <= 0 ? await this.#recall(chatId) : {};
+    // Whoever takes over hears of all of them.
+    const changed = this.conditions.news(chatId);
+    const conditions = handover ? null : changed;
     return {
-      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall, told }),
+      text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall, told, conditions }),
       files: attachments.filter(isShown).map((file) => {
         return { name: file.name, mimeType: file.mimeType, data: this.attachments.read(file).toString("base64") };
       }),
@@ -2116,6 +2127,7 @@ export class Agent {
       permissions: this.permissions,
       secrets: this.secrets,
       judged: this.judged,
+      conditions: this.conditions,
       judge: this.judge,
       offers: this.offers,
       onOpened: (site) => this.#suggest(id, site),

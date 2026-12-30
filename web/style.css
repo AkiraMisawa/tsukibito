@@ -6,6 +6,7 @@
  *   how large 1rem is, and both fonts. What holds text is measured in rem, so that it grows with it.
  * - What can be pressed or filled in is --control high and has the border --edge.
  * - Corners are --corner, and --corner-small on what stands within a box or a line. Nothing is a pill.
+ * - A small square with nothing in it is a checkbox. States have the pictures of State.tsx.
  */
 
 :root {
@@ -703,7 +704,7 @@ footer > [role="status"] {
 .chip {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: baseline;
   gap: 5px;
   color: var(--dim);
   font-size: var(--small);
@@ -711,17 +712,9 @@ footer > [role="status"] {
   white-space: nowrap;
 }
 
-/* A block like those of the mark of the app: full while it needs the user, open while it goes on */
-.chip::before {
-  content: "";
-  width: 0.55rem;
-  height: 0.55rem;
-  border: 1.5px solid currentColor;
-  border-radius: 1px;
-}
-
-.chip.done::before {
-  opacity: 0.45;
+.chip > .mark {
+  align-self: center;
+  margin-right: 0;
 }
 
 :is(.chip, .mark).waiting {
@@ -732,20 +725,12 @@ footer > [role="status"] {
   font-weight: 600;
 }
 
-.chip.waiting::before {
-  background: currentColor;
-}
-
 :is(.chip, .mark).working {
   color: var(--work);
 }
 
 :is(.chip, .mark).queued {
   color: var(--dim);
-}
-
-.chip.queued::before {
-  border-style: dotted;
 }
 
 .chat-chip {
@@ -938,18 +923,18 @@ li:nth-child(3n) .eyes {
   margin: 0.05rem 0 0;
 }
 
-.trial-box {
+:is(.trial-box, .condition-box) {
   padding: 6px 10px 8px;
   border: 1px solid var(--edge);
   border-radius: var(--corner);
   background: var(--card);
 }
 
-.trial-box > p {
+:is(.trial-box, .condition-box) > p {
   margin: 0 0 4px;
 }
 
-.trial-box ul {
+:is(.trial-box, .condition-box) ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -961,7 +946,7 @@ li:nth-child(3n) .eyes {
   color: var(--alert);
 }
 
-.trial-box button {
+:is(.trial-box, .condition-box) li button {
   justify-self: start;
   min-height: 0;
   padding: 0;
@@ -972,8 +957,58 @@ li:nth-child(3n) .eyes {
   text-align: left;
 }
 
-.trial-box button:is(:hover, [aria-current="true"]) {
+:is(.trial-box, .condition-box) li button:is(:hover, [aria-current="true"]) {
   text-decoration: underline;
+}
+
+/* Like the steps, below the text of whoever names them */
+.condition-box {
+  margin-left: calc(2rem + 10px);
+}
+
+.condition-box li {
+  display: grid;
+  padding: 3px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.condition-box small {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.condition-box form {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.condition-box form input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+}
+
+.condition-box > p:last-child:not(:first-child) {
+  margin: 4px 0 0;
+}
+
+.panel.condition h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.panel.condition .scroll > p {
+  margin: 0 0 8px;
 }
 
 /* The current one, above the input */
@@ -2298,17 +2333,20 @@ input[type="search"]:focus-visible {
   color: var(--ink);
 }
 
-.title-link {
+.cell-link {
   max-width: 100%;
   overflow: hidden;
   color: var(--ink);
-  font-weight: 600;
   text-decoration: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.title-link:hover {
+.title-link {
+  font-weight: 600;
+}
+
+.cell-link:hover {
   text-decoration: underline;
 }
 
@@ -2726,6 +2764,7 @@ footer.sending {
   flex: 1;
   min-height: 0;
   padding: 0 16px 20px;
+  outline: 0;
   overflow: auto;
   overflow-wrap: anywhere;
 }
@@ -3216,16 +3255,16 @@ diffs-container {
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes, .condition)) {
   position: relative;
 }
 
-.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes, .condition)) > .half:not(.pane) {
   visibility: hidden;
 }
 
-/* A browser or changes beside a thread in a pane need the room, too. */
-.panel.pane:is(.whole, :has(> .browser, > .changes)) {
+/* What stands beside a thread in a pane needs the room, too. */
+.panel.pane:is(.whole, :has(> .browser, > .changes, > .condition)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -3233,7 +3272,7 @@ diffs-container {
   border-left: 0;
 }
 
-:is(.whole, :has(> .browser, > .changes)) > .edge {
+:is(.whole, :has(> .browser, > .changes, > .condition)) > .edge {
   display: none;
 }
 
@@ -3418,12 +3457,11 @@ diffs-container {
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1.5px var(--rule);
+  background: var(--rule);
 }
 
 .slots .on {
   background: var(--work);
-  box-shadow: none;
 }
 
 /* The threads of a project */
@@ -6517,7 +6555,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane:is(.whole, :has(> .browser, > .changes)) {
+  .panel.pane:is(.whole, :has(> .browser, > .changes, > .condition)) {
     width: 100%;
   }
 }

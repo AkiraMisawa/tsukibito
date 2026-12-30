@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
+import { MAX_CONDITION } from "../shared/conditions.ts";
 import type { Correction } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import { proposalAnswers } from "../shared/improvements.ts";
@@ -192,6 +193,9 @@ const copySchema = z.union([
   z.strictObject({ path: z.string().trim().min(1) }),
   z.strictObject({ chat: z.string().min(1), name: z.string().min(1) }),
 ]);
+
+/** What has to hold before a request counts as done, in the words of the user */
+const conditionSchema = z.strictObject({ what: z.string().trim().min(1).max(MAX_CONDITION) });
 
 const mergeSchema = z.strictObject({
   url: z.string(),
@@ -986,6 +990,23 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.put("/api/chats/:id/title", async (c) => {
     const { title } = await readBody(c, z.strictObject({ title: z.string().trim().min(1).max(MAX_TITLE) }));
     (await host.agent).renameRequest(c.req.param("id"), title);
+    return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/conditions", async (c) => {
+    const { what } = await readBody(c, conditionSchema);
+    (await host.agent).conditions.add(c.req.param("id"), what);
+    return c.body(null, 204);
+  });
+
+  app.put("/api/chats/:id/conditions/:condition", async (c) => {
+    const { what } = await readBody(c, conditionSchema);
+    (await host.agent).conditions.rewrite(c.req.param("id"), c.req.param("condition"), what);
+    return c.body(null, 204);
+  });
+
+  app.delete("/api/chats/:id/conditions/:condition", async (c) => {
+    (await host.agent).conditions.drop(c.req.param("id"), c.req.param("condition"));
     return c.body(null, 204);
   });
 

@@ -21,6 +21,7 @@ import { RepositoryState } from "./RepositoryState.tsx";
 import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
+import { Chip } from "./State.tsx";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 
 /** The parts of the page. The last one isn't in the settings file. */
@@ -211,7 +212,7 @@ function ClaudeState({ models: { options, problems } }: { models: Models }) {
   if (!options.some(({ provider }) => provider === "claude")) return null;
   return (
     <p>
-      <span className="chip done">{texts.settings.claudeReady}</span>
+      <Chip state="done">{texts.settings.claudeReady}</Chip>
     </p>
   );
 }

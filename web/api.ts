@@ -720,6 +720,19 @@ export async function setOnComments(chatId: string, on: boolean): Promise<void> 
   await send("PUT", `/api/chats/${chatId}/on-comments`, { on });
 }
 
+/** One more thing that has to hold before the work counts as done */
+export async function addCondition(chatId: string, what: string): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/conditions`, { what });
+}
+
+export async function rewriteCondition(chatId: string, condition: string, what: string): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/conditions/${condition}`, { what });
+}
+
+export async function dropCondition(chatId: string, condition: string): Promise<void> {
+  await send("DELETE", `/api/chats/${chatId}/conditions/${condition}`);
+}
+
 export async function finishRequest(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/finish`);
 }

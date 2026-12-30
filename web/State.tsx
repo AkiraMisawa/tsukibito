@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { stateOf } from "../shared/chatState.ts";
 import { useTexts } from "./language.ts";
@@ -5,16 +6,34 @@ import { chatLink } from "./place.ts";
 
 type State = ExpertRequest["state"];
 
-export function StateChip({ state }: { state: State }) {
-  return <span className={`chip ${state}`}>{useTexts().states[state]}</span>;
-}
-
 const ICONS: Record<State, string> = {
   queued: "M3 6h.01M6 6h.01M9 6h.01",
   waiting: "M4 4.2a2 2 0 1 1 2.9 1.8C6.3 6.3 6 6.7 6 7.3M6 9.9v.01",
   working: "M6 1.8a4.2 4.2 0 1 1-4.2 4.2",
   done: "M2.6 6.3l2.3 2.3 4.5-5",
 };
+
+type ChipProps = {
+  /** Whose picture stands in front of the words */
+  state: State;
+  children: ReactNode;
+};
+
+/** A few words on how something stands. The picture is the one of the lists, never a box that looks like a field to tick. */
+export function Chip({ state, children }: ChipProps) {
+  return (
+    <span className={`chip ${state}`}>
+      <svg className={`mark ${state}`} viewBox="0 0 12 12" aria-hidden="true">
+        <path d={ICONS[state]} />
+      </svg>
+      {children}
+    </span>
+  );
+}
+
+export function StateChip({ state }: { state: State }) {
+  return <Chip state={state}>{useTexts().states[state]}</Chip>;
+}
 
 type MarkProps = {
   state: State;

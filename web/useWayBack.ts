@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { settingsLink } from "./place.ts";
-import { useEscape } from "./useEscape.ts";
+import { isWriting, useEscape } from "./useEscape.ts";
 
 /** What pages show again when the user comes back from the settings, by name */
 const kept = new Map<string, unknown>();
@@ -55,12 +55,6 @@ export function useWayBack(inSettings: boolean, title: string | undefined): WayB
   }, [inSettings, hash]);
 
   const back = inSettings ? last : null;
-  useEscape(back && ((event) => isWriting(event.target) || location.assign(back.link || "#")));
+  useEscape(back && ((target) => isWriting(target) || location.assign(back.link || "#")));
   return back;
-}
-
-/** Whether the key belongs to a field, where what the user has typed isn't saved yet */
-function isWriting(target: EventTarget | null): boolean {
-  const field = 'input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]';
-  return target instanceof Element && !!target.closest(field);
 }
