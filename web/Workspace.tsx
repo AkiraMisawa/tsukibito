@@ -30,6 +30,7 @@ import {
   type ExpertTab,
   type Place,
 } from "./place.ts";
+import { StatesContext, statesOf } from "./PullRequestIcon.tsx";
 import { RequestsPage } from "./RequestsPage.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
 import { ReviewsPage } from "./ReviewsPage.tsx";
@@ -83,6 +84,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const { overview = emptyOverview, reload } = useOverview(report);
   const { chats, experts, projects } = overview;
   const { board, reloadCalendars } = useBoard(overview.tasks, chats);
+  const states = useMemo(() => statesOf(chats), [chats]);
   const people = useMemo(() => meet(experts, texts.manager, texts.review.agent), [experts, texts]);
 
   const inSettings = place.kind === "settings";
@@ -462,7 +464,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
               />
             )}
           </header>
-          {renderPage()}
+          <StatesContext value={states}>{renderPage()}</StatesContext>
           {showsProblem && problem && (
             <footer>
               <p className="notice error" role="alert">
