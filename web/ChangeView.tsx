@@ -6,6 +6,7 @@ import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { TestResults } from "./TestResults.tsx";
+import { UnseenInPatch } from "./Unseen.tsx";
 
 // It comes with a large library.
 const PatchDifference = lazy(() => import("./PatchDifference.tsx"));
@@ -52,7 +53,7 @@ type FileProps = {
 };
 
 export function ChangedFile({ file, open, load }: FileProps) {
-  const { tooLong } = useTexts().change;
+  const { change: { tooLong }, changes: { sameText } } = useTexts();
   const { path, state, texts, content } = file;
   const [isOpen, setIsOpen] = useState(open);
   return (
@@ -63,7 +64,10 @@ export function ChangedFile({ file, open, load }: FileProps) {
         </span>
       </summary>
       {isOpen && content === null && <p className="dim">{tooLong}</p>}
-      {isOpen && content !== null && (
+      {/* It has only moved. */}
+      {isOpen && content === "" && <p className="dim">{sameText}</p>}
+      {isOpen && content && <UnseenInPatch patch={content} />}
+      {isOpen && content && (
         <Suspense fallback={<Difference text={content} />}>
           <PatchDifference path={path} patch={content} load={load && texts && state === "changed" ? () => load(texts) : undefined} />
         </Suspense>

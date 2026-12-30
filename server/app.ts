@@ -1106,7 +1106,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     const texts = hashesSchema.safeParse({ before: c.req.query("before") ?? null, after: c.req.query("after") ?? null });
     if (!texts.success) throw new UserError("bad-request");
     const { id, repository } = c.req.param();
-    return c.json(await (await host.agent).readTexts(id, repository, texts.data));
+    const withoutSpaces = c.req.query("withoutSpaces") !== undefined;
+    return c.json(await (await host.agent).readTexts(id, repository, texts.data, withoutSpaces));
   });
 
   app.post("/api/chats/:id/merge", async (c) => {

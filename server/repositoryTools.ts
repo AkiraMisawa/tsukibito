@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isUntested, type OpenedAccess, type PublishedChange } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
-import { shorten } from "./difference.ts";
+import { pathsOf, shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { News } from "./repositories.ts";
@@ -127,7 +127,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         requireAnswers(structure, checks);
 
         const place = placeOf(repository.address);
-        const paths = files.map(({ path }) => path);
+        const paths = pathsOf(files);
         const tests = agent.lookAtTests(chatId, place, { paths, named: input.tests ?? [], missing: untested });
         if (isUntested(tests) && agent.testRuns.sendsBack(chatId, place)) return describeMissing(tests);
 

@@ -2,10 +2,12 @@ import { parseDiffFromFile, processFile, type SelectedLineRange } from "@pierre/
 import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFile, ChangedText, Compared } from "../shared/chat.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import { fetchTexts } from "./api.ts";
 import { rootOf } from "./differenceLines.ts";
 import { LOOK, useLibraryTexts } from "./differenceLook.ts";
 import { useTexts } from "./language.ts";
+import { Unseen } from "./Unseen.tsx";
 
 type Props = {
   chatId: string;
@@ -14,6 +16,8 @@ type Props = {
   file: ChangedFile;
   /** Whether what was there stands on the left, and what is new on the right */
   split: boolean;
+  /** Whether what differs only in spaces is left out */
+  withoutSpaces: boolean;
   /** The lines that the keys have marked */
   marked: SelectedLineRange | null;
   /** Called after the lines were drawn, also again, such as with their colours. false if the file can't be shown */
@@ -26,25 +30,25 @@ type Props = {
 
 /** What is different in a file. Stays as it is until the next version has loaded */
 export default function CodeDifference(props: Props) {
-  const { chatId, repository, file, split, onError } = props;
+  const { chatId, repository, file, split, withoutSpaces, onError } = props;
   const latest = useRef(props);
   latest.current = props;
   const { changes: texts, parts } = useTexts();
   const { path } = file;
   const { before = null, after = null } = file.texts ?? {};
-  const [shown, setShown] = useState<{ hashes: ChangedText; texts: Compared | null } | null>(null);
+  const [shown, setShown] = useState<{ id: string; texts: Compared | null } | null>(null);
 
   useLibraryTexts();
 
   useEffect(() => {
     if (!file.texts) return;
     let current = true;
-    const hashes = { before, after };
-    fetchTexts(chatId, repository, hashes).then((texts) => current && setShown({ hashes, texts }), onError);
+    const id = `${before} ${after} ${withoutSpaces}`;
+    fetchTexts(chatId, repository, { before, after }, withoutSpaces).then((texts) => current && setShown({ id, texts }), onError);
     return () => {
       current = false;
     };
-  }, [chatId, repository, before, after]);
+  }, [chatId, repository, before, after, withoutSpaces]);
 
   /** The lines that the user pulls the button over */
   const [pulled, setPulled] = useState<SelectedLineRange | null>(null);
@@ -56,21 +60,25 @@ export default function CodeDifference(props: Props) {
   // Before the screen shows it, so that what the user reads can stay where it is.
   useLayoutEffect(() => {
     if (!shown) return;
-    if (!shown.texts) latest.current.onDrawn(false);
+    if (!hasLines(shown.texts)) latest.current.onDrawn(false);
     const text = shown.texts?.after ?? "";
     latest.current.onVersion(known.current, text);
     known.current = text;
   }, [shown]);
 
   const difference = useMemo(() => {
-    if (!shown?.texts) return null;
-    const { hashes, texts } = shown;
-    const version = (name: keyof ChangedText) => ({ name: path, contents: texts[name] ?? "", cacheKey: `${path} ${hashes[name]}` });
+    if (!hasLines(shown?.texts)) return null;
+    const { id, texts } = shown!;
+    const cacheKey = `${path} ${id}`;
+    const version = (name: keyof ChangedText) => ({
+      name: path,
+      contents: showUnseen(texts![name] ?? ""),
+      cacheKey: `${cacheKey} ${name}`,
+    });
     const [oldFile, newFile] = [version("before"), version("after")];
-    if (texts.hunks === null) return parseDiffFromFile(oldFile, newFile);
+    if (texts!.hunks === null) return parseDiffFromFile(oldFile, newFile);
     // Git has counted these changes. The library would find others, which split what belongs together.
-    const cacheKey = `${path} ${hashes.before} ${hashes.after}`;
-    return { ...processFile(`--- a\n+++ b\n${texts.hunks}`, { cacheKey, oldFile, newFile })!, name: path, prevName: undefined };
+    return { ...processFile(`--- a\n+++ b\n${texts!.hunks}`, { cacheKey, oldFile, newFile })!, name: path, prevName: undefined };
   }, [shown, path]);
 
   // The library draws everything again when one of these is new.
@@ -95,22 +103,32 @@ export default function CodeDifference(props: Props) {
   );
 
   if (!file.texts || shown?.texts === null) return <p className="dim">{texts.noText}</p>;
-  if (!difference) return null;
+  if (!shown) return null;
+  const isOnlySpaces = file.withoutSpaces?.count === 0;
   return (
-    <div
-      ref={box}
-      onPointerMove={({ nativeEvent }) => {
-        pointer.current = nativeEvent;
-        // The library gives it no name.
-        const button = buttonIn(box.current);
-        if (button) button.title = parts.add;
-      }}
-      onPointerLeave={() => (pointer.current = null)}
-    >
-      <FileDiff fileDiff={difference} selectedLines={pulled ?? props.marked} options={options} />
-    </div>
+    <>
+      {(isOnlySpaces || !difference) && <p className="dim">{isOnlySpaces ? texts.onlySpaces : texts.sameText}</p>}
+      <Unseen before={shown.texts.before ?? ""} after={shown.texts.after ?? ""} />
+      {difference && (
+        <div
+          ref={box}
+          onPointerMove={({ nativeEvent }) => {
+            pointer.current = nativeEvent;
+            // The library gives it no name.
+            const button = buttonIn(box.current);
+            if (button) button.title = parts.add;
+          }}
+          onPointerLeave={() => (pointer.current = null)}
+        >
+          <FileDiff fileDiff={difference} selectedLines={pulled ?? props.marked} options={options} />
+        </div>
+      )}
+    </>
   );
 }
+
+/** Whether there is something to draw. A file that has only moved has the same text. */
+const hasLines = (texts: Compared | null | undefined) => !!texts && texts.hunks !== "";
 
 /** The button on the line under the pointer */
 const buttonIn = (box: Element | null) => rootOf(box)?.querySelector<HTMLElement>("[data-utility-button]");

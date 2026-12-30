@@ -274,7 +274,10 @@ export async function startFakeForge({
     await inFiles("checkout", "--quiet", "--detach", "main");
     for (const [path, content] of Object.entries(changes)) {
       if (content === null) rmSync(join(files, path));
-      else writeFileSync(join(files, path), content);
+      else {
+        mkdirSync(dirname(join(files, path)), { recursive: true });
+        writeFileSync(join(files, path), content);
+      }
     }
     await inFiles("add", "-A");
     await inFiles("commit", "--quiet", "-m", title);

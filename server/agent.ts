@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { composeBrief, weekToTell, type BriefPart } from "../shared/brief.ts";
 import type {
-  ChangedFile,
+  ChangedText,
   ChatEvent,
   ChatSummary,
   Expert,
@@ -75,6 +75,7 @@ import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { CopyWatch, type ComparedCopy } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
+import { pathsOf } from "./difference.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session, Tool } from "./engine.ts";
 import { Engines } from "./engines.ts";
@@ -1621,7 +1622,7 @@ export class Agent {
     const { expert, workspace } = this.requests.get(chatId) ?? {};
     if (tests.standing === "unneeded" || !expert || !workspace) return;
     const place = placeOf(repository.address);
-    const paths = files.map(({ path }) => path);
+    const paths = pathsOf(files);
     this.#checkups.note({
       ...{ place, name: repository.name, chat: chatId, expert, project: this.projects.of(chatId) ?? null },
       ...this.testRuns.measure(chatId, { ...this.#copyAt(chatId, place), paths }, tests),
@@ -2555,14 +2556,14 @@ export class Agent {
     const open = this.#copiesFor(chatId);
     const changes = copies.flatMap(({ repository, files }) => {
       const copy = open.find(({ name }) => name === repository);
-      return copy ? [{ copy, copies: open, paths: files.map(({ path }) => path) }] : [];
+      return copy ? [{ copy, copies: open, paths: pathsOf(files) }] : [];
     });
     return { found: this.testRuns.find(chatId, named, changes), changedAt: this.testRuns.lastChange(chatId, changes) };
   }
 
   /** A file of a copy before and after its change. null if it can't be shown */
-  readTexts(chatId: string, repository: string, texts: NonNullable<ChangedFile["texts"]>) {
-    return this.repositories.readTexts(this.#repositoryOf(chatId, repository), texts);
+  readTexts(chatId: string, repository: string, texts: ChangedText, withoutSpaces: boolean) {
+    return this.repositories.readTexts(this.#repositoryOf(chatId, repository), texts, withoutSpaces);
   }
 
   /** The repository of a conversation that has this name */
