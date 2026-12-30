@@ -6,6 +6,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { modelOptions } from "../server/claude/engine.ts";
 import { claudeEnv, configPath, parseConfig } from "../server/config.ts";
 import type { Models } from "../shared/chat.ts";
+import { describeConversation } from "./conversation.ts";
 import { startFakeAzure } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import {
@@ -62,6 +63,11 @@ test("offers Claude only if it is switched on, and says what is missing", { tags
     options: [],
     problems: [{ code: "claude-key-missing", detail: "NO_SUCH_KEY" }],
   });
+});
+
+test("a test that runs out of time can show what Claude Code did last", { tags: ["repo"] }, async () => {
+  await talk(await createChat(), "Hello");
+  expect(describeConversation()).toContain("[API REQUEST]");
 });
 
 test("says that a build comes without Claude", { tags: ["CLAUDE-2"] }, async () => {
