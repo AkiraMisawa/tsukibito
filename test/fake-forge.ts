@@ -41,7 +41,7 @@ type Opinions = {
   hidesChecks: boolean;
   /** What is in the way of merging, such as "blocked" or "dirty" for conflicts. "clean" if nothing is */
   mergeable_state: string;
-  /** Why nobody may merge */
+  /** Why nobody may merge or change the description */
   forbids: string | null;
 };
 
@@ -203,6 +203,10 @@ export async function startFakeForge({
       }
       if (part) {
         return answer(200, path.startsWith("issues/") ? talk : part === "reviews" ? reviews : comments);
+      }
+      if (req.method === "PATCH") {
+        if (forbids) return answer(403, { message: forbids });
+        Object.assign(pullRequests[Number(number) - 1]!, JSON.parse(body.toString()));
       }
       const { head, base, ...known } = pullRequests[Number(number) - 1]!;
       const { stdout } = await git(["rev-parse", head], { directory: repository });

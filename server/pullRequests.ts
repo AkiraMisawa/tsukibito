@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withConditions } from "./conditionList.ts";
 import { git, type GitOptions } from "./git.ts";
 import { webPlace } from "./repositoryAddress.ts";
 import { within } from "./repositoryOnWeb.ts";
@@ -10,6 +11,8 @@ type Draft = {
   base: string;
   title: string;
   description: string;
+  /** What the description says about the conditions. See `listConditions` */
+  conditions?: string | null;
 };
 
 type Place = NonNullable<ReturnType<typeof webPlace>>;
@@ -23,6 +26,8 @@ export type Forge = {
   /** Finds pull requests in all repositories on the same server, latest first. */
   search(query: string): Promise<unknown>;
   text(path: string): Promise<string>;
+  /** Changes the description of a pull request. */
+  describe(number: number, description: string): Promise<void>;
   /** Makes one commit of a pull request, unless it has other commits by now. */
   merge(number: number, sha: string): Promise<void>;
 };
@@ -44,6 +49,7 @@ const TIMEOUT_MS = 30_000;
 const pullRequestSchema = z.object({
   number: z.int(),
   html_url: z.url({ protocol: /^https?$/ }),
+  body: z.string().nullish(),
 });
 const stateSchema = pullRequestSchema.extend({
   state: z.enum(["open", "closed"]),
@@ -51,7 +57,8 @@ const stateSchema = pullRequestSchema.extend({
   merge_commit_sha: z.string().nullish(),
 });
 
-type OpenPullRequest = z.infer<typeof pullRequestSchema>;
+/** `problem` says why its description isn't up to date. */
+type OpenPullRequest = z.infer<typeof pullRequestSchema> & { problem?: string };
 
 /** Signs in to the GitHub that has a repository, as Git does. */
 export async function forgeOf(address: string, options: SignIn = {}): Promise<Forge> {
@@ -81,19 +88,33 @@ export async function forgeOf(address: string, options: SignIn = {}): Promise<Fo
     },
     json: async (path, body) => JSON.parse(await inRepository(path, body)),
     text: inRepository,
+    describe: async (number, body) => {
+      await ask(`/repos/${place.path}/pulls/${number}`, { body }, "PATCH");
+    },
     merge: async (number, sha) => {
       await ask(`/repos/${place.path}/pulls/${number}/merge`, { sha, merge_method: "squash" }, "PUT");
     },
   };
 }
 
-/** Opens a pull request on GitHub for a published branch, or finds the one it already has. */
+/**
+ * Opens a pull request on GitHub for a published branch, or finds the one it already has. Of the
+ * description of that one, only the conditions change.
+ */
 export async function openPullRequest(draft: Draft, options?: SignIn): Promise<OpenPullRequest> {
-  const { address, branch, base, title, description } = draft;
+  const { address, branch, base, title, description, conditions } = draft;
   const forge = await forgeOf(address, options);
   const [existing] = z.array(pullRequestSchema).parse(await findByBranch(forge, branch, "open"));
-  if (existing) return existing;
-  const created = await forge.json("/pulls", { title, body: description, head: branch, base });
+  if (existing) {
+    if (!conditions) return existing;
+    const { number, body } = existing;
+    return forge.describe(number, withConditions(body ?? "", conditions)).then(
+      () => existing,
+      (error: Error) => ({ ...existing, problem: error.message }),
+    );
+  }
+  const body = conditions ? withConditions(description, conditions) : description;
+  const created = await forge.json("/pulls", { title, body, head: branch, base });
   return pullRequestSchema.parse(created);
 }
 

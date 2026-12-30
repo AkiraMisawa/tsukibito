@@ -1,5 +1,5 @@
 import { dirname } from "node:path/posix";
-import type { FileChange, Tests } from "../shared/chat.ts";
+import type { FileChange } from "../shared/chat.ts";
 import type { Checkup, Reason } from "../shared/checkups.ts";
 import type { ProposalAnswer } from "../shared/improvements.ts";
 import { readIfExists, writeJson } from "./files.ts";
@@ -31,13 +31,14 @@ type Seen = {
   expert: string;
   project: string | null;
   at: string;
-  standing: Tests["standing"];
-  /** What the tests took. null if the app doesn't know */
+  /** "passed" if everything was verified, "untested" if nothing was */
+  standing: "passed" | "partly" | "untested";
+  /** What verifying it took. null if the app doesn't know */
   seconds: number | null;
   unsteady: string[];
   /** Files that show a new part of the repository */
   parts: string[];
-  /** Whether checks on GitHub have found what the tests hadn't */
+  /** Whether checks on GitHub have found what nobody had here */
   missed: boolean;
 };
 type Answered = { answer: ProposalAnswer; at: string; seconds: number | null };
@@ -145,13 +146,13 @@ export function newParts(files: FileChange[], all: string[]): string[] {
   });
 }
 
-/** What the tests usually took in the last requests, or null if that isn't known */
+/** What verifying usually took in the last requests, or null if that isn't known */
 function usualTime(seen: Seen[]): number | null {
   const times = seen.flatMap(({ seconds }) => seconds ?? []).slice(-IN_A_ROW);
   return times.length < IN_A_ROW ? null : times.toSorted((a, b) => a - b)[Math.floor(IN_A_ROW / 2)]!;
 }
 
-/** What the tests take if that is long, or much longer than before. `known` is what the user has heard. */
+/** What verifying takes if that is long, or much longer than before. `known` is what the user has heard. */
 function slowness(all: Seen[], known: number | null): { seconds: number; before?: number } | null {
   const timed = all.filter(({ seconds }) => seconds !== null);
   const seconds = usualTime(timed);

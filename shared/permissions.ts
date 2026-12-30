@@ -1,4 +1,5 @@
-import { type Deed, isUntested, type Question } from "./chat.ts";
+import type { Deed, Question } from "./chat.ts";
+import { isUnverified } from "./conditions.ts";
 
 /**
  * What the user can allow for good: to read a site by its address or in the browser beside the
@@ -148,7 +149,7 @@ export function targetOf(question: Question): Target | null {
   if (question.kind === "page" && SITE.test(question.site)) return { kind: "site", target: question.site };
   if (question.kind === "browser" && !question.does) return { kind: "browser", target: question.site };
   if (question.kind === "tool" && question.readOnly) return { kind: "tools", target: question.server };
-  if (question.kind === "change" && !isUntested(question.tests)) return { kind: "repository", target: question.place };
+  if (question.kind === "change" && !isUnverified(question.verification)) return { kind: "repository", target: question.place };
   if (question.kind !== "command" && question.kind !== "network" && question.kind !== "folder") return null;
   const { place: repository } = question.repository ?? {};
   if (!repository) return null;

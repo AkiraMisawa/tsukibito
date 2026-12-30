@@ -5,7 +5,7 @@ import { FileLine } from "./FileLine.tsx";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
-import { TestResults } from "./TestResults.tsx";
+import { VerificationResults } from "./VerificationResults.tsx";
 
 // It comes with a large library.
 const PatchDifference = lazy(() => import("./PatchDifference.tsx"));
@@ -15,17 +15,32 @@ export const FEW_FILES = 3;
 
 type Proposal = Extract<Question, { kind: "change" }>;
 
-/** Everything that would be published. `chatId` is the conversation whose copy has it */
-export function ProposedChange({ chatId, proposal }: { chatId: string; proposal: Proposal }) {
+type ProposedProps = {
+  /** The conversation whose copy has it */
+  chatId: string;
+  proposal: Proposal;
+  /** The condition whose evidence is beside the conversation */
+  shown?: string;
+  onCondition?: (id: string) => void;
+};
+
+/** Everything that would be published */
+export function ProposedChange({ chatId, proposal, shown, onCondition }: ProposedProps) {
   const texts = useTexts().change;
-  const { repository, title, description, structure, checks, tests, files, base, takesIn, conflicts } = proposal;
+  const { repository, title, description, structure, checks, verification, listed, files, base, takesIn, conflicts } = proposal;
   const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
   return (
     <>
-      <TestResults tests={tests} />
+      <VerificationResults {...{ verification, shown }} onShow={onCondition} />
       <h4>{title}</h4>
       <div className="message assistant">
         <ReplyText text={description} writing={false} />
+        {listed && (
+          <details>
+            <summary className="small dim">{texts.listed}</summary>
+            <ReplyText text={listed} writing={false} />
+          </details>
+        )}
       </div>
       <Findings structure={structure} checks={checks} />
       {takesIn && <p className="small dim">{texts.takesIn(base)}</p>}
@@ -95,7 +110,7 @@ export function ChangeLine({ title, change }: { title: string; change: Published
             {texts.unasked}
             {broken > 0 && <strong className="alert"> {allTexts.review.verdicts.broken(broken)}</strong>}
           </summary>
-          <TestResults tests={unasked.tests} />
+          {unasked.verification && <VerificationResults verification={unasked.verification} />}
           <Findings structure={unasked.structure} checks={unasked.checks} />
         </details>
       )}

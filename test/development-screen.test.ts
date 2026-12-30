@@ -6,7 +6,7 @@ import { card, message, open, page, readyToSend, reply, talkTo } from "./browser
 import { ANSWERS, copies, startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { FIRST, home, host, post, restartWith, settle, SHELL_TOOL } from "./harness.ts";
-import { check, passTests, propose, publish } from "./published.ts";
+import { check, propose, publish, RIGHT, verifyChange } from "./published.ts";
 
 const button = (name: string) => card().getByRole("button", { name, exact: true });
 
@@ -54,17 +54,19 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
           title: "Round prices",
           description: "Prices were **not** rounded.",
           branch: "round-prices",
-          tests: ["npm test"],
           ...ANSWERS,
         },
       },
     ],
   });
-  await passTests(new URL(page.url()).hash.slice(1), copy);
+  await verifyChange(new URL(page.url()).hash.slice(1), copy);
   await ask("Go on");
   await card().getByText("May I open a pull request").waitFor();
-  const tests = card().getByRole("region", { name: "Tests of this change" });
-  expect(await tests.getByRole("listitem").allTextContents()).toEqual(["npm testPassed"]);
+  const verified = card().getByRole("region", { name: "What was verified" });
+  expect(await verified.innerText()).toMatch(/^Verified 1\/1\s+It took 2 s\s+The prices are right\s+2 passed$/);
+  // The evidence stands beside the conversation.
+  await verified.getByRole("button", { name: RIGHT }).click();
+  await page.getByRole("complementary", { name: "Evidence" }).getByText("npm test", { exact: true }).waitFor();
   expect(await card().getByRole("heading").allTextContents()).toContain("Round prices");
   expect(await card().locator("strong").allTextContents()).toEqual(["not", "own file"]);
   // What the expert says about the standards comes before the files, and stays on this computer.
@@ -101,7 +103,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
     writeFileSync(join(copies()[0]!, "price.txt"), price);
     const calls = [propose({ title: `Price of ${price}`, description: "As asked", branch: "round" })];
     await restartWith({ words: [`Now ${price}`], calls });
-    await passTests(id);
+    await verifyChange(id);
   };
   await change("2");
   await open();
@@ -110,10 +112,10 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   await line.getByText("It asks before it publishes.").waitFor();
   await ask("Two");
   await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
+  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
   await button("Always allow").click();
   await reply().getByText("Now 2").waitFor();
-  await line.getByText("Tested changes go out unasked.").waitFor();
+  await line.getByText("Verified changes go out unasked.").waitFor();
   expect(await page.getByText("Published without asking you").count()).toBe(0);
 
   await change("3");
@@ -127,8 +129,8 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   expect(await published.getByText("The price is not the job of this file.").isVisible()).toBe(false);
   await more.click();
   await published.getByText("The price is not the job of this file.").waitFor();
-  const tests = published.getByRole("region", { name: "Tests of this change" });
-  expect(await tests.getByRole("listitem").allTextContents()).toEqual(["npm testPassed"]);
+  const verified = published.getByRole("region", { name: "What was verified" });
+  expect(await verified.getByRole("listitem").allInnerTexts()).toEqual([expect.stringMatching(/^The prices are right\s+2 passed$/)]);
 });
 
 test("the user has conflicts resolved, and sees which files had some", { tags: ["DEV-11", "DEV-12", "DEV-18"] }, async () => {
@@ -160,7 +162,7 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   for (const name of ["e", "f", "g"]) writeFileSync(join(copy, `${name}.txt`), `in ${name}\n`);
   const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
   await restartWith({ words: ["Published"], calls: [propose(change)] });
-  await passTests(id);
+  await verifyChange(id);
   await ask("Publish it");
   await card().getByText("Both sides had changed the same place in price.txt").waitFor();
   await card().getByText("takes in what others have merged into main").waitFor();
@@ -185,7 +187,7 @@ test("where the user always allows changes, they still see which files had confl
   writeFileSync(join(copies()[0]!, "price.txt"), "1\n3\n");
   const change = { title: "Take in main", description: "Both sides changed the prices", branch: "round" };
   await restartWith({ words: ["Published"], calls: [propose(change)] });
-  await passTests(id);
+  await verifyChange(id);
   await open();
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   await ask("Publish it");
@@ -194,31 +196,37 @@ test("where the user always allows changes, they still see which files had confl
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
 });
 
-test("the user sees first that a change isn't tested", { tags: ["DEV-17", "DEV-27"] }, async () => {
+test("the user sees first what isn't verified of a change", { tags: ["DEV-17", "DEV-27"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   await post("/api/permissions", [{ kind: "repository", target: placeOf(forge.address) }]);
   writeFileSync(join(copies()[0]!, "price.txt"), "2\n");
-  const change = propose({ title: "Two", description: "As asked", branch: "round" });
-  const untested = "The tests need a **database** that this computer doesn't reach.";
-  const tests = ["npm test", "npm run lint"];
-  const calls = [{ ...change, args: { ...change.args, tests, untested } }];
-  await restartWith({ words: ["Done"], calls });
-  const { testRuns } = await host.agent;
-  testRuns.note(id, { command: "npm run lint", exitCode: 0 });
-  testRuns.note(id, { command: "npm test", exitCode: 2 });
+  const left = "The **batch** of the night, which this computer doesn't reach.";
+  await restartWith({ words: ["Done"], calls: [propose({ title: "Two", description: "As asked", branch: "round", not_verified: left })] });
+  await verifyChange(id);
+  const { conditions } = await host.agent;
+  const wanted = ["The page shows the prices", "The calculation doesn't get slower"];
+  conditions.name(id, wanted.map((what) => ({ what, how: "a look", from: { user: true } })));
+  conditions.drop(id, conditions.find(id, wanted[1]!).id);
   await open();
   await page.evaluate((id) => (location.hash = `#${id}`), id);
   await ask("Two");
-  const about = card().getByRole("region", { name: "Tests of this change" });
-  await about.getByText("Tested only in part").waitFor();
+  const about = card().getByRole("region", { name: "What was verified" });
+  await about.getByText("Not everything is verified").waitFor();
+  expect(await about.innerText()).toMatch(/Verified 1\/2/);
+  const lines = (await about.getByRole("listitem").allInnerTexts()).map((text) => text.replace(/\s*\n\s*/g, ": "));
+  expect(lines).toEqual([`${wanted[0]}: Nobody has verified this`, `${RIGHT}: 2 passed`]);
+  await about.getByText(`You have dropped: ${wanted[1]}`).waitFor();
   // It is a quote, not the app's own text.
-  await about.getByText("Reason in the words of the expert").waitFor();
-  await about.getByText(untested).waitFor();
-  expect(await about.getByRole("listitem").allTextContents()).toEqual(["npm testFailed (exit code 2)", "npm run lintPassed"]);
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow without tests", "Deny"]);
-  await card().getByText("You are asked about a change that isn't tested each time").waitFor();
-  await button("Allow without tests").click();
+  await about.getByText("Not verified, in the words of the expert").waitFor();
+  await about.getByText(left).waitFor();
+  await card().getByText("What was verified also goes into the description of the pull request").click();
+  const listed = card().getByRole("listitem").filter({ has: page.getByRole("checkbox") });
+  await expect.poll(async () => (await listed.allInnerTexts()).map((text) => text.trim())).toEqual([`${RIGHT}: 2 passed`, wanted[0]]);
+  expect(await listed.getByRole("checkbox").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked))).toEqual([true, false]);
+  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow without evidence", "Deny"]);
+  await card().getByText("You are asked about a change that isn't verified each time").waitFor();
+  await button("Allow without evidence").click();
   await page.locator(".message.assistant").last().getByText("Done").waitFor();
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("2\n");
 });

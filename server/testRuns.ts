@@ -1,6 +1,5 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Tests, Tried } from "../shared/chat.ts";
 import type { Ran } from "../shared/conditions.ts";
 import { inCopy, whereRun, type OpenCopy } from "./openCopies.ts";
 import { COLOURS, ranNoTest, writtenBy } from "./testOutput.ts";
@@ -8,7 +7,17 @@ import { COLOURS, ranNoTest, writtenBy } from "./testOutput.ts";
 /** `exitCode` is null if the sandbox has stopped it. `isEmpty` if its output says that no test has run. */
 type Run = Omit<Ran, "exitCode"> & { exitCode: number | null; isEmpty: boolean };
 
-/** A change to a repository, as far as its tests are concerned. `paths` are the files that it changes in the copy. */
+/**
+ * "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended, "empty"
+ * if no test has run, "no-test" if the command ends well whatever the code does
+ */
+export type Tried = {
+  command: string;
+  result: "passed" | "failed" | "outdated" | "hidden" | "empty" | "no-test" | "stopped" | "not-run";
+  exitCode?: number;
+};
+
+/** A change to a repository. `paths` are the files that it changes in the copy. */
 type Change = { copy: OpenCopy; copies: OpenCopy[]; paths: string[] };
 
 /** So many runs of each conversation are kept. */
@@ -17,12 +26,15 @@ const LATEST = 200;
 /** So many characters of an output are kept, from its end. */
 const MOST_OUTPUT = 20_000;
 
-/** Texts for people and pictures, which no test reads. Others, such as .txt, can be data of the tests. */
+/** Texts for people and pictures, which no program reads. Others, such as .txt, can be data of the tests. */
 const NO_CODE = /\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$/i;
+
+/** Whether a change to these files needs conditions that somebody verifies */
+export const needsConditions = (paths: string[]): boolean => !paths.every((path) => NO_CODE.test(path));
 
 /**
  * Which commands have run in a conversation and how they ended, so that nobody has to believe what
- * the expert says about it. Kept in memory: after a restart, the expert runs its tests again.
+ * the expert says about it. Kept in memory: after a restart, the expert runs what it needs again.
  */
 export class TestRuns {
   readonly #runs = new Map<string, Run[]>();
@@ -60,32 +72,18 @@ export class TestRuns {
     this.#changedAt.set(`${chatId} ${place}`, Date.now());
   }
 
-  /**
-   * How the tests of a change stand. `named` are the commands that the expert says have tested it,
-   * and `missing` is what couldn't be tested and why.
-   */
-  look(chatId: string, change: Change & { named: string[]; missing?: string }): Tests {
-    const { copy, copies, paths, named, missing } = change;
-    const changedAt = this.#lastChange(chatId, change);
-    this.#changedAt.set(`${chatId} ${copy.place}`, changedAt);
-    if (paths.every((path) => NO_CODE.test(path))) return { standing: "unneeded", tried: [] };
-    const runs = this.#runs.get(chatId) ?? [];
-    const tried = [...new Set(named.map((command) => inCopy(command, [copy])?.command ?? command.trim()))].map((command) =>
-      judge(command, runs.findLast((one) => ran(one, command, copy, copies)), changedAt, copies),
-    );
-    const passed = tried.filter(({ result }) => result === "passed").length;
-    if (passed > 0 && passed === tried.length && !missing) return { standing: "passed", tried };
-    return { standing: passed > 0 ? "partly" : "untested", tried, ...(missing && { said: missing }) };
+  /** Called when a change is proposed. Once it is published, its files don't count as changed any more. */
+  propose(chatId: string, change: Change): void {
+    this.#changedAt.set(`${chatId} ${change.copy.place}`, this.#lastChange(chatId, change));
   }
 
   /**
-   * What the tests of a change take, in seconds, and which of them have ended in two ways: right one
-   * after the other, with the same files and nothing else in between.
+   * What the commands take that verify a change, in seconds, and which of them have ended in two ways:
+   * right one after the other, with the same files and nothing else in between.
    */
-  measure(chatId: string, change: Change, { tried }: Tests): { seconds: number | null; unsteady: string[] } {
+  measure(chatId: string, change: Change, commands: string[]): { seconds: number | null; unsteady: string[] } {
     const { copy, copies } = change;
     const runs = (this.#runs.get(chatId) ?? []).filter(({ endedAt }) => endedAt >= this.#lastChange(chatId, change));
-    const commands = tried.map(({ command }) => command);
     const times = commands.map((command) => runs.findLast((run) => ran(run, command, copy, copies))?.seconds);
     const isKnown = times.length > 0 && times.every((seconds) => seconds !== undefined);
     return {
@@ -130,7 +128,7 @@ export class TestRuns {
     return Math.max(known, ...paths.map((path) => lastChange(join(copy.directory, path))));
   }
 
-  /** Whether a change that isn't tested goes back to its expert, which happens once for each change. */
+  /** Whether a change that isn't verified goes back to its expert, which happens once for each change. */
   sendsBack(chatId: string, place: string): boolean {
     const id = `${chatId} ${place}`;
     if (this.#sentBack.has(id)) return false;
@@ -180,24 +178,10 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
   "not-run": "has not run in this copy, or was still running",
 };
 
-export const SENT_BACK = "The user hasn't seen this yet, because it isn't tested";
-
 /** In a line, or null if there is none */
 export function describeProblem({ command, result, exitCode }: Tried): string | null {
   if (result === "passed") return null;
   return `- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`;
-}
-
-/** What the expert hears when its change goes back */
-export function describeMissing({ tried, said }: Tests): string {
-  const open = tried.flatMap((one) => describeProblem(one) ?? []);
-  return [
-    `${SENT_BACK}:`,
-    ...open,
-    ...(tried.length === 0 ? ["- tests names no command"] : []),
-    ...(said ? [`- untested says: ${said}`] : []),
-    "Correct that and run what is missing. If something is in the way, look for another way, or get it with ask_for_access. Then call propose_change again. What you still can't test goes into untested, and the user decides. Leave it out if the tests have run in another way than usual, or for checks that nobody has set up.",
-  ].join("\n");
 }
 
 /**

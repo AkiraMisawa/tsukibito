@@ -30,6 +30,7 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Looking up what came of a week added 150 for tsukibito.
 // Naming what has to hold before work counts as done added 1,000 for an expert with repositories, and verifying it 900.
 // Asking the user about what can't be verified added 950 for whoever of these is in charge.
+// Saying the conditions in the language of a pull request added 100.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 13_550],
@@ -37,7 +38,7 @@ test.for([
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_400],
   ["tsukibito in a project", { project: "move" }, 17_600],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_250 : 20_650],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 43_000 : 29_800],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 43_000 : 29_900],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },

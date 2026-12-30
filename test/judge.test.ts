@@ -155,7 +155,7 @@ test("the model hears why the judge has stopped it, and the user isn't asked", {
   });
 });
 
-test("the user is asked when the judge says no again and again", { tags: ["SAFE-24"] }, async () => {
+test("the user is asked when the judge says no three times in a row", { tags: ["SAFE-24"] }, async () => {
   const no = (count: number) => Array<string>(count).fill(DOUBT);
   // The third no in a row is a question. What the user allows then starts the count anew.
   const answers = [...no(3), ...no(2), ALLOWED, ...no(2)];
@@ -164,13 +164,14 @@ test("the user is asked when the judge says no again and again", { tags: ["SAFE-
   const { approvals, passed } = await talk(await createChat(), "Look around");
   expect(approvals).toMatchObject([{ url: "https://a.invalid/2", doubt: "Nobody has asked for it" }]);
   expect(passed).toBe(1);
+});
 
-  // Without three in a row, it is the twentieth.
+test("the user is asked at the twentieth no, also without three in a row", { tags: ["SAFE-24"] }, async () => {
   let count = 0;
   const pages = Array.from({ length: 29 }, (_, index) => open(`https://b.invalid/${index}`));
   await restart({ calls: pages, judge: () => (++count % 3 === 0 ? ALLOWED : DOUBT) });
-  const second = await talk(await createChat(), "Look around", "deny");
-  expect(second.approvals).toMatchObject([{ url: "https://b.invalid/28" }]);
+  const { approvals } = await talk(await createChat(), "Look around", "deny");
+  expect(approvals).toMatchObject([{ url: "https://b.invalid/28" }]);
 });
 
 test("a conversation suggests once to allow sites together", { tags: ["SAFE-1", "SAFE-21", "SAFE-29"] }, async () => {

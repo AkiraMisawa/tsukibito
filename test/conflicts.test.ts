@@ -6,7 +6,7 @@ import type { Question } from "../shared/chat.ts";
 import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { azure, createChat, FIRST, home, post, restartWith, watchUntil } from "./harness.ts";
-import { addDeveloper, check, passTests, propose, publish, requestOf, say, standing } from "./published.ts";
+import { addDeveloper, check, propose, publish, requestOf, say, standing, standingsOf, verifyChange } from "./published.ts";
 
 const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
 const UPDATE: Call = { name: "update_copy", args: { repository: "pricer" } };
@@ -116,16 +116,16 @@ test("a conflict is resolved in the same pull request", { tags: ["DEV-8", "DEV-1
   expect((await standing(id)).pullRequest).toMatchObject({ conflicts: true, needsWork: false });
 });
 
-test("tests count only with what others have changed", { tags: ["DEV-18", "DEV-26"] }, async () => {
+test("what was verified counts only with what others have changed", { tags: ["DEV-18", "DEV-26"] }, async () => {
   const id = await openCopy();
   writeFileSync(copy("price.txt"), "1\ntwo\nthree\n");
   await forge.commit({ "other.txt": "new\n" });
   await restartWith({ words: ["ok"], calls: [UPDATE, ROUND] });
-  await passTests(id);
+  await verifyChange(id);
   await post(`/api/chats/${id}/messages`, { text: "Publish it", model: FIRST });
   const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
-  const tests = { standing: "untested", tried: [{ command: "npm test", result: "outdated" }] };
-  expect(approvals).toMatchObject([{ kind: "change", files: [{ path: "price.txt" }], tests }]);
+  expect(approvals).toMatchObject([{ kind: "change", files: [{ path: "price.txt" }] }]);
+  expect(standingsOf(approvals[0])).toEqual(["outdated"]);
 });
 
 test("a copy takes in what others change elsewhere", { tags: ["DEV-18"] }, async () => {

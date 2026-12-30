@@ -1,6 +1,6 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Brief } from "./brief.ts";
-import type { ConditionList } from "./conditions.ts";
+import type { ConditionList, Verification } from "./conditions.ts";
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
@@ -109,30 +109,8 @@ export type PublishedChange = {
   /** Whether the pull request exists */
   opened: boolean;
   /** Set if the user wasn't asked, because they have allowed that for good. What they would have seen */
-  unasked?: { structure: string; checks: Check[]; tests: Tests; conflicts: string[] };
+  unasked?: { structure: string; checks: Check[]; conflicts: string[]; /** Missing in older conversations */ verification?: Verification };
 };
-
-/** What the app knows about the tests of a change. Only "partly" and "untested" need the user in any case */
-export type Tests = {
-  /** "unneeded" if it only changes texts for people and pictures */
-  standing: "passed" | "partly" | "untested" | "unneeded";
-  /** The commands that the expert names */
-  tried: Tried[];
-  /** What couldn't be tested and why, in the words of the expert */
-  said?: string;
-};
-
-/**
- * "outdated" if files have changed since, "hidden" if the exit code doesn't say how it ended, "empty"
- * if no test has run, "no-test" if the command ends well whatever the code does
- */
-export type Tried = {
-  command: string;
-  result: "passed" | "failed" | "outdated" | "hidden" | "empty" | "no-test" | "stopped" | "not-run";
-  exitCode?: number;
-};
-
-export const isUntested = ({ standing }: Tests): boolean => standing === "partly" || standing === "untested";
 
 /** What commands can do from then on. `target` is as in the question, and lists folders in lines */
 export type OpenedAccess = {
@@ -264,7 +242,9 @@ export type Question =
       structure: string;
       /** The answers to the standards for the repository */
       checks: Check[];
-      tests: Tests;
+      verification: Verification;
+      /** Markdown. What the description of the pull request gets about it. Not set if there are no conditions */
+      listed?: string;
       files: FileChange[];
     };
 

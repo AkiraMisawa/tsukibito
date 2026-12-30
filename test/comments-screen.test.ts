@@ -85,7 +85,7 @@ test("a card says what beginning with comments means", { tags: ["DEV-15", "DEV-1
   await restartWith({ words: ["Now I will"], calls });
   await page.reload();
   await send("Do begin");
-  await card().getByText("Changes that are tested are published without asking you, as you have allowed for the repository.").waitFor();
+  await card().getByText("Changes that are verified are published without asking you, as you have allowed for the repository.").waitFor();
   await card().getByRole("button", { name: "Allow", exact: true }).click();
   await reply().getByText("Now I will").waitFor();
   await page.getByRole("switch", { name: LABEL, checked: true }).waitFor();

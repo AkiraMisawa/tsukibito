@@ -1,11 +1,11 @@
 import { useState, type KeyboardEvent, type SubmitEvent } from "react";
-import { isWanted, MAX_CONDITION, standingOf, type Condition, type ConditionList, type Standing } from "../shared/conditions.ts";
+import { isWanted, MAX_CONDITION, standingOf, type Condition, type ConditionList } from "../shared/conditions.ts";
+import { ConditionLines } from "./ConditionLines.tsx";
 import { Edge } from "./Edge.tsx";
 import { EvidenceList } from "./Evidence.tsx";
 import { useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { Rewriting } from "./Rewriting.tsx";
-import { FailedMark, StateMark } from "./State.tsx";
 import { useEscape } from "./useEscape.ts";
 import { useUnfinished } from "./unfinished.ts";
 
@@ -36,34 +36,15 @@ export function ConditionBox({ list, chatId, name, running, shown, onShow, onAdd
         <span>{texts.title}</span>
         {wanted.length > 0 && <span>{texts.verified(verified, wanted.length)}</span>}
       </p>
-      <ul>
-        {wanted.map((condition) => {
-          const standing = standingOf(condition);
-          return (
-            <li key={condition.id} className={standing}>
-              <StandingMark standing={standing} />
-              <button type="button" aria-current={condition.id === shown} onClick={() => onShow(condition.id)}>
-                {condition.what}
-              </button>
-              <small>
-                {standing === "open" && describe(condition)}
-                {standing === "outdated" && texts.changedSince}
-                {(standing === "verified" || standing === "failed") && (condition.evidence!.at(-1)!.said || texts.evidence.looked)}
-              </small>
-            </li>
-          );
-        })}
-      </ul>
+      <ConditionLines
+        conditions={wanted}
+        explain={(condition, standing) => (standing === "open" ? describe(condition) : texts.changedSince)}
+        {...{ shown, onShow }}
+      />
       {onAdd && <Adding place={`${chatId} condition`} onAdd={onAdd} />}
       {onAdd && list.changed && !running && <p className="small">{texts.toldLater(name)}</p>}
     </section>
   );
-}
-
-function StandingMark({ standing }: { standing: Standing }) {
-  const label = useTexts().conditions.standings[standing];
-  if (standing === "failed") return <FailedMark label={label} />;
-  return <StateMark state={standing === "verified" ? "done" : "queued"} label={label} />;
 }
 
 type AddingProps = { place: string } & Required<Pick<BoxProps, "onAdd">>;

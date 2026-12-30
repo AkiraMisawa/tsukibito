@@ -1,59 +1,45 @@
 import { lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { describeMissing, TestRuns } from "../server/testRuns.ts";
-import type { Tests } from "../shared/chat.ts";
+import { describeProblem, needsConditions, TestRuns } from "../server/testRuns.ts";
 import { home } from "./harness.ts";
 
 const PATH = join("src", "price.ts");
 
-/** A copy of a repository with one changed file, and what the app says about its tests */
+/** A copy of a repository with one changed file, and what the app says about commands that ran in it */
 function makeCopy(name = "pricer") {
   const directory = join(home, "work", "a", name);
   mkdirSync(join(directory, "src"), { recursive: true });
   writeFileSync(join(directory, PATH), "1\n");
   const copy = { name, place: `forge.invalid/acme/${name}`, directory };
   const runs = new TestRuns();
-  const look = (named: string[], more: { missing?: string; paths?: string[]; others?: (typeof copy)[] } = {}): Tests => {
-    const { missing, paths = [PATH], others = [] } = more;
-    return runs.look("a", { copy, copies: [copy, ...others], paths, named, missing });
-  };
+  const change = (paths = [PATH]) => ({ copy, copies: [copy], paths });
+  const look = (named: string[], paths?: string[]) => runs.find("a", named, [change(paths)]).map(({ tried }) => tried);
   // It ends clearly after the file was written, as tests do.
   const run = (command: string, exitCode = 0, output = "") =>
     runs.note("a", { command, exitCode, output }, [copy], Date.now() + 1000);
-  return { copy, runs, look, run, inCopy: (command: string, output = "") => run(`cd "${directory}" && ${command}`, 0, output) };
+  return { copy, runs, change, look, run, inCopy: (command: string, output = "") => run(`cd "${directory}" && ${command}`, 0, output) };
 }
 
-test("the app knows how the tests of a change ended", { tags: ["DEV-26"] }, () => {
+test("the app knows how the commands of an expert ended", { tags: ["DEV-41"] }, () => {
   const { copy, runs, look, run, inCopy } = makeCopy();
-  expect(look([])).toEqual({ standing: "untested", tried: [] });
-  expect(look(["npm test"])).toEqual({ standing: "untested", tried: [{ command: "npm test", result: "not-run" }] });
+  expect(look([])).toEqual([]);
+  expect(look(["npm test"])).toEqual([{ command: "npm test", result: "not-run" }]);
   run(`cd "${copy.directory}" && npm test`, 2);
-  expect(look(["npm test"]).tried).toEqual([{ command: "npm test", result: "failed", exitCode: 2 }]);
+  expect(look(["npm test"])).toEqual([{ command: "npm test", result: "failed", exitCode: 2 }]);
+  expect(look(["npm test"]).map(describeProblem)).toEqual(["- npm test: failed with exit code 2"]);
   runs.note("a", { command: `cd "${copy.directory}" && npm test`, exitCode: null });
-  expect(look(["npm test"])).toEqual({ standing: "untested", tried: [{ command: "npm test", result: "stopped" }] });
+  expect(look(["npm test"])).toEqual([{ command: "npm test", result: "stopped" }]);
   // The last time counts. The expert can name the command with its folder, too, or a part of it.
   inCopy("npm run typecheck && npm test");
-  const passed = [{ command: "npm test", result: "passed" }];
-  expect(look(["npm test"])).toEqual({ standing: "passed", tried: passed });
-  expect(look([`cd "${copy.directory}" && npm test`, "npm test"])).toEqual({ standing: "passed", tried: passed });
-  expect(look(["npm test", "npm run lint"])).toMatchObject({ standing: "partly" });
-  expect(look(["npm test"], { missing: "No browser here" })).toMatchObject({ standing: "partly", said: "No browser here" });
+  const passed = { command: "npm test", result: "passed" };
+  expect(look(["npm test"])).toEqual([passed]);
+  expect(look([`cd "${copy.directory}" && npm test`, "npm run lint"])).toEqual([passed, { command: "npm run lint", result: "not-run" }]);
 });
 
-test("the expert hears what is wrong with the tests, and nothing else", { tags: ["DEV-26"] }, () => {
-  const { look, inCopy } = makeCopy();
-  inCopy("npm test");
-  const reasons = (...args: Parameters<typeof look>) => describeMissing(look(...args)).split("\n").slice(1, -1);
-  expect(reasons([])).toEqual(["- tests names no command"]);
-  expect(reasons(["npm test", "npm run lint"])).toEqual(["- npm run lint: has not run in this copy, or was still running"]);
-  expect(reasons(["npm test"], { missing: "No linter" })).toEqual(["- untested says: No linter"]);
-  expect(reasons([], { missing: "No browser" })).toEqual(["- tests names no command", "- untested says: No browser"]);
-});
-
-test("tests count only for the files as they are", { tags: ["DEV-26"] }, () => {
+test("tests count only for the files as they are", { tags: ["DEV-41"] }, () => {
   const { copy, runs, look } = makeCopy();
-  const result = (path = PATH) => look(["npm test"], { paths: [path] }).tried[0]!.result;
+  const result = (path = PATH) => look(["npm test"], [path])[0]!.result;
   const runAt = (time: number) => runs.note("a", { command: `cd "${copy.directory}" && npm test`, exitCode: 0 }, [copy], time);
   runAt(Date.now() - 60_000);
   expect(result()).toBe("outdated");
@@ -117,19 +103,19 @@ test("only the end of a long output is kept, also of one in a file", { tags: ["D
 });
 
 test("a change that is published leaves no difference, but what ran before it still says nothing", { tags: ["DEV-41"] }, () => {
-  const { copy, runs, look } = makeCopy();
+  const { copy, runs, change } = makeCopy();
   const find = () => runs.find("a", ["npm test"], [{ copy, copies: [copy], paths: [] }])[0]!.tried.result;
   runs.note("a", { command: "npm test", exitCode: 0 }, [copy], Date.now() - 60_000);
   expect(find()).toBe("passed");
-  look(["npm test"]);
+  runs.propose("a", change());
   expect(find()).toBe("outdated");
 });
 
-test("a command that can hide a failure says nothing", { tags: ["DEV-26"] }, () => {
+test("a command that can hide a failure says nothing", { tags: ["DEV-41"] }, () => {
   const { look, inCopy } = makeCopy();
   const resultOf = (command: string) => {
     inCopy(command);
-    return look([command]).tried[0]!.result;
+    return look([command])[0]!.result;
   };
   const hides = ["npm test | tail -20", "npm test || true", "npm test; echo done", "npm test\necho done", "npm test &", "npm test 2>&1 | tee a.log"];
   for (const command of hides) expect(resultOf(command), command).toBe("hidden");
@@ -145,11 +131,11 @@ test("a command that can hide a failure says nothing", { tags: ["DEV-26"] }, () 
   for (const command of clear) expect(resultOf(command), command).toBe("passed");
 });
 
-test("a run without any test doesn't count as passed", { tags: ["DEV-26"] }, () => {
+test("a run without any test doesn't count as passed", { tags: ["DEV-41"] }, () => {
   const { copy, look, inCopy } = makeCopy();
   const resultOf = (output: string, command = "npm test") => {
     inCopy(command, output);
-    return look([command]).tried[0]!.result;
+    return look([command])[0]!.result;
   };
   // As these programs write it. All of them end with exit code 0.
   const none = {
@@ -206,14 +192,14 @@ test("a run without any test doesn't count as passed", { tags: ["DEV-26"] }, () 
   }
   // A type check that ran with it has done its work.
   inCopy("npm run typecheck && npm test", none.vitest);
-  expect(look(["npm run typecheck", "npm test"]).tried.map(({ result }) => result)).toEqual(["passed", "empty"]);
+  expect(look(["npm run typecheck", "npm test"]).map(({ result }) => result)).toEqual(["passed", "empty"]);
 });
 
-test("a command that tests nothing doesn't count as passed", { tags: ["DEV-26"] }, () => {
+test("a command that tests nothing doesn't count as passed", { tags: ["DEV-41"] }, () => {
   const { look, inCopy } = makeCopy();
   const resultOf = (command: string) => {
     inCopy(command);
-    return look([command]).tried[0]!.result;
+    return look([command])[0]!.result;
   };
   const shows = ["echo ok", "true", "git status", "git -c a=b diff", "cat price.ts && ls", "sed -n 1,9p a", "npx jest --version", "env"];
   for (const command of shows) expect(resultOf(command), command).toBe("no-test");
@@ -221,24 +207,10 @@ test("a command that tests nothing doesn't count as passed", { tags: ["DEV-26"] 
   for (const command of compares) expect(resultOf(command), command).toBe("passed");
 });
 
-test("tests in another copy don't count", { tags: ["DEV-26"] }, () => {
-  const { copy, look, run } = makeCopy();
-  const { copy: other } = makeCopy("stock");
-  const result = () => look(["npm test"], { others: [other] }).tried[0]!.result;
-  run(`cd "${other.directory}" && npm test`);
-  run("npm test");
-  expect(result()).toBe("not-run");
-  // With one copy, `cd` can have come before.
-  expect(look(["npm test"]).tried[0]!.result).toBe("passed");
-  run(`cd "${copy.directory}" && npm test`);
-  expect(result()).toBe("passed");
-});
-
-test("texts and pictures need no tests", { tags: ["DEV-26"] }, () => {
-  const { look } = makeCopy();
-  expect(look([], { paths: ["README.md", "docs/a.PNG"] })).toEqual({ standing: "unneeded", tried: [] });
+test("texts and pictures need no conditions", { tags: ["DEV-26"] }, () => {
+  expect(needsConditions(["README.md", "docs/a.PNG"])).toBe(false);
   // Tests can read this one.
-  expect(look([], { paths: ["README.md", "prices.txt"] }).standing).toBe("untested");
+  expect(needsConditions(["README.md", "prices.txt"])).toBe(true);
 });
 
 test("a change goes back once, until the user has seen it", { tags: ["DEV-26"] }, () => {
@@ -250,13 +222,13 @@ test("a change goes back once, until the user has seen it", { tags: ["DEV-26"] }
   expect(back()).toEqual([true, false, true]);
 });
 
-test("the app measures the tests of a change, and sees when they end in two ways", { tags: ["DEV-35"] }, () => {
-  const { copy, runs, look } = makeCopy();
+test("the app measures what verifies a change, and sees when it ends in two ways", { tags: ["DEV-35"] }, () => {
+  const { copy, runs, change } = makeCopy();
   let time = Date.now() - 60_000;
   const run = (text: string, exitCode: number | null, seconds?: number) => {
     runs.note("a", { command: `cd "${copy.directory}" && ${text}`, exitCode, seconds }, [copy], time++);
   };
-  const measure = (...named: string[]) => runs.measure("a", { copy, copies: [copy], paths: [PATH] }, look(named));
+  const measure = (...named: string[]) => runs.measure("a", change(), named);
   // With other files than now, nothing counts.
   run("npm test", 1, 50);
   run("npm test", 0, 50);
@@ -278,4 +250,8 @@ test("the app measures the tests of a change, and sees when they end in two ways
   run("npm run lint", 1, 2);
   run("npm run lint", 0, 3);
   expect(measure("npm test", "npm run lint")).toEqual({ seconds: 43, unsteady: ["npm run lint"] });
+  // The same command in another copy is another one.
+  const { copy: other } = makeCopy("stock");
+  runs.note("a", { command: `cd "${other.directory}" && npm test`, exitCode: 0, seconds: 90 }, [copy, other], time++);
+  expect(runs.measure("a", { ...change(), copies: [copy, other] }, ["npm test"]).seconds).toBe(40);
 });

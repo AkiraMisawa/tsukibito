@@ -3,11 +3,10 @@ import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { Checkups, newParts } from "../server/checkups.ts";
 import type { Checkup, Reason } from "../shared/checkups.ts";
-import type { Tests } from "../shared/chat.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
 import { write } from "./folders.ts";
 import { createChat, get, home, restartWith } from "./harness.ts";
-import { addDeveloper, check, FAILED, passTests, PASSED, propose, say } from "./published.ts";
+import { addDeveloper, check, FAILED, PASSED, propose, say, verifyChange } from "./published.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PLACE = "forge.invalid/acme/pricer";
@@ -19,7 +18,7 @@ function count() {
   const path = join(home, "checkups.json");
   const checkups = new Checkups(path);
   let requests = 0;
-  type More = { chat?: string; standing?: Tests["standing"]; seconds?: number | null; unsteady?: string[]; parts?: string[]; failed?: boolean };
+  type More = { chat?: string; standing?: "passed" | "partly" | "untested"; seconds?: number | null; unsteady?: string[]; parts?: string[]; failed?: boolean };
   const change = ({ failed = false, chat = `request ${++requests}`, ...more }: More = {}) => {
     vi.advanceTimersByTime(1000);
     const known = { place: PLACE, name: "pricer", chat, expert: "dev", project: null };
@@ -37,7 +36,7 @@ function count() {
 
 test("a repository without a reason isn't proposed", { tags: ["DEV-35"] }, () => {
   const { change, list, reasons } = count();
-  // Each of them can happen once, and a part of the tests is something.
+  // Each of them can happen once, and a part of the conditions is something.
   change({ failed: true });
   change({ unsteady: ["npm test"] });
   for (const standing of ["untested", "untested", "partly"] as const) change({ standing });
@@ -51,10 +50,10 @@ test("a repository without a reason isn't proposed", { tags: ["DEV-35"] }, () =>
   expect(reasons()).toEqual([]);
 });
 
-test("checks that fail after the tests have passed are a reason", { tags: ["DEV-35"] }, () => {
+test("checks that fail after a change was verified are a reason", { tags: ["DEV-35"] }, () => {
   const { checkups, change, reasons } = count();
   change({ failed: true });
-  // Everybody knew that this one wasn't tested.
+  // Everybody knew that this one wasn't verified.
   change({ standing: "partly", failed: true });
   expect(reasons()).toEqual([]);
   change({ chat: "last", failed: true });
@@ -68,7 +67,7 @@ test("checks that fail after the tests have passed are a reason", { tags: ["DEV-
   expect(reasons()).toEqual([]);
 });
 
-test("tests that nobody runs, or that nobody can rely on, are a reason", { tags: ["DEV-35"] }, () => {
+test("changes that nobody verifies, or commands that nobody can rely on, are a reason", { tags: ["DEV-35"] }, () => {
   const { change, reasons, list } = count();
   change({ unsteady: ["npm test"] });
   change({ unsteady: ["npm test", "npm run e2e"] });
@@ -81,7 +80,7 @@ test("tests that nobody runs, or that nobody can rely on, are a reason", { tags:
   expect(list(() => false)).toEqual([]);
 });
 
-test("tests that take long, or much longer than before, are a reason", { tags: ["DEV-35"] }, () => {
+test("verifying that takes long, or much longer than before, is a reason", { tags: ["DEV-35"] }, () => {
   const { change, reasons, answer } = count();
   const take = (...times: number[]) => times.forEach((seconds) => change({ seconds }));
   take(20, 30, 30, 30, 55, 900);
@@ -135,7 +134,7 @@ test("the app sees which files show a new part of a repository", { tags: ["DEV-3
   expect(newParts([{ ...added("go.mod"), state: "changed" }], ["go.mod"])).toEqual([]);
 });
 
-test("the app notices by itself what the tests of a change have missed", { tags: ["DEV-35"] }, async () => {
+test("the app notices by itself what an expert has missed", { tags: ["DEV-35"] }, async () => {
   const forge = await startFakeForge();
   addDeveloper(forge);
   await restartWith({ words: ["ok"], calls: [{ name: "open_repository", args: { repository: "pricer" } }] });
@@ -149,7 +148,7 @@ test("the app notices by itself what the tests of a change have missed", { tags:
   writeFileSync(join(copies()[0]!, "price.txt"), "1\n");
   writeFileSync(join(copies()[0]!, "go.mod"), "module pricer\n");
   await restartWith({ words: ["ok"], calls: [propose({ title: "Round prices", description: "Not rounded", branch: "round" })] });
-  await passTests(id);
+  await verifyChange(id);
   await say(id);
   const grown = { kind: "grown", files: ["go.mod"] };
   const proposed = { name: "pricer", expert: "dev", project: null };
