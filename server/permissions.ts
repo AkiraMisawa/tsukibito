@@ -136,12 +136,21 @@ export function routeBetween(root: string, target: string): string | null {
   return route === ".." || route.startsWith(`..${sep}`) || isAbsolute(route) ? null : route;
 }
 
-/** For a file that doesn't exist yet, follows the parents that do. Null for a dangling link. */
+/** Whether there is something, or nobody can say */
+function canExist(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return true;
+  }
+}
+
+/** For a file that doesn't exist yet, follows the parents that do. Null for a dangling link, or where the user may not look. */
 export function realPath(path: string): string | null {
   try {
     return realpathSync.native(path);
   } catch {
-    if (lstatSync(path, { throwIfNoEntry: false }) || dirname(path) === path) return null;
+    if (canExist(path) || dirname(path) === path) return null;
     const parent = realPath(dirname(path));
     return parent && join(parent, basename(path));
   }

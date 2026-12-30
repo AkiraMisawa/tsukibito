@@ -223,7 +223,7 @@ test(
   },
 );
 
-test("the user reads what an expert has written down", { tags: ["KNOW-4", "SCREEN-27"] }, async () => {
+test("the user reads what an expert has written down", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
   addExpert("stock", "Stock");
   await open();
   await talkTo("Stock");
@@ -246,7 +246,7 @@ test("the user reads what an expert has written down", { tags: ["KNOW-4", "SCREE
   await pane.waitFor({ state: "detached" });
 });
 
-test("the keyboard goes from the list to what it opens, and back", { tags: ["KNOW-4", "SCREEN-27"] }, async () => {
+test("the keyboard goes from the list to what it opens, and back", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
   addExpert("stock", "Stock");
   // All columns fit beside the text. Without one of them, the list would begin at its first cell.
   await page.setViewportSize({ width: 1800, height: 720 });

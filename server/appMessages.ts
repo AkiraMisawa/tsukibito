@@ -1,11 +1,13 @@
 // What the app itself writes into a conversation. An SDK keeps no more than the text of a message, so
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
+import type { ConditionList } from "../shared/conditions.ts";
 import type { AddedPart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import type { Steps } from "../shared/steps.ts";
+import { describeConditions } from "./conditions.ts";
 import { fileLines, type ProjectChanges } from "./projectNews.ts";
 
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
@@ -181,6 +183,8 @@ type Report = {
   recall?: Recall;
   /** What the app has told the user since then */
   told?: string[];
+  /** What the user has changed about what has to hold */
+  conditions?: string | null;
 };
 
 /** What has come of a thread, for whoever takes it over */
@@ -200,15 +204,16 @@ export type Handover = {
   /** Those that belong to the thread */
   files: AttachedFile[];
   steps?: Steps;
+  conditions?: ConditionList;
 };
 
 /** What was said last in the ongoing conversation, for the first message of a day, or after a pause without `day` */
 export type Recall = Pick<Handover, "said" | "answered" | "files"> & { ids: string[]; day?: string };
 
 /** Puts what the model has to know before a message. */
-export function withReport(text: string, { results, open, changes, feedback = [], handover, recall, told = [] }: Report): string {
+export function withReport(text: string, { results, open, changes, feedback = [], handover, recall, told = [], conditions }: Report): string {
   const more = feedback.length > 0 ? [...feedback, "read_feedback shows it to you"] : [];
-  const past = [...(handover ? describeHandover(handover) : []), ...(recall ? describeRecall(recall) : []), ...told];
+  const past = [...(handover ? describeHandover(handover) : []), ...(recall ? describeRecall(recall) : []), ...told, ...(conditions ? [conditions] : [])];
   const news = [...past, ...describeChanges(changes), ...more];
   if (results.length === 0 && news.length === 0) return text;
   const answers = results.map(({ id, title, state, text, problem, kept, files, reply, replies = [] }) => {
@@ -236,13 +241,14 @@ export function withReport(text: string, { results, open, changes, feedback = []
   ].join("\n");
 }
 
-function describeHandover({ id, title, from, canHelp, said, answered, files, steps }: Handover): string[] {
+function describeHandover({ id, title, from, canHelp, said, answered, files, steps, conditions }: Handover): string[] {
   return [
     `The user has put you in charge of this request, "${title}", instead of ${from}. Go on from where it stands. read_request has all of it (${id})${canHelp ? `, and ask_expert with that id has ${from} go on with a part, such as an own pull request` : ""}.`,
     ...(said ? [`What ${from} was told:\n${said}`] : []),
     ...(answered ? [`The last answer of ${from}:\n${answered}`] : []),
     ...(files.length > 0 ? [`Files that were attached:\n${withAttached("", files)}`] : []),
     ...(steps ? [`Steps, of which ${steps.done} are done: ${steps.names.join("; ")}`] : []),
+    ...(conditions ? [`The conditions for done are named. ${describeConditions(conditions.conditions)}`] : []),
   ];
 }
 

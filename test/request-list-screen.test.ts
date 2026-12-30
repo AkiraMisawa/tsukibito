@@ -1,3 +1,4 @@
+import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
 import { open, page, person, send } from "./browser.ts";
@@ -208,4 +209,51 @@ test("a menu in the list does what the user wants with a thread", { tags: ["THRE
   await menu("Count").getByText("This can't be undone.").waitFor();
   await menu("Count").getByRole("button", { name: "Delete" }).click();
   await expect.poll(titles).toEqual(["Sell the pears"]);
+});
+
+/** Small squares on the screen that have a line around them and nothing in them, except for checkboxes */
+const emptyBoxes = () =>
+  page.locator("body *").evaluateAll((elements) => {
+    const isEmptyBox = (element: Element, part?: string) => {
+      const look = getComputedStyle(element, part);
+      if (part && look.content === "none") return false;
+      const [width, height] = [parseFloat(look.width), parseFloat(look.height)];
+      const isSmallSquare = width >= 5 && width <= 24 && Math.abs(width - height) <= 2;
+      const hasLine = parseFloat(look.borderTopWidth) > 0 || look.boxShadow.includes("inset");
+      return isSmallSquare && hasLine && look.backgroundColor === "rgba(0, 0, 0, 0)";
+    };
+    return elements
+      .filter((element) => !element.matches("input, [role=checkbox], [role=checkbox] *") && element.checkVisibility())
+      .filter((element) => isEmptyBox(element) || isEmptyBox(element, "::before") || isEmptyBox(element, "::after"))
+      .map((element) => `${element.className}: ${element.textContent}`);
+  });
+
+test("a state has one picture, which is no empty checkbox", { tags: ["SCREEN-27"] }, async () => {
+  await fill();
+  await group("To look at 1").waitFor();
+  await group("Needs you 1").waitFor();
+  const picture = (place: Locator) => place.locator(".mark path").first().getAttribute("d");
+  const [asks, done] = [await picture(row("Sell")), await picture(row("Count"))];
+  expect(asks).not.toBe(done);
+  // None of the requests that could be in progress at once is.
+  await page.getByText("0 of up to 3 requests in progress").waitFor();
+  expect(await emptyBoxes()).toEqual([]);
+
+  await row("Count").getByRole("link", { name: "Count It is 16" }).click();
+  const state = pane().locator(".topic .chip");
+  await expect.poll(() => state.textContent()).toBe("Done");
+  expect(await picture(state)).toBe(done);
+  expect(await emptyBoxes()).toEqual([]);
+
+  await page.goto(new URL("#requests", page.url()).href);
+  const cell = (name: string) => page.getByRole("gridcell", { name, exact: true });
+  await cell("Done").waitFor();
+  expect(await picture(cell("Done"))).toBe(done);
+  expect(await picture(cell("Needs you"))).toBe(asks);
+  expect(await emptyBoxes()).toEqual([]);
+
+  const { project } = await find("Count");
+  await page.goto(new URL(`#project/${project}/settings/notifications`, page.url()).href);
+  await page.getByText("Notifies you").first().waitFor();
+  expect(await emptyBoxes()).toEqual([]);
 });

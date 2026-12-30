@@ -31,7 +31,7 @@ async function begin(): Promise<void> {
   await list().waitFor();
 }
 
-test("Escape closes the file beside a conversation, but first what has opened after it", { tags: ["SCREEN-27"] }, async () => {
+test("Escape closes the file beside a conversation, but first what has opened after it", { tags: ["SCREEN-28"] }, async () => {
   await begin();
   await choose("report.md");
   await pane().getByText("There are four boxes.").waitFor();
@@ -52,7 +52,7 @@ test("Escape closes the file beside a conversation, but first what has opened af
   await list().waitFor();
 });
 
-test("a field and a spreadsheet keep Escape for themselves", { tags: ["SCREEN-27"] }, async () => {
+test("a field and a spreadsheet keep Escape for themselves", { tags: ["SCREEN-28"] }, async () => {
   await begin();
   await choose("report.md");
   await button("Rewrite").first().click();
@@ -76,7 +76,7 @@ test("a field and a spreadsheet keep Escape for themselves", { tags: ["SCREEN-27
   await list().waitFor();
 });
 
-test("Escape closes a task, except in its fields", { tags: ["SCREEN-27"] }, async () => {
+test("Escape closes a task, except in its fields", { tags: ["SCREEN-28"] }, async () => {
   const nothing = { asker: "", due: null, dueTime: null, start: null, day: null, project: null };
   await post("/api/tasks", { title: "Count the pears", minutes: 60, source: "", ...nothing });
   await open();
