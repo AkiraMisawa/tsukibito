@@ -13,15 +13,20 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { codeOf } from "../server/answers.ts";
 import { hasSandbox } from "../server/claude/sandbox.ts";
+import type { Conditions } from "../server/conditions.ts";
+import { keepEvidence, lookAtConditions } from "../server/evidence.ts";
 import { git } from "../server/git.ts";
 import { addressesSchema } from "../server/repositoryAddress.ts";
 import type { Approval, Decision, FileChange, Question } from "../shared/chat.ts";
+import { standingOf } from "../shared/conditions.ts";
 import type { Improvement } from "../shared/improvements.ts";
 import type { Allowed, Target } from "../shared/permissions.ts";
 import type { Solution } from "../shared/solutions.ts";
+import { CLOCK_LAG_MS } from "./conditions.ts";
 import { ANSWERS, copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
@@ -43,7 +48,7 @@ import {
   WITH_CLAUDE,
 } from "./harness.ts";
 import { CORRECTED, obstacles } from "./obstacles.ts";
-import { passTests } from "./published.ts";
+import { NAME_RIGHT, RIGHT, showRight, standingsOf, verifyChange } from "./published.ts";
 
 type SandboxModule = { hasSandbox: (...args: never[]) => Promise<boolean> };
 
@@ -71,7 +76,6 @@ const propose = (more: object = {}): Call => ({
     title: "Round prices",
     description: "Prices were not rounded",
     branch: "round-prices",
-    tests: ["npm test"],
     ...ANSWERS,
     ...more,
   },
@@ -242,16 +246,52 @@ test("a change becomes a pull request once the user allows it", { tags: ["DEV-7"
   expect(await forge.read(published.head, "price.txt")).toBe("one\n2\n3\n");
 });
 
+test("the description of a pull request lists what was verified", { tags: ["DEV-46", "SAFE-14"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const drop = async (what: string) => {
+    const { conditions } = await host.agent;
+    conditions.drop(id, conditions.find(id, what).id);
+  };
+  const wanted = ["The page shows the prices", "It doesn't get slower"];
+  (await host.agent).conditions.name(id, wanted.map((what) => ({ what, how: "a look", from: { user: true } })));
+  await drop("It doesn't get slower");
+  const { questions } = await publish(id, copy("price.txt"), { answer: "once" });
+  const list = `- [ ] The page shows the prices\n- [x] ${RIGHT}: 2 passed\n- ~~It doesn't get slower~~`;
+  expect(questions).toMatchObject([{ kind: "change", listed: list }]);
+  const [published] = forge.pullRequests;
+  const [before, after] = published!.body.split(list);
+  expect(before).toBe("Prices were not rounded\n\n<!-- tsukibito: conditions -->\n");
+
+  // Somebody has written something above and below since.
+  published!.body = `Please look at this first\n\n${published!.body}\n\nSee also #12`;
+  await drop("The page shows the prices");
+  await publish(id, copy("price.txt"), { answer: "once" });
+  const now = `- [x] ${RIGHT}: 2 passed\n- ~~The page shows the prices~~\n- ~~It doesn't get slower~~`;
+  expect(published!.body).toBe(`Please look at this first\n\n${before}${now}${after}\n\nSee also #12`);
+
+  // The change is published all the same if the description stays as it is.
+  forge.opinions.forbids = "Not yours";
+  await publish(id, copy("price.txt"), { answer: "once" });
+  expect(lastBody()).toMatch(/Published\. Pull request: \S+\. Its description still has the conditions of the last change: .*Not yours/);
+
+  // What the expert writes there leaves the computer like the rest of the description.
+  const lines = [RIGHT, ...wanted].map((condition) => ({ condition, line: `ghp_${"aZ3kQ9xW".repeat(5)}` }));
+  expect((await publish(id, copy("price.txt"), { call: propose({ in_its_language: lines }) })).questions).toEqual([]);
+  expect(lastBody()).toContain("The app has not done this");
+});
+
 const placeIn = ({ address }: FakeForge) => `${new URL(address).host}/acme/pricer`;
 const allowPlace = (forge: FakeForge) => post("/api/permissions", [{ kind: "repository", target: placeIn(forge) }]);
 
-type Publishing = { call?: Call; answer?: Decision; isTested?: boolean };
+type Publishing = { call?: Call; answer?: Decision; isVerified?: boolean };
 
 /** Changes a file and has the expert propose that. */
-async function publish(id: string, file: string, { call = propose(), answer = "deny", isTested = true }: Publishing = {}) {
+async function publish(id: string, file: string, { call = propose(), answer = "deny", isVerified = true }: Publishing = {}) {
   writeFileSync(file, `${randomUUID()}\n`);
   await restartWith({ words: ["ok"], calls: [call] });
-  if (isTested) await passTests(id, dirname(file));
+  if (isVerified) await verifyChange(id, dirname(file));
   const { questions, state } = await talk(id, answer);
   return { questions, change: state.messages.findLast(({ role }) => role === "change")?.change };
 }
@@ -271,21 +311,21 @@ test("changes to a repository go out without a question if the user allows that 
   expect(second.questions).toEqual([]);
   expect(lastBody()).toContain("The user wasn't asked");
   const checks = expect.arrayContaining([expect.objectContaining({ verdict: "broken" })]);
-  const tests = { standing: "passed", tried: [{ command: "npm test", result: "passed" }] };
-  const unasked = { structure: ANSWERS.structure, checks, tests, conflicts: [] };
+  const verification = { needed: true, conditions: [{ what: RIGHT, evidence: [{ holds: true, said: "2 passed" }] }], dropped: [], seconds: 2 };
+  const unasked = { structure: ANSWERS.structure, checks, verification, conflicts: [] };
   expect(second.change).toMatchObject({ opened: true, unasked });
   expect(forge.pullRequests).toHaveLength(1);
 });
 
-test("the user is asked about a change that isn't tested, whatever they have allowed", { tags: ["DEV-17", "DEV-26"] }, async () => {
+test("the user is asked about a change that isn't verified, whatever they have allowed", { tags: ["DEV-17", "DEV-26"] }, async () => {
   const forge = await startFakeForge();
   await allowPlace(forge);
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
   // That can't be allowed for good, so the next one is asked about, too.
   for (const answer of ["always", "once"] as const) {
-    const { questions, change } = await publish(id, copy("price.txt"), { answer, isTested: false });
-    expect(questions).toMatchObject([{ kind: "change", tests: { standing: "untested" } }]);
+    const { questions, change } = await publish(id, copy("price.txt"), { answer, isVerified: false });
+    expect(questions.map(standingsOf)).toEqual([[]]);
     expect(change).not.toHaveProperty("unasked");
   }
   expect(await get<Allowed[]>("/api/permissions")).toMatchObject([{ kind: "repository", uses: 0 }]);
@@ -331,69 +371,110 @@ test("every address of a repository is the same for a permission", { tags: ["DEV
   expect(others.map((address) => agent.mayPublish(address))).toEqual([false, false, false, false]);
 });
 
-test("a change that isn't tested goes back to the expert once", { tags: ["DEV-26", "DEV-27"] }, async () => {
+test("a change that isn't verified goes back to the expert once", { tags: ["DEV-26", "DEV-27"] }, async () => {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
   writeFileSync(copy("price.txt"), "2\n");
-  const untested = "There is no browser on this computer";
-  await restartWith({ words: ["ok"], calls: [propose(), propose({ untested })], insists: false });
+  await restartWith({ words: ["ok"], calls: [propose(), NAME_RIGHT, propose()], insists: false });
   const { questions } = await talk(id);
   // The first time, only the expert has heard of it.
-  expect(outputs().at(-2)).toContain("The user hasn't seen this yet, because it isn't tested:\n- npm test: has not run");
-  const tests = { standing: "untested", tried: [{ command: "npm test", result: "not-run" }], said: untested };
-  expect(questions).toMatchObject([{ kind: "change", tests }]);
+  expect(outputs().at(-3)).toContain("The user hasn't seen this yet, because it isn't verified. You have named no conditions.");
+  expect(questions).toMatchObject([{ kind: "change", verification: { needed: true, conditions: [{ what: RIGHT }], dropped: [] } }]);
+  expect(questions.map(standingsOf)).toEqual([["open"]]);
   expect(forge.pullRequests).toHaveLength(1);
+
+  // Once the user has dropped the only one, the expert has nothing left to verify.
+  const { conditions } = await host.agent;
+  conditions.drop(id, conditions.find(id, RIGHT).id);
+  writeFileSync(copy("price.txt"), "3\n");
+  await restartWith({ words: ["ok"], calls: [propose({ not_verified: "The batch of the night" })], insists: false });
+  const without = { needed: true, conditions: [], dropped: [RIGHT], left: "The batch of the night" };
+  expect((await talk(id)).questions).toMatchObject([{ kind: "change", verification: without }]);
 });
 
-test.runIf(SANDBOX)("an expert tests its change before the user sees it", { tags: ["DEV-26", "DEV-27"] }, async () => {
+test("a change to nothing but texts goes to the user without conditions", { tags: ["DEV-26"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("AGENTS.md"), "Keep it shorter\n");
+  await restartWith({ words: ["ok"], calls: [propose()], insists: false });
+  expect((await talk(id)).questions).toMatchObject([{ kind: "change", verification: { needed: false, conditions: [] } }]);
+  // So nobody is told that it wasn't verified.
+  expect(existsSync(join(home, "checkups.json"))).toBe(false);
+});
+
+test("the user sees how the conditions stand at that moment, and how long that took", { tags: ["DEV-27"] }, async () => {
+  const id = await startExpert(await startFakeForge(), [OPEN]);
+  await talk(id);
+  const agent = await host.agent;
+  const look = () => lookAtConditions(agent, id, ["price.txt"]);
+  const run = (command: string, seconds?: number) => agent.testRuns.note(id, { command: `cd "${copy(".")}" && ${command}`, exitCode: 0, seconds, output: "2 passed" });
+  const show = async (what: string, ...commands: string[]) => {
+    agent.conditions.name(id, [{ what, how: "a look", from: { user: true } }]);
+    const evidence = await keepEvidence(agent, id, { holds: true, said: "Right", commands, pictures: [] });
+    agent.conditions.addEvidence(id, agent.conditions.find(id, what).id, evidence);
+  };
+  run("npm test", 2);
+  run("npm run compare", 3);
+  await show("The prices are right", "npm test");
+  // One run can show two things. It took its time only once.
+  await show("The others stay", "npm test", "npm run compare");
+  expect(await look()).toMatchObject({ seconds: 5 });
+
+  // Nobody has told the app about this change.
+  writeFileSync(copy("price.txt"), "2\n");
+  const later = await look();
+  expect(later.conditions.map(standingOf)).toEqual(["outdated", "outdated"]);
+  expect(later).not.toHaveProperty("seconds");
+  await sleep(CLOCK_LAG_MS);
+  run("npm test", 2);
+  run("npm run look");
+  await show("The prices are right", "npm test");
+  await show("The page shows them", "npm run look");
+  expect(await look()).not.toHaveProperty("seconds");
+});
+
+test("a change that is verified in part teaches nothing about how to verify", { tags: ["DEV-28", "DEV-35"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  const stopped = { command: `cd "${copy(".")}" && npm run check`, exitCode: 1, output: "Error: EPERM: operation not permitted", sandboxed: true };
+  const what = "The page shows the prices";
+  /** Proposes a change after another command than the usual one has verified it, and returns what the app keeps of that */
+  async function change(price: string, about: (conditions: Conditions) => void) {
+    writeFileSync(copy("price.txt"), price);
+    await restartWith({ words: ["ok"], calls: [propose()] });
+    const { conditions, solutions } = await host.agent;
+    solutions.note(id, stopped, [{ name: "pricer", place: placeIn(forge), directory: copy(".") }]);
+    about(conditions);
+    await verifyChange(id);
+    await talk(id, "deny");
+    return { seen: JSON.parse(readFileSync(join(home, "checkups.json"), "utf8")).seen, solutions: solutions.all };
+  }
+  const partly = await change("2\n", (conditions) => conditions.name(id, [{ what, how: "a look", from: { user: true } }]));
+  expect(partly).toMatchObject({ seen: [{ standing: "partly" }], solutions: [] });
+  const whole = await change("3\n", (conditions) => conditions.drop(id, conditions.find(id, what).id));
+  const instead = { kind: "instead", command: "npm run check", instead: "npm test" };
+  expect(whole).toMatchObject({ seen: [{ standing: "passed" }], solutions: [instead] });
+});
+
+test.runIf(SANDBOX)("an expert verifies its change before the user sees it", { tags: ["DEV-26", "DEV-27"] }, async () => {
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
   await talk(id);
   writeFileSync(copy("price.txt"), "2\n");
   const tests = ["grep -q 2 price.txt", "grep -q 3 price.txt"];
   const run = (text: string) => command(`cd "${copy(".")}" && ${text}`);
-  const calls = [run(tests[0]!), run(tests[1]!), propose({ tests }), run("echo 3 >> price.txt"), ...tests.map(run), propose({ tests })];
+  const calls = [NAME_RIGHT, run(tests[0]!), showRight(tests[0]!), run("echo 3 >> price.txt"), propose(), ...tests.map(run), showRight(...tests), propose()];
   await restartWith({ words: ["ok"], calls, insists: false });
   const { questions } = await talk(id, "deny");
-  expect(outputs().at(-5)).toContain("- grep -q 3 price.txt: failed with exit code 1");
-  expect(outputs().at(-5)).not.toContain("- grep -q 2 price.txt");
-  const tried = tests.map((command) => ({ command, result: "passed" }));
-  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "passed", tried } }]);
+  expect(outputs().at(-5)).toContain(`Still to verify:\n- ${RIGHT} (the tests): verify it again, because the files have changed since`);
+  expect(questions.map(standingsOf)).toEqual([["verified"]]);
+  expect(questions).toMatchObject([{ verification: { seconds: expect.any(Number) } }]);
 });
 
-test("an expert hears that only its own words keep a change from being tested", { tags: ["DEV-26"] }, async () => {
-  const forge = await startFakeForge();
-  const id = await startExpert(forge, [OPEN]);
-  await talk(id);
-  writeFileSync(copy("price.txt"), "2\n");
-  const tests = ["git diff --exit-code HEAD -- other.txt"];
-  const untested = "No linter is set up";
-  const calls = [command(`cd "${copy(".")}" && ${tests[0]}`), propose({ tests, untested }), propose({ tests })];
-  await restartWith({ words: ["ok"], calls, insists: false });
-  // Without a sandbox, the user is asked about the command, too.
-  const { questions } = await talk(id, "once");
-  expect(outputs().at(-2)).toContain(`because it isn't tested:\n- untested says: ${untested}\n`);
-  expect(outputs().at(-2)).not.toContain("- tests names no command");
-  expect(questions.at(-1)).toMatchObject({ kind: "change", tests: { standing: "passed" } });
-});
-
-test.runIf(SANDBOX)("tests that looked at nothing don't count for a change", { tags: ["DEV-26", "DEV-27"] }, async () => {
-  const forge = await startFakeForge();
-  const id = await startExpert(forge, [OPEN]);
-  await talk(id);
-  writeFileSync(copy("price.test.cjs"), 'require("node:test").test("rounds", () => {});\n');
-  const tests = ["node --test --test-reporter=tap", "node --test --test-reporter=tap --test-name-pattern=cuts", "echo ok"];
-  const calls = [...tests.map((text) => command(`cd "${copy(".")}" && ${text}`)), propose({ tests }), propose({ tests })];
-  await restartWith({ words: ["ok"], calls, insists: false });
-  const { questions } = await talk(id, "deny");
-  expect(outputs().at(-2)).toContain(`- ${tests[1]}: ran no test at all`);
-  expect(outputs().at(-2)).toContain("- echo ok: ends well whatever the code does");
-  const tried = ["passed", "empty", "no-test"].map((result, index) => ({ command: tests[index], result }));
-  expect(questions).toMatchObject([{ kind: "change", tests: { standing: "partly", tried } }]);
-});
-
-test.runIf(SANDBOX)("the app knows what the tests of a change took, and why they ended in two ways", { tags: ["DEV-35"] }, async () => {
+test.runIf(SANDBOX)("the app knows what it took to verify a change, and what ended in two ways", { tags: ["DEV-35"] }, async () => {
   addProgram("greet", LEADS["a script"]);
   const forge = await startFakeForge();
   const id = await startExpert(forge, [OPEN]);
@@ -401,9 +482,9 @@ test.runIf(SANDBOX)("the app knows what the tests of a change took, and why they
   writeFileSync(copy("price.txt"), "1\n");
   // The app opens the program for the second time, so that says nothing about the tests.
   const greet = command(`cd "${copy(".")}" && greet`);
-  await restartWith({ words: ["ok"], calls: [greet, greet, propose({ tests: ["greet"] })] });
+  await restartWith({ words: ["ok"], calls: [NAME_RIGHT, greet, greet, showRight("greet"), propose()] });
   const { questions } = await talk(id, "deny");
-  expect(questions.at(-1)).toMatchObject({ kind: "change", tests: { standing: "passed" } });
+  expect(standingsOf(questions.at(-1))).toEqual(["verified"]);
   const { seen } = JSON.parse(readFileSync(join(home, "checkups.json"), "utf8"));
   expect(seen).toMatchObject([{ name: "pricer", chat: id, expert: "dev", standing: "passed", seconds: expect.any(Number), unsteady: [] }]);
 });
@@ -746,7 +827,7 @@ test.runIf(SANDBOX)("what the sandbox stops again is proposed for tsukibito itse
 
 /** Obstacles that nobody has planned for: the expert finds a way, and the app lets it through. */
 test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can't be started", "a program that isn't there", "data in a folder that is hidden", "a failure without a word"])(
-  "a change gets tested in spite of %s",
+  "a change gets verified in spite of %s",
   { tags: ["DEV-20", "DEV-22", "DEV-26", "DEV-28"] },
   async (name) => {
     const { files, folder, way } = obstacles().find((one) => one.name === name)!;
@@ -756,16 +837,17 @@ test.runIf(SANDBOX).for(["a log in a folder that is closed", "a script that can'
     writeFileSync(copy("src/price.js"), CORRECTED);
     const run = (text: string) => command(`cd "${copy(".")}" && ${text}`);
     const wish = { name: "ask_for_access", args: { repository: "pricer", kind: "folder", target: folder, reason: "The tests read it" } };
-    const calls = [run("npm test"), propose({ tests: ["npm test"] }), ...(folder ? [wish] : []), run(way), propose({ tests: [way] })];
+    const calls = [NAME_RIGHT, run("npm test"), showRight("npm test"), ...(folder ? [wish] : []), run(way), showRight(way), propose()];
     await restartWith({ words: ["ok"], calls, insists: false });
     const { questions } = await talk(id, ({ kind }) => (kind === "command" ? "deny" : "session"));
     // Copilot asks to run it outside if it recognizes the sandbox, which differs between systems. The user declines.
-    expect(lastBody()).toMatch(/because it isn't tested:\\n- npm test: (?:was stopped by the sandbox|failed with exit code)/);
+    expect(lastBody()).toMatch(/This doesn't show that it holds:\\n- npm test: (?:was stopped by the sandbox|failed with exit code)/);
     const seen = questions.filter(({ kind }) => kind !== "command");
     expect(seen).toMatchObject([
       ...(folder ? [{ kind: "folder", path: folder }] : []),
-      { kind: "change", tests: { standing: "passed", tried: [{ command: way, result: "passed" }] } },
+      { kind: "change" },
     ]);
+    expect(standingsOf(seen.at(-1))).toEqual(["verified"]);
     // The next expert needn't find it again.
     const kept = folder ? { kind: "folder", target: folder, command: "npm test" } : { kind: "instead", instead: way };
     // The app can't tell that the sandbox was the reason if nothing says so.

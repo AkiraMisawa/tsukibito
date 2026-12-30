@@ -1,7 +1,7 @@
-import type { EvidenceDetails, Evidence, Ran } from "../shared/conditions.ts";
+import { isWanted, type Condition, type Evidence, type EvidenceDetails, type Ran, type Verification } from "../shared/conditions.ts";
 import type { Agent } from "./agent.ts";
 import type { ComparedCopy } from "./copyWatch.ts";
-import { describeProblem } from "./testRuns.ts";
+import { describeProblem, needsConditions } from "./testRuns.ts";
 import { findPictures, keepPicture } from "./trials.ts";
 
 type Named = {
@@ -44,6 +44,35 @@ export async function keepEvidence(agent: Agent, chatId: string, { holds, said, 
     at: new Date(Math.max(...times)).toISOString(),
     files: treesOf(copies),
   };
+}
+
+/**
+ * How the conditions stand for a change to these files, for the user to decide about it. `left` is
+ * what else nobody has verified, in the words of whoever has made it.
+ */
+export async function lookAtConditions(agent: Agent, chatId: string, paths: string[], left?: string): Promise<Verification> {
+  if (!needsConditions(paths)) return { needed: false, conditions: [], dropped: [] };
+  await agent.compareCopies(chatId);
+  const all = agent.conditions.current(chatId)?.conditions ?? [];
+  const conditions = all.filter(isWanted).map((condition) => ({ ...condition, evidence: condition.evidence?.slice(-1) }));
+  const times = ranFor(agent, conditions).map(({ seconds }) => seconds);
+  return {
+    needed: true,
+    conditions,
+    dropped: all.filter((condition) => !isWanted(condition)).map(({ what }) => what),
+    ...(times.length > 0 && times.every((time) => time !== undefined) && { seconds: times.reduce((sum, time) => sum + time, 0) }),
+    ...(left && { left }),
+  };
+}
+
+/** The commands that show how these conditions stand for the files as they are, each once */
+export function ranFor(agent: Agent, conditions: Condition[]): Ran[] {
+  const all = conditions.flatMap(({ evidence }) => {
+    const { id, outdated } = evidence?.at(-1) ?? {};
+    const [chat, details] = id?.split("/") ?? [];
+    return (details && !outdated && agent.evidence.read(chat!, details)?.ran) || [];
+  });
+  return [...new Map(all.map((ran) => [`${ran.endedAt} ${ran.command}`, ran])).values()];
 }
 
 /** The files that it is about. See `Evidence` */

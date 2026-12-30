@@ -202,9 +202,10 @@ test("another way goes away when it isn't needed or doesn't help any more", { ta
 
   // One of several commands that did the work of another
   run("npm test", { output: DENIED, chat: "e" });
-  solutions.tested("e", COPY.place, ["sh tools/unit.sh", "sh tools/screens.sh"]);
-  expect(ways()).toHaveLength(1);
-  run("sh tools/screens.sh", { output: DENIED, chat: "f" });
+  solutions.tested("e", COPY.place, ["sh tools/unit-tests.sh", "sh tools/check-screens.sh", "node compare.mjs"]);
+  // What verifies the change without being a test doesn't replace one.
+  expect(ways()).toEqual([{ kind: "instead", command: "npm test", instead: "sh tools/unit-tests.sh && sh tools/check-screens.sh" }]);
+  run("sh tools/check-screens.sh", { output: DENIED, chat: "f" });
   expect(ways()).toEqual([]);
 });
 

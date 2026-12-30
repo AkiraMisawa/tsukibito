@@ -1134,6 +1134,8 @@ export function Talk(props: TalkProps) {
               <ApprovalCard
                 approval={approval}
                 chatId={chatId!}
+                shown={conditionId}
+                onCondition={chat.approvals.includes(approval) ? (condition) => setBeside({ condition }) : undefined}
                 onAnswer={(decision, said) =>
                   void answerApproval(chatId!, approval.id, decision, said).then(onChange).catch(report)
                 }

@@ -946,7 +946,7 @@ li:nth-child(3n) .eyes {
   color: var(--alert);
 }
 
-:is(.trial-box, .condition-box) li button {
+:is(.trial-box, .condition-box, .verification) li button {
   justify-self: start;
   min-height: 0;
   padding: 0;
@@ -957,7 +957,7 @@ li:nth-child(3n) .eyes {
   text-align: left;
 }
 
-:is(.trial-box, .condition-box) li button:is(:hover, [aria-current="true"]) {
+:is(.trial-box, .condition-box, .verification) li button:is(:hover, [aria-current="true"]) {
   text-decoration: underline;
 }
 
@@ -966,14 +966,14 @@ li:nth-child(3n) .eyes {
   margin-left: calc(2rem + 10px);
 }
 
-.condition-box > p:first-child {
+:is(.condition-box > p:first-child, .verification > p:has(> b)) {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 12px;
 }
 
-.condition-box li {
+:is(.condition-box, .verification) li {
   display: grid;
   grid-template-columns: 1.15rem minmax(0, 1fr);
   gap: 0 8px;
@@ -982,17 +982,18 @@ li:nth-child(3n) .eyes {
   overflow-wrap: anywhere;
 }
 
-.condition-box small {
+:is(.condition-box, .verification) li small {
   grid-column: 2;
   color: var(--dim);
   font-size: var(--small);
 }
 
-.condition-box .failed small {
+:is(.condition-box, .verification) .failed small {
   color: var(--alert);
 }
 
-.condition-box .outdated small {
+:is(.condition-box, .verification) .outdated small,
+.verification .open small {
   color: var(--wait);
 }
 
@@ -1386,6 +1387,15 @@ li:nth-child(3n) .eyes {
 
 .assistant li {
   padding: 0;
+}
+
+/* The box of a task stands where others have their dot, as on GitHub. */
+.assistant .task-list-item {
+  list-style: none;
+}
+
+.assistant .task-list-item > input {
+  margin: 0 0 0 -1.2em;
 }
 
 .assistant pre {
@@ -1969,39 +1979,14 @@ blockquote > code {
   color: var(--ink);
 }
 
-.tests .notice {
-  margin-top: 8px;
-}
-
-.tests .notice .said {
-  color: var(--ink);
-}
-
-.tests ul {
-  margin: 8px 0 0;
-  padding: 0;
+.verification {
+  margin: 8px 0 14px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--rule);
-  list-style: none;
 }
 
-.tests li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 12px;
-  padding: 3px 0;
-  border-top: 1px solid var(--rule);
-  font-size: var(--small);
-  overflow-wrap: anywhere;
-}
-
-.tests ul:empty {
-  display: none;
-}
-
-.tests .missing {
-  color: var(--wait);
-  font-weight: 600;
+.verification > :is(p, ul) {
+  margin: 8px 0 0;
 }
 
 .published .button,
@@ -2011,10 +1996,6 @@ blockquote > code {
 
 .published > .notice {
   margin: 8px 0 0;
-}
-
-.published .tests {
-  margin-bottom: 14px;
 }
 
 .published .findings {

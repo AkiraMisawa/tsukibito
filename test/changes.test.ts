@@ -8,7 +8,7 @@ import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 import { app, azure, createChat, FIRST, get, ORIGIN, post, restartWith, SHELL_TOOL, watchUntil } from "./harness.ts";
-import { addDeveloper, passTests, propose, publish, say } from "./published.ts";
+import { addDeveloper, propose, publish, say, verifyChange } from "./published.ts";
 
 const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
 
@@ -141,7 +141,7 @@ test("a conflict is shown with its marks, and nothing is left once a change is p
 
   writeFileSync(copy("price.txt"), "1\n3\n");
   await restartWith({ words: ["ok"], calls: [propose({ title: "Take in main", description: "Both", branch: "round" })] });
-  await passTests(id);
+  await verifyChange(id);
   await say(id);
   await seen(id, (changes) => changes.length === 0);
   // Nothing that is compared goes away meanwhile.

@@ -63,6 +63,24 @@ export type ConditionList = {
   over?: boolean;
 };
 
+/** What the app knows about whether the conditions for a change hold, at the moment when it is proposed */
+export type Verification = {
+  /** Not if it only changes texts for people and pictures */
+  needed: boolean;
+  /** Those that the user still wants, with the latest that was seen of each */
+  conditions: Condition[];
+  /** What the user has dropped */
+  dropped: string[];
+  /** How long the commands took that show it. Not set if nobody knows */
+  seconds?: number;
+  /** What else nobody has verified, in the words of whoever has made the change */
+  left?: string;
+};
+
+/** Whether the user has to decide about it in any case */
+export const isUnverified = ({ needed, conditions }: Verification): boolean =>
+  needed && (conditions.length === 0 || conditions.some((condition) => standingOf(condition) !== "verified"));
+
 /** Conditions that whoever works on them can't verify, for the user to decide how to go on */
 export type Blocked = {
   conditions: Pick<Condition, "id" | "what">[];

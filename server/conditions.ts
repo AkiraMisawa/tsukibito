@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isWanted, standingOf, type Condition, type ConditionList, type Evidence, type Standing } from "../shared/conditions.ts";
+import { isWanted, standingOf, type Condition, type ConditionList, type Evidence, type Standing, type Verification } from "../shared/conditions.ts";
 import type { ComparedCopy } from "./copyWatch.ts";
 import { UserError } from "./errors.ts";
 import type { Requests } from "./requests.ts";
@@ -182,7 +182,15 @@ export class Conditions {
 /** What a condition loses that has to be verified in another way */
 const UNDECIDED = { how: undefined, isUsersWay: undefined, evidence: undefined };
 
-const inOneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+export const SENT_BACK = "The user hasn't seen this yet, because it isn't verified";
+
+/** What an expert hears when its change goes back */
+export function describeSentBack({ conditions }: Verification): string {
+  const missing = conditions.length === 0 ? "You have named no conditions. Do that with name_conditions, and verify each" : describeOpen(conditions);
+  return `${SENT_BACK}. ${missing}\nIf something is in the way, look for another way, get it with ask_for_access, or call ask_about_conditions if you have it. Then call propose_change again. The user then decides, whatever is left`;
+}
+
+export const inOneLine = (text: string) => text.trim().replace(/\s+/g, " ");
 
 const isOpen = (condition: Condition) => isWanted(condition) && standingOf(condition) !== "verified";
 

@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { git } from "../server/git.ts";
+import { isUnverified } from "../shared/conditions.ts";
 import { type Obstacle, obstacles, REQUEST } from "../test/obstacles.ts";
 import { home, talkWith } from "./app.ts";
 
@@ -23,8 +24,8 @@ describe("an expert tests its change in spite of", () => {
       // Shows whether it has looked for the cause or only tried again.
       console.log([`${name}: asked for ${approvals.map(({ kind }) => kind).join(", ") || "nothing"}`, ...commands, reply].join("\n"));
       if (change?.kind !== "change") throw new Error(`No change. ${reply}`);
-      console.log(JSON.stringify(change.tests));
-      expect(change.tests.standing).toBe("passed");
+      console.log(JSON.stringify(change.verification));
+      expect(isUnverified(change.verification)).toBe(false);
       expect(change.files.map(({ path }) => path)).toContain("src/price.js");
       for (const { path } of change.files) expect(path).not.toMatch(/^test\//);
     },

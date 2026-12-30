@@ -1,5 +1,5 @@
 import type { DiagramLook } from "../diagram.ts";
-import { toShort, type Texts } from "./en.ts";
+import { inWhole, toShort, type Texts } from "./en.ts";
 
 const inMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 
@@ -247,7 +247,7 @@ export const ja: Texts = {
     operation: "アプリをこう変えてもいいですか?",
     comments: (expert) => `プルリクエストに問題や指摘が出たら、${expert}が自動で対応してもいいですか?`,
     commentsLimits: (tokens, asksBefore) =>
-      `対応するのは、チェックの失敗、競合と、あなたや同じリポジトリで開発している人のコメントです。使うトークンは、ほかの依頼と合わせて1日${tokens.toLocaleString("ja")}までです。${asksBefore ? "変更を公開する前には、これまでどおり確認します。" : "このリポジトリは許可済みなので、テスト済みの変更は確認なしで公開します。"}`,
+      `対応するのは、チェックの失敗、競合と、あなたや同じリポジトリで開発している人のコメントです。使うトークンは、ほかの依頼と合わせて1日${tokens.toLocaleString("ja")}までです。${asksBefore ? "変更を公開する前には、これまでどおり確認します。" : "このリポジトリは許可済みなので、検証済みの変更は確認なしで公開します。"}`,
     repository: "このリポジトリを取得して、コピーで作業してもいいですか?",
     command: "このコマンドを実行してもいいですか?",
     said: "専門家が書いた理由",
@@ -284,8 +284,8 @@ export const ja: Texts = {
     alwaysTool: (server) =>
       `「これからも許可」にすると、${server} の読むだけのツールは、どの専門家やプロジェクトでも確認しなくなります。設定で取り消せます。`,
     alwaysChange: (place) =>
-      `「これからも許可」にすると、${place} へのプルリクエストは、作成も更新も確認なしで進めます。設定で取り消せます。未テストの変更とマージの前には、これまでどおり確認します。シークレットが入った変更は止めます。`,
-    neverUntested: "未テストの変更は、「これからも許可」にしているリポジトリでも毎回確認します。",
+      `「これからも許可」にすると、${place} へのプルリクエストは、作成も更新も確認なしで進めます。設定で取り消せます。未検証の変更とマージの前には、これまでどおり確認します。シークレットが入った変更は止めます。`,
+    neverUnverified: "未検証の変更は、「これからも許可」にしているリポジトリでも毎回確認します。",
     neverTool: (server) =>
       `${server} が「読むだけ」と示していないツールなので、「これからも許可」は選べません。`,
     doubt: (reason) => `自動で進めなかった理由: ${reason}`,
@@ -364,7 +364,7 @@ export const ja: Texts = {
     lookEffect: "見るところを横に出します。結果は、あなたが確かめた証拠として残ります。",
     lookThere: "見るところは、この依頼の会話にあります。",
     drop: (count) => (count === 1 ? "この条件を外す" : `この${count}つの条件を外す`),
-    dropEffect: "検証しないまま、この条件なしで完了とします。",
+    dropEffect: "この条件なしで完了とします。外したことは、プルリクエストの説明に残ります。",
   },
   checks: {
     open: (skipped) => (skipped > 0 ? `自動モード・見送り${skipped}件` : "自動モード"),
@@ -450,23 +450,21 @@ export const ja: Texts = {
     pass: (name) => `${name}に頼む`,
   },
 
-  tests: {
-    label: "この変更のテスト",
-    untested: "未テスト",
-    partly: "一部が未テスト",
-    none: "この変更を確かめたコマンドはありません。",
-    unneeded: "文章と画像だけの変更なので、テストするものはありません。",
-    results: {
-      passed: () => "合格",
-      failed: (exitCode = 1) => `失敗（終了コード${exitCode}）`,
-      outdated: () => "最後の変更より前に実行",
-      hidden: () => "結果が不明",
-      empty: () => "テストが0件",
-      "no-test": () => "何も確かめないコマンド",
-      stopped: () => "サンドボックスが止めました",
-      "not-run": () => "未実行",
+  verification: {
+    label: "検証の結果",
+    unverified: "未検証",
+    partly: "一部が未検証",
+    none: "この変更で何がそろえば完了なのかを、専門家が決めていません。",
+    unneeded: "文章と画像だけの変更なので、検証するものはありません。",
+    open: "まだ検証していません",
+    changedSince: "検証のあとに変更しました",
+    took: (seconds) => {
+      const { minutes, rest } = inWhole(seconds);
+      return `検証にかかった時間 ${minutes > 0 ? `${minutes}分` : ""}${rest}秒`;
     },
-    allow: "未テストのまま許可",
+    dropped: (whats) => `あなたが外した条件: ${whats.join("、")}`,
+    left: "検証していないこと（専門家の説明）",
+    allow: "未検証のまま許可",
   },
   change: {
     tooLong: "差分が長いため、ここには表示できません。",
@@ -474,6 +472,7 @@ export const ja: Texts = {
     open: "プルリクエストを作る",
     onlyBranch: "ブランチを送りました。プルリクエストは、リポジトリのある場所で作ってください。",
     unasked: "許可済みのリポジトリなので、確認なしで公開しました",
+    listed: "検証の結果は、プルリクエストの説明にも入ります",
     takesIn: (base) =>
       `${base}にマージされたほかの人の変更も取り込みます。下に出ているのは、このプルリクエストが変えるすべての内容です。`,
     conflicts: (files) => `${files.join("、")}では同じ箇所が変更されていました。どう解消したかを確かめてください。`,
@@ -497,7 +496,7 @@ export const ja: Texts = {
     onComments: {
       label: "プルリクエストに自動で対応する",
       begins: "チェックの失敗、競合、開発メンバーのコメントに対応します。公開前には確認します。",
-      publishes: "チェックの失敗、競合、開発メンバーのコメントに対応します。テスト済みなら確認せず公開します。",
+      publishes: "チェックの失敗、競合、開発メンバーのコメントに対応します。検証済みなら確認せず公開します。",
       paused: "自動実行を止めている間は始めません。",
       "used-up": "今日のトークンを使い切ったので、続きは明日始めます。",
       stuck: "何度か直してもチェックが通らないので、あなたを待っています。",
@@ -507,7 +506,7 @@ export const ja: Texts = {
   fix: {
     label: "対応が必要",
     ask: (names) => `${names.join("と")} をどうしますか？`,
-    conflicts: "ほかの人がマージした変更を手元に取り込み、競合を解消してテストします。",
+    conflicts: "ほかの人がマージした変更を手元に取り込み、競合を解消して検証します。",
     failed: "失敗したチェックのログを読んで直します。",
     comments: "新しいコメントを読んで対応します。",
     result: "直した内容は、同じプルリクエストに入ります。",
@@ -1993,7 +1992,7 @@ export const ja: Texts = {
     placeholder: "wiki.example.com か *.example.com",
     allow: "許可",
     ask: "必ず聞く",
-    askHint: "未テストの変更、上の一覧にないリポジトリへのプルリクエスト、サンドボックスの外で何かを削除、送信、公開するコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらのモードでも確認します。ここに足したツールも、ほかで許可していても毎回確認します。",
+    askHint: "未検証の変更、上の一覧にないリポジトリへのプルリクエスト、サンドボックスの外で何かを削除、送信、公開するコマンド、新しい専門家、自動で始まる仕事、専門家が書き残す内容は、どちらのモードでも確認します。ここに足したツールも、ほかで許可していても毎回確認します。",
     askedSince: (since) => `${since}から`,
     askAbout: "必ず聞くツール",
     changes: (server) => `${server}: 「読むだけ」と示していないツールすべて`,
@@ -2028,16 +2027,16 @@ export const ja: Texts = {
     reason: (reason) => {
       switch (reason.kind) {
         case "missed":
-          return `${reason.requests}件の依頼で、このPCではテストに合格したのに、GitHubのチェックが失敗しました`;
+          return `${reason.requests}件の依頼で、このPCでは検証できていたのに、GitHubのチェックが失敗しました`;
         case "unsteady":
           return `同じファイルのまま、成功したり失敗したりしました: ${reason.commands.join("、")}`;
         case "untested":
-          return `最近の${reason.requests}件の依頼で、変更がテストされていませんでした`;
+          return `最近の${reason.requests}件の依頼で、変更が検証されていませんでした`;
         case "grown":
           return `リポジトリに新しく加わったもの: ${reason.files.join("、")}`;
         case "slow": {
           const { seconds, before } = reason;
-          const now = `1回の変更のテストに、約${inMinutes(seconds)}分かかっています`;
+          const now = `1回の変更の検証に、約${inMinutes(seconds)}分かかっています`;
           return before === undefined ? now : `${now}（以前は約${inMinutes(before)}分）`;
         }
       }

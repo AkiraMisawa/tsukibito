@@ -7,7 +7,7 @@ import { git } from "../server/git.ts";
 import { card, page } from "./browser.ts";
 import { copy, lines, openCopy, show } from "./changed-copy.ts";
 import { FIRST, post, restartWith } from "./harness.ts";
-import { passTests, propose } from "./published.ts";
+import { propose, verifyChange } from "./published.ts";
 
 const file = (name: string) => card().locator(".changed-files details").filter({ has: page.locator(`b:text-is("${name}")`) });
 /** The lines of a file that are new or gone, with their numbers */
@@ -22,10 +22,10 @@ const changed = (name: string) =>
     );
 
 /** Has the expert ask whether what is in its copy may go out. */
-async function askToPublish(id: string): Promise<void> {
+async function askToPublish(id: string, isVerified = true): Promise<void> {
   const change = { title: "Round prices", description: "As asked", branch: "round" };
   await restartWith({ words: ["Published"], calls: [propose(change)] });
-  await passTests(id);
+  if (isVerified) await verifyChange(id);
   await post(`/api/chats/${id}/messages`, { text: "Publish it", model: FIRST });
   await show(id);
   await card().getByText("May I open a pull request").waitFor();
@@ -97,4 +97,12 @@ test("every file has its own difference, whatever the ones before are", { tags: 
     ["c", "changed", "@@ -1,2 +1,2 @@\n-c\n+C\n "],
     ["d", "added", "new file mode 100644\n@@ -0,0 +1 @@\n+d"],
   ]);
+});
+
+test("the card says so if nobody has named what has to hold", { tags: ["DEV-27"] }, async () => {
+  const id = await openCopy({ "price.py": "1\n" });
+  writeFileSync(copy("price.py"), "2\n");
+  await askToPublish(id, false);
+  const notice = card().getByRole("region", { name: "What was verified" }).locator(".notice");
+  expect(await notice.innerText()).toMatch(/^Not verified\s+The expert hasn't named what has to hold for this change\.$/);
 });
