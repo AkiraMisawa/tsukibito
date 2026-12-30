@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { FileBeside } from "../shared/namedFiles.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { fetchNamedFile, namedCopyLink, toProblem } from "./api.ts";
@@ -10,13 +10,17 @@ import { ShownFile } from "./SentView.tsx";
 import { formatSize } from "./size.ts";
 import { useEscape } from "./useEscape.ts";
 
+const CodeText = lazy(() => import("./CodeText.tsx"));
+
 type Props = {
   file: OpenFile;
+  /** Loads the file again when it changes, because somebody can have written to it. */
+  stamp: string;
   onClose: () => void;
 };
 
 /** A file that a message names, beside the conversation. It is for those that the app shows nowhere else. */
-export function FilePane({ file: { chat, name }, onClose }: Props) {
+export function FilePane({ file: { chat, name }, stamp, onClose }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.project;
   const language = useLanguage();
@@ -27,13 +31,17 @@ export function FilePane({ file: { chat, name }, onClose }: Props) {
   useEffect(() => {
     let current = true;
     fetchNamedFile(chat, name).then(
-      (file) => current && setFile(file),
+      (file) => {
+        if (!current) return;
+        setFile(file);
+        setProblem(null);
+      },
       (error) => current && setProblem(toProblem(error)),
     );
     return () => {
       current = false;
     };
-  }, [chat, name]);
+  }, [chat, name, stamp]);
 
   const title = file?.name ?? name;
   const { close } = allTexts.checks;
@@ -50,11 +58,13 @@ export function FilePane({ file: { chat, name }, onClose }: Props) {
       </header>
       <div className="scroll">
         {problem && <p className="notice">{explain(allTexts, problem)}</p>}
-        {file && (
+        {!problem && file && (
           <>
             <div className="file-bar">
               <small>
-                {formatMoment(file.modifiedAt, language)} · {formatSize(file.size, language)}
+                {[file.inCopy, formatMoment(file.modifiedAt, language), formatSize(file.size, language)]
+                  .filter(Boolean)
+                  .join(" · ")}
               </small>
               <div className="choices">
                 <a className="plain" href={namedCopyLink(chat, name)} download={file.name}>
@@ -62,10 +72,22 @@ export function FilePane({ file: { chat, name }, onClose }: Props) {
                 </a>
               </div>
             </div>
-            <ShownFile name={file.name} address={namedCopyLink(chat, name)} isImage={file.isImage} shown={file} />
+            {isCode(file) ? (
+              <>
+                {file.cut && <p className="notice">{texts.cut}</p>}
+                <Suspense>
+                  <CodeText name={file.name} text={file.text!} lines={file.lines} />
+                </Suspense>
+              </>
+            ) : (
+              <ShownFile name={file.name} address={namedCopyLink(chat, name)} isImage={file.isImage} shown={file} />
+            )}
           </>
         )}
       </div>
     </aside>
   );
 }
+
+/** Whoever goes to a line wants to see it as it is written. */
+const isCode = ({ name, text, lines }: FileBeside) => text !== null && (!!lines || !/\.(?:md|[ct]sv)$/i.test(name));

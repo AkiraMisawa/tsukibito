@@ -2976,6 +2976,11 @@ footer.sending {
   --width: var(--file-width, 50cqw);
 }
 
+/* The library has its own room around the lines. */
+.code-text {
+  margin: 0 -16px;
+}
+
 .checks li {
   padding: 6px 0;
   border-top: 1px solid var(--rule);

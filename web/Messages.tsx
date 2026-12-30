@@ -475,7 +475,11 @@ function PartText({ part, chat }: { part: AddedPart; chat?: string }) {
   if ("change" in part) {
     return (
       <>
-        <b>{nameLines(part.change, part.lines)}</b>
+        <b>
+          <FileName name={part.gone ? part.change : `${part.change}:${part.lines}`} chat={chat}>
+            {nameLines(part.change, part.lines)}
+          </FileName>
+        </b>
         <code>{part.text}</code>
       </>
     );

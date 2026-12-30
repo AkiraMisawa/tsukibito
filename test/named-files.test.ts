@@ -1,11 +1,14 @@
-import { existsSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
 import { canBeFile, type FileBeside, type NamedFiles } from "../shared/namedFiles.ts";
 import type { SentFile } from "../shared/projects.ts";
-import { addExpert, addGivenFolder } from "./folders.ts";
+import { copy, lines, OPEN } from "./changed-copy.ts";
+import { startFakeForge } from "./fake-forge.ts";
+import { addExpert, addGivenFolder, write } from "./folders.ts";
 import { app, createChat, FIRST, get, home, host, ORIGIN, post, restartWith, settle } from "./harness.ts";
+import { addDeveloper, say } from "./published.ts";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -123,4 +126,59 @@ test("only what can be the name of a file is looked for", { tags: ["SCREEN-29"] 
   const others = ["", "count()", "https://wiki.invalid/a.md", "mailto:a@wiki.invalid", "#project/a", "a.md\nb.md", `${"a".repeat(500)}.md`];
   expect(files.filter(canBeFile)).toEqual(files);
   expect(others.filter(canBeFile)).toEqual([]);
+});
+
+test("the app finds the code that a conversation names, and nothing beside it", { tags: ["DEV-43"] }, async () => {
+  addDeveloper(await startFakeForge({ files: { "src/price.py": lines(60), "docs/readme.md": "# Prices\n", "main.py": "1\n" } }));
+  await restartWith({ words: ["ok"], calls: [OPEN] });
+  const id = await createChat({ expert: "dev" });
+  await say(id);
+  const beside = { kind: "beside" };
+  const names = [
+    "src/price.py",
+    "./src/price.py",
+    "pricer/src/price.py",
+    copy("src", "price.py"),
+    "src/price.py:42",
+    "src/price.py:42-50",
+    "src/price.py:42:7",
+    "src/price.py#L42-L50",
+    "docs/readme.md:1",
+    "main.py:1",
+    "pricer/main.py:1-2",
+  ];
+  const secret = write("secret.txt", "KEY=1");
+  // Windows lets only administrators make links to files.
+  if (process.platform !== "win32") symlinkSync(join(home, "config.json"), copy("link.json"));
+  symlinkSync(home, copy("folder"), "junction");
+  symlinkSync(copy(".git"), copy("kept"), "junction");
+  const others = [
+    "price.py",
+    "src",
+    "src/gone.py:42",
+    "gone.py:42",
+    ".git/config",
+    "src/../.git/config",
+    copy(".GIT", "config"),
+    "link.json",
+    "folder/secret.txt",
+    "kept/config",
+    "../../secret.txt",
+    secret,
+  ];
+  expect(await find(id, [...names, ...others])).toEqual(Object.fromEntries(names.map((name) => [name, beside])));
+
+  const read = (chat: string, name: string) => get<FileBeside>(pathOf(chat, name));
+  const code = { name: "price.py", inCopy: "pricer/src/price.py", text: lines(60) };
+  expect(await read(id, "src/price.py")).toMatchObject(code);
+  expect(await read(id, "src/price.py:42")).toMatchObject({ ...code, lines: [42, 42] });
+  expect(await read(id, "src/price.py:42:7")).toMatchObject({ ...code, lines: [42, 42] });
+  expect(await read(id, "src/price.py#L42-L50")).toMatchObject({ ...code, lines: [42, 50] });
+
+  // Whoever has asked for it speaks of the same files.
+  const asker = await createChat({});
+  expect(await find(asker, names)).toEqual({});
+  const { requests } = await host.agent;
+  requests.set(id, { ...requests.get(id)!, askedBy: { chatId: asker, callId: "1" } });
+  expect(await read(asker, "src/price.py:42-50")).toMatchObject({ ...code, lines: [42, 50] });
 });
