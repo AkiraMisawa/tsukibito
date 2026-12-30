@@ -2,6 +2,7 @@ import { processFile } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Compared } from "../shared/chat.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import { Difference } from "./ChangeView.tsx";
 import { LOOK, useLibraryTexts } from "./differenceLook.ts";
 
@@ -21,8 +22,9 @@ export default function PatchDifference({ path, patch, load }: Props) {
   useEffect(() => {
     load?.().then(setTexts, () => setTexts(null));
   }, []);
-  const parts = useMemo(() => (texts === undefined ? null : read(path, patch, texts)), [path, patch, texts]);
-  if (!parts) return <Difference text={patch} />;
+  const shown = useMemo(() => showUnseen(patch), [patch]);
+  const parts = useMemo(() => (texts === undefined ? null : read(path, shown, texts)), [path, shown, texts]);
+  if (!parts) return <Difference text={shown} />;
   return (
     <>
       {parts.about && <pre className="content">{parts.about}</pre>}
@@ -42,7 +44,7 @@ function read(path: string, patch: string, texts: Compared | null) {
   const lines = patch.slice(start);
   // It leaves out what has no mark, such as that a file becomes a link.
   if (start === -1 || lines.split("\n").some((line) => !/^[-+ @\\]/.test(line))) return null;
-  const version = (contents: string | null | undefined) => (contents ? { name: path, contents } : undefined);
+  const version = (contents: string | null | undefined) => (contents ? { name: path, contents: showUnseen(contents) } : undefined);
   const files = texts && { oldFile: version(texts.before), newFile: version(texts.after) };
   try {
     const difference = processFile(`--- a\n+++ b\n${lines}`, { ...files, throwOnError: true })!;

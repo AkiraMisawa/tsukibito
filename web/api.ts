@@ -850,9 +850,15 @@ export async function fetchNamedFile(chatId: string, name: string): Promise<File
 export const namedCopyLink = (chatId: string, name: string) =>
   `/api/chats/${chatId}/named-file/copy?${new URLSearchParams({ name })}`;
 
-/** A changed file of a copy, before and after. null if it can't be shown */
-export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<Compared | null> {
+/** A changed file of a copy, before and after. null if it can't be shown. `withoutSpaces` is as in `ChangedFile` */
+export async function fetchTexts(
+  chatId: string,
+  repository: string,
+  texts: ChangedText,
+  withoutSpaces = false,
+): Promise<Compared | null> {
   const wanted = new URLSearchParams(Object.entries(texts).flatMap(([name, hash]) => (hash ? [[name, hash]] : [])));
+  if (withoutSpaces) wanted.set("withoutSpaces", "");
   return (await request(`/api/chats/${chatId}/changes/${encodeURIComponent(repository)}?${wanted}`)).json();
 }
 

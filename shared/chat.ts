@@ -259,6 +259,8 @@ type InRepository = {
 /** What changes in a file */
 export type FileChange = {
   path: string;
+  /** Its path before, if it has moved or has another name */
+  from?: string;
   state: "added" | "changed" | "deleted";
   /** Lines */
   added: number;
@@ -273,6 +275,8 @@ export type FileChange = {
 export type ChangedFile = Omit<FileChange, "content"> & {
   /** How many changes there are in it. Lines that follow each other count as one */
   count: number;
+  /** The numbers without what differs only in spaces, tabs or line ends. Not set if there is no such change */
+  withoutSpaces?: Pick<FileChange, "added" | "removed"> & { count: number };
 };
 
 /** A file before and after its change. null where it doesn't exist */

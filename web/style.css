@@ -3005,25 +3005,36 @@ footer.sending {
 }
 
 .changes > header {
-  flex-wrap: wrap;
   justify-content: start;
   gap: 0 12px;
 }
 
 .changes > header > .choices {
   gap: 0 14px;
-  margin-left: auto;
 }
 
-@container changes (max-width: 26rem) {
-  .changes > header > .choices {
-    order: 1;
-    margin: 0;
-    padding-bottom: 6px;
+/* They get a line of their own, so that the button that closes the pane stays in its corner. */
+@container changes (max-width: 50rem) {
+  .changes > header {
+    flex-wrap: wrap;
   }
 
-  .changes > header > .icon {
-    margin-left: auto;
+  .changes > header > .choices {
+    order: 1;
+    flex-basis: 100%;
+    padding-bottom: 6px;
+  }
+}
+
+@container changes (min-width: 42rem) {
+  .changes > header:not(:has(> .choices > :nth-child(4))) {
+    flex-wrap: nowrap;
+  }
+
+  .changes > header > .choices:not(:has(> :nth-child(4))) {
+    order: 0;
+    flex-basis: auto;
+    padding-bottom: 0;
   }
 }
 
@@ -3169,6 +3180,7 @@ footer.sending {
 }
 
 .changes summary {
+  grid-template-columns: 0.75rem 1.15rem minmax(0, 1fr) auto;
   position: sticky;
   z-index: 2;
   top: 0;
@@ -3176,6 +3188,20 @@ footer.sending {
   border-radius: 0;
   background: var(--side);
   cursor: pointer;
+}
+
+/* It points down while the file is open. */
+.changes summary::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid var(--dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.changes details[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
 }
 
 .line-counts {

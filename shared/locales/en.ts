@@ -442,13 +442,21 @@ export const en = {
     files: (count: number) => (count === 1 ? "1 changed file" : `${count} changed files`),
     added: (lines: number) => (lines === 1 ? "1 line added" : `${lines} lines added`),
     removed: (lines: number) => (lines === 1 ? "1 line removed" : `${lines} lines removed`),
-    states: { added: "New", changed: "Changed", deleted: "Deleted" },
+    states: { added: "New", changed: "Changed", deleted: "Deleted", moved: "Moved" },
     writing: "is being written",
     follow: "Follow the work",
     split: "Side by side",
+    ignoreSpaces: "Ignore spaces",
+    openAll: "Open all",
+    closeAll: "Close all",
     close: "Close",
     none: "Nothing is different from what was published last.",
     noText: "This file is too long to show here, or it isn't text.",
+    /** About a file that has only moved, or that can now be run as a program */
+    sameText: "What the file says is the same.",
+    onlySpaces: "Only spaces, tabs or line ends are different.",
+    /** `names` are such as "U+200B, U+202E" */
+    unseen: (names: string) => `Characters that nobody sees have come into this file: ${names}`,
     /** In the differences. The first one gets a number */
     unchanged: "{count, plural, one {# unchanged line} other {# unchanged lines}}",
     showAll: "Show all",

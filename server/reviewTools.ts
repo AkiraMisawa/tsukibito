@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { FileChange } from "../shared/chat.ts";
 import { readPatch } from "../shared/patch.ts";
 import { hasPlace } from "../shared/reviews.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers } from "./answers.ts";
 import type { OpenedPullRequest } from "./codeReviews.ts";
@@ -141,10 +142,10 @@ function describeRules({ rules: all, target: { branch, commit } }: OpenedPullReq
 function numbered(files: FileChange[]): string {
   let left = MAX_ALL;
   return files
-    .map(({ path, added, removed, content }) => {
-      const head = `## ${path} (+${added} -${removed})`;
+    .map(({ path, from, added, removed, content }) => {
+      const head = `## ${path} (${from ? `was ${from}, ` : ""}+${added} -${removed})`;
       const text = readPatch(content!)
-        .map(({ mark, text, old, new: now }) => (mark === "@" || !mark ? text : `${now ?? old}${mark}${text}`))
+        .map(({ mark, text, old, new: now }) => (mark === "@" || !mark ? text : `${now ?? old}${mark}${showUnseen(text)}`))
         .join("\n");
       if (text.length > Math.min(left, MAX_FILE)) return `${head}\nToo long to show here`;
       left -= text.length;

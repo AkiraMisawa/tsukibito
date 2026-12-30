@@ -6,23 +6,31 @@ type Props = {
   isWritten?: boolean;
 };
 
-/** A file that is different: whether it is new or gone, its name, and how many lines */
+/** A file that is different: whether it is new or gone, its name, also before if it has moved, and how many lines */
 export function FileLine({ file, isWritten = false }: Props) {
   const texts = useTexts().changes;
-  const [name, ...folders] = file.path.split("/").reverse();
-  const state = texts.states[file.state];
+  const { path, from } = file;
+  const [folder, name] = split(path);
+  const state = from ? "moved" : file.state;
   return (
     <>
-      <span className="kind" role="img" aria-label={state} title={state}>
-        {{ added: "A", changed: "M", deleted: "D" }[file.state]}
+      <span className="kind" role="img" aria-label={texts.states[state]} title={texts.states[state]}>
+        {{ added: "A", changed: "M", deleted: "D", moved: "R" }[state]}
       </span>
-      <span className="path" title={file.path}>
+      <span className="path" title={from ? `${path} ← ${from}` : path}>
         <b>{name}</b>
-        {isWritten && <em> {texts.writing}</em>} <small>{folders.reverse().join("/")}</small>
+        {isWritten && <em> {texts.writing}</em>}
+        {from && <small> ← {split(from)[0] === folder ? split(from)[1] : from}</small>} <small>{folder}</small>
       </span>
       {file.texts && <Lines of={[file]} />}
     </>
   );
+}
+
+/** The folder and the name of a file */
+function split(path: string): [folder: string, name: string] {
+  const end = path.lastIndexOf("/");
+  return [path.slice(0, Math.max(end, 0)), path.slice(end + 1)];
 }
 
 /** How many lines are new in some files, and how many are gone */
