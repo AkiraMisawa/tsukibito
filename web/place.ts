@@ -146,8 +146,13 @@ export function usePlace(): { place: Place; address: string } {
   const read = () => ({ place: readPlace(), address: location.hash });
   const [shown, setShown] = useState(read);
   useEffect(() => {
-    const onHashChange = () => setShown(read());
+    const onHashChange = () => {
+      const now = read();
+      setShown((shown) => (shown.address === now.address ? shown : now));
+    };
     addEventListener("hashchange", onHashChange);
+    // The address can have changed after the first drawing, when nobody listened yet.
+    onHashChange();
     return () => removeEventListener("hashchange", onHashChange);
   }, []);
   return shown;

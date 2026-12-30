@@ -532,6 +532,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-28** Escape closes a file or a task that is open beside a page, as its button does. If something else has opened after it, such as **DEV-31**, each press closes one of them, the last one first. A text field and a spreadsheet in what is open keep the key for themselves.
 - **SCREEN-29** The name of a file in a conversation opens it with a press: in a reply, as code or as a link, above a message that it was attached to, and in what a message quotes. That holds for the files of the project, what the expert knows, what was attached, and what is in a folder that the user has given to the project or the expert. A name can be a complete path. It opens beside the conversation, but outside of a project, what an expert knows opens on its own page. Back and Escape lead to the thread in which it was opened. A name that the app can't open stays a text. No model is asked.
 - **SCREEN-30** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
+- **SCREEN-31** A link works as soon as the user sees it, also while the app is still starting.
 
 ## Desktop app
 
