@@ -248,7 +248,8 @@ export function requestTools(
       "finish_request",
       "Mark the current request as done and leave a conclusion for the list of requests",
       task?.asker ? result : (result.omit({ reply: true }) as typeof result),
-      ({ conclusion, reply }, { chatId }) => {
+      async ({ conclusion, reply }, { chatId }) => {
+        await agent.checkDone(chatId);
         agent.finishRequest(chatId, conclusion, reply);
         return withSteps(agent, chatId, "Marked as done");
       },
@@ -268,7 +269,7 @@ export function requestTools(
       : []),
     ...(workspace
       ? [
-          ...conditionTools(agent, id, others.map((other) => other.id)),
+          ...conditionTools(agent, id, others.map((other) => other.id), asker === undefined),
           ...repositoryTools(agent, repositories, workspace.id),
           ...webAppTools(agent, repositories, workspace),
           ...pullRequestTools(agent),

@@ -24,12 +24,12 @@ export function EvidenceList({ evidence, name }: Props) {
       {earlier.map((each) => (
         <Folded
           key={each.id}
-          summary={`${texts.earlier(formatMoment(each.at, language))}: ${each.holds ? texts.holds : texts.fails} · ${each.said}`}
+          summary={`${texts.earlier(formatMoment(each.at, language))}: ${each.holds ? texts.holds : texts.fails} · ${each.said || texts.looked}`}
         >
           <EvidenceView evidence={{ ...each, outdated: undefined }} name={name} />
         </Folded>
       ))}
-      <p className="dim small">{texts.keptByApp}</p>
+      {evidence.some(({ byUser }) => !byUser) && <p className="dim small">{texts.keptByApp}</p>}
     </>
   );
 }
@@ -47,20 +47,21 @@ function Folded({ summary, children }: { summary: string; children: ReactNode })
 
 type ViewProps = { evidence: Evidence; name: string };
 
-function EvidenceView({ evidence: { id, holds, said, at, outdated }, name }: ViewProps) {
+function EvidenceView({ evidence: { id, holds, byUser, said, at, outdated }, name }: ViewProps) {
   const texts = useTexts().conditions.evidence;
   const language = useLanguage();
   /** undefined while they are being read, null if they are gone */
   const [details, setDetails] = useState<EvidenceDetails | null>();
 
   useEffect(() => {
+    if (byUser) return;
     let current = true;
     const show = (found: EvidenceDetails | null) => current && setDetails(found);
     fetchEvidence(id).then(show, () => show(null));
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, byUser]);
 
   const result = holds ? texts.holds : texts.fails;
   return (
@@ -70,8 +71,8 @@ function EvidenceView({ evidence: { id, holds, said, at, outdated }, name }: Vie
         <dd className={holds ? undefined : "bad"}>{outdated ? texts.outdated(result) : result}</dd>
         <dt>{texts.at}</dt>
         <dd>{formatMoment(at, language)}</dd>
-        <dt>{texts.said(name)}</dt>
-        <dd>{said}</dd>
+        <dt>{byUser ? texts.byUser : texts.said(name)}</dt>
+        <dd>{said || texts.looked}</dd>
       </dl>
       {details === null && <p className="dim">{texts.gone}</p>}
       {details?.ran.map((ran, index) => <RanView key={index} ran={ran} />)}

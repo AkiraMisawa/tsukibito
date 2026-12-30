@@ -1002,7 +1002,7 @@ li:nth-child(3n) .eyes {
   margin-top: 6px;
 }
 
-.condition-box form input {
+:is(.condition-box form, .looking) input {
   flex: 1;
   min-width: 0;
   min-height: var(--control);
@@ -1031,6 +1031,24 @@ li:nth-child(3n) .eyes {
 
 .panel.condition .scroll > p {
   margin: 0 0 8px;
+}
+
+.looking {
+  display: grid;
+  gap: 8px;
+}
+
+.looking :is(h4, p, .choices) {
+  margin: 0;
+}
+
+.looking h4 {
+  margin-top: 8px;
+}
+
+.looking label {
+  display: grid;
+  gap: 2px;
 }
 
 .condition dl {
@@ -1591,6 +1609,16 @@ button.go-on {
   margin: 0 -8px;
   padding: 0;
   list-style: none;
+}
+
+/* What an expert has tried to verify a condition, and those that have no evidence */
+.question :is(.tried, .notice ul) {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.question :is(h4, .notice, .said) {
+  margin: 0;
 }
 
 /* One box with a line between the choices */

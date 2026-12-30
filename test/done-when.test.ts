@@ -87,13 +87,16 @@ test("the conditions stay as long as the pull request is open", { tags: ["DEV-39
   await restartWith({
     words: ["ok"],
     calls: [
-      ...[name(byTest), FINISH],
-      ...[name(byTime), FINISH].map((call) => ({ ...call, by: AGAIN })),
+      name(byTest),
+      { ...name(byTime), by: AGAIN },
       { ...name(byTime), by: "Once more" },
     ],
   });
+  const finish = () => post(`/api/chats/${id}/finish`, {});
   await say(id, "It fails at the money");
+  await finish();
   await say(id, AGAIN);
+  await finish();
   expect((await listsOf(id)).map(wantedIn)).toEqual([[ATM, FAST]]);
 
   Object.assign(forge.pullRequests[0]!, { state: "closed", merged_at: new Date().toISOString() });

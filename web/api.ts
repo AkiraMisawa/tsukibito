@@ -16,7 +16,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Checkup } from "../shared/checkups.ts";
-import type { EvidenceDetails } from "../shared/conditions.ts";
+import type { EvidenceDetails, Way } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
@@ -776,8 +776,14 @@ export async function answerInquiry(
   id: string,
   answers: string[],
   from?: string,
+  way?: Way,
 ): Promise<void> {
-  await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from });
+  await send("POST", `/api/chats/${chatId}/inquiry`, { id, answers, from, way });
+}
+
+/** The user has looked themselves whether a condition holds. `text` is what whoever works on it hears. */
+export async function noteLook(chatId: string, condition: string, seen: { holds: boolean; said: string; text: string }): Promise<void> {
+  await send("POST", `/api/chats/${chatId}/conditions/${condition}/evidence`, seen);
 }
 
 /** `sha` is the commit that the user has seen. */

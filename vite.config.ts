@@ -51,6 +51,7 @@ const SHARED_TESTS = [
   "tokens",
   "triggers",
   "usage",
+  "unverified",
   "web-app-tools",
 ].map((name) => `test/${name}.test.ts`);
 const CLAUDE_TESTS = "test/claude.test.ts";

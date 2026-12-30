@@ -105,7 +105,7 @@ function Peek({ thread, project, files = [] }: Omit<Props, "isOpen">) {
           </a>
         )}
         <a className="button" href={chatLink(thread.id)}>
-          {firstQuestion(thread) ? texts.answer : texts.open}
+          {firstQuestion(thread, allTexts) ? texts.answer : texts.open}
         </a>
       </p>
     </>

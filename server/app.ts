@@ -150,7 +150,14 @@ const replySchema = saidSchema.extend(fromSchema.shape).refine(hasContent);
 const inquiryAnswerSchema = z.strictObject({
   id: z.string().min(1),
   answers: z.array(z.string().trim().min(1)).min(1),
+  way: z.enum(["allow", "drop"]).optional(),
   from: z.string().min(1).optional(),
+});
+/** `text` is what whoever works on it hears. */
+const seenSchema = z.strictObject({
+  holds: z.boolean(),
+  said: z.string().trim().max(MAX_CONDITION),
+  text: z.string().trim().min(1),
 });
 
 /** `from` is the conversation of tsukibito in which the user allows it, if it isn't the one of the steps. */
@@ -986,6 +993,12 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.delete("/api/chats/:id/conditions/:condition", async (c) => {
     (await host.agent).conditions.drop(c.req.param("id"), c.req.param("condition"));
     return c.body(null, 204);
+  });
+
+  app.post("/api/chats/:id/conditions/:condition/evidence", async (c) => {
+    const { id, condition } = c.req.param();
+    await (await host.agent).noteLook(id, condition, await readBody(c, seenSchema));
+    return c.body(null, 202);
   });
 
   app.post("/api/chats/:id/title-suggestion", async (c) =>

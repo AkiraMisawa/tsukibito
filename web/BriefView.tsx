@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { composeBrief, type Brief, type BriefPart } from "../shared/brief.ts";
 import type { ChatSummary } from "../shared/chat.ts";
+import type { Way } from "../shared/conditions.ts";
 import { localDay, minutesOf, toTime } from "../shared/days.ts";
 import { makePlan, plannedAt, putOff } from "../shared/plan.ts";
 import type { Task, TaskEdit } from "../shared/tasks.ts";
 import { answerInquiry, changeTask, closeInquiry } from "./api.ts";
+import { BlockedCard } from "./BlockedCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
 import { useTexts } from "./language.ts";
 import { Line } from "./Messages.tsx";
 import { usePeople, workerOn } from "./people.ts";
-import { briefSettingsLink, pageLink, tasksLink } from "./place.ts";
+import { briefSettingsLink, chatLink, pageLink, tasksLink } from "./place.ts";
 import type { Said } from "./replies.ts";
 import { ChatList } from "./StartPage.tsx";
 import { TaskEdits } from "./TaskEdits.tsx";
@@ -93,15 +95,19 @@ export function BriefView(props: Props) {
   function renderQuestion({ id, request, inquiry }: ChatSummary) {
     if (!inquiry || !asksInBrief(brief, inquiry.id)) return null;
     const { name } = people(workerOn(request));
+    const { blocked } = inquiry;
+    const place = `${id} inquiry ${inquiry.id}`;
+    const answer = (answers: string[], way?: Way) =>
+      void answerInquiry(id, inquiry.id, answers, chatId ?? undefined, way).then(onChange).catch(onError);
+    const ask = (text: string) => onAsk({ text, name, request: id });
+    const onClose = () => void closeInquiry(id, inquiry.id).then(onChange).catch(onError);
+    if (!blocked) return <InquiryCard {...{ place, inquiry, onClose }} onAnswer={(answers) => answer(answers)} onAsk={ask} />;
     return (
-      <InquiryCard
-        place={`${id} inquiry ${inquiry.id}`}
-        inquiry={inquiry}
-        onAnswer={(answers) =>
-          void answerInquiry(id, inquiry.id, answers, chatId ?? undefined).then(onChange).catch(onError)
-        }
-        onAsk={(text) => onAsk({ text, name, request: id })}
-        onClose={() => void closeInquiry(id, inquiry.id).then(onChange).catch(onError)}
+      <BlockedCard
+        {...{ place, blocked, onClose }}
+        onAnswer={(text, way) => answer([text], way)}
+        look={{ href: chatLink(id) }}
+        onAsk={ask}
       />
     );
   }
