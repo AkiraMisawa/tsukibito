@@ -777,7 +777,7 @@ a.chat-chip:hover {
   color: var(--alert);
 }
 
-.mark.waiting {
+.mark:is(.waiting, .late) {
   background: var(--wait);
   stroke: var(--ground);
 }
@@ -5683,6 +5683,114 @@ i.meeting {
 
 .switch[aria-checked="true"]::after {
   translate: 0.48rem 0;
+}
+
+/* What has come of a week */
+
+.week-page > section {
+  margin-top: 12px;
+}
+
+.week-page > section > h2,
+.week-page > section > .day-title {
+  border-bottom: 1px solid var(--rule);
+}
+
+.week-page > section > .day-title > .tabs {
+  border: 0;
+}
+
+.week-page > section > .grid {
+  margin-top: 8px;
+}
+
+.week-page > section > p {
+  margin-top: 8px;
+}
+
+.week-items > li {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 8px 0;
+}
+
+.week-items > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.week-items .mark {
+  margin: 0.15rem 0 0;
+}
+
+.week-items > li > div > a {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.week-items > li > div > a:not(:hover) {
+  text-decoration: none;
+}
+
+.week-items p {
+  overflow-wrap: anywhere;
+}
+
+.week-items p.small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.week-items .crew + span {
+  margin-left: 0;
+}
+
+.week-items .needy {
+  color: var(--wait);
+}
+
+.week-items > li > small {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.9;
+}
+
+.week-items .made {
+  margin-top: 4px;
+}
+
+.run {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.report {
+  padding: 8px 14px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+}
+
+.report header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.report h3 {
+  margin-top: 10px;
+}
+
+.app .report ul {
+  padding-left: 1.3em;
+  list-style: disc;
 }
 
 /* What it all costs */

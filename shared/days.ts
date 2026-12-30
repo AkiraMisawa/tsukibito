@@ -8,6 +8,11 @@ export function localDay(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** Whether a text names a day that exists */
+export function isDay(text: string): boolean {
+  return /^\d{4}-\d\d-\d\d$/.test(text) && localDay(toDate(text)) === text;
+}
+
 /** Noon, because midnight doesn't exist on every day everywhere */
 export function toDate(day: string): Date {
   return new Date(`${day}T12:00:00`);

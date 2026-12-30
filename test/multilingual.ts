@@ -52,6 +52,13 @@ export const JAPANESE_MESSAGES = {
     more: "梨が合わなかった件、登録されていない箱をどう直せばいいかも在庫担当に聞いて。",
     other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
   },
+  /** What came of the week before, and how the user asks for it */
+  lastWeek: {
+    asker: "鈴木",
+    done: "西倉庫の梨の差を調べる",
+    conclusion: "梨24箱が、棚B7に置かれたまま登録されていない",
+    question: "先週、鈴木さんに頼まれてたやつって結局どうなった？",
+  },
   chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
   /** What should be different in the app */
   changeApp: {

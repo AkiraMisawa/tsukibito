@@ -5,6 +5,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
+import { isDay } from "../shared/days.ts";
 import { efforts } from "../shared/effort.ts";
 import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
@@ -785,6 +786,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     if (!MONTH.test(month)) throw new UserError("bad-request");
     const records = usage.read(month).map((record) => withCost(record, host.config.prices));
     return c.json({ months: usage.months(), records } satisfies UsageReport);
+  });
+
+  /** The week that a day is in */
+  app.get("/api/week", async (c) => {
+    const { day = "" } = c.req.query();
+    if (!isDay(day)) throw new UserError("bad-request");
+    return c.json(await host.read((agent) => agent.week(day)));
   });
 
   app.get("/api/chats", async (c) =>

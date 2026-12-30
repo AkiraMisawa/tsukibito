@@ -102,6 +102,12 @@ You can deal with it right there: answer a question, put off the task that makes
 
 At 8:30 on working days, a notification says that the brief is there, if the app is running and may notify you. The settings under **Tasks** have the time and what the brief is about.
 
+### The look back over a week
+
+**Look back** shows what has come of a week: what experts and you have finished, what is left and why, and how the automatic work ran. Go back week by week, or choose a single project. This costs no tokens either. On the first working day of a week, the morning brief sums up the one before.
+
+**Copy for a report** puts the week on the clipboard as a text for a mail or a report. Or ask tsukibito, such as "What happened to what Kim asked me for last week?"
+
 ## Experts
 
 An expert takes care of one kind of work. It is a folder of plain Markdown files.

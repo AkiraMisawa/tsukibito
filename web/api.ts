@@ -51,6 +51,7 @@ import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskEdit, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
+import type { Week } from "../shared/week.ts";
 
 class RequestError extends Error {
   readonly problem: Problem;
@@ -407,6 +408,11 @@ export async function pauseTriggers(paused: boolean): Promise<void> {
 /** `month` is yyyy-mm. */
 export async function fetchUsage(month: string): Promise<UsageReport> {
   return (await request(`/api/usage?${new URLSearchParams({ month })}`)).json();
+}
+
+/** The week that a day is in */
+export async function fetchWeek(day: string): Promise<Week> {
+  return (await request(`/api/week?${new URLSearchParams({ day })}`)).json();
 }
 
 export async function fetchModels(): Promise<Models> {

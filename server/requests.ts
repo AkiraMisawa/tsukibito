@@ -2,6 +2,7 @@ import type { PendingReplies, RequestOrigin } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
 import { isMeant } from "../shared/requestId.ts";
 import type { Steps } from "../shared/steps.ts";
+import type { Ending } from "../shared/week.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import type { Outgoing } from "./outbox.ts";
 
@@ -68,6 +69,8 @@ export type RequestRecord = {
   done: boolean;
   /** One line */
   conclusion?: string;
+  /** Each time that it was over, the first one first. `Requests` keeps them */
+  endings?: Ending[];
 };
 
 /**
@@ -82,6 +85,8 @@ export function goOn(record: RequestRecord): RequestRecord {
     steps: record.done ? undefined : record.steps,
   };
 }
+
+const isOver = (record: RequestRecord | undefined) => !!record && (record.done || !!record.tidied);
 
 /** What we know about requests to experts, by conversation id. The SDK keeps the conversations. */
 export class Requests {
@@ -124,8 +129,21 @@ export class Requests {
   }
 
   set(id: string, record: RequestRecord): void {
-    this.#records.set(id, record);
+    this.#records.set(id, { ...record, endings: this.#endingsOf(id, record) });
     this.#save();
+  }
+
+  /** What a week had is still known when a request goes on later, although it isn't done any more then. */
+  #endingsOf(id: string, record: RequestRecord): Ending[] | undefined {
+    const { endings = [] } = record;
+    const wasOver = isOver(this.#records.get(id));
+    const last = endings.at(-1);
+    const now = new Date().toISOString();
+    if (!isOver(record)) return last && !last.until ? endings.with(-1, { ...last, until: now }) : record.endings;
+    const { conclusion } = record;
+    if (!wasOver) return [...endings, { at: now, conclusion }];
+    // Nobody knows when it ended if that was before the app kept it.
+    return last && last.conclusion !== conclusion ? endings.with(-1, { ...last, conclusion }) : record.endings;
   }
 
   /**
