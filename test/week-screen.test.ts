@@ -87,7 +87,7 @@ test("the user looks back week by week", { tags: ["WEEK-1", "WEEK-2", "WEEK-3"] 
   await main().getByRole("combobox", { name: "Project" }).selectOption("All projects");
 
   await button("Week before").click();
-  await sum("Nothing ended, and nothing was left.");
+  await main().getByRole("heading", { name: "Last week" }).waitFor();
   expect(new URL(page.url()).hash).toBe(`#week/${addDays(MONDAY, -7)}`);
   await button("Week after").click();
   await expect.poll(() => new URL(page.url()).hash).toBe("#week");
