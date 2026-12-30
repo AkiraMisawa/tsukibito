@@ -76,6 +76,8 @@ export const configSchema = z.strictObject({
       fontFamily: z.string().min(1).optional(),
       /** The same for code, paths and the settings file */
       codeFontFamily: z.string().min(1).optional(),
+      /** Whether pointing at a reply shows what it has used */
+      replyUsage: z.boolean().default(false),
     })
     .prefault({})
     .meta(shownIn("appearance")),

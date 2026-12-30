@@ -2301,6 +2301,10 @@ export const en = {
         title: "Font for code",
         help: "Also for paths, changes to files and `config.json`.",
       },
+      "appearance.replyUsage": {
+        title: "Usage of each reply",
+        help: "Pointing at a reply shows its tokens, AI credits and model below it. Replies from before the app had this setting show nothing.",
+      },
       "shortcuts.list": {
         title: "List on the left",
         help: "Closes it and opens it again.",

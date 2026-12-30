@@ -853,6 +853,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/chats/:id/replies/:reply/usage", async (c) =>
+    c.json((await host.agent).replyUsage.of(c.req.param("id"), Number(c.req.param("reply")))),
+  );
+
   app.get("/api/chats/:id/part", async (c) =>
     c.json(await (await host.agent).readPart(c.req.param("id"))),
   );

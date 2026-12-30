@@ -119,6 +119,7 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
+import { ReplyUsage } from "./ReplyUsage.tsx";
 import { canFinish, describeActivity, describeProgress, describeWait } from "./requests.ts";
 import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
@@ -500,9 +501,9 @@ export function Talk(props: TalkProps) {
   }
 
   /** What a reply has read and changed of the knowledge of experts, once it is complete */
-  function renderNotes(key: ReplyKey | undefined, isBelow = false): ReactNode {
-    const from = chats.find(({ id }) => id === key?.chat);
-    const notes = from?.notes?.find(({ reply }) => reply === key!.reply);
+  function renderNotes(key: ReplyKey, isBelow = false): ReactNode {
+    const from = chats.find(({ id }) => id === key.chat);
+    const notes = from?.notes?.find(({ reply }) => reply === key.reply);
     if (!notes) return null;
     // A part has no place of its own in the list of threads.
     const thread = threads.get(from!.request?.helps ?? "") ?? from;
@@ -510,7 +511,7 @@ export function Talk(props: TalkProps) {
       <NotesLine
         notes={notes}
         linkTo={(note) => noteLink(note, thread)}
-        onForget={() => void act(() => forgetNotes(key!))}
+        onForget={() => void act(() => forgetNotes(key))}
       />
     );
     return isBelow ? line : (
@@ -519,6 +520,11 @@ export function Talk(props: TalkProps) {
         {line}
       </div>
     );
+  }
+
+  /** What a complete reply has used, if the user wants to see that */
+  function renderUsage(key: ReplyKey): ReactNode {
+    return settings?.appearance?.replyUsage && <ReplyUsage {...key} onError={report} />;
   }
 
   /** What whoever is in charge here has asked others, and what came of it, by the id of the call */
@@ -561,7 +567,7 @@ export function Talk(props: TalkProps) {
   }
 
   function renderAnswer(result: RequestResult) {
-    const { id, title, state, text, problem, files = [], replies = [] } = result;
+    const { id, title, state, text, problem, files = [], replies = [], reply = 0 } = result;
     const asked = chats.find((chat) => chat.id === id);
     const { waiting, failed } = texts.chats.results;
     // Whoever has just got an answer sees by themselves whether it asks something back.
@@ -569,8 +575,8 @@ export function Talk(props: TalkProps) {
     const note = problem ? `${failed} ${explain(texts, problem)}` : isAsking && waiting;
     return (
       <>
-        {replies.map((reply, index) => (
-          <OwnMessage key={index} message={reply} />
+        {replies.map((message, index) => (
+          <OwnMessage key={index} message={message} />
         ))}
         <Line
           person={people(workerOn(asked?.request))}
@@ -583,7 +589,8 @@ export function Talk(props: TalkProps) {
             <ReplyText text={text} writing={false} chat={id} />
           </div>
           {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
-          {result.reply && renderNotes({ chat: id, reply: result.reply }, true)}
+          {renderNotes({ chat: id, reply }, true)}
+          {renderUsage({ chat: id, reply })}
         </Line>
       </>
     );
@@ -1086,7 +1093,14 @@ export function Talk(props: TalkProps) {
           renderBrief={renderBrief}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
-            return isComplete && renderNotes(replyEnds.get(id));
+            const key = replyEnds.get(id);
+            if (!isComplete || !key) return null;
+            return (
+              <>
+                {renderNotes(key)}
+                {renderUsage(key)}
+              </>
+            );
           }}
           queue={chat.queue}
           queueNote={

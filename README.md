@@ -553,7 +553,7 @@ Permissions, the sandbox, MCP servers, accounts and everything about where your 
 
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows about how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". Point at the number, such as 28K, for the exact ones. You can save more:
+The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows about how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". Point at the number, such as 28K, for the exact ones. To see the same of each reply when you point at it, turn on **Settings > Appearance > Usage of each reply**. You can save more:
 
 - Choose **New topic** when something else has nothing to do with what was said before. Until a pause, all of that is sent again with every message
 - Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"
@@ -625,7 +625,7 @@ The page **Settings** explains every setting. The tab **JSON** next to it shows 
 - `$schema` leads to a file that the app writes. With it, VS Code completes names, explains them and marks mistakes
 - Changes apply without a restart, except for `port` and `startAtLogin`. While a reply is in progress, they wait until it is done
 - While the file has a mistake, the app keeps the last settings that worked, and the page shows the line
-- **Appearance** has the size of the text and the fonts, for example `"appearance": { "fontSize": 13, "fontFamily": "Meiryo", "codeFontFamily": "Cascadia Code" }`. Every font on the computer works
+- **Appearance** has the size of the text and the fonts, for example `"appearance": { "fontSize": 13, "fontFamily": "Meiryo", "codeFontFamily": "Cascadia Code" }`. Every font on the computer works. With `"replyUsage": true`, pointing at a reply shows what it has used
 
 ### MCP servers
 

@@ -485,6 +485,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
 - **USAGE-5** The settings of a project show what it has used in a month: the cost, how many of the tokens came from the cache, each conversation, and how many requests, pull requests and results came out of it. Below the model for tsukibito stands how much of this month is its conversations.
 - **USAGE-6** Where a number of tokens only gives an idea, it has two digits, such as 28K: below a conversation, for the month in the list on the left and in a project, beside the bars of the usage page, and for what a project adds. Pointing at the number below a conversation, or at a bar, shows the exact ones. Totals of the usage page, tables and limits are always exact.
+- **USAGE-7** With a setting, which is off at first, pointing at a reply shows below it how many tokens and AI credits that one has used, and with which model. This holds for conversations, threads, and the answers of experts between the replies of tsukibito, also after a restart. The app notes it for every reply, whatever the setting says.
 
 ## Screen
 
