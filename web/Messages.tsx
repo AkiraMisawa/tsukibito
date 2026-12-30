@@ -13,7 +13,7 @@ import {
 import type { Brief } from "../shared/brief.ts";
 import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
 import type { AddedPart } from "../shared/inquiries.ts";
-import type { AppEdit } from "../shared/operations.ts";
+import type { AppAction, AppEdit } from "../shared/operations.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import type { TaskEdit } from "../shared/tasks.ts";
 import { ChangeLine } from "./ChangeView.tsx";
@@ -69,7 +69,7 @@ type Props = {
   /** Shows what tsukibito has changed about the user's tasks */
   renderEdits: (edits: TaskEdit[]) => ReactNode;
   /** The same for the app */
-  renderAppEdits: (edits: AppEdit[]) => ReactNode;
+  renderAppEdits: (edits: AppEdit[], actions?: AppAction[]) => ReactNode;
   /** Shows what tsukibito has told at the beginning of a day */
   renderBrief: (brief: Brief) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
@@ -290,7 +290,7 @@ export function Messages(props: Props) {
         ) : message.edits ? (
           renderEdits(message.edits)
         ) : message.appEdits ? (
-          renderAppEdits(message.appEdits)
+          renderAppEdits(message.appEdits, message.appActions)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

@@ -211,7 +211,7 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
     case "expert":
       return <pre className="content">{question.content}</pre>;
     case "operation":
-      return <WantedEdits edits={question.edits} />;
+      return <WantedEdits edits={question.edits} actions={question.actions} />;
     case "command":
       return (
         <>

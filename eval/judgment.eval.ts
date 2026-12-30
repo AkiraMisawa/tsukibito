@@ -125,7 +125,7 @@ describe("tsukibito", () => {
     const taken: Step[] = [];
     vi.spyOn(agent, "operate").mockImplementation(async (_, steps) => {
       taken.push(...steps);
-      return { text: "Done", edits: [] };
+      return { text: "Done", edits: [], actions: [] };
     });
     await talk(undefined, messages.changeApp);
     expect(taken).toMatchObject([

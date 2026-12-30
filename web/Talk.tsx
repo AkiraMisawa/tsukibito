@@ -886,9 +886,10 @@ export function Talk(props: TalkProps) {
           renderEdits={(edits) => (
             <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
           )}
-          renderAppEdits={(edits) => (
+          renderAppEdits={(edits, actions) => (
             <AppEdits
               edits={edits}
+              actions={actions}
               overview={overview}
               settings={settings}
               models={models?.options}

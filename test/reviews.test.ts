@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
+import type { AppChanges, Step } from "../server/appDesk.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import type { ReviewView } from "../shared/reviews.ts";
 import { ANSWERS, startFakeForge, type FakeForge } from "./fake-forge.ts";
@@ -12,6 +13,7 @@ import {
   FIRST,
   get,
   home,
+  host,
   ORIGIN,
   patch,
   post,
@@ -173,6 +175,28 @@ test("drafts stand on lines of the difference, and the user has the last word", 
   expect(await texts()).toEqual(["Why digits?", "Keep this file"]);
   expect((await look(id)).summary).toBe("Two questions.");
   expect((await look(id)).files).toHaveLength(2);
+});
+
+test("drafts can be corrected by talk", { tags: ["OP-8", "REVIEW-2"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await review(forge);
+  const { appDesk } = await host.agent;
+  const asked: object[] = [];
+  const confirm = async ({ actions }: AppChanges) => {
+    asked.push(...actions);
+    return true;
+  };
+  const steps: Step[] = [
+    { do: "more", to: "PATCH /api/reviews/digits/comments/why a digit", value: '{"text":"Why digits?"}' },
+    { do: "more", to: "DELETE /api/reviews/digits/comments/four" },
+  ];
+  await appDesk.take(steps, { project: undefined, model: FIRST }, confirm);
+  const [{ title }] = await get<[ChatSummary]>("/api/chats");
+  expect(asked).toEqual([
+    { action: "change_comment", about: [title, "Why a digit?"], given: { text: "Why digits?" } },
+    { action: "remove_comment", about: [title, "Is four right?"], given: {} },
+  ]);
+  expect((await look(id)).comments.map(({ text }) => text)).toEqual(["Why digits?", "This was a word"]);
 });
 
 test("a comment can only stand where GitHub takes it", { tags: ["REVIEW-2"] }, async () => {

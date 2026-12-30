@@ -25,7 +25,6 @@ import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
-import type { AppEdit } from "../shared/operations.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Situation } from "../shared/plan.ts";
 import type { Problem } from "../shared/problems.ts";
@@ -53,7 +52,8 @@ import {
   withFeedback,
   withReport,
 } from "./appMessages.ts";
-import { AppDesk, isLook, type SettingsAccess, type Step } from "./appDesk.ts";
+import type { AppActions } from "./appActions.ts";
+import { type AppChanges, AppDesk, isLook, type SettingsAccess, type Step } from "./appDesk.ts";
 import { type Attachment, Attachments, isShown, type ShownFile, type Upload } from "./attachments.ts";
 import { READ_ATTACHMENT } from "./attachmentTool.ts";
 import { Browsers } from "./browsers.ts";
@@ -180,6 +180,8 @@ type AgentOptions = {
   permissions: () => Config["permissions"];
   tasks: Tasks;
   settings: SettingsAccess;
+  /** What the screens can do. The app has it once it listens. */
+  actions: () => AppActions;
   /** What the plan for the tasks is made for */
   situation: () => Promise<Situation>;
   /** What the user wants to hear at the beginning of a day */
@@ -302,7 +304,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, situation, briefParts, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, actions, situation, briefParts, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -387,7 +389,7 @@ export class Agent {
       const brief = composeBrief({ ...known, situation: now, parts: briefParts() });
       return { brief, lines: describeBrief(brief, known) };
     };
-    this.appDesk = new AppDesk({ agent: this, tasks, settings });
+    this.appDesk = new AppDesk({ agent: this, tasks, settings, actions });
     this.desk = new TaskDesk({ tasks, situation, leave: (id) => this.leaveTask(id) });
     this.helpers = new TaskHelpers({ ...this, tasks, daily: this.#daily.tasks });
     this.reviewRequests = new ReviewRequests(home, {
@@ -1221,12 +1223,12 @@ export class Agent {
   }
 
   /** Changes the app as the user has said to tsukibito. Each change can be undone, or is confirmed first. */
-  async operate(chatId: string, steps: Step[]): Promise<{ text: string; edits: AppEdit[] }> {
+  async operate(chatId: string, steps: Step[]): Promise<{ text: string } & AppChanges> {
     if (!this.#isAsked(chatId) && !steps.every(isLook)) {
       throw new Error("Only a message of the user can lead to a change, and this isn't one. Suggest it in your answer");
     }
     const place = { project: this.projects.of(chatId), model: this.#chats.get(chatId)!.state.model! };
-    return this.appDesk.take(steps, place, (edits) => this.confirm(chatId, { kind: "operation", edits }));
+    return this.appDesk.take(steps, place, (changes) => this.confirm(chatId, { kind: "operation", ...changes }));
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */

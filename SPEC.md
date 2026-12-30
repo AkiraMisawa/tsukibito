@@ -400,6 +400,9 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **OP-5** Only a message of the user leads to such a change. When tsukibito goes on with the answers of experts, it can only suggest one. Experts can't change anything of it.
 - **OP-6** If one of several changes can't be made, such as with a wrong value, none is, and tsukibito learns why.
 - **OP-7** tsukibito can also change what automatic work does, who does it and its limits. The user reviews it as they do new work (**AUTO-7**).
+- **OP-8** What else the screens can do, tsukibito can do as well, or somebody has decided that it can't. It looks up what there is, such as adding a standard for reviews or giving a task to an expert, and finds what is meant by words of its name. In a project, it reaches no other project and none of its requests. Before anything of it happens, the app asks with a card that names what would be done and everything that was said about it, each time, also in the automatic mode. Nothing is asked if something is wrong or missing, and tsukibito learns what. What only the user can do is what **OP-4** names, and what they answer on a card or send to others.
+- **OP-9** The conversation shows what of it was done. If one of several things fails, those after it aren't done, and tsukibito learns which one and why.
+- **OP-10** What the screens show, such as the terms for voice input or the costs of a month, tsukibito can look up without a question.
 
 ## Knowledge
 

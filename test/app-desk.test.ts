@@ -29,7 +29,7 @@ beforeEach(() => {
 /** Has tsukibito take steps, such as ["rename_request", "pears", "Apples"]. */
 async function take(steps: [Step["do"], to?: string, value?: string][], project?: string) {
   const { appDesk } = await host.agent;
-  return appDesk.take(steps.map(([name, to, value]) => ({ do: name, to, value })), { project, model: FIRST }, async (edits) => {
+  return appDesk.take(steps.map(([name, to, value]) => ({ do: name, to, value })), { project, model: FIRST }, async ({ edits }) => {
     asked.push(edits);
     return agrees;
   });
@@ -81,7 +81,7 @@ test("tsukibito renames requests and tidies them up", { tags: ["OP-1", "OP-2"] }
   await put(`/api/chats/${pears}/title`, { title: "Pears" });
   expect((await undo(edits[0])).status).toBe(409);
   expect(await request(pears)).toMatchObject({ title: "Pears" });
-  expect(await take([["bring_back_request", "pears"]])).toEqual({ text: "It is like that already", edits: [] });
+  expect(await take([["bring_back_request", "pears"]])).toEqual({ text: "It is like that already", edits: [], actions: [] });
 
   expect(await take([["end_request", "pears"]])).toMatchObject({ edits: [{ field: "done", before: false, after: true }] });
   expect((await request(pears))?.request?.state).toBe("done");

@@ -1,5 +1,6 @@
 import type { ChatSummary } from "./chat.ts";
 import type { ConfigFile, SettingKey } from "./config.ts";
+import type { Texts } from "./locales/index.ts";
 import type { Project } from "./projects.ts";
 import type { Triggers } from "./triggers.ts";
 
@@ -34,6 +35,16 @@ export type AppEdit = {
   /** What counts for a setting while nothing is chosen, if there is such a thing */
   usual?: unknown;
 };
+
+/** Something else that the screens can do */
+export type AppAction = {
+  action: ActionName;
+  /** The names of what it is about */
+  about: string[];
+  /** What was said about it */
+  given: Record<string, unknown>;
+};
+export type ActionName = keyof Texts["operations"]["actions"];
 
 /** What the app has to know to tell how things are */
 export type AppState = {

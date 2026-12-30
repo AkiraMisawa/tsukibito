@@ -4,7 +4,7 @@ import type { ConfigFile, SettingKey } from "../shared/config.ts";
 import { toDate } from "../shared/days.ts";
 import type { Effort } from "../shared/effort.ts";
 import { locales, type Language, type Texts } from "../shared/locales/index.ts";
-import { standingOf, type AppEdit } from "../shared/operations.ts";
+import { standingOf, type AppAction, type AppEdit } from "../shared/operations.ts";
 import type { Schedule } from "../shared/triggers.ts";
 import { fetchSettings, undoAppEdit } from "./api.ts";
 import { Difference } from "./ChangeView.tsx";
@@ -19,6 +19,7 @@ import type { Overview } from "./useOverview.ts";
 
 type Props = {
   edits: AppEdit[];
+  actions?: AppAction[];
   overview: Overview;
   /** What the settings file says. Not set until it is loaded */
   settings?: ConfigFile;
@@ -28,7 +29,7 @@ type Props = {
 };
 
 /** What tsukibito has changed about the app, in the conversation. Most of it can be undone. */
-export function AppEdits({ edits, overview, settings, models, onChange, onError }: Props) {
+export function AppEdits({ edits, actions, overview, settings, models, onChange, onError }: Props) {
   const { operations: texts } = useTexts();
   const onSettings = useContext(SettingsChangeContext);
   const changesSettings = edits.some(({ thing }) => thing === "setting" || thing === "expert");
@@ -64,12 +65,13 @@ export function AppEdits({ edits, overview, settings, models, onChange, onError 
           </li>
         );
       })}
+      <Actions actions={actions} isDone />
     </ul>
   );
 }
 
 /** What tsukibito wants to change, in its question */
-export function WantedEdits({ edits }: Pick<Props, "edits">) {
+export function WantedEdits({ edits, actions }: Pick<Props, "edits" | "actions">) {
   return (
     <ul className="edits">
       {edits.map((edit) => (
@@ -77,8 +79,46 @@ export function WantedEdits({ edits }: Pick<Props, "edits">) {
           <Edit edit={edit} />
         </li>
       ))}
+      <Actions actions={actions} />
     </ul>
   );
+}
+
+/** Without what only the app needs, to see whether something has changed meanwhile */
+const shown = ({ updatedAt: _, ...given }: AppAction["given"]) => Object.entries(given);
+
+/** What else the screens can do. It can't be undone here. */
+function Actions({ actions = [], isDone = false }: Pick<Props, "actions"> & { isDone?: boolean }) {
+  const texts = useTexts();
+  const people = usePeople();
+  const { actions: titles, given: labels, values, missing, allExperts, usual, finished, none, on, off } = texts.operations;
+  const read = (value: unknown): string => {
+    if (typeof value === "boolean") return value ? on : off;
+    if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) return none;
+    if (Array.isArray(value)) return value.map(read).join(", ");
+    if (typeof value === "object") return Object.values(value).map(read).join(" ");
+    return values[value as keyof typeof values] ?? String(value);
+  };
+  const say = (name: string, value: unknown): string => {
+    if (value === null) return missing[name as keyof typeof missing] ?? usual;
+    if (name !== "experts") return read(value);
+    const experts = value as string[];
+    return experts.length === 0 ? allExperts : read(experts.map((id) => people(id).name));
+  };
+  return actions.map(({ action, about, given }, index) => (
+    <li key={index}>
+      <p>
+        {isDone && <span className="small dim">{finished} </span>}
+        {titles[action]}
+        {about.length > 0 && <b> {about.join(", ")}</b>}
+      </p>
+      {shown(given).map(([name, value]) => (
+        <p key={name} className="small">
+          <span className="dim">{labels[name as keyof typeof labels] ?? name}</span> {say(name, value)}
+        </p>
+      ))}
+    </li>
+  ));
 }
 
 type EditProps = { edit: AppEdit; isDone?: boolean; isUndone?: boolean; link?: string; models?: ModelOption[] };

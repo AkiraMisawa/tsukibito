@@ -2,8 +2,10 @@ import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Hono } from "hono";
 import { afterAll, beforeAll, type RunnerTask, vi } from "vitest";
 import { Agent } from "../server/agent.ts";
+import { AppActions } from "../server/appActions.ts";
 import { withReport } from "../server/appMessages.ts";
 import type { Upload } from "../server/attachments.ts";
 import type { Chat } from "../server/chat.ts";
@@ -50,6 +52,7 @@ beforeAll(async () => {
     permissions: () => config.permissions,
     tasks,
     settings: { read: () => ({}), change },
+    actions: () => new AppActions(new Hono()),
     briefParts: () => config.brief.parts,
     situation: async () => ({ workday: config.workday, meetings: [], daysOff: [], now: new Date() }),
     tokensPerDay: {

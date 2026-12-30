@@ -11,25 +11,27 @@ import {
   readNow,
   readSetting,
   standingOf,
+  type AppAction,
   type AppEdit,
   type AppState,
   type Field,
   type Thing,
 } from "../shared/operations.ts";
 import type { ProjectState } from "../shared/projects.ts";
-import { isMeant, shortId } from "../shared/requestId.ts";
+import { shortId } from "../shared/requestId.ts";
 import { listSettings } from "../shared/settings.ts";
 import type { Schedule, Trigger, Triggers } from "../shared/triggers.ts";
-import { normalize, wordsOf } from "../shared/words.ts";
+import { normalize } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
+import { type AppActions, isReading, type Wanted } from "./appActions.ts";
 import { jsonSchema } from "./configFile.ts";
 import { UserError } from "./errors.ts";
+import { find, oneLine } from "./finding.ts";
 import { findModel } from "./modelNames.ts";
 import { projectChangeSchema } from "./projects.ts";
 import { placeOf } from "./repositoryAddress.ts";
 import { dayOffSchema, type Tasks } from "./tasks.ts";
 
-const MAX_NAMED = 10;
 const MAX_TITLE = 200;
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
@@ -114,9 +116,10 @@ const OPERATIONS = {
   change_setting: { thing: "setting", field: "value", to: always(undefined) },
 } satisfies Record<string, Operation>;
 
-const LISTS = ["list_work", "list_projects", "list_settings"] as const;
+const LISTS = ["list_work", "list_projects", "list_settings", "list_more"] as const;
 type List = (typeof LISTS)[number];
-const names = [...LISTS, ...(Object.keys(OPERATIONS) as (keyof typeof OPERATIONS)[])] as const;
+/** "more" does anything else that the screens can do. */
+const names = [...LISTS, ...(Object.keys(OPERATIONS) as (keyof typeof OPERATIONS)[]), "more"] as const;
 
 /** What tsukibito wants to do. Sent with every message, so the names have to say it. */
 export const stepSchema = z.strictObject({
@@ -134,7 +137,11 @@ type Sources = {
   >;
   tasks: Tasks;
   settings: SettingsAccess;
+  actions: () => AppActions;
 };
+
+/** What tsukibito changes for the user, or wants to */
+export type AppChanges = { edits: AppEdit[]; actions: AppAction[] };
 
 export type SettingsAccess = {
   /** What the file says */
@@ -154,20 +161,62 @@ export class AppDesk {
   async take(
     steps: Step[],
     { project, model }: { project: string | undefined; model: string },
-    confirm: (edits: AppEdit[]) => Promise<boolean>,
-  ): Promise<{ text: string; edits: AppEdit[] }> {
-    const seen = await Promise.all(
-      steps.flatMap(({ do: name, to }) => (isList(name) ? this.#list(name, to, project) : [])),
-    );
-    const wanted = steps.flatMap(({ do: name, ...rest }) => (isList(name) ? [] : { name, ...rest }));
-    if (wanted.length === 0) return { text: seen.join("\n\n"), edits: [] };
+    confirm: (changes: AppChanges) => Promise<boolean>,
+  ): Promise<{ text: string } & AppChanges> {
+    const seen: string[] = [];
+    const wanted: Wanted[] = [];
+    const changes: { name: keyof typeof OPERATIONS; to?: string; value?: string }[] = [];
+    for (const { do: name, to = "", value = "" } of steps) {
+      if (isList(name)) seen.push(await this.#list(name, to, project));
+      else if (name !== "more") changes.push({ name, to, value });
+      else {
+        const more = await this.#from.actions().read(to, value, { project, model });
+        if (more.action) wanted.push(more);
+        else seen.push(await more.run());
+      }
+    }
+    const { edits, asks } = await this.#plan(changes, { project, model });
+    const actions = wanted.map(({ action, about, given }) => ({ action: action!, about, given }));
+    if (edits.length + actions.length === 0) {
+      return { text: [...seen, ...(changes.length > 0 ? ["It is like that already"] : [])].join("\n\n"), edits, actions };
+    }
 
+    if (asks || actions.length > 0) {
+      if (!(await confirm({ edits, actions }))) throw new Error("The user declined, so nothing was changed. Ask what they want instead");
+      const now = await this.#state();
+      if (edits.some((edit) => !isSame(readNow(edit, now), edit.before))) {
+        throw new Error("Nothing was changed, because something else has changed it meanwhile. Look again");
+      }
+    }
+    for (const edit of edits) await this.#write(edit, edit.after);
+    if (edits.length > 0) {
+      seen.push(["Done. The user sees each change, with a button to undo it if that is possible", ...edits.map(describe)].join("\n"));
+    }
+    for (const [index, { action, run }] of wanted.entries()) {
+      try {
+        seen.push(`Done: ${en.operations.actions[action!]}. ${await run()}`.trim());
+      } catch (error) {
+        const reason = `This one failed, and nothing after it was done: ${en.operations.actions[action!]}. ${(error as Error).message}`;
+        // What was done before stays, and the user has to see it.
+        if (edits.length + index === 0) throw new Error(reason);
+        return { text: [...seen, reason].join("\n\n"), edits, actions: actions.slice(0, index) };
+      }
+    }
+    return { text: seen.join("\n\n"), edits, actions };
+  }
+
+  /** Works out what is different afterwards, and whether the user has to agree first. */
+  async #plan(
+    changes: { name: keyof typeof OPERATIONS; to?: string; value?: string }[],
+    { project, model }: { project: string | undefined; model: string },
+  ): Promise<{ edits: AppEdit[]; asks: boolean }> {
+    if (changes.length === 0) return { edits: [], asks: false };
     const context = { experts: this.#experts(project), models: (await this.#from.agent.models()).options, near: model };
     const state = await this.#state();
     const edits: AppEdit[] = [];
     let asks = false;
-    for (const { name, to, value } of wanted) {
-      const { edit, isConfirmed } = plan(OPERATIONS[name], { to, value }, { state, project, context, edits });
+    for (const { name, ...step } of changes) {
+      const { edit, isConfirmed } = plan(OPERATIONS[name], step, { state, project, context, edits });
       asks ||= isConfirmed;
       // What several steps change about the same thing is one change for the user.
       const earlier = edits.find((other) => isAboutSame(edit, other));
@@ -175,17 +224,7 @@ export class AppDesk {
       else edits.push(edit);
     }
     const real = edits.filter(({ before, after }) => !isSame(before, after));
-    if (real.length === 0) return { text: [...seen, "It is like that already"].join("\n\n"), edits: [] };
-    if (asks) {
-      if (!(await confirm(real))) throw new Error("The user declined, so nothing was changed. Ask what they want instead");
-      const now = await this.#state();
-      if (real.some((edit) => !isSame(readNow(edit, now), edit.before))) {
-        throw new Error("Nothing was changed, because something else has changed it meanwhile. Look again");
-      }
-    }
-    for (const edit of real) await this.#write(edit, edit.after);
-    const text = ["Done. The user sees each change, with a button to undo it if that is possible", ...real.map(describe)];
-    return { text: [...seen, text.join("\n")].join("\n\n"), edits: real };
+    return { edits: real, asks: asks && real.length > 0 };
   }
 
   /** Throws which there are if it isn't clear. */
@@ -239,10 +278,11 @@ export class AppDesk {
     }
   }
 
-  async #list(name: List, to: string | undefined, project: string | undefined): Promise<string> {
+  async #list(name: List, to: string, project: string | undefined): Promise<string> {
+    if (name === "list_more") return this.#from.actions().describe();
     const state = await this.#state();
     if (name === "list_settings") return describeSettings(state.settings);
-    if (name === "list_work" && to !== undefined) {
+    if (name === "list_work" && to) {
       const { expert, title, message, when, effort, maxTokens, maxRunsPerDay } = this.findWork(to, project);
       return JSON.stringify({ expert, title, message, when, effort, maxTokens, maxRunsPerDay });
     }
@@ -252,7 +292,7 @@ export class AppDesk {
       return ["Automatic work: id | title | expert | when | state", ...lines, ...paused].join("\n");
     }
     const all = state.projects.filter(({ id }) => project === undefined || id === project);
-    const projects = to === undefined ? all : [find(all, to, "project")];
+    const projects = to ? [find(all, to, "project")] : all;
     return projects
       .map(({ id, name, state, goal, instructions, experts, repositories, folders }) =>
         JSON.stringify({ id, name, state, goal, rules: instructions, experts, repositories, folders }),
@@ -262,7 +302,7 @@ export class AppDesk {
 }
 
 /** Whether a step changes nothing */
-export const isLook = ({ do: name }: Step) => isList(name);
+export const isLook = ({ do: name, to = "" }: Step) => isList(name) || (name === "more" && isReading(to));
 const isList = (name: Step["do"]): name is List => (LISTS as readonly string[]).includes(name);
 
 const isAboutSame = (one: AppEdit, other: AppEdit) =>
@@ -343,29 +383,7 @@ function locate(
   }
 }
 
-type Named = { id: string; name: string };
-
 const titled = <T extends { id: string; title: string }>(thing: T) => ({ ...thing, name: thing.title });
-
-/** By the id, by the whole name, or by words of it. `isSo` tells of which the change would do nothing. */
-function find<T extends Named>(all: T[], given: string, what: string, isSo: (id: string) => boolean = () => false): T {
-  if (!given) throw new Error(`Nothing was changed. Say in \`to\` which ${what} is meant`);
-  const byId = all.find(({ id }) => isMeant(id, given));
-  if (byId) return byId;
-  const words = wordsOf(given);
-  const fitting = all.filter(({ name }) => words.every((word) => normalize(name).includes(word)));
-  const whole = fitting.filter(({ name }) => normalize(name) === normalize(given));
-  const near = whole.length > 0 ? whole : fitting;
-  const open = near.filter(({ id }) => !isSo(id));
-  const found = open.length > 0 ? open : near;
-  if (found.length === 1) return found[0]!;
-  const listed = (found.length > 0 ? found : all).slice(0, MAX_NAMED).map(({ id, name }) => `${shortened(id)} ${oneLine(name)}`);
-  const reason = found.length > 0 ? `"${given}" can be any of these. Ask the user` : `No ${what} has the words "${given}". The latest are`;
-  throw new Error(`Nothing was changed. ${reason}:\n${listed.join("\n") || "none"}`);
-}
-
-/** Ids that the app has made are long and say nothing. */
-const shortened = (id: string) => (/^[\w-]*[0-9a-f]{12}$/.test(id) ? shortId(id) : id);
 
 /** What only shows in the state of the thing. Throws why it can't be changed now. */
 function check({ thing, id, field, after }: AppEdit, { state, project }: Pick<Place, "state" | "project">): void {
@@ -504,9 +522,6 @@ function describeWork({ id, title, expert, when, enabled, running }: Trigger): s
   const start = when.kind === "files" ? `new files ${when.path}` : `${when.time} ${when.days.map((day) => WEEKDAYS[day]).join(",") || "every day"}`;
   return [shortId(id), oneLine(title), expert, start, running ? "running" : enabled ? "on" : "off"].join(" | ");
 }
-
-/** A title can come from any message. */
-const oneLine = (text: string) => text.replace(/\s+/g, " ");
 
 function describe({ thing, name, field, after }: AppEdit): string {
   return `${thing} ${JSON.stringify(name)}: ${field} is now ${JSON.stringify(after) ?? "the usual one"}`;

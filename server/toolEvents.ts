@@ -110,7 +110,7 @@ export class ToolEvents {
       return [{ type: "message", message: { id, role: "tasks", text: "", edits: JSON.parse(log) } }, done];
     }
     if (this.#operations.delete(id) && log !== undefined) {
-      return [{ type: "message", message: { id, role: "operations", text: "", appEdits: JSON.parse(log) } }, done];
+      return [{ type: "message", message: { id, role: "operations", text: "", ...JSON.parse(log) } }, done];
     }
     if (!asked || log === undefined) return [done];
 

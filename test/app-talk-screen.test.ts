@@ -1,3 +1,4 @@
+import type { Locator } from "playwright-core";
 import { beforeEach, expect, test } from "vitest";
 import type { Step } from "../server/appDesk.ts";
 import type { Project } from "../shared/projects.ts";
@@ -92,6 +93,33 @@ test("a card shows what would change before it does", { tags: ["OP-3"] }, async 
   await undo("Move").click();
   await change("Move").getByText("Undone").waitFor();
   expect((await projects())[0]!.instructions).toBe("Be brief\nWrite in English");
+});
+
+test("a card shows what else would be done, with names instead of ids", { tags: ["OP-8", "OP-9"] }, async () => {
+  const standard = { name: "Safe code", items: ["No passwords", "Tests for every change"], repositories: null };
+  const project = { name: "Fruit", goal: "Sold by May", experts: ["sales"], notifyManager: false, notifyRequests: "needed" };
+  await say(
+    "Reviews should look for passwords and tests. And make a project for the fruit",
+    { do: "more", to: "POST /api/standards", value: JSON.stringify(standard) },
+    { do: "more", to: "POST /api/projects", value: JSON.stringify(project) },
+    { do: "set_goal", to: "move", value: "Done by May" },
+  );
+  const card = page.getByRole("region", { name: "Question" });
+  const lines = (list: Locator, name: string) => list.getByRole("listitem").filter({ hasText: name }).locator("p").allTextContents();
+  await card.getByText("Safe code").waitFor();
+  const adding = ["Name Safe code", "What must hold No passwords, Tests for every change", "Repositories all"];
+  expect(await lines(card, "Safe code")).toEqual(["Add a standard for reviews", ...adding]);
+  const making = ["Name Fruit", "Goal Sold by May", "Experts Sales", "Notifications of tsukibito off", "Notifications of requests only if I am needed"];
+  expect(await lines(card, "Fruit")).toEqual(["Create a project", ...making]);
+  // What could be undone waits with the rest.
+  expect(await projects()).toMatchObject([{ name: "Move", goal: "" }]);
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+
+  await main().getByText("All right.").waitFor();
+  expect(await lines(main(), "Safe code")).toEqual(["Done Add a standard for reviews", ...adding]);
+  await undo("Done by May").waitFor();
+  expect((await projects()).map(({ name, goal }) => [name, goal])).toEqual([["Fruit", "Sold by May"], ["Move", "Done by May"]]);
+  await page.getByRole("link", { name: "Fruit" }).waitFor();
 });
 
 test("there is no Undo once something has changed again", { tags: ["OP-2"] }, async () => {

@@ -174,8 +174,8 @@ function operatingTool(agent: Agent): Tool {
     "Change the app as the user says. They can undo it, or are asked first",
     z.strictObject({ steps: z.array(stepSchema).min(1) }),
     async ({ steps }, { chatId }) => {
-      const { text, edits } = await agent.operate(chatId, steps);
-      return edits.length > 0 ? { text, log: JSON.stringify(edits) } : text;
+      const { text, edits, actions } = await agent.operate(chatId, steps);
+      return edits.length + actions.length > 0 ? { text, log: JSON.stringify({ appEdits: edits, appActions: actions }) } : text;
     },
   );
 }

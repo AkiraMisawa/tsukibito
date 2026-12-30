@@ -5,7 +5,7 @@ import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { ReplyNotes } from "./notes.ts";
-import type { AppEdit } from "./operations.ts";
+import type { AppAction, AppEdit } from "./operations.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
@@ -26,7 +26,8 @@ export type Message = {
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says,
-   * and "operations" where it changed the app, as `appEdits` says.
+   * and "operations" where it changed the app, as `appEdits`
+   * and `appActions` say.
    * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
    * only the topic is another one.
    * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.
@@ -58,6 +59,7 @@ export type Message = {
   trials?: Trial[];
   edits?: TaskEdit[];
   appEdits?: AppEdit[];
+  appActions?: AppAction[];
   brief?: Brief;
 };
 
@@ -191,7 +193,7 @@ export type Question =
       replaces?: string;
     }
   /** To change the app for the user, where that needs more than a way to undo it */
-  | { kind: "operation"; edits: AppEdit[] }
+  | { kind: "operation"; edits: AppEdit[]; actions: AppAction[] }
   /** To download it and work with it */
   | { kind: "repository"; address: string }
   /** To begin with what is new on the pull requests of a request without being asked */

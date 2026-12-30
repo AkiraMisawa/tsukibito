@@ -26,6 +26,8 @@ import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
+import { AppActions, byTalk, forReading } from "./appActions.ts";
+import { appEditSchema } from "./appDesk.ts";
 import { isImage, isPdf, toUpload } from "./attachments.ts";
 import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
@@ -36,8 +38,8 @@ import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
-import { appEditSchema } from "./appDesk.ts";
 import type { Host } from "./host.ts";
+import { readBody } from "./jsonBody.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
@@ -272,16 +274,16 @@ export function createApp(host: Host, webRoot: string): Hono {
     host.sharing.view(({ directory }) => ({ experts: sharedFolders(directory).length }));
   const viewPersonal = () => host.personal.view(({ replaced, unmerged }) => ({ replaced, unmerged }));
 
-  app.get("/api/sharing", (c) => c.json<Sharing | null>(viewSharing()));
+  app.get("/api/sharing", forReading("The state of the shared experts"), (c) => c.json<Sharing | null>(viewSharing()));
 
-  app.post("/api/sharing/update", async (c) => {
+  app.post("/api/sharing/update", byTalk("update_shared"), async (c) => {
     await host.sharing.update();
     return c.json<Sharing | null>(viewSharing());
   });
 
-  app.get("/api/personal", (c) => c.json<Personal | null>(viewPersonal()));
+  app.get("/api/personal", forReading("The state of the user's own repository"), (c) => c.json<Personal | null>(viewPersonal()));
 
-  app.post("/api/personal/update", async (c) => {
+  app.post("/api/personal/update", byTalk("update_own"), async (c) => {
     await host.personal.update();
     host.refresh();
     return c.json<Personal | null>(viewPersonal());
@@ -305,15 +307,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/permissions", async (c) => c.json((await host.agent).permissions.always));
+  app.get("/api/permissions", forReading("What is always allowed"), async (c) => c.json((await host.agent).permissions.always));
 
-  app.get("/api/permissions/unused", async (c) => c.json((await host.agent).permissions.unused));
+  app.get("/api/permissions/unused", forReading("What was allowed and has ended"), async (c) => c.json((await host.agent).permissions.unused));
 
   app.get("/api/permissions/offers", async (c) => c.json((await host.agent).offers.list()));
 
-  app.get("/api/permissions/judged", async (c) => c.json(await host.read((agent) => agent.judgedSteps())));
+  app.get("/api/permissions/judged", forReading("What the automatic mode has checked lately"), async (c) => c.json(await host.read((agent) => agent.judgedSteps())));
 
-  app.get("/api/permissions/asked", async (c) => c.json((await host.agent).permissions.asked));
+  app.get("/api/permissions/asked", forReading("What the app always asks about"), async (c) => c.json((await host.agent).permissions.asked));
 
   app.post("/api/permissions/asked", async (c) => {
     (await host.agent).permissions.ask(await readBody(c, askedSchema));
@@ -336,9 +338,9 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/solutions", async (c) => c.json((await host.agent).solutions.all));
+  app.get("/api/solutions", forReading("What has helped when the sandbox stopped a command"), async (c) => c.json((await host.agent).solutions.all));
 
-  app.delete("/api/solutions/:id", async (c) => {
+  app.delete("/api/solutions/:id", byTalk("forget_solution"), async (c) => {
     (await host.agent).solutions.forget(c.req.param("id"));
     return c.body(null, 204);
   });
@@ -370,14 +372,14 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/speech", (c) => c.json(host.speech.view()));
+  app.get("/api/speech", forReading("The state of voice input"), (c) => c.json(host.speech.view()));
 
-  app.post("/api/speech/model", (c) => {
+  app.post("/api/speech/model", byTalk("fetch_speech_model"), (c) => {
     host.speech.fetchModel();
     return c.json(host.speech.view(), 202);
   });
 
-  app.delete("/api/speech/model", async (c) => {
+  app.delete("/api/speech/model", byTalk("delete_speech_model"), async (c) => {
     await host.speech.deleteModel();
     return c.json(host.speech.view());
   });
@@ -400,26 +402,26 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ text, heard, fixed, terms: written } satisfies Spoken);
   });
 
-  app.get("/api/glossary", async (c) => {
+  app.get("/api/glossary", forReading("The terms for voice input"), async (c) => {
     return c.json(host.glossary.list(await host.read((agent) => agent.termTexts())));
   });
 
-  app.post("/api/glossary", async (c) => {
-    host.glossary.add(await readBody(c, termSchema));
+  app.post("/api/glossary", byTalk("add_term", termSchema), async (c) => {
+    host.glossary.add(c.var.body);
     return c.body(null, 204);
   });
 
-  app.delete("/api/glossary", async (c) => {
-    const { write } = await readBody(c, z.strictObject({ write: z.string().min(1) }));
+  app.delete("/api/glossary", byTalk("remove_term", z.strictObject({ write: z.string().min(1) })), async (c) => {
+    const { write } = c.var.body;
     host.glossary.remove(write, await host.read((agent) => agent.termTexts()));
     return c.body(null, 204);
   });
 
-  app.get("/api/models", async (c) => c.json(await host.read((agent) => agent.models())));
+  app.get("/api/models", forReading("The models, with their efforts"), async (c) => c.json(await host.read((agent) => agent.models())));
 
-  app.get("/api/experts", async (c) => c.json((await host.agent).experts.list()));
+  app.get("/api/experts", forReading("The experts, with what they can use"), async (c) => c.json((await host.agent).experts.list()));
 
-  app.get("/api/experts/:id/notes", async (c) =>
+  app.get("/api/experts/:id/notes", forReading("What an expert has written down"), async (c) =>
     c.json(await listNotes((await host.agent).experts, c.req.param("id"))),
   );
 
@@ -428,25 +430,25 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.text(await readNote(experts, c.req.param("id"), c.req.query("file") ?? ""));
   });
 
-  app.get("/api/experts/:id/unshared", async (c) =>
+  app.get("/api/experts/:id/unshared", forReading("What of an expert the team doesn't have yet, with the version to propose"), async (c) =>
     c.json(await host.compareExpert(c.req.param("id"))),
   );
 
-  app.post("/api/experts/:id/propose", async (c) => {
+  app.post("/api/experts/:id/propose", byTalk("propose_expert", choiceSchema), async (c) => {
     const id = c.req.param("id");
-    await host.proposeExpert(id, await readBody(c, choiceSchema));
+    await host.proposeExpert(id, c.var.body);
     return c.json(await host.compareExpert(id));
   });
 
   app.get("/api/projects", async (c) => c.json((await host.agent).projects.list()));
 
-  app.post("/api/projects", async (c) => {
-    const draft = await readBody(c, projectSchema);
+  app.post("/api/projects", byTalk("create_project", projectSchema), async (c) => {
+    const draft = c.var.body;
     return c.json({ id: (await host.agent).projects.add(draft) }, 201);
   });
 
-  app.patch("/api/projects/:id", async (c) => {
-    const change = await readBody(c, projectChangeSchema);
+  app.patch("/api/projects/:id", byTalk("change_project", projectChangeSchema), async (c) => {
+    const change = c.var.body;
     (await host.agent).projects.change(c.req.param("id"), change);
     return c.body(null, 204);
   });
@@ -467,7 +469,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/projects/:id/files", async (c) =>
+  app.get("/api/projects/:id/files", forReading("The files and notes of a project"), async (c) =>
     c.json((await host.agent).projects.files(c.req.param("id"))),
   );
 
@@ -478,10 +480,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json((await host.agent).projects.addCopy(c.req.param("id"), { name, content }));
   });
 
-  app.post("/api/projects/:id/files", async (c) => {
+  app.post("/api/projects/:id/files", byTalk("add_file", copySchema), async (c) => {
     const { projects, attachments } = await host.agent;
     const id = c.req.param("id");
-    const wanted = await readBody(c, copySchema);
+    const wanted = c.var.body;
     if ("path" in wanted) return c.json(await host.outside.copy(projects, id, wanted.path));
     const file = attachments.of(wanted.chat).find(({ name }) => name === wanted.name);
     if (!file) throw new UserError("note-not-found", wanted.name, 404);
@@ -494,13 +496,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.post("/api/projects/:id/pins", async (c) => {
-    const { file, pinned } = await readBody(c, pinSchema);
+  app.post("/api/projects/:id/pins", byTalk("pin_file", pinSchema), async (c) => {
+    const { file, pinned } = c.var.body;
     (await host.agent).projects.pin(c.req.param("id"), file, pinned);
     return c.body(null, 204);
   });
 
-  app.get("/api/projects/:id/outside", async (c) =>
+  app.get("/api/projects/:id/outside", forReading("What is in the folders of a project"), async (c) =>
     c.json(await host.outside.see((await host.agent).projects, c.req.param("id"))),
   );
 
@@ -532,8 +534,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ text, cut: text !== all } satisfies ShownFile);
   });
 
-  app.put("/api/projects/:id/file", async (c) => {
-    const { file, text, updatedAt } = await readBody(c, correctionSchema);
+  app.put("/api/projects/:id/file", byTalk("correct_file", correctionSchema), async (c) => {
+    const { file, text, updatedAt } = c.var.body;
     (await host.agent).projects.correct(c.req.param("id"), file, text, updatedAt);
     return c.body(null, 204);
   });
@@ -542,29 +544,29 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json((await host.agent).shareOf(c.req.param("id")) satisfies ProjectShare),
   );
 
-  app.delete("/api/projects/:id/file", async (c) => {
+  app.delete("/api/projects/:id/file", byTalk("delete_file", ["file"]), async (c) => {
     (await host.agent).projects.remove(c.req.param("id"), c.req.query("file") ?? "");
     return c.body(null, 204);
   });
 
-  app.get("/api/projects/:id/versions", async (c) => {
+  app.get("/api/projects/:id/versions", forReading("The versions of a file", ["file"]), async (c) => {
     const { projects } = await host.agent;
     return c.json(projects.versions(c.req.param("id"), c.req.query("file") ?? ""));
   });
 
-  app.delete("/api/projects/:id/versions", async (c) => {
+  app.delete("/api/projects/:id/versions", byTalk("delete_versions"), async (c) => {
     (await host.agent).projects.clean(c.req.param("id"));
     return c.body(null, 204);
   });
 
-  app.get("/api/projects/:id/storage", async (c) => {
+  app.get("/api/projects/:id/storage", forReading("How much room a project takes"), async (c) => {
     const { projects, attachments } = await host.agent;
     const id = c.req.param("id");
     return c.json({ files: projects.rooms(id), attached: attachments.sizeOf(projects.chatsOf(id)) } satisfies ProjectRoom);
   });
 
-  app.post("/api/projects/:id/restore", async (c) => {
-    const { file, version } = await readBody(c, versionSchema);
+  app.post("/api/projects/:id/restore", byTalk("restore_version", versionSchema), async (c) => {
+    const { file, version } = c.var.body;
     (await host.agent).projects.restore(c.req.param("id"), file, version);
     return c.body(null, 204);
   });
@@ -597,8 +599,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json((await Promise.all(origins.map((origin) => host.outside.stateOf(origin)))) satisfies OriginState[]);
   });
 
-  app.post("/api/projects/:id/read-again", async (c) => {
-    const { file, origins } = await readBody(c, readingSchema);
+  app.post("/api/projects/:id/read-again", byTalk("read_again", readingSchema), async (c) => {
+    const { file, origins } = c.var.body;
     return c.json({ changed: await readAgain((await host.agent).projects, c.req.param("id"), file, origins) });
   });
 
@@ -652,7 +654,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json({ ...host.tasks.list(), workday: host.config.workday, brief: host.config.brief } satisfies TaskView),
   );
 
-  app.get("/api/tasks/finished", (c) => c.json(host.tasks.finished()));
+  app.get("/api/tasks/finished", forReading("Tasks that are done"), (c) => c.json(host.tasks.finished()));
 
   app.post("/api/tasks", async (c) => {
     return c.json({ id: host.tasks.add(await readBody(c, taskSchema)) }, 201);
@@ -669,7 +671,7 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   /** Who could do the open tasks that nobody works on, by the id of the task */
-  app.get("/api/tasks/helpers", async (c) => {
+  app.get("/api/tasks/helpers", forReading("Who could do the open tasks"), async (c) => {
     const { helpers } = await host.agent;
     const tasks = host.tasks.list().tasks.filter(({ doneAt, help }) => !doneAt && !help);
     const found = helpers.find(tasks);
@@ -684,8 +686,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json((await host.agent).helpers.find([draft])[0]);
   });
 
-  app.put("/api/tasks/modes/:expert", async (c) => {
-    const { mode } = await readBody(c, taskModeSchema);
+  app.put("/api/tasks/modes/:expert", byTalk("set_task_mode", taskModeSchema), async (c) => {
+    const { mode } = c.var.body;
     host.tasks.setMode((await host.agent).experts.get(c.req.param("expert")).id, mode);
     return c.body(null, 204);
   });
@@ -706,13 +708,13 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   /** Has an expert do a task. */
-  app.post("/api/tasks/:id/help", async (c) => {
-    const { expert, starts } = await readBody(c, helperSchema);
+  app.post("/api/tasks/:id/help", byTalk("give_task", helperSchema), async (c) => {
+    const { expert, starts } = c.var.body;
     await (await host.agent).doTask(c.req.param("id"), expert, starts);
     return c.body(null, 202);
   });
 
-  app.delete("/api/tasks/:id/help", async (c) => {
+  app.delete("/api/tasks/:id/help", byTalk("take_task_back"), async (c) => {
     const id = c.req.param("id");
     await (await host.agent).leaveTask(id);
     host.tasks.takeBack(id);
@@ -725,14 +727,14 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/calendars", async (c) => c.json(await host.calendars.view()));
+  app.get("/api/calendars", forReading("The calendars, with the meetings"), async (c) => c.json(await host.calendars.view()));
 
-  app.post("/api/calendars", async (c) => {
-    await host.calendars.add(await readBody(c, calendarSchema));
+  app.post("/api/calendars", byTalk("add_calendar", calendarSchema), async (c) => {
+    await host.calendars.add(c.var.body);
     return c.body(null, 201);
   });
 
-  app.delete("/api/calendars/:id", (c) => {
+  app.delete("/api/calendars/:id", byTalk("remove_calendar"), (c) => {
     host.calendars.remove(c.req.param("id"));
     return c.body(null, 204);
   });
@@ -767,7 +769,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/usage", async (c) => {
+  app.get("/api/usage", forReading("Tokens and costs of a month, such as 2027-01, by request", ["month"]), async (c) => {
     const { usage } = await host.agent;
     const month = c.req.query("month") ?? "";
     if (!MONTH.test(month)) throw new UserError("bad-request");
@@ -798,8 +800,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json(await (await host.agent).readPart(c.req.param("id"))),
   );
 
-  app.put("/api/chats/:id/project", async (c) => {
-    const { project } = await readBody(c, z.strictObject({ project: z.string().min(1).nullable() }));
+  app.put("/api/chats/:id/project", byTalk("move_request", z.strictObject({ project: z.string().min(1).nullable() })), async (c) => {
+    const { project } = c.var.body;
     await (await host.agent).move(c.req.param("id"), project);
     return c.body(null, 204);
   });
@@ -826,7 +828,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ id }, 202);
   });
 
-  app.post("/api/chats/:id/retry", async (c) => {
+  app.post("/api/chats/:id/retry", byTalk("retry_request"), async (c) => {
     (await host.agent).retry(c.req.param("id"));
     return c.body(null, 204);
   });
@@ -846,8 +848,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.post("/api/chats/:id/feedback", async (c) => {
-    const choice = await readBody(c, z.union([modelSchema, fromSchema]));
+  app.post("/api/chats/:id/feedback", byTalk("pass_comments", z.union([modelSchema, fromSchema])), async (c) => {
+    const choice = c.var.body;
     await (await host.agent).passFeedback(c.req.param("id"), choice);
     return c.body(null, 202);
   });
@@ -858,64 +860,62 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.post("/api/reviews", async (c) => {
-    const { files, ...message } = await readBody(c, messageSchema);
+  app.post("/api/reviews", byTalk("start_review", messageSchema), async (c) => {
+    const { files, ...message } = c.var.body;
     const uploads = files.map(toUpload);
     const id = await (await host.agent).startReview({ ...message, uploads });
     return c.json({ id }, 201);
   });
 
-  app.get("/api/review-requests", async (c) => {
+  app.get("/api/review-requests", forReading("Pull requests that wait for a review"), async (c) => {
     return c.json(await (await host.agent).reviewRequests.view());
   });
 
-  app.patch("/api/review-requests", async (c) => {
-    const { automatic } = await readBody(c, z.strictObject({ automatic: z.boolean() }));
+  app.patch("/api/review-requests", byTalk("set_reviews", z.strictObject({ automatic: z.boolean() })), async (c) => {
+    const { automatic } = c.var.body;
     (await host.agent).reviewRequests.setAutomatic(automatic);
     return c.body(null, 204);
   });
 
-  app.get("/api/standards", async (c) => c.json((await host.agent).viewStandards()));
+  app.get("/api/standards", forReading("The standards for reviews"), async (c) => c.json((await host.agent).viewStandards()));
 
-  app.post("/api/standards", async (c) => {
-    const draft = await readBody(c, standardSchema);
-    return c.json({ id: (await host.agent).standards.add(draft) }, 201);
+  app.post("/api/standards", byTalk("add_standard", standardSchema), async (c) => {
+    return c.json({ id: (await host.agent).standards.add(c.var.body) }, 201);
   });
 
-  app.put("/api/standards/:id", async (c) => {
-    const draft = await readBody(c, standardSchema);
-    (await host.agent).standards.change(c.req.param("id"), draft);
+  app.put("/api/standards/:id", byTalk("change_standard", standardSchema), async (c) => {
+    (await host.agent).standards.change(c.req.param("id"), c.var.body);
     return c.body(null, 204);
   });
 
-  app.delete("/api/standards/:id", async (c) => {
+  app.delete("/api/standards/:id", byTalk("remove_standard"), async (c) => {
     (await host.agent).standards.remove(c.req.param("id"));
     return c.body(null, 204);
   });
 
-  app.get("/api/reviews/:id", async (c) => {
+  app.get("/api/reviews/:id", forReading("A review, with its comments"), async (c) => {
     return c.json(await (await host.agent).reviews.view(c.req.param("id")));
   });
 
-  app.patch("/api/reviews/:id", async (c) => {
-    const { summary } = await readBody(c, z.strictObject({ summary: z.string() }));
+  app.patch("/api/reviews/:id", byTalk("change_review", z.strictObject({ summary: z.string() })), async (c) => {
+    const { summary } = c.var.body;
     await (await host.agent).reviews.draft(c.req.param("id"), { summary });
     return c.body(null, 204);
   });
 
-  app.post("/api/reviews/:id/comments", async (c) => {
-    const remark = await readBody(c, remarkSchema);
+  app.post("/api/reviews/:id/comments", byTalk("add_comment", remarkSchema), async (c) => {
+    const remark = c.var.body;
     await (await host.agent).reviews.draft(c.req.param("id"), { add: [{ ...remark, start: null }] });
     return c.body(null, 201);
   });
 
-  app.patch("/api/reviews/:id/comments/:commentId", async (c) => {
-    const { text } = await readBody(c, remarkSchema.pick({ text: true }));
+  app.patch("/api/reviews/:id/comments/:commentId", byTalk("change_comment", remarkSchema.pick({ text: true })), async (c) => {
+    const { text } = c.var.body;
     (await host.agent).reviews.changeComment(c.req.param("id"), c.req.param("commentId"), text);
     return c.body(null, 204);
   });
 
-  app.delete("/api/reviews/:id/comments/:commentId", async (c) => {
+  app.delete("/api/reviews/:id/comments/:commentId", byTalk("remove_comment"), async (c) => {
     const remove = [c.req.param("commentId")];
     await (await host.agent).reviews.draft(c.req.param("id"), { remove });
     return c.body(null, 204);
@@ -937,8 +937,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.put("/api/chats/:id/lead", async (c) => {
-    const { expert } = await readBody(c, z.strictObject({ expert: z.string().min(1).nullable() }));
+  app.put("/api/chats/:id/lead", byTalk("change_lead", z.strictObject({ expert: z.string().min(1).nullable() })), async (c) => {
+    const { expert } = c.var.body;
     return c.json({ id: await (await host.agent).changeLead(c.req.param("id"), expert) });
   });
 
@@ -979,7 +979,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  app.get("/api/chats/:id/judged-steps", async (c) =>
+  app.get("/api/chats/:id/judged-steps", forReading("What the automatic mode has checked in a request"), async (c) =>
     c.json((await host.agent).judged.list(c.req.param("id"))),
   );
 
@@ -1036,6 +1036,7 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json({ log: (await browsersOf()).logOf(c.req.param("id")) }),
   );
 
+  host.actions = new AppActions(app);
   app.use(serveStatic({ root: webRoot }));
 
   return app;
@@ -1050,10 +1051,4 @@ function readVersion(c: Context): number | undefined {
 
 function hasContent({ text, files }: { text: string; files: unknown[] }): boolean {
   return text !== "" || files.length > 0;
-}
-
-async function readBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
-  const body = schema.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) throw new UserError("bad-request");
-  return body.data;
 }

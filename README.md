@@ -534,9 +534,11 @@ Most of what you do with buttons, you can also have tsukibito do: "count the pea
 - change the name, the goal, the rules, the experts, the repositories and the folders of a project, and pause, archive or delete it
 - change days off, the model and the effort of an expert, and most settings
 
-The conversation shows each change with what was there before. **Undo** takes it back, as long as the same thing hasn't changed again since. Before tsukibito deletes something, changes rules, or lets a project use another folder or repository, a card shows you what would change. It also does that before it changes a model, an effort or a limit for good. This card comes each time, in the automatic mode, too.
+It can also do almost everything else that the screens can do: add a standard for reviews, correct a comment of a review before you send it, put someone else in charge of a request, create a project, add a term for voice input. And it can look up what they show, such as "what did November cost?".
 
-Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. Only what you write leads to a change, never what an expert has answered or a page says.
+The conversation shows each change with what was there before. **Undo** takes it back, as long as the same thing hasn't changed again since. Before tsukibito deletes something, changes rules, or lets a project use another folder or repository, a card shows you what would change. It also does that before it changes a model, an effort or a limit for good. This card comes each time, in the automatic mode, too. It also comes before everything that can't be undone in the conversation.
+
+Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. So does what you answer on a card, and what goes to others in your name, such as sending a review. Only what you write leads to a change, never what an expert has answered or a page says.
 
 ## Saving tokens
 
