@@ -20,7 +20,7 @@ import type {
   Tests,
 } from "../shared/chat.ts";
 import { localDay, mondayOf } from "../shared/days.ts";
-import type { Correction } from "../shared/diagram.ts";
+import type { Correction, Looks } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
 import { standingOf, type Blocked, type EvidenceDetails, type Way } from "../shared/conditions.ts";
@@ -197,6 +197,8 @@ type AgentOptions = {
   situation: () => Promise<Situation>;
   /** What the user wants to hear at the beginning of a day */
   briefParts: () => BriefPart[];
+  /** How they want diagrams to look, and what in them */
+  diagrams: () => { looks: Looks; wishes: string };
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
   /** The browser of the app, which it only has in a window of its own */
@@ -293,6 +295,7 @@ export class Agent {
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
+  readonly diagrams: AgentOptions["diagrams"];
   readonly #engine: Engine;
   readonly #home: string;
   readonly #homeFolder: HomeFolder;
@@ -325,7 +328,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, actions, situation, briefParts, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, actions, situation, briefParts, diagrams, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -338,6 +341,7 @@ export class Agent {
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
+    this.diagrams = diagrams;
     this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home, choices);
     this.projects = new Projects(home);
@@ -802,7 +806,7 @@ export class Agent {
     signal: AbortSignal,
   ): Promise<Correction | null> {
     const model = await this.judge.modelFor(current);
-    return correctDiagrams(this.projects, project, wish, async (text) => {
+    return correctDiagrams(this.projects, project, { ...wish, ...this.diagrams() }, async (text) => {
       // With something else in its place, a line would lose it.
       if (this.secrets.withoutSecrets(text) !== text) return { text: "", tokens: 0 };
       try {

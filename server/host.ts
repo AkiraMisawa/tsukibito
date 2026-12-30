@@ -233,6 +233,10 @@ export class Host {
         now: new Date(),
       }),
       briefParts: () => this.#config.brief.parts,
+      diagrams: () => {
+        const { diagramsForWork: work, diagramsToShow: show, diagramWishes: wishes } = this.#config;
+        return { looks: { work, show }, wishes };
+      },
       tokensPerDay: {
         tasks: () => this.#config.taskTokensPerDay,
         reviews: () => this.#config.reviewTokensPerDay,
@@ -326,7 +330,8 @@ function needsNewAgent(current: Config, next: Config): boolean {
   const used = (config: Config) => {
     const { $schema, language, appearance, shortcuts, voice, port, prices, experts, ...others } = config;
     const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
-    const { workday, brief, taskTokensPerDay, reviewTokensPerDay, commentTokensPerDay, ...rest } = more;
+    const { workday, brief, taskTokensPerDay, reviewTokensPerDay, commentTokensPerDay, ...further } = more;
+    const { diagramsForWork, diagramsToShow, diagramWishes, ...rest } = further;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

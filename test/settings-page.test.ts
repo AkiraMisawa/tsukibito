@@ -42,12 +42,14 @@ const status = () => page.getByRole("status");
 test("every setting is explained, found, marked when changed, and reset", { tags: ["CONF-19"] }, async () => {
   await openSettings();
   const names = () => page.locator(".setting code:first-of-type").allTextContents();
-  const keys = listSettings(jsonSchema()).map(({ key }) => key);
+  /** What is about one look of diagrams stands together */
+  const placeOf = (key: string) => key.replace(/^(diagramsForWork|diagramsToShow)\..*/, "$1");
+  const keys = [...new Set(listSettings(jsonSchema()).map(({ key }) => placeOf(key)))];
   await setting("Port").waitFor();
   // The page asks the app for the permissions, so that part comes later.
   await expect.poll(() => page.locator(".setting .title code").allTextContents()).toEqual(keys);
-  for (const { title } of Object.values(en.settings.items)) {
-    await setting(title).waitFor();
+  for (const [key, { title }] of Object.entries(en.settings.items)) {
+    if (placeOf(key) === key) await setting(title).waitFor();
   }
 
   const effort = setting("Effort");

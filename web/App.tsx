@@ -5,6 +5,7 @@ import { usualShortcuts } from "../shared/shortcuts.ts";
 import { fetchSettings } from "./api.ts";
 import { AppearanceContext, useChosenAppearance } from "./appearance.ts";
 import { LanguageContext } from "./language.ts";
+import { LooksContext, useWantedLooks } from "./looks.ts";
 import { askBeforeLeaving, useReturn } from "./leaving.ts";
 import { SettingsChangeContext } from "./settingsChange.ts";
 import { ShortcutsContext } from "./shortcuts.ts";
@@ -18,6 +19,7 @@ export function App() {
   const [settings, setSettings] = useState<SettingsView | null>();
   const language = settings?.values.language ?? pickLanguage(navigator.languages);
   const appearance = useChosenAppearance(settings?.values.appearance);
+  const looks = useWantedLooks(settings?.values, setSettings);
   const shortcuts = { ...usualShortcuts, ...settings?.values.shortcuts };
 
   useEffect(() => {
@@ -51,9 +53,11 @@ export function App() {
     <LanguageContext value={language}>
       <AppearanceContext value={appearance}>
         <ShortcutsContext value={shortcuts}>
-          <SettingsChangeContext value={setSettings}>
-            <Workspace settings={settings} onSettingsChange={setSettings} />
-          </SettingsChangeContext>
+          <LooksContext value={looks}>
+            <SettingsChangeContext value={setSettings}>
+              <Workspace settings={settings} onSettingsChange={setSettings} />
+            </SettingsChangeContext>
+          </LooksContext>
         </ShortcutsContext>
       </AppearanceContext>
     </LanguageContext>
