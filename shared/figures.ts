@@ -68,7 +68,8 @@ export function toGraph({ rows, formats }: FigureData, chart: Figure["chart"]): 
   return { ...chart, csv: rows.map((cells) => cells.map(quote).join(",")).join("\n"), formats };
 }
 
-function decode(text: string): string {
+/** Without the escapes of an address. A percent sign that is none stays. */
+export function decode(text: string): string {
   return text.replace(/(?:%[\da-f]{2})+/gi, (escaped) => {
     try {
       return decodeURIComponent(escaped);

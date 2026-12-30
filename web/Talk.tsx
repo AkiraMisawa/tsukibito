@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -24,6 +25,7 @@ import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
+import type { NamedFile } from "../shared/namedFiles.ts";
 import { findReplies, type ReplyKey } from "../shared/notes.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
@@ -82,6 +84,7 @@ import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
+import { FilePane } from "./FilePane.tsx";
 import { FixCard } from "./FixCard.tsx";
 import { ImprovementCard } from "./ImprovementCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
@@ -95,12 +98,14 @@ import { NotesLine } from "./NotesLine.tsx";
 import { OfferCard } from "./OfferCard.tsx";
 import { PartList } from "./PartList.tsx";
 import { toAddedPart, type AddPart, type Offer, type Part } from "./parts.ts";
+import { useNamedFiles, type OpenFile } from "./namedFiles.ts";
 import { crewOf, expertsIn, REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
   expertLink,
   homeLink,
   newProjectLink,
+  givenLink,
   noteLink,
   pageLink,
   projectLink,
@@ -134,8 +139,11 @@ import { useShortcut } from "./useShortcut.ts";
 import { useKeptState } from "./useWayBack.ts";
 import { useWritten } from "./useWritten.ts";
 
-/** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
-type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string };
+/**
+ * What the automatic mode has checked, the browser, the changes to code, a page as it was when an expert
+ * tried something, a condition, or a file
+ */
+type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string } | { file: OpenFile };
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -226,6 +234,7 @@ export function Talk(props: TalkProps) {
   const showsBrowser = beside === "browser" && hasBrowser;
   const seen = beside && typeof beside === "object" && "seen" in beside ? beside.seen : undefined;
   const conditionId = beside && typeof beside === "object" && "condition" in beside ? beside.condition : undefined;
+  const openFile = beside && typeof beside === "object" && "file" in beside ? beside.file : undefined;
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
   const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
@@ -508,6 +517,24 @@ export function Talk(props: TalkProps) {
   }
 
   const threads = new Map(threadsOf(chats).map((thread) => [thread.id, thread]));
+  const linkToNamed = useCallback(
+    (chat: string, file: NamedFile) => {
+      if (file.kind === "beside") return undefined;
+      if (file.kind === "project") return projectLink(file.project, "files", file.file);
+      if (file.kind === "given") return givenLink(file.project, file.path);
+      const from = chats.find(({ id }) => id === chat);
+      return noteLink(file, chats.find(({ id }) => id === from?.request?.helps) ?? from);
+    },
+    [chats],
+  );
+  const named = useNamedFiles({
+    chat: chatId ?? "",
+    // Somebody can have written them since.
+    stamp: `${chat.running} ${files?.map(({ file, version }) => `${file} ${version}`).join("\n") ?? ""}`,
+    linkTo: linkToNamed,
+    open: openFile,
+    onOpen: useCallback((file) => setBeside({ file }), []),
+  });
   const linked = (thread: ChatSummary) => ({ thread, project, files, isOpen: thread.id === besideId });
 
   /** Names the thread that something comes from. Within a thread, everything is about the same one. */
@@ -541,7 +568,7 @@ export function Talk(props: TalkProps) {
         >
           {note && <p className="dim">{note}</p>}
           <div className="message assistant">
-            <ReplyText text={text} writing={false} />
+            <ReplyText text={text} writing={false} chat={id} />
           </div>
           {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
           {result.reply && renderNotes({ chat: id, reply: result.reply }, true)}
@@ -979,6 +1006,7 @@ export function Talk(props: TalkProps) {
       {chatId || former.messages.length > 0 ? (
         <Messages
           place={place}
+          named={named}
           inPane={inPane}
           messages={messages}
           person={person}
@@ -1264,6 +1292,9 @@ export function Talk(props: TalkProps) {
           onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
           onClose={() => setBeside(null)}
         />
+      )}
+      {openFile && (
+        <FilePane key={`${openFile.chat} ${openFile.name}`} file={openFile} onClose={() => setBeside(null)} />
       )}
       {beside === "checks" && (
         <ChecksPane

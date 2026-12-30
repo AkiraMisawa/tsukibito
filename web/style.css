@@ -2119,7 +2119,7 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 
-.file button {
+.file button:not(.file-name) {
   min-height: 24px;
   padding: 0 0 0 8px;
   border: 0;
@@ -2181,7 +2181,7 @@ input::placeholder {
 }
 
 /* Beside its name: puts it into the project, and later leads to it. */
-:is(.message, .order) .file :is(a, button) {
+:is(.message, .order) .file :is(a, button):not(.file-name) {
   padding-left: 8px;
   color: var(--link);
   white-space: nowrap;
@@ -2409,6 +2409,30 @@ input[type="search"]:focus-visible {
 /* Its menus have the colour of the headers, which would look switched off. */
 :is(.ex-grid, .ex-sheet) .ex-popover {
   color: var(--ink);
+}
+
+/* A file that a message names. A press opens it. */
+.file-name {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* These look like files already. */
+:is(.file, blockquote) .file-name,
+.file-name:has(> code) {
+  text-decoration: none;
+}
+
+.file-name:is(:hover, [aria-current="true"]) {
+  text-decoration: underline;
 }
 
 .cell-link {
@@ -2917,6 +2941,11 @@ footer.sending {
   .panel.beside {
     width: 100%;
   }
+}
+
+/* A file that a message names */
+.panel.beside.file-pane {
+  --width: var(--file-width, 50cqw);
 }
 
 .checks li {

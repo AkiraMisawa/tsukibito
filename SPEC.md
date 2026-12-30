@@ -501,6 +501,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-26** In the settings the user chooses the keys for the list on the left, the pane on the right and the changes (**DEV-36**) by pressing them, or takes them away. They hold ⌘, on Windows and Linux Ctrl, and Shift if they like. Keys that the browser or the app needs for something else, and those of another shortcut, are refused with the reason. The keys count at once.
 - **SCREEN-27** The state of a request has the same picture everywhere, also beside its name, and a tick only when it is done. Nothing looks like an empty checkbox but what the user can tick.
 - **SCREEN-28** Escape closes a file or a task that is open beside a page, as its button does. If something else has opened after it, such as **DEV-31**, each press closes one of them, the last one first. A text field and a spreadsheet in what is open keep the key for themselves.
+- **SCREEN-29** The name of a file in a conversation opens it with a press: in a reply, as code or as a link, above a message that it was attached to, and in what a message quotes. That holds for the files of the project, what the expert knows, what was attached, and what is in a folder that the user has given to the project or the expert. A name can be a complete path. It opens beside the conversation, but outside of a project, what an expert knows opens on its own page. Back and Escape lead to the thread in which it was opened. A name that the app can't open stays a text. No model is asked.
 
 ## Desktop app
 

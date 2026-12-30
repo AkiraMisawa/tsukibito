@@ -1262,6 +1262,7 @@ export const en = {
     cancel: "Cancel",
 
     image: (description: string) => `Image: ${description}`,
+    openFile: (name: string) => `Open ${name}`,
     copyCode: "Copy the code",
     copied: "Copied",
     finish: "Mark as done",
