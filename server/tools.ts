@@ -169,7 +169,7 @@ function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
 }
 
 const OFFER = `Offer the user a change of the app that your work needs. They agree on a card, and then you go on with it.
-add_to_project adds a repository or a folder to this project. Outside of projects, list_projects has them, and more moves this request into one: "PUT /api/chats/this/project" with {"project": "ID"}`;
+add_to_project adds a repository or a folder, given as value, to this project. Outside of projects, list_projects has them, and more moves this request into one: "PUT /api/chats/this/project" with {"project": "ID"}`;
 
 /**
  * Lets tsukibito change the app for the user, who can undo that or is asked first. Whoever works on a

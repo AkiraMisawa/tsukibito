@@ -141,8 +141,10 @@ test("tsukibito finds what it can do by a word", { tags: ["OP-8"] }, async () =>
   const about = (await catalogue("glossary")).split("\n").slice(1);
   expect(about.map((line) => line.split(" ", 2).join(" "))).toEqual(["GET /api/glossary", "POST /api/glossary", "DELETE /api/glossary"]);
   for (const line of about) expect(all).toContain(line);
-  // Without a hit, it gets everything.
-  expect(await catalogue("holiday")).toBe(all);
+  // Without a hit, it gets everything, and learns who can do what isn't there.
+  const [note, ...rest] = (await catalogue("holiday")).split("\n");
+  expect(note).toBe('Nothing here has "holiday" in it. What isn\'t below either is up to the user: link the page of the app');
+  expect(rest.join("\n")).toBe(all);
   await expect(take([["glossary", pear]])).rejects.toThrow(`"glossary" isn't among what list_more has\nDo you mean one of these?\n${about[0]}`);
 });
 

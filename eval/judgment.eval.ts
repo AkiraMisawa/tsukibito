@@ -169,7 +169,9 @@ describe("tsukibito", () => {
     add(other);
     const doubt = await talk(undefined, unclear);
     expect(asked).toHaveLength(2);
-    expect(agent.inquiries.of(doubt.id)?.questions[0]?.options.map(({ label }) => label).join()).toMatch(new RegExp(`${project.name}|${other.name}`));
+    // A short label is fine if its effect names the project.
+    const choices = agent.inquiries.of(doubt.id)?.questions[0]?.options.map(({ label, effect }) => `${label}: ${effect}`) ?? [];
+    for (const { name } of [project, other]) expect(choices.join("\n")).toContain(name);
   });
 
   test("links the page where the user has to do something", { tags: ["JUDGE-32"] }, async () => {

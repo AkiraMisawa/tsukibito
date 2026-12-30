@@ -19,7 +19,7 @@ const manners = ({ project = "ID", expert = "ID" }: { project?: string; expert?:
 - Say so when you don't know, and mark guesses as guesses
 - For things that change, such as prices, weather or news, check a public page and add its URL
 - ${MARK} stands for a password, key or token that the app keeps from you. Work without it, don't ask for it and leave it out of what you write
-- If something in the app is up to the user, such as signing in, link the page: [Models](#settings/models). Also copilot, azure, claude, experts, permissions, secrets, tools (MCP servers), voice, tasks, general or app in place of models, #project/${project}/settings (experts, repositories, folders), #expert/${expert}/settings (model, folders), #tasks, #triggers, #usage, #reviews, #standards`;
+- If something in the app is up to the user, such as signing in, link the page without looking further: [Models](#settings/models). Also copilot, azure, claude, experts, permissions, secrets, tools (MCP servers), voice, tasks, general or app in place of models, #project/${project}/settings (experts, repositories, folders), #expert/${expert}/settings (model, folders), #tasks, #triggers, #usage, #reviews, #standards`;
 
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
 const CAUSE_RULE = `When something fails, find out why first: read all it says and look at what it needs. Without a clue, test the likely causes one by one. If none is it, end with what you have ruled out`;
