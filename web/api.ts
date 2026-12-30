@@ -699,19 +699,17 @@ export async function suggestTitle(chatId: string, signal: AbortSignal): Promise
   return title;
 }
 
+/** Returns the conversation that it has gone to. The ongoing one can go on in another one. */
 export async function sendMessage(
   chatId: string,
   message: Reply,
   model: string,
   effort: Effort | null,
   files: File[],
-): Promise<void> {
-  await send("POST", `/api/chats/${chatId}/messages`, {
-    ...message,
-    model,
-    effort,
-    files: await Promise.all(files.map(encode)),
-  });
+): Promise<string> {
+  const encoded = await Promise.all(files.map(encode));
+  const answer = await send("POST", `/api/chats/${chatId}/messages`, { ...message, model, effort, files: encoded });
+  return (await answer.json()).id;
 }
 
 /** Says something to the expert of a request. `from` is the conversation of tsukibito that shows it. */

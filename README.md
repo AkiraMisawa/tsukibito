@@ -76,7 +76,7 @@ You can change the model in the middle of a conversation, but not between Claude
 
 What you say to tsukibito outside of projects is one conversation, and the app opens it where it ended. A line shows where a day begins, and **Show earlier** brings back what was said before, one day at a time.
 
-The model gets only what was said today, so a long conversation costs no more than a short one. With the first message of a day it hears how the last one ended, and it looks up the rest when it needs it. For something else within a day, choose **New topic** above the conversation. From then on, the model no longer gets what is above.
+The model gets only what was said today, so a long conversation costs no more than a short one. With the first message of a day it hears how the last one ended, and it looks up the rest when it needs it. The same happens when you write after a pause of half an hour or more in a long conversation, because the provider then charges all of it in full again. On the screen, nothing changes. For something else within a day, choose **New topic** above the conversation. From then on, the model no longer gets what is above.
 
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
@@ -509,7 +509,7 @@ Automatic work needs the app to be running and the computer to be awake. If it m
 
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
 
-- Choose **New topic** when you begin with something else. Everything said before on that day is sent again with every message
+- Choose **New topic** when something else has nothing to do with what was said before. Until a pause, all of that is sent again with every message
 - Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"
 - Give simple experts a small model and a low effort, and only the `mcpServers` they need. See "Model and effort"
 - Don't switch models in the middle of a long conversation. The new model can't use the discount for text that was sent before

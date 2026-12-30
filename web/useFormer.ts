@@ -22,6 +22,8 @@ export function useFormer(chats: ChatSummary[], chatId: string | null, onError: 
   const parts = chats
     .filter(({ part }) => part && part.number < end)
     .toSorted((a, b) => a.part!.number - b.part!.number)
+    // What is one part for the user can be several.
+    .filter(({ part }, index, all) => part!.number !== all[index - 1]?.part!.number)
     .map(({ id }) => id);
   const rest = chatId ? parts.slice(0, -1) : parts;
   const shown = count === 0 ? [] : rest.slice(-count);

@@ -32,6 +32,7 @@ const SHARED_TESTS = [
   "limits",
   "notes",
   "ongoing",
+  "ongoing-pause",
   "projects",
   "requests",
   "review-requests",

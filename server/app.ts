@@ -796,8 +796,8 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.post("/api/chats/:id/messages", async (c) => {
     const { files, ...message } = await readBody(c, messageSchema);
     const uploads = files.map(toUpload);
-    await (await host.agent).send(c.req.param("id"), { ...message, uploads });
-    return c.body(null, 202);
+    const id = await (await host.agent).send(c.req.param("id"), { ...message, uploads });
+    return c.json({ id }, 202);
   });
 
   app.post("/api/chats/:id/retry", async (c) => {

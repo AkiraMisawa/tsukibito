@@ -45,6 +45,11 @@ export class PermissionStore {
     this.#write();
   }
 
+  /** Has what the user has decided for a conversation count for another one, too. */
+  share(chatId: string, other: string): void {
+    for (const scope of this.#saved.conversations[chatId] ?? []) this.add(other, scope);
+  }
+
   /** Called when a conversation is deleted. */
   forget(chatId: string): void {
     if (!this.#saved.conversations[chatId]) return;

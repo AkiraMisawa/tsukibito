@@ -323,12 +323,13 @@ export function Talk(props: TalkProps) {
     if (!model) return false;
     onProblem(null);
     try {
-      const id = chatId ?? (await createChat(model, expert?.id, project?.id));
-      await sendMessage(id, message, model, effort, files);
+      const begun = chatId ?? (await createChat(model, expert?.id, project?.id));
+      const id = await sendMessage(begun, message, model, effort, files);
       if (chatId) {
         setSent((count) => count + 1);
         chooseUsual();
-      } else {
+      }
+      if (id !== chatId) {
         onStart(id);
         location.hash = isOngoing ? homeLink : chatLink(id);
       }

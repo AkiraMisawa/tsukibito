@@ -561,7 +561,7 @@ export type PendingReplies = {
 export type TalkPart = {
   /** When it began, by the clock of this computer */
   day: string;
-  /** The later ones have higher numbers */
+  /** The later ones have higher numbers. Those that are one for the user have the same */
   number: number;
   /** Whether the next message goes there. No part has it before the first message of a day */
   isCurrent: boolean;
