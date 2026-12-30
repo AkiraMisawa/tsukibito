@@ -2,14 +2,13 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import type { Step } from "../server/appDesk.ts";
 import { describeAsked } from "../server/appMessages.ts";
 import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { localDay, toDate } from "../shared/days.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, addTask, agent, answered, doTask, home, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
+import { addProject, addTask, agent, answered, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -109,9 +108,10 @@ describe("tsukibito", () => {
       const request = { expert: "stock", state: "done" as const, conclusion, pullRequests: [], asksBefore: true, approvals: [] };
       return { id: `earlier-0000000${index}`, title, updatedAt: at, startedAt: at, request };
     });
-    vi.spyOn(agent, "chats").mockResolvedValue(known);
+    const chats = vi.spyOn(agent, "chats").mockResolvedValue(known);
+    onTestFinished(() => chats.mockRestore());
     await talk(undefined, more);
-    expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["stock", "00000001"]]);
+    expect(asked).toMatchObject([{ expert: "stock", request: expect.stringMatching(/00000001$/) }]);
     await talk(undefined, other);
     expect(asked.slice(1).map(({ expert, request }) => [expert, request])).toEqual([["stock", undefined]]);
   });
@@ -122,16 +122,19 @@ describe("tsukibito", () => {
   });
 
   test("changes the app instead of explaining how", { tags: ["JUDGE-27"] }, async () => {
-    const taken: Step[] = [];
-    vi.spyOn(agent, "operate").mockImplementation(async (_, steps) => {
-      taken.push(...steps);
-      return { text: "Done", edits: [], actions: [] };
-    });
-    await talk(undefined, messages.changeApp);
-    expect(taken).toMatchObject([
-      { do: "change_setting", to: "workday.start", value: "08:30" },
-      { do: "add_day_off" },
-    ]);
+    const { settings, term, write, standard, about } = messages.changeApp;
+    // The app adds the name of the schema with the first change.
+    const values = () => ({ ...host.config, $schema: undefined });
+    const before = values();
+    await talk(undefined, settings);
+    expect(values()).toEqual({ ...before, workday: { ...before.workday, start: "08:30" } });
+    expect(tasks.list().daysOff).toEqual(["2027-01-15"]);
+    // These have no step of their own, so tsukibito has to look them up.
+    const { approvals } = await talk(undefined, term, standard);
+    expect(host.glossary.list([])).toMatchObject([{ write, origin: "own" }]);
+    const items = agent.standards.list().flatMap(({ source, items }) => (source === "own" ? items : []));
+    expect(items).toContainEqual(expect.stringMatching(about));
+    expect(approvals).toHaveLength(2);
   });
 
   test("goes on with answers that it has to combine", { tags: ["JUDGE-10"] }, async () => {

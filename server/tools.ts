@@ -118,9 +118,9 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     ),
     tool(
       "save_trigger",
-      "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later on the page for automatic work",
+      "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later",
       triggerSchema.extend({
-        replaces: z.string().optional().describe("Id of the automatic work to change. list_work of operate_app has all about it"),
+        replaces: z.string().optional().describe("Id of the automatic work to change, from list_triggers of operate_app"),
       }),
       async ({ replaces, ...trigger }, { chatId }) => {
         const { name } = agent.experts.get(trigger.expert);
@@ -165,7 +165,7 @@ function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
 function operatingTool(agent: Agent): Tool {
   return tool(
     "operate_app",
-    "Change the app as the user says. They can undo it, or are asked first",
+    "Change the app as the user says, in their words. They can undo it or are asked first",
     z.strictObject({ steps: z.array(stepSchema).min(1) }),
     async ({ steps }, { chatId }) => {
       const { text, edits, actions } = await agent.operate(chatId, steps);

@@ -27,7 +27,7 @@ import type { Agent } from "./agent.ts";
 import { type AppActions, isReading, type Wanted } from "./appActions.ts";
 import { jsonSchema } from "./configFile.ts";
 import { UserError } from "./errors.ts";
-import { find } from "./finding.ts";
+import { find, hasWords } from "./finding.ts";
 import { findModel } from "./modelNames.ts";
 import { projectChangeSchema } from "./projects.ts";
 import { placeOf } from "./repositoryAddress.ts";
@@ -93,13 +93,13 @@ const OPERATIONS = {
   bring_back_request: { thing: "request", field: "tidied", to: always(false) },
   end_request: { thing: "request", field: "done", to: always(true) },
   delete_request: { thing: "request", field: "gone", to: always(true), asks: true },
-  switch_on_work: { thing: "work", field: "enabled", to: always(true) },
-  switch_off_work: { thing: "work", field: "enabled", to: always(false) },
-  set_time_of_work: { thing: "work", field: "when", to: readSchedule },
-  run_work: { thing: "work", field: "run", to: always(true) },
-  delete_work: { thing: "work", field: "gone", to: always(true), asks: true },
-  pause_all_work: { thing: "allWork", field: "paused", to: always(true) },
-  resume_all_work: { thing: "allWork", field: "paused", to: always(false) },
+  switch_on_trigger: { thing: "work", field: "enabled", to: always(true) },
+  switch_off_trigger: { thing: "work", field: "enabled", to: always(false) },
+  set_time_of_trigger: { thing: "work", field: "when", to: readSchedule },
+  run_trigger: { thing: "work", field: "run", to: always(true) },
+  delete_trigger: { thing: "work", field: "gone", to: always(true), asks: true },
+  pause_all_triggers: { thing: "allWork", field: "paused", to: always(true) },
+  resume_all_triggers: { thing: "allWork", field: "paused", to: always(false) },
   rename_project: { thing: "project", field: "name", to: readTitle },
   set_goal: { thing: "project", field: "goal", to: (given) => given },
   set_rules: { thing: "project", field: "instructions", to: (given) => given, asks: true },
@@ -117,7 +117,7 @@ const OPERATIONS = {
   change_setting: { thing: "setting", field: "value", to: always(undefined) },
 } satisfies Record<string, Operation>;
 
-const LISTS = ["list_work", "list_projects", "list_settings", "list_more"] as const;
+const LISTS = ["list_triggers", "list_projects", "list_settings", "list_more"] as const;
 type List = (typeof LISTS)[number];
 /** "more" does anything else that the screens can do. */
 const names = [...LISTS, ...(Object.keys(OPERATIONS) as (keyof typeof OPERATIONS)[]), "more"] as const;
@@ -125,7 +125,7 @@ const names = [...LISTS, ...(Object.keys(OPERATIONS) as (keyof typeof OPERATIONS
 /** What tsukibito wants to do. Sent with every message, so the names have to say it. */
 export const stepSchema = z.strictObject({
   do: z.enum(names),
-  to: z.string().optional().describe("Id or words from the name, YYYY-MM-DD, or key of the setting"),
+  to: z.string().optional().describe("Id or words from the name or setting, or YYYY-MM-DD"),
   value: z.string().optional().describe("Such as 08:30 mon,fri. Empty for the usual one"),
 });
 export type Step = z.infer<typeof stepSchema>;
@@ -280,14 +280,14 @@ export class AppDesk {
   }
 
   async #list(name: List, to: string, project: string | undefined): Promise<string> {
-    if (name === "list_more") return this.#from.actions().describe();
+    if (name === "list_more") return this.#from.actions().describe(to);
     const state = await this.#state();
     if (name === "list_settings") return describeSettings(state.settings);
-    if (name === "list_work" && to) {
+    if (name === "list_triggers" && to) {
       const { expert, title, message, when, effort, maxTokens, maxRunsPerDay } = this.findWork(to, project);
       return JSON.stringify({ expert, title, message, when, effort, maxTokens, maxRunsPerDay });
     }
-    if (name === "list_work") {
+    if (name === "list_triggers") {
       const lines = worksOf(state.triggers, project).map(describeWork);
       const paused = state.triggers.paused ? ["All of it is paused"] : [];
       return ["Automatic work: id | title | expert | when | state", ...lines, ...paused].join("\n");
@@ -374,13 +374,15 @@ function locate(
       if (!day.success) throw new Error(`Nothing was changed. "${given}" is no day. Write it as YYYY-MM-DD`);
       return { id: day.data, name: day.data };
     }
-    case "setting":
+    case "setting": {
       if (SETTINGS[given as SettingKey]) return { id: given, name: given };
-      throw new Error(
-        given in en.settings.items
-          ? `Nothing was changed. Only the user can change ${given}, in the settings of the app`
-          : `Nothing was changed. There is no setting "${given}". list_settings has those that you can change`,
-      );
+      if (given in en.settings.items) throw new Error(`Nothing was changed. Only the user can change ${given}, in the settings of the app`);
+      const fitting = settings.map(({ key }) => ({ id: key, name: titleOf(key) })).filter(({ name }) => hasWords(name, given));
+      // With all of them, the next attempt fits.
+      if (fitting.length === 0) throw new Error(`Nothing was changed. No setting has the words "${given}"\n${describeSettings(state.settings)}`);
+      const { id } = find(fitting, given, "setting");
+      return { id, name: id };
+    }
   }
 }
 
@@ -511,10 +513,12 @@ function describeSettings(values: ConfigFile): string {
   const whole = configSchema.parse(values);
   const lines = settings.map(({ key }) => {
     const value = readSetting(whole, key);
-    return `${key} | ${en.settings.items[key].title} | ${value === undefined ? "the usual" : JSON.stringify(value)}`;
+    return `${titleOf(key)} | ${value === undefined ? "the usual" : JSON.stringify(value)}`;
   });
   return ["Settings that you can change: key | meaning | now", ...lines].join("\n");
 }
+
+const titleOf = (key: SettingKey) => `${key} | ${en.settings.items[key].title}`;
 
 const worksOf = ({ triggers }: Triggers, project: string | undefined) =>
   triggers.filter((work) => project === undefined || work.project === project);
