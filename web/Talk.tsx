@@ -117,6 +117,7 @@ import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import type { Board } from "./useBoard.ts";
+import { useCaughtUp } from "./useCaughtUp.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
 import { useShortcut } from "./useShortcut.ts";
@@ -275,6 +276,8 @@ export function Talk(props: TalkProps) {
 
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
+
+  const hasCaughtUp = useCaughtUp(messages, onChange, report);
 
   /** Whether the app knows where a message goes. Without the overview it would begin something new. */
   const isPlaced = chatId !== null || overview !== emptyOverview;
@@ -917,15 +920,20 @@ export function Talk(props: TalkProps) {
             const state = (isCurrent && request?.state) || "queued";
             return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
           }}
-          renderEdits={(edits) => (
-            <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
+          renderEdits={({ id, edits }) => (
+            <TaskEdits
+              edits={edits!}
+              tasks={hasCaughtUp(id) ? overview.tasks?.tasks : undefined}
+              onChange={onChange}
+              onError={report}
+            />
           )}
-          renderAppEdits={(edits, actions) => (
+          renderAppEdits={({ id, appEdits, appActions }) => (
             <AppEdits
-              edits={edits}
-              actions={actions}
+              edits={appEdits!}
+              actions={appActions!}
               overview={overview}
-              settings={settings}
+              settings={hasCaughtUp(id) ? settings : undefined}
               models={models?.options}
               onChange={onChange}
               onError={report}

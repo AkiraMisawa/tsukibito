@@ -1,4 +1,4 @@
-import { useContext, useEffect } from "react";
+import { useContext } from "react";
 import type { ModelOption } from "../shared/chat.ts";
 import type { ConfigFile, SettingKey } from "../shared/config.ts";
 import { toDate } from "../shared/days.ts";
@@ -19,9 +19,9 @@ import type { Overview } from "./useOverview.ts";
 
 type Props = {
   edits: AppEdit[];
-  actions?: AppAction[];
+  actions: AppAction[];
   overview: Overview;
-  /** What the settings file says. Not set until it is loaded */
+  /** What the settings file says. Not set until the app knows how things are after the changes */
   settings?: ConfigFile;
   models?: ModelOption[];
   onChange: () => Promise<void>;
@@ -32,17 +32,12 @@ type Props = {
 export function AppEdits({ edits, actions, overview, settings, models, onChange, onError }: Props) {
   const { operations: texts } = useTexts();
   const onSettings = useContext(SettingsChangeContext);
-  const changesSettings = edits.some(({ thing }) => thing === "setting" || thing === "expert");
-  // The rest of the screen goes by the settings, too.
-  useEffect(() => {
-    if (changesSettings) fetchSettings().then(onSettings, onError);
-  }, [changesSettings]);
-
   const state = settings && { ...overview, daysOff: overview.tasks?.daysOff ?? [], settings };
   const undo = async (edit: AppEdit) => {
     try {
       await undoAppEdit(edit);
-      if (changesSettings) onSettings(await fetchSettings());
+      // The rest of the screen goes by the settings, too.
+      if (edit.thing === "setting" || edit.thing === "expert") onSettings(await fetchSettings());
       await onChange();
     } catch (error) {
       onError(error);
@@ -88,7 +83,7 @@ export function WantedEdits({ edits, actions }: Pick<Props, "edits" | "actions">
 const shown = ({ updatedAt: _, ...given }: AppAction["given"]) => Object.entries(given);
 
 /** What else the screens can do. It can't be undone here. */
-function Actions({ actions = [], isDone = false }: Pick<Props, "actions"> & { isDone?: boolean }) {
+function Actions({ actions, isDone = false }: Pick<Props, "actions"> & { isDone?: boolean }) {
   const texts = useTexts();
   const people = usePeople();
   const { actions: titles, given: labels, values, missing, allExperts, usual, finished, none, on, off } = texts.operations;

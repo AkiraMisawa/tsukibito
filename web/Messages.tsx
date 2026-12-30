@@ -13,9 +13,7 @@ import {
 import type { Brief } from "../shared/brief.ts";
 import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
 import type { AddedPart } from "../shared/inquiries.ts";
-import type { AppAction, AppEdit } from "../shared/operations.ts";
 import type { SavedFile } from "../shared/projects.ts";
-import type { TaskEdit } from "../shared/tasks.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
@@ -67,9 +65,9 @@ type Props = {
   /** Shows the steps of the work where they were named */
   renderSteps: (message: Message) => ReactNode;
   /** Shows what tsukibito has changed about the user's tasks */
-  renderEdits: (edits: TaskEdit[]) => ReactNode;
+  renderEdits: (message: Message) => ReactNode;
   /** The same for the app */
-  renderAppEdits: (edits: AppEdit[], actions?: AppAction[]) => ReactNode;
+  renderAppEdits: (message: Message) => ReactNode;
   /** Shows what tsukibito has told at the beginning of a day */
   renderBrief: (brief: Brief) => ReactNode;
   /** What a reply has to do with the knowledge of experts, below its last message */
@@ -288,9 +286,9 @@ export function Messages(props: Props) {
         ) : message.trials ? (
           renderTrials(message.trials)
         ) : message.edits ? (
-          renderEdits(message.edits)
+          renderEdits(message)
         ) : message.appEdits ? (
-          renderAppEdits(message.appEdits, message.appActions)
+          renderAppEdits(message)
         ) : (
           <Reply message={message} writing={running && index === messages.length - 1} />
         )}

@@ -69,6 +69,37 @@ test("the app changes at once, and each change can be undone", { tags: ["OP-1", 
   await page.getByRole("heading", { name: "Move" }).waitFor();
 });
 
+test("a change doesn't look undone while the screen still has what was there before", { tags: ["OP-2", "TASK-26"] }, async () => {
+  const task = { title: "Count the plums", minutes: 60, asker: "", due: null, dueTime: null, start: null, day: null, source: "", project: null };
+  await post("/api/tasks", task);
+  const steps = [
+    { do: "change_setting", to: "appearance.fontSize", value: "18" },
+    { do: "switch_off_work", to: "pears" },
+  ];
+  const calls = [
+    { name: "operate_app", args: { steps } },
+    { name: "manage_tasks", args: { changes: [{ task: "plums", minutes: 30 }] } },
+  ];
+  await restartWith({ words: ["All right."], calls });
+  await open();
+  await message().fill("Make the text larger, nobody counts pears any more, and the plums take half an hour");
+  await readyToSend();
+  let release = () => {};
+  const isHeld = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/(settings|triggers|tasks)$/, async (route) => {
+    await isHeld;
+    await route.continue();
+  });
+  await message().press("Enter");
+  await main().getByText("All right.").waitFor();
+  const labels = () => main().locator(".edits p:first-child > .dim").allTextContents();
+  expect(await labels()).toEqual(["Setting", "Switched off", "Changed"]);
+  expect(await main().getByRole("button", { name: "Undo" }).count()).toBe(0);
+  release();
+  for (const name of ["Size of the text", "Count the pears", "Count the plums"]) await undo(name).waitFor();
+  expect(await labels()).toEqual(["Setting", "Switched off", "Changed"]);
+});
+
 test("a card shows what would change before it does", { tags: ["OP-3"] }, async () => {
   await say(
     "Drop the pears, and in Move everybody writes in French",

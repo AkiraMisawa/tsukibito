@@ -13,11 +13,15 @@ const STOCK = "Instructions for stock";
 const REFUSED = /The user declined/g;
 const reads = (name: string, by?: string): Call => ({ by, name: "web_fetch", args: { url: `https://${name}.invalid/a` } });
 const asksAbout = (name: string) => card().getByText(`https://${name}.invalid/a`).waitFor();
+const field = () => message().inputValue();
 const written = () => page.getByRole("main").locator(".message.user").allTextContents();
 /** How often the model has heard that the user refused */
 const refusals = () => JSON.stringify(azure.requests.at(-1)!.body).match(REFUSED)?.length ?? 0;
 
-async function write(text: string): Promise<void> {
+/** `before` is what still stands there. */
+async function write(text: string, before = ""): Promise<void> {
+  // What was sent stays there until it has arrived.
+  await expect.poll(field).toBe(before);
   await message().fill(text);
   await readyToSend();
   await message().press("Enter");
@@ -45,7 +49,6 @@ test("a short yes or no answers the question that is open", { tags: ["SAFE-30", 
   // It holds for this one only.
   await asksAbout("second");
   expect(refusals()).toBe(0);
-  expect(await message().inputValue()).toBe("");
   await write(JAPANESE_CONSENT.no[0]!);
   await reply().waitFor();
   expect(refusals()).toBe(1);
@@ -115,7 +118,6 @@ const reader = (known: Record<string, { answer: string; more: boolean }>) => (as
   const found = Object.entries(known).find(([text]) => asked.includes(text));
   return JSON.stringify(found?.[1] ?? { answer: "other", more: true });
 };
-const field = () => message().inputValue();
 
 test("a model reads an answer that isn't a plain yes or no", { tags: ["SAFE-30", "SAFE-4"] }, async () => {
   const [yes, no] = ["Well, if it has to be", "Rather not this one"];
@@ -174,9 +176,8 @@ test("a yes in words can hold for the conversation, but not for good", { tags: [
   await asksAbout("first");
   await write(good);
   await page.getByRole("alert").getByText("Use the buttons of the question").waitFor();
-  expect(await field()).toBe(good);
   await asksAbout("first");
-  await write(all);
+  await write(all, good);
   await page.getByText(`"${all}" was taken as a yes for this conversation.`).waitFor();
   await reply().getByText("Done").waitFor();
   expect(refusals()).toBe(0);
