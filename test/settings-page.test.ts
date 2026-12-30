@@ -464,7 +464,7 @@ test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "
   await mistake.waitFor({ state: "detached" });
 });
 
-test("what an answer says is up to the user is one click away", { tags: ["SCREEN-27"] }, async () => {
+test("what an answer says is up to the user is one click away", { tags: ["SCREEN-28"] }, async () => {
   const project = (await (await post("/api/projects", { name: "Move the stock" })).json()).id as string;
   const pages = `[the servers](#settings/tools), [its repositories](#project/${project}/settings), [the port](#settings/port)`;
   await restartWith({ words: [`Sign in [here](#settings/copilot). There are also ${pages} and [the cockpit](#cockpit).`] });

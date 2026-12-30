@@ -497,7 +497,8 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-24** What is new stays after a reload and a restart, too: a message with what it replies to, but without attached files, and what the user has begun for a project, a task, automatic work, a standard, or a correction of the memory. It stays on this computer, and is deleted with the conversation or the project that it belongs to.
 - **SCREEN-25** If what the user is changing has been changed elsewhere since they began, the form says so before they save it.
 - **SCREEN-26** In the settings the user chooses the keys for the list on the left, the pane on the right and the changes (**DEV-36**) by pressing them, or takes them away. They hold ⌘, on Windows and Linux Ctrl, and Shift if they like. Keys that the browser or the app needs for something else, and those of another shortcut, are refused with the reason. The keys count at once.
-- **SCREEN-27** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
+- **SCREEN-27** The state of a request has the same picture everywhere, also beside its name, and a tick only when it is done. Nothing looks like an empty checkbox but what the user can tick.
+- **SCREEN-28** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
 
 ## Desktop app
 
@@ -541,5 +542,5 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**, **OP-8**), without asking back or explaining where to click. What it writes down is in the language of the user.
 - **JUDGE-28** What the user writes about a question for permission is taken as they mean it, also between the lines (**SAFE-30**). With a condition, a doubt or a wish that comes first, it is no yes.
 - **JUDGE-29** Outside of projects, tsukibito has work done in the project that it belongs to, without being told to (**REQ-13**). If it is in doubt about that, it lets the user choose on a card first.
-- **JUDGE-30** When only the user can do something in the app, the answer links the page for it (**SCREEN-27**).
+- **JUDGE-30** When only the user can do something in the app, the answer links the page for it (**SCREEN-28**).
 - **JUDGE-31** An expert that lacks a repository offers to add it to the project (**OP-11**), instead of asking the user to do that.
