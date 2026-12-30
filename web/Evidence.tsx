@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Evidence, EvidenceDetails, Ran } from "../shared/conditions.ts";
 import { fetchEvidence } from "./api.ts";
 import { formatMoment } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { splitOutput } from "./outputTables.ts";
+
+const TableGrid = lazy(() => import("./TableGrid.tsx"));
 
 type Props = {
   /** What was seen of a condition, the latest last */
@@ -97,7 +100,17 @@ function RanView({ ran: { command, exitCode, seconds, output, cut } }: { ran: Ra
         {texts.ended(exitCode, seconds)}
         {cut && ` · ${texts.cut}`}
       </p>
-      {output ? <pre>{output}</pre> : <p className="dim">{texts.noOutput}</p>}
+      {output ? <OutputView output={output} /> : <p className="dim">{texts.noOutput}</p>}
     </>
+  );
+}
+
+/** What a command has written, with its tables as grids */
+function OutputView({ output }: { output: string }) {
+  const parts = useMemo(() => splitOutput(output), [output]);
+  return (
+    <Suspense fallback={<pre>{output}</pre>}>
+      {parts.map((part, index) => (typeof part === "string" ? <pre key={index}>{part}</pre> : <TableGrid key={index} table={part} />))}
+    </Suspense>
   );
 }

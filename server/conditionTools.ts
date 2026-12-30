@@ -39,7 +39,9 @@ function nameTool(agent: Agent, self: string | null, others: string[]): Tool {
         .min(1),
     }),
     ({ conditions }, { chatId }) => {
-      const named = conditions.map(({ from, ...condition }) => ({ ...condition, from: toFrom(from) }));
+      const named = conditions.map(({ from, how, ...condition }) => {
+        return { ...condition, how, ...(agent.isUsersWay(chatId, how) && { isUsersWay: true }), from: toFrom(from) };
+      });
       const { id, conditions: all } = agent.conditions.name(chatId, named);
       const dropped = all.filter(({ dropped }) => dropped).map(({ what }) => what);
       const gone = dropped.length > 0 ? `\nThe user doesn't want: ${dropped.join("; ")}` : "";
@@ -57,7 +59,7 @@ function verifyTool(agent: Agent): Tool {
       condition: z.string().describe("Its what"),
       holds: z.boolean(),
       said: z.string().trim().min(1).describe("What came out, in a few words with numbers, in the user's language"),
-      commands: z.array(z.string().trim().min(1)).optional().describe("Just as you ran them. The app has the outputs. If it holds, each ended well"),
+      commands: z.array(z.string().trim().min(1)).optional().describe("Just as you ran them. The app has the outputs, and shows Markdown tables in them as such. If it holds, each ended well"),
       pictures: z.array(pictureSchema).optional(),
     }),
     async ({ condition: what, holds, said, commands = [], pictures = [] }, { chatId }) => {

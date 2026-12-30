@@ -108,12 +108,17 @@ export function ChangesPane(props: PaneProps) {
   /** The key of the file that was written last since the pane has opened */
   const last = written === atFirst ? null : written!.key;
   const [split, setSplit] = useState(false);
+  /** Whether what differs only in spaces is left out */
+  const [ignoresSpaces, setIgnoresSpaces] = useState(false);
   /** What the user has opened or closed, or the work has opened */
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  /** Whether the other files are open. Not set until the user has opened or closed all */
+  const [others, setOthers] = useState<boolean>();
   const differences = useRef<HTMLDivElement>(null);
   /** The last that the app has said */
   const [known, setKnown] = useState(changes);
-  const copies = changes ?? known ?? [];
+  const all = changes ?? known ?? [];
+  const copies = ignoresSpaces ? all.map(leaveOutSpaces) : all;
   const files = listFiles(copies);
   useEscape(onClose);
 
@@ -165,7 +170,14 @@ export function ChangesPane(props: PaneProps) {
     setFollows(false);
   }
 
-  const isOpen = (key: string) => chosen[key] ?? files.length <= FEW_FILES;
+  const isOpen = (key: string) => chosen[key] ?? others ?? files.length <= FEW_FILES;
+  const isAnyOpen = files.some(({ key }) => isOpen(key));
+
+  function toggleAll() {
+    aim.current = null;
+    setChosen({});
+    setOthers(!isAnyOpen);
+  }
 
   const walk = useWalk({
     box: differences,
@@ -240,9 +252,19 @@ export function ChangesPane(props: PaneProps) {
               {texts.follow}
             </button>
           )}
+          {files.some(({ file }) => file.withoutSpaces) && (
+            <button type="button" className="plain" aria-pressed={ignoresSpaces} onClick={() => setIgnoresSpaces(!ignoresSpaces)}>
+              {texts.ignoreSpaces}
+            </button>
+          )}
           <button type="button" className="plain" aria-pressed={split} onClick={() => setSplit(!split)}>
             {texts.split}
           </button>
+          {files.length > 1 && (
+            <button type="button" className="plain" onClick={toggleAll}>
+              {isAnyOpen ? texts.closeAll : texts.openAll}
+            </button>
+          )}
         </span>
         <button type="button" className="icon" aria-label={texts.close} title={`${texts.close} (Esc)`} onClick={onClose}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -286,6 +308,7 @@ export function ChangesPane(props: PaneProps) {
                 <Suspense>
                   <CodeDifference
                     {...{ chatId, repository, file, split, onError }}
+                    withoutSpaces={ignoresSpaces && !!file.withoutSpaces}
                     marked={walk.marks?.key === key ? walk.marks.lines : null}
                     onDrawn={(isShown) => walk.onDrawn(key, isShown)}
                     onVersion={(before, after) => onVersion(key, before, after)}
@@ -307,6 +330,12 @@ export function ChangesPane(props: PaneProps) {
     </aside>
   );
 }
+
+/** Gives the files of a copy their numbers without what differs only in spaces. */
+const leaveOutSpaces = ({ files, ...copy }: ChangedCopy): ChangedCopy => ({
+  ...copy,
+  files: files.map((file) => ({ ...file, ...file.withoutSpaces })),
+});
 
 /** What the keys do while the user goes through the lines */
 const KEYS = [

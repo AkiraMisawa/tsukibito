@@ -2,8 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { FileChange } from "../shared/chat.ts";
 import { readPatch, type PatchLine } from "../shared/patch.ts";
 import type { Remark, ReviewComment } from "../shared/reviews.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { UnseenInPatch } from "./Unseen.tsx";
 import { useUnfinished } from "./unfinished.ts";
 
 /** What the user can do with comments. All of it resolves once the page shows the outcome. */
@@ -34,7 +36,7 @@ const LOOKS: Record<PatchLine["mark"], string> = {
 export function ReviewFile({ review, file, comments, open: opensAtOnce, actions }: FileProps) {
   const allTexts = useTexts();
   const texts = allTexts.review;
-  const { path, added, removed, content } = file;
+  const { path, from, added, removed, content } = file;
   const place = `${review} comment ${path}`;
   /** The lines that get a new comment, each by its side and its number */
   const { value: writing, set: setWriting } = useUnfinished<string[]>(place, []);
@@ -50,7 +52,10 @@ export function ReviewFile({ review, file, comments, open: opensAtOnce, actions 
   return (
     <details open={open} onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
       <summary>
-        <span className="path">{path}</span>
+        <span className="path">
+          {path}
+          {from && <small> ← {from}</small>}
+        </span>
         <span className="count plus">+{added}</span>
         <span className="count minus">-{removed}</span>
         {comments.length > 0 && <span className="count">{texts.comments(comments.length)}</span>}
@@ -64,7 +69,9 @@ export function ReviewFile({ review, file, comments, open: opensAtOnce, actions 
         </>
       )}
       {/* A closed file costs nothing. */}
-      {open && content !== null && (
+      {open && content === "" && <p className="dim">{allTexts.changes.sameText}</p>}
+      {open && content && <UnseenInPatch patch={content} />}
+      {open && content && (
         <div className="patch">
           {lines.map((line, index) => {
             const { side, line: number } = placeOf(line);
@@ -87,7 +94,7 @@ export function ReviewFile({ review, file, comments, open: opensAtOnce, actions 
                       +
                     </button>
                   )}
-                  <code>{number === null ? line.text : `${line.mark}${line.text}`}</code>
+                  <code>{number === null ? line.text : `${line.mark}${showUnseen(line.text)}`}</code>
                 </div>
                 {here.map((comment) => (
                   <CommentCard key={comment.id} review={review} comment={comment} actions={actions} />

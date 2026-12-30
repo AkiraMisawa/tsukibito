@@ -348,6 +348,7 @@ export const en = {
     changeWay: "Say how to verify it",
     /** Names the field for that */
     way: "How to verify it",
+    wayStays: "Once it has worked for a change, experts verify like this in later requests in the same repository, too, wherever it fits.",
     drop: "Drop this condition",
     close: "Close",
     verified: (count: number, all: number) => `Verified ${count}/${all}`,
@@ -442,13 +443,21 @@ export const en = {
     files: (count: number) => (count === 1 ? "1 changed file" : `${count} changed files`),
     added: (lines: number) => (lines === 1 ? "1 line added" : `${lines} lines added`),
     removed: (lines: number) => (lines === 1 ? "1 line removed" : `${lines} lines removed`),
-    states: { added: "New", changed: "Changed", deleted: "Deleted" },
+    states: { added: "New", changed: "Changed", deleted: "Deleted", moved: "Moved" },
     writing: "is being written",
     follow: "Follow the work",
     split: "Side by side",
+    ignoreSpaces: "Ignore spaces",
+    openAll: "Open all",
+    closeAll: "Close all",
     close: "Close",
     none: "Nothing is different from what was published last.",
     noText: "This file is too long to show here, or it isn't text.",
+    /** About a file that has only moved, or that can now be run as a program */
+    sameText: "What the file says is the same.",
+    onlySpaces: "Only spaces, tabs or line ends are different.",
+    /** `names` are such as "U+200B, U+202E" */
+    unseen: (names: string) => `Characters that nobody sees have come into this file: ${names}`,
     /** In the differences. The first one gets a number */
     unchanged: "{count, plural, one {# unchanged line} other {# unchanged lines}}",
     showAll: "Show all",
@@ -513,6 +522,14 @@ export const en = {
   },
 
   /** Of a change, before the user allows it */
+  /** How conditions were verified in earlier requests */
+  knownWays: {
+    title: "How changes were verified",
+    hint: "When you let a change through, the app notes how each of its conditions was verified. Experts who work on the same repository get that with their next copy: first what you have said yourself, and the rest as a hint.",
+    yours: "Said by you",
+    shows: (what: string) => `Last for "${what}"`,
+  },
+
   /** What was verified of a change that is proposed */
   verification: {
     label: "What was verified",
@@ -1058,6 +1075,7 @@ export const en = {
       change_standard: "Change a standard for reviews",
       remove_standard: "Remove a standard for reviews",
       forget_solution: "Forget what has helped with a stopped command",
+      forget_known_way: "Forget how a condition was verified",
       correct_file: "Correct a file or a note of a project",
       retry_request: "Go on with a request without waiting for the limit to end",
       pass_comments: "Have an expert begin with new comments and checks",

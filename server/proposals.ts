@@ -267,8 +267,9 @@ export class Proposals {
     }
   }
 
+  /** The user chooses each path by itself, so a file that has moved is one that goes and one that comes. */
   #changes(from: string, to: string): Promise<FileChange[]> {
-    return readDifference((args) => this.#git.read(args), from, to);
+    return readDifference((args) => this.#git.read(args), from, to, true);
   }
 
   /** The files of an expert in a commit or tree */

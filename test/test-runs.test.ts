@@ -72,7 +72,7 @@ test("what shows that something holds is about the files of all copies", { tags:
   const run = `cd "${copy.directory}" && npm test`;
   note(run, { output: "\x1b[32m2 passed\x1b[0m\n" });
   // It is found by its whole text, too, and shown without the folder on this computer.
-  const passed = { tried: { command: "npm test", result: "passed" }, run: { command: "npm test", output: "2 passed" } };
+  const passed = { tried: { command: "npm test", result: "passed" }, run: { command: "npm test", in: copy.name, output: "2 passed" } };
   for (const command of [run, "npm test"]) expect(find(command, copy, page)).toMatchObject(passed);
   expect(find("npm run lint")).toEqual({ tried: { command: "npm run lint", result: "not-run" } });
 

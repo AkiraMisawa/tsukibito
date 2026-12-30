@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { composeBrief, weekToTell, type BriefPart } from "../shared/brief.ts";
 import type {
-  ChangedFile,
+  ChangedText,
   ChatEvent,
   ChatSummary,
   Expert,
@@ -74,6 +74,7 @@ import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { CopyWatch, type ComparedCopy } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
+import { pathsOf } from "./difference.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session, Tool } from "./engine.ts";
 import { Engines } from "./engines.ts";
@@ -96,6 +97,7 @@ import {
 } from "./instructions.ts";
 import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
+import { KnownWays } from "./knownWays.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
 import { findModel } from "./modelNames.ts";
@@ -294,6 +296,7 @@ export class Agent {
   readonly conditions: Conditions;
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
+  readonly knownWays: KnownWays;
   readonly #improvements: Improvements;
   readonly #checkups: Checkups;
   /** null where the app has no browser */
@@ -360,6 +363,7 @@ export class Agent {
     this.permissions = new PermissionStore(join(home, "permissions.json"));
     const isAllowed = (target: Target) => this.permissions.allows(target);
     this.solutions = new Solutions(join(home, "solutions.json"), isAllowed, (id) => this.#modelOf(id));
+    this.knownWays = new KnownWays(join(home, "known-ways.json"));
     this.#checkups = new Checkups(join(home, "checkups.json"));
     this.#improvements = new Improvements(join(home, "improvements.json"), (target, repository) =>
       this.permissions.allows({ kind: "command", target, repository }),
@@ -1614,7 +1618,7 @@ export class Agent {
   async noteChange(chatId: string, repository: Repository, files: FileChange[], { needed, conditions }: Verification): Promise<void> {
     const place = placeOf(repository.address);
     const copies = this.#copiesFor(chatId);
-    const change = { copy: copies.find((copy) => copy.place === place)!, copies, paths: files.map(({ path }) => path) };
+    const change = { copy: copies.find((copy) => copy.place === place)!, copies, paths: pathsOf(files) };
     this.testRuns.propose(chatId, change);
     const { expert, workspace } = this.requests.get(chatId) ?? {};
     if (!needed || !expert || !workspace) return;
@@ -2547,14 +2551,19 @@ export class Agent {
     const open = this.#copiesFor(chatId);
     const changes = copies.flatMap(({ repository, files }) => {
       const copy = open.find(({ name }) => name === repository);
-      return copy ? [{ copy, copies: open, paths: files.map(({ path }) => path) }] : [];
+      return copy ? [{ copy, copies: open, paths: pathsOf(files) }] : [];
     });
     return { found: this.testRuns.find(chatId, named, changes), changedAt: this.testRuns.lastChange(chatId, changes) };
   }
 
+  /** Whether the user has said in an earlier request that they want something verified in this way */
+  isUsersWay(chatId: string, how: string): boolean {
+    return this.knownWays.isUsersWay(this.#copiesFor(chatId).map(({ place }) => place), how);
+  }
+
   /** A file of a copy before and after its change. null if it can't be shown */
-  readTexts(chatId: string, repository: string, texts: NonNullable<ChangedFile["texts"]>) {
-    return this.repositories.readTexts(this.#repositoryOf(chatId, repository), texts);
+  readTexts(chatId: string, repository: string, texts: ChangedText, withoutSpaces: boolean) {
+    return this.repositories.readTexts(this.#repositoryOf(chatId, repository), texts, withoutSpaces);
   }
 
   /** The repository of a conversation that has this name */

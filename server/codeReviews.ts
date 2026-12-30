@@ -16,7 +16,7 @@ import {
   type ReviewView,
 } from "../shared/reviews.ts";
 import { toChecks, withAnswers } from "./answers.ts";
-import { shorten } from "./difference.ts";
+import { pathsOf, shorten } from "./difference.ts";
 import { UserError } from "./errors.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import { forgeOf, type Forge } from "./pullRequests.ts";
@@ -168,7 +168,7 @@ export class CodeReviews {
     });
     const { directory, commits, target: commit } = opened;
     const files = await this.#repositories.difference(repository, commits);
-    const changed = files.map(({ path }) => path);
+    const changed = pathsOf(files);
     const rules = await readRules(this.#repositories, repository, { commit, changed });
     this.#files.set(chatId, files);
     const before = this.#get(chatId);

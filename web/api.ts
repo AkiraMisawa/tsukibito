@@ -21,6 +21,7 @@ import type { Checkup } from "../shared/checkups.ts";
 import type { EvidenceDetails, Way } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { FilePart, PagePart, Reply } from "../shared/inquiries.ts";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { AppEdit } from "../shared/operations.ts";
@@ -207,6 +208,14 @@ export async function removeTerm(write: string): Promise<void> {
 const onlyTarget = ({ kind, target, repository }: Target): Target => ({ kind, target, repository });
 
 /** What has got commands past the sandbox on this computer, the latest first */
+export async function fetchKnownWays(): Promise<KnownWay[]> {
+  return (await request("/api/known-ways")).json();
+}
+
+export async function forgetKnownWay(id: string): Promise<void> {
+  await send("DELETE", `/api/known-ways/${id}`);
+}
+
 export async function fetchSolutions(): Promise<Solution[]> {
   return (await request("/api/solutions")).json();
 }
@@ -850,9 +859,15 @@ export async function fetchNamedFile(chatId: string, name: string): Promise<File
 export const namedCopyLink = (chatId: string, name: string) =>
   `/api/chats/${chatId}/named-file/copy?${new URLSearchParams({ name })}`;
 
-/** A changed file of a copy, before and after. null if it can't be shown */
-export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<Compared | null> {
+/** A changed file of a copy, before and after. null if it can't be shown. `withoutSpaces` is as in `ChangedFile` */
+export async function fetchTexts(
+  chatId: string,
+  repository: string,
+  texts: ChangedText,
+  withoutSpaces = false,
+): Promise<Compared | null> {
   const wanted = new URLSearchParams(Object.entries(texts).flatMap(([name, hash]) => (hash ? [[name, hash]] : [])));
+  if (withoutSpaces) wanted.set("withoutSpaces", "");
   return (await request(`/api/chats/${chatId}/changes/${encodeURIComponent(repository)}?${wanted}`)).json();
 }
 

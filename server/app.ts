@@ -381,6 +381,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/known-ways", forReading("How conditions were verified in each repository"), async (c) => c.json((await host.agent).knownWays.all));
+
+  app.delete("/api/known-ways/:id", byTalk("forget_known_way"), async (c) => {
+    (await host.agent).knownWays.forget(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
   app.get("/api/improvements", async (c) => c.json((await host.agent).improvements));
 
   /** Answers a proposal to improve the app. */
@@ -1106,7 +1113,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     const texts = hashesSchema.safeParse({ before: c.req.query("before") ?? null, after: c.req.query("after") ?? null });
     if (!texts.success) throw new UserError("bad-request");
     const { id, repository } = c.req.param();
-    return c.json(await (await host.agent).readTexts(id, repository, texts.data));
+    const withoutSpaces = c.req.query("withoutSpaces") !== undefined;
+    return c.json(await (await host.agent).readTexts(id, repository, texts.data, withoutSpaces));
   });
 
   app.post("/api/chats/:id/merge", async (c) => {
