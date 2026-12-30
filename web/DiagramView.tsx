@@ -2,12 +2,9 @@ import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, t
 import { fontSizes } from "../shared/appearance.ts";
 import {
   changeLook,
-  colourings,
   diagramUses,
-  directions,
   lookOf,
   readDiagram,
-  textSizes,
   type ChosenLook,
   type DiagramArrow,
   type DiagramPart,
@@ -29,6 +26,9 @@ import {
 } from "./diagramLayout.ts";
 import { FigureContext } from "./figures.ts";
 import { useTexts } from "./language.ts";
+import { LookChoices } from "./LookChoices.tsx";
+import { useLooks } from "./looks.ts";
+import { OwnLook, type OtherLook } from "./OwnLook.tsx";
 import { PartChart } from "./PartChart.tsx";
 import { usePartCharts } from "./partCharts.ts";
 import { useFrame } from "./useFrame.ts";
@@ -45,14 +45,23 @@ export type Pointing = {
   takeOut: (line: string) => void;
 };
 
+/** Keeps how the user wants to see a diagram */
+export type LookKeeping = {
+  /** Ends when `look` has it */
+  save: (change: LookChange) => Promise<void>;
+  /** The other diagrams of the project */
+  others: OtherLook[];
+  onError: (error: unknown) => void;
+};
+
 type Props = {
   text: string;
   /** For the picture of it */
   title: string;
   /** What the user has chosen for it earlier */
   look?: ChosenLook;
-  /** Keeps what they choose, and ends when `look` has it. Not set if it can't be kept */
-  onLook?: (change: LookChange) => Promise<void>;
+  /** Not set if what they choose can't be kept */
+  keeping?: LookKeeping;
   /** Not set where they can't say anything about it */
   pointing?: Pointing;
 };
@@ -66,7 +75,7 @@ const USUAL_ROOM = 800;
 const HUES = 4;
 
 /** A diagram, drawn as the user wants to see it, with what they can choose above it */
-export default function DiagramView({ text, title, look: known, onLook, pointing }: Props) {
+export default function DiagramView({ text, title, look: known, keeping, pointing }: Props) {
   const texts = useTexts().project.diagram;
   const appearance = useAppearance();
   /** What the user has chosen here, until it is kept. Then it can also change elsewhere, such as by talk. */
@@ -75,7 +84,7 @@ export default function DiagramView({ text, title, look: known, onLook, pointing
   const chosen = unkept ?? known;
   // Outside of the project's files, nobody knows which file a chart is of.
   const hasCharts = useContext(FigureContext) !== null;
-  const wanted = lookOf(chosen);
+  const wanted = lookOf(chosen, useLooks().looks);
   const look = { ...wanted, charts: wanted.charts && hasCharts };
   const { diagram, problems } = useMemo(() => readDiagram(text), [text]);
   const parts = diagram.stages.flatMap(({ parts }) => parts);
@@ -92,8 +101,8 @@ export default function DiagramView({ text, title, look: known, onLook, pointing
     const next = changeLook(chosen, change);
     newest.current = next;
     setUnkept(next);
-    if (!onLook) return;
-    await onLook(change);
+    if (!keeping) return;
+    await keeping.save(change);
     // They may have chosen something else meanwhile.
     if (newest.current === next) setUnkept(null);
   }
@@ -127,16 +136,9 @@ export default function DiagramView({ text, title, look: known, onLook, pointing
             </button>
           ))}
         </div>
-        {kinds.map((kind) => (
-          <label key={kind} className="check">
-            <input type="checkbox" checked={look[kind]} onChange={({ target }) => void change({ [kind]: target.checked })} />
-            {texts.kinds[kind]}
-          </label>
-        ))}
-        <Choice label={texts.colours} names={texts.colourings} all={colourings} value={look.colours} onChange={(colours) => void change({ colours })} />
-        <Choice label={texts.direction} names={texts.directions} all={directions} value={look.direction} onChange={(direction) => void change({ direction })} />
-        <Choice label={texts.size} names={texts.sizes} all={textSizes} value={look.size} onChange={(size) => void change({ size })} />
+        <LookChoices look={look} kinds={kinds} onChange={(choice) => void change(choice)} />
       </div>
+      {keeping && <OwnLook chosen={chosen} others={keeping.others} onError={keeping.onError} />}
       <div className="diagram-frame" ref={frame}>
         {layout && (
           <div className="diagram" data-colours={look.colours} data-title={title}>
@@ -177,26 +179,6 @@ export default function DiagramView({ text, title, look: known, onLook, pointing
         </ul>
       )}
     </>
-  );
-}
-
-type ChoiceProps<T extends string> = {
-  label: string;
-  names: Record<T, string>;
-  all: readonly T[];
-  value: T;
-  onChange: (value: T) => void;
-};
-
-function Choice<T extends string>({ label, names, all, value, onChange }: ChoiceProps<T>) {
-  return (
-    <select aria-label={label} value={value} onChange={({ target }) => onChange(target.value as T)}>
-      {all.map((each) => (
-        <option key={each} value={each}>
-          {names[each]}
-        </option>
-      ))}
-    </select>
   );
 }
 

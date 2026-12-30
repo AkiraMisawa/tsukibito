@@ -1,5 +1,6 @@
 import type { BrowserStep, Decision } from "../chat.ts";
 import type { Reason } from "../checkups.ts";
+import type { DiagramLook } from "../diagram.ts";
 import type { Improvement } from "../improvements.ts";
 
 /** What the proposal to improve the app is made of. `names` are those of the programs. */
@@ -17,6 +18,20 @@ export const toShort = (seconds: number) => (seconds < 10 ? seconds.toFixed(1) :
 export function inWhole(seconds: number): { minutes: number; rest: number } {
   const all = Math.max(1, Math.round(seconds));
   return { minutes: Math.floor(all / 60), rest: all % 60 };
+}
+
+/** The settings about one look of diagrams. `K` is its place in the file */
+function lookSettings<K extends string>(place: K, name: string) {
+  const help = "Counts for every diagram for which you haven't chosen something else.";
+  const about = (what: string) => ({ title: `${name}: ${what}`, help });
+  return {
+    [`${place}.notes`]: about("explanations"),
+    [`${place}.tech`]: about("technology"),
+    [`${place}.charts`]: about("small charts"),
+    [`${place}.colours`]: about("colours"),
+    [`${place}.direction`]: about("direction"),
+    [`${place}.size`]: about("size of the text"),
+  } as Record<`${K}.${keyof DiagramLook}`, { title: string; help: string }>;
 }
 
 /** Every sentence the user can see. Other locales follow this shape. */
@@ -487,6 +502,7 @@ export const en = {
     tokens: (count: string) => `${count} tokens`,
     undo: "Undo",
     undone: "Undone.",
+    always: "All diagrams are drawn like that from now on.",
     pass: (name: string) => `Have ${name} do it`,
   },
 
@@ -1715,6 +1731,13 @@ export const en = {
       directions: { fit: "As it fits", right: "Left to right", down: "Top to bottom" },
       size: "Size of the text",
       sizes: { small: "Small text", medium: "Medium text", large: "Large text" },
+      /** Whether one of `kinds` is there */
+      shown: (kind: string, isShown: boolean) => `${isShown ? "with" : "without"} ${kind.toLowerCase()}`,
+      and: ", ",
+      onlyHere: "Only this diagram looks like that.",
+      always: "From now on, too",
+      same: (title: string) => `You have chosen the same for “${title}”.`,
+      remembered: (use: string, what: string) => `“${use}” now begins like this for every diagram: ${what}.`,
       press: "Press a part, an arrow or the name of a stage to say what should change.",
       /** For those who can't see that it is no part */
       stage: (name: string) => `Stage ${name}`,
@@ -2286,6 +2309,7 @@ export const en = {
       experts: "Experts",
       permissions: "Permissions",
       tasks: "Tasks",
+      diagrams: "Diagrams",
       tools: "Tools",
       app: "App",
     },
@@ -2307,6 +2331,10 @@ export const en = {
       "appearance.codeFontFamily": {
         title: "Font for code",
         help: "Also for paths, changes to files and `config.json`.",
+      },
+      "appearance.replyUsage": {
+        title: "Usage of each reply",
+        help: "Pointing at a reply shows its tokens, AI credits and model below it. Replies from before the app had this setting show nothing.",
       },
       "shortcuts.list": {
         title: "List on the left",
@@ -2435,6 +2463,12 @@ export const en = {
       taskTokensPerDay: {
         title: "Tokens for tasks per day",
         help: "What experts may use per day for tasks that they begin by themselves. After that, they ask first. Which experts may do that is in their own settings.",
+      },
+      ...lookSettings("diagramsForWork", "Diagrams for work"),
+      ...lookSettings("diagramsToShow", "Diagrams to show others"),
+      diagramWishes: {
+        title: "What you want in diagrams",
+        help: "Such as: at most ten parts, and say on every arrow what goes along. Whoever writes a diagram reads it, so a short text costs fewer tokens.",
       },
       "brief.notify": {
         title: "Notify you when the day begins",

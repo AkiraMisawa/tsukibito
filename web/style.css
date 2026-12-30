@@ -3916,6 +3916,34 @@ diffs-container {
   margin-left: -6px;
 }
 
+/* What a reply has used, in the gap below it, so that nothing moves when it appears */
+.spent {
+  height: 0;
+  visibility: hidden;
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* After the lines of a reply, not within its only one */
+.column > .spent {
+  margin: -14px 0 0 calc(2rem + 10px);
+}
+
+/* For a line of a reply, that is the next one, unless a message of the user comes before it. */
+.spent:hover,
+.line:hover > div > .spent,
+.spent:nth-child(1 of .line:hover:not(:has(.line:hover, > div > .spent)) ~ :is(.spent, .user)) {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .spent {
+    visibility: visible;
+  }
+}
+
 /* What an expert knows, below the reply that has read or changed it */
 .known {
   margin-top: 6px;
@@ -4780,6 +4808,23 @@ a.topic-link:hover {
 
 .diagram-choices > select {
   margin-left: -6px;
+}
+
+.own-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: -8px 0 12px;
+}
+
+.own-look > button {
+  min-height: 0;
+  text-decoration: underline;
+}
+
+.setting > .diagram-choices {
+  margin-bottom: 0;
 }
 
 /* The drawing keeps this much free around it, so its first line stands where the texts above it begin. */

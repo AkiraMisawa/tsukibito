@@ -1,6 +1,20 @@
+import type { DiagramLook } from "../diagram.ts";
 import { inWhole, toShort, type Texts } from "./en.ts";
 
 const inMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
+
+function lookSettings<K extends string>(place: K, name: string) {
+  const help = "ほかの見せ方を選んでいない図は、すべてこの形で描きます。";
+  const about = (what: string) => ({ title: `${name}: ${what}`, help });
+  return {
+    [`${place}.notes`]: about("説明"),
+    [`${place}.tech`]: about("使う技術"),
+    [`${place}.charts`]: about("小さなグラフ"),
+    [`${place}.colours`]: about("色"),
+    [`${place}.direction`]: about("向き"),
+    [`${place}.size`]: about("文字の大きさ"),
+  } as Record<`${K}.${keyof DiagramLook}`, { title: string; help: string }>;
+}
 
 export const ja: Texts = {
   languageName: "日本語",
@@ -429,6 +443,7 @@ export const ja: Texts = {
     tokens: (count) => `${count}トークン`,
     undo: "元に戻す",
     undone: "元に戻しました。",
+    always: "次からの図も、そう描きます。",
     pass: (name) => `${name}に頼む`,
   },
 
@@ -1579,6 +1594,12 @@ export const ja: Texts = {
       directions: { fit: "幅に合わせる", right: "左から右", down: "上から下" },
       size: "文字の大きさ",
       sizes: { small: "文字 小", medium: "文字 中", large: "文字 大" },
+      shown: (kind, isShown) => `${kind}${isShown ? "あり" : "なし"}`,
+      and: "、",
+      onlyHere: "この図だけの見せ方です。",
+      always: "次からもこうする",
+      same: (title) => `「${title}」でも、同じ見せ方を選んでいます。`,
+      remembered: (use, what) => `これからは、どの図も「${use}」を${what}で描きます。`,
       press: "箱、矢印、段の名前を押すと、どう直したいかを書けます。",
       stage: (name) => `段「${name}」`,
       pull: "ドラッグで囲むと、いくつかまとめて選べます。",
@@ -2122,6 +2143,7 @@ export const ja: Texts = {
       experts: "専門家",
       permissions: "許可",
       tasks: "タスク",
+      diagrams: "図",
       tools: "外部ツール",
       app: "アプリ",
     },
@@ -2139,6 +2161,10 @@ export const ja: Texts = {
       "appearance.codeFontFamily": {
         title: "コードのフォント",
         help: "パス、ファイルの変更箇所、`config.json` にも使います。",
+      },
+      "appearance.replyUsage": {
+        title: "返答ごとの使用量",
+        help: "返答にマウスを乗せると、使ったトークン数、AIクレジット、モデルを下に表示します。この設定ができる前の返答の分は記録がなく、表示されません。",
       },
       "shortcuts.list": {
         title: "左の一覧",
@@ -2270,6 +2296,12 @@ export const ja: Texts = {
       taskTokensPerDay: {
         title: "タスクの自動実行に使えるトークン（1日）",
         help: "専門家が自動で始めるタスクに、1日に使えるトークンの数です。使い切ると、始める前に聞くようになります。どの専門家が自動で始めるかは、それぞれの専門家の設定で決めます。",
+      },
+      ...lookSettings("diagramsForWork", "普段用の図"),
+      ...lookSettings("diagramsToShow", "人に見せる用の図"),
+      diagramWishes: {
+        title: "図の中身への注文",
+        help: "たとえば「箱は10個まで。矢印には、何が流れるかを書く」。図を書く専門家が読むので、短いほどトークンが減ります。",
       },
       "brief.notify": {
         title: "朝の一報を知らせる",

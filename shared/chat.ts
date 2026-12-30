@@ -95,7 +95,7 @@ export type RequestResult = {
   problem?: Problem;
   /** What the user has said to the expert before that, in the conversation of tsukibito */
   replies?: Reply[];
-  /** Which reply of the expert it is, if that has read or changed knowledge. See `ReplyNotes` */
+  /** Which reply of the expert it is, for what the app knows about that. See `ReplyKey` */
   reply?: number;
   /** Until tsukibito has it: where it stands among what is new, in ISO 8601 */
   at?: string;

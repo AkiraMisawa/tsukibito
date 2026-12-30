@@ -19,7 +19,7 @@ import type {
   TalkPart,
 } from "../shared/chat.ts";
 import { localDay, mondayOf } from "../shared/days.ts";
-import type { Correction } from "../shared/diagram.ts";
+import type { Correction, Looks } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
 import { standingOf, type Blocked, type EvidenceDetails, type Verification, type Way } from "../shared/conditions.ts";
@@ -98,6 +98,7 @@ import { mcpServers } from "./mcp.ts";
 import { findModel } from "./modelNames.ts";
 import { describeWork, NAMING, readTitle } from "./naming.ts";
 import { NoteLog } from "./noteLog.ts";
+import { ReplyUsage } from "./replyUsage.ts";
 import { noteAt } from "./notes.ts";
 import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
@@ -195,6 +196,8 @@ type AgentOptions = {
   situation: () => Promise<Situation>;
   /** What the user wants to hear at the beginning of a day */
   briefParts: () => BriefPart[];
+  /** How they want diagrams to look, and what in them */
+  diagrams: () => { looks: Looks; wishes: string };
   /** How much the work that begins by itself may use per day */
   tokensPerDay: { tasks: () => number; reviews: () => number; comments: () => number };
   /** The browser of the app, which it only has in a window of its own */
@@ -275,6 +278,7 @@ export class Agent {
   /** What there is to tell at the beginning of a day */
   readonly #tell: () => Promise<Told>;
   readonly notes: NoteLog;
+  readonly replyUsage: ReplyUsage;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
   readonly offers: Offers;
@@ -290,6 +294,7 @@ export class Agent {
   /** null where the app has no browser */
   readonly browsers: Browsers | null;
   readonly accounts: CopilotAccounts;
+  readonly diagrams: AgentOptions["diagrams"];
   readonly #engine: Engine;
   readonly #home: string;
   readonly #homeFolder: HomeFolder;
@@ -322,7 +327,7 @@ export class Agent {
   private constructor(
     config: Config,
     home: string,
-    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, actions, situation, briefParts, tokensPerDay, openView }: AgentOptions,
+    { onSignedIn = () => {}, choices, parallelRequests, permissions, tasks, settings, actions, situation, briefParts, diagrams, tokensPerDay, openView }: AgentOptions,
   ) {
     this.browsers = openView
       ? new Browsers({
@@ -335,6 +340,7 @@ export class Agent {
     this.#home = home;
     this.#config = config;
     this.#tasks = tasks;
+    this.diagrams = diagrams;
     this.#mcpServers = mcpServers(config);
     this.experts = new Experts(config, home, choices);
     this.projects = new Projects(home);
@@ -365,6 +371,7 @@ export class Agent {
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
     this.notes = new NoteLog(home);
+    this.replyUsage = new ReplyUsage(home);
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
       isPaused: (chatId) => this.projects.isPaused(chatId),
@@ -798,7 +805,7 @@ export class Agent {
     signal: AbortSignal,
   ): Promise<Correction | null> {
     const model = await this.judge.modelFor(current);
-    return correctDiagrams(this.projects, project, wish, async (text) => {
+    return correctDiagrams(this.projects, project, { ...wish, ...this.diagrams() }, async (text) => {
       // With something else in its place, a line would lose it.
       if (this.secrets.withoutSecrets(text) !== text) return { text: "", tokens: 0 };
       try {
@@ -1791,6 +1798,7 @@ export class Agent {
     this.unsolved.take(id);
     this.judged.forget(id);
     this.notes.forget(id);
+    this.replyUsage.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       const isOwn = record.askedBy?.chatId === id;
@@ -1997,8 +2005,7 @@ export class Agent {
     // The last version of each
     const files = all.filter(({ file }, at) => at === all.findLastIndex((other) => other.file === file));
     const last = this.#replyOf(id);
-    const hasNotes = this.notes.of(id)?.some(({ reply }) => reply === last);
-    const more = { ...(files.length > 0 && { files }), ...(hasNotes && { reply: last }) };
+    const more = { ...(files.length > 0 && { files }), ...(last > 0 && { reply: last }) };
     // What the expert has written goes before what it has asked afterwards.
     const at = replies && inquiry && inquiry.askedAt > replies.at ? replies.at : new Date().toISOString();
     const results = this.#dispatcher.held(chatId)?.results ?? [];
@@ -2225,6 +2232,7 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") {
           this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
+          this.replyUsage.add(id, countReplies(chat.state.messages), event.usage);
           const { input, output } = event.usage;
           // Claude tells what a reply cost without any tokens.
           if (input > 0) this.ongoing.note(id, input + output);
