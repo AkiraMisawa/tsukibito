@@ -17,6 +17,7 @@ import { iconMenu, launch } from "./electron.ts";
 if (!process.env.CI) throw new Error("This would replace and remove the app that you use.");
 
 const WINDOWS = process.platform === "win32";
+const LINUX = process.platform === "linux";
 const NEXT = "99.0.0";
 const REGISTRY = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion";
 
@@ -27,10 +28,17 @@ const files = createServer(async ({ url }, response) => {
 await once(files, "listening");
 const builds = `http://127.0.0.1:${(files.address() as AddressInfo).port}`;
 
+const data = join(homedir(), ".local", "share");
 const folder = WINDOWS
   ? join(process.env.LOCALAPPDATA!, "Programs", "tsukibito")
-  : join(homedir(), "Applications", "tsukibito.app");
-const program = join(folder, ...(WINDOWS ? ["tsukibito.exe"] : ["Contents", "MacOS", "tsukibito"]));
+  : LINUX
+    ? join(data, "tsukibito")
+    : join(homedir(), "Applications", "tsukibito.app");
+const program = join(folder, WINDOWS ? "tsukibito.exe" : LINUX ? "tsukibito" : "Contents/MacOS/tsukibito");
+/** What the app writes on Linux, for the list of apps and for the login */
+const entries = [join(data, "applications"), join(homedir(), ".config", "autostart")].map((path) => {
+  return join(path, "tsukibito.desktop");
+});
 const home = homeDirectory();
 
 const powershell = (script: string) => run("powershell.exe", "-NoProfile", "-Command", script);
@@ -42,7 +50,7 @@ await step("installs", async () => {
 });
 
 // GitHub's Macs don't check who has signed a library, so the app starts there with signatures that others refuse.
-if (!WINDOWS) {
+if (process.platform === "darwin") {
   await step("has signatures that every Mac accepts", async () => {
     // Without --continue, it ends at the first script, because that has no signature.
     const codesign = "codesign --continue -d -vv";
@@ -66,9 +74,9 @@ await step("updates from its menu", async () => {
   const electron = await launch(home, { env: { TSUKIBITO_BUILDS: builds }, program });
   const process = electron.process();
   process.stderr!.on("data", (text) => console.error(`The app says: ${text}`));
-  const { openAtLogin } = await electron.evaluate(({ app }) =>
-    app.getLoginItemSettings({ args: ["--hidden"] }),
-  );
+  const openAtLogin = LINUX
+    ? entries.every((path) => existsSync(path))
+    : await electron.evaluate(({ app }) => app.getLoginItemSettings({ args: ["--hidden"] }).openAtLogin);
   assert(openAtLogin, "It must start at login");
   // The library for speech runs if it refuses a file that is no model.
   const refusal = await electron.evaluate(async ({ app }) => {
@@ -109,6 +117,7 @@ await step("goes away", async () => {
     await run(program, "--quit");
     await until(async () => !(await answers()));
     await rm(folder, { recursive: true });
+    if (LINUX) await Promise.all(entries.map((path) => rm(path)));
   }
   assert(!existsSync(folder));
   assert(existsSync(home), "The data must stay");
