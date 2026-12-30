@@ -11,7 +11,7 @@ const SAME = "The other prices stay the same";
 const MONDAY = "It works on Mondays";
 
 const box = () => page.getByRole("region", { name: "Done when" });
-const pane = () => page.getByRole("complementary", { name: "Done when" });
+const pane = () => page.getByRole("complementary", { name: "Evidence" });
 const within = (part: Locator) => (name: string) => part.getByRole("button", { name, exact: true });
 const field = () => page.getByRole("textbox", { name: "Condition" });
 const lines = () => box().getByRole("listitem").allInnerTexts();

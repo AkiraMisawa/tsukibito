@@ -55,11 +55,12 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
                   key={bar.name}
                   bar={bar}
                   most={Math.max(...bars.map(({ own, automatic }) => own + automatic))}
-                  format={(value) =>
+                  format={(value, precision) =>
                     formatSpent(
                       { cost: inDollars ? value : null, tokens: value, complete: true },
                       allTexts,
                       language,
+                      precision,
                     )
                   }
                 />
@@ -97,7 +98,7 @@ type BarProps = {
   bar: Bar;
   /** The largest total of all bars */
   most: number;
-  format: (value: number) => string;
+  format: (value: number, precision: "rough" | "exact") => string;
 };
 
 function BarLine({ bar: { name, own, automatic }, most, format }: BarProps) {
@@ -109,16 +110,16 @@ function BarLine({ bar: { name, own, automatic }, most, format }: BarProps) {
       <span className="track">
         {own > 0 && <i className="own" style={width(own)} />}
         {automatic > 0 && <i className="automatic" style={width(automatic)} />}
-        <b>{format(own + automatic)}</b>
+        <b>{format(own + automatic, "rough")}</b>
       </span>
       <span className="tip">
         <span>
           <i className="own" />
-          <b>{format(own)}</b> {texts.own}
+          <b>{format(own, "exact")}</b> {texts.own}
         </span>
         <span>
           <i className="automatic" />
-          <b>{format(automatic)}</b> {texts.automatic}
+          <b>{format(automatic, "exact")}</b> {texts.automatic}
         </span>
       </span>
     </div>

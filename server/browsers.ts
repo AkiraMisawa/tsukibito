@@ -5,7 +5,7 @@ import { UserError } from "./errors.ts";
 import { isOwn } from "./ownAddress.ts";
 import type { View } from "./ownSandbox.ts";
 import { isLocal } from "./permissions.ts";
-import { LatestPictures } from "./trials.ts";
+import { LatestPictures, type Picture } from "./trials.ts";
 import { type OpenView, splitStep, WebPage } from "./webPage.ts";
 import { WebServer } from "./webServer.ts";
 
@@ -93,7 +93,7 @@ export class Browsers {
   }
 
   /** What a page of the web app looked like when the agent got it with this number */
-  pictureOf(chatId: string, number: number): Buffer | undefined {
+  pictureOf(chatId: string, number: number): Picture | undefined {
     return this.#browsers.get(chatId)?.pictures.get(number);
   }
 

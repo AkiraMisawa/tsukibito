@@ -62,7 +62,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
     const isJudge = isJudging(text);
     if (isJudge) judged.push({ model: body.model, text });
     const words = isJudge ? [judge(text)] : options.words;
-    if (isJudge) await sleep(options.judgeDelayMs ?? 0, undefined, { ref: false });
+    if (isJudge) await Promise.all([options.judgeUntil, sleep(options.judgeDelayMs ?? 0, undefined, { ref: false })]);
     if (options.refuse && content.includes(options.refuse)) {
       return answer(400, {
         type: "error",

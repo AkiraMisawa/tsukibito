@@ -18,6 +18,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
 import { drawDiagram, drawPictures } from "./pictures.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
+import type { Pointing } from "./DiagramView.tsx";
 import { FigureContext } from "./figures.ts";
 import { useOrigin } from "./fileTexts.ts";
 import { HandOver, type Made } from "./HandOver.tsx";
@@ -28,7 +29,7 @@ import { PageView } from "./PageView.tsx";
 import type { AddPart, Offer, Part } from "./parts.ts";
 import type { Passage } from "./passages.ts";
 import { RewrittenContext, withRewriting } from "./PassageView.tsx";
-import { usePeople, workerOn } from "./people.ts";
+import { usePeople, writerOf } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
 import { Rewriting } from "./Rewriting.tsx";
 import { useUnfinished } from "./unfinished.ts";
@@ -55,6 +56,10 @@ type Props = {
   offer: Offer;
   /** Adds something to it. Not set while the user can't write one */
   onAdd?: AddPart;
+  /** What it is about so far, and how to change that while the user stays here */
+  added: Part[];
+  onPoint: (parts: Part[], goesOn: boolean) => void;
+  onTakeOut: (part: Part) => void;
   /** Loads the list again. */
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -74,7 +79,7 @@ type Begun = { passage: Passage | "all"; loaded: Loaded };
 
 /** One file of a project, to read, to correct and to add to a message */
 export function FileView(props: Props) {
-  const { project, file, known, files, chats, offer, onAdd, onChange, onError } = props;
+  const { project, file, known, files, chats, offer, onAdd, added, onPoint, onTakeOut, onChange, onError } = props;
   const { project: texts, figure: figureTexts, memoryPart } = useTexts();
   const origin = useOrigin();
   const people = usePeople();
@@ -178,13 +183,7 @@ export function FileView(props: Props) {
   function describePlace({ versions, version, before }: Loaded): Pick<Part, "file" | "writer"> | null {
     // What stands in an earlier version may be gone.
     if (!onAdd || writing || before || version !== versions[0]!.version) return null;
-    const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
-    // Whoever is in charge of a thread gets what is about a part of it.
-    const thread = chats.find(({ id }) => id === writer?.request?.helps) ?? writer;
-    return {
-      file: { path: file, title: known?.title ?? file },
-      writer: thread?.request ? { name: people(workerOn(thread.request)).name, request: thread.id } : null,
-    };
+    return { file: { path: file, title: known?.title ?? file }, writer: writerOf(versions, chats, people) };
   }
 
   const place = loaded && describePlace(loaded);
@@ -211,6 +210,7 @@ export function FileView(props: Props) {
     .filter(({ readAgain, chatId }) => readAgain || chatId !== newest.chatId)
     .map((each) => nameOf(each.file))
     .join(", ");
+  const addedHere = added.filter((part) => part.file.path === file);
   const content = (
     <Content
       file={file}
@@ -222,6 +222,15 @@ export function FileView(props: Props) {
       title={known?.title}
       look={known?.look}
       onLook={saveLook}
+      pointing={
+        place
+          ? {
+              lines: addedHere.map(({ text }) => text),
+              add: (things, goesOn) => onPoint(things.map((thing) => ({ ...place, ...thing })), goesOn),
+              takeOut: (line) => onTakeOut(addedHere.find(({ text }) => text === line)!),
+            }
+          : undefined
+      }
     />
   );
   /** Without what the user chooses with */
@@ -422,10 +431,12 @@ type ContentProps = {
   title?: string;
   look?: ChosenLook;
   onLook?: (change: LookChange) => Promise<void>;
+  /** What the user says something about in it */
+  pointing?: Pointing;
 };
 
 /** The text of a file as the app shows its kind */
-export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, onLook }: ContentProps) {
+export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, onLook, pointing }: ContentProps) {
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }
@@ -439,7 +450,7 @@ export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, 
   if (isDiagram(file)) {
     return (
       <Suspense>
-        <DiagramView text={text} title={title ?? nameOf(file)} look={look} onLook={onLook} />
+        <DiagramView text={text} title={title ?? nameOf(file)} look={look} onLook={onLook} pointing={pointing} />
       </Suspense>
     );
   }

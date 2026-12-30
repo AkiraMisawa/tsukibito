@@ -725,7 +725,7 @@ test("the user corrects the memory in the settings of a project", { tags: ["PROJ
   await goTo("Move the stock");
   await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
   await settingsPart("Memory").click();
-  await page.getByLabel("Sent each time").getByText(/^about \d+$/).waitFor();
+  await page.getByLabel("Sent each time").getByText(/^about \d\d0$/).waitFor();
 
   const notes = page.locator(".notes > li");
   expect(await notes.count()).toBe(2);
