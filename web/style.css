@@ -4339,6 +4339,33 @@ a.topic-link:hover {
   flex-direction: column;
 }
 
+/*
+ * What it says changes with what the user saves. If the number of its lines did, too, the cells would move just when the
+ * user presses one. So that depends on the width only.
+ */
+.scroll:has(> .filling) > .file-bar {
+  container-type: inline-size;
+}
+
+.scroll:has(> .filling) > .file-bar > div {
+  flex-wrap: nowrap;
+}
+
+.scroll:has(> .filling) > .file-bar > div > :is(select, small, a:not([download])) {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  line-height: var(--control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 54rem) {
+  .scroll:has(> .filling) > .file-bar > div {
+    width: 100%;
+  }
+}
+
 .filling {
   display: flex;
   flex: 1;
