@@ -4,7 +4,7 @@ import { briefParts } from "./brief.ts";
 import { TIME_PATTERN } from "./days.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
-import { areSame, isNeeded, SHORTCUT_PATTERN, usualShortcuts } from "./shortcuts.ts";
+import { areDifferent, isNeeded, SHORTCUT_PATTERN, usualShortcuts } from "./shortcuts.ts";
 import { speechPlaces } from "./speech.ts";
 
 // The definition of all settings. The settings page, the check of config.json and the JSON schema
@@ -86,8 +86,10 @@ export const configSchema = z.strictObject({
       list: shortcut(usualShortcuts.list),
       /** The same for the pane on the right */
       pane: shortcut(usualShortcuts.pane),
+      /** Goes to what an expert changes, and back to the message */
+      changes: shortcut(usualShortcuts.changes),
     })
-    .refine(({ list, pane }) => !list || !areSame(list, pane), "Two shortcuts can't have the same keys")
+    .refine((all) => areDifferent(Object.values(all)), "Two shortcuts can't have the same keys")
     .prefault({})
     .meta(shownIn("shortcuts")),
   voice: z

@@ -304,6 +304,11 @@ export const ja: Texts = {
     showAll: "すべて表示",
     showLine: "行の全体を表示",
     noNewline: "ファイルの最後に改行がありません",
+    differences: "差分",
+    change: "差分",
+    of: (count) => `/ ${count}`,
+    goTo: "移動先の差分の番号",
+    keys: { move: "行", take: "複数の行", add: "メッセージに添える", next: "次の差分", number: "番号", back: "戻る" },
   },
 
   inquiry: {
@@ -1800,6 +1805,10 @@ export const ja: Texts = {
       "shortcuts.pane": {
         title: "右の欄",
         help: "開け閉めします。",
+      },
+      "shortcuts.changes": {
+        title: "専門家の変更",
+        help: "メッセージの欄から、会話の横の変更されたファイルに移ります。もう一度押すと戻ります。",
       },
       "voice.transcribe": {
         title: "音声を文字にする場所",

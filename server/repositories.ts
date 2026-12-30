@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ChangedFile, ChangedText, FileChange } from "../shared/chat.ts";
-import { readChangedFiles, readDifference } from "./difference.ts";
+import type { ChangedFile, Compared, FileChange } from "../shared/chat.ts";
+import { readChangedFiles, readDifference, readHunks } from "./difference.ts";
 import { decodeText, removeFolder } from "./files.ts";
 import { git, type GitOptions, type GitOutput } from "./git.ts";
 import { merge, requireResolved } from "./merge.ts";
@@ -160,7 +160,7 @@ export class Repositories {
   async readTexts(
     repository: Repository,
     { before, after }: NonNullable<ChangedFile["texts"]>,
-  ): Promise<ChangedText | null> {
+  ): Promise<Compared | null> {
     const inStore = this.#inside(this.store(repository));
     const read = async (hash: string | null) => {
       if (hash === null) return null;
@@ -169,7 +169,8 @@ export class Repositories {
     };
     const texts = { before: await read(before), after: await read(after) };
     const isMissing = (before && texts.before === null) || (after && texts.after === null);
-    return isMissing ? null : texts;
+    if (isMissing) return null;
+    return { ...texts, hunks: before && after ? await readHunks(inStore, before, after) : null };
   }
 
   /** Compares a copy with what was published before, or with what it was made from or has taken in. */

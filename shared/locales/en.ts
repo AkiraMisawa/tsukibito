@@ -332,6 +332,13 @@ export const en = {
     showAll: "Show all",
     showLine: "Show the whole line",
     noNewline: "No line break at the end of the file",
+    differences: "Differences",
+    /** Before the number of the one that the user is at, and after it */
+    change: "Change",
+    of: (count: number) => `of ${count}`,
+    goTo: "Number of a change to go to",
+    /** What the keys do in the differences */
+    keys: { move: "Line", take: "Several", add: "Add to message", next: "Next change", number: "Number", back: "Back" },
   },
 
   /** Questions with choices */
@@ -1919,6 +1926,10 @@ export const en = {
       "shortcuts.pane": {
         title: "Pane on the right",
         help: "Closes it and opens it again.",
+      },
+      "shortcuts.changes": {
+        title: "Changes of an expert",
+        help: "Goes from the message to the changed files beside the conversation, and back.",
       },
       "voice.transcribe": {
         title: "Where speech becomes text",

@@ -114,7 +114,9 @@ import { receiverOf, useAbout } from "./useAbout.ts";
 import type { Board } from "./useBoard.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
+import { useShortcut } from "./useShortcut.ts";
 import { useKeptState } from "./useWayBack.ts";
+import { useWritten } from "./useWritten.ts";
 
 /** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
 type Beside = "checks" | "browser" | "changes" | { seen: Seen };
@@ -124,6 +126,8 @@ export type TalkProps = {
   chatId: string | null;
   /** Who the conversation is with. tsukibito if null */
   expertId: string | null;
+  /** Whether the page has a pane of its own. If not, the keys for it are for what stands beside the conversation */
+  hasPane?: boolean;
   /** The start of a message for the user to finish */
   draft?: string;
   /** The user's tasks and meetings, for what tsukibito says about them. null until they are loaded */
@@ -162,7 +166,8 @@ export type TalkProps = {
 
 /** A conversation, or the page to start one from */
 export function Talk(props: TalkProps) {
-  const { chatId, expertId, draft, board = null, isOngoing = false, isTopic, project, inPane = false, besideId, files, heading } = props;
+  const { chatId, expertId, hasPane = true, draft, board = null, isOngoing = false, isTopic, project } = props;
+  const { inPane = false, besideId, files, heading } = props;
   // The conversation can have left its project.
   const renderFile = props.renderFile ?? (({ file }) => <GoneFile key={file} file={file} />);
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
@@ -210,6 +215,29 @@ export function Talk(props: TalkProps) {
   }, [signIn?.id]);
   /** Set anew whenever the user has said what the message is about, and goes on in the text */
   const [aim, setAim] = useState<{ proposal?: string } | null>(null);
+
+  const written = useWritten(chat.changes);
+  const hasChanges = !!chat.changes?.length;
+  /** Whether the user has opened the changes to go through them with the keys */
+  const [entersAtOnce, setEntersAtOnce] = useState(false);
+  function openChanges(entersAtOnce: boolean) {
+    setBeside("changes");
+    setEntersAtOnce(entersAtOnce);
+  }
+  // Once they are open, it is theirs.
+  useShortcut("changes", hasChanges && beside !== "changes" ? () => openChanges(true) : null);
+
+  /** What stood beside the conversation last */
+  const [lastBeside, setLastBeside] = useState<Beside>("changes");
+  if (beside && beside !== lastBeside) setLastBeside(beside);
+  function toggleBeside() {
+    // Whoever was in it goes on in the message.
+    if (document.activeElement?.closest(".beside")) setAim({});
+    setBeside(beside ? null : lastBeside);
+    setEntersAtOnce(false);
+  }
+  const isToggled = !hasPane && (!!beside || lastBeside !== "changes" || hasChanges);
+  useShortcut("pane", isToggled ? toggleBeside : null);
 
   function reply(said: Said) {
     change({ said, direct: true });
@@ -933,11 +961,11 @@ export function Talk(props: TalkProps) {
         )}
         {request && current && <StepLine list={stepList} steps={current.steps!} state={request.state} />}
         <Made pullRequests={made}>
-          {chat.changes && chat.changes.length > 0 && (
+          {hasChanges && (
             <ChangesButton
-              changes={chat.changes}
+              changes={chat.changes!}
               isOpen={beside === "changes"}
-              onPress={() => setBeside(beside === "changes" ? null : "changes")}
+              onPress={() => (beside === "changes" ? setBeside(null) : openChanges(false))}
             />
           )}
         </Made>
@@ -1027,7 +1055,10 @@ export function Talk(props: TalkProps) {
           changes={chat.changes}
           writing={chat.activity?.file}
           running={chat.running}
+          written={written}
+          entersAtOnce={entersAtOnce}
           onAdd={addPart}
+          onLeave={() => setAim({})}
           onClose={() => setBeside(null)}
           onError={report}
         />

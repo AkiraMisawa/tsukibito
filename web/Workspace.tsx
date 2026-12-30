@@ -351,6 +351,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         board={board}
         problem={problem}
         onProblem={setProblem}
+        hasPane={pane !== null}
         isOngoing={isOngoing}
         isTopic={place.kind !== "home"}
         onStart={(id) => setStarted({ id, expert: expertId, ongoing: isOngoing })}
