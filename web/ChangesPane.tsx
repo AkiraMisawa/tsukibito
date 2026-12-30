@@ -3,6 +3,7 @@ import type { ChangedCopy, ChangedFile } from "../shared/chat.ts";
 import type { FindLine } from "./CodeDifference.tsx";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
+import type { AddPart } from "./parts.ts";
 import { useEscape } from "./useEscape.ts";
 
 // It comes with a large library, which only this pane needs.
@@ -71,12 +72,14 @@ type PaneProps = Pick<ListProps, "writing"> & {
   changes: ChangedCopy[] | null;
   /** Whether a reply is in progress */
   running: boolean;
+  /** Adds lines to the message */
+  onAdd: AddPart;
   onClose: () => void;
   onError: (error: unknown) => void;
 };
 
 /** What is different in the copies of a conversation, beside it. It grows with the work. */
-export function ChangesPane({ chatId, changes, writing, running, onClose, onError }: PaneProps) {
+export function ChangesPane({ chatId, changes, writing, running, onAdd, onClose, onError }: PaneProps) {
   const texts = useTexts().changes;
   /** Whether what is written comes into view */
   const [follows, setFollows] = useState(true);
@@ -185,7 +188,7 @@ export function ChangesPane({ chatId, changes, writing, running, onClose, onErro
                 {isOpen && (
                   <Suspense>
                     <CodeDifference
-                      {...{ chatId, repository, file, split, onError }}
+                      {...{ chatId, repository, file, split, onAdd, onError }}
                       onWritten={follows && key === last ? (find) => goTo(key, find) : undefined}
                     />
                   </Suspense>
