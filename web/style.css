@@ -4739,6 +4739,23 @@ a.topic-link:hover {
   margin-left: -6px;
 }
 
+.own-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: -8px 0 12px;
+}
+
+.own-look > button {
+  min-height: 0;
+  text-decoration: underline;
+}
+
+.setting > .diagram-choices {
+  margin-bottom: 0;
+}
+
 /* The drawing keeps this much free around it, so its first line stands where the texts above it begin. */
 .diagram-frame {
   margin: 0 -6px;

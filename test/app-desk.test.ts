@@ -327,7 +327,7 @@ test("what decides who may do what stays with the user", { tags: ["OP-4", "OP-6"
   for (const key of keys) {
     await expect(take([["change_setting", "workday.start", "08:00"], ["change_setting", key, "x"]])).rejects.toThrow(`Only the user can change ${key}`);
   }
-  await expect(take([["change_setting", "colour", "x"]])).rejects.toThrow(/No setting has the words "colour"[^]*workday\.start \| Start of the working day/);
+  await expect(take([["change_setting", "theme", "x"]])).rejects.toThrow(/No setting has the words "theme"[^]*workday\.start \| Start of the working day/);
   await expect(take([["change_setting", "workday.start", "soon"]])).rejects.toThrow("workday.start");
   await expect(take([["change_setting", "brief.notify", "yes"]])).rejects.toThrow("of the type boolean");
   expect(await settings()).toEqual(before);

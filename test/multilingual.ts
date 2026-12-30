@@ -224,6 +224,8 @@ worker -> db | 新しい版`,
     split: "取り込みと検査は別の箱に",
     /** "Too much text. The names are enough" */
     onlyNames: "文字が多い。名前だけでいい",
+    /** "Too much text. From now on, the names are enough" */
+    always: "文字が多い。これからの図は名前だけでいい",
     /** "Write 'jobs per product' here" */
     write: "ここは「銘柄ごとの仕事」と書いて",
     written: "銘柄ごとの仕事",

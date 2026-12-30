@@ -102,6 +102,7 @@ export function SettingItem({ setting, value, view, models, isAim, note, onChang
       case "voice.modelSource":
         return text(asText, { placeholder: view.defaultModelSource });
       case "instructions":
+      case "diagramWishes":
         return text(asText, { multiline: true });
       case "appearance.fontSize":
         return choice(FONT_SIZES, undefined, (size) => `${size} px`);

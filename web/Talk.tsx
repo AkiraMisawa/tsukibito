@@ -124,6 +124,7 @@ import { SeenPane, TrialBox, type Seen } from "./Trials.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
+import { useLooks } from "./looks.ts";
 import { diagramPartsOf, receiverOf, useAbout, type About } from "./useAbout.ts";
 import { useAlike } from "./useAlike.ts";
 import type { Board } from "./useBoard.ts";
@@ -252,6 +253,7 @@ export function Talk(props: TalkProps) {
   /** What became of the last words about diagrams. The same goes for it */
   const [corrected, setCorrected] = useState<Corrected | null>(null);
   const correcting = useRef<AbortController>(null);
+  const { remember } = useLooks();
   useEffect(() => () => correcting.current?.abort(), []);
   /** Whether the app tries first to do itself what the message says */
   const corrects = project !== undefined && !about.said && diagramPartsOf(about) !== null;
@@ -398,9 +400,13 @@ export function Talk(props: TalkProps) {
     try {
       const wish = { text, parts: diagramPartsOf(about)!, model, ...(chatId && { chat: chatId }) };
       const correction = await correctDiagrams(project!.id, wish, signal);
-      setCorrected(correction && { text, about, correction });
-      if (!correction) return null;
+      if (!correction) {
+        setCorrected(null);
+        return null;
+      }
       drop(about);
+      const forget = (correction.always && (await remember(correction.always).catch(report))) || undefined;
+      setCorrected({ text, about, correction, forget });
       await props.onFiles?.();
       return true;
     } catch (error) {
@@ -415,6 +421,7 @@ export function Talk(props: TalkProps) {
     onProblem(null);
     try {
       await undoCorrection(project!.id, corrected.correction!);
+      await corrected.forget?.();
       setCorrected({ ...corrected, isUndone: true });
       await props.onFiles?.();
     } catch (error) {

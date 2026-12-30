@@ -133,7 +133,8 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
     return answer;
   }
 
-  const description = "Keep something in the memory or files of this project";
+  const { wishes } = agent.diagrams();
+  const description = `Keep something in the memory or files of this project${wishes && `. In diagrams, the user wants: ${wishes}`}`;
   return directory
     ? tool("save_to_project", description, copySchema, keep)
     : tool("save_to_project", description, keepSchema, keep);

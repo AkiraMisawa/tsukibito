@@ -139,10 +139,10 @@ test("the look decides what is drawn", { tags: ["PROJ-57", "PROJ-58"] }, () => {
   ]);
   expect(shown.arrows.map(({ lines }) => lines.map(({ isMain }) => isMain))).toEqual([[true, false], [true]]);
 
-  expect(lookOf(undefined)).toEqual(usualLooks.work);
+  expect(lookOf(undefined, usualLooks)).toEqual(usualLooks.work);
   expect(changeLook(undefined, { size: "large" })).toEqual({ use: "work", work: { size: "large" } });
   const chosen = changeLook({ use: "show", work: { notes: false }, show: { tech: true } }, { size: "large" });
-  expect(lookOf(chosen)).toEqual({ ...usualLooks.show, tech: true, size: "large" });
+  expect(lookOf(chosen, usualLooks)).toEqual({ ...usualLooks.show, tech: true, size: "large" });
   expect(changeLook(chosen, { use: "work" })).toEqual({ ...chosen, use: "work" });
 });
 

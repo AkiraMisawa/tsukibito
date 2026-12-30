@@ -48,6 +48,7 @@ const JSON_VIEW = "json";
 export const PERMISSIONS = "permissions";
 export const SECRETS = "secrets";
 export const VOICE = "voice";
+export const DIAGRAMS = "diagrams";
 
 export const homeLink = "#";
 export const pageLink = (page: (typeof PAGES)[number]) => `#${page}`;
@@ -56,6 +57,7 @@ export const permissionsLink = `#${SETTINGS}/${PERMISSIONS}`;
 export const secretsLink = `#${SETTINGS}/${SECRETS}`;
 export const briefSettingsLink = `#${SETTINGS}/brief.notify`;
 export const voiceLink = `#${SETTINGS}/${VOICE}`;
+export const diagramSettingsLink = `#${SETTINGS}/${DIAGRAMS}`;
 export const settingsFileLink = (setting?: string) =>
   `#${[SETTINGS, JSON_VIEW, ...(setting ? [setting] : [])].join("/")}`;
 export const newProjectLink = (from?: string) => `#${[NEW_PROJECT, ...(from ? [from] : [])].join("/")}`;

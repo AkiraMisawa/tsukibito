@@ -8,6 +8,8 @@ export type Corrected = {
   about: About;
   /** null until it is done */
   correction: Correction | null;
+  /** Set if all diagrams look like that from now on. Takes that back */
+  forget?: () => Promise<void>;
   isUndone?: boolean;
 };
 
@@ -20,7 +22,7 @@ type Props = {
 };
 
 /** What was changed as the user wanted, until they write again. It isn't part of the conversation */
-export function CorrectedLine({ corrected: { correction, isUndone }, receiver, onUndo, onPass }: Props) {
+export function CorrectedLine({ corrected: { correction, forget, isUndone }, receiver, onUndo, onPass }: Props) {
   const texts = useTexts().corrected;
   const language = useLanguage();
   if (!correction) {
@@ -33,7 +35,7 @@ export function CorrectedLine({ corrected: { correction, isUndone }, receiver, o
   return (
     <p className="corrected small" role="status">
       <span>
-        {isUndone ? texts.undone : correction.said}{" "}
+        {isUndone ? texts.undone : correction.said} {!isUndone && forget && `${texts.always} `}
         {!isUndone && <span className="dim">{texts.tokens(correction.tokens.toLocaleString(language))}</span>}
       </span>
       <button type="button" className="plain" onClick={isUndone ? onPass : onUndo}>

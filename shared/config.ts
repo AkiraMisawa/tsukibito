@@ -2,6 +2,7 @@ import { z } from "zod";
 import { fontSizes } from "./appearance.ts";
 import { briefParts } from "./brief.ts";
 import { TIME_PATTERN } from "./days.ts";
+import { colourings, directions, textSizes, usualLooks, type DiagramUse } from "./diagram.ts";
 import { efforts } from "./effort.ts";
 import { languages, type Language } from "./locales/index.ts";
 import { areDifferent, isNeeded, SHORTCUT_PATTERN, usualShortcuts } from "./shortcuts.ts";
@@ -23,12 +24,28 @@ export type SettingGroup =
   | "experts"
   | "permissions"
   | "tasks"
+  | "diagrams"
   | "tools"
   | "app";
 
 const shownIn = (group: SettingGroup) => ({ group });
 
 const time = (usual: string) => z.string().regex(TIME_PATTERN).default(usual);
+
+const lookOfDiagrams = (use: DiagramUse) => {
+  const usual = usualLooks[use];
+  return z
+    .strictObject({
+      notes: z.boolean().default(usual.notes),
+      tech: z.boolean().default(usual.tech),
+      charts: z.boolean().default(usual.charts),
+      colours: z.enum(colourings).default(usual.colours),
+      direction: z.enum(directions).default(usual.direction),
+      size: z.enum(textSizes).default(usual.size),
+    })
+    .prefault({})
+    .meta(shownIn("diagrams"));
+};
 
 const shortcut = (usual: string) =>
   z
@@ -238,6 +255,11 @@ export const configSchema = z.strictObject({
     .meta(shownIn("tasks")),
   /** What experts may use per day for tasks that they begin by themselves */
   taskTokensPerDay: z.int().min(0).default(300_000).meta(shownIn("tasks")),
+  /** How diagrams look for which the user has chosen nothing else, in their own work and to show them to others */
+  diagramsForWork: lookOfDiagrams("work"),
+  diagramsToShow: lookOfDiagrams("show"),
+  /** Told to whoever writes a diagram, so it is kept short */
+  diagramWishes: z.string().max(300).default("").meta(shownIn("diagrams")),
   /** By name, in the same form as "servers" in the mcp.json of VS Code */
   mcpServers: z
     .record(z.string().regex(/^[\w-]+$/), mcpServerSchema)

@@ -7,7 +7,7 @@ import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { localDay, toDate } from "../shared/days.ts";
-import { lookOf, readDiagram } from "../shared/diagram.ts";
+import { lookOf, readDiagram, usualLooks } from "../shared/diagram.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
@@ -225,7 +225,7 @@ describe("whoever corrects diagrams", { tags: ["JUDGE-29"] }, () => {
   let project: string;
   const read = (file = nightFile) => readDiagram(agent.projects.read(project, file)!);
   const partsIn = (file?: string) => read(file).diagram.stages.flatMap(({ parts }) => parts);
-  const lookNow = () => lookOf(agent.projects.files(project).find(({ file }) => file === nightFile)!.look);
+  const lookNow = () => lookOf(agent.projects.files(project).find(({ file }) => file === nightFile)!.look, usualLooks);
   const at = (...texts: string[]) => texts.map((text) => ({ file: nightFile, text }));
 
   beforeEach(() => {
@@ -252,6 +252,11 @@ describe("whoever corrects diagrams", { tags: ["JUDGE-29"] }, () => {
     expect(lookNow()).toMatchObject({ notes: false, tech: false });
     await correct(project, says.show, { file: nightFile });
     expect(lookNow().colours).toBe("main");
+  });
+
+  test("hears whether it is for all diagrams from now on", async () => {
+    expect((await correct(project, says.always, { file: nightFile }))?.always).toEqual({ work: { notes: false, tech: false } });
+    expect((await correct(project, says.show, { file: nightFile }))?.always).toBeUndefined();
   });
 
   test("changes just the words of an arrow", async () => {
