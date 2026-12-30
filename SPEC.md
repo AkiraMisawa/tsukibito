@@ -51,7 +51,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **FILE-3** An image or a short text goes to the model with the message. It opens a PDF or a longer text when it needs it: from a page on, only the pages with some words, or a page of a PDF as a picture. So the file isn't sent again with every message.
 - **FILE-4** What is attached to a message goes along with the requests that the agent makes because of it, whose first message shows it. For a file from before, the agent names it. That holds for tsukibito, for an expert who asks another one, and for whoever takes over a thread.
 - **FILE-5** The app keeps a file once, however many messages and conversations it belongs to, and deletes it with the last of these conversations.
-- **FILE-6** An expert can work with an attached file in place, such as with a command or to copy it into the project. A file is open only to the conversations that it belongs to.
+- **FILE-6** An expert can work with an attached file in place, such as with a command or to copy it into the project. Outside of a project (**PROJ-54**), a file is open only to the conversations that it belongs to.
 
 ## Voice input
 
@@ -331,6 +331,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-48** The list of files can be searched, also by who wrote them, and is in the order of time or name. It has what the project uses where it is, and says when that can't be opened now, or when a file isn't the same as its original any more. That one is read again from there. A folder on a network that doesn't answer holds up nothing else.
 - **PROJ-49** A folder or a file that a project uses where it is opens beside the conversation: a folder with its folders and then its newest files, a file as the app shows its kind. Nothing outside of what the user has given to the project opens there.
 - **PROJ-50** The model reads a PDF or a picture among the files of a project as it reads an attached one (**FILE-3**).
+- **PROJ-54** What the user attaches to a message in a project is open to all of its conversations, without another copy. The model finds it by its name or by the conversation it came with, and uses it like a file of its own conversation (**FILE-3**, **FILE-4**, **FILE-6**). The list of files has it in a group of its own at the end, which stays closed until the user opens it or searches. It names the conversation, and shows the file beside it, also a picture. What is only there goes away with the last conversation that has it. A file that usually holds secrets isn't open to the others.
 
 ## Threads
 
@@ -494,3 +495,4 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **JUDGE-21** When the user mentions that something is done, comes later or has been asked of them, tsukibito changes their tasks accordingly. It notes who has asked, asks which one is meant if several fit, and makes up neither a due date nor how long it takes.
 - **JUDGE-22** When a request needs a file from an earlier message, tsukibito names it (**FILE-4**).
 - **JUDGE-23** When the user says something vague, such as "that one can wait after all", tsukibito takes what fits best from the conversation and their tasks, without asking back.
+- **JUDGE-24** When the user speaks of a file from another conversation of the project, tsukibito finds it (**PROJ-54**).

@@ -26,7 +26,7 @@ import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../share
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
 import type { Situation } from "../shared/plan.ts";
 import type { Problem } from "../shared/problems.ts";
-import type { ProjectFile, ProjectShare, ProjectState } from "../shared/projects.ts";
+import { nameOf, type ProjectFile, type ProjectShare, type ProjectState, type SentFile } from "../shared/projects.ts";
 import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import { saidIn } from "../shared/said.ts";
@@ -802,14 +802,33 @@ export class Agent {
     return { recall: { id: last.id, day: last.day, said, answered, files }, told };
   }
 
-  /** Lets a part of the ongoing conversation open what was attached in another one. A file can have another name there. */
+  /**
+   * Names files of another conversation as this one can open them. Those of its project are open to it.
+   * A part of the ongoing conversation gets those of the other parts, perhaps with another name.
+   */
   takeFiles(chatId: string, from: string, names: string[]): AttachedFile[] {
-    if (!this.ongoing.get(chatId) || !this.ongoing.get(from)) return [];
-    const files = this.attachments.of(from).filter(({ name }) => names.includes(name));
-    return files.map((file) => {
-      const known = this.attachments.of(chatId).find(({ place }) => place === file.place);
-      return this.#describeFile(chatId, known ?? this.attachments.share(chatId, [file])[0]!);
-    });
+    if (this.ongoing.get(chatId) && this.ongoing.get(from)) {
+      const files = this.attachments.of(from).filter(({ name }) => names.includes(name));
+      return files.map((file) => this.#describeFile(chatId, this.attachments.take(chatId, file)));
+    }
+    const project = this.projects.of(chatId);
+    if (project === undefined || this.projects.of(from) !== project) return [];
+    const files = this.attachments.among([from]).filter(({ file }) => names.includes(nameOf(file)));
+    return files.map(({ file, size }) => ({ name: file, toOpen: { bytes: size, tool: READ_ATTACHMENT } }));
+  }
+
+  /** What the user has attached to messages in a project, newest first */
+  sentTo(project: string): SentFile[] {
+    return this.attachments.among(this.projects.chatsOf(project));
+  }
+
+  /** Finds a file of a conversation by its name. It gets one of its project that it doesn't have yet. */
+  async takeFile(chatId: string, name: string): Promise<AttachedFile & { file: Attachment }> {
+    const project = this.projects.of(chatId);
+    const found = project !== undefined && this.attachments.find(this.projects.chatsOf(project), name);
+    const file = found ? this.attachments.take(chatId, found) : this.attachments.get(chatId, name);
+    await this.#chats.get(chatId)!.openAttached(this.attachments.foldersOf(chatId));
+    return { ...this.#describeFile(chatId, file), file };
   }
 
   /** What the user has said, and what was answered last */
@@ -1076,7 +1095,8 @@ export class Agent {
     }
     if (known) this.#checkProject(task.request!, project);
     if (known) this.#checkThread(task.request!, helps ? origin.chatId : undefined);
-    const files = task.files?.map((name) => this.attachments.get(origin.chatId, name)) ?? current?.attachments ?? [];
+    const named = task.files && (await Promise.all(task.files.map((name) => this.takeFile(origin.chatId, name))));
+    const files = named?.map(({ file }) => file) ?? current?.attachments ?? [];
     const usual = this.#usualFor(expert, project);
     const model = known ? undefined : (usual.model ?? (await this.#inherited(asker.model!, project)));
     const id = task.request ?? this.#engine.newId(model!);

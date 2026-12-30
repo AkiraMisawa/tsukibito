@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { stateOf } from "../shared/chatState.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import type { Project, SavedFile } from "../shared/projects.ts";
+import { ATTACHED, nameOf, type Project, type SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
 import { Edge } from "./Edge.tsx";
@@ -19,6 +19,7 @@ import { chatLink, noteLink, pageLink, projectLink, readGivenPlace, readNotePlac
 import { FileList, initialFileListView, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { initialListView, RequestList } from "./RequestList.tsx";
+import { SentView } from "./SentView.tsx";
 import { Tabs } from "./Tabs.tsx";
 import { TitleField } from "./TitleField.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
@@ -77,11 +78,12 @@ export function ProjectPage(props: Props) {
   const note = view === "knowledge" && file ? readNotePlace(file) : undefined;
   /** What the project uses where the user has it, if that is open */
   const given = view === "files" && file ? readGivenPlace(file) : null;
+  const isSent = view === "files" && file !== undefined && file.startsWith(ATTACHED);
   const thread = note && chats.find(({ id }) => id === note.thread);
   const back = thread?.request ? chatLink(thread.id) : projectLink(project.id, file ? "files" : "requests");
   const noted = chats.flatMap(({ notes = [] }) => notes.flatMap(({ used, learnt }) => [...used, ...learnt]));
   const known = noted.findLast((each) => each.expert === note?.expert && each.file === note.file);
-  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given === null ? file : lastOf(given));
+  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given !== null ? lastOf(given) : isSent ? nameOf(file) : file);
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
@@ -135,6 +137,15 @@ export function ProjectPage(props: Props) {
           />
         ) : given !== null ? (
           <InPlace key={file} project={project.id} place={given} onFiles={reloadFiles} onError={report} />
+        ) : isSent ? (
+          <SentView
+            key={file}
+            project={project.id}
+            file={file}
+            chats={own}
+            onFiles={reloadFiles}
+            onError={report}
+          />
         ) : file ? (
           <FileView
             key={file}
@@ -153,6 +164,7 @@ export function ProjectPage(props: Props) {
             key={project.id}
             project={project}
             files={files}
+            chats={own}
             view={fileListView}
             onViewChange={setFileListView}
             onFiles={reloadFiles}
@@ -253,7 +265,7 @@ export function ProjectPage(props: Props) {
             )}
           </header>
           {renderPane()}
-          {reading && given === null && isCovered && (
+          {reading && given === null && !isSent && isCovered && (
             <p className="offer-bar dim small">
               {partTexts.add}
               <OfferButton offer={offer} onAdd={addPart} />

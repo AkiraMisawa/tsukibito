@@ -81,6 +81,22 @@ export type Given = {
   kind: "folder" | "file" | null;
 };
 
+/** Begins what a project calls the files that were attached to messages. Those that it keeps have other names */
+export const ATTACHED = "attached/";
+
+/** A file that the user has attached to a message in a project. It belongs to conversations, not to the project */
+export type SentFile = {
+  /** How the project calls it, such as attached/3f2a9c1e/gaps.csv */
+  file: string;
+  /** In bytes */
+  size: number;
+  isImage: boolean;
+  /** ISO 8601 */
+  attachedAt: string;
+  /** The conversation that it came with */
+  chatId: string;
+};
+
 /** What a project has to do with outside of its own folder */
 export type Outside = {
   given: Given[];

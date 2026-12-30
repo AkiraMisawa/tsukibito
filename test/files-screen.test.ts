@@ -8,6 +8,10 @@ import { addExpert, addGivenFolder, write } from "./folders.ts";
 import { get, host, post } from "./harness.ts";
 
 const BOXES = "Shelf,Boxes\nWest,4";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 const pane = () => page.getByRole("complementary", { name: "Threads, tasks and files" });
 const rows = () => pane().locator(".stored");
@@ -249,9 +253,66 @@ test("what is attached to a message is put into the project", { tags: ["PROJ-47"
   await readyToSend();
   await message().press("Enter");
   await page.getByRole("button", { name: 'Keep "count.txt" in the project' }).click();
-  await page.getByRole("main").getByRole("link", { name: "In the project" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Kept in the project" }).click();
   await pane().getByText("96 boxes").waitFor();
   expect(await readFiles(id)).toEqual(["files/count.txt 1"]);
+});
+
+test("what is attached to messages is at the end of the list", { tags: ["PROJ-54", "PROJ-47"] }, async () => {
+  const send = async (text: string, name: string, content: Buffer) => {
+    await page.locator(".composer input[type=file]").setInputFiles({ name, mimeType: "", buffer: content });
+    await message().fill(text);
+    await readyToSend();
+    await message().press("Enter");
+    // Until then, the page still goes to the new conversation.
+    await page.getByRole("main").getByText("Certainly", { exact: true }).waitFor();
+  };
+  const id = await begin();
+  const go = (view: string) => page.evaluate((to) => void (location.hash = to), `project/${id}/${view}`);
+  const group = pane().locator("details");
+  expect(await group.count()).toBe(0);
+  await send("Look at the shelf", "shelf.png", PNG);
+  await go("new");
+  await page.getByRole("main").getByText("Certainly").waitFor({ state: "detached" });
+  await send("Count the boxes", "count.csv", Buffer.from(BOXES));
+  await go("files");
+
+  // Closed, until the user opens it or a search finds something in it.
+  await group.getByText("From your messages (2)").waitFor();
+  expect(await names()).toEqual(["count.csv", "shelf.png"]);
+  expect(await row("shelf.png").isVisible()).toBe(false);
+  await search().fill("look at shelf");
+  await row("shelf.png").getByText(" · Look at the shelf").waitFor();
+  expect(await names()).toEqual(["shelf.png"]);
+  await search().fill("pears");
+  await pane().getByText("No file matches.").waitFor();
+  await search().fill("");
+  await expect.poll(names).toHaveLength(2);
+  await expect.poll(() => row("shelf.png").isVisible()).toBe(false);
+
+  // It opens beside the conversation, from where the user finds the one that it came with.
+  await group.getByText("From your messages (2)").click();
+  await row("shelf.png").getByRole("link").click();
+  const picture = pane().getByRole("img", { name: "shelf.png" });
+  await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+  await pane().getByRole("link", { name: "See where it comes from" }).click();
+  await page.getByRole("main").getByText("Look at the shelf").first().waitFor();
+  await go("files");
+  await row("count.csv").getByRole("link").click();
+  await pane().getByRole("gridcell", { name: "West" }).waitFor();
+  await pane().getByRole("link", { name: "Back" }).click();
+
+  // The group is still open. What the user keeps is among the files, too, and can be taken back.
+  await pick("shelf.png", "Keep in the project");
+  await pane().getByText('A copy of "shelf.png" is in the project now.').waitFor();
+  expect(await readFiles(id)).toEqual(["files/shelf.png 1"]);
+  await button("Undo").click();
+  await pane().getByText("Undone.").waitFor();
+  expect(await readFiles(id)).toEqual([]);
+  await row("count.csv").getByRole("link").click();
+  await button("Keep in the project").click();
+  await pane().getByRole("button", { name: "Rewrite", exact: true }).waitFor();
+  expect(await readFiles(id)).toEqual(["files/count.csv 1"]);
 });
 
 test("nothing is added to a project with a mistake in its file, but its files are there", { tags: ["PROJ-9", "PROJ-46"] }, async () => {

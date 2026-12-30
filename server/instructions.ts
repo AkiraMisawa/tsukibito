@@ -239,7 +239,7 @@ function projectForRequest(project: ProjectProfile, files: ProjectFile[], hasKno
   const { directory, folders } = project;
   return `${describeProject(project)}
 - ${KEEP}${hasKnowledge ? ". What helps beyond this project goes to your knowledge/ as usual" : ""}
-- Before you start, read what helps from the list below. The files are in ${directory}${files.some(({ file }) => /\.pdf$/i.test(file)) ? ". read_from_project opens the PDFs" : ""}
+- First read what helps from the list below. The files are in ${directory}. read_from_project ${files.some(({ file }) => /\.pdf$/i.test(file)) ? "opens the PDFs, and " : ""}lists what the user attached elsewhere
 ${folders.length > 0 ? `- You can also read: ${folders.join(", ")}\n` : ""}
 ${listFiles(files)}`;
 }
