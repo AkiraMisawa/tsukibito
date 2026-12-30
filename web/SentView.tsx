@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import { nameOf, type SentFile, type ShownFile } from "../shared/projects.ts";
+import { nameOf, type SentFile, type ShownFile as Shown } from "../shared/projects.ts";
 import { fetchProjectFile, fetchSent, keepAttached, projectCopyLink, toProblem } from "./api.ts";
 import { formatMoment } from "./dates.ts";
 import { Content } from "./FileView.tsx";
@@ -25,7 +25,7 @@ export function SentView({ project, file, chats, onFiles, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.project;
   const language = useLanguage();
-  const [view, setView] = useState<{ sent: SentFile | undefined; shown: ShownFile } | null>(null);
+  const [view, setView] = useState<{ sent: SentFile | undefined; shown: Shown } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const name = nameOf(file);
 
@@ -79,24 +79,38 @@ export function SentView({ project, file, chats, onFiles, onError }: Props) {
           </a>
         </div>
       </div>
-      {shown.cut && <p className="notice">{texts.cut}</p>}
-      {sent?.isImage ? (
-        <img className="sent-picture" src={address} alt={name} />
-      ) : shown.text === null ? (
-        <p>{texts.notText}</p>
-      ) : (
-        <div className="assistant">
-          <Content
-            file={file}
-            text={shown.text}
-            cut={shown.cut}
-            // What a text leads to didn't come with it.
-            linkTo={() => location.hash}
-            rewritable={false}
-            onSelect={() => {}}
-          />
-        </div>
-      )}
+      <ShownFile name={file} address={address} isImage={sent?.isImage ?? false} shown={shown} />
+    </>
+  );
+}
+
+type ShownProps = {
+  name: string;
+  /** Where the file is as it is */
+  address: string;
+  isImage: boolean;
+  shown: Shown;
+};
+
+/** A file that the user can only read here */
+export function ShownFile({ name, address, isImage, shown: { text, cut } }: ShownProps) {
+  const texts = useTexts().project;
+  if (isImage) return <img className="sent-picture" src={address} alt={nameOf(name)} />;
+  if (text === null) return <p>{texts.notText}</p>;
+  return (
+    <>
+      {cut && <p className="notice">{texts.cut}</p>}
+      <div className="assistant">
+        <Content
+          file={name}
+          text={text}
+          cut={cut}
+          // The app doesn't look for what a text leads to.
+          linkTo={() => location.hash}
+          rewritable={false}
+          onSelect={() => {}}
+        />
+      </div>
     </>
   );
 }

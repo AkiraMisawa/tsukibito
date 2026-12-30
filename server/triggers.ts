@@ -15,9 +15,12 @@ import type {
 import { toProblem, UserError } from "./errors.ts";
 import { expandHome, readIfExists, writeJson } from "./files.ts";
 import { Folders, type Stamps } from "./folders.ts";
+import type { TriggerHistory } from "./week.ts";
 
 const CHECK_INTERVAL_MS = 60_000;
 const DAYS_PER_WEEK = 7;
+/** Of runs that could not start, for the look back over a week */
+const MAX_FAILED = 200;
 
 export const triggerSchema = z.strictObject({
   expert: z.string().min(1).describe("Id of the expert"),
@@ -60,6 +63,8 @@ type Stored = TriggerDraft & {
   /** The last day with runs, and how many there were */
   runs: { day: string; count: number };
   lastRun: TriggerRun | null;
+  /** The runs that could not start, the first one first, and one a day for the same reason. The others are requests */
+  failed?: TriggerRun[];
 };
 
 type State = { paused: boolean; triggers: Stored[] };
@@ -123,7 +128,7 @@ export class Triggers {
     const { paused, triggers } = this.#state;
     return {
       paused,
-      triggers: triggers.map(({ handledUntil: _, runs: __, ...trigger }) => {
+      triggers: triggers.map(({ handledUntil: _, runs: __, failed: ___, ...trigger }) => {
         const waits = this.#waits(trigger) && !paused && trigger.when.kind === "schedule";
         return {
           ...trigger,
@@ -135,18 +140,26 @@ export class Triggers {
     };
   }
 
+  /** All of them, with the runs that could not start */
+  history(): TriggerHistory[] {
+    return this.#state.triggers.map(({ id, title, expert, project, when, failed, lastRun }) => {
+      return { id, title, expert, project, when, failed: failed ?? (lastRun?.problem ? [lastRun] : []) };
+    });
+  }
+
   /** Adds a trigger, or changes the one with the given id. */
   async save(draft: TriggerDraft, enabled: boolean, changedId?: string): Promise<void> {
     if (draft.when.kind === "files" && !isAbsolute(expandHome(draft.when.path))) {
       throw new UserError("trigger-path-relative", draft.when.path);
     }
     const changed = changedId === undefined ? null : this.#get(changedId);
-    const { id, runs, lastRun } = changed ?? {
+    const { id, runs, lastRun, failed } = changed ?? {
       id: randomUUID(),
       runs: { day: "", count: 0 },
       lastRun: null,
+      failed: undefined,
     };
-    const saved = { ...draft, id, enabled, handledUntil: "", runs, lastRun };
+    const saved = { ...draft, id, enabled, handledUntil: "", runs, lastRun, failed };
     await this.#beginNow(saved);
     const { triggers } = this.#state;
     this.#state.triggers = changed
@@ -247,8 +260,7 @@ export class Triggers {
     const count = runs.day === today ? runs.count : 0;
     const at = now.toISOString();
     if (count >= maxRunsPerDay) {
-      const problem: Problem = { code: "trigger-limit", detail: String(maxRunsPerDay) };
-      trigger.lastRun = { at, problem };
+      noteFailed(trigger, { at, problem: { code: "trigger-limit", detail: String(maxRunsPerDay) } });
       return this.#save();
     }
 
@@ -257,7 +269,7 @@ export class Triggers {
     try {
       trigger.lastRun = { at, chatId: await this.#runner.start(trigger, files, byHand) };
     } catch (error) {
-      trigger.lastRun = { at, problem: toProblem(error) };
+      noteFailed(trigger, { at, problem: toProblem(error) });
     }
     this.#starting.delete(id);
     this.#save();
@@ -342,6 +354,15 @@ export class Triggers {
   #save(): void {
     writeJson(this.#listPath, this.#state);
   }
+}
+
+function noteFailed(trigger: Stored, run: Required<Pick<TriggerRun, "at" | "problem">>): void {
+  const { failed = [] } = trigger;
+  const isSame = ({ at, problem }: TriggerRun) => {
+    return localDay(new Date(at)) === localDay(new Date(run.at)) && problem?.code === run.problem.code;
+  };
+  trigger.lastRun = run;
+  trigger.failed = [...failed.filter((other) => !isSame(other)), run].slice(-MAX_FAILED);
 }
 
 /** The last time up to `now` that the schedule names */

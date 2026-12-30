@@ -7,7 +7,7 @@ import { toUpload } from "../server/attachments.ts";
 import { projectSchema } from "../server/projects.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
-import { localDay, toDate } from "../shared/days.ts";
+import { addDays, localDay, mondayOf, toDate } from "../shared/days.ts";
 import { lookOf, readDiagram } from "../shared/diagram.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, talkWith, tasks } from "./app.ts";
@@ -137,6 +137,19 @@ describe("tsukibito", () => {
     const items = agent.standards.list().flatMap(({ source, items }) => (source === "own" ? items : []));
     expect(items).toContainEqual(expect.stringMatching(about));
     expect(approvals).toHaveLength(2);
+  });
+
+  test("looks at a week when the user asks what has come of it", { tags: ["JUDGE-30"] }, async () => {
+    const monday = addDays(mondayOf(localDay(new Date())), -7);
+    const { asker, done, conclusion, question } = messages.lastWeek;
+    const ended = { title: done, request: "earlier-00000001", expert: "stock", asker, conclusion, endedAt: toDate(monday).toISOString() };
+    const week = vi.spyOn(agent, "week").mockImplementation(async (day) => {
+      return { monday: mondayOf(day), isCurrent: false, ended: mondayOf(day) === monday ? [ended] : [], left: [], automatic: [] };
+    });
+    const { reply } = await talk(undefined, question);
+    expect(week.mock.calls.map(([day]) => mondayOf(day))).toContain(monday);
+    expect(reply).toMatch(/24/);
+    expect(asked).toEqual([]);
   });
 
   test("has work done in the project that it belongs to", { tags: ["JUDGE-31"] }, async () => {

@@ -17,7 +17,9 @@ import type { SavedFile } from "../shared/projects.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
+import { FileName } from "./FileName.tsx";
 import { useTexts } from "./language.ts";
+import { NamedFilesContext, type NamedFilesValue } from "./namedFiles.ts";
 import { nameLines, readable, shortAddress } from "./parts.ts";
 import { useTaskTexts } from "./taskTexts.ts";
 import { usePeople, type Person } from "./people.ts";
@@ -41,6 +43,8 @@ type Keep = (name: string) => Promise<string | null>;
 type Props = {
   /** Names the conversation */
   place: string;
+  /** What its messages name */
+  named: NamedFilesValue;
   /** Whether it stands beside another conversation, which is what the page is about */
   inPane: boolean;
   /** All of the thread, also what was said before someone else took over */
@@ -104,7 +108,7 @@ export type Placed = {
 };
 
 export function Messages(props: Props) {
-  const { place, inPane, person, running, activity, opening, questions, children } = props;
+  const { place, named, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
   const { renderSteps, renderConditions, renderEdits, renderAppEdits, renderBrief, renderNotes } = props;
   const { queue, queueNote, onTakeBack, onKeep, sent, placed, onEarlier } = props;
@@ -240,7 +244,7 @@ export function Messages(props: Props) {
         return (
           <Line key={message.id} person={opening}>
             <p className="order">
-              <Files names={message.files} onKeep={onKeep} />
+              <Files names={message.files} chat={message.by?.request} onKeep={onKeep} />
               {message.text}
             </p>
           </Line>
@@ -315,45 +319,47 @@ export function Messages(props: Props) {
   ].toSorted((a, b) => a.at.localeCompare(b.at));
   const Frame = inPane ? "div" : "main";
   return (
-    <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
-      <div className="column" aria-live="polite" ref={content}>
-        {onEarlier && (
-          <p className="earlier">
-            <button type="button" className="plain" onClick={showEarlier}>
-              {texts.earlier}
-            </button>
-          </p>
-        )}
-        {messages.map((message, index) => (
-          <Fragment key={message.id}>
-            {/* Results come before what the user has said with them, and before what is about them. */}
-            {message.role === "user" && !message.results && placedAt(message.id).map(renderPlaced)}
-            {renderMessage(message, index)}
-            {renderNotes(message)}
-          </Fragment>
-        ))}
-        {activity && (
-          <div className="line activity">
-            <Face shape={person.shape} state="working" />
-            <p className="dim">{activity}…</p>
-          </div>
-        )}
-        {news.map(renderPlaced)}
-        {children}
-        {unsent.map((message) => (
-          <div key={message.id} className="unsent">
-            {renderMessage(message, messages.length)}
-            <p className="dim small">
-              {queueNote}{" "}
-              <button type="button" className="plain" onClick={() => onTakeBack(message)}>
-                {texts.takeBack}
+    <NamedFilesContext value={named}>
+      <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
+        <div className="column" aria-live="polite" ref={content}>
+          {onEarlier && (
+            <p className="earlier">
+              <button type="button" className="plain" onClick={showEarlier}>
+                {texts.earlier}
               </button>
             </p>
-          </div>
-        ))}
-      </div>
-      <QuoteButton within={content} />
-    </Frame>
+          )}
+          {messages.map((message, index) => (
+            <Fragment key={message.id}>
+              {/* Results come before what the user has said with them, and before what is about them. */}
+              {message.role === "user" && !message.results && placedAt(message.id).map(renderPlaced)}
+              {renderMessage(message, index)}
+              {renderNotes(message)}
+            </Fragment>
+          ))}
+          {activity && (
+            <div className="line activity">
+              <Face shape={person.shape} state="working" />
+              <p className="dim">{activity}…</p>
+            </div>
+          )}
+          {news.map(renderPlaced)}
+          {children}
+          {unsent.map((message) => (
+            <div key={message.id} className="unsent">
+              {renderMessage(message, messages.length)}
+              <p className="dim small">
+                {queueNote}{" "}
+                <button type="button" className="plain" onClick={() => onTakeBack(message)}>
+                  {texts.takeBack}
+                </button>
+              </p>
+            </div>
+          ))}
+        </div>
+        <QuoteButton within={content} />
+      </Frame>
+    </NamedFilesContext>
   );
 }
 
@@ -465,11 +471,15 @@ export function Line({ person: { name, shape }, goesOn = false, topic, said, req
   );
 }
 
-function PartText({ part }: { part: AddedPart }) {
+function PartText({ part, chat }: { part: AddedPart; chat?: string }) {
   if ("change" in part) {
     return (
       <>
-        <b>{nameLines(part.change, part.lines)}</b>
+        <b>
+          <FileName name={part.gone ? part.change : `${part.change}:${part.lines}`} chat={chat}>
+            {nameLines(part.change, part.lines)}
+          </FileName>
+        </b>
         <code>{part.text}</code>
       </>
     );
@@ -484,15 +494,19 @@ function PartText({ part }: { part: AddedPart }) {
   }
   return (
     <>
-      <b>{part.file.replace(/^files\//, "")}</b>
+      <b>
+        <FileName name={part.file} chat={chat}>
+          {part.file.replace(/^files\//, "")}
+        </FileName>
+      </b>
       {part.text && readable(part.text)}
     </>
   );
 }
 
-type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts">; onKeep?: Keep };
+type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts" | "by">; onKeep?: Keep };
 
-export function OwnMessage({ message: { files, text, quote, parts }, onKeep }: OwnProps) {
+export function OwnMessage({ message: { files, text, quote, parts, by }, onKeep }: OwnProps) {
   return (
     <div className="message user">
       {quote && (
@@ -503,19 +517,19 @@ export function OwnMessage({ message: { files, text, quote, parts }, onKeep }: O
       )}
       {parts?.map((part, index) => (
         <blockquote key={index}>
-          <PartText part={part} />
+          <PartText part={part} chat={by?.request} />
         </blockquote>
       ))}
-      <Files names={files} onKeep={onKeep} />
+      <Files names={files} chat={by?.request} onKeep={onKeep} />
       {text}
     </div>
   );
 }
 
-function Files({ names = [], onKeep }: { names?: string[]; onKeep?: Keep }) {
+function Files({ names = [], chat, onKeep }: { names?: string[]; chat?: string; onKeep?: Keep }) {
   return names.map((name, index) => (
     <span key={index} className="file">
-      {name}
+      <FileName name={name} chat={chat} />
       {onKeep && <KeepButton name={name} onKeep={onKeep} />}
     </span>
   ));
@@ -535,7 +549,7 @@ function KeepButton({ name, onKeep }: { name: string; onKeep: Keep }) {
 
 type ReplyProps = { message: Message; writing: boolean };
 
-const Reply = memo(function Reply({ message: { text, graph, change, access }, writing }: ReplyProps) {
+const Reply = memo(function Reply({ message: { text, graph, change, access, by }, writing }: ReplyProps) {
   if (change) return <ChangeLine title={text} change={change} />;
   if (access) return <OpenedLine access={access} />;
   if (graph) {
@@ -547,7 +561,7 @@ const Reply = memo(function Reply({ message: { text, graph, change, access }, wr
   }
   return (
     <div className="message assistant">
-      <ReplyText text={text} writing={writing} />
+      <ReplyText text={text} writing={writing} chat={by?.request} />
     </div>
   );
 });

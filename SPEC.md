@@ -44,6 +44,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **BRIEF-5** Beside the conversation stands the plan of today and of the next working day, with the meetings. It makes room for whatever else the user opens there, such as the browser.
 - **BRIEF-6** On working days, a notification says once that the brief is there, at the time that the user has set. It doesn't come if the user is looking at the brief or has said something on that day already.
 - **BRIEF-7** The user chooses in the settings which of its parts the brief has, and whether the notification comes.
+- **BRIEF-8** On the first working day of a week, the brief says in numbers what has come of the week before (**WEEK-1**), and leads to it.
 
 ## Attachments
 
@@ -234,6 +235,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **DEV-40** As long as the work isn't done, the user adds, rewrites and drops conditions in the conversation, and says how one has to be verified. A press on one shows it beside the conversation. An expert only adds some and says how it verifies those of which the user hasn't said how, so what the user has dropped doesn't come back, and their way stays. If a condition can't be verified that way, the expert says so and why. While the expert works, it hears of what the user has changed before it ends its answer, or else with the next message, which the conversation says.
 - **DEV-41** Whoever works on a request shows whether a condition (**DEV-39**) holds with commands that they have run and with pictures of the web app, never with words alone. The app itself has kept what a command wrote, how it ended and when. A condition is verified only if every command that shows it ended well, and all of this was seen after the last change of the files. What says nothing about the tests of a change (**DEV-26**) says nothing here either. The conversation shows how many conditions are verified, and which ones turned out not to hold. Once the files are different, a condition has to be verified again. Evidence stays with the conversation, also after a restart and when someone else takes over. It goes when the user rewrites the condition or how it has to be verified.
 - **DEV-42** The evidence stands beside the conversation after a press on a condition: whether it holds, when that was seen, which commands ran, how they ended and what they wrote, and the pictures. What the expert says about it is marked as its words. What was seen before stays below, such as the failure before a correction. Secrets are left out.
+- **DEV-43** The name of a file in the copy of a repository opens the whole file beside the conversation (**SCREEN-29**), with its lines numbered and in the colours of its language. With a line behind it, such as `src/price.py:42`, `src/price.py:42-50` or `src/price.py#L42`, that line is marked and in view. That holds for what the expert names, and for the lines that a message quotes. Where tsukibito or another expert speaks of it, the file comes from the copies of the requests that they made. After the next reply, the file is shown as it is then. What Git keeps for itself in `.git` doesn't open, nor does anything that a link in the copy leads to outside of it.
 - **DEV-45** Once all pull requests of a request are merged or closed, the request is done, and what the expert asked last no longer waits for the user. It does if somebody has written to the expert since, if a card asks them to decide, or if steps are left.
 
 ## Web apps
@@ -405,6 +407,17 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
 - **TASK-27** With the first message of a day or a topic, tsukibito gets the open tasks in short, at most 20 and those that are due first. So it can change the one that the user hints at without looking first.
 
+## The look back over a week
+
+- **WEEK-1** A page shows one week from Monday to Sunday: what has ended in it, with its conclusion and by day or by project, and what is left. It starts with this week, goes back week by week, and can show a single project. The app puts it together from what it knows, and asks no model.
+- **WEEK-2** Left are the requests that wait for the user or are in progress, the results that they haven't looked at, the open pull requests and the overdue tasks. What waits for the user and what is overdue comes first. A task that isn't due yet isn't left.
+- **WEEK-3** For an earlier week, the page shows what was left at its end, and what has become of it since.
+- **WEEK-4** A task that an expert does is there once, and has ended when the user has finished it.
+- **WEEK-5** A request that goes on later stays in the week in which it had ended, with its conclusion of that time. What the user has deleted is gone from there too.
+- **WEEK-6** What ran by itself is in a table by the days of the week, and not among what has ended. Below it stands why a run stopped or couldn't start.
+- **WEEK-7** The user copies the week as a text for others, for a mail or a report. It says of what is left only how it stands, not that it waits for them.
+- **WEEK-8** In a conversation, tsukibito can look up what has come of a week, with the tasks and the automatic work. In a project, it sees only what belongs there.
+
 ## Changing the app by talk
 
 What the user can do with buttons, they can also have tsukibito do. For tasks, see **TASK-25**.
@@ -505,6 +518,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-26** In the settings the user chooses the keys for the list on the left, the pane on the right and the changes (**DEV-36**) by pressing them, or takes them away. They hold ⌘, on Windows and Linux Ctrl, and Shift if they like. Keys that the browser or the app needs for something else, and those of another shortcut, are refused with the reason. The keys count at once.
 - **SCREEN-27** The state of a request has the same picture everywhere, also beside its name, and a tick only when it is done. Nothing looks like an empty checkbox but what the user can tick.
 - **SCREEN-28** Escape closes a file or a task that is open beside a page, as its button does. If something else has opened after it, such as **DEV-31**, each press closes one of them, the last one first. A text field and a spreadsheet in what is open keep the key for themselves.
+- **SCREEN-29** The name of a file in a conversation opens it with a press: in a reply, as code or as a link, above a message that it was attached to, and in what a message quotes. That holds for the files of the project, what the expert knows, what was attached, and what is in a folder that the user has given to the project or the expert. A name can be a complete path. It opens beside the conversation, but outside of a project, what an expert knows opens on its own page. Back and Escape lead to the thread in which it was opened. A name that the app can't open stays a text. No model is asked.
 - **SCREEN-30** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
 
 ## Desktop app
@@ -549,6 +563,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**, **OP-8**), without asking back or explaining where to click. What it writes down is in the language of the user.
 - **JUDGE-28** What the user writes about a question for permission is taken as they mean it, also between the lines (**SAFE-30**). With a condition, a doubt or a wish that comes first, it is no yes.
 - **JUDGE-29** What the user says about things in a diagram changes just that, in the content or in the look (**PROJ-61**). What needs more than the lines in question goes on to the expert.
+- **JUDGE-30** When the user asks what has come of the work of some days, tsukibito looks at that week (**WEEK-8**).
 - **JUDGE-31** Outside of projects, tsukibito has work done in the project that it belongs to, without being told to (**REQ-13**). If it is in doubt about that, it lets the user choose on a card first.
 - **JUDGE-32** When only the user can do something in the app, the answer links the page for it (**SCREEN-30**).
 - **JUDGE-33** An expert that lacks a repository offers to add it to the project (**OP-11**), instead of asking the user to do that.

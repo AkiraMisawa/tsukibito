@@ -653,6 +653,7 @@ export const ja: Texts = {
     schedule: (days, time) => `${days} ${time}`,
     effort: (level) => `エフォート: ${level}`,
     everyDay: "毎日",
+    weekdays: "平日",
     files: (path) => `${path} がそろったとき`,
     expert: "専門家",
     name: "題名",
@@ -860,6 +861,7 @@ export const ja: Texts = {
     talk: "会話",
     tasks: "タスク",
     allRequests: "すべての依頼",
+    week: "振り返り",
     reviews: "レビュー",
     requests: "依頼",
     triggers: "自動実行",
@@ -1183,6 +1185,7 @@ export const ja: Texts = {
     cancel: "やめる",
 
     image: (description) => `画像: ${description}`,
+    openFile: (name) => `${name}を開く`,
     copyCode: "コードをコピー",
     copied: "コピーしました",
     finish: "完了にする",
@@ -1230,6 +1233,7 @@ export const ja: Texts = {
     withoutModel: "モデルを使わずに作成",
     parts: {
       decisions: "決めてほしいこと",
+      week: "先週",
       time: "足りない時間",
       ended: "いない間に終わったこと",
       today: "今日の予定",
@@ -1245,6 +1249,54 @@ export const ja: Texts = {
     plan: "計画",
     nothingPlanned: "予定はありません。",
     settings: "内容を変える",
+    lookBack: "先週を振り返る",
+  },
+
+  week: {
+    lastWeek: "先週",
+    project: "プロジェクト",
+    everyProject: "すべてのプロジェクト",
+    noProject: "プロジェクトなし",
+    copy: "報告用にコピー",
+    copied: "コピーしました。そのまま貼れます。",
+    close: "閉じる",
+    sum: (ended, left, isCurrent) => {
+      const rest = isCurrent ? "残っています" : "週の終わりに残っていました";
+      if (left === 0) return `${ended}件が終わり、残っていることは${isCurrent ? "ありません" : "ありませんでした"}。`;
+      return `${ended}件が終わり、${left}件が${rest}。`;
+    },
+    runs: (count, stopped) =>
+      `自動実行は${count}回で、${stopped === 0 ? "すべて最後まで動きました" : `そのうち${stopped}回は最後まで動きませんでした`}。`,
+    left: "残っていること",
+    leftThen: "週の終わりに残っていたこと",
+    nothingLeft: "残っていることはありません。",
+    ended: "終わったこと",
+    nothingEnded: "終わったことはありません。",
+    automatic: "自動実行",
+    work: "内容",
+    when: "いつ",
+    groupBy: "まとめ方",
+    groups: { day: "曜日ごと", project: "プロジェクトごと" },
+    askedBy: (name) => `${name}さんから`,
+    toSee: "未確認",
+    toLook: "結果が出ましたが、まだ開いていません。",
+    toCheck: "結果が出ています。確かめると終わりにできます。",
+    toMerge: "プルリクエストが、まだマージされていません。",
+    wasDue: (day) => `期限は${day}でした。`,
+    late: "期限切れ",
+    sinceToday: "今日から",
+    since: (day) => `${day}から`,
+    endedLater: (day) => `その後、${day}に終わりました。`,
+    stillLeft: "まだ残っています。",
+    stopped: "最後まで動かず",
+    onDay: (day, title) => `${day}の「${title}」`,
+    forOthers: {
+      waiting: "確認中",
+      late: (day) => `期限 ${day}`,
+      look: "結果を確認中",
+      pull: "レビュー中",
+      working: "作業中",
+    },
   },
 
   home: {
