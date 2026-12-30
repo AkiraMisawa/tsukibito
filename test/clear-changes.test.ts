@@ -11,6 +11,8 @@ import { propose } from "./published.ts";
 
 /** Reverses what follows, so that a reader sees another order than the computer. */
 const REVERSED = "\u202E";
+/** Begins like the lines in which Git tells about a file. Windows allows no such name. */
+const ODD = process.platform === "win32" ? "-odd.txt" : ":odd.txt";
 
 const seen = async (id: string, isSo: (files: ChangedFile[]) => boolean): Promise<ChangedFile[]> => {
   const filesOf = (changes: ChangedCopy[] | null) => changes?.[0]?.files ?? [];
@@ -20,7 +22,7 @@ const hunksOf = async (id: string, { texts }: ChangedFile, more = "") =>
   (await get<Compared>(`/api/chats/${id}/changes/pricer?before=${texts!.before}&after=${texts!.after}${more}`)).hunks;
 
 test("a file that has moved is one file", { tags: ["DEV-50"] }, async () => {
-  const id = await openCopy({ "src/price.py": lines(20), "same.txt": lines(9), ":odd.txt": lines(5), "empty.txt": "" });
+  const id = await openCopy({ "src/price.py": lines(20), "same.txt": lines(9), [ODD]: lines(5), "empty.txt": "" });
   await restartWith({ words: [] });
   mkdirSync(copy("lib"));
   renameSync(copy("src", "price.py"), copy("lib", "prices.py"));
@@ -28,10 +30,10 @@ test("a file that has moved is one file", { tags: ["DEV-50"] }, async () => {
   renameSync(copy("same.txt"), copy("lib", "same.txt"));
   // It could be any other empty file.
   renameSync(copy("empty.txt"), copy("lib", "empty.txt"));
-  writeFileSync(copy(":odd.txt"), lines(6));
+  writeFileSync(copy(ODD), lines(6));
   const files = await seen(id, (files) => files.length === 5);
   expect(files.map(({ path, from, state, added, removed, count }) => [path, from, state, added, removed, count])).toEqual([
-    [":odd.txt", undefined, "changed", 1, 0, 1],
+    [ODD, undefined, "changed", 1, 0, 1],
     ["empty.txt", undefined, "deleted", 0, 0, 0],
     ["lib/empty.txt", undefined, "added", 0, 0, 0],
     ["lib/prices.py", "src/price.py", "changed", 1, 1, 1],
