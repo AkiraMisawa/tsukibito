@@ -501,6 +501,11 @@ export async function takeBackCopy(id: string, { file, version }: SavedFile): Pr
   await send("POST", `${projectPath(id)}/take-back`, { file, version });
 }
 
+/** Whether every conversation of the project knows of a file from the beginning, also when it is old */
+export async function pinFile(id: string, file: string, pinned: boolean): Promise<void> {
+  await send("POST", `${projectPath(id)}/pins`, { file, pinned });
+}
+
 export async function fetchOutside(id: string): Promise<Outside> {
   return (await request(`${projectPath(id)}/outside`)).json();
 }

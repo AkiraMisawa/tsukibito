@@ -137,7 +137,7 @@ export async function talkIn(
     const { text: message, uploads } = typeof said === "string" ? { text: said } : said;
     const results = answered.results.splice(0);
     answered.followUp = false;
-    const text = withReport(message, { results, open: [], changes: { changed: [], deleted: [] } });
+    const text = withReport(message, { results, open: [], changes: { changed: [], deleted: [], pinned: [] } });
     const waited = stopwatch(chat);
     await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort, uploads });
     while (agent.busy) await sleep(100);

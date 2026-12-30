@@ -4250,13 +4250,25 @@ a.topic-link:hover {
   height: 1.7rem;
 }
 
+.stored > .pin[aria-pressed="false"] {
+  color: var(--edge);
+}
+
+.stored:hover > .pin {
+  color: inherit;
+}
+
+.stored > .pin[aria-pressed="true"] path {
+  fill: currentColor;
+}
+
 .stored .icon svg {
   width: 1.1rem;
   height: 1.1rem;
   fill: none;
 }
 
-.stored .icon path {
+.stored .icon:not(.pin) path {
   stroke-width: 2.2;
 }
 
@@ -4265,6 +4277,45 @@ a.topic-link:hover {
   max-width: 100%;
   margin: 8px auto 0;
   border: 1px solid var(--rule);
+}
+
+.stored + .until {
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border-block: 1px solid var(--rule);
+  background: var(--side);
+}
+
+.until + .stored {
+  border-top: 0;
+}
+
+/* Where a row that is dragged can go */
+.receives {
+  border-radius: var(--corner);
+  outline: 1px dashed var(--edge);
+  outline-offset: 6px;
+}
+
+.receives.aimed {
+  outline: 1px solid var(--link);
+}
+
+.rules > h2 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.rules button.plain {
+  min-height: 0;
+  color: var(--link);
+}
+
+/* Long ones scroll, so that the files stay in sight. */
+.rules > .order {
+  overflow-y: auto;
+  max-height: 10rem;
 }
 
 .nothing {
@@ -4357,6 +4408,33 @@ a.topic-link:hover {
 .pane > .scroll:has(> .filling) {
   display: flex;
   flex-direction: column;
+}
+
+/*
+ * What it says changes with what the user saves. If the number of its lines did, too, the cells would move just when the
+ * user presses one. So that depends on the width only.
+ */
+.scroll:has(> .filling) > .file-bar {
+  container-type: inline-size;
+}
+
+.scroll:has(> .filling) > .file-bar > div {
+  flex-wrap: nowrap;
+}
+
+.scroll:has(> .filling) > .file-bar > div > :is(select, small, a:not([download])) {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  line-height: var(--control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 54rem) {
+  .scroll:has(> .filling) > .file-bar > div {
+    width: 100%;
+  }
 }
 
 .filling {

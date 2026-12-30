@@ -1184,6 +1184,16 @@ export const ja: Texts = {
     outside: "プロジェクトのない依頼",
 
     adding: {
+      changeRules: "直す",
+      rulesChanged: "「守ってほしいこと」を直しました。次のメッセージから、全員に伝わります",
+      pins: "ピン留め",
+      pinsHint: "古くなっても、全員にいつも名前を知らせます。",
+      noPins: "ここへドラッグするか、行のピンを押します",
+      pin: "ピン留め",
+      unpin: "ピン留めを外す",
+      pinOf: (name) => `「${name}」をピン留め`,
+      until: (count) =>
+        `ここまでの新しい${count}件は、全員に名前を知らせています。この下は、必要になったときに探します。`,
       all: "ファイル",
       find: "資料を探す",
       nothing: "当てはまる資料はありません。",

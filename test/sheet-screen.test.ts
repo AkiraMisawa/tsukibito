@@ -21,7 +21,8 @@ const type = async (cell: string, text: string, meanwhile?: () => Promise<void>)
   await meanwhile?.();
   await page.keyboard.press("Enter");
 };
-const compare = () => pane().getByRole("button", { name: "What changed" }).click();
+const compareButton = () => pane().getByRole("button", { name: "What changed" });
+const compare = () => compareButton().click();
 const chosen = () => versions().getByRole("option", { selected: true }).textContent();
 
 const pathOf = (project: string) => join(home, "projects", project, "files", FILE);
@@ -69,6 +70,27 @@ test("the user works in a spreadsheet, and that is one version", { tags: ["PROJ-
   expect(await versions().getByRole("option").count()).toBe(2);
   await type("8", "4");
   await expect.poll(chosen).toMatch(/^Version 3 · /);
+});
+
+test("a spreadsheet stays in its place when a change is saved", { tags: ["PROJ-35"] }, async () => {
+  await begin(keep(FILE, STOCK));
+  const { width, height } = page.viewportSize()!;
+  const top = () => pane().locator(".sheet-frame").evaluate((frame) => frame.getBoundingClientRect().top);
+  await open();
+  await cell("11").waitFor();
+  await pane().getByRole("link", { name: "See where it comes from" }).waitFor();
+  const before = await top();
+  await page.setViewportSize({ width: 400, height });
+  await expect.poll(() => pane().evaluate((element) => element.clientWidth)).toBeLessThanOrEqual(400);
+  const onPhone = await top();
+
+  // Then there is less and other text above it.
+  await type("4", "5");
+  await compareButton().waitFor();
+  await pane().getByRole("link", { name: "See where it comes from" }).waitFor({ state: "detached" });
+  await expect.poll(top).toBe(onPhone);
+  await page.setViewportSize({ width, height });
+  await expect.poll(top).toBe(before);
 });
 
 test("nothing overwrites what somebody else has saved meanwhile", { tags: ["PROJ-35"] }, async () => {

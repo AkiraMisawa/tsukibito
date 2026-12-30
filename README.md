@@ -208,6 +208,8 @@ The desktop app knows where a dropped file is. A browser doesn't tell it: there 
 
 What you attach to a message is open to all conversations of the project, so you can go on with it in another one without attaching it again. It is at the end of the list under **From your messages**, with the conversation that it came with. It goes away with that conversation, unless you press **Keep in the project** there or beside its name in the message. A file that usually holds secrets, such as `.env`, stays in its conversation.
 
+At the beginning, the experts get the names of the 10 newest files and search for older ones when they need them. **Pin** the file that everybody should always know of, with its button or by dragging it to the top. Above the pins stand the **Rules** of the project, which everybody keeps to. You can change them there or in the settings.
+
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
 You can correct a text yourself where you read it: point at a paragraph, a list or a table and press **Rewrite**, or press it above the text for all of it. That uses no tokens, and the experts go on from your version.

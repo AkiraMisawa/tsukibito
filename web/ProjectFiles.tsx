@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
-import { nameOf, type Outside, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
+import { LISTED, nameOf, type Outside, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
 import { explain } from "../shared/problems.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { fetchOutside, fetchProjectFiles, fetchSent } from "./api.ts";
@@ -12,6 +12,7 @@ import { lastOf } from "./InPlace.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { givenLink, projectLink } from "./place.ts";
+import { ProjectRules } from "./ProjectRules.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { useAdding, type Adding } from "./useAdding.ts";
 
@@ -94,6 +95,9 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
   const reload = async () => void (await Promise.all([onFiles(), lookOutside()]));
   const adding = useAdding({ project, onFiles: reload, onProject: onChange });
   const [isAdding, setAdding] = useState(false);
+  /** The file whose row the user drags to the pins or away from them */
+  const [dragged, setDragged] = useState<ProjectFile | null>(null);
+  const [isAimed, setAimed] = useState(false);
   const words = wordsOf(view.words);
   const isWanted = (...parts: string[]) => {
     const text = normalize(parts.join("\n"));
@@ -113,10 +117,49 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
   const sent = (allSent ?? []).filter((each) => isWanted(nameOf(each.file), topicOf(each)));
   if (view.order === "name") sent.sort((a, b) => byName(nameOf(a.file), nameOf(b.file)));
   const isSearching = words.length > 0;
+  // What fits a search stands together.
+  const pinned = isSearching ? [] : kept?.filter((file) => file.pinned);
+  const others = isSearching ? kept : kept?.filter((file) => !file.pinned);
   const isEmpty = kept?.length === 0 && given.length === 0;
+  /** Behind how many of the files a line says that nobody is told of the rest */
+  const told = view.order === "newest" && !isSearching ? LISTED.files : Infinity;
   // In a browser, a folder needs its path.
   const showsAdding = !problem && (isAdding || adding.unknown !== null);
   const { note } = adding;
+
+  /** For the place where a dragged row gets pinned, or no longer is */
+  const receive = (pins: boolean) =>
+    dragged && Boolean(dragged.pinned) !== pins
+      ? {
+          className: isAimed ? "receives aimed" : "receives",
+          onDragOver: (event: DragEvent) => {
+            event.preventDefault();
+            setAimed(true);
+          },
+          onDragLeave: ({ currentTarget, relatedTarget }: DragEvent) => {
+            if (!currentTarget.contains(relatedTarget as Node | null)) setAimed(false);
+          },
+          onDrop: (event: DragEvent) => {
+            event.preventDefault();
+            void adding.pin(dragged);
+          },
+        }
+      : {};
+
+  const renderFile = (file: ProjectFile) => (
+    <FileRow
+      key={file.file}
+      project={id}
+      file={file}
+      writer={writerOf(file)}
+      hasChanged={outside?.changed.includes(file.file) ?? false}
+      adding={adding}
+      onDrag={(isDragged) => {
+        setDragged(isDragged ? file : null);
+        setAimed(false);
+      }}
+    />
+  );
 
   return (
     <>
@@ -188,8 +231,16 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
       {isSearching && isEmpty && memory?.length === 0 && sent.length === 0 && (
         <p className="small">{texts.nothing}</p>
       )}
+      {!isSearching && <ProjectRules project={project} onChange={adding.changeRules} />}
+      {pinned && kept!.length > 0 && !isSearching && (
+        <section {...receive(true)}>
+          <h2>{texts.pins}</h2>
+          <p className="dim small">{texts.pinsHint}</p>
+          {pinned.length > 0 ? <ul>{pinned.map(renderFile)}</ul> : <p className="nothing small dim">{texts.noPins}</p>}
+        </section>
+      )}
       {!(isSearching && isEmpty) && (
-        <section>
+        <section {...receive(false)}>
           <h2>{texts.all}</h2>
           {isEmpty && <p className="nothing small dim">{texts.none}</p>}
           <ul>
@@ -202,16 +253,9 @@ export function FileList({ project, files, chats, view, onViewChange, onFiles, o
                 adding={problem ? null : adding}
               />
             ))}
-            {kept?.map((file) => (
-              <FileRow
-                key={file.file}
-                project={id}
-                file={file}
-                writer={writerOf(file)}
-                hasChanged={outside?.changed.includes(file.file) ?? false}
-                adding={adding}
-              />
-            ))}
+            {others?.slice(0, told).map(renderFile)}
+            {others && others.length > told && <li className="until small dim">{texts.until(told)}</li>}
+            {others?.slice(told).map(renderFile)}
           </ul>
         </section>
       )}
@@ -263,17 +307,29 @@ type FileRowProps = {
   /** Whether the file that it is a copy of is another one by now */
   hasChanged: boolean;
   adding: Adding;
+  /** Called when the user begins to drag the row, and when that ends. */
+  onDrag: (isDragged: boolean) => void;
 };
 
-function FileRow({ project, file, writer, hasChanged, adding }: FileRowProps) {
+function FileRow({ project, file, writer, hasChanged, adding, onDrag }: FileRowProps) {
   const { adding: texts, version } = useTexts().project;
   const { title } = file;
   const time = useOrigin()({ ...file, expert: undefined });
   const name = nameOf(file.file);
   const about = [name !== title && name, writer, time, file.version > 1 && version(file.version)].filter(Boolean).join(" · ");
   return (
-    <li className="stored">
-      <a href={projectLink(project, "files", file.file)}>
+    <li
+      className="stored"
+      draggable
+      onDragStart={({ dataTransfer }) => {
+        // Nothing else takes it.
+        dataTransfer.setData("application/x-tsukibito-file", file.file);
+        dataTransfer.effectAllowed = "move";
+        onDrag(true);
+      }}
+      onDragEnd={() => onDrag(false)}
+    >
+      <a href={projectLink(project, "files", file.file)} draggable={false}>
         <FilePicture name={name} />
         <span>
           <b>{title}</b>
@@ -281,6 +337,18 @@ function FileRow({ project, file, writer, hasChanged, adding }: FileRowProps) {
           {hasChanged && <small className="off">{texts.changed}</small>}
         </span>
       </a>
+      <button
+        type="button"
+        className="icon pin"
+        aria-label={texts.pinOf(title)}
+        aria-pressed={Boolean(file.pinned)}
+        title={file.pinned ? texts.unpin : texts.pin}
+        onClick={() => void adding.pin(file)}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M5.5 2h5M6.5 2v4.5L4 9.5h8L9.5 6.5V2M8 9.5V14" />
+        </svg>
+      </button>
       <RowMenu
         label={texts.menu(title)}
         items={hasChanged ? [{ text: texts.readAgain, key: "r", onPick: () => void adding.readAgain(file) }] : []}

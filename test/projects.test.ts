@@ -5,14 +5,15 @@ import { expect, onTestFinished, test } from "vitest";
 import { estimateTokens } from "../server/tokens.ts";
 import { localDay } from "../shared/days.ts";
 import type { ChatState, ChatSummary } from "../shared/chat.ts";
-import type {
-  FileVersion,
-  Project,
-  ProjectDraft,
-  ProjectFile,
-  ProjectShare,
-  ProjectState,
-  ShownFile,
+import {
+  LISTED,
+  type FileVersion,
+  type Project,
+  type ProjectDraft,
+  type ProjectFile,
+  type ProjectShare,
+  type ProjectState,
+  type ShownFile,
 } from "../shared/projects.ts";
 import type { Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
@@ -414,6 +415,54 @@ test("an open conversation hears what others change in the project", { tags: ["P
   const { messages } = await watchUntil(id, () => true);
   const own = ["One", "Two", "Three", "Four"];
   expect(messages.filter(({ role }) => role === "user").map(({ text }) => text)).toEqual(own);
+});
+
+test("everybody knows from the beginning what the user has pinned", { tags: ["PROJ-51"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"], calls: [ask("stock", "Count")] });
+  const project = await addProject();
+  const old = (path: string, content: string) =>
+    utimesSync(write(`projects/${project}/${path}`, content), new Date("2026-01-01"), new Date("2026-01-01"));
+  old("files/shelves.csv", "1");
+  old("files/doors.csv", "2");
+  old("memory/limit.md", "# At most 5 boxes");
+  for (let i = 10; i < 30; i++) write(`projects/${project}/files/${i}.csv`, "1");
+  const pin = (file: string, pinned = true) => post(`/api/projects/${project}/pins`, { file, pinned });
+  const pins = async () =>
+    (await get<ProjectFile[]>(`/api/projects/${project}/files`)).filter(({ pinned }) => pinned).map(({ file }) => file);
+  await pin("files/shelves.csv");
+  await pin("memory/limit.md");
+  expect((await pin("files/none.csv")).status).toBe(404);
+
+  const id = await createChat({ project });
+  await say(id);
+  const list = ["Pinned by the user:", "- memory/limit.md: At most 5 boxes", "- files/shelves.csv"];
+  for (const who of [MANAGER, STOCK]) {
+    const [first] = sentTo(who);
+    expect(first).toContain([...list, "What there is, newest first:", "- files/"].join("\\n"));
+    expect(first).toContain("- and 11 older ones in files/");
+  }
+
+  // An open conversation hears of it once.
+  const heard = async (text: string) => {
+    await say(id, text);
+    const { input } = azure.requests.at(-1)!.body;
+    return JSON.stringify(input.findLast((item) => JSON.stringify(item).includes(text)));
+  };
+  await pin("files/doors.csv");
+  await pin("files/shelves.csv", false);
+  expect(await heard("Two")).toContain("The user has pinned: files/doors.csv\\n");
+  expect(await heard("Three")).not.toContain("pinned");
+
+  // It stays with a new version and without the last one, and goes with the file.
+  const { projects } = await host.agent;
+  const saved = projects.keep(project, { kind: "files", name: "doors.csv", content: { text: "3" }, replace: true });
+  expect(await pins()).toEqual(["files/doors.csv", "memory/limit.md"]);
+  projects.takeBack(project, saved);
+  expect((await pins()).toSorted()).toEqual(["files/doors.csv", "memory/limit.md"]);
+  projects.remove(project, "files/doors.csv");
+  old("files/doors.csv", "2");
+  expect(await pins()).toEqual(["memory/limit.md"]);
 });
 
 test("a request goes on only in its own project", { tags: ["PROJ-20", "REQ-4"] }, async () => {
@@ -1049,7 +1098,7 @@ test("the user sees how many tokens a project adds to each conversation", { tags
   expect(one.list).toBeGreaterThan(0);
   expect(one.list).toBeLessThan(30);
   expect(one).toMatchObject({ goal, instructions });
-  for (let i = 0; i < one.listed.memory + 20; i++) write(`projects/${project}/memory/${i}.md`, "# Shelf");
+  for (let i = 0; i < LISTED.memory + 20; i++) write(`projects/${project}/memory/${i}.md`, "# Shelf");
   const many = (await share()).list;
   for (let i = 0; i < 20; i++) write(`projects/${project}/memory/more-${i}.md`, "# Shelf");
   expect((await share()).list).toBeLessThan(many * 1.2);

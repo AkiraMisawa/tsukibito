@@ -57,7 +57,12 @@ export type ProjectFile = {
   kind: "memory" | "files";
   /** The first heading of something in the memory, or else the name of the file */
   title: string;
+  /** Set if the user wants everybody to know of it, also when it is old */
+  pinned?: true;
 } & FileVersion;
+
+/** How many of the newest every conversation of a project knows by name from the beginning */
+export const LISTED: Record<ProjectFile["kind"], number> = { memory: 40, files: 10 };
 
 /** A file of the user that something in a project was taken from */
 export type Origin = {
@@ -152,8 +157,6 @@ export type ProjectShare = {
   list: number;
   /** What the project is and how to keep something in it, with the tools for that */
   rest: number;
-  /** How many of the newest are in the list */
-  listed: Record<ProjectFile["kind"], number>;
 };
 
 /** A file of a project as the screen shows it */

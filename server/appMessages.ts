@@ -263,7 +263,7 @@ function readSaved(list: string): SavedFile[] {
   });
 }
 
-function describeChanges({ changed, deleted }: ProjectChanges): string[] {
+function describeChanges({ changed, deleted, pinned }: ProjectChanges): string[] {
   const names = deleted.slice(0, MAX_DELETED);
   const more = deleted.length - names.length;
   return [
@@ -274,6 +274,7 @@ function describeChanges({ changed, deleted }: ProjectChanges): string[] {
     ...(names.length > 0
       ? [`No longer in the project: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}`]
       : []),
+    ...(pinned.length > 0 ? [`The user has pinned: ${pinned.join(", ")}`] : []),
   ];
 }
 
