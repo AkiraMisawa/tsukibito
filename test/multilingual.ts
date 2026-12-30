@@ -53,7 +53,16 @@ export const JAPANESE_MESSAGES = {
     other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
   },
   chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
-  changeApp: "仕事の始まりを8時半にして。あと、2027年1月15日は休みにする。",
+  /** What should be different in the app */
+  changeApp: {
+    settings: "仕事の始まりを8時半にして。あと、2027年1月15日は休みにする。",
+    /** "Voice input writes 'she buys an A' for CVA. Please add it" */
+    term: "音声入力でCVAが「しー武井エー」になっちゃう。用語に登録しといて。",
+    write: "CVA",
+    /** "Reviews should always look whether amounts are rounded before they are summed" */
+    standard: "レビューでは、金額を足す前に丸めていないかを必ず見てほしい。",
+    about: /丸め/,
+  },
   task: {
     title: "梨の差を調べる",
     asker: "鈴木",
