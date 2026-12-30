@@ -493,6 +493,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-24** What is new stays after a reload and a restart, too: a message with what it replies to, but without attached files, and what the user has begun for a project, a task, automatic work, a standard, or a correction of the memory. It stays on this computer, and is deleted with the conversation or the project that it belongs to.
 - **SCREEN-25** If what the user is changing has been changed elsewhere since they began, the form says so before they save it.
 - **SCREEN-26** In the settings the user chooses the keys for the list on the left, the pane on the right and the changes (**DEV-36**) by pressing them, or takes them away. They hold ⌘, on Windows and Linux Ctrl, and Shift if they like. Keys that the browser or the app needs for something else, and those of another shortcut, are refused with the reason. The keys count at once.
+- **SCREEN-27** The state of a request has the same picture everywhere, also beside its name, and a tick only when it is done. Nothing looks like an empty checkbox but what the user can tick.
 
 ## Desktop app
 
