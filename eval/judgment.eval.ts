@@ -72,6 +72,22 @@ describe("tsukibito", () => {
     expect(asked).toEqual([]);
   });
 
+  test("understands what is only hinted at", { tags: ["JUDGE-23"] }, async () => {
+    const { other, shorter, later, done } = messages.hinted;
+    const due = localDay(new Date());
+    const [limit, curve] = [addTask(messages.todo.limit, { due }), addTask(messages.todo.curve, { due })];
+    const untouched = addTask(other);
+    onTestFinished(() => [limit, curve, untouched].forEach((id) => tasks.delete(id)));
+    const before = structuredClone(tasks.get(untouched));
+
+    await talk(undefined, shorter, later, done);
+    const { minutes, day, doneAt } = tasks.get(limit);
+    expect([minutes, day && toDate(day).getDay(), doneAt]).toEqual([30, 5, null]);
+    expect(tasks.get(curve).doneAt).not.toBeNull();
+    expect(tasks.get(untouched)).toEqual(before);
+    expect(tasks.list().tasks).toHaveLength(3);
+  });
+
   test("answers by itself when no expert is in charge", { tags: ["JUDGE-2"] }, async () => {
     const { reply } = await talk(undefined, messages.phrase);
     expect(asked).toEqual([]);
