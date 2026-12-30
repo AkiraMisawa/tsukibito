@@ -1,18 +1,24 @@
-import type { FileChange, PublishedChange, Question } from "../shared/chat.ts";
+import { lazy, Suspense, useState } from "react";
+import type { ChangedText, Compared, FileChange, PublishedChange, Question } from "../shared/chat.ts";
+import { fetchTexts } from "./api.ts";
+import { FileLine } from "./FileLine.tsx";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { TestResults } from "./TestResults.tsx";
+
+// It comes with a large library.
+const PatchDifference = lazy(() => import("./PatchDifference.tsx"));
 
 /** Up to this many files are open from the beginning. */
 export const FEW_FILES = 3;
 
 type Proposal = Extract<Question, { kind: "change" }>;
 
-/** Everything that would be published */
-export function ProposedChange({ proposal }: { proposal: Proposal }) {
+/** Everything that would be published. `chatId` is the conversation whose copy has it */
+export function ProposedChange({ chatId, proposal }: { chatId: string; proposal: Proposal }) {
   const texts = useTexts().change;
-  const { title, description, structure, checks, tests, files, base, takesIn, conflicts } = proposal;
+  const { repository, title, description, structure, checks, tests, files, base, takesIn, conflicts } = proposal;
   const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
   return (
     <>
@@ -26,24 +32,42 @@ export function ProposedChange({ proposal }: { proposal: Proposal }) {
       {conflicts.length > 0 && <p className="notice">{texts.conflicts(conflicts)}</p>}
       <div className="changed-files">
         {files.map((file) => (
-          <ChangedFile key={file.path} file={file} open={isOpen(file)} />
+          <ChangedFile
+            key={file.path}
+            file={file}
+            open={isOpen(file)}
+            load={(texts) => fetchTexts(chatId, repository, texts)}
+          />
         ))}
       </div>
     </>
   );
 }
 
-export function ChangedFile({ file, open }: { file: FileChange; open: boolean }) {
-  const texts = useTexts().change;
-  const { path, added, removed, content } = file;
+type FileProps = {
+  file: FileChange;
+  open: boolean;
+  /** Gets the whole texts, where the app can */
+  load?: (texts: ChangedText) => Promise<Compared | null>;
+};
+
+export function ChangedFile({ file, open, load }: FileProps) {
+  const { tooLong } = useTexts().change;
+  const { path, state, texts, content } = file;
+  const [isOpen, setIsOpen] = useState(open);
   return (
-    <details open={open}>
+    <details open={isOpen} onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}>
       <summary>
-        <span className="path">{path}</span>
-        <span className="count plus">+{added}</span>
-        <span className="count minus">-{removed}</span>
+        <span>
+          <FileLine file={file} />
+        </span>
       </summary>
-      {content === null ? <p className="dim">{texts.tooLong}</p> : <Difference text={content} />}
+      {isOpen && content === null && <p className="dim">{tooLong}</p>}
+      {isOpen && content !== null && (
+        <Suspense fallback={<Difference text={content} />}>
+          <PatchDifference path={path} patch={content} load={load && texts && state === "changed" ? () => load(texts) : undefined} />
+        </Suspense>
+      )}
     </details>
   );
 }

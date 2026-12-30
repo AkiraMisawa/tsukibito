@@ -127,8 +127,8 @@ export class SecretGuard {
   }
 
   /** Whether a file that would go to others is there for secrets, or gets one with this change */
-  async holdsSecret({ path, content }: FileChange, chatId: string | null, place: string): Promise<boolean> {
-    if (content?.startsWith("deleted file")) return false;
+  async holdsSecret({ path, state, content }: FileChange, chatId: string | null, place: string): Promise<boolean> {
+    if (state === "deleted") return false;
     const isKept =
       isSecretFile(path) && (await this.#keep(path, { chatId, kind: "file", how: "stopped", place }));
     return isKept || this.#isIn(`${path}\n${addedText(content ?? "")}`, chatId, place);

@@ -1,10 +1,11 @@
 import type { SelectedLineRange } from "@pierre/diffs";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import type { ChangedCopy, ChangedFile } from "../shared/chat.ts";
+import type { ChangedCopy } from "../shared/chat.ts";
 import { fetchTexts } from "./api.ts";
 import { ChangeNumber } from "./ChangeNumber.tsx";
 import { firstDifference, readLines } from "./differenceLines.ts";
 import { Edge } from "./Edge.tsx";
+import { FileLine, Lines } from "./FileLine.tsx";
 import { keyAlone } from "./keys.ts";
 import { useTexts } from "./language.ts";
 import { nameLines, type AddPart } from "./parts.ts";
@@ -316,33 +317,3 @@ const KEYS = [
   ["number", "G"],
   ["back", "Esc"],
 ] as const;
-
-function FileLine({ file, isWritten = false }: { file: ChangedFile; isWritten?: boolean }) {
-  const texts = useTexts().changes;
-  const [name, ...folders] = file.path.split("/").reverse();
-  const state = texts.states[file.state];
-  return (
-    <>
-      <span className="kind" role="img" aria-label={state} title={state}>
-        {{ added: "A", changed: "M", deleted: "D" }[file.state]}
-      </span>
-      <span className="path" title={file.path}>
-        <b>{name}</b>
-        {isWritten && <em> {texts.writing}</em>} <small>{folders.reverse().join("/")}</small>
-      </span>
-      {file.texts && <Lines of={[file]} />}
-    </>
-  );
-}
-
-/** How many lines are new in some files, and how many are gone */
-function Lines({ of }: { of: ChangedFile[] }) {
-  const texts = useTexts().changes;
-  const count = (what: "added" | "removed") => of.reduce((total, file) => total + file[what], 0);
-  return (
-    <span className="line-counts">
-      <span aria-label={texts.added(count("added"))}>+{count("added")}</span>{" "}
-      <span aria-label={texts.removed(count("removed"))}>−{count("removed")}</span>
-    </span>
-  );
-}

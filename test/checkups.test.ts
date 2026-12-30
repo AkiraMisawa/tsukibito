@@ -121,7 +121,7 @@ test("an answer holds until there is a new reason, or for good", { tags: ["DEV-3
 });
 
 test("the app sees which files show a new part of a repository", { tags: ["DEV-35"] }, () => {
-  const added = (path: string) => ({ path, added: 1, removed: 0, content: "new file mode 100644\n@@ -0,0 +1 @@\n+{}" });
+  const added = (path: string) => ({ path, state: "added" as const, added: 1, removed: 0, texts: null, content: null });
   const parts = (path: string, others: string[]) => newParts([added(path)], [path, ...others]);
   expect(parts("api/pyproject.toml", ["package.json", "src/a.ts"])).toEqual(["api/pyproject.toml"]);
   expect(parts("backend/package.json", ["frontend/package.json"])).toEqual(["backend/package.json"]);
@@ -132,7 +132,7 @@ test("the app sees which files show a new part of a repository", { tags: ["DEV-3
   expect(parts("test/fixtures/one/package.json", [])).toEqual([]);
   expect(parts("pnpm-lock.yaml", ["package.json"])).toEqual([]);
   expect(parts("src/price.ts", ["package.json"])).toEqual([]);
-  expect(newParts([{ ...added("go.mod"), content: "@@ -1 +1 @@\n-go 1.24\n+go 1.25" }], ["go.mod"])).toEqual([]);
+  expect(newParts([{ ...added("go.mod"), state: "changed" }], ["go.mod"])).toEqual([]);
 });
 
 test("the app notices by itself what the tests of a change have missed", { tags: ["DEV-35"] }, async () => {

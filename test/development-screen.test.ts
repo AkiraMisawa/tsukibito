@@ -72,15 +72,17 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await card().getByText("The price is not the job of this file.").waitFor();
   const files = card().locator(".changed-files details");
   expect(await files.locator("summary").allTextContents()).toEqual([
-    ...["a.txt+1-0", "b.txt+1-0", "c.txt+1-0", "price.txt+1-1"],
+    ...["Aa.txt +1 −0", "Ab.txt +1 −0", "Ac.txt +1 −0", "Mprice.txt +1 −1"],
   ]);
   const start = () => card().getByRole("heading").first().boundingBox();
   expect((await start())!.y).toBeGreaterThan(0);
   // Many files begin closed.
-  const line = files.getByText("+2", { exact: true });
-  expect(await line.isVisible()).toBe(false);
+  const line = files.locator("[data-line]", { hasText: /^2$/ });
+  expect(await line.count()).toBe(0);
   await files.getByText("price.txt").click();
   await line.waitFor();
+  // Nothing is drawn for those that stay closed, because there can be hundreds.
+  expect(await files.first().locator(".content").count()).toBe(0);
   await button("Allow").click();
 
   const link = page.getByRole("link", { name: "See the pull request" });
@@ -164,8 +166,8 @@ test("the user has conflicts resolved, and sees which files had some", { tags: [
   await card().getByText("takes in what others have merged into main").waitFor();
   // What others have changed isn't part of it. Only the file with the conflict begins open.
   const files = card().locator(".changed-files details");
-  expect(await files.locator("summary .path").allTextContents()).toEqual(["e.txt", "f.txt", "g.txt", "price.txt"]);
-  expect(await card().locator(".changed-files details[open] .path").allTextContents()).toEqual(["price.txt"]);
+  expect(await files.locator("summary .path").allTextContents()).toEqual(["e.txt ", "f.txt ", "g.txt ", "price.txt "]);
+  expect(await card().locator(".changed-files details[open] .path").allTextContents()).toEqual(["price.txt "]);
   await button("Allow").click();
   await page.locator(".published").getByText("Take in main").waitFor();
   expect(await forge.read(forge.pullRequests[0]!.head, "price.txt")).toBe("1\n3\n");
