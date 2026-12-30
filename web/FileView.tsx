@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "rea
 import type { ChatSummary } from "../shared/chat.ts";
 import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../shared/diagram.ts";
 import { figuresIn } from "../shared/figures.ts";
+import type { Lines } from "../shared/namedFiles.ts";
 import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
 import {
   changeLook,
@@ -35,6 +36,7 @@ import { Rewriting } from "./Rewriting.tsx";
 import { useUnfinished } from "./unfinished.ts";
 import { useOffer } from "./useOffer.ts";
 
+const CodeText = lazy(() => import("./CodeText.tsx"));
 const CsvView = lazy(() => import("./CsvView.tsx"));
 const DiagramView = lazy(() => import("./DiagramView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
@@ -437,10 +439,19 @@ type ContentProps = {
   keeping?: LookKeeping;
   /** What the user says something about in it */
   pointing?: Pointing;
+  /** Marks them in the text as it is written, because whoever goes to a line wants to see it so */
+  lines?: Lines;
 };
 
 /** The text of a file as the app shows its kind */
-export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, keeping, pointing }: ContentProps) {
+export function Content(props: ContentProps) {
+  const { file, text, cut, linkTo, rewritable, onSelect, title, look, keeping, pointing, lines } = props;
+  const code = (
+    <Suspense>
+      <CodeText name={file} text={text} lines={lines} />
+    </Suspense>
+  );
+  if (lines) return code;
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }
@@ -458,7 +469,7 @@ export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, 
       </Suspense>
     );
   }
-  return <pre>{text}</pre>;
+  return code;
 }
 
 /** What others get who can't open such a file. null if they can, or if there is nothing to see */

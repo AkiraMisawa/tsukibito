@@ -1,7 +1,8 @@
 import type { FileProps } from "@pierre/diffs/react";
 import { File } from "@pierre/diffs/react";
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { Lines } from "../shared/namedFiles.ts";
+import { copyCode, ownCopies } from "./copying.ts";
 import { LOOK, useLibraryTexts } from "./differenceLook.ts";
 
 type Props = {
@@ -33,9 +34,13 @@ export default function CodeText({ name, text, lines }: Props) {
     }),
     [],
   );
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ownCopies.set(frame.current!, () => copyCode(text));
+  }, [text]);
   const [start, end] = lines ?? [];
   return (
-    <div className="code-text">
+    <div className="code-text" ref={frame}>
       <File file={file} options={options} selectedLines={start === undefined ? null : { start, end: end! }} />
     </div>
   );

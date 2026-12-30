@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import type { Lines } from "../shared/namedFiles.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { nameOf, type SentFile, type ShownFile as Shown } from "../shared/projects.ts";
 import { fetchProjectFile, fetchSent, keepAttached, projectCopyLink, toProblem } from "./api.ts";
@@ -90,10 +91,12 @@ type ShownProps = {
   address: string;
   isImage: boolean;
   shown: Shown;
+  /** Marks them. */
+  lines?: Lines;
 };
 
 /** A file that the user can only read here */
-export function ShownFile({ name, address, isImage, shown: { text, cut } }: ShownProps) {
+export function ShownFile({ name, address, isImage, shown: { text, cut }, lines }: ShownProps) {
   const texts = useTexts().project;
   if (isImage) return <img className="sent-picture" src={address} alt={nameOf(name)} />;
   if (text === null) return <p>{texts.notText}</p>;
@@ -109,6 +112,7 @@ export function ShownFile({ name, address, isImage, shown: { text, cut } }: Show
           linkTo={() => location.hash}
           rewritable={false}
           onSelect={() => {}}
+          lines={lines}
         />
       </div>
     </>

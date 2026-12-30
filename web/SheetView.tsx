@@ -9,7 +9,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { lostOf } from "../shared/workbook.ts";
 import { fetchFileVersions, fetchSpreadsheet, saveSpreadsheet, toProblem } from "./api.ts";
-import { gridCopies, type ReadCells } from "./copying.ts";
+import { ownCopies, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { Origins } from "./Origins.tsx";
@@ -140,7 +140,7 @@ export default function SheetView(props: Props) {
   useEffect(() => () => onSelect(null), []);
 
   useLayoutEffect(() => {
-    if (opened) gridCopies.set(frame.current!, () => copySheet(sheet.current!.workbook.shown));
+    if (opened) ownCopies.set(frame.current!, () => copySheet(sheet.current!.workbook.shown));
   });
 
   async function keepMine() {

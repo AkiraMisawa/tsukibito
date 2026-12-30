@@ -20,7 +20,7 @@ What it can do:
 - Open public web pages for current information. You decide about them in the same way
 - Use web pages in a browser beside the conversation, also internal ones and those behind a sign-in, as [Browser](#browser) describes. This takes the desktop app
 - Sort, filter and add up tables of numbers in replies, and copy cells into mails and spreadsheets. They are shown with [ex-grid](https://github.com/exgrid/ex-grid)
-- Read code in replies in the colours of its language, and copy it with one click
+- Read code in replies and in files in the colours of its language, and copy it with one click
 - Turn messages into tasks and plan them between the meetings of your calendar, without a model. Tell tsukibito what has come up or is done, and it changes them. Experts do the tasks in their field and write the reply for you to check and send
 - Draw line charts with ExChart, which is part of ex-grid. The model names an address with CSV or JSON data, such as a year of exchange rates, and the app reads it after asking you. The numbers don't pass through the model, so they cost no tokens and stay as they are. Data read in the last 10 minutes is used again, and the chart shows when it was read
 - Show what was spent per expert, conversation, model and day, and how much of it was work that started by itself. Records begin with this version and stay when you delete a conversation
@@ -220,7 +220,7 @@ Has a conversation grown into a project? **Move…** above it takes it into a ne
 
 Under **Files** is what the project keeps and what it reads:
 
-- **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
+- **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, code with numbered lines, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
 Drop files or folders anywhere on the tab to use them where they are, or on **Put in a copy** to copy them. You can also press **Add**:

@@ -42,7 +42,7 @@ export function useOffer({ offer, place, text, view }: Options): (read: ReadCell
       const { anchorNode, focusNode } = selection;
       if (!view.current?.contains(anchorNode)) return;
       const marked = view.current.contains(focusNode) ? selection.toString().trim() : "";
-      mark(marked, marked ? selection.getRangeAt(0).cloneRange() : undefined);
+      mark(marked, marked ? readRange(selection, view.current) : undefined);
     };
     document.addEventListener("selectionchange", look);
     return () => {
@@ -56,4 +56,14 @@ export function useOffer({ offer, place, text, view }: Options): (read: ReadCell
     cells.current = read;
     update();
   };
+}
+
+/** Where the marked words stand. Code is drawn in a tree of its own, of which the selection tells only when asked. */
+function readRange(selection: Selection, view: HTMLElement): Range {
+  const shadowRoots = [...view.querySelectorAll("diffs-container")].flatMap(({ shadowRoot }) => shadowRoot ?? []);
+  const { startContainer, startOffset, endContainer, endOffset } = selection.getComposedRanges({ shadowRoots })[0]!;
+  const range = new Range();
+  range.setStart(startContainer, startOffset);
+  range.setEnd(endContainer, endOffset);
+  return range;
 }

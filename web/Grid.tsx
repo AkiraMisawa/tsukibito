@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
-import { copyCells, gridCopies, MOST_SELECTED, type CopiedColumn, type ReadCells } from "./copying.ts";
+import { copyCells, MOST_SELECTED, ownCopies, type CopiedColumn, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
 import { formatNumber, type NumberStyle } from "./table.ts";
@@ -135,7 +135,7 @@ export function Grid<Row>({ label, rows, columns, maxRows, onSelect, ref }: Prop
   useEffect(() => () => onSelect?.(null), []);
 
   useLayoutEffect(() => {
-    gridCopies.set(frame.current!, () => copyRows(source.snapshot().window, shown, true));
+    ownCopies.set(frame.current!, () => copyRows(source.snapshot().window, shown, true));
   });
 
   return (
