@@ -734,7 +734,9 @@ export class Agent {
   async open(id: string, begins = false): Promise<Chat | undefined> {
     await this.#closing.get(id);
     const chat = this.#chats.get(id);
-    if (chat && (begins || !this.#dispatcher.isActive(id)) && this.#isOutdated(id, chat)) await this.#close(id, chat);
+    // What the user has opened just once, in answer to a question, still counts for the message that begins.
+    const isOutdated = chat && (begins || !this.#dispatcher.isActive(id)) && this.#isOutdated(id, chat, !begins);
+    if (isOutdated) await this.#close(id, chat);
     const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
@@ -2684,14 +2686,14 @@ export class Agent {
     return closing;
   }
 
-  /** Whether the user has changed what a conversation may use since it was opened */
-  #isOutdated(id: string, chat: Chat): boolean {
+  /** Whether the user has changed what a conversation may use since it was opened, or taken back what was opened in it */
+  #isOutdated(id: string, chat: Chat, withOpened: boolean): boolean {
     try {
       const request = this.requests.get(id);
       const { expert, project } = this.#basisOf(id, request);
       const folders = request && { folders: readableFolders(expert, project) };
       const opened = request ? this.#openedFor(id, this.#copiesOf(id, request)) : [];
-      if (chat.opened.some((one) => !opened.some((other) => isSameTarget(one, other)))) return true;
+      if (withOpened && chat.opened.some((one) => !opened.some((other) => isSameTarget(one, other)))) return true;
       return !isDeepStrictEqual(chat.basis, { ...folders, project });
     } catch {
       // With a mistake in a file, it goes on as before.
