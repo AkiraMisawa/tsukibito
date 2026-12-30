@@ -85,7 +85,7 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
     const next = isReply ? pick(content, recorded.body.input) : undefined;
     const id = `msg_${randomUUID()}`;
     // Claude Code decides from these numbers when a conversation has become too long.
-    const input_tokens = content.length > 200_000 ? Math.round(content.length / 4) : 20;
+    const input_tokens = options.tokens ?? (content.length > 200_000 ? Math.round(content.length / 4) : 20);
     const usage = { input_tokens, cache_creation_input_tokens: 0, cache_read_input_tokens: 80 };
     const message = { id, type: "message", role: "assistant", model: body.model };
     const stop = { stop_reason: next ? "tool_use" : "end_turn", stop_sequence: null };

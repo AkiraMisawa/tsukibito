@@ -16,8 +16,8 @@ const nameDay = (days: number) =>
   new Date(`${addDays(today, days)}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric", weekday: "short" });
 
 /** Has the app and the screen be so many days later. */
-async function pass(days: number): Promise<void> {
-  const now = new Date(`${addDays(today, days)}T09:00:00`).getTime();
+async function pass(days: number, time = "09:00"): Promise<void> {
+  const now = new Date(`${addDays(today, days)}T${time}:00`).getTime();
   vi.useFakeTimers({ toFake: ["Date"], now });
   await page.clock.setFixedTime(now);
 }
@@ -67,6 +67,45 @@ test("the app opens where the conversation has ended", { tags: ["CHAT-15", "CHAT
   await expect.poll(() => reply().count()).toBe(2);
   await expect.poll(lines).toEqual([nameDay(0), nameDay(1)]);
   await expect.poll(async () => (await get<ChatSummary[]>("/api/chats")).length).toBe(2);
+});
+
+test("a pause changes nothing on the screen", { tags: ["CHAT-20"] }, async () => {
+  await restartWith({ words: ["Noted."], tokens: 30_000 });
+  const [before, first] = await said(["The day before", "The limit is 40 boxes"]);
+  await pass(1, "10:00");
+  await open();
+  const texts = ["The day before", "The limit is 40 boxes", "And now?"];
+  const expectAll = async () => {
+    for (const text of texts) await main().getByText(text, { exact: true }).waitFor();
+    await expect.poll(() => reply().count()).toBe(texts.length);
+    await expect.poll(lines).toEqual([nameDay(0), nameDay(1)]);
+    expect(new URL(page.url()).hash).toBe("");
+    expect(await earlier().count()).toBe(0);
+  };
+  const ids = async () => (await get<ChatSummary[]>("/api/chats")).map(({ id }) => id);
+  const last = main().getByText(texts[1]!);
+  await last.evaluate((element) => element.setAttribute("title", "still there"));
+  await say(texts[2]!);
+  await expectAll();
+  // Nothing was drawn anew.
+  expect(await last.getAttribute("title")).toBe("still there");
+  await expect.poll(ids).toEqual([expect.any(String), first, before]);
+  await page.reload();
+  await expectAll();
+  texts.push("Thanks");
+  await say("Thanks");
+  await expectAll();
+  await expect.poll(ids).toHaveLength(3);
+
+  // It is the same where a search has led to.
+  const [second] = await ids();
+  await page.goto(new URL(`#${second}`, page.url()).href);
+  await main().getByText("Thanks").waitFor();
+  await pass(1, "11:00");
+  texts.push("One more");
+  await say("One more");
+  await expectAll();
+  await expect.poll(ids).toHaveLength(4);
 });
 
 test("a message that is written while the app opens goes on where the conversation is", { tags: ["CHAT-15"] }, async () => {

@@ -192,8 +192,8 @@ export type Handover = {
   steps?: Steps;
 };
 
-/** What was said last in the ongoing conversation, for the first message of a day */
-export type Recall = Pick<Handover, "id" | "said" | "answered" | "files"> & { day: string };
+/** What was said last in the ongoing conversation, for the first message of a day, or after a pause without `day` */
+export type Recall = Pick<Handover, "said" | "answered" | "files"> & { ids: string[]; day?: string };
 
 /** Puts what the model has to know before a message. */
 export function withReport(text: string, { results, open, changes, feedback = [], handover, recall, told = [] }: Report): string {
@@ -236,9 +236,12 @@ function describeHandover({ id, title, from, canHelp, said, answered, files, ste
   ];
 }
 
-function describeRecall({ id, day, said, answered, files }: Recall): string[] {
+function describeRecall({ ids, day, said, answered, files }: Recall): string[] {
+  const place = ids.join(", ");
   return [
-    `For the user, your conversation goes on from day to day. You get only today's part. read_request has the last one (${id}), of ${day}, and find_requests those before.`,
+    day === undefined
+      ? `This conversation goes on after a pause. You get only an extract of what was said before, but for the user it is all still there. Look up with read_request what you need of it (${place}).`
+      : `For the user, your conversation goes on from day to day. You get only today's part. read_request has the last one (${place}), of ${day}, and find_requests those before.`,
     ...(said ? [`What the user said then:\n${said}`] : []),
     ...(answered ? [`Your last answer then:\n${answered}`] : []),
     ...(files.length > 0 ? [`Files that were attached then:\n${withAttached("", files)}`] : []),

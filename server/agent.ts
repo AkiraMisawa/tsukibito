@@ -238,6 +238,8 @@ export class Agent {
   readonly helpers: TaskHelpers;
   readonly desk: TaskDesk;
   readonly ongoing: Ongoing;
+  /** The part of the ongoing conversation that the user sees until the first message is in the next one */
+  #leaving?: string;
   /** What there is to tell at the beginning of a day */
   readonly #tell: () => Promise<Told>;
   readonly notes: NoteLog;
@@ -577,16 +579,23 @@ export class Agent {
     if (!part) return undefined;
     // At midnight, a reply ends where it has begun.
     const goesOn = part.day === localDay(new Date()) || this.#isOpen(id);
-    return { day: part.day, number: this.ongoing.numberOf(id), isCurrent: part === this.ongoing.last && goesOn };
+    const isLast = id === (this.#leaving ?? this.ongoing.last!.id);
+    return { day: part.day, number: this.ongoing.numberOf(id), isCurrent: isLast && goesOn };
   }
 
-  /** What was said in a part of the ongoing conversation, with the line that it begins with */
-  async readPart(id: string): Promise<Message[]> {
-    const part = this.ongoing.get(id);
-    if (!part) throw new UserError("chat-not-found", undefined, 404);
-    const messages = await this.#read(id);
-    const by = { expert: null, request: id };
-    return [...this.#beginOf(id), ...messages.map((message) => ({ ...this.#complete(id, message), by }))];
+  /**
+   * What was said on a day or about a topic of the ongoing conversation, with the line that it begins
+   * with. `until` is the first part of it to leave out.
+   */
+  async readPart(id: string, until?: string): Promise<Message[]> {
+    const parts = this.ongoing.topicOf(id).map((part) => part.id);
+    if (parts.length === 0) throw new UserError("chat-not-found", undefined, 404);
+    const wanted = until === undefined ? parts : parts.slice(0, parts.indexOf(until));
+    const said = wanted.map(async (each) => {
+      const by = { expert: null, request: each };
+      return (await this.#read(each)).map((message) => ({ ...this.#complete(each, message), by }));
+    });
+    return [...this.#beginOf(parts[0]!), ...(await Promise.all(said)).flat()];
   }
 
   async #read(id: string): Promise<Message[]> {
@@ -761,7 +770,7 @@ export class Agent {
   async #before(chatId: string): Promise<Message[]> {
     if (this.ongoing.get(chatId)) {
       const last = this.ongoing.before(chatId);
-      return [...(last ? await this.readPart(last.id) : []), ...this.#beginOf(chatId)];
+      return [...(last ? await this.readPart(last.id) : []), ...(await this.readPart(chatId, chatId))];
     }
     const { former = [], expert = null } = this.requests.get(chatId) ?? {};
     const parts = former.map(async ({ id, expert: from, until }, index): Promise<Message[]> => {
@@ -788,18 +797,22 @@ export class Agent {
     return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps };
   }
 
-  /** What tsukibito has to know of the ongoing conversation with the first message of a day */
+  /** What tsukibito has to know of the ongoing conversation with the first message of a day, or after a pause */
   #recall(chatId: string): { recall?: Recall; told?: string[] } {
-    const part = this.ongoing.get(chatId);
-    if (!part) return {};
-    const { day } = part;
-    const told = [...(part.told?.lines ?? []), ...this.desk.glance()];
-    const last = this.ongoing.before(chatId);
-    if (!last || last.day === day) return { told };
-    const { before } = this.#chats.get(chatId)!.state;
+    const topic = this.ongoing.topicOf(chatId);
+    const [first] = topic;
+    if (!first) return {};
+    const told = [...(first.told?.lines ?? []), ...this.desk.glance()];
+    const day = this.ongoing.before(chatId);
+    const isPause = topic.length > 1;
+    const parts = isPause ? topic.slice(0, -1) : day && day.day !== first.day ? this.ongoing.topicOf(day.id) : [];
+    const last = parts.at(-1);
+    if (!last) return { told };
+    const ids = parts.map(({ id }) => id);
+    const before = this.#chats.get(chatId)!.state.before.filter(({ by }) => by && ids.includes(by.request));
     const files = this.takeFiles(chatId, last.id, before.flatMap(({ files = [] }) => files));
     const [said, answered] = this.#endOf(before, RECALL_LENGTH);
-    return { recall: { id: last.id, day: last.day, said, answered, files }, told };
+    return { recall: { ids, day: isPause ? undefined : last.day, said, answered, files }, told };
   }
 
   /** Lets a part of the ongoing conversation open what was attached in another one. A file can have another name there. */
@@ -843,11 +856,47 @@ export class Agent {
     this.#report(id);
   }
 
-  /** Sends a message from the user. While a reply is in progress, it waits for its turn. */
-  async send(chatId: string, { uploads = [], ...message }: UserMessage): Promise<void> {
+  /**
+   * Sends a message from the user. While a reply is in progress, it waits for its turn. Returns the
+   * conversation that it has gone to, which is another one if the ongoing one goes on there after a pause.
+   */
+  async send(chatId: string, { uploads = [], ...message }: UserMessage): Promise<string> {
     await this.#checkModel(chatId, message.model);
-    const attachments = this.attachments.keep(chatId, uploads);
-    await this.#dispatch({ chatId, ...message, attachments, direct: true });
+    // Another window can have had it go on meanwhile.
+    const from = this.ongoing.topicOf(chatId).at(-1)?.id ?? chatId;
+    const id = this.#isTooLong(from) ? this.#leave(from, message.model) : from;
+    try {
+      const attachments = this.attachments.keep(id, uploads);
+      await this.#dispatch({ chatId: id, ...message, attachments, direct: true });
+    } catch (error) {
+      // The next attempt finds everything as it was.
+      if (id !== from && !this.#isOpen(id)) await this.#delete(id);
+      throw error;
+    } finally {
+      if (id !== from) this.#leaving = undefined;
+    }
+    return id;
+  }
+
+  /** Whether the ongoing conversation goes on in another part, because this one would be charged in full again */
+  #isTooLong(id: string): boolean {
+    const { last } = this.ongoing;
+    if (last?.id !== id || !this.ongoing.isTooLong(last) || this.#isOpen(id)) return false;
+    // An extract doesn't say what is open there, and what the model wanted to do with an answer.
+    const waits = this.requests.all.some(([, { reportTo, followUp, done, problem }]) => {
+      return reportTo === id && followUp !== undefined && !done && !problem;
+    });
+    return !waits && !this.inquiries.of(id) && !this.browsers?.viewOf(id);
+  }
+
+  /** Has the ongoing conversation go on in another part, which the user doesn't notice. Returns its id. */
+  #leave(id: string, model: string): string {
+    const next = this.#engine.newId(model);
+    this.#leaving = id;
+    this.ongoing.goOnIn(next);
+    this.#passOn(id, next);
+    this.permissions.share(id, next);
+    return next;
   }
 
   async #checkModel(chatId: string, model: string): Promise<void> {
@@ -1351,19 +1400,28 @@ export class Agent {
    */
   async move(id: string, project: string | null): Promise<void> {
     if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
-    const asked = this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
-    const moved = [id, ...asked, ...asked.flatMap((each) => this.requests.helpersOf(each))];
+    const parts = this.#withTopic(id);
+    const askedIn = (chat: string) => this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === chat ? each : []));
+    const asked = parts.flatMap(askedIn);
+    const moved = [...parts, ...asked, ...asked.flatMap((each) => this.requests.helpersOf(each))];
     for (const each of project === null ? [] : moved) {
       const { expert = null } = this.requests.get(each) ?? {};
       if (expert !== null && !this.projects.includes(project!, expert)) {
         throw new UserError("expert-not-in-project", this.experts.get(expert).name);
       }
     }
-    if (project !== null && this.ongoing.remove(id)) this.#bringAlong(id, asked);
+    const left = project === null ? [] : parts.filter((each) => this.ongoing.remove(each));
+    for (const each of left) this.#bringAlong(each, askedIn(each));
     this.projects.assign(moved, project);
     this.usage.move(moved, project ?? undefined);
     await this.#breakOff(moved.filter((each) => this.projects.isPaused(each)));
     this.goOn();
+  }
+
+  /** All parts of a day or a topic of the ongoing conversation, which are one for the user, or any other conversation */
+  #withTopic(id: string): string[] {
+    const parts = this.ongoing.topicOf(id).map((part) => part.id);
+    return parts.length > 0 ? parts : [id];
   }
 
   /** Has requests report to a conversation that leaves the ongoing one, if they were made there, and the others not. */
@@ -1430,6 +1488,10 @@ export class Agent {
 
   /** Deletes a conversation for good, including what is saved. */
   async delete(id: string): Promise<void> {
+    for (const each of this.#withTopic(id)) await this.#delete(each);
+  }
+
+  async #delete(id: string): Promise<void> {
     // Whoever has asked for it goes on without it.
     if (this.requests.threadOf(id)) await this.stopRequest(id);
     await this.#closing.get(id);
@@ -1843,7 +1905,8 @@ export class Agent {
     const session = await this.#engine.resume(id, role);
     if (session) return this.#openChat(session, { ...opening, before });
     // It may not have begun yet, because it waits in line or the user hasn't said anything since the last one.
-    const [first] = this.#dispatcher.messages(id);
+    // What it was given beforehand names no model.
+    const first = this.#dispatcher.messages(id).find((message) => message.model);
     const model = first?.model ?? request?.model;
     return model ? this.#begin(id, model, request) : undefined;
   }
@@ -1872,7 +1935,12 @@ export class Agent {
       onOpened: (site) => this.#suggest(id, site),
       complete: (message) => this.#complete(id, message),
       onEvent: (event, chat) => {
-        if (event.type === "used") this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
+        if (event.type === "used") {
+          this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
+          const { input, output } = event.usage;
+          // Claude tells what a reply cost without any tokens.
+          if (input > 0) this.ongoing.note(id, input + output);
+        }
         if (event.type === "message" && isIncoming(event.message)) news.told();
         if (event.type === "finished") this.browsers?.rest(id);
         // A command in the background can write until the end.

@@ -73,6 +73,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The conversation that was started last. The overview lists it only a moment later */
   const [started, setStarted] = useState<{ id: string; expert: string | null; project?: string; ongoing?: boolean }>();
+  /** After a pause, the ongoing conversation goes on in another one, and everything on the screen stays */
+  const [goneOn, setGoneOn] = useState<{ id: string; key: string }>();
 
   const report = (error: unknown) => setProblem(toProblem(error));
   /** A number from the settings, or what counts without it */
@@ -339,9 +341,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       "new-trigger": texts.triggers.draft,
     };
     const isOngoing = !expertId && (!chatId || !!begun?.ongoing || !!chat?.part);
+    const key = goneOn && goneOn.id === chatId ? goneOn.key : isHome ? chatId : address;
     const talk = (
       <Talk
-        key={isHome ? chatId : address}
+        key={key}
         chatId={chatId}
         expertId={expertId}
         draft={drafts[place.kind]}
@@ -353,7 +356,10 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         onProblem={setProblem}
         isOngoing={isOngoing}
         isTopic={place.kind !== "home"}
-        onStart={(id) => setStarted({ id, expert: expertId, ongoing: isOngoing })}
+        onStart={(id) => {
+          setStarted({ id, expert: expertId, ongoing: isOngoing });
+          if (chatId && key) setGoneOn({ id, key });
+        }}
         onChange={reload}
       />
     );

@@ -101,7 +101,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Unfinished input lives outside of the pages](0038-unfinished-input-lives-outside-of-the-pages.md) | web/unfinished.ts, web/useSaveOnLeave.ts, web/useOverview.ts, web/place.ts, SCREEN-14, SCREEN-23, SCREEN-24 |
 | [Experts use sites in the browser of the app](0039-experts-use-sites-in-the-browser-of-the-app.md) | server/browsers.ts, server/browserTools.ts, server/webPage.ts, desktop/view.ts, WEB-9, WEB-10, WEB-11 |
 | [The app keeps attached files, and conversations share them](0040-the-app-keeps-attached-files-and-conversations-share-them.md) | server/attachments.ts, server/attachmentTool.ts, FILE-3, FILE-4, FILE-5 |
-| [The conversation with tsukibito goes on in parts](0041-the-conversation-with-tsukibito-goes-on-in-parts.md) | server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17 |
+| [A pause also begins a new part of the conversation with tsukibito](0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md) | server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17, CHAT-20 |
 
 ## Replaced
 
@@ -109,3 +109,4 @@ To decide differently, write a new decision that says in its context what has ch
 - [Commands run in the sandbox of the SDK](0013-commands-run-in-the-sandbox-of-the-sdk.md), by [0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md](0029-commands-run-in-the-sandbox-and-a-judge-decides-about-leaving-it.md)
 - [The app decides what needs a question, not the SDKs](0024-the-app-decides-what-needs-a-question-not-the-sdks.md), by [0033-the-user-can-have-changes-to-a-repository-published-unasked.md](0033-the-user-can-have-changes-to-a-repository-published-unasked.md)
 - [A model asked by the app judges steps, not the SDKs](0026-a-model-asked-by-the-app-judges-steps-not-the-sdks.md), by [0028-what-the-judge-stops-goes-back-to-the-agent.md](0028-what-the-judge-stops-goes-back-to-the-agent.md)
+- [The conversation with tsukibito goes on in parts](0041-the-conversation-with-tsukibito-goes-on-in-parts.md), by [0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md](0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md)

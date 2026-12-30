@@ -28,6 +28,8 @@ export type FakeOptions = {
   delayMs?: number;
   /** What the words after the first one wait for, so that no test depends on how long something takes */
   until?: Promise<void>;
+  /** How many tokens it says it has got */
+  tokens?: number;
   port?: number;
   /** Tools to call one by one before replying. Those in a list are called at the same time. */
   calls?: (Call | Call[])[];
@@ -113,9 +115,9 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     const content = [{ type: "output_text", text, annotations: [] }];
     const item = { id: "msg", type: "message", role: "assistant", status: "completed", content };
     const usage = {
-      input_tokens: 100,
+      input_tokens: options.tokens ?? 100,
       output_tokens: 5,
-      total_tokens: 105,
+      total_tokens: (options.tokens ?? 100) + 5,
       input_tokens_details: { cached_tokens: 80 },
       output_tokens_details: { reasoning_tokens: 0 },
     };

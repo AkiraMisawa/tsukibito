@@ -33,6 +33,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-17** The user can begin another topic within a day. The model then gets nothing of what was said before, but can look it up.
 - **CHAT-18** What experts answer and ask is told where the conversation with tsukibito is now, on whatever day it was asked for.
 - **CHAT-19** The user can delete a day or a topic of the conversation, or move it to a project. What was asked for there goes along to the project. The rest of the conversation stays.
+- **CHAT-20** When the user writes after a pause of 30 minutes or more, and the last reply took more than 20,000 tokens, the model gets an extract of the day or the topic instead of all of it, as on the next day. For the user it stays one conversation. No line shows it, and what they allow, delete or move counts for all of it. It gets everything while a page is open in the browser beside it, or while it waits for the answer of an expert to go on.
 
 ## The morning brief
 

@@ -1,6 +1,6 @@
 ---
 date: 2026-12-29
-governs: [server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17]
+replacedBy: 0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md
 ---
 
 # The conversation with tsukibito goes on in parts
