@@ -2351,6 +2351,12 @@ export class Agent {
     return request ? this.#copiesOf(chatId, request) : [];
   }
 
+  /** The folders of the copies that a conversation speaks of: its own first, then those of the requests made there */
+  copiesNear(chatId: string): string[] {
+    const made = this.requests.all.filter(([, { askedBy }]) => askedBy?.chatId === chatId).map(([id]) => id);
+    return [chatId, ...made.reverse()].flatMap((id) => this.#copiesFor(id).map(({ directory }) => directory));
+  }
+
   /**
    * What is different in them from what was published last. What was seen of the conditions of the
    * request before a change doesn't count from then on.

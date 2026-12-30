@@ -1294,7 +1294,12 @@ export function Talk(props: TalkProps) {
         />
       )}
       {openFile && (
-        <FilePane key={`${openFile.chat} ${openFile.name}`} file={openFile} onClose={() => setBeside(null)} />
+        <FilePane
+          key={`${openFile.chat} ${openFile.name}`}
+          file={openFile}
+          stamp={named.stamp}
+          onClose={() => setBeside(null)}
+        />
       )}
       {beside === "checks" && (
         <ChecksPane

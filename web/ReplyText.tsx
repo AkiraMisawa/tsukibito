@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useContext, useMemo, type ComponentProps } from "react";
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
 import { decode } from "../shared/figures.ts";
-import { isWebAddress } from "../shared/namedFiles.ts";
+import { isAtLine, isWebAddress } from "../shared/namedFiles.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { FileName } from "./FileName.tsx";
 import { useTexts } from "./language.ts";
@@ -40,8 +40,9 @@ export function ReplyText({ text, writing, chat }: { text: string } & Source) {
   );
 }
 
-/** The usual one drops what begins with C: or file:, as if it could run something. */
-const keepPaths = (address: string) => (/^(?:file|[a-z]):/i.test(address) ? address : defaultUrlTransform(address));
+/** The usual one drops what begins with C:, file: or price.py:, as if it could run something. */
+const keepPaths = (address: string) =>
+  /^(?:file|[a-z]):/i.test(address) || isAtLine(address) ? address : defaultUrlTransform(address);
 
 /** Models write the names of files like code, too. */
 function InlineCode({ node: _, children, ...props }: ComponentProps<"code"> & ExtraProps) {
