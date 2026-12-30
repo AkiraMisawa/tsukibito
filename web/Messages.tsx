@@ -11,13 +11,14 @@ import {
 } from "react";
 import type { Brief } from "../shared/brief.ts";
 import { startsReply, type Message, type RequestResult, type Trial } from "../shared/chat.ts";
+import type { AddedPart } from "../shared/inquiries.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import type { TaskEdit } from "../shared/tasks.ts";
 import { ChangeLine } from "./ChangeView.tsx";
 import { OpenedLine } from "./OpenedLine.tsx";
 import { Face } from "./Face.tsx";
 import { useTexts } from "./language.ts";
-import { readable, shortAddress } from "./parts.ts";
+import { nameLines, readable, shortAddress } from "./parts.ts";
 import { useTaskTexts } from "./taskTexts.ts";
 import { usePeople, type Person } from "./people.ts";
 import { QuoteButton } from "./QuoteButton.tsx";
@@ -450,6 +451,31 @@ export function Line({ person: { name, shape }, goesOn = false, topic, said, req
   );
 }
 
+function PartText({ part }: { part: AddedPart }) {
+  if ("change" in part) {
+    return (
+      <>
+        <b>{nameLines(part.change, part.lines)}</b>
+        <code>{part.text}</code>
+      </>
+    );
+  }
+  if ("page" in part) {
+    return (
+      <>
+        <b>{shortAddress(part.page)}</b>
+        {part.text}
+      </>
+    );
+  }
+  return (
+    <>
+      <b>{part.file.replace(/^files\//, "")}</b>
+      {part.text && readable(part.text)}
+    </>
+  );
+}
+
 type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts"> };
 
 export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps) {
@@ -463,8 +489,7 @@ export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps)
       )}
       {parts?.map((part, index) => (
         <blockquote key={index}>
-          <b>{"page" in part ? shortAddress(part.page) : part.file.replace(/^files\//, "")}</b>
-          {part.text && ("page" in part ? part.text : readable(part.text))}
+          <PartText part={part} />
         </blockquote>
       ))}
       <Files names={files} />
