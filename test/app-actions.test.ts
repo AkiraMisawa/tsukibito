@@ -85,6 +85,7 @@ const CLOSED = {
     "PUT /api/chats/:id/conditions/:condition",
     "DELETE /api/chats/:id/conditions/:condition",
   ],
+  "Changes nothing, and only the screen needs it": ["POST /api/chats/:id/named-files"],
   "Would break off the reply that does it": ["POST /api/projects/:id/restart"],
 };
 

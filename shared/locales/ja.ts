@@ -1142,6 +1142,7 @@ export const ja: Texts = {
     cancel: "やめる",
 
     image: (description) => `画像: ${description}`,
+    openFile: (name) => `${name}を開く`,
     copyCode: "コードをコピー",
     copied: "コピーしました",
     finish: "完了にする",

@@ -80,13 +80,18 @@ export function ProjectPage(props: Props) {
   /** What the project uses where the user has it, if that is open */
   const given = view === "files" && file ? readGivenPlace(file) : null;
   const isSent = view === "files" && file !== undefined && file.startsWith(ATTACHED);
-  const thread = note && chats.find(({ id }) => id === note.thread);
+  /** The thread that was in the pane before the file */
+  const [before, setBefore] = useState<string | null>(null);
+  if (!reading && before !== (request?.id ?? null)) setBefore(request?.id ?? null);
+  const thread = chats.find(({ id }) => id === (note ? note.thread : reading && before));
   const back = thread?.request ? chatLink(thread.id) : projectLink(project.id, file ? "files" : "requests");
   const noted = chats.flatMap(({ notes = [] }) => notes.flatMap(({ used, learnt }) => [...used, ...learnt]));
   const known = noted.findLast((each) => each.expert === note?.expert && each.file === note.file);
   const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given !== null ? lastOf(given) : isSent ? nameOf(file) : file);
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
+  /** Whether what is open can be put into a message */
+  const canAdd = paneOpen && reading && given === null && !isSent;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
   const pane = useRef<HTMLElement>(null);
   useEscapeFrom(pane, reading && paneOpen ? back : null);
@@ -221,7 +226,7 @@ export function ProjectPage(props: Props) {
           heading={limit !== undefined && <Load chats={chats} limit={limit} usage={usage} />}
           problem={problem}
           onProblem={onProblem}
-          offer={paneOpen && reading ? offer : undefined}
+          offer={canAdd ? offer : undefined}
           addRef={add}
         />
       </div>
@@ -268,7 +273,7 @@ export function ProjectPage(props: Props) {
             )}
           </header>
           {renderPane()}
-          {reading && given === null && !isSent && isCovered && (
+          {canAdd && isCovered && (
             <p className="offer-bar dim small">
               {partTexts.add}
               <OfferButton offer={offer} onAdd={addPart} />

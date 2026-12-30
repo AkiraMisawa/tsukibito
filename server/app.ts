@@ -11,6 +11,7 @@ import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { toFigure, type FigureData } from "../shared/figures.ts";
+import { LONGEST_NAME, MOST_NAMES } from "../shared/namedFiles.ts";
 import {
   ATTACHED,
   nameOf,
@@ -30,7 +31,7 @@ import type { UsageReport } from "../shared/usage.ts";
 import { LONGEST_ANSWER } from "../shared/yesNo.ts";
 import { AppActions, byTalk, forReading } from "./appActions.ts";
 import { appEditSchema } from "./appDesk.ts";
-import { isImage, isPdf, toUpload } from "./attachments.ts";
+import { binaryType, isImage, isPdf, PDF, toUpload } from "./attachments.ts";
 import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
@@ -43,6 +44,7 @@ import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { readBody } from "./jsonBody.ts";
+import { findNamed, openNamed, show } from "./namedFiles.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
@@ -73,6 +75,7 @@ const COPIES = /^\/api\/projects\/[^/]+\/files$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
+const namesSchema = z.strictObject({ names: z.array(z.string().max(LONGEST_NAME)).max(MOST_NAMES) });
 const chatSchema = z.strictObject({
   model: z.string().min(1),
   /** Id of the expert to talk to directly */
@@ -1020,6 +1023,27 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/chats/:id/judged-steps", forReading("What the automatic mode has checked in a request"), async (c) =>
     c.json((await host.agent).judged.list(c.req.param("id"))),
   );
+
+  // This only reads. There can be too many names for an address.
+  app.post("/api/chats/:id/named-files", async (c) => {
+    const { names } = await readBody(c, namesSchema);
+    return c.json(await findNamed(await host.agent, host.outside, c.req.param("id"), names));
+  });
+
+  app.get("/api/chats/:id/named-file", async (c) => {
+    const { id } = c.req.param();
+    return c.json(show(await openNamed(await host.agent, host.outside, id, c.req.query("name") ?? "")));
+  });
+
+  /** The same as it is */
+  app.get("/api/chats/:id/named-file/copy", async (c) => {
+    const name = c.req.query("name") ?? "";
+    const { bytes } = await openNamed(await host.agent, host.outside, c.req.param("id"), name, MAX_COPY_BYTES);
+    if (!bytes) throw new UserError("copy-too-large", name, 413);
+    const type = binaryType(bytes);
+    // Nothing of it must run as a part of the app. No script can be in an image of this kind.
+    return c.body(new Uint8Array(bytes), 200, { "content-type": type && type !== PDF ? type : "application/octet-stream" });
+  });
 
   app.get("/api/chats/:id/changes/:repository", async (c) => {
     const texts = hashesSchema.safeParse({ before: c.req.query("before") ?? null, after: c.req.query("after") ?? null });
