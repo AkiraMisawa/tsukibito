@@ -26,6 +26,7 @@ const SHARED_TESTS = [
   "comments",
   "conflicts",
   "development",
+  "done-when",
   "effort",
   "experts",
   "graphs",

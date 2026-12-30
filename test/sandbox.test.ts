@@ -147,6 +147,24 @@ test("commands see programs outside of the home folder with their parts", { tags
   ]);
 });
 
+// Root may look everywhere, and Windows has no such modes.
+test.skipIf(process.getuid === undefined || process.getuid() === 0)(
+  "a folder of PATH that the user may not look into changes nothing",
+  { tags: ["DEV-4"] },
+  () => {
+    const folder = mkdtempSync(join(tmpdir(), "tsukibito-closed-"));
+    onTestFinished(() => {
+      chmodSync(folder, 0o700);
+      rmSync(folder, { recursive: true });
+    });
+    mkdirSync(join(folder, "bin"));
+    chmodSync(folder, 0);
+    const PATH = [join(homedir(), "scripts"), join(folder, "bin")].join(delimiter);
+    expect(programFolders({ PATH })[0]).toBe(join(homedir(), "scripts"));
+    expect(isInside(join(folder, "bin"), folder)).toBe(false);
+  },
+);
+
 test("the settings choose what commands can read in the home folder", { tags: ["DEV-21"] }, () => {
   const user = withoutLinks(mkdtempSync(join(tmpdir(), "tsukibito-user-")));
   onTestFinished(() => rmSync(user, { recursive: true }));

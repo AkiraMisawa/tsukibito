@@ -80,6 +80,11 @@ const CLOSED = {
     "POST /api/chats/:id/title-suggestion",
     "POST /api/chats/:id/browser/pick",
   ],
+  "Belongs to the work of an expert, who hears of it from the user in the conversation": [
+    "POST /api/chats/:id/conditions",
+    "PUT /api/chats/:id/conditions/:condition",
+    "DELETE /api/chats/:id/conditions/:condition",
+  ],
   "Would break off the reply that does it": ["POST /api/projects/:id/restart"],
 };
 

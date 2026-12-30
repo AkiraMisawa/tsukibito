@@ -50,6 +50,7 @@ export const en = {
     "claude-off": () => "Claude is switched off in the settings.",
     "config-changed": () =>
       "The file was changed somewhere else in the meantime. Load it again and repeat your changes.",
+    "condition-gone": () => "This condition doesn't exist any more.",
     "config-invalid": (reason: string) => `The settings are not valid. ${reason}`,
     "copilot-failed": (reason: string) => `GitHub Copilot can't be used: ${reason}`,
     "engine-fixed": () =>
@@ -304,6 +305,24 @@ export const en = {
   },
 
   /** What the automatic mode has checked in a conversation */
+  conditions: {
+    /** Above what has to hold before the work of an expert counts as done */
+    title: "Done when",
+    add: "Add a condition",
+    /** Names the field */
+    added: "Condition",
+    example: "Such as: prices for 10 years stay the same",
+    addThis: "Add",
+    rewrite: "Rewrite",
+    drop: "Drop this condition",
+    close: "Close",
+    /** In place of how a condition is verified */
+    howLater: (name: string) => `${name} decides how to verify it`,
+    toldLater: (name: string) => `${name} hears of your changes with your next message.`,
+    /** Who wants it */
+    fromUser: "your request",
+    fromExpert: (name: string) => `idea of ${name}`,
+  },
   checks: {
     /** Below the conversation */
     open: (skipped: number) => (skipped > 0 ? `Automatic mode, ${skipped} skipped` : "Automatic mode"),

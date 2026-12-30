@@ -18,6 +18,7 @@ import type { ShownFile } from "./attachments.ts";
 import type { Session } from "./engine.ts";
 import { isFinal, sends, sendsOut } from "./finalCommands.ts";
 import type { Judge } from "./judge.ts";
+import type { Conditions } from "./conditions.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
 import type { Offers } from "./offers.ts";
 import type { OpenCopy } from "./openCopies.ts";
@@ -70,6 +71,7 @@ export type Options = {
   permissions: PermissionStore;
   secrets: SecretGuard;
   judged: JudgedSteps;
+  conditions: Conditions;
   judge: Judge;
   offers: Offers;
   /** Called when the judge has let a page of this site pass for the user, not in work that began by itself */
@@ -129,6 +131,7 @@ export class Chat {
       messages: session.state.messages.map(complete),
       kept: options.secrets.list(session.id).length,
       judged: { ...options.judged.of(session.id), offer: options.offers.of(session.id) },
+      conditions: options.conditions.of(session.id),
     };
     this.#options = options;
     session.on((event) =>
@@ -233,6 +236,11 @@ export class Chat {
   showJudged(): void {
     const { judged, offers } = this.#options;
     this.#publish({ type: "judged", judged: { ...judged.of(this.id), offer: offers.of(this.id) } });
+  }
+
+  /** Called when an expert or the user has changed what has to hold, or the work with it is over. */
+  showConditions(): void {
+    this.#publish({ type: "conditions", conditions: this.#options.conditions.of(this.id) });
   }
 
   /** Called with every change of the browser beside the conversation. */
