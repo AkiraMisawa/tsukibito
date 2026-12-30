@@ -5,7 +5,7 @@ import { explain } from "../shared/problems.ts";
 import { nameOf, type Project, type ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { currentStep } from "../shared/steps.ts";
-import { ask } from "./ApprovalCard.tsx";
+import { ask } from "./approvalTexts.ts";
 import { describeStanding } from "./Made.tsx";
 
 const URGENCY = ["waiting", "working", "queued", "done"];

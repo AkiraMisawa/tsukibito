@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Decision, Question } from "../shared/chat.ts";
-import { plainYes } from "../shared/yesNo.ts";
+import type { Question } from "../shared/chat.ts";
+import { type Consent, plainYes } from "../shared/yesNo.ts";
 import { UserError } from "./errors.ts";
 
 /**
@@ -35,9 +35,6 @@ const KINDS: Record<Question["kind"], string> = {
 };
 
 export const describeConsent = (question: Question, wrote: string) => JSON.stringify({ askedFor: KINDS[question.kind], userWrote: wrote });
-
-/** What the user has decided. null if they haven't. `more` is whether they also said something else */
-export type Consent = { decision: Decision | null; more: boolean };
 
 /** `offersAll` is whether the card can allow it in the whole conversation. Throws if only the card can do what they want. */
 export function readConsent(answer: string, question: Question, offersAll: boolean): Consent {

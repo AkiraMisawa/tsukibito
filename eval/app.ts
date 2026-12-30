@@ -182,8 +182,9 @@ export async function talkWith(
   expert: string,
   text: string,
   answer: (question: Approval) => Decision,
+  project?: string,
 ): Promise<Outcome & { commands: string[] }> {
-  const chat = await agent.create(model, { expert });
+  const chat = await agent.create(model, { expert, project });
   const approvals = answerAll(chat, answer);
   const noted = vi.spyOn(agent.testRuns, "note");
   await agent.send(chat.id, { text, model: chat.state.model ?? model, effort: chat.state.effort });

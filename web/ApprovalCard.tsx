@@ -2,18 +2,23 @@ import { useState } from "react";
 import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
-import { plainYes } from "../shared/yesNo.ts";
+import { LONGEST_ANSWER, plainYes } from "../shared/yesNo.ts";
 import { WantedEdits } from "./AppEdits.tsx";
+import { ask } from "./approvalTexts.ts";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
+import { SendAnswer } from "./InquiryCard.tsx";
+import { isEnter } from "./enter.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { Said } from "./Said.tsx";
 import { describeTrigger } from "./triggerTexts.ts";
+import { useUnfinished } from "./unfinished.ts";
 
 type Props = {
   approval: Approval;
   /** The conversation that it belongs to */
   chatId: string;
-  onAnswer: (decision: Decision) => void;
+  /** `said` is what the user says with a refusal */
+  onAnswer: (decision: Decision, said?: string) => void;
 };
 
 export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
@@ -22,6 +27,13 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
   const { doubt, eachTime, isFinal, below } = approval;
   /** How much the user allows for good */
   const [range, setRange] = useState<"always" | "below">("always");
+  const why = useUnfinished(`${chatId} approval ${approval.id}`, "");
+  const [isExplaining, setIsExplaining] = useState(why.value !== "");
+  const said = why.value.trim();
+  function refuse() {
+    onAnswer("deny", said);
+    why.finish();
+  }
   const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const target = eachTime || isFinal ? null : targetOf(approval);
@@ -58,7 +70,29 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
         <button type="button" onClick={() => onAnswer("deny")}>
           {approval.kind === "signIn" ? texts.notSignedIn : texts.deny}
         </button>
+        {!isExplaining && approval.kind !== "signIn" && (
+          <button type="button" className="plain" onClick={() => setIsExplaining(true)}>
+            {texts.explain}
+          </button>
+        )}
       </div>
+      {isExplaining && (
+        <div className="option own why">
+          <input
+            type="text"
+            autoFocus
+            maxLength={LONGEST_ANSWER}
+            value={why.value}
+            placeholder={texts.why}
+            aria-label={texts.why}
+            onChange={({ target }) => why.set(target.value)}
+            onKeyDown={(event) => {
+              if (isEnter(event) && said) refuse();
+            }}
+          />
+          {said && <SendAnswer label={texts.denyWith} onClick={refuse} />}
+        </div>
+      )}
       {always && <p className="dim small">{isFinal ? texts.neverHere : always}</p>}
     </section>
   );
@@ -66,42 +100,6 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
 
 /** Whether the card can allow it in the whole conversation */
 export const offersAll = (approval: Approval, { approval: texts }: Texts) => !approval.eachTime && !!present(approval, texts).allowAll;
-
-/** The question in one sentence */
-export function ask(question: Question, { approval: texts, manager }: Texts): string {
-  switch (question.kind) {
-    case "page":
-      return texts.page;
-    case "browser":
-      return question.does ? texts.browserDoes : texts.browser;
-    case "signIn":
-      return texts.signIn(question.site);
-    case "tool":
-      return texts.tool;
-    case "write":
-      return texts.write;
-    case "expert":
-      return texts.expert(question.name);
-    case "trigger":
-      return texts.trigger(question.name);
-    case "operation":
-      return texts.operation;
-    case "comments":
-      return texts.comments(question.name ?? manager);
-    case "repository":
-      return texts.repository;
-    case "command":
-      return question.said ? texts.commandOutside : texts.command;
-    case "folder":
-      return question.isFile ? texts.file : texts.folder;
-    case "network":
-      return texts.network;
-    case "standard":
-      return texts.standard;
-    case "change":
-      return question.again ? texts.changeAgain : texts.change;
-  }
-}
 
 type Presentation = {
   /** What it is about: a file, an address or a tool */

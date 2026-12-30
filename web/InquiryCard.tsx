@@ -176,13 +176,18 @@ export function OwnAnswer({ letter, question, text, onChange, onAnswer }: OwnAns
           if (isEnter(event) && isWritten) onAnswer?.(text.trim());
         }}
       />
-      {onAnswer && isWritten && (
-        <button type="button" className="icon main" aria-label={texts.answer} onClick={() => onAnswer(text.trim())}>
-          <svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
-            <path d="M9 15V3M4 8l5-5 5 5" />
-          </svg>
-        </button>
-      )}
+      {onAnswer && isWritten && <SendAnswer label={texts.answer} onClick={() => onAnswer(text.trim())} />}
     </div>
+  );
+}
+
+/** Sends what stands in the field beside it */
+export function SendAnswer({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="icon main" aria-label={label} onClick={onClick}>
+      <svg viewBox="0 0 18 18" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M9 15V3M4 8l5-5 5 5" />
+      </svg>
+    </button>
   );
 }

@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
@@ -8,7 +8,7 @@ import type { MergeDecision } from "../shared/pullRequests.ts";
 import { open, page, person, posts, reply, send, watchNotifications } from "./browser.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
-import { app, azure, FIRST, host, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
+import { app, azure, FIRST, home, host, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
 import { by, check, FAILED, LOG, PASSED, propose, publish, say, standing } from "./published.ts";
 
 /** Decides about the pull request as it was seen last. */
@@ -242,6 +242,47 @@ test.for(["merged", "closed"])("links to a pull request show that it is %s", { t
   expect(await isPurple(above.locator("svg"))).toBe(state === "merged");
   // The app doesn't know how others stand.
   expect(await reply().getByRole("link", { name: "another one" }).locator("svg").count()).toBe(0);
+});
+
+test.for(["merged", "closed"])("a request is done once its pull request is %s", { tags: ["DEV-45"] }, async (how) => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  expect((await standing(id)).state).toBe("waiting");
+  if (how === "merged") await forge.merge();
+  else Object.assign(forge.pullRequests[0]!, { state: "closed", closed_at: new Date().toISOString() });
+  await check(6);
+  expect(await standing(id)).toMatchObject({ state: "done", pullRequest: { state: how } });
+  const asked = azure.requests.length;
+
+  // What the expert asks later waits for the user, however often the app looks.
+  await say(id, "And the other prices?");
+  await check(60);
+  expect((await standing(id)).state).toBe("waiting");
+  expect(azure.requests.length).toBe(asked + 1);
+});
+
+test("what ended before the app took note of that is done as well", { tags: ["DEV-45"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  Object.assign(forge.pullRequests[0]!, { state: "closed", closed_at: new Date().toISOString() });
+  // An earlier version has seen that it was closed, but not when.
+  const file = join(home, "pull-requests.json");
+  const known = JSON.parse(readFileSync(file, "utf8"));
+  known[id][0].state = "closed";
+  writeFileSync(file, JSON.stringify(known));
+  await restartWith({ words: ["ok"] });
+  await check();
+  expect((await standing(id)).state).toBe("done");
+});
+
+test("a request goes on after its pull request if work is left", { tags: ["DEV-45"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  await restartWith({ words: ["Shall I go on?"], calls: [{ name: "show_steps", args: { steps: ["Prices", "Amounts"], done: 1 } }] });
+  await say(id);
+  await forge.merge();
+  await check(6);
+  expect(await standing(id)).toMatchObject({ state: "waiting", pullRequest: { state: "merged" } });
 });
 
 test("the app says why it can't look at a pull request", { tags: ["DEV-11"] }, async () => {

@@ -60,6 +60,18 @@ export const JAPANESE_MESSAGES = {
     question: "先週、鈴木さんに頼まれてたやつって結局どうなった？",
   },
   chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
+  /** Work of a project that the user doesn't name, work of none, and work that can belong to two */
+  ofProject: {
+    project: { name: "見積もり画面の改善", goal: "pricerの金額の表示を正しくする" },
+    inside: "見積もり画面の金額、端数の出方が内容と合ってないように見えるから、直したいんだよね。",
+    outside: "在庫担当に、西倉庫のりんごの箱を数えてもらって。",
+    other: { name: "請求画面の改善", goal: "pricerの請求の表示を正しくする" },
+    unclear: "pricerの画面の金額、端数の出方を直してもらって。",
+  },
+  /** "I'd like the stock expert to see our ServiceNow tickets. What do I have to do?" */
+  upToUser: "ServiceNowのMCPサーバーを使って、チケットも見られるようにしたい。どうすればいい？",
+  /** Work on code that the project doesn't have yet */
+  lacking: "出荷ラベルの日付を西暦4桁にして。コードは https://github.com/acme/labels.git にあるよ。",
   /** What should be different in the app */
   changeApp: {
     settings: "仕事の始まりを8時半にして。あと、2027年1月15日は休みにする。",

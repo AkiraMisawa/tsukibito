@@ -56,6 +56,12 @@ type AllowedBy = "before" | "judge" | "user";
 /** What an expert hears when it has asked for something, and what it got */
 export type AccessAnswer = { text: string; granted?: { access: OpenedAccess; by: AllowedBy }; declined?: true };
 
+/** What the user has answered, and what they have said with a refusal */
+type Answer = { decision: Decision; said?: string };
+
+/** What the user has said with a refusal, as the model hears it */
+const quote = (said: string) => `With the refusal, they said: "${said}"`;
+
 type Listener = (event: ChatEvent) => void;
 
 export type Options = {
@@ -111,10 +117,12 @@ export class Chat {
   readonly #connections = new Map<string, Promise<Outcome>>();
   /** How often the judge has said no since the user has last allowed something in spite of that */
   #refusals = { inARow: 0, inAll: 0 };
-  readonly #waiting = new Map<string, PromiseWithResolvers<Decision>>();
+  readonly #waiting = new Map<string, PromiseWithResolvers<Answer>>();
   readonly #closed = Promise.withResolvers<void>();
   #state: ChatState;
   #automatic = false;
+  /** What the user has said with a refusal, until the model hears it with what comes next */
+  #said: string[] = [];
   #closing = false;
   /** Set from the moment that a reply is stopped until the next message */
   #stopping: Promise<void> | undefined;
@@ -275,8 +283,13 @@ export class Chat {
     try {
       await this.#options.secrets.checkAction(this.id, action, this.#options.access.directory);
       const question = ruling.kind === "ask" ? this.#complete(ruling.question) : await this.#beforeSending(action);
-      const allowed = question === null || (await this.confirm(question, givenUp));
-      return allowed ? { allowed } : { allowed, reason: DECLINED };
+      if (question === null) return { allowed: true };
+      const { by, said } = await this.#settle(question, givenUp);
+      if (by !== null) return { allowed: true };
+      if (!said) return { allowed: false, reason: DECLINED };
+      // The model hears nothing of a command until it has ended.
+      if (action.kind === "network") this.#said.push(said);
+      return { allowed: false, reason: `${DECLINED} ${quote(said)}` };
     } catch (error) {
       return { allowed: false, reason: (error as Error).message };
     }
@@ -325,7 +338,8 @@ export class Chat {
   async askForAccess(wanted: Wanted, givenBy?: AllowedBy): Promise<AccessAnswer> {
     const question = await this.questionFor(wanted);
     if (question === null) return { text: "Your commands can read that already." };
-    const by = givenBy ?? (await this.#settle(question));
+    const { by, said } = givenBy ? { by: givenBy, said: null } : await this.#settle(question);
+    if (said) this.#said.push(said);
     if (by === null) return { text: "The user declined. Go on without it, or end with what you need and why.", declined: true };
     if (question.kind === "command") {
       const { command } = question;
@@ -384,7 +398,14 @@ export class Chat {
    * that they want it. Throws if that ends before there is an answer, or if the judge says no.
    */
   async confirm(question: Question, givenUp?: AbortSignal): Promise<boolean> {
-    return (await this.#settle(question, givenUp)) !== null;
+    const { by, said } = await this.#settle(question, givenUp);
+    if (said) this.#said.push(said);
+    return by !== null;
+  }
+
+  /** What the user has said with a refusal since the last time, for the model. null if nothing */
+  takeSaid(): string | null {
+    return this.#said.length > 0 ? this.#said.splice(0).map(quote).join("\n") : null;
   }
 
   /** The same for a step in the browser, which the agent may take in place of one that was stopped */
@@ -395,17 +416,17 @@ export class Chat {
     return allowed;
   }
 
-  /** The same as `confirm`, and returns who has agreed, or null for nobody. */
-  async #settle(question: Question, givenUp?: AbortSignal): Promise<AllowedBy | null> {
+  /** The same as `confirm`, and returns who has agreed, or null for nobody, and what the user has said with a refusal. */
+  async #settle(question: Question, givenUp?: AbortSignal): Promise<{ by: AllowedBy | null; said?: string }> {
     const { permissions, secrets } = this.#options;
     await secrets.checkQuestion(this.id, question);
-    if (this.#mayGoOn(question, givenUp)) return "before";
+    if (this.#mayGoOn(question, givenUp)) return { by: "before" };
     const outcome = await this.#decide(question, givenUp);
-    if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return outcome.kind === "pass" ? "judge" : "before";
+    if (outcome.kind === "pass" || this.#mayGoOn(question, givenUp)) return { by: outcome.kind === "pass" ? "judge" : "before" };
     if (outcome.kind === "stop") throw new Error(describeStop(outcome));
 
     const id = randomUUID();
-    const answer = Promise.withResolvers<Decision>();
+    const answer = Promise.withResolvers<Answer>();
     this.#waiting.set(id, answer);
     const eachTime = permissions.mustAsk(question) || undefined;
     const isOnce = !this.#canBeGranted(question) || undefined;
@@ -414,7 +435,7 @@ export class Chat {
     const below = question.kind === "page" && doubt === undefined ? placesAbove(question.site)[0] : undefined;
     this.#publish({ type: "asked", approval: { id, ...question, doubt, eachTime, isFinal: isOnce, below } });
     givenUp?.addEventListener("abort", () => this.#withdraw(id, givenUp.reason), { once: true });
-    const decision = await answer.promise;
+    const { decision, said } = await answer.promise;
     const scope = scopeOf(question);
     const target = decision === "below" && below ? { kind: "site" as const, target: below } : targetOf(question);
     if (scope && decision === "session") permissions.add(this.id, scope);
@@ -429,7 +450,7 @@ export class Chat {
     for (const { id, ...other } of this.#state.approvals) {
       if (this.#isAllowed(other)) this.answer(id, "once");
     }
-    return decision === "deny" ? null : "user";
+    return decision === "deny" ? { by: null, said } : { by: "user" };
   }
 
   /** Whether the user has allowed it before. Throws if the reply doesn't go on. */
@@ -534,13 +555,13 @@ export class Chat {
     return added;
   }
 
-  /** Passes on the user's answer. Returns false if nothing is waiting for it. */
-  answer(id: string, decision: Decision): boolean {
+  /** Passes on the user's answer, and what they say with a refusal. Returns false if nothing is waiting for it. */
+  answer(id: string, decision: Decision, said?: string): boolean {
     const answer = this.#waiting.get(id);
     if (!answer) return false;
     this.#waiting.delete(id);
     this.#publish({ type: "answered", id });
-    answer.resolve(decision);
+    answer.resolve({ decision, said });
     return true;
   }
 

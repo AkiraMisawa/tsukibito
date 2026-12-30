@@ -272,7 +272,7 @@ export function Messages(props: Props) {
     if (message.role === "resume") {
       return (
         <p key={message.id} className="event">
-          {texts.resumed}
+          {message.automatic ? texts.goesOn : texts.resumed}
         </p>
       );
     }

@@ -317,6 +317,10 @@ export const en = {
     noJudgement: "It couldn't be checked automatically, so this is up to you.",
     eachTime: "You want to be asked about this each time. The settings change that.",
     deny: "Deny",
+    /** Opens a field for what goes to whoever has asked, together with the refusal */
+    explain: "Say why not",
+    why: "Why not, or what to do instead",
+    denyWith: "Refuse with these words",
     /** What the user can write instead of pressing a button. Leave out what can also mean something else */
     answers: {
       yes: "yes, yep, yeah, yes please, sure, ok, okay, go ahead, go for it, allow, allow it, do it, please do",
@@ -854,9 +858,9 @@ export const en = {
     stop: "Stop",
     askManager: "Ask tsukibito",
     yesOrNo: "Yes, no, or something else",
-    /** After a model has read an answer to a question for permission */
-    understood: (said: string, decision: Decision) =>
-      `"${said}" was taken as a ${decision === "deny" ? "no" : decision === "session" ? "yes for this conversation" : "yes"}.`,
+    /** After a model has read an answer to a question for permission. `asker` has been told the words */
+    understood: (said: string, decision: Decision, asker?: string) =>
+      `"${said}" was taken as a ${decision === "deny" ? "no" : decision === "session" ? "yes for this conversation" : "yes"}${asker ? `, and ${asker} knows what you said` : ""}.`,
     askExpert: (name: string) => `Ask ${name} directly`,
     model: "Model",
     autoModel: "Auto",
@@ -1333,6 +1337,7 @@ export const en = {
     handover: (from: string, to: string) =>
       `${to} is in charge now instead of ${from}. The steps and everything so far stay.`,
     resumed: "This was interrupted in the middle. The work goes on from there.",
+    goesOn: "You agreed to the change, so the work goes on with it.",
     afterReply: "Goes out after this reply",
     takeBack: "Take back",
     steps: (number: number, count: number) => `Step ${number}/${count}`,

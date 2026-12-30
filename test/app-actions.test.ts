@@ -256,7 +256,7 @@ test("in a project, tsukibito reaches no other project and none of its requests"
 
 const operate = (...steps: Step[]): Call => ({ by: MANAGER, name: "operate_app", args: { steps } });
 
-test("the conversation shows what else was done, and only a message of the user leads to it", { tags: ["OP-5", "OP-8", "OP-9"] }, async () => {
+test("the conversation shows what else was done, and nothing is done without a yes", { tags: ["OP-5", "OP-8", "OP-9"] }, async () => {
   const step: Step = { do: "more", to: "POST /api/glossary", value: JSON.stringify(pear) };
   await restartWith({ words: ["ok"], calls: [operate({ do: "list_more" }), operate(step)] });
   const chat = await createChat({ ongoing: true });
@@ -271,6 +271,9 @@ test("the conversation shows what else was done, and only a message of the user 
 
   // Nobody has written anything now.
   const agent = await host.agent;
-  await expect(agent.operate(chat, [step])).rejects.toThrow("Only a message of the user can lead to a change");
+  const offer = agent.operate(chat, [{ do: "change_setting", to: "language", value: "ja" }]);
+  const { approvals: open } = await watchUntil(chat, ({ approvals }) => approvals.length > 0);
+  await post(`/api/chats/${chat}/approvals/${open[0]!.id}`, { decision: "deny" });
+  await expect(offer).rejects.toThrow("The user declined, so nothing was changed");
   await expect(agent.operate(chat, [{ do: "more", to: "GET /api/glossary" }])).resolves.toMatchObject({ actions: [] });
 });

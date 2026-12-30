@@ -292,6 +292,9 @@ export const ja: Texts = {
     noJudgement: "自動で確かめられなかったので、確認します。",
     eachTime: "必ず聞くように設定されています。設定で変えられます。",
     deny: "断る",
+    explain: "理由を伝えて断る",
+    why: "断る理由や、代わりにしてほしいこと",
+    denyWith: "この内容を伝えて断る",
     answers: {
       yes: "はい, うん, いいよ, いいですよ, OKです, オッケー, オーケー, おっけー, どうぞ, お願い, お願いします, よろしく, よろしくお願いします, 許可, 許可する, 許可します, 進めて, 進めていいよ, 進めてください, やって, やっていいよ, やってください, 通して, 通していいよ",
       no: "いいえ, いや, だめ, ダメ, 駄目, だめです, ダメです, 駄目です, やめて, やめておいて, やめてください, 許可しない, 許可しません, 断る, 断って, 拒否, 却下",
@@ -783,8 +786,8 @@ export const ja: Texts = {
     stop: "止める",
     askManager: "付き人に頼む",
     yesOrNo: "「いいよ」か「ダメ」、またはほかのこと",
-    understood: (said, decision) =>
-      `「${said}」を、${decision === "deny" ? "断る" : decision === "session" ? "この会話の間は許可する" : "許可する"}返事として受け取りました`,
+    understood: (said, decision, asker) =>
+      `「${said}」を、${decision === "deny" ? "断る" : decision === "session" ? "この会話の間は許可する" : "許可する"}返事として受け取${asker ? `り、${asker}に伝えました` : "りました"}`,
     askExpert: (name) => `${name}に直接頼む`,
     model: "モデル",
     autoModel: "自動",
@@ -1241,6 +1244,7 @@ export const ja: Texts = {
     results: { waiting: "返事を待っています。", failed: "途中で止まりました。" },
     handover: (from, to) => `担当を${from}から${to}に替えました。手順と経過はそのまま引き継ぎます。`,
     resumed: "途中で中断したので、続きから再開しました。",
+    goesOn: "変更が許可されたので、続きを進めています。",
     afterReply: "この返事のあとに送ります",
     takeBack: "取り消す",
     steps: (number, count) => `手順 ${number}/${count}`,

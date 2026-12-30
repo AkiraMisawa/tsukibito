@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { open, page, person, reply, send, tab, talkTo } from "./browser.ts";
 import { addExpert } from "./folders.ts";
-import { restartWith, SECOND } from "./harness.ts";
+import { post, restartWith, SECOND } from "./harness.ts";
 
+const MANAGER = "Like the manager of an entertainer";
 const STOCK = "Instructions for stock";
 const SALES = "Instructions for sales";
 
@@ -36,4 +37,18 @@ test("the user has something else begun while an expert works", { tags: ["REQ-10
   await tab("All requests").click();
   const row = page.getByRole("row", { name: "Look at the sales" });
   await row.getByRole("gridcell", { name: "Another expert" }).waitFor();
+});
+
+test("the conversation outside of projects says in which one the work is done", { tags: ["REQ-13"] }, async () => {
+  addExpert("stock", "Stock");
+  const project = (await (await post("/api/projects", { name: "Move the stock" })).json()).id as string;
+  const ask = { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Count pears", message: "Count them", project } };
+  await restartWith({ words: ["Counted."], calls: [ask] });
+  await open();
+  await send("How many pears are there?");
+  const line = page.getByRole("main").getByRole("paragraph").filter({ has: page.locator(".chat-chip", { hasText: "Count pears" }) });
+  await line.getByText("Move the stock").waitFor();
+  await line.getByRole("link", { name: "Count pears" }).click();
+  await page.getByRole("heading", { name: "Move the stock" }).waitFor();
+  await page.getByText("Count them").waitFor();
 });

@@ -115,7 +115,7 @@ test("a card shows what would change before it does", { tags: ["OP-3"] }, async 
   await card.getByRole("listitem").filter({ hasText: "Stock" }).getByText("High").waitFor();
   expect((await projects())[0]!.instructions).toBe("Be brief\nWrite in English");
   // Neither for the conversation nor for good
-  expect(await card.getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card.getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   await card.getByRole("button", { name: "Allow", exact: true }).click();
 
   await main().getByText("All right.").waitFor();

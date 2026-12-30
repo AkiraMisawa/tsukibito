@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { readYesNo } from "../shared/yesNo.ts";
-import { card, message, open, page, readyToSend, reply, send } from "./browser.ts";
+import { card, message, open, page, posts, readyToSend, reply, send } from "./browser.ts";
 import type { Call } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
 import { azure, restartWith } from "./harness.ts";
@@ -144,15 +144,15 @@ test("a model reads an answer that isn't a plain yes or no", { tags: ["SAFE-30",
   expect(azure.judged[0]!.text).not.toContain("first.invalid");
 });
 
-test("what the user says beside an answer goes on as a message", { tags: ["SAFE-30"] }, async () => {
+test("what the user says beside a yes goes on as a message", { tags: ["SAFE-30"] }, async () => {
   addExpert("stock", "Stock");
   const calls = [
     { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Pears", message: "Count" } },
     reads("first", STOCK),
     reads("second", STOCK),
   ];
-  const [both, neither] = ["Leave that one, and count the plums as well", "Only if it is from this year"];
-  await restartWith({ words: ["Done"], calls, judge: reader({ [both]: { answer: "no", more: true } }) });
+  const [both, neither] = ["Open it, and count the plums as well", "Only if it is from this year"];
+  await restartWith({ words: ["Done"], calls, judge: reader({ [both]: { answer: "yes", more: true } }) });
   await open();
   await send("Count the pears");
   await asksAbout("first");
@@ -164,6 +164,44 @@ test("what the user says beside an answer goes on as a message", { tags: ["SAFE-
   await write(neither);
   await expect.poll(written).toEqual(["Count the pears", both, neither]);
   await asksAbout("second");
+});
+
+test("whoever has asked hears why the user refuses", { tags: ["SAFE-31"] }, async () => {
+  addExpert("stock", "Stock");
+  const calls = [
+    { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Pears", message: "Count" } },
+    ...["first", "second", "third"].map((name) => reads(name, STOCK)),
+  ];
+  const [inWords, onCard] = ["Leave that one, the list of today is newer", "Too old"];
+  await restartWith({ words: ["Done"], calls, judge: reader({ [inWords]: { answer: "no", more: true } }) });
+  await open();
+  await send("Count the pears");
+  await asksAbout("first");
+  await reply().getByText("Done").waitFor();
+  await write(inWords);
+  await page.getByText(`"${inWords}" was taken as a no, and Stock knows what you said.`).waitFor();
+  await asksAbout("second");
+  /** What the expert has heard last. The words are escaped twice there. */
+  const heard = () => JSON.stringify(azure.requests.findLast(({ body }) => JSON.stringify(body).includes(STOCK))!.body).replaceAll("\\", "");
+  expect(heard()).toContain(`With the refusal, they said: "${inWords}"`);
+
+  // The card does the same without a model, and keeps what is written while the user looks at something else.
+  const why = card().getByRole("textbox", { name: "Why not, or what to do instead" });
+  await card().getByRole("button", { name: "Say why not" }).click();
+  await why.fill(onCard);
+  await page.getByRole("link", { name: "Tasks" }).click();
+  await card().waitFor({ state: "detached" });
+  await page.goBack();
+  await expect.poll(() => why.inputValue()).toBe(onCard);
+  await why.press("Enter");
+  await asksAbout("third");
+  expect(heard()).toContain(`With the refusal, they said: "${onCard}"`);
+  expect(await why.count()).toBe(0);
+  await card().getByRole("button", { name: "Deny", exact: true }).click();
+  await posts().getByText("Done").waitFor();
+  expect(heard().match(/With the refusal/g)).toHaveLength(2);
+  expect(azure.judged).toHaveLength(1);
+  expect(await written()).toEqual(["Count the pears"]);
 });
 
 test("a yes in words can hold for the conversation, but not for good", { tags: ["SAFE-30", "SAFE-3"] }, async () => {
