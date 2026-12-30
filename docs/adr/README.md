@@ -105,7 +105,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [On Linux, a script unpacks the app for one user](0043-on-linux-a-script-unpacks-the-app-for-one-user.md) | desktop/install.sh, desktop/entries.ts, desktop/pack.ts, APP-1 |
 | [tsukibito changes the app with one tool that the user can undo](0044-tsukibito-changes-the-app-with-one-tool-that-the-user-can-undo.md) | server/appDesk.ts, server/appActions.ts, shared/operations.ts, OP-1, OP-2, OP-3, OP-4, OP-5, OP-8 |
 | [A diagram is a text that the app draws](0045-a-diagram-is-a-text-that-the-app-draws.md) | shared/diagram.ts, web/diagramLayout.ts, web/DiagramView.tsx, server/diagrams.ts, PROJ-55, PROJ-57 |
-| [Work counts as done only with evidence that the app has kept](0046-work-counts-as-done-only-with-evidence-that-the-app-has-kept.md) | server/conditions.ts, server/evidence.ts, server/conditionTools.ts, DEV-39, DEV-41, DEV-43, DEV-44 |
+| [Work counts as done only with evidence that the app has kept](0046-work-counts-as-done-only-with-evidence-that-the-app-has-kept.md) | server/conditions.ts, server/evidence.ts, server/conditionTools.ts, DEV-39, DEV-41, DEV-44, DEV-49 |
 
 ## Replaced
 

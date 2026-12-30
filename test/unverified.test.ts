@@ -31,7 +31,7 @@ const decide = async (id: string, text: string, way?: string) =>
 const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 const reminders = () => lastBody().split('kind=\\"before-end\\"').length - 1;
 
-test("an expert goes on once when it would end with conditions that aren't verified", { tags: ["DEV-43"] }, async () => {
+test("an expert goes on once when it would end with conditions that aren't verified", { tags: ["DEV-49"] }, async () => {
   const id = await begin(await startFakeForge());
   // Nothing has changed yet, so it can still ask what it doesn't know.
   await say(id);
@@ -53,7 +53,7 @@ test("an expert goes on once when it would end with conditions that aren't verif
   expect(reminders()).toBe(2);
 });
 
-test("an expert says that work is done only once every condition is verified", { tags: ["DEV-43"] }, async () => {
+test("an expert says that work is done only once every condition is verified", { tags: ["DEV-49"] }, async () => {
   const id = await begin(await startFakeForge());
   setPrice("2");
   const change = propose({ title: "Round", description: "Rounded", branch: "round" });

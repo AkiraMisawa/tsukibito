@@ -1,6 +1,6 @@
 ---
 date: 2026-12-30
-governs: [server/conditions.ts, server/evidence.ts, server/conditionTools.ts, DEV-39, DEV-41, DEV-43, DEV-44]
+governs: [server/conditions.ts, server/evidence.ts, server/conditionTools.ts, DEV-39, DEV-41, DEV-44, DEV-49]
 ---
 
 # Work counts as done only with evidence that the app has kept
