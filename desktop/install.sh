@@ -46,7 +46,7 @@ END
   # Without its own input, sudo could read the rest of this script.
   if ! sudo sh -c 'cp "$1" "$2" && apparmor_parser -r "$2" || { rm -f "$2"; exit 1; }' \
     sh "$work/rule" "$rule" < /dev/null; then
-    echo "Nothing is installed. Let an administrator write this into $rule and restart the computer:" >&2
+    echo "Nothing has changed. Let an administrator write this into $rule and restart the computer:" >&2
     cat "$work/rule" >&2
     exit 1
   fi
