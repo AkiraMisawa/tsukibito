@@ -10,12 +10,13 @@ import { ExpertNote } from "./ExpertNote.tsx";
 import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
 import { FileView } from "./FileView.tsx";
+import { InPlace, lastOf } from "./InPlace.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { OfferButton } from "./PartList.tsx";
 import { Offer, type AddPart, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, noteLink, pageLink, projectLink, readNotePlace, type ProjectView } from "./place.ts";
-import { FileList, useProjectFiles } from "./ProjectFiles.tsx";
+import { chatLink, noteLink, pageLink, projectLink, readGivenPlace, readNotePlace, type ProjectView } from "./place.ts";
+import { FileList, initialFileListView, useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { initialListView, RequestList } from "./RequestList.tsx";
 import { Tabs } from "./Tabs.tsx";
@@ -59,6 +60,7 @@ export function ProjectPage(props: Props) {
   const people = usePeople();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
   const [listView, setListView] = useState(initialListView);
+  const [fileListView, setFileListView] = useState(initialFileListView);
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
   /** The thread that the user gives another title */
@@ -73,11 +75,13 @@ export function ProjectPage(props: Props) {
   const list = LISTS.find((each) => each === view) ?? LISTS[0];
   const reading = !request && file !== undefined;
   const note = view === "knowledge" && file ? readNotePlace(file) : undefined;
+  /** What the project uses where the user has it, if that is open */
+  const given = view === "files" && file ? readGivenPlace(file) : null;
   const thread = note && chats.find(({ id }) => id === note.thread);
   const back = thread?.request ? chatLink(thread.id) : projectLink(project.id, file ? "files" : "requests");
   const noted = chats.flatMap(({ notes = [] }) => notes.flatMap(({ used, learnt }) => [...used, ...learnt]));
   const known = noted.findLast((each) => each.expert === note?.expert && each.file === note.file);
-  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? file;
+  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given === null ? file : lastOf(given));
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
   const look = !reading ? "" : wide ? "reading whole" : "reading";
@@ -129,6 +133,8 @@ export function ProjectPage(props: Props) {
             linkTo={(other) => noteLink({ ...note, file: other }, thread)}
             onError={report}
           />
+        ) : given !== null ? (
+          <InPlace key={file} project={project.id} place={given} onFiles={reloadFiles} onError={report} />
         ) : file ? (
           <FileView
             key={file}
@@ -143,7 +149,15 @@ export function ProjectPage(props: Props) {
             onError={report}
           />
         ) : list === "files" ? (
-          <FileList project={project} files={files} onChange={rest.onChange} onError={report} />
+          <FileList
+            key={project.id}
+            project={project}
+            files={files}
+            view={fileListView}
+            onViewChange={setFileListView}
+            onFiles={reloadFiles}
+            onChange={rest.onChange}
+          />
         ) : list === "tasks" ? (
           board && (
             <ProjectTasks
@@ -239,7 +253,7 @@ export function ProjectPage(props: Props) {
             )}
           </header>
           {renderPane()}
-          {reading && isCovered && (
+          {reading && given === null && isCovered && (
             <p className="offer-bar dim small">
               {partTexts.add}
               <OfferButton offer={offer} onAdd={addPart} />

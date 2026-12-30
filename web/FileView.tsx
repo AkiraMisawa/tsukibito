@@ -392,7 +392,8 @@ type ContentProps = {
   onSelect: (read: ReadCells) => void;
 };
 
-function Content({ file, text, cut, linkTo, rewritable, onSelect }: ContentProps) {
+/** The text of a file as the app shows its kind */
+export function Content({ file, text, cut, linkTo, rewritable, onSelect }: ContentProps) {
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }

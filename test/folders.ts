@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { onTestFinished } from "vitest";
+import { pathToFileURL } from "node:url";
+import { onTestFinished, vi } from "vitest";
 import { home } from "./harness.ts";
 
 /** Writes a file under the data folder of the running test and returns its path. */
@@ -42,6 +43,20 @@ export function addGivenFolder(): (name: string, content: string | Uint8Array) =
     const time = new Date(Date.UTC(2026, 11, 1, hour++));
     utimesSync(path, time, time);
     return path;
+  };
+}
+
+/** Lets folders be silent for the app from now on, once `hush` has been called for them. */
+export function silenceFolders() {
+  const program = pathToFileURL(join(import.meta.dirname, "silent-folders.ts"));
+  vi.stubEnv("NODE_OPTIONS", `${process.env.NODE_OPTIONS ?? ""} --import ${program}`);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  return {
+    hush: (path: string) => writeFileSync(`${path}.silent`, ""),
+    wake: (path: string) => rmSync(`${path}.silent`),
+    /** Until the app no longer waits for a folder */
+    losePatience: () => void vi.advanceTimersByTime(20_000),
   };
 }
 

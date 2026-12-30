@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { readTable, stateOf } from "../server/origins.ts";
+import { readTable } from "../server/origins.ts";
 import type { Keeping } from "../server/projects.ts";
 import {
   correctSpreadsheet,
@@ -12,10 +12,9 @@ import {
 } from "../server/spreadsheets.ts";
 import type { FileVersion, Origin, OriginState } from "../shared/projects.ts";
 import { addGivenFolder, write } from "./folders.ts";
-import { app, get, home, host, ORIGIN, post } from "./harness.ts";
+import { app, get, host, ORIGIN, post } from "./harness.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
 
-const NEVER = "never-answers";
 /** Called whenever the app looks at a file */
 const whileLooking = vi.hoisted(() => vi.fn());
 
@@ -23,7 +22,7 @@ vi.mock("node:fs/promises", async (load) => {
   const original = await load<typeof import("node:fs/promises")>();
   const stat = (path: string) => {
     whileLooking();
-    return path.includes(NEVER) ? new Promise(() => {}) : original.stat(path);
+    return original.stat(path);
   };
   return { ...original, stat };
 });
@@ -249,10 +248,6 @@ test("a copy is read again until somebody writes something else into it", { tags
   rmSync(path);
   expect(await origins()).toEqual([{ path, modifiedAt: "2026-12-01T03:00:00.000Z", now: null }]);
   expect(await read({ path })).toEqual(refusal(404, "origin-missing", path));
-
-  // Nobody can tell what is in a folder that doesn't answer, so nothing is said about it.
-  const silent = { path: join(home, NEVER), modifiedAt: origin.modifiedAt };
-  expect(await Promise.all([stateOf(silent), stateOf(silent)])).toEqual([silent, silent]);
 
   projects.keep(id, { kind: "files", name: "notes.md", content: { text: "# Mine" }, replace: true });
   expect(await origins()).toEqual([]);

@@ -1,34 +1,15 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { setTimeout } from "node:timers/promises";
 import { openCsvRecords, SnapshotError } from "@ex-grid/data";
-import { nameOf, type Origin, type OriginState } from "../shared/projects.ts";
+import { nameOf, type Origin } from "../shared/projects.ts";
 import { UserError } from "./errors.ts";
 import { decodeText } from "./files.ts";
+import { refuseSecret } from "./outside.ts";
 import type { Projects } from "./projects.ts";
-import { isSecretFile } from "./secretText.ts";
 import { refillSpreadsheet, type SourceTable } from "./spreadsheets.ts";
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_CELLS = 300_000;
-const PATIENCE_MS = 3000;
-
-/** By path, because a network folder may never answer. Then nobody asks it again. */
-const looking = new Map<string, Promise<string | null>>();
-
-/** Finds out whether a file has changed since something was taken from it. */
-export async function stateOf(origin: Origin): Promise<OriginState> {
-  const { path } = origin;
-  if (!looking.has(path)) {
-    const time = look(path).then(
-      ({ modifiedAt }) => modifiedAt,
-      () => null,
-    );
-    looking.set(path, time.finally(() => looking.delete(path)));
-  }
-  const now = await Promise.race([looking.get(path)!, setTimeout(PATIENCE_MS, undefined, { ref: false })]);
-  return { ...origin, now };
-}
 
 /** Where a copy of a file comes from, before it is read. What changes meanwhile counts as a later change. */
 export async function originOf(path: string): Promise<Origin> {
@@ -79,8 +60,7 @@ export async function readAgain(
   for (const { sheet, path } of wanted) {
     const known = origins.find((origin) => origin.sheet === sheet);
     if (!known || (sheet === undefined && path !== known.path)) throw new UserError("bad-request");
-    // Whoever works on the project can read what is kept in it.
-    if (isSecretFile(path)) throw new UserError("origin-secret", path);
+    refuseSecret(path);
   }
   const { bytes, mayMiss, taken } = await take(former, wanted);
   const others = origins.filter(({ sheet }) => !taken.some((origin) => origin.sheet === sheet));

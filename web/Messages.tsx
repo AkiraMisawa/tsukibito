@@ -7,6 +7,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import type { Brief } from "../shared/brief.ts";
@@ -34,6 +35,9 @@ const QUESTION_MARGIN_PX = 16;
 
 /** What is at the top of the view: a part of the conversation, and how much of it is above */
 type Spot = { index: number; above: number };
+
+/** Returns where the file is then, or null if it didn't work. */
+type Keep = (name: string) => Promise<string | null>;
 
 type Props = {
   /** Names the conversation */
@@ -72,6 +76,8 @@ type Props = {
   /** Why the messages wait */
   queueNote: string;
   onTakeBack: (message: Message) => void;
+  /** Puts an attached file into the project. Not set if there is none */
+  onKeep?: Keep;
   /** Changes when the user sends a message */
   sent: number;
   /** Cards and replies, each at the place where it came */
@@ -98,7 +104,7 @@ export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
   const { renderSteps, renderEdits, renderBrief, renderNotes } = props;
-  const { queue, queueNote, onTakeBack, sent, placed, onEarlier } = props;
+  const { queue, queueNote, onTakeBack, onKeep, sent, placed, onEarlier } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
   const texts = allTexts.chats;
@@ -221,17 +227,17 @@ export function Messages(props: Props) {
             <Fragment key={at}>{renderResult(result)}</Fragment>
           ))}
           {role === "user" && placedAt(id).map(renderPlaced)}
-          {role === "user" && <OwnMessage message={message} />}
+          {role === "user" && <OwnMessage message={message} onKeep={onKeep} />}
         </Fragment>
       );
     }
     if (message.role === "user") {
-      if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} />;
+      if (index > 0 || !opening) return <OwnMessage key={message.id} message={message} onKeep={onKeep} />;
       if ("name" in opening) {
         return (
           <Line key={message.id} person={opening}>
             <p className="order">
-              <Files names={message.files} />
+              <Files names={message.files} onKeep={onKeep} />
               {message.text}
             </p>
           </Line>
@@ -476,9 +482,9 @@ function PartText({ part }: { part: AddedPart }) {
   );
 }
 
-type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts"> };
+type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts">; onKeep?: Keep };
 
-export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps) {
+export function OwnMessage({ message: { files, text, quote, parts }, onKeep }: OwnProps) {
   return (
     <div className="message user">
       {quote && (
@@ -492,18 +498,31 @@ export function OwnMessage({ message: { files, text, quote, parts } }: OwnProps)
           <PartText part={part} />
         </blockquote>
       ))}
-      <Files names={files} />
+      <Files names={files} onKeep={onKeep} />
       {text}
     </div>
   );
 }
 
-function Files({ names = [] }: { names?: string[] }) {
+function Files({ names = [], onKeep }: { names?: string[]; onKeep?: Keep }) {
   return names.map((name, index) => (
     <span key={index} className="file">
       {name}
+      {onKeep && <KeepButton name={name} onKeep={onKeep} />}
     </span>
   ));
+}
+
+/** Puts an attached file into the project, and then leads to it. */
+function KeepButton({ name, onKeep }: { name: string; onKeep: Keep }) {
+  const texts = useTexts().project.adding;
+  const [link, setLink] = useState<string | null>(null);
+  if (link) return <a href={link}>{texts.kept}</a>;
+  return (
+    <button type="button" aria-label={texts.keepFile(name)} onClick={() => void onKeep(name).then(setLink)}>
+      {texts.keep}
+    </button>
+  );
 }
 
 type ReplyProps = { message: Message; writing: boolean };

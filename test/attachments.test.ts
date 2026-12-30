@@ -206,6 +206,38 @@ test("files go on to whoever helps, and to whoever takes over", { tags: ["FILE-4
   expect(second).toContain(PNG.toString("base64"));
 });
 
+test("the files of a project are read like attached ones", { tags: ["PROJ-50"] }, async () => {
+  const project = (await (await post("/api/projects", { name: "Move the stock" })).json()).id;
+  const add = (name: string, body: string | Buffer) =>
+    app.request(`${ORIGIN}/api/projects/${project}/files?name=${name}`, { method: "PUT", body: new Uint8Array(Buffer.from(body)) });
+  await add("stock.pdf", makePdf(["Boxes: 96\nPears", "", "Boxes: 120"]));
+  await add("shelf.png", PNG);
+  await add("large.png", Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]));
+  const id = await say("Hello", {}, { to: { project } });
+  const answer = async (args: object) => {
+    await say("Go on", {}, { id, calls: [{ name: "read_from_project", args }] });
+    return lastAnswer();
+  };
+  expect(await answer({ file: "files/stock.pdf" })).toContain("(page 1 to 3 of 3)\\n[page 1]\\nBoxes: 96\\nPears");
+  expect(await answer({ file: "files/stock.pdf", page: 3 })).toContain("(page 3 to 3 of 3)\\n[page 3]\\nBoxes: 120");
+  expect(await answer({ file: "files/stock.pdf", words: "120" })).toContain('"[page 3] Boxes: 120"');
+  await answer({ file: "files/stock.pdf", page: 1, picture: true });
+  expect(sentTo("Page 1 of 3").at(-1)).toMatch(/iVBOR[\w+/=]+/);
+  await answer({ file: "files/shelf.png" });
+  expect(sentTo("Go on").at(-1)).toContain(PNG.toString("base64"));
+  expect(await answer({ file: "files/large.png" })).toContain("too large");
+});
+
+test("what is attached is kept in the project", { tags: ["PROJ-47"] }, async () => {
+  const project = (await (await post("/api/projects", { name: "Move the stock" })).json()).id;
+  const id = await say("Read", { "count.csv": csv(96) }, { to: { project } });
+  const keep = async (name: string) => (await post(`/api/projects/${project}/files`, { chat: id, name })).json();
+  expect(await keep("count.csv")).toEqual({ file: "files/count.csv", version: 1, isNew: true });
+  expect(await keep("count.csv")).toEqual({ file: "files/count.csv", version: 1, isNew: false });
+  expect((await host.agent).projects.read(project, "files/count.csv")).toBe(csv(96));
+  expect(await keep("other.csv")).toEqual({ error: { code: "note-not-found", detail: "other.csv" } });
+});
+
 test("what was attached on the days before can be opened and passed on", { tags: ["CHAT-16", "FILE-4"] }, async () => {
   addExpert("stock", "Stock");
   const to = { ongoing: true };

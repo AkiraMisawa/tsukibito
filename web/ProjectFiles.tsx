@@ -1,108 +1,289 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Project, ProjectFile } from "../shared/projects.ts";
-import { changeProject, fetchProjectFiles } from "./api.ts";
-import { EntryList } from "./EntryList.tsx";
-import { FileCard } from "./FileCard.tsx";
+import { nameOf, type Outside, type Project, type ProjectFile } from "../shared/projects.ts";
+import { explain } from "../shared/problems.ts";
+import { normalize, wordsOf } from "../shared/words.ts";
+import { fetchOutside, fetchProjectFiles } from "./api.ts";
+import { AddingArea, DropArea } from "./AddingArea.tsx";
+import { FilePicture } from "./FilePicture.tsx";
 import { useOrigin } from "./fileTexts.ts";
-import { useTexts } from "./language.ts";
-import { projectLink } from "./place.ts";
+import { lastOf } from "./InPlace.tsx";
+import { useLanguage, useTexts } from "./language.ts";
+import { usePeople } from "./people.ts";
+import { givenLink, projectLink } from "./place.ts";
+import { RowMenu } from "./RowMenu.tsx";
+import { useAdding, type Adding } from "./useAdding.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
+/** What is on a network takes longer, and changes less often */
+const OUTSIDE_INTERVAL_MS = 5000;
 
-/** What a project keeps, and a way to look again at once. undefined while it loads. */
-export function useProjectFiles(project: string) {
-  const [files, setFiles] = useState<ProjectFile[]>();
+const ORDERS = ["newest", "name"] as const;
 
+/** Loads something now and then, and again when asked to. undefined while it loads */
+function useFresh<T>(fetch: () => Promise<T>, interval: number) {
+  const [found, setFound] = useState<T>();
   const asked = useRef(0);
   const answered = useRef(0);
 
   const reload = useCallback(async () => {
     const number = ++asked.current;
-    const found = await fetchProjectFiles(project);
+    const found = await fetch();
     // An older answer can come later.
     if (number < answered.current) return;
     answered.current = number;
-    setFiles((now) => (JSON.stringify(now) === JSON.stringify(found) ? now : found));
-  }, [project]);
+    setFound((now) => (JSON.stringify(now) === JSON.stringify(found) ? now : found));
+  }, [fetch]);
 
   useEffect(() => {
     // If this fails once, the next attempt will do.
     const look = () => void reload().catch(() => {});
     look();
-    const timer = setInterval(() => !document.hidden && look(), REFRESH_INTERVAL_MS);
+    const timer = setInterval(() => !document.hidden && look(), interval);
     return () => clearInterval(timer);
-  }, [reload]);
+  }, [reload, interval]);
 
-  return [files, reload] as const;
+  return [found, reload] as const;
 }
+
+/** What a project keeps, and a way to look again at once. undefined while it loads. */
+export function useProjectFiles(project: string) {
+  return useFresh<ProjectFile[]>(
+    useCallback(() => fetchProjectFiles(project), [project]),
+    REFRESH_INTERVAL_MS,
+  );
+}
+
+/** How the user looks at the files. It stays while they read one of them. */
+export type FileListView = { words: string; order: (typeof ORDERS)[number] };
+
+export const initialFileListView: FileListView = { words: "", order: "newest" };
 
 type ListProps = {
   project: Project;
   files: ProjectFile[] | undefined;
+  view: FileListView;
+  onViewChange: (view: FileListView) => void;
+  /** Loads the files again. */
+  onFiles: () => Promise<void>;
   onChange: () => Promise<void>;
-  onError: (error: unknown) => void;
 };
 
-/** What the work has made, what the user has given to it, and what it remembers */
-export function FileList({ project, files, onChange, onError }: ListProps) {
-  const texts = useTexts().project;
+/** The files of a project, what it uses where the user has it, and what it remembers */
+export function FileList({ project, files, view, onViewChange, onFiles, onChange }: ListProps) {
+  const allTexts = useTexts();
+  const { adding: texts, ...projectTexts } = allTexts.project;
   const origin = useOrigin();
-  const { folders, problem } = project;
-  const results = files?.filter(({ kind }) => kind === "files");
-  const memory = files?.filter(({ kind }) => kind === "memory");
-
-  async function changeFolders(folders: string[]): Promise<boolean> {
-    try {
-      await changeProject(project.id, { folders });
-      await onChange();
-      return true;
-    } catch (error) {
-      onError(error);
-      return false;
-    }
-  }
+  const people = usePeople();
+  const language = useLanguage();
+  const { id, folders, problem } = project;
+  const [outside, lookOutside] = useFresh<Outside>(
+    // What is used in place can change with the project.
+    useCallback(() => fetchOutside(id), [id, folders.join("\n")]),
+    OUTSIDE_INTERVAL_MS,
+  );
+  const reload = async () => void (await Promise.all([onFiles(), lookOutside()]));
+  const adding = useAdding({ project, onFiles: reload, onProject: onChange });
+  const [isAdding, setAdding] = useState(false);
+  const words = wordsOf(view.words);
+  const isWanted = (...parts: string[]) => {
+    const text = normalize(parts.join("\n"));
+    return words.every((word) => text.includes(word));
+  };
+  const writerOf = ({ expert }: ProjectFile) => (expert === undefined ? texts.you : people(expert).name);
+  const wanted = files?.filter((file) => isWanted(file.title, file.file, writerOf(file)));
+  const kept = wanted?.filter(({ kind }) => kind === "files").toSorted(
+    view.order === "name"
+      ? (a, b) => a.title.localeCompare(b.title, language, { numeric: true })
+      : (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  );
+  const memory = wanted?.filter(({ kind }) => kind === "memory");
+  const given = folders.filter((entry) => isWanted(entry));
+  const isSearching = words.length > 0;
+  const isEmpty = kept?.length === 0 && given.length === 0;
+  // In a browser, a folder needs its path.
+  const showsAdding = !problem && (isAdding || adding.unknown !== null);
+  const { note } = adding;
 
   return (
     <>
-      <section>
-        <h2>{texts.results}</h2>
-        <p className="dim small">{texts.resultsHint}</p>
-        {results?.length === 0 && <p className="small">{texts.noResults}</p>}
-        <ul className="file-cards">
-          {results?.map((file) => (
-            <li key={file.file}>
-              <FileCard project={project.id} file={file} />
-            </li>
-          ))}
-        </ul>
-      </section>
-      {!problem && (
-        <section>
-          <h2>{texts.given}</h2>
-          <p className="dim small">{texts.givenHint}</p>
-          <EntryList
-            entries={folders}
-            label={texts.givenPlaceholder}
-            removeLabel={texts.removeGiven}
-            onChange={changeFolders}
+      <div className="file-tools">
+        <div className="find">
+          {!problem && (
+            <button
+              type="button"
+              aria-expanded={showsAdding}
+              onClick={() => {
+                adding.forget();
+                setAdding(!showsAdding);
+              }}
+            >
+              {texts.add}
+            </button>
+          )}
+          <input
+            type="search"
+            value={view.words}
+            placeholder={texts.find}
+            aria-label={texts.find}
+            onChange={({ target }) => onViewChange({ ...view, words: target.value })}
           />
+          <select
+            aria-label={texts.order}
+            value={view.order}
+            onChange={({ target }) => onViewChange({ ...view, order: ORDERS.find((each) => each === target.value)! })}
+          >
+            {ORDERS.map((each) => (
+              <option key={each} value={each}>
+                {texts.orders[each]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {showsAdding && (
+          <AddingArea
+            unknown={adding.unknown}
+            onUse={adding.use}
+            onCopy={(chosen) => {
+              setAdding(false);
+              void adding.add(chosen, false);
+            }}
+          />
+        )}
+        <div className="added small" aria-live="polite">
+          {note && (
+            <p>
+              <span>
+                {note.lines.map((line, index) => (
+                  <span key={index}>{line}</span>
+                ))}
+              </span>
+              {note.undo && (
+                <button type="button" className="plain" onClick={() => void adding.undo(note.undo!)}>
+                  {texts.undo}
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+        {adding.problem && (
+          <p className="notice error" role="alert">
+            {explain(allTexts, adding.problem)}
+          </p>
+        )}
+      </div>
+      {isSearching && isEmpty && memory?.length === 0 && <p className="small">{texts.nothing}</p>}
+      {!(isSearching && isEmpty) && (
+        <section>
+          <h2>{texts.all}</h2>
+          {isEmpty && <p className="nothing small dim">{texts.none}</p>}
+          <ul>
+            {given.map((entry) => (
+              <GivenRow
+                key={entry}
+                project={id}
+                entry={entry}
+                known={outside?.given.find((each) => each.entry === entry)}
+                adding={problem ? null : adding}
+              />
+            ))}
+            {kept?.map((file) => (
+              <FileRow
+                key={file.file}
+                project={id}
+                file={file}
+                writer={writerOf(file)}
+                hasChanged={outside?.changed.includes(file.file) ?? false}
+                adding={adding}
+              />
+            ))}
+          </ul>
         </section>
       )}
-      <section>
-        <h2>{texts.memory}</h2>
-        <p className="dim small">{texts.memoryHint}</p>
-        {memory?.length === 0 && <p className="small">{texts.noMemory}</p>}
-        <ul>
-          {memory?.map((file) => (
-            <li key={file.file}>
-              <a className="item" href={projectLink(project.id, "files", file.file)}>
-                <b>{file.title}</b>
-                <small>{origin(file)}</small>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {!(isSearching && memory?.length === 0) && (
+        <section>
+          <h2>{projectTexts.memory}</h2>
+          <p className="dim small">{projectTexts.memoryHint}</p>
+          {memory?.length === 0 && <p className="small">{projectTexts.noMemory}</p>}
+          <ul>
+            {memory?.map((file) => (
+              <li key={file.file}>
+                <a className="item" href={projectLink(id, "files", file.file)}>
+                  <b>{file.title}</b>
+                  <small>{origin(file)}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!problem && <DropArea onDrop={(chosen, inPlace) => void adding.add(chosen, inPlace)} />}
     </>
+  );
+}
+
+type FileRowProps = {
+  project: string;
+  file: ProjectFile;
+  writer: string;
+  /** Whether the file that it is a copy of is another one by now */
+  hasChanged: boolean;
+  adding: Adding;
+};
+
+function FileRow({ project, file, writer, hasChanged, adding }: FileRowProps) {
+  const { adding: texts, version } = useTexts().project;
+  const { title } = file;
+  const time = useOrigin()({ ...file, expert: undefined });
+  const name = nameOf(file.file);
+  const about = [name !== title && name, writer, time, file.version > 1 && version(file.version)].filter(Boolean).join(" · ");
+  return (
+    <li className="stored">
+      <a href={projectLink(project, "files", file.file)}>
+        <FilePicture name={name} />
+        <span>
+          <b>{title}</b>
+          <small title={about}>{about}</small>
+          {hasChanged && <small className="off">{texts.changed}</small>}
+        </span>
+      </a>
+      <RowMenu
+        label={texts.menu(title)}
+        items={hasChanged ? [{ text: texts.readAgain, key: "r", onPick: () => void adding.readAgain(file) }] : []}
+        onDelete={() => void adding.remove(file)}
+      />
+    </li>
+  );
+}
+
+type GivenRowProps = {
+  project: string;
+  /** As the project names it */
+  entry: string;
+  /** undefined until somebody has looked */
+  known: Outside["given"][number] | undefined;
+  /** null if the project can't be changed */
+  adding: Adding | null;
+};
+
+function GivenRow({ project, entry, known, adding }: GivenRowProps) {
+  const texts = useTexts().project.adding;
+  const name = lastOf(entry);
+  const isFolder = known?.kind ? known.kind === "folder" : !/\.\w{1,5}$/.test(name);
+  const items = [
+    ...(known?.kind === "file" ? [{ text: texts.copy, key: "c", onPick: () => void adding!.copy(known.path) }] : []),
+    { text: texts.stop, key: "s", onPick: () => void adding!.stop(entry) },
+  ];
+  return (
+    <li className="stored">
+      <a href={givenLink(project, entry)}>
+        <FilePicture name={name} isFolder={isFolder} inPlace />
+        <span>
+          <b>{name}</b>
+          <small title={entry}>{texts.inPlace(entry)}</small>
+          {known?.kind === null && <small className="off">{texts.away}</small>}
+        </span>
+      </a>
+      {adding && <RowMenu label={texts.menu(name)} items={items} />}
+    </li>
   );
 }

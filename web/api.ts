@@ -20,14 +20,18 @@ import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
+  AddedFile,
   FileVersion,
+  GivenView,
   Origin,
   OriginState,
+  Outside,
   Project,
   ProjectDraft,
   ProjectFile,
   ProjectShare,
   ProjectState,
+  SavedFile,
   ShownFile,
 } from "../shared/projects.ts";
 import type { MergeDecision } from "../shared/pullRequests.ts";
@@ -467,6 +471,32 @@ export async function deleteProject(id: string): Promise<void> {
 
 export async function fetchProjectFiles(id: string): Promise<ProjectFile[]> {
   return (await request(`${projectPath(id)}/files`)).json();
+}
+
+/** Adds a copy of a file, or of what is at a path. */
+export async function copyToProject(id: string, from: File | string): Promise<AddedFile> {
+  if (typeof from === "string") return (await send("POST", `${projectPath(id)}/files`, { path: from })).json();
+  const query = new URLSearchParams({ name: from.name });
+  return (await request(`${projectPath(id)}/files?${query}`, { method: "PUT", body: from })).json();
+}
+
+/** Adds a copy of what is attached to a conversation. */
+export async function keepAttached(id: string, chat: string, name: string): Promise<AddedFile> {
+  return (await send("POST", `${projectPath(id)}/files`, { chat, name })).json();
+}
+
+/** Undoes one of these. */
+export async function takeBackCopy(id: string, { file, version }: SavedFile): Promise<void> {
+  await send("POST", `${projectPath(id)}/take-back`, { file, version });
+}
+
+export async function fetchOutside(id: string): Promise<Outside> {
+  return (await request(`${projectPath(id)}/outside`)).json();
+}
+
+/** What is in a folder or a file that a project uses where it is */
+export async function fetchGiven(id: string, path: string): Promise<GivenView> {
+  return (await request(`${projectPath(id)}/given?${new URLSearchParams({ path })}`)).json();
 }
 
 export async function fetchFileVersions(id: string, file: string): Promise<FileVersion[]> {
