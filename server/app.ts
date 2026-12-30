@@ -34,6 +34,7 @@ import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
+import { lookSchema } from "./diagrams.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
@@ -502,6 +503,12 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.post("/api/projects/:id/pins", byTalk("pin_file", pinSchema), async (c) => {
     const { file, pinned } = c.var.body;
     (await host.agent).projects.pin(c.req.param("id"), file, pinned);
+    return c.body(null, 204);
+  });
+
+  app.post("/api/projects/:id/look", byTalk("change_look", lookSchema), async (c) => {
+    const { file, ...change } = c.var.body;
+    (await host.agent).projects.changeLook(c.req.param("id"), file, change);
     return c.body(null, 204);
   });
 

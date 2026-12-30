@@ -1,11 +1,13 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { localDay } from "../shared/days.ts";
+import { isDiagram } from "../shared/diagram.ts";
 import { ATTACHED } from "../shared/projects.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
 import { binaryType, PDF } from "./attachments.ts";
 import { readAttachment } from "./attachmentTool.ts";
+import { noteDiagram } from "./diagrams.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { noteFigures } from "./figures.ts";
 import { originOf, readTable } from "./origins.ts";
@@ -36,7 +38,7 @@ const keepSchema = z.strictObject({
     .string()
     .optional()
     .describe(
-      "The whole file, in the user's language. Begin Markdown with a heading. In it, ![Title](gaps.csv) shows a file as a table and ![Title](gaps.csv?x=Day&y=HPL,RTPL) as a chart, also with &by=, &bars, &points, &extremes or ?sheet=. Don't repeat its numbers. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. A page to try things out is .html with everything in it. Empty to delete the file",
+      "The whole file, in the user's language. Begin Markdown with a heading. In it, ![Title](gaps.csv) shows a file as a table and ![Title](gaps.csv?x=Day&y=HPL,RTPL) as a chart, also with &by=, &bars, &points, &extremes or ?sheet=. Don't repeat its numbers. For .xlsx, CSV with formulas, which can end with a format: =B2/C2 {0.0%}. A page to try things out is .html with everything in it. A diagram of a system is .diagram, which the app draws: # Title, then each stage (stage Compute, or stage People, outside) with its indented parts (loader Loader x2 | what it does | Python), then arrows (feed, books -> loader | what goes along), main feed loader worker for the way that matters most, chart worker run.csv?x=Time&y=Left. Empty to delete the file",
     ),
   replace: z.boolean().optional().describe("To replace a file of this name. Read it first"),
   part: z.string().optional().describe("To correct a file: the exact text in it that content replaces"),
@@ -68,7 +70,8 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
   async function save(keeping: Keeping, notes: string[] = []): Promise<ToolOutput> {
     const saved = projects.keep(id, keeping);
     const limits = isPage(saved.file) ? limitsOf(projects.read(id, saved.file) ?? "") : [];
-    const figures = await noteFigures(projects, id, saved.file);
+    const note = isDiagram(saved.file) ? noteDiagram : noteFigures;
+    const figures = await note(projects, id, saved.file);
     const text = [`Saved as ${saved.file}`, ...notes, ...limits, ...figures].join("\n");
     // The log lets ToolEvents show a result in the conversation. The memory is not for the user.
     return keeping.kind === "files" ? { text, log: JSON.stringify(saved) } : text;

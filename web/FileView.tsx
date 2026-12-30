@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../shared/diagram.ts";
 import { figuresIn } from "../shared/figures.ts";
 import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
 import {
+  changeLook,
   correctFile,
   deleteProjectFile,
   fetchFileVersions,
@@ -14,11 +16,11 @@ import {
 } from "./api.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
-import { drawPictures } from "./pictures.ts";
+import { drawDiagram, drawPictures } from "./pictures.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
 import { FigureContext } from "./figures.ts";
 import { useOrigin } from "./fileTexts.ts";
-import { HandOver } from "./HandOver.tsx";
+import { HandOver, type Made } from "./HandOver.tsx";
 import { useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
@@ -33,6 +35,7 @@ import { useUnfinished } from "./unfinished.ts";
 import { useOffer } from "./useOffer.ts";
 
 const CsvView = lazy(() => import("./CsvView.tsx"));
+const DiagramView = lazy(() => import("./DiagramView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
 const SheetView = lazy(() => import("./SheetView.tsx"));
 const SheetDifference = lazy(() => import("./SheetDifference.tsx"));
@@ -86,6 +89,8 @@ export function FileView(props: Props) {
   /** When the user has saved something here, for spreadsheets */
   const [own] = useState(() => new Set<string>());
   const view = useRef<HTMLDivElement>(null);
+  /** The looks that the user has chosen are saved one after the other, so that the last one stays. */
+  const savedLook = useRef(Promise.resolve());
 
   async function load(): Promise<Loaded> {
     const versions = await fetchFileVersions(project, file);
@@ -128,6 +133,15 @@ export function FileView(props: Props) {
     } catch (error) {
       onError(error);
     }
+  }
+
+  function saveLook(change: LookChange): Promise<void> {
+    const save = async () => {
+      await changeLook(project, file, change);
+      await onChange();
+    };
+    savedLook.current = savedLook.current.then(save).catch(onError);
+    return savedLook.current;
   }
 
   async function restore(version: number) {
@@ -185,6 +199,7 @@ export function FileView(props: Props) {
   const isSheet = /\.xlsx$/i.test(file);
   /** Whether a web page runs. To compare or to rewrite it, its text is shown */
   const isRunning = /\.html?$/i.test(file) && shown.text !== null && !before && writing !== "all";
+  const isDrawn = isDiagram(file) && shown.text !== null && !before && writing !== "all";
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
   // What a report draws from other files. Whoever has written it may have saved those right after it.
@@ -204,8 +219,13 @@ export function FileView(props: Props) {
       linkTo={linkTo}
       rewritable={canRewrite}
       onSelect={select}
+      title={known?.title}
+      look={known?.look}
+      onLook={saveLook}
     />
   );
+  /** Without what the user chooses with */
+  const copied = () => (isDrawn && view.current!.querySelector(".diagram-frame")) || view.current!;
   const at = version === newest.version ? null : about.updatedAt;
   const stamp = (files ?? []).map(({ updatedAt }) => updatedAt).join();
   const rewriting = {
@@ -286,14 +306,7 @@ export function FileView(props: Props) {
               project={project}
               file={file}
               version={version}
-              toPage={
-                /\.md$/i.test(file) && shown.text !== null && !shown.cut
-                  ? async () => {
-                      await drawPictures(view.current!);
-                      return toDocument(known?.title ?? file, copyShown(view.current!, ""));
-                    }
-                  : null
-              }
+              made={shown.text === null || shown.cut ? null : madeOf(file, shown.text, known?.title ?? file, view)}
               onError={onError}
             />
           )}
@@ -304,7 +317,7 @@ export function FileView(props: Props) {
             label={texts.copyShown}
             copy={async () => {
               await drawPictures(view.current!);
-              copy(copyShown(view.current!, (!before && shown.text) || view.current!.innerText));
+              copy(copyShown(copied(), (!before && shown.text) || view.current!.innerText));
             }}
             onError={onError}
           />
@@ -346,7 +359,7 @@ export function FileView(props: Props) {
       {about.mayMiss && <p className="notice">{texts.origin.mayMiss(list(about.mayMiss))}</p>}
       {!isRunning && (shown.cut || before?.cut) && <p className="notice">{texts.cut}</p>}
       {!isShown && <p>{texts.notText}</p>}
-      <div className={isRunning || (isSheet && !before) ? "filling" : "assistant"} ref={view}>
+      <div className={isRunning || (isSheet && !before) ? "filling" : isDrawn ? undefined : "assistant"} ref={view}>
         {isSheet ? (
           <Suspense>
             {before ? (
@@ -405,10 +418,14 @@ type ContentProps = {
   linkTo: (file: string) => string;
   rewritable: boolean;
   onSelect: (read: ReadCells) => void;
+  /** Of a diagram: what to call it, how the user wants to see it, and what keeps that */
+  title?: string;
+  look?: ChosenLook;
+  onLook?: (change: LookChange) => Promise<void>;
 };
 
 /** The text of a file as the app shows its kind */
-export function Content({ file, text, cut, linkTo, rewritable, onSelect }: ContentProps) {
+export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, onLook }: ContentProps) {
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }
@@ -419,5 +436,29 @@ export function Content({ file, text, cut, linkTo, rewritable, onSelect }: Conte
       </Suspense>
     );
   }
+  if (isDiagram(file)) {
+    return (
+      <Suspense>
+        <DiagramView text={text} title={title ?? nameOf(file)} look={look} onLook={onLook} />
+      </Suspense>
+    );
+  }
   return <pre>{text}</pre>;
+}
+
+/** What others get who can't open such a file. null if they can, or if there is nothing to see */
+function madeOf(file: string, text: string, title: string, view: RefObject<HTMLElement | null>): Made | null {
+  if (/\.md$/i.test(file)) {
+    const make = async () => {
+      await drawPictures(view.current!);
+      return new Blob([toDocument(title, copyShown(view.current!, ""))]);
+    };
+    return { kind: "asPage", make };
+  }
+  if (!isDiagram(file) || readDiagram(text).diagram.stages.length === 0) return null;
+  const make = async () => {
+    const canvas = await drawDiagram(view.current!.querySelector<HTMLElement>(".diagram")!);
+    return new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
+  };
+  return { kind: "asPicture", make };
 }
