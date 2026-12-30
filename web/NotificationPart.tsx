@@ -8,6 +8,7 @@ import { AllowNotifications } from "./AllowNotifications.tsx";
 import { usePeople, workerOn } from "./people.ts";
 import { chatLink } from "./place.ts";
 import { Row } from "./Row.tsx";
+import { Chip } from "./State.tsx";
 import { Switch } from "./Switch.tsx";
 
 /** How many conversations show what the choice means */
@@ -82,9 +83,7 @@ export function NotificationPart({ project, chats, onChange }: Props) {
                         {allTexts.project.writtenBy(name, formatMoment(chat.updatedAt, language))}
                       </small>
                     </span>
-                    <span className={isSent ? "chip working" : "chip queued"}>
-                      {isSent ? texts.sent : texts.held}
-                    </span>
+                    {isSent ? <Chip state="done">{texts.sent}</Chip> : <span className="chip">{texts.held}</span>}
                   </a>
                 </li>
               );
