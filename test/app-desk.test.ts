@@ -142,7 +142,7 @@ test("tsukibito sees automatic work and changes when it starts", { tags: ["OP-1"
   await restartWith({ words: ["ok"] });
   const [count, watch] = [await addWork("Count the pears"), await addWork("Read the prices", { when: { kind: "files", path: "/prices/*.csv" }, enabled: false })];
   await addWork("Check every day", { when: { kind: "schedule", time: "07:00", days: [] } });
-  const list = async () => (await take([["list_work"]])).text.split("\n");
+  const list = async () => (await take([["list_triggers"]])).text.split("\n");
   const [head, ...lines] = await list();
   expect(head).toBe("Automatic work: id | title | expert | when | state");
   expect(lines[0]).toBe(`${count.slice(-8)} | Count the pears | stock | 18:00 mon,fri | on`);
@@ -150,10 +150,10 @@ test("tsukibito sees automatic work and changes when it starts", { tags: ["OP-1"
   expect(lines[2]).toContain("| 07:00 every day | on");
 
   const when = async (value: string) => {
-    await take([["set_time_of_work", "count", value]]);
+    await take([["set_time_of_trigger", "count", value]]);
     return (await works())[0]!.when;
   };
-  const { edits } = await take([["set_time_of_work", "count", "8:30"], ["switch_on_work", "prices"]]);
+  const { edits } = await take([["set_time_of_trigger", "count", "8:30"], ["switch_on_trigger", "prices"]]);
   expect(edits).toMatchObject([{ before: { time: "18:00", days: [1, 5] }, after: { kind: "schedule", time: "08:30", days: [1, 5] } }, { field: "enabled" }]);
   // Nothing else about it has changed.
   expect((await works())[0]).toMatchObject({ message: "Count", maxTokens: 1000, enabled: true });
@@ -161,20 +161,20 @@ test("tsukibito sees automatic work and changes when it starts", { tags: ["OP-1"
   expect(await when("09:15 weekdays")).toMatchObject({ time: "09:15", days: [1, 2, 3, 4, 5] });
   expect(await when("09:15 every day")).toMatchObject({ days: [] });
   for (const wrong of ["25:00", "soon", ""]) await expect(when(wrong)).rejects.toThrow('Write the time as "HH:mm"');
-  await expect(take([["set_time_of_work", "prices", "8:30"]])).rejects.toThrow("Use save_trigger");
+  await expect(take([["set_time_of_trigger", "prices", "8:30"]])).rejects.toThrow("Use save_trigger");
   expect((await undo(edits[1])).status).toBe(204);
   expect((await works())[1]!.enabled).toBe(false);
 
-  await take([["switch_off_work", "count"], ["pause_all_work"]]);
+  await take([["switch_off_trigger", "count"], ["pause_all_triggers"]]);
   expect((await list()).slice(-1)).toEqual(["All of it is paused"]);
-  const resumed = await take([["resume_all_work"], ["run_work", "count"]]);
+  const resumed = await take([["resume_all_triggers"], ["run_trigger", "count"]]);
   expect(resumed.edits).toMatchObject([{ thing: "allWork", before: true, after: false }, { field: "run" }]);
   await settle();
   expect((await works())[0]!.lastRun?.chatId).toBeDefined();
   expect((await undo(resumed.edits[1])).status).toBe(409);
 
   expect(asked).toEqual([]);
-  await take([["delete_work", "count"]]);
+  await take([["delete_trigger", "count"]]);
   expect(asked).toHaveLength(1);
   expect((await works()).map(({ title }) => title)).toEqual(["Read the prices", "Check every day"]);
 });
@@ -183,9 +183,9 @@ test("work that is running isn't started again", { tags: ["OP-6"] }, async () =>
   const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
   await restartWith({ words: ["o", "k"], until });
   await addWork("Count the pears");
-  await take([["run_work", "pears"]]);
-  await expect(take([["run_work", "pears"]])).rejects.toThrow("running already");
-  expect((await take([["list_work"]])).text).toContain("| running");
+  await take([["run_trigger", "pears"]]);
+  await expect(take([["run_trigger", "pears"]])).rejects.toThrow("running already");
+  expect((await take([["list_triggers"]])).text).toContain("| running");
   goOn();
   await settle();
 });
@@ -261,9 +261,9 @@ test("in a project, tsukibito reaches only what belongs to it", { tags: ["OP-1"]
   const { edits } = await take([["put_away_request", "pears"], ["set_goal", undefined, "Done by May"]], move);
   expect(edits).toMatchObject([{ id: inside }, { thing: "project", id: move, field: "goal" }]);
   await expect(take([["set_goal", "month", "?"]], move)).rejects.toThrow("No project has the words");
-  await expect(take([["switch_off_work", "count"]], move)).rejects.toThrow("No automatic work has the words");
+  await expect(take([["switch_off_trigger", "count"]], move)).rejects.toThrow("No automatic work has the words");
   expect((await take([["list_projects"]], move)).text).not.toContain("Month end");
-  expect((await take([["list_work"]], move)).text).not.toContain("Count there");
+  expect((await take([["list_triggers"]], move)).text).not.toContain("Count there");
   // The reply that does it would break off.
   for (const step of ["pause_project", "archive_project", "delete_project"] as const) {
     await expect(take([[step]], move)).rejects.toThrow("isn't possible from within the project");
@@ -277,7 +277,7 @@ test("tsukibito changes days off and settings, and undoing brings back the usual
     ["change_setting", "workday.start", "08:30"],
     ["change_setting", "workday.days", "[1,2,3]"],
     ["change_setting", "brief.parts", "decisions, today"],
-    ["change_setting", "brief.notify", "false"],
+    ["change_setting", "notify begins", "false"],
     ["change_setting", "language", "en"],
   ]);
   expect(asked).toEqual([]);
@@ -327,7 +327,7 @@ test("what decides who may do what stays with the user", { tags: ["OP-4", "OP-6"
   for (const key of keys) {
     await expect(take([["change_setting", "workday.start", "08:00"], ["change_setting", key, "x"]])).rejects.toThrow(`Only the user can change ${key}`);
   }
-  await expect(take([["change_setting", "colour", "x"]])).rejects.toThrow('There is no setting "colour"');
+  await expect(take([["change_setting", "colour", "x"]])).rejects.toThrow(/No setting has the words "colour"[^]*workday\.start \| Start of the working day/);
   await expect(take([["change_setting", "workday.start", "soon"]])).rejects.toThrow("workday.start");
   await expect(take([["change_setting", "brief.notify", "yes"]])).rejects.toThrow("of the type boolean");
   expect(await settings()).toEqual(before);
@@ -336,7 +336,7 @@ test("what decides who may do what stays with the user", { tags: ["OP-4", "OP-6"
 
 test("automatic work can be replaced after a review", { tags: ["OP-7"] }, async () => {
   const id = await addWork("Count the pears", { enabled: false });
-  const { text } = await take([["list_work", "pears"]]);
+  const { text } = await take([["list_triggers", "pears"]]);
   const known = JSON.parse(text);
   expect(known).toMatchObject({ expert: "stock", message: "Count", maxRunsPerDay: 2 });
   const save = { by: MANAGER, name: "save_trigger", args: { ...known, expert: "sales", message: "Count twice", replaces: id.slice(-8) } };

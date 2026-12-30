@@ -106,8 +106,8 @@ async function take(things: [to: string, value?: object | string][], project?: s
   });
 }
 
-const catalogue = async () => {
-  const { text } = await (await host.agent).appDesk.take([{ do: "list_more" }], { project: undefined, model: FIRST }, () => Promise.reject());
+const catalogue = async (to?: string) => {
+  const { text } = await (await host.agent).appDesk.take([{ do: "list_more", to }], { project: undefined, model: FIRST }, () => Promise.reject());
   return text;
 };
 const terms = async () => (await get<Term[]>("/api/glossary")).map(({ write }) => write);
@@ -125,6 +125,16 @@ test("tsukibito can do each thing that the screens can do, or somebody has decid
   expect([...changing].filter((route) => !isOpen(route) && !closed.includes(route))).toEqual([]);
   // What is above and open, or gone, is out of date.
   expect(closed.filter((route) => isOpen(route) || !changing.has(route))).toEqual([]);
+});
+
+test("tsukibito finds what it can do by a word", { tags: ["OP-8"] }, async () => {
+  const all = await catalogue();
+  const about = (await catalogue("glossary")).split("\n").slice(1);
+  expect(about.map((line) => line.split(" ", 2).join(" "))).toEqual(["GET /api/glossary", "POST /api/glossary", "DELETE /api/glossary"]);
+  for (const line of about) expect(all).toContain(line);
+  // Without a hit, it gets everything.
+  expect(await catalogue("holiday")).toBe(all);
+  await expect(take([["glossary", pear]])).rejects.toThrow(`"glossary" isn't among what list_more has\nDo you mean one of these?\n${about[0]}`);
 });
 
 test("the user can read everything that a card says", { tags: ["OP-8"] }, async () => {

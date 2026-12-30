@@ -37,12 +37,12 @@ async function say(text: string, ...steps: Step[]): Promise<void> {
 test("the app changes at once, and each change can be undone", { tags: ["OP-1", "OP-2"] }, async () => {
   await say(
     "Count the pears at half past eight from now on, make the text larger, and Friday is off",
-    { do: "set_time_of_work", to: "pears", value: "08:30" },
+    { do: "set_time_of_trigger", to: "pears", value: "08:30" },
     { do: "change_setting", to: "appearance.fontSize", value: "18" },
     { do: "change_setting", to: "brief.notify", value: "false" },
     { do: "add_day_off", to: "2027-01-15" },
     { do: "take_from_project", to: "move", value: "sales" },
-    { do: "pause_all_work" },
+    { do: "pause_all_triggers" },
   );
   await main().getByText("All right.").waitFor();
   await change("Count the pears").getByText("Start").waitFor();
@@ -74,7 +74,7 @@ test("a change doesn't look undone while the screen still has what was there bef
   await post("/api/tasks", task);
   const steps = [
     { do: "change_setting", to: "appearance.fontSize", value: "18" },
-    { do: "switch_off_work", to: "pears" },
+    { do: "switch_off_trigger", to: "pears" },
   ];
   const calls = [
     { name: "operate_app", args: { steps } },
@@ -103,7 +103,7 @@ test("a change doesn't look undone while the screen still has what was there bef
 test("a card shows what would change before it does", { tags: ["OP-3"] }, async () => {
   await say(
     "Drop the pears, and in Move everybody writes in French",
-    { do: "delete_work", to: "pears" },
+    { do: "delete_trigger", to: "pears" },
     { do: "set_rules", to: "move", value: "Be brief\nWrite in French" },
     { do: "set_expert_effort", to: "stock", value: "high" },
   );

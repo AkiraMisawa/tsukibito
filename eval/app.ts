@@ -1,18 +1,18 @@
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { Hono } from "hono";
 import { afterAll, beforeAll, type RunnerTask, vi } from "vitest";
-import { Agent } from "../server/agent.ts";
-import { AppActions } from "../server/appActions.ts";
+import type { Agent } from "../server/agent.ts";
+import { createApp } from "../server/app.ts";
 import { withReport } from "../server/appMessages.ts";
 import type { Upload } from "../server/attachments.ts";
 import type { Chat } from "../server/chat.ts";
-import { copilotDirectory, homeDirectory, loadConfig, parseConfig } from "../server/config.ts";
+import { configPath, copilotDirectory, homeDirectory, loadConfig } from "../server/config.ts";
+import { Host } from "../server/host.ts";
 import type { Judgement, Order } from "../server/judge.ts";
 import { projectSchema } from "../server/projects.ts";
-import { Tasks } from "../server/tasks.ts";
+import type { Tasks } from "../server/tasks.ts";
 import { addUsage, type Approval, type Decision, emptyChat, type RequestResult } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
 import type { Step } from "../shared/permissions.ts";
@@ -24,6 +24,7 @@ import type { TaskDraft } from "../shared/tasks.ts";
 // unless a check fails, because it shows what the experts read and wrote.
 
 export let home: string;
+export let host: Host;
 export let agent: Agent;
 let model: string;
 export let tasks: Tasks;
@@ -43,30 +44,18 @@ beforeAll(async () => {
   // Each case answers the questions itself.
   const permissions = { mode: "allowlist" };
   const experts = { stock: { folders: { "../../batch": join(home, "batch") } } };
-  const config = parseConfig(JSON.stringify({ azure, copilot, claude, defaultModel, defaultEffort, experts, permissions }));
-  const change = () => Promise.reject(new Error("The settings stay as they are"));
-  tasks = new Tasks(home);
-  agent = await Agent.start(config, home, {
-    choices: { read: () => config.experts, change },
-    parallelRequests: () => config.parallelRequests,
-    permissions: () => config.permissions,
-    tasks,
-    settings: { read: () => ({}), change },
-    actions: () => new AppActions(new Hono()),
-    briefParts: () => config.brief.parts,
-    situation: async () => ({ workday: config.workday, meetings: [], daysOff: [], now: new Date() }),
-    tokensPerDay: {
-      tasks: () => config.taskTokensPerDay,
-      reviews: () => config.reviewTokensPerDay,
-      comments: () => config.commentTokensPerDay,
-    },
-  });
+  writeFileSync(configPath(home), JSON.stringify({ azure, copilot, claude, defaultModel, defaultEffort, experts, permissions }));
+  host = await Host.start(home);
+  // tsukibito uses the routes. Nobody looks at the pages.
+  createApp(host, home);
+  agent = await host.agent;
+  tasks = host.tasks;
   model = await chooseModel(process.env.EVAL_MODEL);
   console.log(`Model: ${model}`);
 });
 
 afterAll(async ({}, suite) => {
-  await agent?.stop();
+  await host?.stop();
   const failed = suite.tasks.some(hasFailed);
   const thrownAway = failed ? join(copilotDirectory(home), "config.json") : home;
   rmSync(thrownAway, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -165,7 +154,7 @@ function stopwatch(chat: Chat): () => { shown: string; whole: string } {
   const passed = () => ((performance.now() - from) / 1000).toFixed(1);
   let shown = "none";
   const stop = chat.subscribe((event) => {
-    const isSomething = event.type === "delta" || (event.type === "message" && event.message.role === "tasks");
+    const isSomething = event.type === "delta" || (event.type === "message" && ["tasks", "operations"].includes(event.message.role));
     if (isSomething && shown === "none") shown = passed();
   });
   return () => {
@@ -218,7 +207,8 @@ function outcomeOf(chat: Chat, approvals: Approval[]): Outcome {
   return { id: chat.id, reply, approvals, done, conclusion };
 }
 
-const onlyWriting = ({ kind }: Approval): Decision => (kind === "write" ? "once" : "deny");
+/** What changes only the temporary folder */
+const onlyWriting = ({ kind }: Approval): Decision => (kind === "write" || kind === "operation" ? "once" : "deny");
 
 /** Returns the questions as they come. */
 function answerAll(chat: Chat, answer: (question: Approval) => Decision): Approval[] {
