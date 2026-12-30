@@ -16,6 +16,7 @@ import { StateMark } from "./State.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { TitleField } from "./TitleField.tsx";
 import { useNow } from "./useNow.ts";
+import { VerifiedCount } from "./VerifiedCount.tsx";
 
 /** How many are shown at first of those that need nobody */
 const MAX_ENDED = 5;
@@ -259,6 +260,7 @@ function Row({ chat, project, files, now, renaming, onRename, onAct, onChange, o
         </>
       )}
       <div className="below">
+        <VerifiedCount chat={chat} />
         <Crew crew={crew} />
         <MadeParts project={project.id} files={files} pullRequests={pullRequests} />
       </div>

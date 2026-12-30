@@ -3892,7 +3892,19 @@ diffs-container {
   margin-left: 14px;
 }
 
-/* Who works on a thread needs a line of its own beside what can be done with it. */
+/* How many of its conditions are verified */
+.verified-count {
+  color: var(--dim);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.verified-count.is-short {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+/* Who works on a thread, and how far that is, needs a line of its own beside what can be done with it. */
 @container (max-width: 34rem) {
   .topic > div:has(.crew) {
     flex-wrap: wrap;
@@ -3902,9 +3914,18 @@ diffs-container {
     margin-right: auto;
   }
 
-  .topic p:has(.crew) {
-    flex: 1 0 100%;
+  .topic > div:has(.crew)::before {
+    content: "";
+    flex-basis: 100%;
     order: 1;
+  }
+
+  .topic :is(.verified-count, p:has(.crew)) {
+    order: 2;
+  }
+
+  .topic p:has(.crew) {
+    flex: 1;
     white-space: normal;
   }
 }
@@ -4061,7 +4082,8 @@ a.topic-link:hover {
 /* The threads that a message has begun */
 .begun {
   display: grid;
-  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 0 8px;
   align-items: center;
   padding: 5px 0;
@@ -4081,6 +4103,26 @@ a.topic-link:hover {
 
 .begun:hover b {
   text-decoration: underline;
+}
+
+.line > div:has(> .begun) {
+  container-type: inline-size;
+}
+
+/* The title needs a line of its own then. */
+@container (max-width: 26rem) {
+  .begun:has(.verified-count) {
+    grid-template-columns: 1.15rem auto minmax(0, 1fr);
+    grid-auto-flow: row;
+  }
+
+  .begun:has(.verified-count) b {
+    grid-column: 2 / -1;
+  }
+
+  .begun .verified-count {
+    grid-column: 2;
+  }
 }
 
 .app .peek[popover] {

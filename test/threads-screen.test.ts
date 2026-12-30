@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import type { ChatSummary } from "../shared/chat.ts";
 import { message, open, page, person, posts, send } from "./browser.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
-import { createChat, home, post, restartWith, settle } from "./harness.ts";
+import { createChat, get, home, host, post, restartWith, settle } from "./harness.ts";
 import { say } from "./published.ts";
 
 const STOCK = "Instructions for stock";
@@ -107,6 +108,27 @@ test("the permission of the one who helps is given in the thread, or beside it",
   await expect.poll(() => question.count()).toBe(1);
   await question.getByRole("button", { name: "Deny" }).click();
   await expect.poll(() => question.count()).toBe(0);
+});
+
+test("a thread says wherever it stands how much of it is verified", { tags: ["DEV-47"] }, async () => {
+  await begin({ calls: [topic[0]!] });
+  // The line in the conversation of the project
+  const begun = page.locator(".begun", { hasText: "Missing pears" });
+  await begun.waitFor();
+  const { id } = (await get<ChatSummary[]>("/api/chats")).find(({ title }) => title === "Missing pears")!;
+  // Without conditions, there is nothing to say.
+  await row("Missing pears").waitFor();
+  expect(await page.getByText(/^Verified/).count()).toBe(0);
+
+  const { conditions } = await host.agent;
+  const wanted = ["All shelves are counted", "The report adds up", "It is quick"].map((what) => ({ what, how: "a look", from: { user: true as const } }));
+  const [first, , last] = conditions.name(id, wanted).conditions;
+  conditions.addEvidence(id, first!.id, { id: "", holds: true, byUser: true, said: "", at: new Date().toISOString(), files: {} });
+  conditions.drop(id, last!.id);
+  await begun.getByText("Verified 1/2").waitFor();
+  await row("Missing pears").getByText("Verified 1/2").waitFor();
+  await begun.click();
+  await pane().locator(".topic").getByText("Verified 1/2").waitFor();
 });
 
 test("a thread waits for its project rather than jump there", { tags: ["PROJ-2"] }, async () => {

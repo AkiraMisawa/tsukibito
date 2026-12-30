@@ -525,6 +525,8 @@ export type ExpertRequest = {
   gist?: string;
   /** Not set if it is short, or if the expert hasn't named them */
   steps?: Steps;
+  /** How many conditions there are for it to be done, and how many of them are verified. Not set if there are none */
+  verified?: { count: number; all: number };
   /** Those that the expert has opened */
   pullRequests: PullRequest[];
   /** Set if the expert begins by itself with what is new on them */

@@ -9,6 +9,7 @@ import { chatLink } from "./place.ts";
 import { describeStep, firstQuestion, madeIn } from "./requests.ts";
 import { StateMark } from "./State.tsx";
 import { StepList } from "./StepList.tsx";
+import { VerifiedCount } from "./VerifiedCount.tsx";
 
 /** How many steps the window shows, from the last one that is done */
 const SHOWN_STEPS = 4;
@@ -43,6 +44,7 @@ export function BegunThread(props: Props) {
     <ThreadLink {...props} look="begun">
       <StateMark state={request!.state} />
       <b>{title}</b>
+      <VerifiedCount chat={props.thread} />
       <span className="crew" title={texts.lead}>
         <span>
           <Face shape={shape} />
