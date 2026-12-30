@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath, { type WebContentsView } from "electron";
-import type { ElectronApplication, Page } from "playwright-core";
+import type { ElectronApplication, Locator, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
 import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
@@ -282,16 +282,17 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
   const pane = window.getByRole("complementary", { name: "Threads, tasks and files" });
   const search = pane.getByRole("searchbox", { name: "Find a file" });
   const zone = (text: string) => pane.locator(".drop-area > div", { hasText: text });
-  const drop = async (paths: string[], place: string) => {
+  const drop = async (paths: string[], place: Locator) => {
     const drag = await dragFiles(window, paths);
     await drag.over(search);
-    await drag.drop(zone(place));
+    await drag.drop(place);
   };
 
-  await drop([notes], "Use it where it is");
+  // Wherever the user drops it on the tab
+  await drop([notes], pane.getByRole("link", { name: "Files", exact: true }));
   await pane.getByText(`Used where it is: ${notes}`).waitFor();
   // A folder is used where it is in any case.
-  await drop([table, folder], "Put in a copy");
+  await drop([table, folder], zone("Put in a copy"));
   await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
   await pane.getByText(`Used where it is: ${folder}`).waitFor();
   const project = () => readFileSync(join(home, "desktop/projects/stock/PROJECT.md"), "utf8");
@@ -304,10 +305,18 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
   expect(existsSync(join(home, "desktop/projects/stock/files/boxes.csv"))).toBe(false);
 
   // The app knows the original of a copy.
-  await drop([table], "Put in a copy");
+  await drop([table], zone("Put in a copy"));
   await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
   given("boxes.csv", "Shelf,Boxes\nWest,5");
   await pane.getByText("The original has changed").waitFor();
+
+  // What comes from a page is nowhere else.
+  await search.evaluate((element) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["West 4"], "from-a-page.txt"));
+    element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await pane.getByText('A copy of "from-a-page.txt" is in the project now.').waitFor();
 });
 
 test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {

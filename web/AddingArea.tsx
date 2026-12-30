@@ -70,29 +70,28 @@ export function AddingArea({ unknown, onUse, onCopy }: AddingProps) {
 
 type Zone = "place" | "copy";
 
-/** Covers the pane while the user drags files from outside over it, with a place to drop them for each way to add them */
+/**
+ * Covers the pane while the user drags files from outside over it. Wherever they are dropped, they are used where they are,
+ * except on the place for copies. In a browser, they can only be copied.
+ */
 export function DropArea({ onDrop }: { onDrop: (chosen: Chosen[], inPlace: boolean) => void }) {
   const texts = useTexts().project.adding;
+  const usual: Zone = knowsPaths() ? "place" : "copy";
   const area = useRef<HTMLDivElement>(null);
-  /** What the files are over. null while nobody drags any here */
-  const [aimed, setAimed] = useState<Zone | "beside" | null>(null);
+  /** What becomes of the files. null while nobody drags any here */
+  const [aimed, setAimed] = useState<Zone | null>(null);
   const drop = useRef(onDrop);
   drop.current = onDrop;
 
   useEffect(() => {
     const pane = area.current!.closest(".pane")!;
 
-    function zoneOf({ target, dataTransfer }: DragEvent): Zone | "beside" | null {
+    function zoneOf({ target, dataTransfer }: DragEvent): Zone | null {
       if (!dataTransfer?.types.includes("Files") || !pane.contains(target as Node)) return null;
-      const zone = (target as Element).closest?.<HTMLElement>("[data-zone]")?.dataset.zone;
-      return (zone as Zone | undefined) ?? "beside";
+      return (target as Element).closest?.(".for-copies") ? "copy" : usual;
     }
 
-    function onDragOver(event: DragEvent) {
-      const zone = zoneOf(event);
-      setAimed(zone);
-      if (zone === "beside") event.dataTransfer!.dropEffect = "none";
-    }
+    const onDragOver = (event: DragEvent) => setAimed(zoneOf(event));
 
     function onDragLeave({ relatedTarget }: DragEvent) {
       // Elsewhere, another element of the page gets the next event.
@@ -109,7 +108,6 @@ export function DropArea({ onDrop }: { onDrop: (chosen: Chosen[], inPlace: boole
       // Otherwise the message field would attach it, and without that the browser would open it.
       event.stopPropagation();
       event.preventDefault();
-      if (zone === "beside") return;
       const chosen = droppedOn(event.dataTransfer!);
       if (chosen.length > 0) drop.current(chosen, zone === "place");
     }
@@ -126,15 +124,15 @@ export function DropArea({ onDrop }: { onDrop: (chosen: Chosen[], inPlace: boole
     };
   }, []);
 
-  const canPlace = knowsPaths();
-  const lookOf = (zone: Zone) => (aimed === zone ? "aimed" : undefined);
+  const canPlace = usual === "place";
+  const lookOf = (zone: Zone) => `${zone === usual ? "usual" : ""} ${aimed === zone ? "aimed" : ""}`;
   return (
     <div ref={area} className="drop-area" hidden={aimed === null}>
-      <div data-zone={canPlace ? "place" : undefined} className={canPlace ? lookOf("place") : "closed"}>
+      <div className={canPlace ? lookOf("place") : "closed"}>
         <b>{texts.place}</b>
         <small>{canPlace ? texts.placeHint : texts.placeUnknown}</small>
       </div>
-      <div data-zone="copy" className={lookOf("copy")}>
+      <div className={`for-copies ${lookOf("copy")}`}>
         <b>{texts.copy}</b>
         <small>{texts.copyHint}</small>
         <small>{texts.onlyInPlace}</small>
