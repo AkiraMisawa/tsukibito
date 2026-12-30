@@ -4344,6 +4344,82 @@ a.topic-link:hover {
   text-align: center;
 }
 
+/* At the end of the pane, also when there is little above */
+.pane > .scroll:has(> .storage) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.pane > .scroll:has(> .storage) > * {
+  flex: none;
+}
+
+.storage {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  margin: auto -16px 0;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+}
+
+.storage > div {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px 6px;
+}
+
+.storage li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 1.9rem;
+}
+
+.storage li > b {
+  margin-left: auto;
+}
+
+.storage li > .plain {
+  min-height: 0;
+  color: var(--link);
+}
+
+.storage li > i {
+  width: 0.6rem;
+  height: 0.6rem;
+}
+
+.storage .of-now {
+  background: var(--link);
+}
+
+.storage .of-before {
+  background: var(--fresh);
+}
+
+.storage .of-messages {
+  background: var(--cached);
+}
+
+.storage > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0 16px;
+  color: inherit;
+}
+
+.shares {
+  display: flex;
+  flex: 1;
+  gap: 1px;
+  height: 6px;
+}
+
 .drop-area {
   position: absolute;
   z-index: 5;

@@ -3,7 +3,15 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { Outside } from "../server/outside.ts";
-import type { AddedFile, FileVersion, GivenView, Outside as Seen, ProjectDraft, ProjectFile } from "../shared/projects.ts";
+import type {
+  AddedFile,
+  FileVersion,
+  GivenView,
+  Outside as Seen,
+  ProjectDraft,
+  ProjectFile,
+  ProjectRoom,
+} from "../shared/projects.ts";
 import { addGivenFolder, silenceFolders } from "./folders.ts";
 import { app, get, home, host, ORIGIN, post } from "./harness.ts";
 
@@ -62,6 +70,32 @@ test("the same content is kept once, and another one under a known name is a new
   await put("other.csv", MORE);
   await takeBack("files/other.csv", 1);
   expect(await files()).toEqual([file]);
+});
+
+test("the user deletes what files held before", { tags: ["PROJ-23", "PROJ-53"] }, async () => {
+  const { id, projects, put, takeBack, versions } = await begin();
+  const file = "files/boxes.csv";
+  const room = async () => (await get<ProjectRoom>(`/api/projects/${id}/storage`)).files;
+  for (const content of ["1", "22", "333"]) await put("boxes.csv", content);
+  await put("pears.csv", "12345");
+  const pears = { file: "files/pears.csv", now: 5, former: 0, versions: 0 };
+  expect(await room()).toEqual(expect.arrayContaining([{ file, now: 3, former: 3, versions: 2 }, pears]));
+
+  const [newest] = await versions(file);
+  const clean = () => app.request(`${ORIGIN}/api/projects/${id}/versions`, { method: "DELETE", headers: { origin: ORIGIN } });
+  expect((await clean()).status).toBe(204);
+  expect(await room()).toEqual(expect.arrayContaining([{ file, now: 3, former: 0, versions: 0 }, pears]));
+  // The numbers go on, because conversations name them.
+  expect(await versions(file)).toEqual([newest]);
+  expect(newest).toMatchObject({ version: 3 });
+  expect(() => projects.read(id, file, 2)).toThrow("files/boxes.csv (2)");
+  expect(await put("boxes.csv", "4444")).toMatchObject({ version: 4 });
+  expect((await versions(file)).map(({ version }) => version)).toEqual([4, 3]);
+  await takeBack(file, 4);
+  expect(projects.read(id, file)).toBe("333");
+  // What was there before that is gone, so nothing takes its place.
+  expect(await takeBack(file, 3)).toEqual(refusal(409, "note-changed", file));
+  expect(projects.read(id, file)).toBe("333");
 });
 
 test("a copy has a name that every system can have", { tags: ["PROJ-46"] }, async () => {

@@ -1274,9 +1274,23 @@ export const en = {
     talks: (count: number) => `Earlier conversations (${count})`,
     outside: "Without a project",
 
+    storage: {
+      title: "Storage",
+      open: "Details",
+      close: "Close",
+      now: "The files as they are now",
+      former: (count: number) => (count === 1 ? "1 earlier version" : `${count} earlier versions`),
+      attached: "Attached to messages",
+      clean: "Clean up",
+      warning: (count: number) =>
+        `This deletes ${count === 1 ? "1 earlier version" : `${count} earlier versions`}. The files stay as they are now, but nobody can bring back what they held before.`,
+      confirm: (size: string) => `Delete ${size}`,
+      hint: "What is used in place doesn't count. What is attached to messages goes with their conversation.",
+    },
     adding: {
       changeRules: "Change",
       rulesChanged: "The rules are changed. Everybody gets them with the next message.",
+      cleaned: "The earlier versions are deleted.",
       pins: "Pinned",
       pinsHint: "Everybody always knows what is here, however old it is.",
       noPins: "Drag a file here, or press its pin.",
@@ -1289,7 +1303,7 @@ export const en = {
       find: "Find a file",
       nothing: "No file matches.",
       order: "Order",
-      orders: { newest: "Newest first", name: "By name" },
+      orders: { newest: "Newest first", name: "By name", largest: "Largest first" },
       add: "Add",
       none: "Nothing yet. Drop files or folders here.",
       place: "Use it where it is",

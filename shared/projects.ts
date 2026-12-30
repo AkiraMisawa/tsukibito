@@ -141,6 +141,16 @@ export type FileVersion = {
   mayMiss?: string[];
 };
 
+/** How many bytes a file takes: now, and in how many earlier versions */
+export type FileRoom = { file: string; now: number; former: number; versions: number };
+
+/** How much room a project takes. What it uses in place doesn't count */
+export type ProjectRoom = {
+  files: FileRoom[];
+  /** Bytes of what is attached in its conversations */
+  attached: number;
+};
+
 export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);
 
 /** What a conversation has saved in its project */

@@ -3,6 +3,7 @@ import type { Problem } from "../shared/problems.ts";
 import { nameOf, type AddedFile, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
 import {
   changeProject,
+  cleanVersions,
   copyToProject,
   deleteProjectFile,
   keepAttached,
@@ -141,6 +142,12 @@ export function useAdding({ project, onFiles, onProject }: Options) {
       run(async () => {
         const isNew = await readOrigins(id, file, origins.map(({ sheet, path }) => ({ sheet, path })));
         return [isNew ? texts.renewed(nameOf(file), version + 1) : texts.same(nameOf(file))];
+      }),
+    /** Deletes what the files held before. */
+    clean: () =>
+      run(async () => {
+        await cleanVersions(id);
+        return [texts.cleaned];
       }),
     /** Deletes a file with all its versions. */
     remove: ({ file }: ProjectFile) => run(() => deleteProjectFile(id, file)),

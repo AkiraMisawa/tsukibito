@@ -210,6 +210,8 @@ What you attach to a message is open to all conversations of the project, so you
 
 At the beginning, the experts get the names of the 10 newest files and search for older ones when they need them. **Pin** the file that everybody should always know of, with its button or by dragging it to the top. Above the pins stand the **Rules** of the project, which everybody keeps to. You can change them there or in the settings.
 
+Below the files stands how much room the project takes. A click shows what for, and deletes what the files held before if you need the room. **Largest first** shows which files take the most.
+
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
 You can correct a text yourself where you read it: point at a paragraph, a list or a table and press **Rewrite**, or press it above the text for all of it. That uses no tokens, and the experts go on from your version.

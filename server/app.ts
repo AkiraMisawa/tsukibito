@@ -15,6 +15,7 @@ import {
   nameOf,
   projectStates,
   type OriginState,
+  type ProjectRoom,
   type ProjectShare,
   type SentFile,
   type ShownFile,
@@ -548,6 +549,17 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.get("/api/projects/:id/versions", async (c) => {
     const { projects } = await host.agent;
     return c.json(projects.versions(c.req.param("id"), c.req.query("file") ?? ""));
+  });
+
+  app.delete("/api/projects/:id/versions", async (c) => {
+    (await host.agent).projects.clean(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/api/projects/:id/storage", async (c) => {
+    const { projects, attachments } = await host.agent;
+    const id = c.req.param("id");
+    return c.json({ files: projects.rooms(id), attached: attachments.sizeOf(projects.chatsOf(id)) } satisfies ProjectRoom);
   });
 
   app.post("/api/projects/:id/restore", async (c) => {
