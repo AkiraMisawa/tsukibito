@@ -3,6 +3,7 @@ import { explain } from "../shared/problems.ts";
 import type { Accounts } from "../shared/settings.ts";
 import { activateAccount, fetchAccounts, signOut, startSignIn } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { Chip } from "./State.tsx";
 
 const CHECK_INTERVAL_MS = 2000;
 
@@ -53,7 +54,7 @@ export function AccountSettings({ onChange, onError }: Props) {
             <span>
               {login} <small>{host}</small>
             </span>
-            {active && <span className="chip done">{texts.settings.active}</span>}
+            {active && <Chip state="done">{texts.settings.active}</Chip>}
             {problem && <small>{texts.settings.accountProblem(problem)}</small>}
             {id && !active && canUse && (
               <button

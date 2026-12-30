@@ -6,6 +6,7 @@
  *   how large 1rem is, and both fonts. What holds text is measured in rem, so that it grows with it.
  * - What can be pressed or filled in is --control high and has the border --edge.
  * - Corners are --corner, and --corner-small on what stands within a box or a line. Nothing is a pill.
+ * - A small square with nothing in it is a checkbox. States have the pictures of State.tsx.
  */
 
 :root {
@@ -703,7 +704,7 @@ footer > [role="status"] {
 .chip {
   display: inline-flex;
   flex: none;
-  align-items: center;
+  align-items: baseline;
   gap: 5px;
   color: var(--dim);
   font-size: var(--small);
@@ -711,17 +712,9 @@ footer > [role="status"] {
   white-space: nowrap;
 }
 
-/* A block like those of the mark of the app: full while it needs the user, open while it goes on */
-.chip::before {
-  content: "";
-  width: 0.55rem;
-  height: 0.55rem;
-  border: 1.5px solid currentColor;
-  border-radius: 1px;
-}
-
-.chip.done::before {
-  opacity: 0.45;
+.chip > .mark {
+  align-self: center;
+  margin-right: 0;
 }
 
 :is(.chip, .mark).waiting {
@@ -732,20 +725,12 @@ footer > [role="status"] {
   font-weight: 600;
 }
 
-.chip.waiting::before {
-  background: currentColor;
-}
-
 :is(.chip, .mark).working {
   color: var(--work);
 }
 
 :is(.chip, .mark).queued {
   color: var(--dim);
-}
-
-.chip.queued::before {
-  border-style: dotted;
 }
 
 .chat-chip {
@@ -3468,12 +3453,11 @@ diffs-container {
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1.5px var(--rule);
+  background: var(--rule);
 }
 
 .slots .on {
   background: var(--work);
-  box-shadow: none;
 }
 
 /* The threads of a project */
