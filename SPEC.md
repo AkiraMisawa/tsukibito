@@ -389,6 +389,18 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
 - **TASK-27** With the first message of a day or a topic, tsukibito gets the open tasks in short, at most 20 and those that are due first. So it can change the one that the user hints at without looking first.
 
+## Changing the app by talk
+
+What the user can do with buttons, they can also have tsukibito do. For tasks, see **TASK-25**.
+
+- **OP-1** When the user says so, tsukibito renames requests, puts them away and back, marks them as done and deletes them. It switches automatic work on and off, changes its time, runs it, deletes it, and pauses all of it. It changes the name, the goal, the rules, the experts, the repositories and the folders of a project, and pauses, archives or deletes it. It changes days off, the model and the effort of an expert, and settings. It finds what is meant by words of its name. If several things fit, nothing is changed and tsukibito learns which ones. In a project, it reaches only the requests and the automatic work there, and that project.
+- **OP-2** The conversation shows each of these changes, with what it was before. The user can undo it there as long as the same thing hasn't changed again since. Work that was run, and what was marked as done or deleted, can't be undone.
+- **OP-3** Before tsukibito deletes something, changes the rules of a project or the instructions for all conversations, lets a project use another repository or folder, or changes a model, an effort or a limit for good, the app asks with a card that shows everything it would change. Nothing takes the place of that card, not even the automatic mode. If the user declines, nothing is changed.
+- **OP-4** What decides who may do what and where data goes changes only in the settings, by the user: permissions, the sandbox, tools of others, accounts and suppliers of models, where speech becomes text, folders and repositories of the app, and Git. tsukibito learns that when it tries.
+- **OP-5** Only a message of the user leads to such a change. When tsukibito goes on with the answers of experts, it can only suggest one. Experts can't change anything of it.
+- **OP-6** If one of several changes can't be made, such as with a wrong value, none is, and tsukibito learns why.
+- **OP-7** tsukibito can also change what automatic work does, who does it and its limits. The user reviews it as they do new work (**AUTO-7**).
+
 ## Knowledge
 
 - **KNOW-1** An expert starts every request with its instructions and the latest index of its knowledge, including what earlier requests added. If the index is long, the expert gets the beginning and hears that there is more.
@@ -510,3 +522,4 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **JUDGE-24** When the user speaks of a file from another conversation of the project, tsukibito finds it (**PROJ-54**).
 - **JUDGE-25** When the user wants more about the topic of an earlier request, tsukibito goes on with that one (**REQ-11**). It begins a new one for another topic, and answers a short question itself.
 - **JUDGE-26** When the user has a request done with a certain model or effort, tsukibito passes on just that (**REQ-9**). Otherwise it names no model.
+- **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**), without asking back or explaining where to click.

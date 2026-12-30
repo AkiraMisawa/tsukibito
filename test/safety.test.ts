@@ -30,6 +30,7 @@ const KNOWLEDGE_TOOLS = ["find_knowledge", "read_knowledge"];
 const MANAGER_TOOLS = [
   "ask_expert",
   "manage_tasks",
+  "operate_app",
   "save_expert",
   "save_trigger",
   "stop_request",

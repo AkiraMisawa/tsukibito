@@ -36,6 +36,7 @@ import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
+import { appEditSchema } from "./appDesk.ts";
 import type { Host } from "./host.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
@@ -715,6 +716,12 @@ export function createApp(host: Host, webRoot: string): Hono {
     const id = c.req.param("id");
     await (await host.agent).leaveTask(id);
     host.tasks.takeBack(id);
+    return c.body(null, 204);
+  });
+
+  /** Takes back what tsukibito has changed about the app. */
+  app.post("/api/operations/undo", async (c) => {
+    await (await host.agent).appDesk.undo(await readBody(c, appEditSchema));
     return c.body(null, 204);
   });
 

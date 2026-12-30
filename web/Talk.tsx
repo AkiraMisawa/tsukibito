@@ -55,6 +55,7 @@ import {
   toProblem,
   watchChat,
 } from "./api.ts";
+import { AppEdits } from "./AppEdits.tsx";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
@@ -884,6 +885,16 @@ export function Talk(props: TalkProps) {
           }}
           renderEdits={(edits) => (
             <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
+          )}
+          renderAppEdits={(edits) => (
+            <AppEdits
+              edits={edits}
+              overview={overview}
+              settings={settings}
+              models={models?.options}
+              onChange={onChange}
+              onError={report}
+            />
           )}
           renderBrief={renderBrief}
           renderNotes={({ id }) => {

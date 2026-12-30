@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import type { Step } from "../server/appDesk.ts";
 import { describeAsked } from "../server/appMessages.ts";
 import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
@@ -118,6 +119,19 @@ describe("tsukibito", () => {
   test("has a request done with the model that the user names", { tags: ["JUDGE-26"] }, async () => {
     await talk(undefined, messages.chosenModel);
     expect(asked).toMatchObject([{ expert: "stock", model: expect.stringMatching(/opus/i), effort: "high" }]);
+  });
+
+  test("changes the app instead of explaining how", { tags: ["JUDGE-27"] }, async () => {
+    const taken: Step[] = [];
+    vi.spyOn(agent, "operate").mockImplementation(async (_, steps) => {
+      taken.push(...steps);
+      return { text: "Done", edits: [] };
+    });
+    await talk(undefined, messages.changeApp);
+    expect(taken).toMatchObject([
+      { do: "change_setting", to: "workday.start", value: "08:30" },
+      { do: "add_day_off" },
+    ]);
   });
 
   test("goes on with answers that it has to combine", { tags: ["JUDGE-10"] }, async () => {

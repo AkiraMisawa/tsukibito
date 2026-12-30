@@ -2,6 +2,7 @@ import { useState } from "react";
 import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
+import { WantedEdits } from "./AppEdits.tsx";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Said } from "./Said.tsx";
@@ -79,6 +80,8 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
       return texts.expert(question.name);
     case "trigger":
       return texts.trigger(question.name);
+    case "operation":
+      return texts.operation;
     case "comments":
       return texts.comments(question.name ?? manager);
     case "repository":
@@ -136,6 +139,7 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
     case "write":
       return { subject: question.files.join(", "), allowAll: texts.allowWrite };
     case "expert":
+    case "operation":
       return {};
     case "trigger":
       return { subject: question.trigger.title };
@@ -206,6 +210,8 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
       return <p className="order">{texts.approval.commentsLimits(question.tokensPerDay, question.asksBefore)}</p>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
+    case "operation":
+      return <WantedEdits edits={question.edits} />;
     case "command":
       return (
         <>
@@ -236,6 +242,7 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
             ))}
           </ul>
           <p className="order">{question.trigger.message}</p>
+          {question.replaces && <p className="small dim">{texts.approval.replaces(question.replaces)}</p>}
         </>
       );
   }

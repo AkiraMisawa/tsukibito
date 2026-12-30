@@ -1,0 +1,111 @@
+import { beforeEach, expect, test } from "vitest";
+import type { Step } from "../server/appDesk.ts";
+import type { Project } from "../shared/projects.ts";
+import type { SettingsView } from "../shared/settings.ts";
+import type { Triggers } from "../shared/triggers.ts";
+import { message, open, page, readyToSend } from "./browser.ts";
+import { addExpert } from "./folders.ts";
+import { get, patch, post, restartWith } from "./harness.ts";
+
+// The user has tsukibito change the app, on the screen.
+
+const main = () => page.getByRole("main");
+const change = (name: string) => main().getByRole("listitem").filter({ hasText: name });
+const facts = (name: string) => change(name).locator(".facts > span").allTextContents();
+const undo = (name: string) => change(name).getByRole("button", { name: "Undo" });
+const size = () => page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+const projects = () => get<Project[]>("/api/projects");
+
+beforeEach(async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const when = { kind: "schedule", time: "18:00", days: [1, 5] };
+  await post("/api/triggers", { expert: "stock", title: "Count the pears", message: "Count", when, maxTokens: 1000, maxRunsPerDay: 2, enabled: true });
+  await post("/api/projects", { name: "Move", instructions: "Be brief\nWrite in English" });
+});
+
+/** The user writes something, and tsukibito takes these steps. */
+async function say(text: string, ...steps: Step[]): Promise<void> {
+  await restartWith({ words: ["All right."], calls: [{ name: "operate_app", args: { steps } }] });
+  await open();
+  await message().fill(text);
+  await readyToSend();
+  await message().press("Enter");
+}
+
+test("the app changes at once, and each change can be undone", { tags: ["OP-1", "OP-2"] }, async () => {
+  await say(
+    "Count the pears at half past eight from now on, make the text larger, and Friday is off",
+    { do: "set_time_of_work", to: "pears", value: "08:30" },
+    { do: "change_setting", to: "appearance.fontSize", value: "18" },
+    { do: "change_setting", to: "brief.notify", value: "false" },
+    { do: "add_day_off", to: "2027-01-15" },
+    { do: "take_from_project", to: "move", value: "sales" },
+    { do: "pause_all_work" },
+  );
+  await main().getByText("All right.").waitFor();
+  await change("Count the pears").getByText("Start").waitFor();
+  expect(await facts("Count the pears")).toEqual(["Mon, Fri at 18:00 → Mon, Fri at 08:30"]);
+  expect(await facts("Size of the text")).toEqual(["14 → 18"]);
+  expect(await facts("Notify you when the day begins")).toEqual(["on → off"]);
+  expect(await facts("Move")).toEqual(["all experts → Stock"]);
+  await change("Fri, Jan 15").getByText("Day off").waitFor();
+  await change("All automatic work").getByText("Paused").waitFor();
+  await expect.poll(size).toBe("18px");
+
+  await undo("Size of the text").click();
+  await change("Size of the text").getByText("Undone").waitFor();
+  await expect.poll(size).toBe("14px");
+  expect((await get<SettingsView>("/api/settings")).values).toMatchObject({ brief: { notify: false } });
+  await undo("All automatic work").click();
+  await change("All automatic work").getByText("Undone").waitFor();
+  expect((await get<Triggers>("/api/triggers")).paused).toBe(false);
+  // A reload shows the same.
+  await page.reload();
+  await change("Size of the text").getByText("Undone").waitFor();
+  await undo("Count the pears").waitFor();
+  await change("Move").getByRole("link", { name: "Move" }).click();
+  await page.getByRole("heading", { name: "Move" }).waitFor();
+});
+
+test("a card shows what would change before it does", { tags: ["OP-3"] }, async () => {
+  await say(
+    "Drop the pears, and in Move everybody writes in French",
+    { do: "delete_work", to: "pears" },
+    { do: "set_rules", to: "move", value: "Be brief\nWrite in French" },
+    { do: "set_expert_effort", to: "stock", value: "high" },
+  );
+  const card = page.getByRole("region", { name: "Question" });
+  await card.getByRole("heading", { name: "May I change this in the app?" }).waitFor();
+  await card.getByRole("listitem").filter({ hasText: "Count the pears" }).getByText("Delete", { exact: true }).waitFor();
+  const rules = await card.locator(".lines").textContent();
+  expect(rules!.trimEnd().split("\n")).toEqual([" Be brief", "-Write in English", "+Write in French"]);
+  await card.getByRole("listitem").filter({ hasText: "Stock" }).getByText("High").waitFor();
+  expect((await projects())[0]!.instructions).toBe("Be brief\nWrite in English");
+  // Neither for the conversation nor for good
+  expect(await card.getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+
+  await main().getByText("All right.").waitFor();
+  await change("Count the pears").getByText("Deleted").waitFor();
+  expect(await undo("Count the pears").count()).toBe(0);
+  await undo("Move").click();
+  await change("Move").getByText("Undone").waitFor();
+  expect((await projects())[0]!.instructions).toBe("Be brief\nWrite in English");
+});
+
+test("there is no Undo once something has changed again", { tags: ["OP-2"] }, async () => {
+  await say("Move is done by May", { do: "set_goal", to: "move", value: "Done by May" });
+  await undo("Move").waitFor();
+  expect(await facts("Move")).toEqual(["none → Done by May"]);
+  // Somewhere else, just before the press arrives. The screen here doesn't know it yet.
+  await page.route("**/api/operations/undo", async (route) => {
+    const [project] = await projects();
+    await patch(`/api/projects/${project!.id}`, { goal: "Done by June" });
+    await route.continue();
+  });
+  await undo("Move").click();
+  await page.getByText("This has changed again since").waitFor();
+  expect((await projects())[0]!.goal).toBe("Done by June");
+  await expect.poll(() => undo("Move").count()).toBe(0);
+});

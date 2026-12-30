@@ -525,6 +525,19 @@ A run stops when it has used its number of tokens. It can go slightly over, beca
 
 Automatic work needs the app to be running and the computer to be awake. If it misses something, it runs once as soon as it can. Checking the time and the files uses no tokens.
 
+## Changing the app by talk
+
+Most of what you do with buttons, you can also have tsukibito do: "count the pears at half past eight from now on", "put away everything about November", "Friday is off", "make the text larger". It can
+
+- rename requests, put them away and back, mark them as done, and delete them
+- switch automatic work on and off, change its time, run it, pause all of it, and change what it does
+- change the name, the goal, the rules, the experts, the repositories and the folders of a project, and pause, archive or delete it
+- change days off, the model and the effort of an expert, and most settings
+
+The conversation shows each change with what was there before. **Undo** takes it back, as long as the same thing hasn't changed again since. Before tsukibito deletes something, changes rules, or lets a project use another folder or repository, a card shows you what would change. It also does that before it changes a model, an effort or a limit for good. This card comes each time, in the automatic mode, too.
+
+Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. Only what you write leads to a change, never what an expert has answered or a page says.
+
 ## Saving tokens
 
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:

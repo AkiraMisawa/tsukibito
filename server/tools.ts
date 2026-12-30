@@ -5,6 +5,7 @@ import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
+import { stepSchema } from "./appDesk.ts";
 import { isIncoming, withAttached } from "./appMessages.ts";
 import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
@@ -124,14 +125,17 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     tool(
       "save_trigger",
       "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later on the page for automatic work",
-      triggerSchema,
-      async (trigger, { chatId }) => {
+      triggerSchema.extend({
+        replaces: z.string().optional().describe("Id of the automatic work to change. list_work of operate_app has all about it"),
+      }),
+      async ({ replaces, ...trigger }, { chatId }) => {
         const { name } = agent.experts.get(trigger.expert);
-        if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name }))) {
+        const old = replaces === undefined ? undefined : agent.appDesk.findWork(replaces, project?.id);
+        if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name, replaces: old?.title }))) {
           return "The user declined. Ask what to change";
         }
-        await agent.triggers.save({ ...trigger, project: project?.id }, true);
-        return "Switched on. It works while the app is running";
+        await agent.triggers.save({ ...trigger, project: old ? old.project : project?.id }, old?.enabled ?? true, old?.id);
+        return old ? `Changed. It is ${old.enabled ? "on" : "off"}` : "Switched on. It works while the app is running";
       },
       true,
     ),
@@ -139,6 +143,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     askingTool(agent),
     attachmentTool(agent),
     taskTool(agent, project),
+    operatingTool(agent),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
@@ -158,6 +163,19 @@ function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
       const { text, edits } = await desk.change(changes, project?.id ?? null);
       // The log lets ToolEvents show it in the conversation.
       return { text, log: JSON.stringify(edits) };
+    },
+  );
+}
+
+/** Lets tsukibito change the app for the user, who can undo that or is asked first. */
+function operatingTool(agent: Agent): Tool {
+  return tool(
+    "operate_app",
+    "Change the app as the user says. They can undo it, or are asked first",
+    z.strictObject({ steps: z.array(stepSchema).min(1) }),
+    async ({ steps }, { chatId }) => {
+      const { text, edits } = await agent.operate(chatId, steps);
+      return edits.length > 0 ? { text, log: JSON.stringify(edits) } : text;
     },
   );
 }

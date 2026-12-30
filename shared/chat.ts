@@ -5,6 +5,7 @@ import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { ReplyNotes } from "./notes.ts";
+import type { AppEdit } from "./operations.ts";
 import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
@@ -24,12 +25,13 @@ export type Message = {
    * there is one, or names the web app or the site. The app itself sends "report", which has only
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
-   * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says.
+   * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says,
+   * and "operations" where it changed the app, as `appEdits` says.
    * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
    * only the topic is another one.
    * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "part" | "brief";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "operations" | "part" | "brief";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -55,6 +57,7 @@ export type Message = {
   steps?: Steps;
   trials?: Trial[];
   edits?: TaskEdit[];
+  appEdits?: AppEdit[];
   brief?: Brief;
 };
 
@@ -184,7 +187,11 @@ export type Question =
       trigger: TriggerDraft;
       /** Name of the expert */
       name: string;
+      /** The title of the work that it takes the place of */
+      replaces?: string;
     }
+  /** To change the app for the user, where that needs more than a way to undo it */
+  | { kind: "operation"; edits: AppEdit[] }
   /** To download it and work with it */
   | { kind: "repository"; address: string }
   /** To begin with what is new on the pull requests of a request without being asked */

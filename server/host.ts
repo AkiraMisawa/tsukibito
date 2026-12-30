@@ -221,6 +221,7 @@ export class Host {
       parallelRequests: () => this.#config.parallelRequests,
       permissions: () => this.#config.permissions,
       tasks: this.tasks,
+      settings: { read: () => this.values, change: (path, value) => this.changeSetting(path, value) },
       situation: async () => ({
         workday: this.#config.workday,
         meetings: (await this.calendars.view()).meetings,

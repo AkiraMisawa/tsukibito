@@ -114,6 +114,7 @@ export const en = {
       "This computer has no secure place to keep the sign-in. Run `npm run login` in a terminal instead.",
     "task-limit": (limit: string) =>
       `Stopped, because the tasks that experts begin by themselves have used today's ${Number(limit).toLocaleString("en")} tokens. Send a message to go on.`,
+    "changed-since": () => "This has changed again since, so it can't be undone here.",
     "task-changed": () => "This task has changed again since, so this can't be undone here.",
     "task-not-begun": () =>
       "The expert hasn't begun by itself, because automatic work is stopped or has used today's tokens. The task is in the plan.",
@@ -207,6 +208,7 @@ export const en = {
     read_attachment: "Reading an attached file",
     read_knowledge: "Looking through the knowledge of the experts",
     manage_tasks: "Looking at your tasks",
+    operate_app: "Changing the app",
     save_to_project: "Keeping something in the project",
     read_from_project: "Reading what the project keeps",
     find_requests: "Looking through past requests",
@@ -240,6 +242,8 @@ export const en = {
     write: "May I write this down?",
     expert: (name: string) => `May I create the expert "${name}"?`,
     trigger: (expert: string) => `May I let ${expert} start this by itself?`,
+    replaces: (title: string) => `It takes the place of "${title}".`,
+    operation: "May I change this in the app?",
     comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
     commentsLimits: (tokens: number, asksBefore: boolean) =>
       `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are tested are published without asking you, as you have allowed for the repository."}`,
@@ -849,6 +853,47 @@ export const en = {
     usage: "Usage",
     knowledge: "What it knows",
     settings: "Settings",
+  },
+
+  /** What tsukibito changes about the app */
+  operations: {
+    /** In a question, what would happen, and afterwards what has happened */
+    acts: {
+      put_away: ["Put away", "Put away"],
+      brought_back: ["Open again", "Open again"],
+      done: ["Mark as done", "Marked as done"],
+      deleted: ["Delete", "Deleted"],
+      on: ["Switch on", "Switched on"],
+      off: ["Switch off", "Switched off"],
+      started: ["Start now", "Started"],
+      paused: ["Pause", "Paused"],
+      resumed: ["Resume", "Resumed"],
+      archived: ["Archive", "Archived"],
+      day_off: ["Take off", "Day off"],
+      working_day: ["Work as usual", "Working day again"],
+    },
+    /** What has another value */
+    fields: {
+      title: "Name",
+      name: "Name",
+      when: "Start",
+      goal: "Goal",
+      instructions: "Rules",
+      experts: "Experts",
+      repositories: "Repositories",
+      folders: "Folders",
+      model: "Model",
+      effort: "Effort",
+      value: "Setting",
+    },
+    undone: "Undone",
+    undo: "Undo",
+    allWork: "All automatic work",
+    allExperts: "all experts",
+    usual: "the usual one",
+    none: "none",
+    on: "on",
+    off: "off",
   },
 
   tasks: {
