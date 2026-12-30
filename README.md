@@ -213,12 +213,12 @@ Under **Files** is what the project keeps and what it reads:
 - **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
-Drop files or folders on the list to add them, or press **Add**:
+Drop files or folders anywhere on the tab to use them where they are, or on **Put in a copy** to copy them. You can also press **Add**:
 
 - **Use it where it is**: the app reads the folder or the file at its place, such as the results of a batch on a network drive. Nothing is copied, and what changes there counts at once. A click opens it, to look at. Folders are always used this way.
 - **Put in a copy**: the file stays in the project when the original is gone or changes. The same content is kept once, and another one with the same name is a new version. If the original changes later, the list says so and reads it again when you want.
 
-The desktop app knows where a dropped file is. A browser doesn't tell it: there you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
+The desktop app knows where a dropped file is. A browser doesn't tell it: there every dropped file is copied, you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
 
 What you attach to a message is open to all conversations of the project, so you can go on with it in another one without attaching it again. It is at the end of the list under **From your messages**, with the conversation that it came with. It goes away with that conversation, unless you press **Keep in the project** there or beside its name in the message. A file that usually holds secrets, such as `.env`, stays in its conversation.
 
@@ -372,7 +372,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 4. If you ask for more in the same request, it goes into the same pull request
 5. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
 6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request, unless you always allow that. This takes Git 2.38 or newer
-7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
+7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself. A merged pull request has a purple icon in the lists, above the input and beside links to it in what agents write
 
 If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 

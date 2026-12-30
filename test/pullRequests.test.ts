@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
 import { en } from "../shared/locales/en.ts";
 import { explain } from "../shared/problems.ts";
 import type { MergeDecision } from "../shared/pullRequests.ts";
-import { open, page, person, posts, send, watchNotifications } from "./browser.ts";
+import { open, page, person, posts, reply, send, watchNotifications } from "./browser.ts";
 import { copies, startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
 import { app, azure, FIRST, host, ORIGIN, post, put, restartWith, settle, watchUntil } from "./harness.ts";
@@ -192,6 +193,7 @@ test(
 
     await pane.getByRole("link", { name: "Two changes" }).click();
     const all = pane.getByRole("button", { name: "2 pull requests 1 open" });
+    await all.locator(".pull-request-icon.open").waitFor();
     await all.click();
     const list = pane.getByRole("list", { name: "2 pull requests" }).getByRole("link");
     await expect.poll(() => list.allTextContents()).toEqual([
@@ -200,8 +202,47 @@ test(
     ]);
     await page.keyboard.press("Escape");
     await expect.poll(() => list.count()).toBe(0);
+
+    // One that was closed doesn't hide that the other is merged.
+    forge.pullRequests[1]!.state = "closed";
+    await check(30);
+    const ended = pane.getByRole("button", { name: "2 pull requests none open" });
+    await ended.locator(".pull-request-icon.merged").waitFor();
   },
 );
+
+test.for(["merged", "closed"])("links to a pull request show that it is %s", { tags: ["DEV-11"] }, async (state) => {
+  const forge = await startFakeForge();
+  const id = await publish(forge);
+  const { html_url: url } = forge.pullRequests[0]!;
+  await restartWith({ words: [`See [the change](${url}), [its files](${url}/files) and [another one](${url}0).`] });
+  await say(id);
+  await open();
+  await page.evaluate((id) => (location.hash = `#${id}`), id);
+  const links = (title: string) => reply().getByTitle(title, { exact: true });
+  await expect.poll(() => links("is open").allTextContents()).toEqual(["the change", "its files"]);
+  const isPurple = (icon: Locator) =>
+    icon.evaluate((icon) => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--merged)";
+      const purple = getComputedStyle(probe).color;
+      probe.remove();
+      return getComputedStyle(icon).stroke === purple;
+    });
+  const above = page.getByRole("contentinfo").getByRole("link", { name: "pricer #1" });
+  expect(await isPurple(links("is open").first().locator("svg"))).toBe(false);
+  expect(await isPurple(above.locator("svg"))).toBe(false);
+
+  if (state === "merged") await forge.merge();
+  else forge.pullRequests[0]!.state = "closed";
+  await check(6);
+  await expect.poll(() => links(`is ${state}`).allTextContents()).toEqual(["the change", "its files"]);
+  expect(await isPurple(links(`is ${state}`).first().locator("svg"))).toBe(state === "merged");
+  await above.getByText(`is ${state}`).waitFor();
+  expect(await isPurple(above.locator("svg"))).toBe(state === "merged");
+  // The app doesn't know how others stand.
+  expect(await reply().getByRole("link", { name: "another one" }).locator("svg").count()).toBe(0);
+});
 
 test("the app says why it can't look at a pull request", { tags: ["DEV-11"] }, async () => {
   const forge = await startFakeForge();
