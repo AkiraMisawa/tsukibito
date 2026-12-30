@@ -10,6 +10,9 @@ function inMinutes(seconds: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
+/** Seconds, with a decimal if there are few */
+export const toShort = (seconds: number) => (seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds)));
+
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
   languageName: "English",
@@ -191,6 +194,7 @@ export const en = {
     start_web_app: "Starting the web app",
     use_browser: "Using the browser",
     show_trials: "Listing what it has tried",
+    verify_condition: "Showing what it has verified",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -314,14 +318,42 @@ export const en = {
     example: "Such as: prices for 10 years stay the same",
     addThis: "Add",
     rewrite: "Rewrite",
+    /** Lets the user say how the condition has to be verified */
+    changeWay: "Say how to verify it",
+    /** Names the field for that */
+    way: "How to verify it",
     drop: "Drop this condition",
     close: "Close",
+    verified: (count: number, all: number) => `Verified ${count}/${all}`,
+    standings: { open: "Not verified yet", outdated: "To verify again", failed: "Doesn't hold", verified: "Verified" },
+    changedSince: "Something has changed since, so it has to be verified again",
     /** In place of how a condition is verified */
     howLater: (name: string) => `${name} decides how to verify it`,
+    yourWay: (how: string) => `Your way: ${how}`,
     toldLater: (name: string) => `${name} hears of your changes with your next message.`,
     /** Who wants it */
     fromUser: "your request",
     fromExpert: (name: string) => `idea of ${name}`,
+    /** What shows whether a condition holds */
+    evidence: {
+      title: "Evidence",
+      later: "The evidence appears here once it is verified.",
+      none: "There is no evidence.",
+      result: "Result",
+      holds: "Holds",
+      fails: "Doesn't hold",
+      outdated: (result: string) => `${result}. It doesn't count any more, because something has changed since`,
+      at: "Verified at",
+      said: (name: string) => `In the words of ${name}`,
+      ended: (exitCode: number, seconds?: number) =>
+        [exitCode === 0 ? "Ended well" : `Failed with exit code ${exitCode}`, ...(seconds === undefined ? [] : [`${toShort(seconds)} s`])].join(" · "),
+      cut: "only the end of the output",
+      noOutput: "It wrote nothing.",
+      picture: "The page at that moment",
+      earlier: (time: string) => `Before, at ${time}`,
+      keptByApp: "The app has kept the commands, their outputs and the pictures itself as they ran.",
+      gone: "The details are no longer there.",
+    },
   },
   checks: {
     /** Below the conversation */
@@ -392,6 +424,8 @@ export const en = {
     replyTo: (name: string) => `Reply to ${name}`,
     quote: "Quote and reply",
     direct: (name: string) => `Goes straight to ${name}.`,
+    /** `name` is null for tsukibito */
+    corrects: (name: string | null) => `The app corrects the diagram itself. What needs more than that goes to ${name ?? "tsukibito"}.`,
     toManager: "Goes to tsukibito, who asks the experts if necessary.",
     sendToManager: "Send it to tsukibito",
     sendDirectly: (name: string) => `Send it to ${name}`,
@@ -401,6 +435,20 @@ export const en = {
   parts: {
     add: "Add to message",
     remove: (name: string) => `Take ${name} out of the message`,
+    /** What is called the same in other diagrams */
+    alike: (names: string[], diagrams: number) =>
+      `${names.join(", ")} in ${diagrams === 1 ? "another diagram" : `${diagrams} other diagrams`}`,
+    count: (count: number) => `${count} in the message`,
+    write: "Say what to change",
+  },
+
+  /** What a small model does with words about diagrams */
+  corrected: {
+    working: "Correcting the diagram…",
+    tokens: (count: string) => `${count} tokens`,
+    undo: "Undo",
+    undone: "Undone.",
+    pass: (name: string) => `Have ${name} do it`,
   },
 
   /** Of a change, before the user allows it */
@@ -664,6 +712,7 @@ export const en = {
     schedule: (days: string, time: string) => `${days} at ${time}`,
     effort: (level: string) => `Effort: ${level}`,
     everyDay: "Every day",
+    weekdays: "Weekdays",
     files: (path: string) => `When ${path} is complete`,
     expert: "Expert",
     name: "Title",
@@ -876,6 +925,7 @@ export const en = {
     talk: "Conversation",
     tasks: "Tasks",
     allRequests: "All requests",
+    week: "Look back",
     reviews: "Reviews",
     requests: "Requests",
     triggers: "Automatic work",
@@ -1214,6 +1264,7 @@ export const en = {
     cancel: "Cancel",
 
     image: (description: string) => `Image: ${description}`,
+    openFile: (name: string) => `Open ${name}`,
     copyCode: "Copy the code",
     copied: "Copied",
     finish: "Mark as done",
@@ -1264,6 +1315,7 @@ export const en = {
     withoutModel: "Put together without a model",
     parts: {
       decisions: "For you to decide",
+      week: "Last week",
       time: "Time that is missing",
       ended: "Done while you were away",
       today: "Today",
@@ -1281,6 +1333,60 @@ export const en = {
     plan: "Plan",
     nothingPlanned: "Nothing is planned.",
     settings: "Customize",
+    lookBack: "Look back on last week",
+  },
+
+  /** What has come of the work in a week */
+  week: {
+    lastWeek: "Last week",
+    project: "Project",
+    everyProject: "All projects",
+    noProject: "Without a project",
+    copy: "Copy for a report",
+    copied: "Copied. You can paste it now.",
+    close: "Close",
+    /** `isCurrent` is whether the week isn't over yet */
+    sum: (ended: number, left: number, isCurrent: boolean) => {
+      const what = ended === 0 ? "Nothing" : ended === 1 ? "1 thing" : `${ended} things`;
+      const begin = `${what}${isCurrent ? (ended > 1 ? " have" : " has") : ""} ended`;
+      if (left === 0) return `${begin}, and nothing ${isCurrent ? "is" : "was"} left.`;
+      return `${begin}, and ${left} ${isCurrent ? (left === 1 ? "is left" : "are left") : left === 1 ? "was left at the end" : "were left at the end"}.`;
+    },
+    runs: (count: number, stopped: number) =>
+      `Automatic work ran ${count === 1 ? "once" : `${count} times`}${stopped === 0 ? "" : `, and ${stopped} ${stopped === 1 ? "run" : "runs"} didn't get to the end`}.`,
+    left: "Left",
+    leftThen: "Left at the end of the week",
+    nothingLeft: "Nothing is left.",
+    ended: "Done",
+    nothingEnded: "Nothing has ended.",
+    automatic: "Automatic work",
+    work: "Work",
+    when: "When",
+    groupBy: "Show by",
+    groups: { day: "Day", project: "Project" },
+    askedBy: (name: string) => `Asked by ${name}`,
+    /** For what is left */
+    toSee: "To look at",
+    toLook: "There is a result that you haven't looked at yet.",
+    toCheck: "There is a result for you to check.",
+    toMerge: "A pull request isn't merged yet.",
+    wasDue: (day: string) => `It was due on ${day}.`,
+    late: "Overdue",
+    sinceToday: "since today",
+    since: (day: string) => `since ${day}`,
+    /** What has become of what was left in an earlier week */
+    endedLater: (day: string) => `It ended on ${day}.`,
+    stillLeft: "It is still open.",
+    stopped: "Didn't get to the end",
+    onDay: (day: string, title: string) => `${day}: ${title}`,
+    /** In the text for others. They don't have to know what is up to the user alone */
+    forOthers: {
+      waiting: "being clarified",
+      late: (day: string) => `was due ${day}`,
+      look: "result being checked",
+      pull: "in review",
+      working: "in progress",
+    },
   },
 
   home: {
@@ -1569,6 +1675,11 @@ export const en = {
       directions: { fit: "As it fits", right: "Left to right", down: "Top to bottom" },
       size: "Size of the text",
       sizes: { small: "Small text", medium: "Medium text", large: "Large text" },
+      press: "Press a part, an arrow or the name of a stage to say what should change.",
+      /** For those who can't see that it is no part */
+      stage: (name: string) => `Stage ${name}`,
+      /** Only with a mouse */
+      pull: "Or pull a frame around several parts.",
       empty: "There is nothing to draw in this file.",
       leftOut: (line: number, reason: string, text: string) => `Line ${line} is left out: ${reason}. “${text}”`,
       reasons: {

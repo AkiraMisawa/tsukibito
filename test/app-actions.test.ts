@@ -63,11 +63,13 @@ const CLOSED = {
     "POST /api/chats/:id/stop",
     "PUT /api/chats/:id/on-comments",
     "POST /api/chats/:id/browser",
+    "POST /api/projects/:id/corrections",
   ],
   "Takes something back that the screen has just shown": [
     "POST /api/tasks/undo",
     "POST /api/operations/undo",
     "POST /api/projects/:id/take-back",
+    "POST /api/projects/:id/corrections/undo",
     "DELETE /api/chats/:id/notes/:reply",
     "DELETE /api/chats/:id/queue/:messageId",
   ],
@@ -85,6 +87,7 @@ const CLOSED = {
     "PUT /api/chats/:id/conditions/:condition",
     "DELETE /api/chats/:id/conditions/:condition",
   ],
+  "Changes nothing, and only the screen needs it": ["POST /api/chats/:id/named-files"],
   "Would break off the reply that does it": ["POST /api/projects/:id/restart"],
 };
 

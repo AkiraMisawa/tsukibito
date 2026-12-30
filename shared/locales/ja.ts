@@ -1,4 +1,4 @@
-import type { Texts } from "./en.ts";
+import { toShort, type Texts } from "./en.ts";
 
 const inMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
 
@@ -176,6 +176,7 @@ export const ja: Texts = {
     start_web_app: "Webアプリを起動しています",
     use_browser: "ブラウザを使っています",
     show_trials: "確かめたことをまとめています",
+    verify_condition: "検証の結果をまとめています",
     propose_change: "プルリクエストを準備しています",
     read_feedback: "プルリクエストへの指摘を読んでいます",
     begin_on_comments: "自動実行を準備しています",
@@ -289,12 +290,37 @@ export const ja: Texts = {
     example: "例: 10年物でも価格が変わらない",
     addThis: "足す",
     rewrite: "書き換える",
+    changeWay: "検証のやり方を指定する",
+    way: "検証のやり方",
     drop: "この条件を外す",
     close: "閉じる",
+    verified: (count, all) => `検証ずみ ${count}/${all}`,
+    standings: { open: "まだ", outdated: "もう一度", failed: "不合格", verified: "検証ずみ" },
+    changedSince: "検証のあとに変更したので、もう一度検証します",
     howLater: (name) => `どう検証するかは、${name}が決めます`,
+    yourWay: (how) => `あなたの指定: ${how}`,
     toldLater: (name) => `変えた条件は、次のメッセージと一緒に${name}に伝わります。`,
     fromUser: "あなたの依頼",
     fromExpert: (name) => `${name}の提案`,
+    evidence: {
+      title: "証拠",
+      later: "検証したら、証拠がここに出ます。",
+      none: "証拠はありません。",
+      result: "結果",
+      holds: "合格",
+      fails: "不合格",
+      outdated: (result) => `${result}。ただし、そのあとに変更したので無効です`,
+      at: "検証した時刻",
+      said: (name) => `${name}の説明`,
+      ended: (exitCode, seconds) =>
+        [exitCode === 0 ? "正常に終了" : `失敗（終了コード ${exitCode}）`, ...(seconds === undefined ? [] : [`${toShort(seconds)}秒`])].join(" · "),
+      cut: "出力の終わりだけを残しています",
+      noOutput: "出力はありません。",
+      picture: "そのときの画面",
+      earlier: (time) => `その前（${time}）`,
+      keptByApp: "コマンドとその出力、画面は、実行したときにアプリが残したものです。",
+      gone: "この記録はもう残っていません。",
+    },
   },
   checks: {
     open: (skipped) => (skipped > 0 ? `自動モード・見送り${skipped}件` : "自動モード"),
@@ -356,6 +382,7 @@ export const ja: Texts = {
     replyTo: (name) => `${name}に返信`,
     quote: "引用して返信",
     direct: (name) => `${name}に直接届きます。`,
+    corrects: (name) => `図は、アプリがその場で直します。それで足りないことは、${name ?? "付き人"}に届きます。`,
     toManager: "付き人が受け取り、必要なら専門家に頼みます。",
     sendToManager: "付き人に送る",
     sendDirectly: (name) => `${name}に直接送る`,
@@ -365,6 +392,17 @@ export const ja: Texts = {
   parts: {
     add: "メッセージに添える",
     remove: (name) => `${name} をメッセージから外す`,
+    alike: (names, diagrams) => `ほかの${diagrams}つの図の ${names.join("、")}`,
+    count: (count) => `${count}つをメッセージに添えました`,
+    write: "直したいことを書く",
+  },
+
+  corrected: {
+    working: "図を直しています…",
+    tokens: (count) => `${count}トークン`,
+    undo: "元に戻す",
+    undone: "元に戻しました。",
+    pass: (name) => `${name}に頼む`,
   },
 
   tests: {
@@ -612,6 +650,7 @@ export const ja: Texts = {
     schedule: (days, time) => `${days} ${time}`,
     effort: (level) => `エフォート: ${level}`,
     everyDay: "毎日",
+    weekdays: "平日",
     files: (path) => `${path} がそろったとき`,
     expert: "専門家",
     name: "題名",
@@ -819,6 +858,7 @@ export const ja: Texts = {
     talk: "会話",
     tasks: "タスク",
     allRequests: "すべての依頼",
+    week: "振り返り",
     reviews: "レビュー",
     requests: "依頼",
     triggers: "自動実行",
@@ -1142,6 +1182,7 @@ export const ja: Texts = {
     cancel: "やめる",
 
     image: (description) => `画像: ${description}`,
+    openFile: (name) => `${name}を開く`,
     copyCode: "コードをコピー",
     copied: "コピーしました",
     finish: "完了にする",
@@ -1188,6 +1229,7 @@ export const ja: Texts = {
     withoutModel: "モデルを使わずに作成",
     parts: {
       decisions: "決めてほしいこと",
+      week: "先週",
       time: "足りない時間",
       ended: "いない間に終わったこと",
       today: "今日の予定",
@@ -1203,6 +1245,54 @@ export const ja: Texts = {
     plan: "計画",
     nothingPlanned: "予定はありません。",
     settings: "内容を変える",
+    lookBack: "先週を振り返る",
+  },
+
+  week: {
+    lastWeek: "先週",
+    project: "プロジェクト",
+    everyProject: "すべてのプロジェクト",
+    noProject: "プロジェクトなし",
+    copy: "報告用にコピー",
+    copied: "コピーしました。そのまま貼れます。",
+    close: "閉じる",
+    sum: (ended, left, isCurrent) => {
+      const rest = isCurrent ? "残っています" : "週の終わりに残っていました";
+      if (left === 0) return `${ended}件が終わり、残っていることは${isCurrent ? "ありません" : "ありませんでした"}。`;
+      return `${ended}件が終わり、${left}件が${rest}。`;
+    },
+    runs: (count, stopped) =>
+      `自動実行は${count}回で、${stopped === 0 ? "すべて最後まで動きました" : `そのうち${stopped}回は最後まで動きませんでした`}。`,
+    left: "残っていること",
+    leftThen: "週の終わりに残っていたこと",
+    nothingLeft: "残っていることはありません。",
+    ended: "終わったこと",
+    nothingEnded: "終わったことはありません。",
+    automatic: "自動実行",
+    work: "内容",
+    when: "いつ",
+    groupBy: "まとめ方",
+    groups: { day: "曜日ごと", project: "プロジェクトごと" },
+    askedBy: (name) => `${name}さんから`,
+    toSee: "未確認",
+    toLook: "結果が出ましたが、まだ開いていません。",
+    toCheck: "結果が出ています。確かめると終わりにできます。",
+    toMerge: "プルリクエストが、まだマージされていません。",
+    wasDue: (day) => `期限は${day}でした。`,
+    late: "期限切れ",
+    sinceToday: "今日から",
+    since: (day) => `${day}から`,
+    endedLater: (day) => `その後、${day}に終わりました。`,
+    stillLeft: "まだ残っています。",
+    stopped: "最後まで動かず",
+    onDay: (day, title) => `${day}の「${title}」`,
+    forOthers: {
+      waiting: "確認中",
+      late: (day) => `期限 ${day}`,
+      look: "結果を確認中",
+      pull: "レビュー中",
+      working: "作業中",
+    },
   },
 
   home: {
@@ -1463,6 +1553,9 @@ export const ja: Texts = {
       directions: { fit: "幅に合わせる", right: "左から右", down: "上から下" },
       size: "文字の大きさ",
       sizes: { small: "文字 小", medium: "文字 中", large: "文字 大" },
+      press: "箱、矢印、段の名前を押すと、どう直したいかを書けます。",
+      stage: (name) => `段「${name}」`,
+      pull: "ドラッグで囲むと、いくつかまとめて選べます。",
       empty: "このファイルには、描けるものがありません。",
       leftOut: (line, reason, text) => `${line}行目は描いていません。${reason}。「${text}」`,
       reasons: {

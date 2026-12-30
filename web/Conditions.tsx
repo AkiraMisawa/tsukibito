@@ -1,9 +1,11 @@
 import { useState, type KeyboardEvent, type SubmitEvent } from "react";
-import { isWanted, MAX_CONDITION, type Condition, type ConditionList } from "../shared/conditions.ts";
+import { isWanted, MAX_CONDITION, standingOf, type Condition, type ConditionList, type Standing } from "../shared/conditions.ts";
 import { Edge } from "./Edge.tsx";
+import { EvidenceList } from "./Evidence.tsx";
 import { useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { Rewriting } from "./Rewriting.tsx";
+import { FailedMark, StateMark } from "./State.tsx";
 import { useEscape } from "./useEscape.ts";
 import { useUnfinished } from "./unfinished.ts";
 
@@ -26,23 +28,42 @@ type BoxProps = {
 export function ConditionBox({ list, chatId, name, running, shown, onShow, onAdd }: BoxProps) {
   const texts = useTexts().conditions;
   const describe = useDescription(name);
+  const wanted = list.conditions.filter(isWanted);
+  const verified = wanted.filter((condition) => standingOf(condition) === "verified").length;
   return (
     <section className="condition-box" aria-label={texts.title}>
-      <p className="dim small">{texts.title}</p>
+      <p className="dim small">
+        <span>{texts.title}</span>
+        <span>{texts.verified(verified, wanted.length)}</span>
+      </p>
       <ul>
-        {list.conditions.filter(isWanted).map((condition) => (
-          <li key={condition.id}>
-            <button type="button" aria-current={condition.id === shown} onClick={() => onShow(condition.id)}>
-              {condition.what}
-            </button>
-            <small>{describe(condition)}</small>
-          </li>
-        ))}
+        {wanted.map((condition) => {
+          const standing = standingOf(condition);
+          return (
+            <li key={condition.id} className={standing}>
+              <StandingMark standing={standing} />
+              <button type="button" aria-current={condition.id === shown} onClick={() => onShow(condition.id)}>
+                {condition.what}
+              </button>
+              <small>
+                {standing === "open" && describe(condition)}
+                {standing === "outdated" && texts.changedSince}
+                {(standing === "verified" || standing === "failed") && condition.evidence!.at(-1)!.said}
+              </small>
+            </li>
+          );
+        })}
       </ul>
       {onAdd && <Adding place={`${chatId} condition`} onAdd={onAdd} />}
       {onAdd && list.changed && !running && <p className="small">{texts.toldLater(name)}</p>}
     </section>
   );
+}
+
+function StandingMark({ standing }: { standing: Standing }) {
+  const label = useTexts().conditions.standings[standing];
+  if (standing === "failed") return <FailedMark label={label} />;
+  return <StateMark state={standing === "verified" ? "done" : "queued"} label={label} />;
 }
 
 type AddingProps = { place: string } & Required<Pick<BoxProps, "onAdd">>;
@@ -102,31 +123,32 @@ type PaneProps = {
   chatId: string;
   name: string;
   /** Says whether it was saved. Once the work is over, it is missing, and nothing changes any more */
-  onRewrite?: (what: string) => Promise<boolean>;
+  onChange?: (change: { what: string } | { how: string }) => Promise<boolean>;
   onDrop: () => void;
   onClose: () => void;
 };
 
-/** One of them, beside the conversation */
-export function ConditionPane({ condition, chatId, name, onRewrite, onDrop, onClose }: PaneProps) {
+/** One of them, beside the conversation, with what shows whether it holds */
+export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClose }: PaneProps) {
   const texts = useTexts().conditions;
   const describe = useDescription(name);
-  const { id, what } = condition;
+  const { id, what, how = "", evidence = [] } = condition;
   const place = `${chatId} condition ${id}`;
-  const { value: writing, set: setWriting } = useUnfinished(`${place} writing`, false);
+  /** What of it the user is writing */
+  const { value: writing, set: setWriting } = useUnfinished<"what" | "how" | null>(`${place} writing`, null);
   useEscape(onClose);
 
   async function save(text: string): Promise<boolean> {
-    const isSaved = await onRewrite!(text);
-    if (isSaved) setWriting(false);
+    const isSaved = await onChange!(writing === "how" ? { how: text } : { what: text });
+    if (isSaved) setWriting(null);
     return isSaved;
   }
 
   return (
-    <aside className="panel pane beside condition" aria-label={texts.title}>
+    <aside className="panel pane beside condition" aria-label={texts.evidence.title}>
       <Edge of="pane" />
       <header>
-        <h2>{texts.title}</h2>
+        <h2>{texts.evidence.title}</h2>
         <button type="button" className="icon" aria-label={texts.close} title={`${texts.close} (Esc)`} onClick={onClose}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M3 3l10 10M13 3L3 13" />
@@ -134,29 +156,39 @@ export function ConditionPane({ condition, chatId, name, onRewrite, onDrop, onCl
         </button>
       </header>
       <div className="scroll">
-        {writing && onRewrite ? (
-          <Rewriting
-            place={`${place} text`}
-            label={texts.added}
-            text={what}
-            required
-            onSave={save}
-            onCancel={() => setWriting(false)}
-          />
+        {writing && onChange ? (
+          <>
+            {writing === "how" && <h3>{what}</h3>}
+            <p className="dim small">{writing === "how" ? texts.way : texts.added}</p>
+            <Rewriting
+              key={writing}
+              place={`${place} ${writing}`}
+              label={writing === "how" ? texts.way : texts.added}
+              text={writing === "how" ? how : what}
+              required={writing === "what"}
+              onSave={save}
+              onCancel={() => setWriting(null)}
+            />
+          </>
         ) : (
           <>
             <h3>{what}</h3>
             <p className="dim small">{describe(condition)}</p>
-            {onRewrite && (
+            {onChange && (
               <div className="choices">
-                <button type="button" className="plain" onClick={() => setWriting(true)}>
+                <button type="button" className="plain" onClick={() => setWriting("what")}>
                   {texts.rewrite}
+                </button>
+                <button type="button" className="plain" onClick={() => setWriting("how")}>
+                  {texts.changeWay}
                 </button>
                 <button type="button" className="plain" onClick={onDrop}>
                   {texts.drop}
                 </button>
               </div>
             )}
+            {evidence.length === 0 && <p className="dim">{onChange ? texts.evidence.later : texts.evidence.none}</p>}
+            <EvidenceList evidence={evidence} name={name} />
           </>
         )}
       </div>
@@ -168,7 +200,8 @@ export function ConditionPane({ condition, chatId, name, onRewrite, onDrop, onCl
 function useDescription(name: string): (condition: Condition) => string {
   const texts = useTexts().conditions;
   const people = usePeople();
-  return ({ how = texts.howLater(name), from }) => {
-    return `${how} · ${"user" in from ? texts.fromUser : texts.fromExpert(people(from.expert).name)}`;
+  return ({ how, isUsersWay, from }) => {
+    const way = how === undefined ? texts.howLater(name) : isUsersWay ? texts.yourWay(how) : how;
+    return `${way} · ${"user" in from ? texts.fromUser : texts.fromExpert(people(from.expert).name)}`;
   };
 }

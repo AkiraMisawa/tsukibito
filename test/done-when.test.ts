@@ -146,6 +146,32 @@ test("the user adds, rewrites and drops conditions", { tags: ["DEV-40"] }, async
   expect((await listsOf(id))[0]!.changed).toBeUndefined();
 });
 
+test("the user says how a condition has to be verified", { tags: ["DEV-40"] }, async () => {
+  const other = { ...name({ ...byTest, how: "a look at the code" }), by: AGAIN };
+  const id = await begin([name(byTest, byPrices), other]);
+  await say(id, "It fails at the money");
+  const [atm] = (await listsOf(id))[0]!.conditions;
+  const path = `/api/chats/${id}/conditions/${atm!.id}`;
+  const first = async () => (await listsOf(id))[0]!.conditions[0];
+
+  // What it says already is no change.
+  await put(path, { how: byTest.how });
+  expect(await first()).toEqual(atm);
+  expect((await put(path, { how: " the run\n of last night " })).status).toBe(204);
+  expect((await put(path, { what: ATM, how: "both" })).status).toBe(400);
+  const wanted = { ...atm, how: "the run of last night", isUsersWay: true };
+  expect(await first()).toEqual(wanted);
+
+  // The expert hears of it, and doesn't get to choose another way, also for the same in other words.
+  await say(id, AGAIN);
+  expect(lastBody()).toContain(`- ${ATM} (as the user wants: the run of last night)\\n- ${SAME} (${byPrices.how})\\nIf you can't verify one as the user wants, say so and why`);
+  expect(await first()).toEqual(wanted);
+  await put(path, { what: FAST });
+  expect(await first()).toEqual({ ...wanted, what: FAST, from: { user: true } });
+  await put(path, { how: "" });
+  expect(await first()).toEqual({ id: atm!.id, what: FAST, from: { user: true } });
+});
+
 test("the same condition stands there only once", { tags: ["DEV-40"] }, async () => {
   const id = await begin([name(byTest, byPrices)]);
   await say(id, "It fails at the money");

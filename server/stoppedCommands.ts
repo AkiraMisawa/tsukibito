@@ -84,9 +84,11 @@ ${commands.map((command) => `- ${command}`).join("\n")}
 Don't leave it at that. Find out what exactly was missing: read the whole output, look at what the command needs, and test the likely causes one by one. Then look for another way inside the sandbox, or get it with ask_for_access. After that, give your whole answer again. If nothing helps or the request doesn't need them, say in it what you have ruled out.`;
 }
 
-/** Whether an output only names the command, as npm does before it starts one */
+/** What npm says before it starts a command, and Node.js about npm in the sandbox of Copilot */
+const NOTHING = /^(?:> |npm (?:ERR!|error)\b|\(node:\d+\) .*Warning: |\(Use `node --trace-)|^\s*$/;
+
 function saysNothing(output: string): boolean {
-  return output.split("\n").every((line) => !line.trim() || /^(?:> |npm (?:ERR!|error)\b)/.test(line));
+  return output.split("\n").every((line) => NOTHING.test(line));
 }
 
 /** Whether a command that ended well makes up for one that was stopped */

@@ -12,16 +12,23 @@ import { toChart } from "../shared/figures.ts";
 import { tryFigures } from "./figures.ts";
 import type { Projects } from "./projects.ts";
 
-/** What the user has just chosen for a diagram */
-export const lookSchema = z.strictObject({
-  file: z.string().refine(isDiagram),
-  use: z.enum(diagramUses).optional(),
+const choices = {
   notes: z.boolean().optional(),
   tech: z.boolean().optional(),
   charts: z.boolean().optional(),
   colours: z.enum(colourings).optional(),
   direction: z.enum(directions).optional(),
   size: z.enum(textSizes).optional(),
+};
+
+/** What the user has just chosen for a diagram */
+export const lookSchema = z.strictObject({ file: z.string().refine(isDiagram), use: z.enum(diagramUses).optional(), ...choices });
+
+/** All that they have chosen for it */
+export const chosenLookSchema = z.strictObject({
+  use: z.enum(diagramUses),
+  work: z.strictObject(choices).optional(),
+  show: z.strictObject(choices).optional(),
 });
 
 /** Answers to a model must not grow with what it has written */

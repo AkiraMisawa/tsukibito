@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
-import { stateOf } from "../shared/chatState.ts";
+import { groupOf, GROUPS, stateOf, threadsOf, type Group } from "../shared/chatState.ts";
 import type { Project, ProjectFile } from "../shared/projects.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { deleteChat, finishRequest, tidyRequest } from "./api.ts";
@@ -11,7 +11,7 @@ import { useLanguage, useTexts } from "./language.ts";
 import { describeStanding, MadeParts } from "./Made.tsx";
 import { crewOf, usePeople } from "./people.ts";
 import { chatLink, projectLink } from "./place.ts";
-import { canFinish, describeStep, groupOf, GROUPS, madeIn, refusedMerge, threadsOf, type Group } from "./requests.ts";
+import { canFinish, describeStep, madeIn, refusedMerge } from "./requests.ts";
 import { StateMark } from "./State.tsx";
 import { RowMenu } from "./RowMenu.tsx";
 import { TitleField } from "./TitleField.tsx";

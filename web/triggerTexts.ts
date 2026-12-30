@@ -25,8 +25,12 @@ export function describeLimits(
   return [limits, ...(effort ? [texts.effort(levels[effort])] : [])];
 }
 
+/** Monday to Friday, by their numbers */
+const WORKDAYS = [1, 2, 3, 4, 5];
+
 export function describeDays(days: number[], texts: Texts["triggers"], language: string): string {
   if (days.length === 0 || days.length === weekdayNames(language).length) return texts.everyDay;
+  if (days.length === WORKDAYS.length && WORKDAYS.every((day) => days.includes(day))) return texts.weekdays;
   const names = days.toSorted((a, b) => a - b).map((day) => weekdayNames(language)[day]!);
   return new Intl.ListFormat(language, { type: "unit", style: "short" }).format(names);
 }

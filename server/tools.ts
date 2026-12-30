@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import { isDay } from "../shared/days.ts";
 import { efforts } from "../shared/effort.ts";
 import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
@@ -9,7 +10,7 @@ import { stepSchema } from "./appDesk.ts";
 import { isIncoming, withAttached } from "./appMessages.ts";
 import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
-import { conditionTool } from "./conditionTools.ts";
+import { conditionTools } from "./conditionTools.ts";
 import type { Tool, ToolOutput } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
@@ -26,6 +27,7 @@ import type { Workspace } from "./sandbox.ts";
 import { wishSchema } from "./taskDesk.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
+import { describeWeek } from "./weekText.ts";
 
 const MAX_FOUND = 10;
 const PAGE_LENGTH = 6000;
@@ -268,7 +270,7 @@ export function requestTools(
       : []),
     ...(workspace
       ? [
-          conditionTool(agent, id, others.map((other) => other.id)),
+          ...conditionTools(agent, id, others.map((other) => other.id)),
           ...repositoryTools(agent, repositories, workspace.id),
           ...webAppTools(agent, repositories, workspace),
           ...pullRequestTools(agent),
@@ -355,6 +357,23 @@ function describePullRequests({ pullRequests = [], onComments }: Partial<ExpertR
   };
 }
 
+const lookupSchema = z.strictObject({
+  words: z.string().describe("Words that must all appear, separated by spaces. Empty for the latest"),
+  week: z
+    .string()
+    .optional()
+    .describe("Any day of a week, YYYY-MM-DD: what ended in it or was left, with tasks and automatic work"),
+});
+
+/** What came of a week. In a project, only there */
+async function lookAtWeek(agent: Agent, project: ProjectProfile | undefined, { words, week: day }: { words: string; week: string }): Promise<string> {
+  if (!isDay(day)) throw new Error("`week` has to be a day such as 2027-01-25");
+  const { ended, left, automatic, ...week } = await agent.week(day);
+  const isHere = (one: { project?: string }) => !project || one.project === project.id;
+  const here = { ...week, ended: ended.filter(isHere), left: left.filter(isHere), automatic: automatic.filter(isHere) };
+  return describeWeek(here, { words, projects: new Map(agent.projects.list().map(({ id, name }) => [id, name])) });
+}
+
 /**
  * Tools to look into past requests. An expert sees only its own, and tsukibito also sees what the
  * user discussed with it without any expert.
@@ -367,12 +386,10 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
       expert
         ? `Find past requests to you and their conclusions, ${order}`
         : `Find past conversations, ${order}. Those with experts have a conclusion`,
-      z.strictObject({
-        words: z
-          .string()
-          .describe("Words that must all appear, separated by spaces. Empty for the latest"),
-      }),
-      async ({ words }, { chatId }) => {
+      // Tasks and the work of others are none of its business.
+      expert ? (lookupSchema.omit({ week: true }) as typeof lookupSchema) : lookupSchema,
+      async ({ words, week }, { chatId }) => {
+        if (week) return lookAtWeek(agent, project, { words, week });
         const chats = await agent.chats(words);
         const names = new Map(agent.projects.list().map(({ id, name }) => [id, name]));
         const isNear = (chat: ChatSummary) => project !== undefined && chat.project === project.id;

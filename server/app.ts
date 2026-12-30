@@ -6,11 +6,14 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { MAX_CONDITION } from "../shared/conditions.ts";
+import { isDay } from "../shared/days.ts";
+import type { Correction } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { toFigure, type FigureData } from "../shared/figures.ts";
+import { LONGEST_NAME, MOST_NAMES } from "../shared/namedFiles.ts";
 import {
   ATTACHED,
   nameOf,
@@ -30,12 +33,13 @@ import type { UsageReport } from "../shared/usage.ts";
 import { LONGEST_ANSWER } from "../shared/yesNo.ts";
 import { AppActions, byTalk, forReading } from "./appActions.ts";
 import { appEditSchema } from "./appDesk.ts";
-import { isImage, isPdf, toUpload } from "./attachments.ts";
+import { binaryType, isImage, isPdf, PDF, toUpload } from "./attachments.ts";
 import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
-import { lookSchema } from "./diagrams.ts";
+import { undoCorrection } from "./corrections.ts";
+import { chosenLookSchema, lookSchema } from "./diagrams.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
@@ -43,6 +47,7 @@ import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { readBody } from "./jsonBody.ts";
+import { findNamed, openNamed, show } from "./namedFiles.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
 import { readFigure } from "./figures.ts";
@@ -73,6 +78,7 @@ const COPIES = /^\/api\/projects\/[^/]+\/files$/;
 const MONTH = /^\d{4}-\d{2}$/;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
 
+const namesSchema = z.strictObject({ names: z.array(z.string().max(LONGEST_NAME)).max(MOST_NAMES) });
 const chatSchema = z.strictObject({
   model: z.string().min(1),
   /** Id of the expert to talk to directly */
@@ -143,6 +149,17 @@ const modelSchema = z.strictObject({
   effort: z.enum(efforts).nullable().default(null),
 });
 const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
+/** What the user has said about diagrams. `model` is that of the conversation, and `chat` its id if there is one yet */
+const wishForDiagramsSchema = z.strictObject({
+  text: z.string().trim().min(1),
+  parts: z.array(z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() })).min(1),
+  model: z.string().min(1),
+  chat: z.string().min(1).optional(),
+});
+const undoSchema = z.strictObject({
+  files: z.array(versionSchema),
+  looks: z.array(z.strictObject({ file: z.string().min(1), before: chosenLookSchema.nullable(), after: chosenLookSchema })),
+});
 /** The conversation of tsukibito in which the user has dealt with a request */
 const fromSchema = z.strictObject({ from: z.string().min(1) });
 /** What the user says to an expert there */
@@ -516,6 +533,18 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  /** Has diagrams changed as the user wants, if that takes no more than what they point at. */
+  app.post("/api/projects/:id/corrections", async (c) => {
+    const wish = await readBody(c, wishForDiagramsSchema);
+    // It stops when the user has gone.
+    return c.json((await (await host.agent).correctDiagrams(c.req.param("id"), wish, c.req.raw.signal)) satisfies Correction | null);
+  });
+
+  app.post("/api/projects/:id/corrections/undo", async (c) => {
+    undoCorrection((await host.agent).projects, c.req.param("id"), await readBody(c, undoSchema));
+    return c.body(null, 204);
+  });
+
   app.get("/api/projects/:id/outside", forReading("What is in the folders of a project"), async (c) =>
     c.json(await host.outside.see((await host.agent).projects, c.req.param("id"))),
   );
@@ -791,6 +820,13 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.json({ months: usage.months(), records } satisfies UsageReport);
   });
 
+  /** The week that a day is in */
+  app.get("/api/week", async (c) => {
+    const { day = "" } = c.req.query();
+    if (!isDay(day)) throw new UserError("bad-request");
+    return c.json(await host.read((agent) => agent.week(day)));
+  });
+
   app.get("/api/chats", async (c) =>
     c.json(await host.read((agent) => agent.chats(c.req.query("q")))),
   );
@@ -979,8 +1015,11 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.put("/api/chats/:id/conditions/:condition", async (c) => {
-    const { what } = await readBody(c, conditionSchema);
-    (await host.agent).conditions.rewrite(c.req.param("id"), c.req.param("condition"), what);
+    const change = await readBody(c, z.union([conditionSchema, z.strictObject({ how: z.string().trim().max(MAX_CONDITION) })]));
+    const { conditions } = await host.agent;
+    const [id, condition] = [c.req.param("id"), c.req.param("condition")];
+    if ("what" in change) conditions.rewrite(id, condition, change.what);
+    else conditions.verifyBy(id, condition, change.how);
     return c.body(null, 204);
   });
 
@@ -1025,6 +1064,27 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json((await host.agent).judged.list(c.req.param("id"))),
   );
 
+  // This only reads. There can be too many names for an address.
+  app.post("/api/chats/:id/named-files", async (c) => {
+    const { names } = await readBody(c, namesSchema);
+    return c.json(await findNamed(await host.agent, host.outside, c.req.param("id"), names));
+  });
+
+  app.get("/api/chats/:id/named-file", async (c) => {
+    const { id } = c.req.param();
+    return c.json(show(await openNamed(await host.agent, host.outside, id, c.req.query("name") ?? "")));
+  });
+
+  /** The same as it is */
+  app.get("/api/chats/:id/named-file/copy", async (c) => {
+    const name = c.req.query("name") ?? "";
+    const { bytes } = await openNamed(await host.agent, host.outside, c.req.param("id"), name, MAX_COPY_BYTES);
+    if (!bytes) throw new UserError("copy-too-large", name, 413);
+    const type = binaryType(bytes);
+    // Nothing of it must run as a part of the app. No script can be in an image of this kind.
+    return c.body(new Uint8Array(bytes), 200, { "content-type": type && type !== PDF ? type : "application/octet-stream" });
+  });
+
   app.get("/api/chats/:id/changes/:repository", async (c) => {
     const texts = hashesSchema.safeParse({ before: c.req.query("before") ?? null, after: c.req.query("after") ?? null });
     if (!texts.success) throw new UserError("bad-request");
@@ -1066,6 +1126,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     const found = (await host.agent).pictures.read(c.req.param("chat"), c.req.param("picture"));
     if (!found) return c.notFound();
     return c.body(Buffer.from(found.png, "base64"), 200, { "content-type": "image/png" });
+  });
+
+  app.get("/api/evidence/:chat/:evidence", async (c) => {
+    const found = (await host.agent).evidence.read(c.req.param("chat"), c.req.param("evidence"));
+    return found ? c.json(found) : c.notFound();
   });
 
   // Answers once the user has pressed something there. They leave it by ending the request.

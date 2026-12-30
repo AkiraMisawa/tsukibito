@@ -762,7 +762,7 @@ a.chat-chip:hover {
   color: var(--alert);
 }
 
-.mark.waiting {
+.mark:is(.waiting, .late) {
   background: var(--wait);
   stroke: var(--ground);
 }
@@ -919,7 +919,7 @@ li:nth-child(3n) .eyes {
   font-weight: 600;
 }
 
-:is(.steps, .trial-box) .mark {
+:is(.steps, .trial-box, .condition-box) .mark {
   margin: 0.05rem 0 0;
 }
 
@@ -966,16 +966,34 @@ li:nth-child(3n) .eyes {
   margin-left: calc(2rem + 10px);
 }
 
+.condition-box > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
 .condition-box li {
   display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  gap: 0 8px;
   padding: 3px 0;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .condition-box small {
+  grid-column: 2;
   color: var(--dim);
   font-size: var(--small);
+}
+
+.condition-box .failed small {
+  color: var(--alert);
+}
+
+.condition-box .outdated small {
+  color: var(--wait);
 }
 
 .condition-box form {
@@ -1000,6 +1018,10 @@ li:nth-child(3n) .eyes {
   margin: 4px 0 0;
 }
 
+.panel.beside.condition {
+  --width: var(--pane-width, 30rem);
+}
+
 .panel.condition h3 {
   margin: 0 0 4px;
   font-size: 1rem;
@@ -1009,6 +1031,62 @@ li:nth-child(3n) .eyes {
 
 .panel.condition .scroll > p {
   margin: 0 0 8px;
+}
+
+.condition dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 14px;
+  margin: 12px 0 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--rule);
+  font-size: var(--small);
+  line-height: 1.6;
+}
+
+.condition dt {
+  color: var(--dim);
+}
+
+.condition dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.condition dd.bad {
+  color: var(--alert);
+}
+
+.condition h4 {
+  margin: 16px 0 2px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.condition pre {
+  max-height: 24rem;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--corner);
+  background: var(--side);
+  font-size: var(--small);
+  line-height: 1.6;
+  overflow: auto;
+}
+
+.condition .scroll img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--edge);
+}
+
+.condition details {
+  margin-top: 16px;
+}
+
+.condition .scroll > p:last-child {
+  margin-top: 16px;
 }
 
 /* The current one, above the input */
@@ -2041,7 +2119,7 @@ input::placeholder {
   overflow-wrap: anywhere;
 }
 
-.file button {
+.file button:not(.file-name) {
   min-height: 24px;
   padding: 0 0 0 8px;
   border: 0;
@@ -2103,7 +2181,7 @@ input::placeholder {
 }
 
 /* Beside its name: puts it into the project, and later leads to it. */
-:is(.message, .order) .file :is(a, button) {
+:is(.message, .order) .file :is(a, button):not(.file-name) {
   padding-left: 8px;
   color: var(--link);
   white-space: nowrap;
@@ -2331,6 +2409,30 @@ input[type="search"]:focus-visible {
 /* Its menus have the colour of the headers, which would look switched off. */
 :is(.ex-grid, .ex-sheet) .ex-popover {
   color: var(--ink);
+}
+
+/* A file that a message names. A press opens it. */
+.file-name {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* These look like files already. */
+:is(.file, blockquote) .file-name,
+.file-name:has(> code) {
+  text-decoration: none;
+}
+
+.file-name:is(:hover, [aria-current="true"]) {
+  text-decoration: underline;
 }
 
 .cell-link {
@@ -2839,6 +2941,16 @@ footer.sending {
   .panel.beside {
     width: 100%;
   }
+}
+
+/* A file that a message names */
+.panel.beside.file-pane {
+  --width: var(--file-width, 50cqw);
+}
+
+/* The library has its own room around the lines. */
+.code-text {
+  margin: 0 -16px;
 }
 
 .checks li {
@@ -4842,6 +4954,74 @@ a.topic-link:hover {
   }
 }
 
+/* What the user can point at, and what the message has */
+.diagram [data-kind="reach"] {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.diagram rect[data-kind="reach"] {
+  fill: transparent;
+  stroke: none;
+}
+
+.diagram [data-pointable] {
+  user-select: none;
+
+  > g {
+    cursor: pointer;
+    outline: none;
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > :is([data-kind="says"], [data-kind="stage"]) {
+    fill: var(--link);
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > :is([data-kind="box"], [data-kind="line"], [data-kind="band"]) {
+    stroke: var(--link);
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > [data-kind="tip"] {
+    fill: var(--link);
+  }
+
+  > g:is(:focus-visible, [data-pointed]) > :is([data-kind="box"], [data-kind="line"], [data-kind="band"]) {
+    stroke-width: 2.6;
+  }
+
+  > g:is(:focus-visible, [data-pointed]) > [data-kind="says"] {
+    text-decoration: underline;
+  }
+}
+
+.diagram [data-kind="frame"] {
+  fill: color-mix(in srgb, var(--link) 9%, transparent);
+  stroke: var(--link);
+}
+
+.diagram-hint {
+  margin-top: 10px;
+}
+
+@media (hover: none) {
+  .diagram-hint > span {
+    display: none;
+  }
+}
+
+.corrected {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.corrected > button {
+  flex: none;
+  min-height: 0;
+  text-decoration: underline;
+}
+
 .sheet-frame {
   flex: 1;
   min-height: 0;
@@ -5749,6 +5929,114 @@ i.meeting {
 
 .switch[aria-checked="true"]::after {
   translate: 0.48rem 0;
+}
+
+/* What has come of a week */
+
+.week-page > section {
+  margin-top: 12px;
+}
+
+.week-page > section > h2,
+.week-page > section > .day-title {
+  border-bottom: 1px solid var(--rule);
+}
+
+.week-page > section > .day-title > .tabs {
+  border: 0;
+}
+
+.week-page > section > .grid {
+  margin-top: 8px;
+}
+
+.week-page > section > p {
+  margin-top: 8px;
+}
+
+.week-items > li {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 8px 0;
+}
+
+.week-items > li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.week-items .mark {
+  margin: 0.15rem 0 0;
+}
+
+.week-items > li > div > a {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.week-items > li > div > a:not(:hover) {
+  text-decoration: none;
+}
+
+.week-items p {
+  overflow-wrap: anywhere;
+}
+
+.week-items p.small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.week-items .crew + span {
+  margin-left: 0;
+}
+
+.week-items .needy {
+  color: var(--wait);
+}
+
+.week-items > li > small {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.9;
+}
+
+.week-items .made {
+  margin-top: 4px;
+}
+
+.run {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.report {
+  padding: 8px 14px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--card);
+}
+
+.report header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.report h3 {
+  margin-top: 10px;
+}
+
+.app .report ul {
+  padding-left: 1.3em;
+  list-style: disc;
 }
 
 /* What it all costs */

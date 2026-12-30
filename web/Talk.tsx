@@ -1,8 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
   type Ref,
@@ -17,12 +19,13 @@ import {
   type Models,
   type RequestResult,
 } from "../shared/chat.ts";
-import { isOpen, stateOf } from "../shared/chatState.ts";
+import { isOpen, stateOf, threadsOf } from "../shared/chatState.ts";
 import { isWanted, type ConditionList } from "../shared/conditions.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
 import { canSwitch, providerOf } from "../shared/models.ts";
+import type { NamedFile } from "../shared/namedFiles.ts";
 import { findReplies, type ReplyKey } from "../shared/notes.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
@@ -35,6 +38,7 @@ import type { Task } from "../shared/tasks.ts";
 import { mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
   addCondition,
+  changeCondition,
   allowStopped,
   answerApproval,
   answerInWords,
@@ -42,6 +46,7 @@ import {
   answerOffer,
   changeLead,
   closeInquiry,
+  correctDiagrams,
   createChat,
   decideMerge,
   deleteChat,
@@ -53,13 +58,13 @@ import {
   moveChat,
   passFeedback,
   replyTo,
-  rewriteCondition,
   sendMessage,
   retryChat,
   setOnComments,
   stopChat,
   takeBackMessage,
   toProblem,
+  undoCorrection,
   watchChat,
 } from "./api.ts";
 import { AppEdits } from "./AppEdits.tsx";
@@ -74,10 +79,12 @@ import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { ConditionBox, ConditionPane } from "./Conditions.tsx";
+import { CorrectedLine, type Corrected } from "./Corrected.tsx";
 import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { GoneFile } from "./FileCard.tsx";
+import { FilePane } from "./FilePane.tsx";
 import { FixCard } from "./FixCard.tsx";
 import { ImprovementCard } from "./ImprovementCard.tsx";
 import { InquiryCard } from "./InquiryCard.tsx";
@@ -91,12 +98,14 @@ import { NotesLine } from "./NotesLine.tsx";
 import { OfferCard } from "./OfferCard.tsx";
 import { PartList } from "./PartList.tsx";
 import { toAddedPart, type AddPart, type Offer, type Part } from "./parts.ts";
+import { useNamedFiles, type OpenFile } from "./namedFiles.ts";
 import { crewOf, expertsIn, REVIEWER, usePeople, workerOn, type Person } from "./people.ts";
 import {
   chatLink,
   expertLink,
   homeLink,
   newProjectLink,
+  givenLink,
   noteLink,
   pageLink,
   projectLink,
@@ -109,7 +118,7 @@ import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { ReplyUsage } from "./ReplyUsage.tsx";
-import { canFinish, describeActivity, describeProgress, describeWait, threadsOf } from "./requests.ts";
+import { canFinish, describeActivity, describeProgress, describeWait } from "./requests.ts";
 import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
@@ -121,7 +130,8 @@ import { SeenPane, TrialBox, type Seen } from "./Trials.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
-import { receiverOf, useAbout } from "./useAbout.ts";
+import { diagramPartsOf, receiverOf, useAbout, type About } from "./useAbout.ts";
+import { useAlike } from "./useAlike.ts";
 import type { Board } from "./useBoard.ts";
 import { useCaughtUp } from "./useCaughtUp.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -130,8 +140,11 @@ import { useShortcut } from "./useShortcut.ts";
 import { useKeptState } from "./useWayBack.ts";
 import { useWritten } from "./useWritten.ts";
 
-/** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
-type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string };
+/**
+ * What the automatic mode has checked, the browser, the changes to code, a page as it was when an expert
+ * tried something, a condition, or a file
+ */
+type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string } | { file: OpenFile };
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -164,6 +177,8 @@ export type TalkProps = {
   offer?: Offer;
   /** Gets what adds something to the next message. */
   addRef?: Ref<AddPart>;
+  /** Loads the files of the project again. */
+  onFiles?: () => Promise<void>;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -220,6 +235,7 @@ export function Talk(props: TalkProps) {
   const showsBrowser = beside === "browser" && hasBrowser;
   const seen = beside && typeof beside === "object" && "seen" in beside ? beside.seen : undefined;
   const conditionId = beside && typeof beside === "object" && "condition" in beside ? beside.condition : undefined;
+  const openFile = beside && typeof beside === "object" && "file" in beside ? beside.file : undefined;
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
   const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
@@ -243,6 +259,13 @@ export function Talk(props: TalkProps) {
   /** What stood beside the conversation last */
   /** What a model took for an answer to a question, and what for. The user sees that until they write again */
   const [understood, setUnderstood] = useState<{ text: string; decision: Decision } | null>(null);
+  /** What became of the last words about diagrams. The same goes for it */
+  const [corrected, setCorrected] = useState<Corrected | null>(null);
+  const correcting = useRef<AbortController>(null);
+  useEffect(() => () => correcting.current?.abort(), []);
+  /** Whether the app tries first to do itself what the message says */
+  const corrects = project !== undefined && !about.said && diagramPartsOf(about) !== null;
+  const alike = useAlike(project?.id, files, chats, about.parts);
   const [lastBeside, setLastBeside] = useState<Beside>("changes");
   if (beside && beside !== lastBeside) setLastBeside(beside);
   function toggleBeside() {
@@ -270,8 +293,8 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  function addPart(part: Part, proposal?: string) {
-    add(part);
+  function addPart(part: Part | null, proposal?: string) {
+    if (part) add(part);
     setAim({ proposal });
   }
   useImperativeHandle(props.addRef, () => addPart, [place]);
@@ -334,8 +357,9 @@ export function Talk(props: TalkProps) {
 
   /** Sends what the user has written: to an expert if it is about their work, or else to this conversation. */
   async function submit(text: string, files: File[], asked?: string): Promise<boolean> {
-    const { said, parts, direct } = about;
+    const { said, parts } = about;
     setUnderstood(null);
+    setCorrected(null);
     if (simple && simple.approval.id === asked && !said && parts.length + files.length === 0) {
       const { approval, chatId } = simple;
       const answer = readYesNo(text);
@@ -351,6 +375,17 @@ export function Talk(props: TalkProps) {
         if (!isRead || !more) return isRead;
       }
     }
+    if (corrects && files.length === 0) {
+      const isDone = await correct(text);
+      if (isDone !== null) return isDone;
+    }
+    return pass(text, files, about);
+  }
+
+  /** Sends it to whoever can answer. */
+  async function pass(text: string, files: File[], about: About): Promise<boolean> {
+    const { said, parts, direct } = about;
+    const receiver = chatId ? receiverOf(about) : null;
     const message = {
       text,
       quote: said ? toQuote(said, direct) : undefined,
@@ -362,6 +397,39 @@ export function Talk(props: TalkProps) {
         : await send(message, files);
     if (isSent) drop(about);
     return isSent;
+  }
+
+  /** Has a small model change diagrams. Returns whether that has worked, or null if somebody has to do it who knows more. */
+  async function correct(text: string): Promise<boolean | null> {
+    if (!model) return false;
+    onProblem(null);
+    setCorrected({ text, about, correction: null });
+    const { signal } = (correcting.current = new AbortController());
+    try {
+      const wish = { text, parts: diagramPartsOf(about)!, model, ...(chatId && { chat: chatId }) };
+      const correction = await correctDiagrams(project!.id, wish, signal);
+      setCorrected(correction && { text, about, correction });
+      if (!correction) return null;
+      drop(about);
+      await props.onFiles?.();
+      return true;
+    } catch (error) {
+      setCorrected(null);
+      // Whoever has gone still has the words in the message field.
+      if (!signal.aborted) report(error);
+      return false;
+    }
+  }
+
+  async function undo(corrected: Corrected) {
+    onProblem(null);
+    try {
+      await undoCorrection(project!.id, corrected.correction!);
+      setCorrected({ ...corrected, isUndone: true });
+      await props.onFiles?.();
+    } catch (error) {
+      report(error);
+    }
   }
 
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */
@@ -455,6 +523,24 @@ export function Talk(props: TalkProps) {
   }
 
   const threads = new Map(threadsOf(chats).map((thread) => [thread.id, thread]));
+  const linkToNamed = useCallback(
+    (chat: string, file: NamedFile) => {
+      if (file.kind === "beside") return undefined;
+      if (file.kind === "project") return projectLink(file.project, "files", file.file);
+      if (file.kind === "given") return givenLink(file.project, file.path);
+      const from = chats.find(({ id }) => id === chat);
+      return noteLink(file, chats.find(({ id }) => id === from?.request?.helps) ?? from);
+    },
+    [chats],
+  );
+  const named = useNamedFiles({
+    chat: chatId ?? "",
+    // Somebody can have written them since.
+    stamp: `${chat.running} ${files?.map(({ file, version }) => `${file} ${version}`).join("\n") ?? ""}`,
+    linkTo: linkToNamed,
+    open: openFile,
+    onOpen: useCallback((file) => setBeside({ file }), []),
+  });
   const linked = (thread: ChatSummary) => ({ thread, project, files, isOpen: thread.id === besideId });
 
   /** Names the thread that something comes from. Within a thread, everything is about the same one. */
@@ -488,7 +574,7 @@ export function Talk(props: TalkProps) {
         >
           {note && <p className="dim">{note}</p>}
           <div className="message assistant">
-            <ReplyText text={text} writing={false} />
+            <ReplyText text={text} writing={false} chat={id} />
           </div>
           {files.length > 0 && <div className="file-cards">{files.map(renderFile)}</div>}
           {renderNotes({ chat: id, reply }, true)}
@@ -798,10 +884,13 @@ export function Talk(props: TalkProps) {
     }
   }
 
+  const nameReceiver = (about: About) => (about.direct && chatId && receiverOf(about)?.name) || people(null).name;
+
   const receiverLine = receiver && (
     <Receiver
       name={receiver.name}
       direct={about.direct}
+      corrects={corrects}
       onChange={(direct) => {
         change({ direct });
         setAim({});
@@ -924,6 +1013,7 @@ export function Talk(props: TalkProps) {
       {chatId || former.messages.length > 0 ? (
         <Messages
           place={place}
+          named={named}
           inPane={inPane}
           messages={messages}
           person={person}
@@ -1059,6 +1149,17 @@ export function Talk(props: TalkProps) {
             {texts.composer.understood(understood.text, understood.decision)}
           </p>
         )}
+        {corrected && (
+          <CorrectedLine
+            corrected={corrected}
+            receiver={nameReceiver(corrected.about)}
+            onUndo={() => void undo(corrected)}
+            onPass={() => {
+              setCorrected(null);
+              void pass(corrected.text, [], corrected.about);
+            }}
+          />
+        )}
         {chatId && chat.resumesAt && project?.state !== "paused" && (
           <p className="notice choice">
             <span>{texts.home.resumesAt(formatMoment(chat.resumesAt, language))}</span>
@@ -1116,8 +1217,17 @@ export function Talk(props: TalkProps) {
             focusOn={aim}
             proposal={aim?.proposal}
             about={
-              <PartList parts={about.parts} offer={props.offer} onAdd={addPart} onRemove={takeOut}>
-                {!about.said && receiverLine}
+              <PartList
+                parts={about.parts}
+                offer={props.offer}
+                alike={alike}
+                onAdd={(...parts) => {
+                  add(...parts);
+                  setAim({});
+                }}
+                onRemove={takeOut}
+              >
+                {!about.said && (receiverLine ?? (corrects && <p className="receiver dim small">{texts.replies.corrects(null)}</p>))}
               </PartList>
             }
             onStop={() => chatId && stopChat(chatId).catch(report)}
@@ -1190,10 +1300,18 @@ export function Talk(props: TalkProps) {
           condition={condition}
           chatId={chatId!}
           name={person.name}
-          onRewrite={
-            canChange(conditionList) ? (what) => succeeds(rewriteCondition(chatId!, condition.id, what)) : undefined
+          onChange={
+            canChange(conditionList) ? (change) => succeeds(changeCondition(chatId!, condition.id, change)) : undefined
           }
           onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
+          onClose={() => setBeside(null)}
+        />
+      )}
+      {openFile && (
+        <FilePane
+          key={`${openFile.chat} ${openFile.name}`}
+          file={openFile}
+          stamp={named.stamp}
           onClose={() => setBeside(null)}
         />
       )}

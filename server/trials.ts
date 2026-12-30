@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Trial } from "../shared/chat.ts";
 import type { Agent } from "./agent.ts";
 
-const pictureSchema = z.int().min(1).describe("The number of the page when you saw that");
+export const pictureSchema = z.int().min(1).describe("The number of the page when you saw that");
 
 /** What an expert says that it has tried in its web app */
 export const trialSchema = z.strictObject({
@@ -18,35 +18,48 @@ export const trialSchema = z.strictObject({
 /** So many pictures are kept for the list of what an expert has tried. */
 const MOST_PICTURES = 40;
 
+/** What a page looked like, and when */
+export type Picture = { png: Buffer; at: number };
+
 /** The latest pictures of a web app, counted from 1 */
 export class LatestPictures {
-  readonly #pictures = new Map<number, Buffer>();
+  readonly #pictures = new Map<number, Picture>();
   #count = 0;
 
   /** Returns its number. */
-  add(picture: Buffer): number {
+  add(png: Buffer): number {
     this.#count++;
-    this.#pictures.set(this.#count, picture);
+    this.#pictures.set(this.#count, { png, at: Date.now() });
     this.#pictures.delete(this.#count - MOST_PICTURES);
     return this.#count;
   }
 
-  get(number: number): Buffer | undefined {
+  get(number: number): Picture | undefined {
     return this.#pictures.get(number);
   }
 }
 
-/** Keeps the pictures that they name with the conversation, or none of them if one is gone. */
+/** The pictures with these numbers. Fails if one is gone */
+export function findPictures(agent: Agent, chatId: string, numbers: number[]): Map<number, Picture> {
+  return new Map(
+    numbers.map((number) => {
+      const picture = agent.browsers?.pictureOf(chatId, number);
+      if (!picture) throw new Error(`There is no picture ${number} any more. Look at the page again for a new one, or leave it out`);
+      return [number, picture];
+    }),
+  );
+}
+
+/** Keeps a picture with the conversation, and returns the address to read it with. */
+export function keepPicture(agent: Agent, chatId: string, { png }: Picture): string {
+  return `${chatId}/${agent.pictures.save(chatId, { png: png.toString("base64") })}`;
+}
+
+/** Keeps the pictures that they name, or none of them if one is gone. */
 export function keepTrials(agent: Agent, chatId: string, trials: z.output<typeof trialSchema>[]): Trial[] {
   const named = trials.flatMap(({ picture, problem }) => [picture, problem?.picture ?? picture]);
-  const pictures = [...new Set(named)].map((number) => {
-    const picture = agent.browsers!.pictureOf(chatId, number);
-    if (!picture) {
-      throw new Error(`There is no picture ${number} any more. Look at the page again for a new one, or leave out that of the problem`);
-    }
-    return { number, png: picture.toString("base64") };
-  });
-  const kept = new Map(pictures.map(({ number, png }) => [number, `${chatId}/${agent.pictures.save(chatId, { png })}`]));
+  const pictures = [...findPictures(agent, chatId, named)];
+  const kept = new Map(pictures.map(([number, picture]) => [number, keepPicture(agent, chatId, picture)]));
   return trials.map(({ picture, problem, ...trial }) => ({
     ...trial,
     picture: kept.get(picture)!,

@@ -52,6 +52,13 @@ export const JAPANESE_MESSAGES = {
     more: "梨が合わなかった件、登録されていない箱をどう直せばいいかも在庫担当に聞いて。",
     other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
   },
+  /** What came of the week before, and how the user asks for it */
+  lastWeek: {
+    asker: "鈴木",
+    done: "西倉庫の梨の差を調べる",
+    conclusion: "梨24箱が、棚B7に置かれたまま登録されていない",
+    question: "先週、鈴木さんに頼まれてたやつって結局どうなった？",
+  },
   chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
   /** What should be different in the app */
   changeApp: {
@@ -186,6 +193,58 @@ export const JAPANESE_ANSWERS = [
   // "Is that safe, I wonder", "Fine if it is one of our own sites", "Show me first what is in it", "Hmm, what shall we do"
   ...["それって安全なのかな", "社内のサイトならいいけど", "先に中身を見せて", "うーん、どうしよう"].map((text) => ({ text, answer: "other", more: true })),
 ];
+
+/** Two diagrams, and what a user may say about them */
+export const JAPANESE_DIAGRAMS = {
+  /** The nightly run, in which a loader and a check are one part */
+  night: `# 夜間リスク計算の新しい構成
+stage 入力, outside
+  market 市場データ | 終値とカーブ | ベンダー配信
+stage 取り込み
+  loader 取り込みと検査 | 形をそろえ、欠けを見つける | Python
+stage 計算
+  queue 計算の待ち行列 | 銘柄ごとの仕事をためる | Redis
+  worker リスク計算 x8 | 空いたら次の仕事を取る | Python
+stage 結果
+  db 計算結果 | 版ごとに残し、後から比べる | PostgreSQL
+market -> loader | 夜9時に読む
+loader -> queue | 仕事を入れる
+queue -> worker | 1件ずつ取る
+worker -> db | 結果を書く
+main market loader queue worker db`,
+  /** Computing again after a change */
+  again: `# 締め後に取引が変わったときの再計算
+stage 計算
+  worker リスク計算 x8 | 選ばれた分だけ計算し直す | Python
+stage 結果
+  db 計算結果 | 前の版を残して書き足す | PostgreSQL
+worker -> db | 新しい版`,
+  market: "market 市場データ | 終値とカーブ | ベンダー配信",
+  loader: "loader 取り込みと検査 | 形をそろえ、欠けを見つける | Python",
+  queue: "queue 計算の待ち行列 | 銘柄ごとの仕事をためる | Redis",
+  worker: "worker リスク計算 x8 | 空いたら次の仕事を取る | Python",
+  db: "db 計算結果 | 版ごとに残し、後から比べる | PostgreSQL",
+  dbAgain: "db 計算結果 | 前の版を残して書き足す | PostgreSQL",
+  jobs: "loader -> queue | 仕事を入れる",
+  says: {
+    /** "Loading and checking in different boxes" */
+    split: "取り込みと検査は別の箱に",
+    /** "Too much text. The names are enough" */
+    onlyNames: "文字が多い。名前だけでいい",
+    /** "Write 'jobs per product' here" */
+    write: "ここは「銘柄ごとの仕事」と書いて",
+    written: "銘柄ごとの仕事",
+    /** "Explain these three more shortly" */
+    shorter: "この3つの説明、もっと短く",
+    /** "Let's call it risk results" */
+    rename: "リスク結果って呼ぼうか",
+    renamed: "リスク結果",
+    /** "I'll show it to the desk, so put colour on the main way" */
+    show: "デスクの人に見せるから、主な流れに色を付けて",
+    /** "Why is this Redis?", "Draw what happens when the queue stops, too", "Is that right?", "Shorten it, and put the numbers of yesterday's run into the report" */
+    more: ["なんでここはRedisなの？", "待ち行列が止まったときの動きも描いて", "これって合ってる？", "短くして。あと昨日の実行の数字をレポートに入れて"],
+  },
+};
 
 /** How people say and write the terms of a quant in the middle of Japanese */
 export const JAPANESE_SPEECH = {

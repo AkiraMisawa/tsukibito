@@ -3,9 +3,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { composeBrief, type BriefPart } from "../shared/brief.ts";
+import { composeBrief, weekToTell, type BriefPart } from "../shared/brief.ts";
 import type {
-  ChangedCopy,
   ChangedFile,
   ChatEvent,
   ChatSummary,
@@ -20,9 +19,11 @@ import type {
   TalkPart,
   Tests,
 } from "../shared/chat.ts";
-import { localDay } from "../shared/days.ts";
+import { localDay, mondayOf } from "../shared/days.ts";
+import type { Correction } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
+import type { EvidenceDetails } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
@@ -35,6 +36,7 @@ import { saidIn } from "../shared/said.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { countReplies } from "../shared/notes.ts";
+import { sumUp, type Week } from "../shared/week.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
@@ -65,9 +67,10 @@ import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { Conditions } from "./conditions.ts";
 import { sharedExperts, type Config } from "./config.ts";
 import { type Consent, readConsent } from "./consent.ts";
+import { correctDiagrams, CORRECTING, type Wish } from "./corrections.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
-import { CopyWatch } from "./copyWatch.ts";
+import { CopyWatch, type ComparedCopy } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session } from "./engine.ts";
@@ -108,6 +111,7 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { glanceAtRequests } from "./requestGlance.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
+import { lookBack } from "./week.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { describeBrief } from "./briefText.ts";
 import { Ongoing, type Told } from "./ongoing.ts";
@@ -131,6 +135,8 @@ const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 /** How long the user waits for the title that a model suggests */
 const TITLE_TIMEOUT_MS = 30_000;
+/** The user waits for it, and an expert can still do it. */
+const CORRECTION_TIMEOUT_MS = 20_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 /** Characters of answers that go to tsukibito with a message. The user has seen all of them */
@@ -245,6 +251,8 @@ export class Agent {
   readonly graphs: GraphStore;
   /** What web apps looked like when experts tried them */
   readonly pictures: ChatStore<{ png: string }>;
+  /** What shows whether the conditions of a request hold. See `Evidence` */
+  readonly evidence: ChatStore<EvidenceDetails>;
   readonly attachments: Attachments;
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
@@ -302,8 +310,11 @@ export class Agent {
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #copyWatch = new CopyWatch(
-    (chatId) => this.#compareCopies(chatId),
-    (chatId, changes) => this.#chats.get(chatId)?.showChanges(changes),
+    (chatId) => this.compareCopies(chatId),
+    (chatId, copies) => {
+      const changes = copies.filter(({ files }) => files.length > 0).map(({ repository, files }) => ({ repository, files }));
+      this.#chats.get(chatId)?.showChanges(changes);
+    },
   );
   readonly #sweeper: NodeJS.Timeout;
 
@@ -331,6 +342,7 @@ export class Agent {
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.pictures = new ChatStore(join(home, "pictures"));
+    this.evidence = new ChatStore(join(home, "evidence"));
     this.attachments = new Attachments(home);
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
@@ -394,7 +406,10 @@ export class Agent {
     this.#tell = async () => {
       const [chats, now] = await Promise.all([this.chats(), situation()]);
       const known = { chats, tasks: tasks.list().tasks };
-      const brief = composeBrief({ ...known, situation: now, parts: briefParts() });
+      const parts = briefParts();
+      const monday = parts.includes("week") ? weekToTell(now) : null;
+      const lastWeek = monday && sumUp(await this.week(monday));
+      const brief = composeBrief({ ...known, situation: now, parts, lastWeek: lastWeek || null });
       return { brief, lines: describeBrief(brief, known) };
     };
     this.appDesk = new AppDesk({ agent: this, tasks, settings, actions });
@@ -551,6 +566,25 @@ export class Agent {
         const request = this.#progress(chat.id, record);
         return { ...chat, title: record.title ?? chat.title, resumesAt, request };
       });
+  }
+
+  /** What has ended in the week of a day, what was left at its end or is left now, and what ran by itself */
+  async week(day: string): Promise<Week> {
+    const chats = await this.chats();
+    const begun = new Map(chats.map(({ id, startedAt }) => [id, startedAt]));
+    const putAway = this.projects.list().filter(({ state }) => state === "archived").map(({ id }) => id);
+    return lookBack(mondayOf(day), {
+      // Whoever took a request over got a conversation of their own, but it had begun before.
+      chats: chats.map((chat) => {
+        const [first] = this.requests.get(chat.id)?.former ?? [];
+        return { ...chat, startedAt: (first && begun.get(first.id)) ?? chat.startedAt };
+      }),
+      tasks: this.#tasks.all,
+      triggers: this.triggers.history(),
+      endingsOf: (id) => this.requests.get(id)?.endings ?? [],
+      isPutAway: (project) => putAway.includes(project),
+      now: new Date(),
+    });
   }
 
   /** Starts a conversation, with tsukibito unless an expert is named. */
@@ -749,6 +783,33 @@ export class Agent {
     const title = readTitle(text);
     if (title === undefined) throw new UserError("no-title");
     return title;
+  }
+
+  /** Has a small model change diagrams as the user wants. null if an expert has to do it. Nothing has changed then */
+  async correctDiagrams(
+    project: string,
+    { chat, model: current, ...wish }: Wish & { chat?: string; model: string },
+    signal: AbortSignal,
+  ): Promise<Correction | null> {
+    const model = await this.judge.modelFor(current);
+    return correctDiagrams(this.projects, project, wish, async (text) => {
+      // With something else in its place, a line would lose it.
+      if (this.secrets.withoutSecrets(text) !== text) return { text: "", tokens: 0 };
+      try {
+        const { text: answer, used } = await this.#engine.ask({
+          model,
+          effort: await this.#closestEffort("low", model),
+          instructions: CORRECTING,
+          text,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(CORRECTION_TIMEOUT_MS)]),
+        });
+        for (const event of used) this.#count(event, { id: chat ?? project, model, automatic: false, project });
+        return { text: answer, tokens: used.reduce((sum, { usage }) => sum + usage.input + usage.output, 0) };
+      } catch (error) {
+        if (!signal.aborted) console.error("Nobody has corrected a diagram", error);
+        return { text: "", tokens: 0 };
+      }
+    });
   }
 
   /** Answers a question for permission if that is what the user has written. A small model reads it. */
@@ -1665,6 +1726,7 @@ export class Agent {
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     this.pictures.delete(id);
+    this.evidence.delete(id);
     this.attachments.forget(id);
     this.answers.delete(id);
     this.permissions.forget(id);
@@ -2132,7 +2194,7 @@ export class Agent {
 
   #count(
     { usage: { models, ...usage }, plan }: Extract<ChatEvent, { type: "used" }>,
-    { id, model, automatic }: { id: string; model: string; automatic: boolean },
+    { id, model, automatic, project = this.projects.of(id) }: { id: string; model: string; automatic: boolean; project?: string },
   ): void {
     const { maxTokens, feedback } = this.#dispatcher.current(id) ?? {};
     const thread = this.requests.threadOf(id) ?? id;
@@ -2145,7 +2207,7 @@ export class Agent {
       plan,
       chatId: id,
       expert: this.requests.get(id)?.expert ?? null,
-      project: this.projects.of(id),
+      project,
       automatic,
       ...(onComments && { onComments }),
     });
@@ -2317,15 +2379,38 @@ export class Agent {
     return request ? this.#copiesOf(chatId, request) : [];
   }
 
-  /** What is different in them from what was published last */
-  async #compareCopies(chatId: string): Promise<ChangedCopy[]> {
+  /** The folders of the copies that a conversation speaks of: its own first, then those of the requests made there */
+  copiesNear(chatId: string): string[] {
+    const made = this.requests.all.filter(([, { askedBy }]) => askedBy?.chatId === chatId).map(([id]) => id);
+    return [chatId, ...made.reverse()].flatMap((id) => this.#copiesFor(id).map(({ directory }) => directory));
+  }
+
+  /**
+   * What is different in them from what was published last. What was seen of the conditions of the
+   * request before a change doesn't count from then on.
+   */
+  async compareCopies(chatId: string): Promise<ComparedCopy[]> {
     const request = this.requests.get(chatId);
     if (!request) return [];
-    const changes = this.#copiesOf(chatId, request).map(async ({ name }) => ({
-      repository: name,
-      files: await this.repositories.changedFiles(request.workspace!, this.#repositoryOf(chatId, name)),
-    }));
-    return (await Promise.all(changes)).filter(({ files }) => files.length > 0);
+    const compared = await Promise.all(
+      this.#copiesOf(chatId, request).map(async ({ name }) => {
+        const found = await this.repositories.changedFiles(request.workspace!, this.#repositoryOf(chatId, name));
+        return found ? [{ repository: name, ...found }] : [];
+      }),
+    );
+    const copies = compared.flat();
+    this.conditions.compare(chatId, copies);
+    return copies;
+  }
+
+  /** What the app has seen of the commands that show whether something holds. `copies` are those of the request as they are now */
+  findRuns(chatId: string, named: string[], copies: ComparedCopy[]): { found: ReturnType<TestRuns["find"]>; changedAt: number } {
+    const open = this.#copiesFor(chatId);
+    const changes = copies.flatMap(({ repository, files }) => {
+      const copy = open.find(({ name }) => name === repository);
+      return copy ? [{ copy, copies: open, paths: files.map(({ path }) => path) }] : [];
+    });
+    return { found: this.testRuns.find(chatId, named, changes), changedAt: this.testRuns.lastChange(chatId, changes) };
   }
 
   /** A file of a copy before and after its change. null if it can't be shown */
