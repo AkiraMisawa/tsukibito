@@ -1,8 +1,9 @@
+import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { open, page } from "./browser.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { say } from "./published.ts";
-import { begin, CUT, REST, run, search, setPrice, verify, work } from "./verified.ts";
+import { begin, copy, CUT, REST, run, search, setPrice, verify, work } from "./verified.ts";
 
 const box = () => page.getByRole("region", { name: "Done when" });
 const pane = () => page.getByRole("complementary", { name: "Evidence" });
@@ -70,4 +71,18 @@ test("the user says beside the conversation how to verify a condition", { tags: 
   await expect.poll(async () => (await lines())[0]).toBe(`${CUT}\nYour way: a look at the page · your request`);
   // What was seen in another way is gone.
   await pane().getByText("The evidence appears here once it is verified.").waitFor();
+});
+
+test("a table that a command has written is a grid", { tags: ["DEV-42"] }, async () => {
+  const id = await begin(await startFakeForge());
+  setPrice("2");
+  const output = ["Two trades compared", "", "| trade | before | after |", "|---|---|---|", "| swap | 1.20 | 1.20 |", "| cap | 0.31 | 0.32 |", "", "1 differs"];
+  writeFileSync(copy("compared.md"), output.join("\n"));
+  const compare = "cat compared.md";
+  await work(id, run(compare), verify(REST, { holds: false, said: "The cap differs", commands: [compare] }));
+  await show(id);
+  await box().getByRole("button", { name: REST }).click();
+  await pane().getByRole("gridcell", { name: "cap" }).waitFor();
+  expect(await pane().getByRole("gridcell").allTextContents()).toEqual(["swap", "1.20", "1.20", "cap", "0.31", "0.32"]);
+  expect(await pane().locator("pre").allTextContents()).toEqual(["Two trades compared", "1 differs"]);
 });

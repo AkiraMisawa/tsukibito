@@ -1094,6 +1094,11 @@ li:nth-child(3n) .eyes {
   overflow: auto;
 }
 
+/* A table in an output, and what stands beside it */
+.condition :is(.grid, .grid + pre) {
+  margin-top: 8px;
+}
+
 .condition .scroll img {
   display: block;
   max-width: 100%;

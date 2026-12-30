@@ -59,7 +59,7 @@ function verifyTool(agent: Agent): Tool {
       condition: z.string().describe("Its what"),
       holds: z.boolean(),
       said: z.string().trim().min(1).describe("What came out, in a few words with numbers, in the user's language"),
-      commands: z.array(z.string().trim().min(1)).optional().describe("Just as you ran them. The app has the outputs. If it holds, each ended well"),
+      commands: z.array(z.string().trim().min(1)).optional().describe("Just as you ran them. The app has the outputs, and shows Markdown tables in them as such. If it holds, each ended well"),
       pictures: z.array(pictureSchema).optional(),
     }),
     async ({ condition: what, holds, said, commands = [], pictures = [] }, { chatId }) => {
