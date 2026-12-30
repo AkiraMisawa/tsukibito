@@ -244,7 +244,7 @@ test.for(["merged", "closed"])("links to a pull request show that it is %s", { t
   expect(await reply().getByRole("link", { name: "another one" }).locator("svg").count()).toBe(0);
 });
 
-test.for(["merged", "closed"])("a request is done once its pull request is %s", { tags: ["DEV-41"] }, async (how) => {
+test.for(["merged", "closed"])("a request is done once its pull request is %s", { tags: ["DEV-45"] }, async (how) => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   expect((await standing(id)).state).toBe("waiting");
@@ -261,7 +261,7 @@ test.for(["merged", "closed"])("a request is done once its pull request is %s", 
   expect(azure.requests.length).toBe(asked + 1);
 });
 
-test("what ended before the app took note of that is done as well", { tags: ["DEV-41"] }, async () => {
+test("what ended before the app took note of that is done as well", { tags: ["DEV-45"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   Object.assign(forge.pullRequests[0]!, { state: "closed", closed_at: new Date().toISOString() });
@@ -275,7 +275,7 @@ test("what ended before the app took note of that is done as well", { tags: ["DE
   expect((await standing(id)).state).toBe("done");
 });
 
-test("a request goes on after its pull request if work is left", { tags: ["DEV-41"] }, async () => {
+test("a request goes on after its pull request if work is left", { tags: ["DEV-45"] }, async () => {
   const forge = await startFakeForge();
   const id = await publish(forge);
   await restartWith({ words: ["Shall I go on?"], calls: [{ name: "show_steps", args: { steps: ["Prices", "Amounts"], done: 1 } }] });

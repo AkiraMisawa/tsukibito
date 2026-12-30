@@ -3,6 +3,7 @@ import {
   useImperativeHandle,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
   type Ref,
@@ -35,6 +36,7 @@ import type { Task } from "../shared/tasks.ts";
 import { isPassedOn, mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
   addCondition,
+  changeCondition,
   allowStopped,
   answerApproval,
   answerInWords,
@@ -42,6 +44,7 @@ import {
   answerOffer,
   changeLead,
   closeInquiry,
+  correctDiagrams,
   createChat,
   decideMerge,
   deleteChat,
@@ -53,13 +56,13 @@ import {
   moveChat,
   passFeedback,
   replyTo,
-  rewriteCondition,
   sendMessage,
   retryChat,
   setOnComments,
   stopChat,
   takeBackMessage,
   toProblem,
+  undoCorrection,
   watchChat,
 } from "./api.ts";
 import { AppEdits } from "./AppEdits.tsx";
@@ -74,6 +77,7 @@ import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { ConditionBox, ConditionPane } from "./Conditions.tsx";
+import { CorrectedLine, type Corrected } from "./Corrected.tsx";
 import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
@@ -120,7 +124,8 @@ import { SeenPane, TrialBox, type Seen } from "./Trials.tsx";
 import { describeStart } from "./triggerTexts.ts";
 import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
-import { receiverOf, useAbout } from "./useAbout.ts";
+import { diagramPartsOf, receiverOf, useAbout, type About } from "./useAbout.ts";
+import { useAlike } from "./useAlike.ts";
 import type { Board } from "./useBoard.ts";
 import { useCaughtUp } from "./useCaughtUp.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
@@ -163,6 +168,8 @@ export type TalkProps = {
   offer?: Offer;
   /** Gets what adds something to the next message. */
   addRef?: Ref<AddPart>;
+  /** Loads the files of the project again. */
+  onFiles?: () => Promise<void>;
   overview: Overview;
   models: Models | null;
   settings?: ConfigFile;
@@ -239,9 +246,16 @@ export function Talk(props: TalkProps) {
   // Once they are open, it is theirs.
   useShortcut("changes", hasChanges && beside !== "changes" ? () => openChanges(true) : null);
 
-  /** What stood beside the conversation last */
   /** What a model took for an answer to a question, and what for. The user sees that until they write again */
   const [understood, setUnderstood] = useState<{ text: string; decision: Decision; asker?: string } | null>(null);
+  /** What became of the last words about diagrams. The same goes for it */
+  const [corrected, setCorrected] = useState<Corrected | null>(null);
+  const correcting = useRef<AbortController>(null);
+  useEffect(() => () => correcting.current?.abort(), []);
+  /** Whether the app tries first to do itself what the message says */
+  const corrects = project !== undefined && !about.said && diagramPartsOf(about) !== null;
+  const alike = useAlike(project?.id, files, chats, about.parts);
+  /** What stood beside the conversation last */
   const [lastBeside, setLastBeside] = useState<Beside>("changes");
   if (beside && beside !== lastBeside) setLastBeside(beside);
   function toggleBeside() {
@@ -269,8 +283,8 @@ export function Talk(props: TalkProps) {
     }
   }
 
-  function addPart(part: Part, proposal?: string) {
-    add(part);
+  function addPart(part: Part | null, proposal?: string) {
+    if (part) add(part);
     setAim({ proposal });
   }
   useImperativeHandle(props.addRef, () => addPart, [place]);
@@ -333,8 +347,9 @@ export function Talk(props: TalkProps) {
 
   /** Sends what the user has written: to an expert if it is about their work, or else to this conversation. */
   async function submit(text: string, files: File[], asked?: string): Promise<boolean> {
-    const { said, parts, direct } = about;
+    const { said, parts } = about;
     setUnderstood(null);
+    setCorrected(null);
     if (simple && simple.approval.id === asked && !said && parts.length + files.length === 0) {
       const { approval, chatId, from } = simple;
       const answer = readYesNo(text);
@@ -350,6 +365,17 @@ export function Talk(props: TalkProps) {
         if (!isRead || !more) return isRead;
       }
     }
+    if (corrects && files.length === 0) {
+      const isDone = await correct(text);
+      if (isDone !== null) return isDone;
+    }
+    return pass(text, files, about);
+  }
+
+  /** Sends it to whoever can answer. */
+  async function pass(text: string, files: File[], about: About): Promise<boolean> {
+    const { said, parts, direct } = about;
+    const receiver = chatId ? receiverOf(about) : null;
     const message = {
       text,
       quote: said ? toQuote(said, direct) : undefined,
@@ -361,6 +387,39 @@ export function Talk(props: TalkProps) {
         : await send(message, files);
     if (isSent) drop(about);
     return isSent;
+  }
+
+  /** Has a small model change diagrams. Returns whether that has worked, or null if somebody has to do it who knows more. */
+  async function correct(text: string): Promise<boolean | null> {
+    if (!model) return false;
+    onProblem(null);
+    setCorrected({ text, about, correction: null });
+    const { signal } = (correcting.current = new AbortController());
+    try {
+      const wish = { text, parts: diagramPartsOf(about)!, model, ...(chatId && { chat: chatId }) };
+      const correction = await correctDiagrams(project!.id, wish, signal);
+      setCorrected(correction && { text, about, correction });
+      if (!correction) return null;
+      drop(about);
+      await props.onFiles?.();
+      return true;
+    } catch (error) {
+      setCorrected(null);
+      // Whoever has gone still has the words in the message field.
+      if (!signal.aborted) report(error);
+      return false;
+    }
+  }
+
+  async function undo(corrected: Corrected) {
+    onProblem(null);
+    try {
+      await undoCorrection(project!.id, corrected.correction!);
+      setCorrected({ ...corrected, isUndone: true });
+      await props.onFiles?.();
+    } catch (error) {
+      report(error);
+    }
   }
 
   /** Returns whether the message was sent. Creates the conversation if there is none yet. */
@@ -793,10 +852,13 @@ export function Talk(props: TalkProps) {
     }
   }
 
+  const nameReceiver = (about: About) => (about.direct && chatId && receiverOf(about)?.name) || people(null).name;
+
   const receiverLine = receiver && (
     <Receiver
       name={receiver.name}
       direct={about.direct}
+      corrects={corrects}
       onChange={(direct) => {
         change({ direct });
         setAim({});
@@ -1047,6 +1109,17 @@ export function Talk(props: TalkProps) {
             {texts.composer.understood(understood.text, understood.decision, understood.asker)}
           </p>
         )}
+        {corrected && (
+          <CorrectedLine
+            corrected={corrected}
+            receiver={nameReceiver(corrected.about)}
+            onUndo={() => void undo(corrected)}
+            onPass={() => {
+              setCorrected(null);
+              void pass(corrected.text, [], corrected.about);
+            }}
+          />
+        )}
         {chatId && chat.resumesAt && project?.state !== "paused" && (
           <p className="notice choice">
             <span>{texts.home.resumesAt(formatMoment(chat.resumesAt, language))}</span>
@@ -1104,8 +1177,17 @@ export function Talk(props: TalkProps) {
             focusOn={aim}
             proposal={aim?.proposal}
             about={
-              <PartList parts={about.parts} offer={props.offer} onAdd={addPart} onRemove={takeOut}>
-                {!about.said && receiverLine}
+              <PartList
+                parts={about.parts}
+                offer={props.offer}
+                alike={alike}
+                onAdd={(...parts) => {
+                  add(...parts);
+                  setAim({});
+                }}
+                onRemove={takeOut}
+              >
+                {!about.said && (receiverLine ?? (corrects && <p className="receiver dim small">{texts.replies.corrects(null)}</p>))}
               </PartList>
             }
             onStop={() => chatId && stopChat(chatId).catch(report)}
@@ -1178,8 +1260,8 @@ export function Talk(props: TalkProps) {
           condition={condition}
           chatId={chatId!}
           name={person.name}
-          onRewrite={
-            canChange(conditionList) ? (what) => succeeds(rewriteCondition(chatId!, condition.id, what)) : undefined
+          onChange={
+            canChange(conditionList) ? (change) => succeeds(changeCondition(chatId!, condition.id, change)) : undefined
           }
           onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
           onClose={() => setBeside(null)}

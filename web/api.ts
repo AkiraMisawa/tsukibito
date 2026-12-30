@@ -1,4 +1,4 @@
-import type { LookChange } from "../shared/diagram.ts";
+import type { Correction, LookChange } from "../shared/diagram.ts";
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
@@ -16,8 +16,9 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Checkup } from "../shared/checkups.ts";
+import type { EvidenceDetails } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
-import type { PagePart, Reply } from "../shared/inquiries.ts";
+import type { FilePart, PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { AppEdit } from "../shared/operations.ts";
@@ -529,6 +530,19 @@ export async function changeLook(id: string, file: string, change: LookChange): 
   await send("POST", `${projectPath(id)}/look`, { file, ...change });
 }
 
+/** Has a small model change diagrams. null if somebody has to do it who knows more */
+export async function correctDiagrams(
+  id: string,
+  wish: { text: string; parts: FilePart[]; model: string; chat?: string },
+  signal: AbortSignal,
+): Promise<Correction | null> {
+  return (await send("POST", `${projectPath(id)}/corrections`, wish, signal)).json();
+}
+
+export async function undoCorrection(id: string, { files, looks }: Correction): Promise<void> {
+  await send("POST", `${projectPath(id)}/corrections/undo`, { files, looks });
+}
+
 export async function fetchOutside(id: string): Promise<Outside> {
   return (await request(`${projectPath(id)}/outside`)).json();
 }
@@ -713,8 +727,14 @@ export async function addCondition(chatId: string, what: string): Promise<void> 
   await send("POST", `/api/chats/${chatId}/conditions`, { what });
 }
 
-export async function rewriteCondition(chatId: string, condition: string, what: string): Promise<void> {
-  await send("PUT", `/api/chats/${chatId}/conditions/${condition}`, { what });
+/** Says one in other words, or how it has to be verified */
+export async function changeCondition(chatId: string, condition: string, change: { what: string } | { how: string }): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/conditions/${condition}`, change);
+}
+
+/** `id` is that of an `Evidence` */
+export async function fetchEvidence(id: string): Promise<EvidenceDetails> {
+  return (await request(`/api/evidence/${id}`)).json();
 }
 
 export async function dropCondition(chatId: string, condition: string): Promise<void> {

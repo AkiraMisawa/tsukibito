@@ -15,7 +15,7 @@ import { extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
-import { changeLook, isDiagram, type LookChange } from "../shared/diagram.ts";
+import { changeLook, isDiagram, type ChosenLook, type LookChange } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import {
   nameOf,
@@ -463,11 +463,22 @@ export class Projects {
   }
 
   /** How the user wants to see a diagram */
-  changeLook(id: string, file: string, change: LookChange): void {
+  changeLook(id: string, file: string, change: LookChange): ChosenLook {
     this.locate(id, file);
     const directory = this.#folder(id);
     const sources = this.#sources(directory);
-    this.#saveSources(directory, { ...sources, [file]: { ...sources[file], look: changeLook(sources[file]?.look, change) } });
+    const look = changeLook(sources[file]?.look, change);
+    this.#saveSources(directory, { ...sources, [file]: { ...sources[file], look } });
+    return look;
+  }
+
+  /** `look` is null for the usual one. */
+  putLookBack(id: string, file: string, look: ChosenLook | null): void {
+    this.locate(id, file);
+    const directory = this.#folder(id);
+    const sources = this.#sources(directory);
+    const { look: _, ...note } = sources[file] ?? {};
+    this.#saveSources(directory, { ...sources, [file]: { ...note, ...(look && { look }) } });
   }
 
   /** Brings an earlier version back for the user, as the newest one. */

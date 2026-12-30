@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import type { Task, TaskHelper, TaskMode } from "../shared/tasks.ts";
@@ -9,6 +9,7 @@ import { tasksLink, type TasksView } from "./place.ts";
 import { TaskFields } from "./TaskFields.tsx";
 import { GiveTask, HelpedTask } from "./TaskHelper.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
+import { useEscapeFrom } from "./useEscape.ts";
 import type { TaskActions } from "./useTaskActions.tsx";
 
 type Props = {
@@ -32,16 +33,19 @@ export function TaskPane(props: Props) {
   /** Counts how often to begin the fields again with what is saved */
   const [refused, setRefused] = useState(0);
   const { title, asker, doneAt, source, help } = task;
+  const pane = useRef<HTMLElement>(null);
+  useEscapeFrom(pane, tasksLink(view));
 
   return (
     <aside
       className={view === "calendar" ? "panel pane task-pane over" : "panel pane task-pane"}
       aria-label={texts.pane}
+      ref={pane}
     >
       <Edge of="pane" />
       <header>
         <h2 title={title}>{title}</h2>
-        <a className="plain" href={tasksLink(view)}>
+        <a className="plain" href={tasksLink(view)} title={`${texts.close} (Esc)`}>
           {texts.close}
         </a>
       </header>

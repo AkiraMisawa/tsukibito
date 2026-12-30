@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,9 @@ import type { Judgement, Order } from "../server/judge.ts";
 import { projectSchema } from "../server/projects.ts";
 import type { Tasks } from "../server/tasks.ts";
 import { addUsage, type Approval, type Decision, emptyChat, type RequestResult } from "../shared/chat.ts";
+import { localDay } from "../shared/days.ts";
+import type { Correction } from "../shared/diagram.ts";
+import type { FilePart } from "../shared/inquiries.ts";
 import { en } from "../shared/locales/en.ts";
 import type { Step } from "../shared/permissions.ts";
 import { explain } from "../shared/problems.ts";
@@ -97,6 +101,16 @@ export async function judge(step: Step, order: Order): Promise<Judgement> {
 /** What the app takes the words of a user for who was asked whether a page may be opened */
 export const readAnswer = (wrote: string): Promise<string> =>
   agent.judge.readAnswer({ kind: "page", url: "https://example.com/", site: "example.com" }, wrote, { id: "answer", model }, AbortSignal.timeout(60_000));
+
+/** What a small model changes in diagrams after the words of a user. null if it leaves that to an expert */
+export async function correct(project: string, text: string, ...parts: FilePart[]): Promise<Correction | null> {
+  const chat = randomUUID();
+  const correction = await agent.correctDiagrams(project, { text, parts, model, chat }, AbortSignal.timeout(60_000));
+  const month = localDay(new Date()).slice(0, "yyyy-mm".length);
+  const used = agent.usage.read(month).filter(({ chatId }) => chatId === chat);
+  for (const { model, ...usage } of used) total = addUsage(total, { ...usage, models: [model] });
+  return correction;
+}
 
 export type Outcome = {
   id: string;
