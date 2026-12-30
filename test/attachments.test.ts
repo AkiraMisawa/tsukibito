@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ChatSummary } from "../shared/chat.ts";
+import { nameOf, type SentFile, type ShownFile } from "../shared/projects.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert, write } from "./folders.ts";
 import {
@@ -81,6 +82,8 @@ const contents = () => readdirSync(join(home, "attachments"));
 const requestTo = async (expert: string) =>
   (await get<ChatSummary[]>("/api/chats")).find(({ request }) => request?.expert === expert)!.id;
 const messagesOf = async (id: string) => (await watchUntil(id, () => true)).messages;
+const sentFiles = (project: string) => get<SentFile[]>(`/api/projects/${project}/attached`);
+const addProject = async (name: string) => (await (await post("/api/projects", { name })).json()).id;
 
 test("opens the pages of a PDF that it needs", { tags: ["FILE-1", "FILE-3"] }, async () => {
   const pdf = makePdf(["Boxes: 96\nPears", "", ...Array(8).fill(`${"x".repeat(100)}\n`.repeat(30)), "Boxes: 120"]);
@@ -236,6 +239,98 @@ test("what is attached is kept in the project", { tags: ["PROJ-47"] }, async () 
   expect(await keep("count.csv")).toEqual({ file: "files/count.csv", version: 1, isNew: false });
   expect((await host.agent).projects.read(project, "files/count.csv")).toBe(csv(96));
   expect(await keep("other.csv")).toEqual({ error: { code: "note-not-found", detail: "other.csv" } });
+});
+
+test("what is attached to a message is open to the whole project", { tags: ["PROJ-54", "FILE-4", "FILE-6"] }, async () => {
+  addExpert("stock", "Stock");
+  const project = await addProject("Move the stock");
+  const content = csv(96);
+  const first = await say("Count the pears", { "count.csv": content, ".env": "TOKEN=1" }, { to: { project } });
+  const [sent, ...more] = await sentFiles(project);
+  expect(more).toEqual([]);
+  const file = `attached/${createHash("sha256").update(content).digest("hex").slice(0, 8)}/count.csv`;
+  expect(sent).toEqual({ file, size: content.length, isImage: false, chatId: first, attachedAt: expect.stringMatching(/^2\d{3}-.*Z$/) });
+
+  // tsukibito finds it by its name or by the conversation, reads it, and hands it on.
+  const look = (args: object, by = MANAGER): Call => ({ by, name: "read_from_project", args });
+  const calls = [
+    look({ words: "COUNT pears" }),
+    look({ words: "apples" }),
+    { by: MANAGER, name: "read_request", args: { id: first } },
+    look({ file, words: "boxes" }),
+    read({ name: file }, MANAGER),
+    ask(MANAGER, "stock", { files: [file] }),
+  ];
+  const other = await say("Compare", {}, { to: { project }, calls });
+  const [begin, listed, nothing, said, found, opened] = sentTo("Compare");
+  expect(begin).toContain("attachments of this project");
+  expect(begin).not.toContain("count.csv");
+  expect(listed).toMatch(new RegExp(`- ${file}: attached on 2\\d{3}-\\d\\d-\\d\\d in .{1,3}Count the pears`));
+  expect(nothing).toContain("Nothing found");
+  expect(said).toContain(`<attached-file name=\\"${file}\\"`);
+  expect(said).not.toContain(".env");
+  expect(found).toContain("[page 1] Boxes: 96");
+  expect(opened).toContain("(page 1 to 5 of 8. Go on with page 6)");
+  const request = await requestTo("stock");
+  expect(await messagesOf(request)).toMatchObject([{ files: ["count.csv"] }, {}]);
+
+  // An expert who gets it this way can work with it at once.
+  const calledUp = [look({ file }, STOCK), { by: STOCK, ...findIn(content) }];
+  await say("Count them", {}, { to: { project, expert: "stock" }, calls: calledUp });
+  const [, answered] = sentTo("Count them");
+  expect(answered).toContain(JSON.stringify(placeOf(content)).slice(1, -1));
+  expect(lastAnswer()).toContain("Boxes: 96");
+
+  // It is there once, and stays as long as one of them has it.
+  expect(contents()).toHaveLength(2);
+  expect(await sentFiles(project)).toEqual([sent]);
+  await app.request(`${ORIGIN}/api/chats/${first}`, { method: "DELETE" });
+  expect(await sentFiles(project)).toMatchObject([{ file, chatId: other }]);
+  expect(contents()).toHaveLength(1);
+});
+
+test("the screen gets what is attached as its kind", { tags: ["PROJ-54"] }, async () => {
+  const project = await addProject("Move the stock");
+  const files = { "note.txt": JAPANESE_TEXT_IN_SHIFT_JIS, "count.pdf": makePdf(["96 boxes"]), "shelf.png": PNG };
+  await say("Look", files, { to: { project } });
+  const seen = (await sentFiles(project)).map(async ({ file, isImage }) => {
+    const query = new URLSearchParams({ file });
+    const { text } = await get<ShownFile>(`/api/projects/${project}/file?${query}`);
+    const copy = await app.request(`${ORIGIN}/api/projects/${project}/copy?${query}`);
+    return [nameOf(file), { text, isImage, type: copy.headers.get("content-type"), size: (await copy.bytes()).length }];
+  });
+  const type = "application/octet-stream";
+  expect(Object.fromEntries(await Promise.all(seen))).toEqual({
+    "note.txt": { text: JAPANESE_TEXT, isImage: false, type, size: Buffer.byteLength(JAPANESE_TEXT) },
+    "count.pdf": { text: null, isImage: false, type, size: files["count.pdf"].length },
+    "shelf.png": { text: null, isImage: true, type: "image/png", size: PNG.length },
+  });
+});
+
+test("nobody outside of the project gets it, and no secrets go around", { tags: ["PROJ-54", "FILE-6"] }, async () => {
+  const project = await addProject("Move the stock");
+  const id = await say("Keep this", { "count.csv": csv(96), ".env": `${"TOKEN=1\n".repeat(4000)}` }, { to: { project } });
+  const [{ file }] = (await sentFiles(project)) as [SentFile];
+  const secret = `attached/${createHash("sha256").update("TOKEN=1\n".repeat(4000)).digest("hex").slice(0, 8)}/.env`;
+  const elsewhere = await addProject("Count the pears");
+  for (const to of [{}, { project: elsewhere }]) {
+    const calls = [read({ name: file }), { name: "read_request", args: { id } }];
+    await say("Read it", {}, { to, calls });
+    expect(sentTo("Read it")[1]).toContain("There are none");
+    expect(lastAnswer()).not.toContain("count.csv");
+  }
+  expect(await sentFiles(elsewhere)).toEqual([]);
+  await say("Read it", {}, { to: { project }, calls: [read({ name: secret })] });
+  expect(lastAnswer()).toContain("There are none");
+  for (const [one, wanted] of [[elsewhere, file], [project, secret], [project, "attached/"]]) {
+    const response = await app.request(`${ORIGIN}/api/projects/${one}/file?${new URLSearchParams({ file: wanted! })}`);
+    expect(response.status).toBe(404);
+  }
+
+  // It moves with its conversation.
+  await put(`/api/chats/${id}/project`, { project: elsewhere });
+  expect(await sentFiles(project)).toEqual([]);
+  expect(await sentFiles(elsewhere)).toMatchObject([{ file, chatId: id }]);
 });
 
 test("what was attached on the days before can be opened and passed on", { tags: ["CHAT-16", "FILE-4"] }, async () => {

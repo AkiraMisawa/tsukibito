@@ -206,7 +206,7 @@ Drop files or folders on the list to add them, or press **Add**:
 
 The desktop app knows where a dropped file is. A browser doesn't tell it: there you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
 
-What is attached to a message goes into the project with a click on **Keep in the project** beside its name.
+What you attach to a message is open to all conversations of the project, so you can go on with it in another one without attaching it again. It is at the end of the list under **From your messages**, with the conversation that it came with. It goes away with that conversation, unless you press **Keep in the project** there or beside its name in the message. A file that usually holds secrets, such as `.env`, stays in its conversation.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 

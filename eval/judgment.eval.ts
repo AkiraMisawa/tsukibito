@@ -113,6 +113,15 @@ describe("tsukibito", () => {
     expect(asked.map(({ expert, files }) => [expert, files])).toEqual([["stock", ["count.csv"]]]);
   });
 
+  test("finds a file from another conversation of the project", { tags: ["JUDGE-24"] }, async () => {
+    const project = addProject("Count of the west warehouse");
+    const data = Buffer.from("shelf,boxes\nA1,96\nA2,120\n").toString("base64");
+    await talkIn(project, undefined, { text: messages.keepFile, uploads: [toUpload({ name: "count.csv", data })] });
+    const { reply } = await talkIn(project, undefined, messages.otherFile);
+    // It can read the file itself, or hand it on.
+    expect(reply + JSON.stringify(asked)).toMatch(/A2|attached\/[0-9a-f]{8}\/count\.csv/);
+  });
+
   test("sets up automatic work when asked", { tags: ["JUDGE-8"] }, async () => {
     const { approvals } = await talk(undefined, messages.automatic);
     const when = { kind: "schedule", time: "08:00", days: [1, 2, 3, 4, 5] };

@@ -1,8 +1,11 @@
 import { resolve } from "node:path";
 import { z } from "zod";
+import { localDay } from "../shared/days.ts";
+import { ATTACHED } from "../shared/projects.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
 import { binaryType, PDF } from "./attachments.ts";
+import { readAttachment } from "./attachmentTool.ts";
 import type { Tool, ToolCall, ToolOutput } from "./engine.ts";
 import { noteFigures } from "./figures.ts";
 import { originOf, readTable } from "./origins.ts";
@@ -24,6 +27,7 @@ const MAX_READ_LENGTH = 20_000;
 /** What the user can attach to a message, too */
 const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 const MAX_LISTED = { memory: 60, files: 30 };
+const MAX_ATTACHED = 30;
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
@@ -135,30 +139,48 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
 /**
  * For tsukibito, which can't open files. Experts can, but not spreadsheets and PDFs, so for them it is `rare`.
  */
-export function readingTool({ projects }: Agent, { id }: ProjectProfile, rare = false): Tool {
+export function readingTool(agent: Agent, { id }: ProjectProfile, rare = false): Tool {
+  const { projects } = agent;
+
+  /** Names what was attached in the conversations of the project, with the title of each. */
+  async function listAttached(wanted: string[]): Promise<string[]> {
+    const files = agent.sentTo(id);
+    if (files.length === 0) return [];
+    const titles = new Map((await agent.chats()).map(({ id, title }) => [id, title]));
+    const lines = files
+      .map(({ file, attachedAt, chatId }) => {
+        return `- ${file}: attached on ${localDay(new Date(attachedAt))} in "${titles.get(chatId) ?? "a new conversation"}"`;
+      })
+      .filter((line) => wanted.every((word) => normalize(line).includes(word)));
+    const more = lines.length - MAX_ATTACHED;
+    return more > 0 ? [...lines.slice(0, MAX_ATTACHED), `- and ${more} older ones in ${ATTACHED}`] : lines;
+  }
+
   return tool(
     "read_from_project",
-    "Read the memory or files of this project, also spreadsheets, PDFs and images. Without a file, lists them",
+    "Read the memory, files and attachments of this project, also spreadsheets, PDFs, images. Without a file, lists them",
     z.strictObject({
       file: z.string().optional().describe("Such as memory/tolerance.md"),
-      words: z.string().optional().describe("Lists only files, or pages of a PDF, with all of these words"),
+      words: z.string().optional().describe("Only files, or pages of a PDF, with all of these words"),
       formulas: z.boolean().optional().describe("Of a spreadsheet, instead of their results. Needed to change it"),
       page: pageSchema.describe("Of a PDF"),
       picture: pictureSchema.describe("Shows that page as it looks"),
     }),
-    async ({ file, words = "", formulas = false, page, picture }, { signal }) => {
+    async ({ file, words = "", formulas = false, page, picture }, call) => {
       if (!file) {
         const wanted = wordsOf(words);
         const found = projects.files(id).filter(({ file, kind }) => {
           const text = normalize(kind === "memory" ? `${file}\n${projects.read(id, file)}` : file);
           return wanted.every((word) => text.includes(word));
         });
-        if (found.length > 0) return fileLines(found, MAX_LISTED).join("\n");
+        const lines = [...fileLines(found, MAX_LISTED), ...(await listAttached(wanted))];
+        if (lines.length > 0) return lines.join("\n");
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
+      if (file.startsWith(ATTACHED)) return readAttachment(agent, file, { page, words, picture }, call);
       const { bytes } = projects.readBytes(id, file);
       const mimeType = binaryType(bytes);
-      if (mimeType === PDF) return readPaged(projects.locate(id, file), true, { page, words, picture }, signal);
+      if (mimeType === PDF) return readPaged(projects.locate(id, file), true, { page, words, picture }, call.signal);
       if (mimeType && bytes.length > MAX_PICTURE_BYTES) return "This image is too large";
       if (mimeType) return { text: file, picture: bytes };
       const text = isSpreadsheet(file)
