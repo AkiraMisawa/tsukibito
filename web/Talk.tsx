@@ -908,6 +908,7 @@ export function Talk(props: TalkProps) {
             >
               <ApprovalCard
                 approval={approval}
+                chatId={chatId!}
                 onAnswer={(decision) =>
                   void answerApproval(chatId!, approval.id, decision).then(onChange).catch(report)
                 }

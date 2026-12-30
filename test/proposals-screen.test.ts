@@ -38,8 +38,8 @@ test("the user chooses files of an expert and gets to the pull request", { tags:
   expect(await facts.isChecked()).toBe(true);
   expect(await file("stock/EXPERT.md").isDisabled()).toBe(true);
   await sharing().getByText("This looks personal: kim@example.com").waitFor();
-  await sharing().getByText("stock/knowledge/facts.md", { exact: true }).click();
-  await sharing().getByText("+Ask kim@example.com").waitFor();
+  await sharing().locator("summary").filter({ hasText: "facts.md" }).click();
+  await sharing().locator("[data-line]", { hasText: "Ask kim@example.com" }).waitFor();
   await facts.click();
   await button("Open a pull request with 3 files").click();
 

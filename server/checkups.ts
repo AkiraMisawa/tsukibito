@@ -134,7 +134,7 @@ export class Checkups {
 /** The files of a change that show a new part of its repository. `all` are the files that it has with the change. */
 export function newParts(files: FileChange[], all: string[]): string[] {
   const kindOf = (path: string) => USUAL_FOR.findIndex(([shows]) => shows.test(path.slice(path.lastIndexOf("/") + 1)));
-  const added = files.filter(({ path, content }) => !NO_PARTS.test(path) && content?.startsWith("new file") && kindOf(path) !== -1);
+  const added = files.filter(({ path, state }) => !NO_PARTS.test(path) && state === "added" && kindOf(path) !== -1);
   return added.flatMap(({ path }) => {
     const folder = dirname(path);
     const beside = all.filter((other) => other !== path && kindOf(other) === kindOf(path));

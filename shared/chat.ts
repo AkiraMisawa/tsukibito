@@ -269,20 +269,20 @@ type InRepository = {
 /** What changes in a file */
 export type FileChange = {
   path: string;
+  state: "added" | "changed" | "deleted";
   /** Lines */
   added: number;
   removed: number;
+  /** The hashes to get its texts with, null where the file doesn't exist. null for a file that isn't text */
+  texts: ChangedText | null;
   /** The difference with its marks at the start of the lines. null if it is too long to show */
   content: string | null;
 };
 
 /** A file that is different in a copy */
-export type ChangedFile = Pick<FileChange, "path" | "added" | "removed"> & {
+export type ChangedFile = Omit<FileChange, "content"> & {
   /** How many changes there are in it. Lines that follow each other count as one */
   count: number;
-  state: "added" | "changed" | "deleted";
-  /** The hashes to get its texts with, null where the file doesn't exist. null for a file that isn't text */
-  texts: ChangedText | null;
 };
 
 /** A file before and after its change. null where it doesn't exist */

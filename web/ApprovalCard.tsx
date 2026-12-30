@@ -7,9 +7,14 @@ import { useLanguage, useTexts } from "./language.ts";
 import { Said } from "./Said.tsx";
 import { describeTrigger } from "./triggerTexts.ts";
 
-type Props = { approval: Approval; onAnswer: (decision: Decision) => void };
+type Props = {
+  approval: Approval;
+  /** The conversation that it belongs to */
+  chatId: string;
+  onAnswer: (decision: Decision) => void;
+};
 
-export function ApprovalCard({ approval, onAnswer }: Props) {
+export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
   const { doubt, eachTime, isFinal, below } = approval;
@@ -25,7 +30,7 @@ export function ApprovalCard({ approval, onAnswer }: Props) {
       <h3>{ask(approval, allTexts)}</h3>
       {subject && <p className="subject">{subject}</p>}
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
-      <Content question={approval} />
+      <Content question={approval} chatId={chatId} />
       <div className="choices">
         <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer(isForRequest ? "session" : "once")}>
           {isForRequest ? texts.allowForRequest : allow}
@@ -159,7 +164,7 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
   }
 }
 
-function Content({ question }: { question: Question }) {
+function Content({ question, chatId }: { question: Question; chatId: string }) {
   const texts = useTexts();
   const language = useLanguage();
   switch (question.kind) {
@@ -221,7 +226,7 @@ function Content({ question }: { question: Question }) {
         </>
       );
     case "change":
-      return <ProposedChange proposal={question} />;
+      return <ProposedChange chatId={chatId} proposal={question} />;
     case "trigger":
       return (
         <>

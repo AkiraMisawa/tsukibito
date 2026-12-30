@@ -1726,9 +1726,26 @@ blockquote > code {
   cursor: pointer;
 }
 
+.changed-files summary > span {
+  display: inline-grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: center;
+  /* The triangle has the rest. */
+  width: calc(100% - 1.25rem);
+  min-height: var(--control);
+  color: var(--ink);
+  vertical-align: middle;
+}
+
 .changed-files .content {
   max-height: 24rem;
   margin-top: 6px;
+}
+
+/* The library has its own room around the lines. */
+.changed-files .drawn {
+  padding: 0;
 }
 
 .changed-files details > p {
@@ -1737,6 +1754,7 @@ blockquote > code {
 
 .chosen-file {
   display: grid;
+  justify-self: stretch;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0 12px;
   align-items: start;
@@ -1749,11 +1767,11 @@ blockquote > code {
 .chosen-file > input {
   width: 1rem;
   height: 1rem;
-  margin: 4px 0 0;
+  margin: calc((var(--control) - 1rem) / 2) 0 0;
   accent-color: var(--act);
 }
 
-.chosen-file small {
+.chosen-file > div > small {
   display: block;
 }
 
@@ -2888,7 +2906,7 @@ footer.sending {
   font-style: normal;
 }
 
-.changes .kind {
+.kind {
   color: var(--dim);
   font: 400 var(--small) var(--mono);
   text-align: center;

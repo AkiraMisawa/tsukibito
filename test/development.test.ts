@@ -1048,15 +1048,16 @@ test("the user sees every kind of change", { tags: ["DEV-7"] }, async () => {
   writeFileSync(copy("old encoding.txt"), JAPANESE_TEXT_IN_SHIFT_JIS);
   await restartWith({ words: ["ok"], calls: [propose()] });
   const { questions } = await talk(id, "deny");
-  expect((questions[0] as { files: FileChange[] }).files).toEqual([
+  expect((questions[0] as { files: FileChange[] }).files).toMatchObject([
     {
       path: "gone.txt",
+      state: "deleted",
       added: 0,
       removed: 2,
       content: "deleted file mode 100644\n@@ -1,2 +0,0 @@\n---- a line\n-index b",
     },
-    { path: "long.txt", added: 20_000, removed: 0, content: null },
-    { path: "old encoding.txt", added: 1, removed: 0, content: expect.stringContaining(JAPANESE_TEXT) },
-    { path: "picture.bin", added: 0, removed: 0, content: expect.stringContaining("Binary files") },
+    { path: "long.txt", state: "added", added: 20_000, removed: 0, content: null },
+    { path: "old encoding.txt", state: "added", added: 1, removed: 0, content: expect.stringContaining(JAPANESE_TEXT) },
+    { path: "picture.bin", state: "added", added: 0, removed: 0, texts: null, content: expect.stringContaining("Binary files") },
   ]);
 });

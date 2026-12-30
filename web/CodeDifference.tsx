@@ -1,24 +1,11 @@
-import {
-  createCSSVariablesTheme,
-  i18n,
-  parseDiffFromFile,
-  processFile,
-  registerCustomTheme,
-  type SelectedLineRange,
-} from "@pierre/diffs";
+import { parseDiffFromFile, processFile, type SelectedLineRange } from "@pierre/diffs";
 import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFile, ChangedText, Compared } from "../shared/chat.ts";
 import { fetchTexts } from "./api.ts";
 import { rootOf } from "./differenceLines.ts";
-import { useLanguage, useTexts } from "./language.ts";
-
-const THEME = "tsukibito";
-registerCustomTheme(
-  THEME,
-  () => Promise.resolve(createCSSVariablesTheme({ name: THEME, variablePrefix: "--code-" })),
-  "diffs",
-);
+import { LOOK, useLibraryTexts } from "./differenceLook.ts";
+import { useTexts } from "./language.ts";
 
 type Props = {
   chatId: string;
@@ -42,17 +29,12 @@ export default function CodeDifference(props: Props) {
   const { chatId, repository, file, split, onError } = props;
   const latest = useRef(props);
   latest.current = props;
-  const language = useLanguage();
   const { changes: texts, parts } = useTexts();
   const { path } = file;
   const { before = null, after = null } = file.texts ?? {};
   const [shown, setShown] = useState<{ hashes: ChangedText; texts: Compared | null } | null>(null);
 
-  useLayoutEffect(() => {
-    const { unchanged, showAll, showLine, noNewline } = texts;
-    const messages = { unmodifiedLines: unchanged, expandAll: showAll, expandLine: showLine, noNewlineAtEndOfFile: noNewline };
-    i18n.set({ locale: language, messages });
-  }, [language]);
+  useLibraryTexts();
 
   useEffect(() => {
     if (!file.texts) return;
@@ -94,14 +76,8 @@ export default function CodeDifference(props: Props) {
   // The library draws everything again when one of these is new.
   const options = useMemo<FileDiffProps<undefined, undefined>["options"]>(
     () => ({
-      theme: { light: THEME, dark: THEME },
-      themeType: "system",
+      ...LOOK,
       diffStyle: split ? "split" : "unified",
-      disableFileHeader: true,
-      overflow: "wrap",
-      hunkSeparators: "line-info",
-      diffIndicators: "classic",
-      lineDiffType: "word-alt",
       // A line that says that two lines are hidden is no shorter than these.
       collapsedContextThreshold: 4,
       enableGutterUtility: true,
