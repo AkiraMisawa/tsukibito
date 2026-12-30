@@ -938,18 +938,18 @@ li:nth-child(3n) .eyes {
   margin: 0.05rem 0 0;
 }
 
-.trial-box {
+:is(.trial-box, .condition-box) {
   padding: 6px 10px 8px;
   border: 1px solid var(--edge);
   border-radius: var(--corner);
   background: var(--card);
 }
 
-.trial-box > p {
+:is(.trial-box, .condition-box) > p {
   margin: 0 0 4px;
 }
 
-.trial-box ul {
+:is(.trial-box, .condition-box) ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -961,7 +961,7 @@ li:nth-child(3n) .eyes {
   color: var(--alert);
 }
 
-.trial-box button {
+:is(.trial-box, .condition-box) li button {
   justify-self: start;
   min-height: 0;
   padding: 0;
@@ -972,8 +972,58 @@ li:nth-child(3n) .eyes {
   text-align: left;
 }
 
-.trial-box button:is(:hover, [aria-current="true"]) {
+:is(.trial-box, .condition-box) li button:is(:hover, [aria-current="true"]) {
   text-decoration: underline;
+}
+
+/* Like the steps, below the text of whoever names them */
+.condition-box {
+  margin-left: calc(2rem + 10px);
+}
+
+.condition-box li {
+  display: grid;
+  padding: 3px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.condition-box small {
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+.condition-box form {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.condition-box form input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--control);
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+}
+
+.condition-box > p:last-child:not(:first-child) {
+  margin: 4px 0 0;
+}
+
+.panel.condition h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.panel.condition .scroll > p {
+  margin: 0 0 8px;
 }
 
 /* The current one, above the input */
@@ -3216,16 +3266,16 @@ diffs-container {
 }
 
 /* The conversation stays where it is below, so that it comes back at the same place. */
-.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes, .condition)) {
   position: relative;
 }
 
-.with-panel:has(> .whole, > .pane > :is(.browser, .changes)) > .half:not(.pane) {
+.with-panel:has(> .whole, > .pane > :is(.browser, .changes, .condition)) > .half:not(.pane) {
   visibility: hidden;
 }
 
-/* A browser or changes beside a thread in a pane need the room, too. */
-.panel.pane:is(.whole, :has(> .browser, > .changes)) {
+/* What stands beside a thread in a pane needs the room, too. */
+.panel.pane:is(.whole, :has(> .browser, > .changes, > .condition)) {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -3233,7 +3283,7 @@ diffs-container {
   border-left: 0;
 }
 
-:is(.whole, :has(> .browser, > .changes)) > .edge {
+:is(.whole, :has(> .browser, > .changes, > .condition)) > .edge {
   display: none;
 }
 
@@ -6270,7 +6320,7 @@ i.automatic {
     --width: var(--file-width, 720px);
   }
 
-  .panel.pane:is(.whole, :has(> .browser, > .changes)) {
+  .panel.pane:is(.whole, :has(> .browser, > .changes, > .condition)) {
     width: 100%;
   }
 }

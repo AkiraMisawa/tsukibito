@@ -11,7 +11,7 @@ type Props = {
   /** Whether nothing may be left of it */
   required?: boolean;
   /** Whether somebody has changed it since, so that it can't be saved any more */
-  isOutdated: boolean;
+  isOutdated?: boolean;
   /** Says itself what goes wrong, and returns whether it worked. */
   onSave: (text: string) => Promise<boolean>;
   onCancel: () => void;

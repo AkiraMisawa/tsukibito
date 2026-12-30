@@ -1,4 +1,5 @@
 import type { PendingReplies, RequestOrigin } from "../shared/chat.ts";
+import type { ConditionList } from "../shared/conditions.ts";
 import type { Problem } from "../shared/problems.ts";
 import { isMeant } from "../shared/requestId.ts";
 import type { Steps } from "../shared/steps.ts";
@@ -65,6 +66,8 @@ export type RequestRecord = {
   /** One line of what the expert has written last */
   gist?: string;
   steps?: Steps;
+  /** What has to hold before its work counts as done, also of work that is over */
+  conditions?: ConditionList[];
   done: boolean;
   /** One line */
   conclusion?: string;
@@ -72,14 +75,16 @@ export type RequestRecord = {
 
 /**
  * How a request ended the last time doesn't count any more once it goes on. The steps do as long as
- * it wasn't done.
+ * it wasn't done, and what has to hold also as long as one of its pull requests is open.
  */
-export function goOn(record: RequestRecord): RequestRecord {
+export function goOn(record: RequestRecord, isOpen: boolean): RequestRecord {
+  const isOver = record.done && !isOpen;
   return {
     ...record,
     ...{ done: false, stopped: undefined, problem: undefined, gist: undefined },
     ...{ unread: undefined, unopened: undefined, tidied: undefined },
     steps: record.done ? undefined : record.steps,
+    conditions: isOver ? record.conditions?.map((list) => ({ ...list, over: true })) : record.conditions,
   };
 }
 

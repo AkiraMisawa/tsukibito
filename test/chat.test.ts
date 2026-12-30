@@ -15,10 +15,12 @@ import { toUpload } from "../server/attachments.ts";
 import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
+import { Conditions } from "../server/conditions.ts";
 import { JudgedSteps } from "../server/judgedSteps.ts";
 import { Offers } from "../server/offers.ts";
 import type { Verdict } from "../server/permissions.ts";
 import { PermissionStore } from "../server/permissionStore.ts";
+import { Requests } from "../server/requests.ts";
 import type { OpenCopy } from "../server/openCopies.ts";
 import { SecretGuard } from "../server/secretGuard.ts";
 import { type Question, type ChatState, type ChatSummary, emptyChat } from "../shared/chat.ts";
@@ -263,6 +265,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     secrets: new SecretGuard(home, host.config, () => {}),
     judged,
     offers: new Offers(join(home, "offers.json"), judged, permissions),
+    conditions: new Conditions(new Requests(join(home, "requests.json")), () => {}),
     onOpened: () => {},
     // Only the user decides.
     judge: { active: false } as Judge,
