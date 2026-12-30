@@ -29,7 +29,7 @@ describe("config", () => {
         days: [1, 2, 3, 4, 5],
         buffer: 90,
       },
-      brief: { notify: true, time: "08:30", parts: ["decisions", "time", "ended", "today"] },
+      brief: { notify: true, time: "08:30", parts: ["decisions", "week", "time", "ended", "today"] },
       diagramsForWork: { notes: true, tech: true, charts: false, colours: "none", direction: "fit", size: "medium" },
       diagramsToShow: { notes: true, tech: false, charts: true, colours: "main", direction: "fit", size: "medium" },
       diagramWishes: "",

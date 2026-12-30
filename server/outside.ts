@@ -18,6 +18,8 @@ const MAX_SHOWN_CHARACTERS = 200_000;
 /** Of a copy. A larger file is better used where it is */
 export const MAX_COPY_BYTES = 100 * 1024 * 1024;
 
+type ReadFile = { name: string; size: number; modifiedAt: string; bytes: Buffer | null };
+
 /** Looks at what the user has outside of the app. A folder that doesn't answer holds up nothing else. */
 export class Outside {
   readonly #folders = new Folders();
@@ -58,6 +60,19 @@ export class Outside {
     const text = found.size > MAX_SHOWN_BYTES ? null : decodeText(await readFile(path));
     const shown = text && text.slice(0, MAX_SHOWN_CHARACTERS);
     return { path, parent, ...found, text: shown, cut: shown !== text };
+  }
+
+  /** What is at a path. null also if that doesn't answer */
+  async kindOf(path: string): Promise<Look["kind"] | null> {
+    return (await this.#look(path))?.kind ?? null;
+  }
+
+  /** Reads a file. `bytes` is null for a larger one. Without `most`, that is one too large to be shown. */
+  async read(path: string, most = MAX_SHOWN_BYTES): Promise<ReadFile> {
+    const found = await this.#folders.look(path);
+    if (found?.kind !== "file") throw new UserError("origin-missing", path, 404);
+    const { size, modifiedAt } = found;
+    return { name: basename(path), size, modifiedAt, bytes: size > most ? null : await readFile(path) };
   }
 
   /** Adds a copy of a file to a project. Throws for a folder. */

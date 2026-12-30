@@ -1,3 +1,4 @@
+import type { FileBeside, NamedFiles } from "../shared/namedFiles.ts";
 import type { Correction, LookChange } from "../shared/diagram.ts";
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
@@ -52,6 +53,7 @@ import type { Personal, Sharing, Unshared } from "../shared/sharing.ts";
 import type { Task, TaskDraft, TaskEdit, TaskHelper, TaskMode, TaskView } from "../shared/tasks.ts";
 import type { TriggerDraft, Triggers } from "../shared/triggers.ts";
 import type { UsageReport } from "../shared/usage.ts";
+import type { Week } from "../shared/week.ts";
 
 class RequestError extends Error {
   readonly problem: Problem;
@@ -408,6 +410,11 @@ export async function pauseTriggers(paused: boolean): Promise<void> {
 /** `month` is yyyy-mm. */
 export async function fetchUsage(month: string): Promise<UsageReport> {
   return (await request(`/api/usage?${new URLSearchParams({ month })}`)).json();
+}
+
+/** The week that a day is in */
+export async function fetchWeek(day: string): Promise<Week> {
+  return (await request(`/api/week?${new URLSearchParams({ day })}`)).json();
 }
 
 export async function fetchModels(): Promise<Models> {
@@ -816,6 +823,19 @@ export async function allowStopped(chatId: string, ids: string[], text: string, 
 export async function fetchChecks(chatId: string): Promise<Judged[]> {
   return (await request(`/api/chats/${chatId}/judged-steps`)).json();
 }
+
+/** Finds out which of the names in a conversation are files that the app can show. */
+export async function findNamedFiles(chatId: string, names: string[]): Promise<NamedFiles> {
+  return (await send("POST", `/api/chats/${chatId}/named-files`, { names })).json();
+}
+
+export async function fetchNamedFile(chatId: string, name: string): Promise<FileBeside> {
+  return (await request(`/api/chats/${chatId}/named-file?${new URLSearchParams({ name })}`)).json();
+}
+
+/** The same as it is */
+export const namedCopyLink = (chatId: string, name: string) =>
+  `/api/chats/${chatId}/named-file/copy?${new URLSearchParams({ name })}`;
 
 /** A changed file of a copy, before and after. null if it can't be shown */
 export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<Compared | null> {

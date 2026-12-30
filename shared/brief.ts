@@ -1,14 +1,15 @@
 import type { ChatSummary } from "./chat.ts";
 import { needsUser, stateOf } from "./chatState.ts";
-import { localDay, minutesOf } from "./days.ts";
-import { makePlan, nextWorkday, putOff, type Shortage, type Situation } from "./plan.ts";
+import { addDays, localDay, minutesOf, mondayOf } from "./days.ts";
+import { isWorkday, makePlan, nextWorkday, putOff, type Shortage, type Situation } from "./plan.ts";
 import type { Task } from "./tasks.ts";
+import type { LastWeek } from "./week.ts";
 
 // What tsukibito tells the user at the beginning of a day. It is put together from what the app knows,
 // so no model is asked.
 
 /** What it can be about, in this order. The user chooses in the settings */
-export const briefParts = ["decisions", "time", "ended", "today"] as const;
+export const briefParts = ["decisions", "week", "time", "ended", "today"] as const;
 export type BriefPart = (typeof briefParts)[number];
 
 /** Conversations and tasks have their ids here, because the screen shows how they stand now. */
@@ -33,6 +34,8 @@ export type Brief = {
   /** How many tasks the plan has for the day, and when it ends them, in minutes since midnight */
   tasks: { count: number; end: number } | null;
   meetings: { count: number; first: { title: string; from: number } } | null;
+  /** What came of the week before, on the first working day of a week. A brief from before the app told that has none */
+  lastWeek?: LastWeek | null;
 };
 
 type Known = {
@@ -40,9 +43,20 @@ type Known = {
   tasks: Task[];
   situation: Situation;
   parts: BriefPart[];
+  /** Of the week that `weekToTell` names */
+  lastWeek: LastWeek | null;
 };
 
-export function composeBrief({ chats, tasks, situation, parts }: Known): Brief {
+/** The first day of the week that the brief looks back on: the one before, on the first working day of a week */
+export function weekToTell(situation: Situation): string | null {
+  const today = localDay(situation.now);
+  const monday = mondayOf(today);
+  const before = Array.from({ length: 6 }, (_, count) => addDays(monday, count)).filter((day) => day < today);
+  const isFirst = isWorkday(today, situation) && !before.some((day) => isWorkday(day, situation));
+  return isFirst ? addDays(monday, -7) : null;
+}
+
+export function composeBrief({ chats, tasks, situation, parts, lastWeek }: Known): Brief {
   const { now, meetings } = situation;
   const today = localDay(now);
   const threads = chats.filter(({ request }) => !request?.helps);
@@ -69,6 +83,7 @@ export function composeBrief({ chats, tasks, situation, parts }: Known): Brief {
     working: threads.filter((chat) => ["working", "queued"].includes(stateOf(chat) ?? "")).map(({ id }) => id),
     tasks: last ? { count: new Set(blocks.map(({ task }) => task)).size, end: last.to } : null,
     meetings: first ? { count: next.length, first: { title: first.title, from: first.from } } : null,
+    lastWeek,
   };
 }
 
