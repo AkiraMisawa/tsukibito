@@ -1,5 +1,6 @@
 // The app in a window of its own, with the server in the same process
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   app,
@@ -22,6 +23,7 @@ import type { Host } from "../server/host.ts";
 import { serveApp } from "../server/serve.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
+import { writeEntries } from "./entries.ts";
 import { useShellPath } from "./environment.ts";
 import { barsPicture, picture } from "./picture.ts";
 import { Updates } from "./updates.ts";
@@ -29,6 +31,8 @@ import { hideViews, openViewWith, pictureOf, placeView } from "./view.ts";
 
 const NAME = "tsukibito";
 const MAC = process.platform === "darwin";
+const WINDOWS = process.platform === "win32";
+const LINUX = !MAC && !WINDOWS;
 /** Links with other schemes could start any program. */
 const LINKS = /^(https?|mailto|vscode):/;
 
@@ -41,11 +45,14 @@ const texts = () => locales[host?.config.language ?? systemLanguage()].desktop;
 let host: Host | undefined;
 let window: BrowserWindow;
 export let tray: Tray | undefined;
+/** What the icon shows on Linux */
+export let trayMenu: Menu | undefined;
 /** Whether everything is ready for the end, or the computer is shutting down and doesn't wait */
 let ending = false;
 
 app.setPath("userData", join(home, "window"));
 app.setAppUserModelId(NAME);
+if (LINUX) app.setDesktopName(NAME);
 if (app.requestSingleInstanceLock() && !quits) {
   app.on("second-instance", (_, args) => (args.includes("--quit") ? void quit() : show()));
   app.whenReady().then(start).catch(fail);
@@ -54,7 +61,7 @@ if (app.requestSingleInstanceLock() && !quits) {
 }
 
 async function start(): Promise<void> {
-  if (MAC) useShellPath();
+  if (!WINDOWS) useShellPath();
   const variables = join(home, ".env");
   if (existsSync(variables)) process.loadEnvFile(variables);
   const { experts, models } = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
@@ -65,7 +72,7 @@ async function start(): Promise<void> {
   host = started;
   if (app.isPackaged) integrate(started.config.startAtLogin);
   window = createWindow(address);
-  tray = createTray(new Updates(home, () => texts()));
+  tray = createTray(started);
 
   app.on("activate", show);
   app.on("before-quit", (event) => {
@@ -147,13 +154,14 @@ function zoomed({ x, y, width, height }: Rectangle, factor: number): Rectangle {
   return { x: left!, y: top!, width: right! - left!, height: bottom! - top! };
 }
 
-/** The icon in the notification area of Windows or in the menu bar of a Mac */
-function createTray(updates: Updates): Tray {
+/** The icon in the notification area, or in the menu bar of a Mac */
+function createTray(host: Host): Tray {
   const image = nativeImage.createFromBuffer(MAC ? barsPicture(32) : picture(32), { scaleFactor: 2 });
   image.setTemplateImage(MAC);
   const created = new Tray(image);
   created.setToolTip(NAME);
-  const openMenu = () => {
+  const updates = new Updates(home, () => texts(), () => LINUX && setMenu());
+  const menu = () => {
     const { open, update, updating, quit: end } = texts();
     const { available: version, installing } = updates;
     const items: MenuItemConstructorOptions[] = [
@@ -167,8 +175,15 @@ function createTray(updates: Updates): Tray {
       { type: "separator" },
       { label: end, click: () => void quit() },
     ];
-    created.popUpContextMenu(Menu.buildFromTemplate(items));
+    return Menu.buildFromTemplate(items);
   };
+  // On Linux, the desktop opens the menu, so it has to know every change beforehand.
+  const setMenu = () => created.setContextMenu((trayMenu = menu()));
+  if (LINUX) {
+    setMenu();
+    host.onLanguageChange = setMenu;
+  }
+  const openMenu = () => created.popUpContextMenu(menu());
   created.on("right-click", openMenu);
   created.on("click", MAC ? openMenu : show);
   return created;
@@ -191,10 +206,14 @@ async function quit(): Promise<void> {
   app.quit();
 }
 
-/** Makes Windows and macOS know the app: at login and, for notifications, in the start menu. */
+/** Makes the system know the app: at login and, for notifications, in the start menu or the list of apps. */
 function integrate(openAtLogin: boolean): void {
+  if (LINUX) {
+    const data = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
+    return writeEntries({ program: process.execPath, data, config: app.getPath("appData"), openAtLogin });
+  }
   app.setLoginItemSettings({ openAtLogin, args: ["--hidden"] });
-  if (process.platform !== "win32") return;
+  if (MAC) return;
   const link = join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${NAME}.lnk`);
   shell.writeShortcutLink(link, { target: process.execPath, appUserModelId: NAME });
 }

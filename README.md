@@ -30,26 +30,40 @@ What it can do:
 
 ### Desktop app
 
-For Windows and for Macs with an Apple chip. It needs no other programs. In PowerShell on Windows:
+For Windows, for Macs with an Apple chip and for Linux on x86-64. It needs no other programs. In PowerShell on Windows:
 
 ```powershell
 $url = 'https://github.com/AkiraMisawa/tsukibito/releases/latest/download'; irm "$url/install.ps1" | iex
 ```
 
-In the terminal on a Mac:
+In the terminal on a Mac or on Linux:
 
 ```sh
 url=https://github.com/AkiraMisawa/tsukibito/releases/latest/download; curl -fsSL $url/install.sh | sh -s $url
 ```
 
-This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/releases) for you alone, without administrator rights, and opens it. The app takes about 600 MB.
+This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/releases) for you alone, without administrator rights, and opens it. The app takes about 600 MB, on Linux 800 MB.
 
-- **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
+- **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows and Linux or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
 - **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
-- **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
+- **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. On Linux, quit it and delete the files below. Your data stays, see [further down](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
+
+On Linux:
+
+- **Without `curl`**, write `wget -qO-` instead of `curl -fsSL`.
+- **Ubuntu** 23.10 and later ask for the password of an administrator the first time. They allow a sandbox only to programs that they know, and the app doesn't start without one, because it also shows [web pages](#browser). The command writes a rule for that into `/etc/apparmor.d/`. If the app no longer starts after an upgrade of Ubuntu, run the command again.
+- **GNOME** shows the icon only with an [extension](https://extensions.gnome.org/extension/615/appindicator-support/), which Ubuntu has from the start. Without it, open the app again from the list of apps, and end it there with a right click.
+- **The sign-in to GitHub** is kept in a keyring, such as GNOME Keyring or KDE Wallet. Most desktops have one.
+- **Commands of experts** run in a sandbox if you install [`bubblewrap`](#changing-code).
+
+```sh
+# Removes the app from Linux
+rm -rf ~/.local/share/tsukibito ~/.local/share/applications/tsukibito.desktop ~/.config/autostart/tsukibito.desktop
+sudo rm -f "/etc/apparmor.d/tsukibito-$(id -u)"
+```
 
 ### From the source
 
@@ -642,7 +656,7 @@ To add a language, write a file next to `shared/locales/en.ts` and list it in `i
 
 ### Handing out the desktop app
 
-`npm run pack` writes the app for the system that it runs on into `out/`, with the scripts that install it. [desktop.yml](.github/workflows/desktop.yml) does this on GitHub for Windows and macOS, and tries out the result. A tag such as `v0.2.0` publishes it as a release.
+`npm run pack` writes the app for the system that it runs on into `out/`, with the scripts that install it. [desktop.yml](.github/workflows/desktop.yml) does this on GitHub for Windows, macOS and Linux, and tries out the result. A tag such as `v0.2.0` publishes it as a release.
 
 To hand out the app from another server, such as Artifactory, add these to the repository on GitHub. Then every change on `main` puts a build there instead, and the apps look there for updates.
 

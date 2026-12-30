@@ -1,4 +1,4 @@
-# Packs the app for Windows and macOS, and tries on both to install, update and remove it.
+# Packs the app for Windows, macOS and Linux, and tries on each to install, update and remove it.
 # A tag such as v0.2.0 publishes the packages as a release. If the variable BUILDS_URL of the repository
 # names a folder on a server, every change on main is put there instead, with the secret BUILDS_TOKEN.
 name: desktop
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -42,7 +42,8 @@ jobs:
           BUILDS_URL: ${{ vars.BUILDS_URL || format('{0}/{1}/releases/latest/download', github.server_url, github.repository) }}
           EXPERTS_URL: ${{ vars.EXPERTS_URL }}
           MODELS_URL: ${{ vars.MODELS_URL }}
-      - run: node test/installed.ts
+      # This Ubuntu asks for the rule that allows the sandbox, so that is tried, too.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node test/installed.ts
       - uses: actions/upload-artifact@v7
         with:
           name: tsukibito-${{ runner.os }}
@@ -68,7 +69,7 @@ jobs:
       - if: ${{ vars.BUILDS_URL }}
         working-directory: out
         run: |
-          for file in *.zip install.* latest.json; do
+          for file in *.zip *.tar.gz install.* latest.json; do
             curl --fail-with-body --header "Authorization: Bearer $BUILDS_TOKEN" --upload-file "$file" "$BUILDS_URL/$file"
           done
         env:

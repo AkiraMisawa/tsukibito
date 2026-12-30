@@ -62,6 +62,9 @@ export class Host {
 
   readonly #openView: OpenView | undefined;
 
+  /** For texts outside of the pages, which can't look at the settings each time they are shown */
+  onLanguageChange = (): void => {};
+
   private constructor(home: string, openView?: OpenView) {
     this.home = home;
     this.#openView = openView;
@@ -257,7 +260,10 @@ export class Host {
       const { language } = this.#config;
       this.#config = check(text);
       this.#text = text;
-      if (this.#config.language !== language) this.#explainFile();
+      if (this.#config.language !== language) {
+        this.#explainFile();
+        this.onLanguageChange();
+      }
     }
     this.#problem = null;
   }

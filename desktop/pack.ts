@@ -1,10 +1,10 @@
 // Packs the app with Electron, so that it runs without anything else: npm run pack -- <platform> <arch>
 // Fills out/ with everything that the scripts for installing it need.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { packager, type OfficialArch, type OfficialPlatform } from "@electron/packager";
-import { icns, ico } from "./picture.ts";
+import { icns, ico, picture } from "./picture.ts";
 
 const [platform = process.platform, arch = process.arch] = process.argv.slice(2);
 /**
@@ -27,6 +27,8 @@ const install = ["npm", "ci", "--omit=dev", "--ignore-scripts", `--os=${platform
 run(process.platform === "win32" ? ["cmd.exe", "/c", ...install] : install, source);
 // The terms of Claude Code don't say that others may hand it out.
 rmSync(join(source, "node_modules", "@anthropic-ai"), { recursive: true });
+// npm also installs programs for a Linux without glibc, where Electron doesn't run.
+for (const path of globSync("node_modules/@*/*musl*", { cwd: source })) rmSync(join(source, path), { recursive: true });
 const about = JSON.parse(readFileSync("package.json", "utf8"));
 const version = VERSION?.replace(/^v/, "") ?? about.version;
 const build = { ...about, version, builds: BUILDS_URL, experts: EXPERTS_URL, models: MODELS_URL };
@@ -59,11 +61,18 @@ const [folder] = await packager({
   },
 });
 
-// Windows and macOS have the same tar, which writes zip files too.
-const zip = platform === "darwin" ? ["tsukibito.app"] : ["."];
-const target = join(process.cwd(), out, `${basename(folder!)}.zip`);
+const target = join(process.cwd(), out, basename(folder!));
 const tar = process.platform === "win32" ? join(process.env.SystemRoot!, "System32", "tar.exe") : "tar";
-run(process.platform === "linux" ? ["zip", "-qry", target, ...zip] : [tar, "-a", "-cf", target, ...zip], folder!);
+if (platform === "linux") {
+  writeFileSync(join(folder!, "tsukibito.png"), picture(256));
+  // Unlike unzip, every Linux has tar.
+  run([tar, "-czf", `${target}.tar.gz`, basename(folder!)], work);
+} else {
+  const zip = platform === "darwin" ? ["tsukibito.app"] : ["."];
+  // Windows and macOS have the same tar, which writes zip files too.
+  const pack = process.platform === "linux" ? ["zip", "-qry"] : [tar, "-a", "-cf"];
+  run([...pack, `${target}.zip`, ...zip], folder!);
+}
 for (const name of ["install.ps1", "install.sh"]) cpSync(join("desktop", name), join(out, name));
 writeFileSync(join(out, "latest.json"), JSON.stringify({ version }));
 rmSync(work, { recursive: true });
