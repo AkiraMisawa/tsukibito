@@ -1,17 +1,21 @@
 import { existsSync, lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Tests, Tried } from "../shared/chat.ts";
+import type { Ran } from "../shared/conditions.ts";
 import { inCopy, whereRun, type OpenCopy } from "./openCopies.ts";
-import { ranNoTest, writtenBy } from "./testOutput.ts";
+import { COLOURS, ranNoTest, writtenBy } from "./testOutput.ts";
 
 /** `exitCode` is null if the sandbox has stopped it. `isEmpty` if its output says that no test has run. */
-type Run = { command: string; exitCode: number | null; endedAt: number; isEmpty: boolean; seconds?: number };
+type Run = Omit<Ran, "exitCode"> & { exitCode: number | null; isEmpty: boolean };
 
 /** A change to a repository, as far as its tests are concerned. `paths` are the files that it changes in the copy. */
 type Change = { copy: OpenCopy; copies: OpenCopy[]; paths: string[] };
 
 /** So many runs of each conversation are kept. */
 const LATEST = 200;
+
+/** So many characters of an output are kept, from its end. */
+const MOST_OUTPUT = 20_000;
 
 /** Texts for people and pictures, which no test reads. Others, such as .txt, can be data of the tests. */
 const NO_CODE = /\.(md|markdown|rst|adoc|png|jpe?g|gif|webp)$/i;
@@ -24,8 +28,11 @@ export class TestRuns {
   readonly #runs = new Map<string, Run[]>();
   /** The changes that went back to their expert, by conversation and repository */
   readonly #sentBack = new Set<string>();
-  /** When a copy got what others have changed, by conversation and repository */
-  readonly #takenIn = new Map<string, number>();
+  /**
+   * When a copy got what others have changed, or had changed itself when that was proposed last, by
+   * conversation and repository. Once it is published, nothing in the copy is different any more.
+   */
+  readonly #changedAt = new Map<string, number>();
 
   note(
     chatId: string,
@@ -34,13 +41,14 @@ export class TestRuns {
     endedAt = Date.now(),
   ): void {
     const place = whereRun(command, copies);
-    const isEmpty = ranNoTest(place ? `${output}\n${writtenBy(place.command, place.copy.directory)}` : output);
-    this.#add(chatId, { command, exitCode, endedAt, isEmpty, seconds });
+    const written = place ? writtenBy(place.command, place.copy.directory) : "";
+    const all = written ? `${output}\n${written}` : output;
+    this.#add(chatId, { command, exitCode, endedAt, isEmpty: ranNoTest(all), seconds, ...endOf(all) });
   }
 
   /** Called when commands can do more than before, so that the same one may end in another way. */
   interrupt(chatId: string, endedAt = Date.now()): void {
-    this.#add(chatId, { command: "", exitCode: null, endedAt, isEmpty: false });
+    this.#add(chatId, { command: "", exitCode: null, endedAt, isEmpty: false, output: "" });
   }
 
   #add(chatId: string, run: Run): void {
@@ -49,7 +57,7 @@ export class TestRuns {
 
   /** Called when a copy has got what others have changed. The tests then have to show that both work together. */
   takeIn(chatId: string, place: string): void {
-    this.#takenIn.set(`${chatId} ${place}`, Date.now());
+    this.#changedAt.set(`${chatId} ${place}`, Date.now());
   }
 
   /**
@@ -58,20 +66,12 @@ export class TestRuns {
    */
   look(chatId: string, change: Change & { named: string[]; missing?: string }): Tests {
     const { copy, copies, paths, named, missing } = change;
-    if (paths.every((path) => NO_CODE.test(path))) return { standing: "unneeded", tried: [] };
-    const runs = (this.#runs.get(chatId) ?? []).toReversed();
     const changedAt = this.#lastChange(chatId, change);
-    const tried = [...new Set(named.map((command) => inCopy(command, [copy])?.command ?? command.trim()))].map(
-      (command): Tried => {
-        const run = runs.find((one) => ran(one, command, copy, copies));
-        if (!run) return { command, result: "not-run" };
-        if (run.exitCode === null) return { command, result: "stopped" };
-        if (run.endedAt < changedAt) return { command, result: "outdated" };
-        if (hidesResult(run.command, copies)) return { command, result: "hidden" };
-        if (run.exitCode === 0 && testsNothing(command)) return { command, result: "no-test" };
-        if (run.exitCode === 0 && run.isEmpty && isAboutTests(command, run)) return { command, result: "empty" };
-        return run.exitCode === 0 ? { command, result: "passed" } : { command, result: "failed", exitCode: run.exitCode };
-      },
+    this.#changedAt.set(`${chatId} ${copy.place}`, changedAt);
+    if (paths.every((path) => NO_CODE.test(path))) return { standing: "unneeded", tried: [] };
+    const runs = this.#runs.get(chatId) ?? [];
+    const tried = [...new Set(named.map((command) => inCopy(command, [copy])?.command ?? command.trim()))].map((command) =>
+      judge(command, runs.findLast((one) => ran(one, command, copy, copies)), changedAt, copies),
     );
     const passed = tried.filter(({ result }) => result === "passed").length;
     if (passed > 0 && passed === tried.length && !missing) return { standing: "passed", tried };
@@ -100,9 +100,34 @@ export class TestRuns {
     };
   }
 
+  /**
+   * What is known of the commands that show whether something holds. `changes` are those of all copies,
+   * because it can depend on each of them. `run` is missing for a command that hasn't ended by itself.
+   */
+  find(chatId: string, named: string[], changes: Change[]): { tried: Tried; run?: Ran }[] {
+    const runs = this.#runs.get(chatId) ?? [];
+    const copies = changes.map(({ copy }) => copy);
+    const changedAt = this.lastChange(chatId, changes);
+    return [...new Set(named.map((command) => command.trim()))].map((command) => {
+      const own = inCopy(command, copies)?.command ?? command;
+      const isIt = (one: Run) => one.command.trim() === command || copies.some((copy) => ran(one, own, copy, copies));
+      const run = runs.findLast(isIt);
+      const tried = judge(own, run, changedAt, copies);
+      if (!run || run.exitCode === null) return { tried };
+      const { exitCode, endedAt, seconds, output, cut } = run;
+      const text = inCopy(run.command, copies)?.command ?? run.command;
+      return { tried, run: { command: text, exitCode, endedAt, seconds, output, cut } };
+    });
+  }
+
+  /** When something in one of the copies was changed last. 0 if nothing was */
+  lastChange(chatId: string, changes: Change[]): number {
+    return Math.max(0, ...changes.map((change) => this.#lastChange(chatId, change)));
+  }
+
   #lastChange(chatId: string, { copy, paths }: Change): number {
-    const takenIn = this.#takenIn.get(`${chatId} ${copy.place}`) ?? 0;
-    return Math.max(takenIn, ...paths.map((path) => lastChange(join(copy.directory, path))));
+    const known = this.#changedAt.get(`${chatId} ${copy.place}`) ?? 0;
+    return Math.max(known, ...paths.map((path) => lastChange(join(copy.directory, path))));
   }
 
   /** Whether a change that isn't tested goes back to its expert, which happens once for each change. */
@@ -120,10 +145,29 @@ export class TestRuns {
 
   forget(chatId: string): void {
     this.#runs.delete(chatId);
-    for (const kept of [this.#sentBack, this.#takenIn]) {
+    for (const kept of [this.#sentBack, this.#changedAt]) {
       for (const id of kept.keys()) if (id.startsWith(`${chatId} `)) kept.delete(id);
     }
   }
+}
+
+/** What the last run of a command says about the files as they are */
+function judge(command: string, run: Run | undefined, changedAt: number, copies: OpenCopy[]): Tried {
+  if (!run) return { command, result: "not-run" };
+  if (run.exitCode === null) return { command, result: "stopped" };
+  if (run.endedAt < changedAt) return { command, result: "outdated" };
+  if (hidesResult(run.command, copies)) return { command, result: "hidden" };
+  if (run.exitCode === 0 && testsNothing(command)) return { command, result: "no-test" };
+  if (run.exitCode === 0 && run.isEmpty && isAboutTests(command, run)) return { command, result: "empty" };
+  return run.exitCode === 0 ? { command, result: "passed" } : { command, result: "failed", exitCode: run.exitCode };
+}
+
+/** The end of an output, from the beginning of a line if it is a part of it */
+function endOf(output: string): Pick<Ran, "output" | "cut"> {
+  const text = output.replace(COLOURS, "").trim();
+  if (text.length <= MOST_OUTPUT) return { output: text };
+  const end = text.slice(-MOST_OUTPUT);
+  return { output: end.slice(end.indexOf("\n") + 1), cut: true };
 }
 
 const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
@@ -138,11 +182,15 @@ const PROBLEMS: Record<Exclude<Tried["result"], "passed">, string> = {
 
 export const SENT_BACK = "The user hasn't seen this yet, because it isn't tested";
 
+/** In a line, or null if there is none */
+export function describeProblem({ command, result, exitCode }: Tried): string | null {
+  if (result === "passed") return null;
+  return `- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`;
+}
+
 /** What the expert hears when its change goes back */
 export function describeMissing({ tried, said }: Tests): string {
-  const open = tried.flatMap(({ command, result, exitCode }) =>
-    result === "passed" ? [] : [`- ${command}: ${PROBLEMS[result]}${exitCode === undefined ? "" : ` with exit code ${exitCode}`}`],
-  );
+  const open = tried.flatMap((one) => describeProblem(one) ?? []);
   return [
     `${SENT_BACK}:`,
     ...open,

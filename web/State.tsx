@@ -32,6 +32,15 @@ export function StateMark({ state, label }: MarkProps) {
   );
 }
 
+/** For what doesn't hold or work */
+export function FailedMark({ label }: { label: string }) {
+  return (
+    <svg className="mark failed" viewBox="0 0 12 12" role="img" aria-label={label}>
+      <path d="M3 3l6 6M9 3L3 9" />
+    </svg>
+  );
+}
+
 /** A conversation named in a sentence, with its state in front of it */
 export function ChatChip({ chat }: { chat: ChatSummary }) {
   const state = stateOf(chat);

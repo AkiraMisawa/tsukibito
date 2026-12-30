@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 /** Bytes at the end of an output, where test programs say how many tests have run */
 const SUMMARY_BYTES = 64 * 1024;
-const COLOURS = /\x1b\[[\d;]*m/g;
+export const COLOURS = /\x1b\[[\d;]*m/g;
 
 /** The number in a text that comes before a word, or 0 */
 const before = (text: string, word: string): number => Number(new RegExp(`(\\d+) ${word}`).exec(text)?.[1] ?? 0);

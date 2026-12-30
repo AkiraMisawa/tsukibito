@@ -850,6 +850,16 @@ test.runIf(SANDBOX)("an expert goes on once when it would end with what the sand
   expect(sentBack()).toBe(2);
 });
 
+test.runIf(SANDBOX)("an expert goes on once when it would end with tests that have failed without a word", { tags: ["DEV-30"] }, async () => {
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("package.json"), JSON.stringify({ name: "pricer", scripts: { test: 'node -e "process.exit(1)"' } }));
+  await restartWith({ words: ["ok"], calls: [command(`cd "${copy()}" && npm test`)] });
+  await talk(id);
+  expect(lastBody()).toContain("nothing has done their work since");
+});
+
 test.runIf(SANDBOX)("an expert ends its answer once the user has declined what it needs", { tags: ["DEV-30"] }, async () => {
   const folder = mkdtempSync(join(homedir(), ".tsukibito-test-"));
   onTestFinished(() => rmSync(folder, { recursive: true }));

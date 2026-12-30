@@ -70,6 +70,61 @@ test("tests count only for the files as they are", { tags: ["DEV-26"] }, () => {
   expect(result()).toBe("outdated");
 });
 
+test("what shows that something holds is about the files of all copies", { tags: ["DEV-41"] }, () => {
+  const pricer = makeCopy();
+  const { copy, runs } = pricer;
+  const { copy: page } = makeCopy("page");
+  const copies = [copy, page];
+  const find = (command: string, ...changed: (typeof copy)[]) => {
+    const changes = copies.map((one) => ({ copy: one, copies, paths: changed.includes(one) ? [PATH] : [] }));
+    return runs.find("a", [command], changes)[0]!;
+  };
+  const note = (command: string, more: { output?: string; time?: number; exitCode?: number | null } = {}) => {
+    const { output = "", time = Date.now() + 1000, exitCode = 0 } = more;
+    runs.note("a", { command, exitCode, output }, copies, time);
+  };
+  const run = `cd "${copy.directory}" && npm test`;
+  note(run, { output: "\x1b[32m2 passed\x1b[0m\n" });
+  // It is found by its whole text, too, and shown without the folder on this computer.
+  const passed = { tried: { command: "npm test", result: "passed" }, run: { command: "npm test", output: "2 passed" } };
+  for (const command of [run, "npm test"]) expect(find(command, copy, page)).toMatchObject(passed);
+  expect(find("npm run lint")).toEqual({ tried: { command: "npm run lint", result: "not-run" } });
+
+  // A change of the one after the run can matter to the other.
+  note(run, { time: Date.now() - 60_000 });
+  expect(find("npm test").tried.result).toBe("passed");
+  expect(find("npm test", page).tried.result).toBe("outdated");
+  note(run, { exitCode: null });
+  expect(find("npm test")).toEqual({ tried: { command: "npm test", result: "stopped" } });
+
+  // A command somewhere else belongs to none of them.
+  note("curl -f http://localhost:8000/prices");
+  expect(find("curl -f http://localhost:8000/prices", copy).tried.result).toBe("passed");
+});
+
+test("only the end of a long output is kept, also of one in a file", { tags: ["DEV-41"] }, () => {
+  const { copy, runs, inCopy } = makeCopy();
+  const outputOf = (command: string) => runs.find("a", [command], [{ copy, copies: [copy], paths: [] }])[0]!.run;
+  const long = Array.from({ length: 5000 }, (_, index) => `line ${index}`).join("\n");
+  inCopy("npm test", long);
+  const { output, cut } = outputOf("npm test")!;
+  expect(output.length).toBeLessThanOrEqual(20_000);
+  expect(output).toMatch(/^line \d+\n[^]*line 4999$/);
+  expect(cut).toBe(true);
+  writeFileSync(join(copy.directory, "out.txt"), "2 passed\n");
+  inCopy("npm run all > out.txt");
+  expect(outputOf("npm run all > out.txt")).toMatchObject({ output: "2 passed", cut: undefined });
+});
+
+test("a change that is published leaves no difference, but what ran before it still says nothing", { tags: ["DEV-41"] }, () => {
+  const { copy, runs, look } = makeCopy();
+  const find = () => runs.find("a", ["npm test"], [{ copy, copies: [copy], paths: [] }])[0]!.tried.result;
+  runs.note("a", { command: "npm test", exitCode: 0 }, [copy], Date.now() - 60_000);
+  expect(find()).toBe("passed");
+  look(["npm test"]);
+  expect(find()).toBe("outdated");
+});
+
 test("a command that can hide a failure says nothing", { tags: ["DEV-26"] }, () => {
   const { look, inCopy } = makeCopy();
   const resultOf = (command: string) => {

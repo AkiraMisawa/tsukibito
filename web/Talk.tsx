@@ -35,6 +35,7 @@ import type { Task } from "../shared/tasks.ts";
 import { mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
   addCondition,
+  changeCondition,
   allowStopped,
   answerApproval,
   answerInWords,
@@ -53,7 +54,6 @@ import {
   moveChat,
   passFeedback,
   replyTo,
-  rewriteCondition,
   sendMessage,
   retryChat,
   setOnComments,
@@ -1176,8 +1176,8 @@ export function Talk(props: TalkProps) {
           condition={condition}
           chatId={chatId!}
           name={person.name}
-          onRewrite={
-            canChange(conditionList) ? (what) => succeeds(rewriteCondition(chatId!, condition.id, what)) : undefined
+          onChange={
+            canChange(conditionList) ? (change) => succeeds(changeCondition(chatId!, condition.id, change)) : undefined
           }
           onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
           onClose={() => setBeside(null)}

@@ -36,6 +36,12 @@ export type Change = {
   tree: string;
 };
 
+/**
+ * The files of a copy that are different. `tree` is the id of all its files together, and `isChanged`
+ * whether the work has changed any of them, also if that is published.
+ */
+export type ChangedFiles = { files: ChangedFile[]; tree: string; isChanged: boolean };
+
 /** What came of taking in what others have published */
 export type News = {
   /** The branches that had something new */
@@ -178,14 +184,18 @@ export class Repositories {
     return this.#inOrder(this.#index(this.store(repository), workspace), () => this.#change(workspace, repository));
   }
 
-  /** The same while the work goes on: only which files there are, also if they still have marks of a conflict. */
-  changedFiles(workspace: string, repository: Repository): Promise<ChangedFile[]> {
+  /**
+   * The same while the work goes on: only which files there are, also if they still have marks of a
+   * conflict. null if the copy isn't complete yet.
+   */
+  changedFiles(workspace: string, repository: Repository): Promise<ChangedFiles | null> {
     const store = this.store(repository);
     return this.#inOrder(this.#index(store, workspace), async () => {
       const known = await this.#refs(store, workspace);
-      if (!known.base) return [];
+      if (!known.base) return null;
       const tree = await this.#writeTree(workspace, repository);
-      return readChangedFiles(this.#inside(store), known.taken ?? known.commit, tree);
+      const files = await readChangedFiles(this.#inside(store), known.taken ?? known.commit, tree);
+      return { files, tree, isChanged: files.length > 0 || known.branch !== null };
     });
   }
 

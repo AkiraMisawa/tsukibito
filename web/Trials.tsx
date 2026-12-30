@@ -1,7 +1,7 @@
 import type { Trial } from "../shared/chat.ts";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
-import { StateMark } from "./State.tsx";
+import { FailedMark, StateMark } from "./State.tsx";
 import { useEscape } from "./useEscape.ts";
 
 /** The page at a moment when an expert has tried something */
@@ -48,14 +48,6 @@ export function TrialBox({ trials, shown, onShow }: BoxProps) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function FailedMark({ label }: { label: string }) {
-  return (
-    <svg className="mark failed" viewBox="0 0 12 12" role="img" aria-label={label}>
-      <path d="M3 3l6 6M9 3L3 9" />
-    </svg>
   );
 }
 

@@ -975,8 +975,11 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.put("/api/chats/:id/conditions/:condition", async (c) => {
-    const { what } = await readBody(c, conditionSchema);
-    (await host.agent).conditions.rewrite(c.req.param("id"), c.req.param("condition"), what);
+    const change = await readBody(c, z.union([conditionSchema, z.strictObject({ how: z.string().trim().max(MAX_CONDITION) })]));
+    const { conditions } = await host.agent;
+    const [id, condition] = [c.req.param("id"), c.req.param("condition")];
+    if ("what" in change) conditions.rewrite(id, condition, change.what);
+    else conditions.verifyBy(id, condition, change.how);
     return c.body(null, 204);
   });
 
@@ -1062,6 +1065,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     const found = (await host.agent).pictures.read(c.req.param("chat"), c.req.param("picture"));
     if (!found) return c.notFound();
     return c.body(Buffer.from(found.png, "base64"), 200, { "content-type": "image/png" });
+  });
+
+  app.get("/api/evidence/:chat/:evidence", async (c) => {
+    const found = (await host.agent).evidence.read(c.req.param("chat"), c.req.param("evidence"));
+    return found ? c.json(found) : c.notFound();
   });
 
   // Answers once the user has pressed something there. They leave it by ending the request.

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { composeBrief, type BriefPart } from "../shared/brief.ts";
 import type {
-  ChangedCopy,
   ChangedFile,
   ChatEvent,
   ChatSummary,
@@ -23,6 +22,7 @@ import type {
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
+import type { EvidenceDetails } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
@@ -67,7 +67,7 @@ import { sharedExperts, type Config } from "./config.ts";
 import { type Consent, readConsent } from "./consent.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
-import { CopyWatch } from "./copyWatch.ts";
+import { CopyWatch, type ComparedCopy } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session } from "./engine.ts";
@@ -244,6 +244,8 @@ export class Agent {
   readonly graphs: GraphStore;
   /** What web apps looked like when experts tried them */
   readonly pictures: ChatStore<{ png: string }>;
+  /** What shows whether the conditions of a request hold. See `Evidence` */
+  readonly evidence: ChatStore<EvidenceDetails>;
   readonly attachments: Attachments;
   /** Answers of experts of which tsukibito has got only a part, by the conversation that asked */
   readonly answers: ChatStore<string>;
@@ -300,8 +302,11 @@ export class Agent {
   readonly #opening = new Map<string, Promise<Chat | undefined>>();
   readonly #closing = new Map<string, Promise<void>>();
   readonly #copyWatch = new CopyWatch(
-    (chatId) => this.#compareCopies(chatId),
-    (chatId, changes) => this.#chats.get(chatId)?.showChanges(changes),
+    (chatId) => this.compareCopies(chatId),
+    (chatId, copies) => {
+      const changes = copies.filter(({ files }) => files.length > 0).map(({ repository, files }) => ({ repository, files }));
+      this.#chats.get(chatId)?.showChanges(changes);
+    },
   );
   readonly #sweeper: NodeJS.Timeout;
 
@@ -329,6 +334,7 @@ export class Agent {
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.pictures = new ChatStore(join(home, "pictures"));
+    this.evidence = new ChatStore(join(home, "evidence"));
     this.attachments = new Attachments(home);
     this.answers = new ChatStore(join(home, "answers"));
     this.permissions = new PermissionStore(join(home, "permissions.json"));
@@ -1662,6 +1668,7 @@ export class Agent {
     this.projects.forgetChat(id);
     this.graphs.delete(id);
     this.pictures.delete(id);
+    this.evidence.delete(id);
     this.attachments.forget(id);
     this.answers.delete(id);
     this.permissions.forget(id);
@@ -2313,15 +2320,32 @@ export class Agent {
     return request ? this.#copiesOf(chatId, request) : [];
   }
 
-  /** What is different in them from what was published last */
-  async #compareCopies(chatId: string): Promise<ChangedCopy[]> {
+  /**
+   * What is different in them from what was published last. What was seen of the conditions of the
+   * request before a change doesn't count from then on.
+   */
+  async compareCopies(chatId: string): Promise<ComparedCopy[]> {
     const request = this.requests.get(chatId);
     if (!request) return [];
-    const changes = this.#copiesOf(chatId, request).map(async ({ name }) => ({
-      repository: name,
-      files: await this.repositories.changedFiles(request.workspace!, this.#repositoryOf(chatId, name)),
-    }));
-    return (await Promise.all(changes)).filter(({ files }) => files.length > 0);
+    const compared = await Promise.all(
+      this.#copiesOf(chatId, request).map(async ({ name }) => {
+        const found = await this.repositories.changedFiles(request.workspace!, this.#repositoryOf(chatId, name));
+        return found ? [{ repository: name, ...found }] : [];
+      }),
+    );
+    const copies = compared.flat();
+    this.conditions.compare(chatId, copies);
+    return copies;
+  }
+
+  /** What the app has seen of the commands that show whether something holds. `copies` are those of the request as they are now */
+  findRuns(chatId: string, named: string[], copies: ComparedCopy[]): { found: ReturnType<TestRuns["find"]>; changedAt: number } {
+    const open = this.#copiesFor(chatId);
+    const changes = copies.flatMap(({ repository, files }) => {
+      const copy = open.find(({ name }) => name === repository);
+      return copy ? [{ copy, copies: open, paths: files.map(({ path }) => path) }] : [];
+    });
+    return { found: this.testRuns.find(chatId, named, changes), changedAt: this.testRuns.lastChange(chatId, changes) };
   }
 
   /** A file of a copy before and after its change. null if it can't be shown */

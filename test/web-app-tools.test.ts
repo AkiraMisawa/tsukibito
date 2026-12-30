@@ -2,10 +2,12 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { WebServer } from "../server/webServer.ts";
 import type { Approval, Decision } from "../shared/chat.ts";
+import type { Condition, EvidenceDetails } from "../shared/conditions.ts";
 import type { Call } from "./fake-azure.ts";
-import type { FakeForge } from "./fake-forge.ts";
+import { copies, type FakeForge } from "./fake-forge.ts";
 import { addExpert, hiddenFolder } from "./folders.ts";
-import { app, azure, createChat, desktop, FIRST, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { app, azure, createChat, desktop, FIRST, get, ORIGIN, post, restartWith, watchUntil } from "./harness.ts";
+import { say } from "./published.ts";
 import { openView } from "./view.ts";
 import { startForge } from "./web-app/start.ts";
 
@@ -94,6 +96,30 @@ test("the pictures of what an expert has tried go with the conversation", { tags
   expect(await read("x%2f..%2f../requests")).toMatchObject({ status: 404 });
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
   expect(await read(first!.picture)).toMatchObject({ status: 404 });
+});
+
+test("a picture of the web app shows that a condition holds", { tags: ["DEV-41", "DEV-42"] }, async () => {
+  const what = "Find lists the limits";
+  const name = { name: "name_conditions", args: { conditions: [{ what, how: "a look at the page", from: "user" }] } };
+  const show = (picture: number) => ({
+    name: "verify_condition",
+    args: { condition: what, holds: true, said: "Three limits", pictures: [picture] },
+  });
+  const { id } = await work(await startForge(), [OPEN, name]);
+  const change = { name: "create", args: { path: join(copies()[0]!, "new.txt"), file_text: "new\n" } };
+  // Opening the web app gave the first picture.
+  await restartWith({ words: ["ok"], calls: [START, USE, show(9), change, show(2), USE, show(3)] });
+  await say(id);
+  expect(lastBody()).toContain("There is no picture 9 any more");
+  expect(lastBody()).toContain("- picture 2: is from before the last change of the files");
+  expect(lastBody()).toContain("All conditions are verified");
+  const { conditions } = await watchUntil(id, () => true);
+  const [{ evidence }] = conditions[0]!.conditions as [Condition];
+  expect(evidence).toMatchObject([{ holds: true, said: "Three limits" }]);
+  const { ran, pictures } = await get<EvidenceDetails>(`/api/evidence/${evidence![0]!.id}`);
+  expect(ran).toEqual([]);
+  const answer = await app.request(`${ORIGIN}/api/pictures/${pictures[0]}`);
+  expect(Buffer.from(await answer.arrayBuffer()).includes("PNG")).toBe(true);
 });
 
 test.runIf(await WebServer.hasSandbox())("the server sees what was opened for commands", { tags: ["WEB-2"] }, async () => {
