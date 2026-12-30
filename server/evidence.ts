@@ -1,4 +1,5 @@
-import { isWanted, type Condition, type Evidence, type EvidenceDetails, type Ran, type Verification } from "../shared/conditions.ts";
+import { isWanted, standingOf, type Condition, type Evidence, type EvidenceDetails, type Ran, type Verification } from "../shared/conditions.ts";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Agent } from "./agent.ts";
 import type { ComparedCopy } from "./copyWatch.ts";
 import { describeProblem, needsConditions } from "./testRuns.ts";
@@ -73,6 +74,17 @@ export function ranFor(agent: Agent, conditions: Condition[]): Ran[] {
     return (details && !outdated && agent.evidence.read(chat!, details)?.ran) || [];
   });
   return [...new Map(all.map((ran) => [`${ran.endedAt} ${ran.command}`, ran])).values()];
+}
+
+/** How those conditions were verified that hold, with what ran in the copy of this repository. The user's own look is no way for others. */
+export function waysOf(agent: Agent, conditions: Condition[], repository: string): Pick<KnownWay, "what" | "how" | "commands" | "isUsersWay">[] {
+  return conditions.flatMap((condition) => {
+    const { what, how, isUsersWay, evidence } = condition;
+    if (!how || standingOf(condition) !== "verified" || evidence!.at(-1)!.byUser) return [];
+    const ran = ranFor(agent, [condition]);
+    if (ran.some((one) => one.in !== undefined && one.in !== repository)) return [];
+    return { what, how, commands: ran.map(({ command }) => command), ...(isUsersWay && { isUsersWay }) };
+  });
 }
 
 /** The files that it is about. See `Evidence` */

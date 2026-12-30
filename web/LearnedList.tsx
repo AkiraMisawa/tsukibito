@@ -1,56 +1,33 @@
-import { useState } from "react";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Solution, Way } from "../shared/solutions.ts";
 import { formatMoment } from "./dates.ts";
+import { ForgettableList } from "./ForgettableList.tsx";
 import { useLanguage, useTexts } from "./language.ts";
-import { PermissionRow } from "./PermissionRow.tsx";
 
-type Props = { solutions: Solution[]; onForget: (id: string) => void };
+type Props<T> = { all: T[]; onForget: (id: string) => void };
 
-/** What has got commands past the sandbox on this computer, by repository. Closed at first, because nobody has to look after it. */
-export function LearnedList({ solutions, onForget }: Props) {
-  const { permissions, checks } = useTexts();
-  const texts = permissions.learned;
+/** What has got commands past the sandbox on this computer */
+export function LearnedList({ all, onForget }: Props<Solution>) {
+  const texts = useTexts().permissions.learned;
   const language = useLanguage();
-  const [forgotten, setForgotten] = useState<string[]>([]);
-  const left = solutions.filter(({ id }) => !forgotten.includes(id));
+  const entries = all.map((one) => {
+    const way = "command" in one ? texts.ways[one.kind](one.command) : texts.ways.program;
+    const helped = texts.helped(one.uses, formatMoment(one.last, language));
+    const by = one.model ? [texts.foundBy(one.model)] : [];
+    return { id: one.id, repository: one.repository, name: nameOf(one), isCode: true, about: [way, helped, ...by] };
+  });
+  return <ForgettableList title={texts.title} hint={texts.hint} {...{ entries, onForget }} />;
+}
 
-  function forget(id: string) {
-    setForgotten([...forgotten, id]);
-    onForget(id);
-  }
-
-  return (
-    <details>
-      <summary>
-        {texts.title} <span className="small">{checks.count(left.length)}</span>
-      </summary>
-      <p className="dim small">{texts.hint}</p>
-      {Object.entries(Object.groupBy(left, ({ repository }) => repository)).map(([place, entries = []]) => (
-        <section key={place} aria-label={place}>
-          <h4>
-            <code>{place}</code>
-          </h4>
-          <ul>
-            {entries.map((one) => {
-              const way = "command" in one ? texts.ways[one.kind](one.command) : texts.ways.program;
-              const helped = texts.helped(one.uses, formatMoment(one.last, language));
-              const by = one.model ? [texts.foundBy(one.model)] : [];
-              return (
-                <PermissionRow
-                  key={one.id}
-                  name={<code>{nameOf(one)}</code>}
-                  about={[way, helped, ...by].join(" · ")}
-                  action={texts.forget}
-                  label={texts.forgetOf(nameOf(one))}
-                  onAct={() => forget(one.id)}
-                />
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </details>
-  );
+/** How conditions were verified before */
+export function KnownWayList({ all, onForget }: Props<KnownWay>) {
+  const { knownWays: texts, permissions } = useTexts();
+  const language = useLanguage();
+  const entries = all.map(({ id, repository, what, how, commands, isUsersWay, uses, last }) => {
+    const used = permissions.learned.helped(uses, formatMoment(last, language));
+    return { id, repository, name: how, about: [...(isUsersWay ? [texts.yours] : []), texts.shows(what), ...commands, used] };
+  });
+  return <ForgettableList title={texts.title} hint={texts.hint} {...{ entries, onForget }} />;
 }
 
 function nameOf(way: Way): string {

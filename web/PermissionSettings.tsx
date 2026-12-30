@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { AlwaysAsked, ShownAsked, ShownJudged } from "../shared/permissions.ts";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Solution } from "../shared/solutions.ts";
 import {
   alwaysAsk,
@@ -8,15 +9,17 @@ import {
   fetchJudged,
   fetchOffers,
   fetchPermissions,
+  fetchKnownWays,
   fetchSolutions,
   fetchUnused,
+  forgetKnownWay,
   forgetSolution,
 } from "./api.ts";
 import { AllowedList, type AllowedLists } from "./AllowedList.tsx";
 import { AlwaysAsk } from "./AlwaysAsk.tsx";
 import { JudgedList } from "./JudgedList.tsx";
 import { useTexts } from "./language.ts";
-import { LearnedList } from "./LearnedList.tsx";
+import { KnownWayList, LearnedList } from "./LearnedList.tsx";
 import { PERMISSIONS } from "./place.ts";
 import { useAim } from "./useAim.ts";
 
@@ -43,6 +46,7 @@ export function PermissionSettings({ children, reading, servers, isAim, onError 
   const [asked, setAsked] = useState<ShownAsked[]>([]);
   const [judged, setJudged] = useState<ShownJudged[]>([]);
   const [solutions, setSolutions] = useState<Solution[]>([]);
+  const [ways, setWays] = useState<KnownWay[]>([]);
   const section = useAim(isAim, allowed !== null);
 
   const load = async () => {
@@ -51,7 +55,10 @@ export function PermissionSettings({ children, reading, servers, isAim, onError 
   };
   const loadAsked = () => fetchAsked().then(setAsked);
   useEffect(
-    () => void Promise.all([load(), loadAsked(), fetchJudged().then(setJudged), fetchSolutions().then(setSolutions)]).catch(onError),
+    () => {
+      const learned = [fetchJudged().then(setJudged), fetchSolutions().then(setSolutions), fetchKnownWays().then(setWays)];
+      void Promise.all([load(), loadAsked(), ...learned]).catch(onError);
+    },
     [],
   );
 
@@ -76,7 +83,8 @@ export function PermissionSettings({ children, reading, servers, isAim, onError 
       <h3>{texts.record}</h3>
       <p className="dim small">{texts.recordHint}</p>
       <JudgedList judged={judged} />
-      <LearnedList solutions={solutions} onForget={(id) => void forgetSolution(id).catch(onError)} />
+      <LearnedList all={solutions} onForget={(id) => void forgetSolution(id).catch(onError)} />
+      <KnownWayList all={ways} onForget={(id) => void forgetKnownWay(id).catch(onError)} />
     </section>
   );
 }

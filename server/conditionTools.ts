@@ -39,7 +39,9 @@ function nameTool(agent: Agent, self: string | null, others: string[]): Tool {
         .min(1),
     }),
     ({ conditions }, { chatId }) => {
-      const named = conditions.map(({ from, ...condition }) => ({ ...condition, from: toFrom(from) }));
+      const named = conditions.map(({ from, how, ...condition }) => {
+        return { ...condition, how, ...(agent.isUsersWay(chatId, how) && { isUsersWay: true }), from: toFrom(from) };
+      });
       const { id, conditions: all } = agent.conditions.name(chatId, named);
       const dropped = all.filter(({ dropped }) => dropped).map(({ what }) => what);
       const gone = dropped.length > 0 ? `\nThe user doesn't want: ${dropped.join("; ")}` : "";

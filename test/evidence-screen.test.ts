@@ -62,6 +62,7 @@ test("the user says beside the conversation how to verify a condition", { tags: 
   await box().getByRole("button", { name: CUT }).click();
   await pane().getByRole("button", { name: "Say how to verify it" }).click();
   const field = pane().getByRole("textbox", { name: "How to verify it" });
+  await pane().getByText(/^Once it has worked for a change, experts verify like this in later requests/).waitFor();
   expect(await field.inputValue()).toBe("a search");
   await field.fill("a look at the page");
   await pane().getByRole("button", { name: "Save" }).click();

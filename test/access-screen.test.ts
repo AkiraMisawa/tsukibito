@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
 import type { Allowed } from "../shared/permissions.ts";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Solution } from "../shared/solutions.ts";
 import { card, message, open, page, person, readyToSend, reply, talkTo } from "./browser.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
@@ -131,4 +132,28 @@ test("the user sees what was learned and has it forgotten", { tags: ["DEV-29"] }
   await list.getByText("registry.npmjs.org").waitFor({ state: "hidden" });
   expect(await list.getByRole("listitem").count()).toBe(3);
   await expect.poll(async () => (await get<Solution[]>("/api/solutions")).map(({ id }) => id)).toEqual(["a", "b", "c", "e"]);
+});
+
+test("the user sees how changes were verified and has a way forgotten", { tags: ["DEV-48"] }, async () => {
+  const at = new Date().toISOString();
+  const about = { repository: "forge.example.com/acme/pricer", since: at, last: at };
+  const ways = [
+    { id: "a", what: "It isn't slower", how: "Time 200 runs", commands: ["node time.mjs"], isUsersWay: true, ...about, uses: 3 },
+    { id: "b", what: "The prices stay", how: "a comparison", commands: ["node compare.mjs"], ...about, uses: 1 },
+  ];
+  write("known-ways.json", JSON.stringify(ways));
+  await restartWith({ words: ["Fine"] });
+  await open();
+  await page.locator('[href="#settings"]').click();
+  await page.getByRole("button", { name: "Permissions", exact: true }).click();
+  await page.locator("summary").getByText("How changes were verified").click();
+  const rows = page.getByRole("region", { name: "forge.example.com/acme/pricer" }).getByRole("listitem");
+  await expect.poll(() => rows.count()).toBe(2);
+  const [own, other] = (await rows.allTextContents()) as [string, string];
+  expect(own).toMatch(/Time 200 runs.*Said by you.*Last for "It isn't slower".*node time\.mjs.*Helped 3 times/);
+  expect(other).toMatch(/a comparison.*Last for "The prices stay".*node compare\.mjs.*Helped once/);
+  expect(other).not.toContain("Said by you");
+  await rows.getByRole("button", { name: "Forget a comparison" }).click();
+  await expect.poll(() => rows.count()).toBe(1);
+  await expect.poll(async () => (await get<KnownWay[]>("/api/known-ways")).map(({ id }) => id)).toEqual(["a"]);
 });

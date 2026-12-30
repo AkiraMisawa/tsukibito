@@ -44,6 +44,8 @@ export type EvidenceDetails = {
 /** A command that has ended, as the app has seen it */
 export type Ran = {
   command: string;
+  /** The name of the repository in whose copy it ran. Only set if there are several */
+  in?: string;
   exitCode: number;
   endedAt: number;
   /** Not set if nobody knows */

@@ -113,8 +113,9 @@ export class TestRuns {
       const tried = judge(own, run, changedAt, copies);
       if (!run || run.exitCode === null) return { tried };
       const { exitCode, endedAt, seconds, output, cut } = run;
-      const text = inCopy(run.command, copies)?.command ?? run.command;
-      return { tried, run: { command: text, exitCode, endedAt, seconds, output, cut } };
+      const place = inCopy(run.command, copies);
+      const where = copies.length > 1 && place ? { in: place.copy.name } : {};
+      return { tried, run: { command: place?.command ?? run.command, ...where, exitCode, endedAt, seconds, output, cut } };
     });
   }
 

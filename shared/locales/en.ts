@@ -348,6 +348,7 @@ export const en = {
     changeWay: "Say how to verify it",
     /** Names the field for that */
     way: "How to verify it",
+    wayStays: "Once it has worked for a change, experts verify like this in later requests in the same repository, too, wherever it fits.",
     drop: "Drop this condition",
     close: "Close",
     verified: (count: number, all: number) => `Verified ${count}/${all}`,
@@ -513,6 +514,14 @@ export const en = {
   },
 
   /** Of a change, before the user allows it */
+  /** How conditions were verified in earlier requests */
+  knownWays: {
+    title: "How changes were verified",
+    hint: "When you let a change through, the app notes how each of its conditions was verified. Experts who work on the same repository get that with their next copy: first what you have said yourself, and the rest as a hint.",
+    yours: "Said by you",
+    shows: (what: string) => `Last for "${what}"`,
+  },
+
   /** What was verified of a change that is proposed */
   verification: {
     label: "What was verified",
@@ -1058,6 +1067,7 @@ export const en = {
       change_standard: "Change a standard for reviews",
       remove_standard: "Remove a standard for reviews",
       forget_solution: "Forget what has helped with a stopped command",
+      forget_known_way: "Forget how a condition was verified",
       correct_file: "Correct a file or a note of a project",
       retry_request: "Go on with a request without waiting for the limit to end",
       pass_comments: "Have an expert begin with new comments and checks",
