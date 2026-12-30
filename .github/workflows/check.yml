@@ -47,6 +47,9 @@ jobs:
       - name: Start Chrome once
         run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 0 }).then(async (browser) => { await browser.newPage(); await browser.close(); })"
+      # This library brings over 30 MB of machine code. On Windows, the first test that read a PDF once ran out of its 60 seconds.
+      - name: Load the library for PDFs once
+        run: node -e "import('pdfjs-dist/legacy/build/pdf.mjs')"
       - run: npm run typecheck
         if: matrix.script == 'test'
       - run: npm run ${{ matrix.script }}
