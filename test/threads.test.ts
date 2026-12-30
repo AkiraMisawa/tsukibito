@@ -161,6 +161,19 @@ test("an expert who helps can't ask others, nor the user to decide", { tags: ["T
   expect(lastTo(STOCK).instructions).not.toContain("- stock: Stock");
 });
 
+test("an expert who helps verifies its work, but doesn't ask the user about it", { tags: ["THREAD-4", "DEV-44"] }, async () => {
+  const repository = "repositories: [https://github.com/acme/pricer.git]\n";
+  addExpert("stock", "Stock", repository);
+  addExpert("sales", "Sales", repository);
+  await restartWith({ words: ["ok"], calls: TOPIC });
+  await say(await createChat({ project: await addProject() }), "Why is stock missing?");
+  await settle();
+  const toolsOf = (who: string) => JSON.stringify(lastTo(who).tools);
+  for (const who of [STOCK, SALES]) expect(toolsOf(who)).toContain('"verify_condition"');
+  expect(toolsOf(STOCK)).toContain('"ask_about_conditions"');
+  expect(toolsOf(SALES)).not.toContain('"ask_about_conditions"');
+});
+
 test("help can be asked for only a few times until the user writes again", { tags: ["THREAD-3"] }, async () => {
   const parts = Array.from({ length: 6 }, (_, index) => ask(STOCK, "sales", `Part ${index + 1}`));
   await begin({ calls: [TOPIC[0]!, parts] });

@@ -23,7 +23,7 @@ import { localDay, mondayOf } from "../shared/days.ts";
 import type { Correction } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
-import type { EvidenceDetails } from "../shared/conditions.ts";
+import { standingOf, type Blocked, type EvidenceDetails, type Way } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
@@ -45,6 +45,7 @@ import {
   beforeEnd,
   describeAnswers,
   describeAsked,
+  describeDecision,
   describeGoAhead,
   type Handover,
   type Recall,
@@ -78,6 +79,7 @@ import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session, Tool } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
+import { treesOf } from "./evidence.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { find } from "./finding.ts";
 import { gistOf } from "./gist.ts";
@@ -227,8 +229,10 @@ type GoAhead = {
 type InquiryAnswer = {
   /** Of the inquiry */
   id: string;
-  /** One for each question */
+  /** One for each question, or only one about conditions */
   answers: string[];
+  /** What it means for the conditions, unless the user has said it in their own words */
+  way?: Way;
   /** The conversation of tsukibito that shows the card, if it isn't the one that asks */
   from?: string;
 };
@@ -463,9 +467,16 @@ export class Agent {
         if (again === null) this.#improvements.stopped(chatId, command, copies);
         return again;
       },
-      ending: (chatId) => {
+      ending: async (chatId) => {
         const commands = this.unsolved.take(chatId);
-        const news = [commands.length > 0 ? describeUnsolved(commands) : null, this.conditions.news(chatId)];
+        // If a card asks the user something, it goes on once they have answered.
+        const goesOn = this.inquiries.of(chatId) !== undefined || this.#willGoOn(chatId);
+        const needsProof = this.conditions.current(chatId) !== undefined && !goesOn;
+        const news = [
+          commands.length > 0 ? describeUnsolved(commands) : null,
+          this.conditions.news(chatId),
+          needsProof ? this.conditions.remind(chatId, await this.compareCopies(chatId)) : null,
+        ];
         const text = news.filter((each) => each !== null).join("\n\n");
         return text ? beforeEnd(text) : null;
       },
@@ -975,6 +986,13 @@ export class Agent {
     return shorten([asked.join("\n\n"), answer], room) as [string, string];
   }
 
+  /** Called when whoever works on a request says that it is done. Throws what is left to verify if they have changed code for it. */
+  async checkDone(id: string): Promise<void> {
+    const copies = await this.compareCopies(id);
+    const left = this.conditions.describeLeft(id);
+    if (left !== null && copies.some(({ isChanged }) => isChanged)) throw new Error(left);
+  }
+
   /**
    * Without a conclusion, the user ends it, whatever is left to do. `reply` is for whoever has given
    * the user the task that the request is about.
@@ -1164,8 +1182,8 @@ export class Agent {
     void this.#dispatch({ chatId, text, feedback: true, maxTokens: "shared" }).catch(() => {});
   }
 
-  /** Shows the user a card with questions, also in the conversation that a request was made in. */
-  async ask(chatId: string, questions: InquiryQuestion[]): Promise<void> {
+  /** Shows the user a card with questions or conditions, also in the conversation that a request was made in. */
+  async ask(chatId: string, asked: InquiryQuestion[] | Blocked): Promise<void> {
     const { askedBy } = this.requests.get(chatId) ?? {};
     const after: Inquiry["after"] = {};
     for (const place of [chatId, askedBy ? this.#whereNow(askedBy.chatId) : chatId]) {
@@ -1174,18 +1192,67 @@ export class Agent {
       const messages = this.#chats.get(place)?.state.messages ?? (await saved());
       after[place] = messages.filter(({ role }) => role === "user").length;
     }
-    this.inquiries.open(chatId, questions, after);
+    this.inquiries.open(chatId, asked, after);
+  }
+
+  /**
+   * Has the user decide about conditions that whoever works on a request can't verify. Throws why
+   * nobody is asked about them, or about what is missing.
+   */
+  async askAbout(chatId: string, whats: string[], about: Omit<Blocked, "conditions">): Promise<void> {
+    await this.compareCopies(chatId);
+    const conditions = whats.map((text) => {
+      const condition = this.conditions.find(chatId, text);
+      if (standingOf(condition) === "verified") throw new Error(`"${condition.what}" is verified already`);
+      return { id: condition.id, what: condition.what };
+    });
+    let { needs } = about;
+    if (needs) {
+      const question = await this.#chats.get(chatId)!.questionFor(this.#toWanted(chatId, about));
+      if (question === null) throw new Error("Your commands can read that already. Verify with it");
+      if (question.kind === "network") needs = { kind: "site", target: question.site };
+    }
+    await this.ask(chatId, { conditions, ...about, needs });
+  }
+
+  /** What is missing would be open to the commands in all copies, so any of them will do. */
+  #toWanted(chatId: string, { needs, why }: Pick<Blocked, "needs" | "why">): Wanted {
+    return { ...needs!, place: this.#copiesFor(chatId)[0]?.place ?? "", said: why };
   }
 
   /** Gives whoever has asked what the user has decided. */
-  async decide(chatId: string, { id, answers, from }: InquiryAnswer): Promise<void> {
+  async decide(chatId: string, { id, answers, way, from }: InquiryAnswer): Promise<void> {
     const inquiry = this.inquiries.of(chatId);
     if (inquiry?.id !== id) throw new UserError("approval-over", undefined, 409);
-    if (answers.length !== inquiry.questions.length) throw new UserError("bad-request");
-    const message = { ...describeAnswers(inquiry.questions, answers), answers: true };
+    const { questions, blocked } = inquiry;
+    if (answers.length !== (blocked ? 1 : questions.length)) throw new UserError("bad-request");
+    if (way === "allow" ? !blocked?.needs : way && !blocked) throw new UserError("bad-request");
     this.inquiries.close(chatId);
+    if (way === "allow") {
+      await this.open(chatId);
+      // If something has changed since the question, whoever works on it finds that it is still closed.
+      await this.askForAccess(chatId, this.#toWanted(chatId, blocked!), "user").catch(() => {});
+    }
+    if (way === "drop") for (const condition of blocked!.conditions) this.conditions.drop(chatId, condition.id);
+    const message = { ...(blocked ? describeDecision(blocked, answers[0]!) : describeAnswers(questions, answers)), answers: true };
     if (from) await this.reply(chatId, { ...message, from });
     else await this.#dispatch({ chatId, ...message, direct: true });
+  }
+
+  /**
+   * The user has looked themselves whether a condition holds that whoever works on it can't verify.
+   * They go on once the user has looked at all of them, and then hear `text`.
+   */
+  async noteLook(chatId: string, condition: string, { holds, said, text }: { holds: boolean; said: string; text: string }): Promise<void> {
+    const copies = await this.compareCopies(chatId);
+    const { blocked } = this.inquiries.of(chatId) ?? {};
+    const looked = blocked?.conditions.filter(({ id }) => id === condition) ?? [];
+    if (looked.length === 0) throw new UserError("approval-over", undefined, 409);
+    const evidence = { id: randomUUID(), holds, byUser: true, said, at: new Date().toISOString(), files: treesOf(copies) };
+    this.conditions.addEvidence(chatId, condition, evidence);
+    if (this.inquiries.settle(chatId, condition)) return;
+    const message = describeDecision({ conditions: looked }, text);
+    await this.#dispatch({ chatId, ...message, answers: true, direct: true });
   }
 
   /** Takes a question away that the user doesn't want to answer. */
@@ -1359,10 +1426,15 @@ export class Agent {
     const done = await this.appDesk.take(own, place, (changes) => this.confirm(chatId, { kind: "operation", ...changes }));
     if (!isRequest || done.edits.length + done.actions.length === 0) return done;
     // What a conversation can use is settled when a message is sent.
-    if (!this.#dispatcher.waiting(chatId).some(({ goesOn }) => goesOn)) {
+    if (!this.#willGoOn(chatId)) {
       await this.#dispatch({ chatId, text: "", goesOn: true, direct: true });
     }
     return { ...done, text: `${done.text}\nWhat this gives you is there with the next message, which the app sends when you end this reply. End it now with a sentence, without finish_request` };
+  }
+
+  /** Whether the app has whoever works on a request go on with what it has changed for them */
+  #willGoOn(chatId: string): boolean {
+    return this.#dispatcher.waiting(chatId).some(({ goesOn }) => goesOn);
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
@@ -1520,8 +1592,8 @@ export class Agent {
   }
 
   /** See `Chat` */
-  async askForAccess(chatId: string, wanted: Wanted): Promise<AccessAnswer> {
-    const answer = await this.#chats.get(chatId)!.askForAccess(wanted);
+  async askForAccess(chatId: string, wanted: Wanted, givenBy?: "user"): Promise<AccessAnswer> {
+    const answer = await this.#chats.get(chatId)!.askForAccess(wanted, givenBy);
     // Then the expert has done what it could.
     if (answer.declined) this.unsolved.take(chatId);
     const { kind, target } = answer.granted?.access ?? {};
@@ -1793,6 +1865,7 @@ export class Agent {
     this.answers.delete(id);
     this.permissions.forget(id);
     this.testRuns.forget(id);
+    this.conditions.forget(id);
     this.solutions.forgetChat(id);
     this.unsolved.take(id);
     this.judged.forget(id);

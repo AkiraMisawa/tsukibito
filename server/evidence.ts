@@ -1,5 +1,6 @@
 import type { EvidenceDetails, Evidence, Ran } from "../shared/conditions.ts";
 import type { Agent } from "./agent.ts";
+import type { ComparedCopy } from "./copyWatch.ts";
 import { describeProblem } from "./testRuns.ts";
 import { findPictures, keepPicture } from "./trials.ts";
 
@@ -41,9 +42,13 @@ export async function keepEvidence(agent: Agent, chatId: string, { holds, said, 
     holds,
     said,
     at: new Date(Math.max(...times)).toISOString(),
-    files: Object.fromEntries(copies.map(({ repository, tree }) => [repository, tree])),
+    files: treesOf(copies),
   };
 }
+
+/** The files that it is about. See `Evidence` */
+export const treesOf = (copies: ComparedCopy[]): Evidence["files"] =>
+  Object.fromEntries(copies.map(({ repository, tree }) => [repository, tree]));
 
 /** Evidence stays, so nothing secret that a command has written may. */
 function withoutSecrets(agent: Agent, run: Ran): Ran {

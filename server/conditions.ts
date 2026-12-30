@@ -11,6 +11,8 @@ const MOST = 20;
 export class Conditions {
   readonly #requests: Requests;
   readonly #onChange: (request: string) => void;
+  /** Of what whoever works on a request was reminded last, and with which files */
+  readonly #reminded = new Map<string, string>();
 
   /** @param onChange Called with the id of the request whenever they have changed */
   constructor(requests: Requests, onChange: (request: string) => void) {
@@ -54,13 +56,37 @@ export class Conditions {
     return found;
   }
 
-  /** Whoever works on the request has seen whether one holds. */
+  /** Whoever works on the request has seen whether one holds, or the user, which the others then hear of. */
   addEvidence(request: string, id: string, evidence: Evidence): Condition[] {
     const list = this.current(request)!;
     const conditions = list.conditions.map((one) => {
       return one.id === id ? { ...one, evidence: [...(one.evidence ?? []), evidence] } : one;
     });
-    return this.#set(request, { ...list, conditions }).conditions;
+    return this.#set(request, { ...list, conditions, changed: evidence.byUser || list.changed }).conditions;
+  }
+
+  /**
+   * What whoever works on the request hears when they are about to end their answer, although
+   * something is different in the copies and not every condition is verified. Once for the same files
+   */
+  remind(request: string, copies: ComparedCopy[]): string | null {
+    const left = this.describeLeft(request);
+    if (left === null || !copies.some(({ isChanged }) => isChanged)) return null;
+    const now = JSON.stringify([left, copies.map(({ tree }) => tree)]);
+    if (this.#reminded.get(request) === now) return null;
+    this.#reminded.set(request, now);
+    return `${left}\nIf you need something else first, begin your answer with what is left`;
+  }
+
+  /** What is still to verify before the work counts as done, for whoever says that it is. null if nothing is */
+  describeLeft(request: string): string | null {
+    const all = this.current(request)?.conditions ?? [];
+    if (!all.some(isOpen)) return null;
+    return `The work isn't done. ${describeOpen(all)}\nUse verify_condition. If you can't verify one in any way, call ask_about_conditions if you have it, or say in your answer why`;
+  }
+
+  forget(request: string): void {
+    this.#reminded.delete(request);
   }
 
   /**
@@ -158,9 +184,11 @@ const UNDECIDED = { how: undefined, isUsersWay: undefined, evidence: undefined }
 
 const inOneLine = (text: string) => text.trim().replace(/\s+/g, " ");
 
+const isOpen = (condition: Condition) => isWanted(condition) && standingOf(condition) !== "verified";
+
 /** For whoever has just verified one */
 export function describeOpen(all: Condition[]): string {
-  const open = all.filter((condition) => isWanted(condition) && standingOf(condition) !== "verified");
+  const open = all.filter(isOpen);
   return open.length === 0 ? "All conditions are verified" : `Still to verify:\n${open.map(describe).join("\n")}`;
 }
 
@@ -168,8 +196,8 @@ export function describeOpen(all: Condition[]): string {
 export function describeConditions(all: Condition[]): string {
   const wanted = all.filter(isWanted);
   if (wanted.length === 0) return "None is left";
-  const isOpen = wanted.some(({ how }) => how === undefined);
-  const more = isOpen ? "\nSay with name_conditions how you verify those that don't have that yet" : "";
+  const needsWay = wanted.some(({ how }) => how === undefined);
+  const more = needsWay ? "\nSay with name_conditions how you verify those that don't have that yet" : "";
   const own = wanted.some(({ isUsersWay }) => isUsersWay)
     ? "\nIf you can't verify one as the user wants, say so and why. Don't choose another way yourself"
     : "";
@@ -184,6 +212,8 @@ const STANDINGS: Record<Standing, string> = {
 };
 
 const describe = (condition: Condition) => {
-  const { what, how, isUsersWay } = condition;
-  return `- ${what}${how ? ` (${isUsersWay ? "as the user wants: " : ""}${how})` : ""}${STANDINGS[standingOf(condition)]}`;
+  const { what, how, isUsersWay, evidence } = condition;
+  const { byUser, outdated, said } = evidence?.at(-1) ?? {};
+  const seen = byUser && !outdated ? `, as the user has seen${said ? ` ("${said}")` : ""}` : "";
+  return `- ${what}${how ? ` (${isUsersWay ? "as the user wants: " : ""}${how})` : ""}${STANDINGS[standingOf(condition)]}${seen}`;
 };

@@ -1,7 +1,11 @@
+import type { Blocked } from "./conditions.ts";
+
 /** What tsukibito or an expert has the user decide, all on one card */
 export type Inquiry = {
   id: string;
   questions: InquiryQuestion[];
+  /** Set instead of questions if it is about conditions that can't be verified */
+  blocked?: Blocked;
   /** ISO 8601 */
   askedAt: string;
   /** How many messages the user had sent by then in each conversation that shows it. It stays in that place */

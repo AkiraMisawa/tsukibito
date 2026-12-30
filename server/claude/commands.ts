@@ -34,9 +34,9 @@ export function commandHooks(
 }
 
 /** Has the agent go on when it is about to end its reply, as long as there is something to do. */
-export function endingHook(ending: () => string | null): Options["hooks"] {
+export function endingHook(ending: () => Promise<string | null>): Options["hooks"] {
   const hook: HookCallback = async (input) => {
-    const reason = input.hook_event_name === "Stop" && !input.stop_hook_active ? ending() : null;
+    const reason = input.hook_event_name === "Stop" && !input.stop_hook_active ? await ending() : null;
     return reason === null ? {} : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reason } };
   };
   return { Stop: [{ hooks: [hook] }] };

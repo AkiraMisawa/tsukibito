@@ -18,12 +18,14 @@ export type Condition = {
   evidence?: Evidence[];
 };
 
-/** What whoever works on it has run and seen, and whether the condition held then */
+/** What whoever works on it has run and seen, or the user has seen themselves, and whether the condition held then */
 export type Evidence = {
-  /** Names the details, which are read when somebody opens them */
+  /** Names the details, which are read when somebody opens them. There are none for what the user has seen */
   id: string;
   holds: boolean;
-  /** What they say about it, in a few words */
+  /** Whether the user has looked themselves */
+  byUser?: boolean;
+  /** What they say about it, in a few words. Can be empty if it is the user */
   said: string;
   /** When the last of it was seen */
   at: string;
@@ -60,6 +62,22 @@ export type ConditionList = {
   /** Whether that work is over. The next ones that are named are for other work */
   over?: boolean;
 };
+
+/** Conditions that whoever works on them can't verify, for the user to decide how to go on */
+export type Blocked = {
+  conditions: Pick<Condition, "id" | "what">[];
+  /** What is in the way, in the words of who asks, as what follows */
+  why: string;
+  /** What they have tried instead */
+  tried: string[];
+  /** What the user could look at, and where */
+  look?: string;
+  /** What would have to be open to commands */
+  needs?: { kind: "folder" | "site"; target: string };
+};
+
+/** How the user has work go on: with what is missing, or without the conditions */
+export type Way = "allow" | "drop";
 
 export const isWanted = ({ dropped }: Condition): boolean => !dropped;
 

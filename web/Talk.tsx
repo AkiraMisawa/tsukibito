@@ -20,7 +20,7 @@ import {
   type RequestResult,
 } from "../shared/chat.ts";
 import { isOpen, stateOf, threadsOf } from "../shared/chatState.ts";
-import { isWanted, type ConditionList } from "../shared/conditions.ts";
+import { isWanted, type ConditionList, type Way } from "../shared/conditions.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
@@ -56,6 +56,7 @@ import {
   keepAttached,
   forgetNotes,
   moveChat,
+  noteLook,
   passFeedback,
   replyTo,
   sendMessage,
@@ -69,6 +70,7 @@ import {
 } from "./api.ts";
 import { AppEdits } from "./AppEdits.tsx";
 import { ApprovalCard, offersAll } from "./ApprovalCard.tsx";
+import { BlockedCard } from "./BlockedCard.tsx";
 import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
@@ -308,6 +310,7 @@ export function Talk(props: TalkProps) {
 
   const conditionList = chat.conditions.find(({ conditions }) => conditions.some(({ id }) => id === conditionId));
   const condition = conditionList?.conditions.find((each) => each.id === conditionId && isWanted(each));
+  const { blocked } = summary?.inquiry ?? {};
   const canChange = ({ over }: ConditionList) => !over && request !== undefined && request.state !== "done";
   /** Says why it hasn't, if it hasn't */
   const succeeds = (change: Promise<void>) =>
@@ -352,6 +355,15 @@ export function Talk(props: TalkProps) {
       report(error);
       return false;
     }
+  }
+
+  /** The user has looked themselves whether a condition holds. The next one that is still open follows. */
+  async function noteSeen(id: string, seen: { holds: boolean; said: string }): Promise<boolean> {
+    const text = texts.conditions.look.answer(seen.holds, seen.said);
+    const isSaved = await act(() => noteLook(chatId!, id, { ...seen, text }));
+    const next = blocked?.conditions.find((each) => each.id !== id);
+    if (isSaved && next) setBeside({ condition: next.id });
+    return isSaved;
   }
 
   /** Sends what the user has written: to an expert if it is about their work, or else to this conversation. */
@@ -682,15 +694,23 @@ export function Talk(props: TalkProps) {
 
   function renderInquiry({ inquiry, request, from }: (typeof inquiries)[number]) {
     const asker = request ?? chatId!;
+    const { id, blocked } = inquiry;
+    const place = `${asker} inquiry ${id}`;
+    const answer = (answers: string[], way?: Way) =>
+      void act(() => answerInquiry(asker, id, answers, request ? chatId! : undefined, way));
+    const onAsk = (text: string) => reply({ text, name: from.name, request });
+    const onClose = () => void act(() => closeInquiry(asker, id));
     return (
       <Line person={from} topic={topicOf(chats.find(({ id }) => id === request))}>
-        <InquiryCard
-          place={`${asker} inquiry ${inquiry.id}`}
-          inquiry={inquiry}
-          onAnswer={(answers) => void act(() => answerInquiry(asker, inquiry.id, answers, request ? chatId! : undefined))}
-          onAsk={(text) => reply({ text, name: from.name, request })}
-          onClose={() => void act(() => closeInquiry(asker, inquiry.id))}
-        />
+        {blocked ? (
+          <BlockedCard
+            {...{ place, blocked, onAsk, onClose }}
+            onAnswer={(text, way) => answer([text], way)}
+            look={request ? { href: chatLink(request) } : { onOpen: (condition) => setBeside({ condition }) }}
+          />
+        ) : (
+          <InquiryCard {...{ place, inquiry, onAsk, onClose }} onAnswer={(answers) => answer(answers)} />
+        )}
       </Line>
     );
   }
@@ -1292,6 +1312,7 @@ export function Talk(props: TalkProps) {
             canChange(conditionList) ? (change) => succeeds(changeCondition(chatId!, condition.id, change)) : undefined
           }
           onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
+          look={blocked?.conditions.some(({ id }) => id === condition.id) ? { what: blocked.look, onLook: noteSeen } : undefined}
           onClose={() => setBeside(null)}
         />
       )}

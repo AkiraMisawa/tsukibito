@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Blocked } from "../shared/conditions.ts";
 import type { Inquiry, InquiryQuestion } from "../shared/inquiries.ts";
 import type { Agent } from "./agent.ts";
 import type { Tool } from "./engine.ts";
@@ -84,9 +85,20 @@ export class Inquiries {
   }
 
   /** `after` says where the card stands. See `Inquiry` */
-  open(chatId: string, questions: InquiryQuestion[], after: Inquiry["after"]): void {
-    this.#open.set(chatId, { id: randomUUID(), questions, askedAt: new Date().toISOString(), after });
+  open(chatId: string, asked: InquiryQuestion[] | Blocked, after: Inquiry["after"]): void {
+    const about = Array.isArray(asked) ? { questions: asked } : { questions: [], blocked: asked };
+    this.#open.set(chatId, { id: randomUUID(), ...about, askedAt: new Date().toISOString(), after });
     this.#save();
+  }
+
+  /** The user has looked at a condition themselves. Returns whether the card still asks about others. */
+  settle(chatId: string, condition: string): boolean {
+    const { blocked, ...inquiry } = this.#open.get(chatId)!;
+    const conditions = blocked!.conditions.filter(({ id }) => id !== condition);
+    if (conditions.length > 0) this.#open.set(chatId, { ...inquiry, blocked: { ...blocked!, conditions } });
+    else this.#open.delete(chatId);
+    this.#save();
+    return conditions.length > 0;
   }
 
   /** Whoever goes on with the work of a conversation gets the answer. */

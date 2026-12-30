@@ -195,6 +195,7 @@ export const en = {
     use_browser: "Using the browser",
     show_trials: "Listing what it has tried",
     verify_condition: "Showing what it has verified",
+    ask_about_conditions: "Asking how to verify the rest",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -357,7 +358,39 @@ export const en = {
       earlier: (time: string) => `Before, at ${time}`,
       keptByApp: "The app has kept the commands, their outputs and the pictures itself as they ran.",
       gone: "The details are no longer there.",
+      /** Before what the user has said about it, or in its place */
+      byUser: "You",
+      looked: "You have looked yourself",
     },
+    /** Beside the conversation, for the user to look themselves */
+    look: {
+      title: "Look yourself",
+      what: "What you saw, if you like",
+      holds: "It holds",
+      fails: "It doesn't hold",
+      /** What the user says with it */
+      answer: (holds: boolean, said: string): string =>
+        `I have looked myself. ${holds ? "It holds" : "It doesn't hold"}${said ? `: ${said}` : "."}`,
+    },
+  },
+  /** When an expert can't verify whether a condition holds */
+  blocked: {
+    title: "How should this be verified?",
+    /** The same in a list, with the condition */
+    asks: (what: string) => `Not done, because this can't be verified: ${what}`,
+    notDone: "Not done yet",
+    noEvidence: "There is no evidence for:",
+    tried: "What was tried",
+    allow: {
+      site: (site: string) => `Allow access to ${site} and go on verifying`,
+      folder: (path: string) => `Allow reading ${path} and go on verifying`,
+    },
+    allowEffect: "Only for the commands in the sandbox, and only for this request.",
+    look: "Look yourself",
+    lookEffect: "What to look at opens beside the conversation. What you find counts as evidence, marked as yours.",
+    lookThere: "What to look at stands in the conversation of this request.",
+    drop: (count: number) => (count === 1 ? "Drop this condition" : `Drop these ${count} conditions`),
+    dropEffect: "The work then counts as done without it, and nobody has verified that.",
   },
   checks: {
     /** Below the conversation */

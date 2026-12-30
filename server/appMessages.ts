@@ -1,7 +1,7 @@
 // What the app itself writes into a conversation. An SDK keeps no more than the text of a message, so
 // this text has to tell what the app wrote.
 import type { Message, RequestResult } from "../shared/chat.ts";
-import type { ConditionList } from "../shared/conditions.ts";
+import type { Blocked, ConditionList } from "../shared/conditions.ts";
 import type { AddedPart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
@@ -123,6 +123,11 @@ export function describeAnswers(questions: InquiryQuestion[], answers: string[])
   const list = (texts: string[]) =>
     texts.length === 1 ? texts[0]! : texts.map((text, index) => `${index + 1}. ${text}`).join("\n");
   return { text: list(answers), quote: { text: list(questions.map(({ question }) => question)) } };
+}
+
+/** The same about conditions that can't be verified */
+export function describeDecision({ conditions }: Pick<Blocked, "conditions">, text: string): Reply {
+  return { text, quote: { text: conditions.map(({ what }) => what).join("\n") } };
 }
 
 /** Has the work go on with what the user has allowed after it was stopped. `text` is for the model, too. */

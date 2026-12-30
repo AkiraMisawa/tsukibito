@@ -37,7 +37,7 @@ export function wantsNews(chat: ChatSummary, project: Project | undefined): bool
 /** In one line. The conversation has news. */
 export function describeNews(chat: ChatSummary, texts: Texts): string {
   const { request, questions, wentOn } = chat;
-  const decision = firstQuestion(chat);
+  const decision = firstQuestion(chat, texts);
   if (!request) {
     const question = questions?.[0] ? ask(questions[0], texts) : decision;
     if (question) return `${texts.states.waiting} · ${question}`;

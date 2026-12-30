@@ -1,6 +1,6 @@
 ---
 date: 2026-12-30
-replacedBy: 0046-whoever-works-on-a-request-can-offer-a-change-of-the-app.md
+replacedBy: 0047-whoever-works-on-a-request-can-offer-a-change-of-the-app.md
 ---
 
 # tsukibito changes the app with one tool that the user can undo

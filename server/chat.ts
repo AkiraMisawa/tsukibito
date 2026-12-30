@@ -24,7 +24,7 @@ import type { Offers } from "./offers.ts";
 import type { OpenCopy } from "./openCopies.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
 import type { PermissionStore } from "./permissionStore.ts";
-import { toQuestion, whyClosed, withRepository, type Wanted } from "./reach.ts";
+import { toQuestion, whyClosed, withRepository, type AccessQuestion, type Wanted } from "./reach.ts";
 import { scopeOf } from "./scopes.ts";
 import type { SecretGuard } from "./secretGuard.ts";
 import { placesAbove } from "./sites.ts";
@@ -332,19 +332,13 @@ export class Chat {
 
   /**
    * An expert asks for something that the sandbox keeps from commands. Opens it if the user or the
-   * judge agrees, and returns what the model hears. Throws why it can't be opened.
+   * judge agrees, and returns what the model hears. Throws why it can't be opened. Nobody is asked if
+   * it is clear who has allowed it.
    */
-  async askForAccess(wanted: Wanted): Promise<AccessAnswer> {
-    const { access, programs, home } = this.#options;
-    const question = toQuestion(wanted, this.#options.copies(), this.#commands, [...access.closed, home]);
-    if (question.kind === "folder") {
-      const open = [access.directory ?? [], access.folders, access.workspace ?? [], programs].flat();
-      if (open.some((folder) => isInside(question.path, folder))) return { text: "Your commands can read that already." };
-    }
-    if (question.kind === "network" && (await this.#session.siteAccess()) === null) {
-      throw new Error("On this computer, the sandbox can't open single sites. Ask for the command that needs it.");
-    }
-    const { by, said } = await this.#settle(question);
+  async askForAccess(wanted: Wanted, givenBy?: AllowedBy): Promise<AccessAnswer> {
+    const question = await this.questionFor(wanted);
+    if (question === null) return { text: "Your commands can read that already." };
+    const { by, said } = givenBy ? { by: givenBy, said: null } : await this.#settle(question);
     if (said) this.#said.push(said);
     if (by === null) return { text: "The user declined. Go on without it, or end with what you need and why.", declined: true };
     if (question.kind === "command") {
@@ -361,6 +355,20 @@ export class Chat {
     }
     await this.#open({ kind: "folder", target: question.path });
     return { text: "Allowed. You and your commands can read it now.", granted: { access: { kind: "folder", target: question.path }, by } };
+  }
+
+  /** null if commands can read that already. Throws why nobody is asked about it. */
+  async questionFor(wanted: Wanted): Promise<AccessQuestion | null> {
+    const { access, programs, home } = this.#options;
+    const question = toQuestion(wanted, this.#options.copies(), this.#commands, [...access.closed, home]);
+    if (question.kind === "folder") {
+      const open = [access.directory ?? [], access.folders, access.workspace ?? [], programs].flat();
+      if (open.some((folder) => isInside(question.path, folder))) return null;
+    }
+    if (question.kind === "network" && (await this.#session.siteAccess()) === null) {
+      throw new Error("On this computer, the sandbox can't open single sites. Ask for the command that needs it.");
+    }
+    return question;
   }
 
   /** Opens what the user has allowed for good in a repository. Called when there is a copy of it. */

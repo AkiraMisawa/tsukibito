@@ -29,6 +29,7 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Writing a diagram that the app draws added 330 in a project.
 // Looking up what came of a week added 150 for tsukibito.
 // Naming what has to hold before work counts as done added 1,000 for an expert with repositories, and verifying it 900.
+// Asking the user about what can't be verified added 950 for whoever of these is in charge.
 // Linking the pages of the app where something is up to the user added 390 for everybody.
 // Having work done in a project that it belongs to added 300 for tsukibito outside of projects.
 // Offering a change of the app that their work needs added 110 for experts.
@@ -39,7 +40,7 @@ test.for([
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_700 : 15_900],
   ["tsukibito in a project", { project: "move" }, 18_100],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_750 : 21_050],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 42_500 : 29_300],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 43_500 : 30_300],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
