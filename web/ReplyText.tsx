@@ -3,6 +3,7 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useTexts } from "./language.ts";
 import { markdownPlugins } from "./markdown.ts";
+import { PullRequestIcon, useStateBehind } from "./PullRequestIcon.tsx";
 import { readTable } from "./table.ts";
 
 const TableGrid = lazy(() => import("./TableGrid.tsx"));
@@ -11,7 +12,7 @@ const TableGrid = lazy(() => import("./TableGrid.tsx"));
 const WritingContext = createContext(false);
 
 export const replyComponents: Components = {
-  a: ({ node: _, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+  a: OuterLink,
   img: ImageLink,
   pre: CodeBlock,
   table: TableView,
@@ -25,6 +26,19 @@ export function ReplyText({ text, writing }: { text: string; writing: boolean })
         {text}
       </Markdown>
     </WritingContext>
+  );
+}
+
+/** One to a pull request of an expert shows how that stands. */
+function OuterLink({ node: _, children, ...props }: ComponentProps<"a"> & ExtraProps) {
+  const texts = useTexts().pullRequest;
+  const state = useStateBehind(props.href);
+  if (!state) return <a {...props} target="_blank" rel="noreferrer">{children}</a>;
+  return (
+    <a {...props} className="to-pull-request" title={texts[state]} target="_blank" rel="noreferrer">
+      <PullRequestIcon state={state} />
+      {children}
+    </a>
   );
 }
 

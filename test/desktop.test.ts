@@ -8,11 +8,13 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import electronPath, { type WebContentsView } from "electron";
-import type { ElectronApplication, Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, expect, inject, onTestFinished, test, vi } from "vitest";
+import type { ElectronApplication, Locator, Page } from "playwright-core";
+import { afterAll, afterEach, beforeAll, describe, expect, inject, onTestFinished, test, vi } from "vitest";
+import { writeEntries } from "../desktop/entries.ts";
 import { useShellPath } from "../desktop/environment.ts";
 import { removeFolder } from "../server/files.ts";
 import { SPEECH_MODEL } from "../server/speechModel.ts";
+import { locales } from "../shared/locales/index.ts";
 import { copySource, iconMenu, launch, sourceArgs } from "./electron.ts";
 import { dragFiles } from "./dragging.ts";
 import type { Call } from "./fake-azure.ts";
@@ -24,6 +26,7 @@ import { startForge } from "./web-app/start.ts";
 import { startSite } from "./web-site.ts";
 
 const WINDOWS = process.platform === "win32";
+const LINUX = process.platform === "linux";
 
 const source = mkdtempSync(join(tmpdir(), "tsukibito-desktop-"));
 beforeAll(() => copySource(source, inject("webRoot")));
@@ -78,6 +81,15 @@ test("goes on without its window", { tags: ["APP-2", "APP-7"] }, async () => {
 
   await iconMenu(electron, "Quit");
   expect(await ended).toBe(0);
+});
+
+test("the menu of the icon changes its language with the app", { tags: ["APP-2"] }, async () => {
+  const { electron } = await openDesktop();
+  expect(await iconMenu(electron)).toEqual(["Open tsukibito", "Quit"]);
+  const path = join(home, "desktop", "config.json");
+  writeFileSync(path, readFileSync(path, "utf8").replace('"language":"en"', '"language":"ja"'));
+  const { open, quit } = locales.ja.desktop;
+  await expect.poll(() => iconMenu(electron)).toEqual([open, quit]);
 });
 
 test("runs only once", { tags: ["APP-7"] }, async () => {
@@ -165,21 +177,42 @@ test("starts at login without its window", { tags: ["APP-3"] }, async () => {
      app.setLoginItemSettings = (settings) => (globalThis.login = settings);
      shell.writeShortcutLink = () => {};`,
   );
+  const entry = join(home, "settings/autostart/tsukibito.desktop");
   const open = async (startAtLogin: boolean, args: string[]) => {
-    const env = { ELECTRON_FORCE_IS_PACKAGED: "true" };
+    const linux = { XDG_CONFIG_HOME: join(home, "settings"), XDG_DATA_HOME: join(home, "data") };
+    const env = { ELECTRON_FORCE_IS_PACKAGED: "true", ...linux };
     const { electron, ended } = await openDesktop({ startAtLogin }, { env, probe, args });
     const login = await electron.evaluate(() => (globalThis as unknown as { login: object }).login);
-    return { electron, ended, login };
+    return { electron, ended, login: LINUX ? existsSync(entry) && readFileSync(entry, "utf8") : login };
   };
   const first = await open(true, ["--hidden"]);
-  expect(first.login).toEqual({ openAtLogin: true, args: ["--hidden"] });
+  const arranged = { openAtLogin: true, args: ["--hidden"] };
+  expect(first.login).toEqual(LINUX ? expect.stringMatching(/^Exec=".+" --hidden$/m) : arranged);
   expect(await isVisible(first.electron)).toBe(false);
   await iconMenu(first.electron, "Open tsukibito");
   await expect.poll(() => isVisible(first.electron)).toBe(true);
   await iconMenu(first.electron, "Quit");
   await first.ended;
 
-  expect((await open(false, [])).login).toMatchObject({ openAtLogin: false });
+  const { login } = await open(false, []);
+  if (LINUX) expect(login).toBe(false);
+  else expect(login).toMatchObject({ openAtLogin: false });
+});
+
+test.skipIf(WINDOWS)("is in the list of apps on Linux, where it can also be ended", { tags: ["APP-1", "APP-2"] }, () => {
+  // Every character that has a meaning in these files
+  const program = '/home/a b/100%/$x/`"\\/tsukibito';
+  const [data, config] = [join(home, "data"), join(home, "config")];
+  writeEntries({ program, data, config, openAtLogin: true });
+  const quoted = '"/home/a b/100%%/\\\\$x/\\\\`\\\\"\\\\\\\\/tsukibito"';
+  const entry = readFileSync(join(data, "applications/tsukibito.desktop"), "utf8");
+  const [app, quit] = entry.split("\n[Desktop Action quit]\n");
+  expect(app).toContain(`\nExec=${quoted}\n`);
+  expect(app).toContain('\nTryExec=/home/a b/100%/$x/`"\\\\/tsukibito\n');
+  expect(app).toContain('\nIcon=/home/a b/100%/$x/`"\\\\/tsukibito.png\n');
+  const { quit: name } = locales.ja.desktop;
+  expect(quit).toBe(`Name=Quit\nName[en]=Quit\nName[ja]=${name}\nExec=${quoted} --quit\n`);
+  expect(readFileSync(join(config, "autostart/tsukibito.desktop"), "utf8")).toContain(`\nExec=${quoted} --hidden\n`);
 });
 
 test("uses the shared experts and the source of models that the build names", { tags: ["SHARE-11", "VOICE-4"] }, async () => {
@@ -282,16 +315,17 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
   const pane = window.getByRole("complementary", { name: "Threads, tasks and files" });
   const search = pane.getByRole("searchbox", { name: "Find a file" });
   const zone = (text: string) => pane.locator(".drop-area > div", { hasText: text });
-  const drop = async (paths: string[], place: string) => {
+  const drop = async (paths: string[], place: Locator) => {
     const drag = await dragFiles(window, paths);
     await drag.over(search);
-    await drag.drop(zone(place));
+    await drag.drop(place);
   };
 
-  await drop([notes], "Use it where it is");
+  // Wherever the user drops it on the tab
+  await drop([notes], pane.getByRole("link", { name: "Files", exact: true }));
   await pane.getByText(`Used where it is: ${notes}`).waitFor();
   // A folder is used where it is in any case.
-  await drop([table, folder], "Put in a copy");
+  await drop([table, folder], zone("Put in a copy"));
   await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
   await pane.getByText(`Used where it is: ${folder}`).waitFor();
   const project = () => readFileSync(join(home, "desktop/projects/stock/PROJECT.md"), "utf8");
@@ -304,10 +338,18 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
   expect(existsSync(join(home, "desktop/projects/stock/files/boxes.csv"))).toBe(false);
 
   // The app knows the original of a copy.
-  await drop([table], "Put in a copy");
+  await drop([table], zone("Put in a copy"));
   await pane.getByText('A copy of "boxes.csv" is in the project now.').waitFor();
   given("boxes.csv", "Shelf,Boxes\nWest,5");
   await pane.getByText("The original has changed").waitFor();
+
+  // What comes from a page is nowhere else.
+  await search.evaluate((element) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["West 4"], "from-a-page.txt"));
+    element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await pane.getByText('A copy of "from-a-page.txt" is in the project now.').waitFor();
 });
 
 test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {
@@ -674,46 +716,94 @@ test("looks for another build again when it couldn't at first", { tags: ["APP-4"
 
 const run = promisify(execFile);
 
-test("changes nothing when a download fails", { tags: ["APP-1"] }, async () => {
+test.runIf(WINDOWS)("changes nothing on Windows when a download fails", { tags: ["APP-1"] }, async () => {
   const builds = await offerBuilds({});
-  const folder = join(home, "installed");
-  const env = { ...process.env, LOCALAPPDATA: folder, TEMP: home, HOME: folder };
-  const installing = WINDOWS
-    ? run("powershell.exe", ["-NoProfile", "-Command", `$url = '${builds}'; iex (Get-Content -Raw desktop/install.ps1)`], { env })
-    : run("sh", ["desktop/install.sh", builds], { env: { ...env, PATH: macTools() } });
-  await expect(installing).rejects.toThrow("404");
-  for (const path of ["Programs", "Applications/tsukibito.app"]) expect(existsSync(join(folder, path))).toBe(false);
+  const env = { ...process.env, LOCALAPPDATA: home, TEMP: home };
+  const script = `$url = '${builds}'; iex (Get-Content -Raw desktop/install.ps1)`;
+  await expect(run("powershell.exe", ["-NoProfile", "-Command", script], { env })).rejects.toThrow("404");
+  expect(existsSync(join(home, "Programs"))).toBe(false);
 });
 
-/** Pretends to be a Mac, whose programs note the calls in a file. */
-function macTools(): string {
-  const tools = { uname: "echo Darwin arm64", open: `echo open "$@" >> "${join(home, "calls")}"` };
+/** How the script installs the app on a Mac and on Linux. It runs on both for both. */
+const MAC_BUILD = {
+  uname: "Darwin arm64",
+  app: "Applications/tsukibito.app",
+  program: "Contents/MacOS/tsukibito",
+  start: (app: string) => `open -n ${app}\n`,
+  file: "tsukibito-darwin-arm64.zip",
+  packed: "tsukibito.app",
+  pack: ["zip", "-qr"],
+};
+const LINUX_BUILD: typeof MAC_BUILD = {
+  uname: "Linux x86_64",
+  app: ".local/share/tsukibito",
+  program: "tsukibito",
+  start: (app) => `setsid ${app}/tsukibito\n`,
+  file: "tsukibito-linux-x64.tar.gz",
+  packed: "tsukibito-linux-x64",
+  pack: ["tar", "-czf"],
+};
+
+/**
+ * Runs the script on a pretended system, whose programs note the calls in a file. With `ubuntu`, that
+ * system asks for a rule before it allows a sandbox, and `sudo` is what the administrator does.
+ */
+function install(builds: string, { uname }: typeof MAC_BUILD, { ubuntu = false, sudo = "exit 1" } = {}) {
+  const note = `echo "$(basename "$0")" "$@" >> "${join(home, "calls")}"`;
+  const cat = `case "$1" in /proc/*) echo ${ubuntu ? 1 : 0} ;; *) exec /bin/cat "$@" ;; esac`;
+  const tools = { uname: `echo ${uname}`, open: note, setsid: note, sudo, cat, id: "echo someone" };
   for (const [name, script] of Object.entries(tools)) {
     chmodSync(write(`tools/${name}`, `#!/bin/sh\n${script}\n`), 0o755);
   }
-  return [join(home, "tools"), process.env.PATH].join(delimiter);
+  const PATH = [join(home, "tools"), process.env.PATH].join(delimiter);
+  return run("sh", ["desktop/install.sh", builds], { env: { ...process.env, HOME: home, XDG_DATA_HOME: "", PATH } });
 }
 
-test.skipIf(WINDOWS)("replaces the app once it has closed, also one that can't start", { tags: ["APP-1"] }, async () => {
-  const pack = async (version: string, code: number) => {
-    const program = "pack/tsukibito.app/Contents/MacOS/tsukibito";
-    // Goes on for a moment after it has been asked to end, as the real app does.
-    const script = `#!/bin/sh\necho ${version} "$@" >> "${join(home, "calls")}"\nsleep 0.5 &\nexit ${code}\n`;
-    chmodSync(write(program, script), 0o755);
-    await run("zip", ["-qr", "../app.zip", "."], { cwd: join(home, "pack") });
-    return readFileSync(join(home, "app.zip"));
-  };
-  const files: Record<string, Buffer> = {};
-  const builds = await offerBuilds(files);
-  const env = { ...process.env, HOME: home, PATH: macTools() };
-  const app = join(home, "Applications", "tsukibito.app");
-  for (const [version, code] of [["1.0.0", 0], ["1.1.0", 134], ["1.2.0", 0]] as const) {
-    files["tsukibito-darwin-arm64.zip"] = await pack(version, code);
-    await run("sh", ["desktop/install.sh", `${builds}/`], { env });
-  }
-  expect(readFileSync(join(app, "Contents/MacOS/tsukibito"), "utf8")).toContain("1.2.0");
-  const start = `open -n ${app}\n`;
-  expect(readFileSync(join(home, "calls"), "utf8")).toBe(`${start}1.0.0 --quit\n${start}1.1.0 --quit\n${start}`);
+/** Makes a build whose program notes its calls, and ends with a code. */
+async function packBuild(version: string, code: number, { program, packed, pack, file }: typeof MAC_BUILD) {
+  // Goes on for a moment after it has been asked to end, as the real app does.
+  const script = `#!/bin/sh\necho ${version} "$@" >> "${join(home, "calls")}"\nsleep 0.5 &\nexit ${code}\n`;
+  chmodSync(write(`pack/${packed}/${program}`, script), 0o755);
+  const [name, ...args] = pack;
+  await run(name!, [...args, `../${file}`, packed], { cwd: join(home, "pack") });
+  return readFileSync(join(home, file));
+}
+
+const calls = () => readFileSync(join(home, "calls"), "utf8");
+
+describe.skipIf(WINDOWS).each([MAC_BUILD, LINUX_BUILD])("the script for $uname", (build) => {
+  test("changes nothing when a download fails", { tags: ["APP-1"] }, async () => {
+    await expect(install(await offerBuilds({}), build)).rejects.toThrow("404");
+    expect(existsSync(join(home, build.app))).toBe(false);
+  });
+
+  test("replaces the app once it has closed, also one that can't start", { tags: ["APP-1"] }, async () => {
+    const files: Record<string, Buffer> = {};
+    const builds = await offerBuilds(files);
+    for (const [version, code] of [["1.0.0", 0], ["1.1.0", 134], ["1.2.0", 0]] as const) {
+      files[build.file] = await packBuild(version, code, build);
+      await install(`${builds}/`, build);
+    }
+    const app = join(home, build.app);
+    expect(readFileSync(join(app, build.program), "utf8")).toContain("1.2.0");
+    // The last app may start a moment after the script has ended.
+    const start = build.start(app);
+    await expect.poll(calls).toBe(`${start}1.0.0 --quit\n${start}1.1.0 --quit\n${start}`);
+  });
+});
+
+test.skipIf(WINDOWS)("asks an administrator of Ubuntu to allow the sandbox", { tags: ["APP-1"] }, async () => {
+  const builds = await offerBuilds({ [LINUX_BUILD.file]: await packBuild("1.0.0", 0, LINUX_BUILD) });
+  const app = join(home, LINUX_BUILD.app);
+  const rule = `profile tsukibito-someone "${app}/tsukibito" flags=(unconfined) {\n  userns,\n}`;
+  await expect(install(builds, LINUX_BUILD, { ubuntu: true })).rejects.toThrow(rule);
+  expect(existsSync(app)).toBe(false);
+
+  // What it gets: sh -c <script> sh <the rule> <its place>
+  const sudo = `cat "$5" >> "${join(home, "calls")}"; echo "for $6" >> "${join(home, "calls")}"`;
+  await install(builds, LINUX_BUILD, { ubuntu: true, sudo });
+  await expect.poll(calls).toContain(LINUX_BUILD.start(app));
+  expect(calls()).toContain(`${rule}\nfor /etc/apparmor.d/tsukibito-someone\n`);
 });
 
 test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
@@ -724,7 +814,9 @@ test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
 
   if (WINDOWS) return;
   mkdirSync(join(home, "shell"));
-  const shell = write("shell/sh", '#!/bin/sh\necho Welcome\nPATH=/opt/tools:/usr/bin exec "$2"\n');
+  // A shell in the group of the app would stop at a terminal that somebody else uses.
+  const leads = `[ "$(/bin/ps -o pgid= -p $$ | tr -d ' ')" = $$ ] || exit 1`;
+  const shell = write("shell/sh", `#!/bin/sh\necho Welcome\n${leads}\nPATH=/opt/tools:/usr/bin exec "$2"\n`);
   chmodSync(shell, 0o755);
   useShellPath(shell);
   expect(process.env.PATH).toBe("/opt/tools:/usr/bin");

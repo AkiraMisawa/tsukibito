@@ -4,6 +4,7 @@ import type { ProjectFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { useTexts } from "./language.ts";
 import { projectLink } from "./place.ts";
+import { PullRequestIcon } from "./PullRequestIcon.tsx";
 
 /**
  * What a request has made so far, above its input: what stands in `children`, and its pull requests.
@@ -24,7 +25,7 @@ export function Made({ pullRequests, children }: { pullRequests: PullRequest[]; 
       ) : (
         <>
           <button type="button" className="made-item" popoverTarget={id}>
-            <BranchIcon merged={open === 0} />
+            <PullRequestIcon state={stateOfAll(pullRequests)} />
             {label}
             <small>{texts.open(open)}</small>
           </button>
@@ -35,6 +36,12 @@ export function Made({ pullRequests, children }: { pullRequests: PullRequest[]; 
       )}
     </div>
   );
+}
+
+/** They count as merged once none is open, unless all were closed. */
+function stateOfAll(pullRequests: PullRequest[]): PullRequest["state"] {
+  const has = (wanted: PullRequest["state"]) => pullRequests.some(({ state }) => state === wanted);
+  return has("open") ? "open" : has("merged") ? "merged" : "closed";
 }
 
 type PartsProps = {
@@ -62,7 +69,7 @@ export function MadeParts({ project, files, pullRequests }: PartsProps) {
         ))}
       {merged.length > 0 && (
         <button type="button" className="made-item" aria-expanded={isListed} onClick={() => setListed(!isListed)}>
-          <BranchIcon merged />
+          <PullRequestIcon state="merged" />
           {texts.merged(merged.length)}
         </button>
       )}
@@ -97,7 +104,7 @@ export function PullRequestLink({ pullRequest, withTitle = false }: PullRequestL
   const look = isBlocked ? "alert" : needsWork ? "needy" : undefined;
   return (
     <a className="made-item" href={url} target="_blank" rel="noreferrer" title={title}>
-      <BranchIcon merged={state === "merged"} />
+      <PullRequestIcon state={state} />
       <b>{texts.review.name(repository, number)}</b>
       {withTitle && title && <span>{title}</span>}
       <small className={look}>{describeStanding(pullRequest, texts)}</small>
@@ -126,17 +133,6 @@ function FileLink({ project, file: { file, title } }: { project: string; file: P
       <FileIcon />
       <span>{title}</span>
     </a>
-  );
-}
-
-function BranchIcon({ merged }: { merged: boolean }) {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="4.5" cy="3.5" r="1.8" />
-      <circle cx="4.5" cy="12.5" r="1.8" />
-      <circle cx="11.5" cy={merged ? 8.5 : 12.5} r="1.8" />
-      <path d={merged ? "M4.5 5.3v5.4M4.5 5.3c0 2.5 2.5 3.2 5.2 3.2" : "M4.5 5.3v5.4M11.5 10.7V6a2.5 2.5 0 0 0-2.5-2.5H7.5"} />
-    </svg>
   );
 }
 

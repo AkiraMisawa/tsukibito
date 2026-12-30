@@ -102,6 +102,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Experts use sites in the browser of the app](0039-experts-use-sites-in-the-browser-of-the-app.md) | server/browsers.ts, server/browserTools.ts, server/webPage.ts, desktop/view.ts, WEB-9, WEB-10, WEB-11 |
 | [The app keeps attached files, and conversations share them](0040-the-app-keeps-attached-files-and-conversations-share-them.md) | server/attachments.ts, server/attachmentTool.ts, FILE-3, FILE-4, FILE-5 |
 | [A pause also begins a new part of the conversation with tsukibito](0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md) | server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17, CHAT-20 |
+| [On Linux, a script unpacks the app for one user](0043-on-linux-a-script-unpacks-the-app-for-one-user.md) | desktop/install.sh, desktop/entries.ts, desktop/pack.ts, APP-1 |
 
 ## Replaced
 

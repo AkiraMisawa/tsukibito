@@ -18,12 +18,16 @@ export function copySource(target: string, webRoot: string): void {
   folder = target;
 }
 
+const LINUX = process.platform === "linux";
 /** Shows nothing on Linux, so that the tests need no display there. */
-const LINUX = ["--no-sandbox", "--ozone-platform=headless", "--disable-gpu"];
+const WITHOUT_DISPLAY = [
+  ...["--no-sandbox", "--ozone-platform=headless", "--disable-gpu"],
+  ...["-r", join(import.meta.dirname, "without-display.cjs")],
+];
 
 /** What Electron takes to run the app from its source. The script `probe` runs before the app. */
 export function sourceArgs(probe?: string): string[] {
-  return [...(process.platform === "linux" ? LINUX : []), ...(probe ? ["-r", probe] : []), folder];
+  return [...(LINUX ? WITHOUT_DISPLAY : []), ...(probe ? ["-r", probe] : []), folder];
 }
 
 type LaunchOptions = { env?: NodeJS.ProcessEnv; args?: string[] } & (
@@ -31,11 +35,11 @@ type LaunchOptions = { env?: NodeJS.ProcessEnv; args?: string[] } & (
   | { program: string }
 );
 
-/** Starts the app in its own window, from the source unless a program is given. */
+/** Starts the app in its own window, from the source unless a program is given. That one keeps its sandbox. */
 export async function launch(home: string, { env, args = [], ...from }: LaunchOptions = {}) {
   const electron = await _electron.launch({
     ...("program" in from
-      ? { executablePath: from.program, args }
+      ? { executablePath: from.program, args, chromiumSandbox: true }
       : { args: [...sourceArgs(from.probe), ...args] }),
     env: { ...process.env, TSUKIBITO_HOME: home, ...env } as Record<string, string>,
   });
@@ -57,15 +61,17 @@ export async function launch(home: string, { env, args = [], ...from }: LaunchOp
 
 /** Lists the menu of the icon in the notification area, and clicks one of its items if named. */
 export function iconMenu(electron: ElectronApplication, click?: string): Promise<string[]> {
-  return electron.evaluate(({ app }, click) => {
+  return electron.evaluate(({ app }, { click, LINUX }) => {
     // Nobody can click on the icon from here, so pretend to.
     const { createRequire } = process.getBuiltinModule("node:module");
-    const { tray } = createRequire(`${app.getAppPath()}/`)("./desktop/main.ts") as { tray: Electron.Tray };
-    let items: Electron.MenuItem[] = [];
+    const main = createRequire(`${app.getAppPath()}/`)("./desktop/main.ts");
+    const { tray, trayMenu } = main as { tray: Electron.Tray; trayMenu?: Electron.Menu };
+    // Linux has got the menu before anybody clicks.
+    let items = trayMenu?.items ?? [];
     tray.popUpContextMenu = (menu) => (items = menu!.items);
-    tray.emit("right-click");
+    if (!LINUX) tray.emit("right-click");
     // Later, because the app may end before it could answer.
     setTimeout(() => items.find(({ label }) => label === click)?.click());
     return items.filter(({ visible, type }) => visible && type === "normal").map(({ label }) => label);
-  }, click);
+  }, { click, LINUX });
 }

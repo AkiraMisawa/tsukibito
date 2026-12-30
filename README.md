@@ -30,26 +30,40 @@ What it can do:
 
 ### Desktop app
 
-For Windows and for Macs with an Apple chip. It needs no other programs. In PowerShell on Windows:
+For Windows, for Macs with an Apple chip and for Linux on x86-64. It needs no other programs. In PowerShell on Windows:
 
 ```powershell
 $url = 'https://github.com/AkiraMisawa/tsukibito/releases/latest/download'; irm "$url/install.ps1" | iex
 ```
 
-In the terminal on a Mac:
+In the terminal on a Mac or on Linux:
 
 ```sh
 url=https://github.com/AkiraMisawa/tsukibito/releases/latest/download; curl -fsSL $url/install.sh | sh -s $url
 ```
 
-This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/releases) for you alone, without administrator rights, and opens it. The app takes about 600 MB.
+This installs the latest [release](https://github.com/AkiraMisawa/tsukibito/releases) for you alone, without administrator rights, and opens it. The app takes about 600 MB, on Linux 800 MB.
 
-- **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows or in the menu bar of a Mac opens the window again and ends the app.
+- **Closing the window** doesn't end the app, so experts go on working and can notify you. Its icon in the notification area of Windows and Linux or in the menu bar of a Mac opens the window again and ends the app.
 - **At login** the app starts without its window. Turn this off in the settings.
 - **Updates**: every four hours, the app looks for another build and offers it in the menu of the icon. Without a network, it tries again soon. The command above does the same. The app closes for it, starts again and goes on with its work.
-- **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. Your data stays, see [below](#where-things-are-kept).
+- **Removing it**: on Windows, use the list of apps in the settings of Windows. On a Mac, quit the app and move it from `~/Applications` to the bin. On Linux, quit it and delete the files below. Your data stays, see [further down](#where-things-are-kept).
 
 The builds are not signed. The commands work anyway, but Windows warns about a zip file that you download in the browser, and macOS refuses to open the app in it.
+
+On Linux:
+
+- **Without `curl`**, write `wget -qO-` instead of `curl -fsSL`.
+- **Ubuntu** 23.10 and later ask for the password of an administrator the first time. They allow a sandbox only to programs that they know, and the app doesn't start without one, because it also shows [web pages](#browser). The command writes a rule for that into `/etc/apparmor.d/`. If the app no longer starts after an upgrade of Ubuntu, run the command again.
+- **GNOME** shows the icon only with an [extension](https://extensions.gnome.org/extension/615/appindicator-support/), which Ubuntu has from the start. Without it, open the app again from the list of apps, and end it there with a right click.
+- **The sign-in to GitHub** is kept in a keyring, such as GNOME Keyring or KDE Wallet. Most desktops have one.
+- **Commands of experts** run in a sandbox if you install [`bubblewrap`](#changing-code).
+
+```sh
+# Removes the app from Linux
+rm -rf ~/.local/share/tsukibito ~/.local/share/applications/tsukibito.desktop ~/.config/autostart/tsukibito.desktop
+sudo rm -f "/etc/apparmor.d/tsukibito-$(id -u)"
+```
 
 ### From the source
 
@@ -201,12 +215,12 @@ Under **Files** is what the project keeps and what it reads:
 - **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
 
-Drop files or folders on the list to add them, or press **Add**:
+Drop files or folders anywhere on the tab to use them where they are, or on **Put in a copy** to copy them. You can also press **Add**:
 
 - **Use it where it is**: the app reads the folder or the file at its place, such as the results of a batch on a network drive. Nothing is copied, and what changes there counts at once. A click opens it, to look at. Folders are always used this way.
 - **Put in a copy**: the file stays in the project when the original is gone or changes. The same content is kept once, and another one with the same name is a new version. If the original changes later, the list says so and reads it again when you want.
 
-The desktop app knows where a dropped file is. A browser doesn't tell it: there you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
+The desktop app knows where a dropped file is. A browser doesn't tell it: there every dropped file is copied, you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
 
 What you attach to a message is open to all conversations of the project, so you can go on with it in another one without attaching it again. It is at the end of the list under **From your messages**, with the conversation that it came with. It goes away with that conversation, unless you press **Keep in the project** there or beside its name in the message. A file that usually holds secrets, such as `.env`, stays in its conversation.
 
@@ -360,7 +374,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 4. If you ask for more in the same request, it goes into the same pull request
 5. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
 6. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request, unless you always allow that. This takes Git 2.38 or newer
-7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself
+7. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself. A merged pull request has a purple icon in the lists, above the input and beside links to it in what agents write
 
 If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
@@ -644,7 +658,7 @@ To add a language, write a file next to `shared/locales/en.ts` and list it in `i
 
 ### Handing out the desktop app
 
-`npm run pack` writes the app for the system that it runs on into `out/`, with the scripts that install it. [desktop.yml](.github/workflows/desktop.yml) does this on GitHub for Windows and macOS, and tries out the result. A tag such as `v0.2.0` publishes it as a release.
+`npm run pack` writes the app for the system that it runs on into `out/`, with the scripts that install it. [desktop.yml](.github/workflows/desktop.yml) does this on GitHub for Windows, macOS and Linux, and tries out the result. A tag such as `v0.2.0` publishes it as a release.
 
 To hand out the app from another server, such as Artifactory, add these to the repository on GitHub. Then every change on `main` puts a build there instead, and the apps look there for updates.
 

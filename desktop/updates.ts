@@ -34,8 +34,10 @@ const INSTALL =
     : [
         "/bin/sh",
         "-c",
+        // Many Linux computers have only one of the two programs for downloads.
         `exec 2> "$TSUKIBITO_LOG"
-         script=$(curl -fsSL "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"`,
+         if command -v curl > /dev/null; then get="curl -fsSL"; else get="wget -nv -O-"; fi
+         script=$($get "$TSUKIBITO_BUILDS/install.sh") && sh -c "$script" install "$TSUKIBITO_BUILDS"`,
       ];
 
 /** Looks for newer builds in the place that this one came from. */
@@ -48,10 +50,12 @@ export class Updates {
   readonly #builds?: string;
   readonly #logPath: string;
   readonly #texts: () => Texts["desktop"];
+  readonly #onChange: () => void;
 
-  constructor(home: string, texts: () => Texts["desktop"]) {
+  constructor(home: string, texts: () => Texts["desktop"], onChange: () => void) {
     this.#logPath = join(home, "update.log");
     this.#texts = texts;
+    this.#onChange = onChange;
     const about = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"));
     this.#builds = process.env.TSUKIBITO_BUILDS ?? about.builds;
     if (!this.#builds) return;
@@ -62,6 +66,7 @@ export class Updates {
   install(): void {
     if (this.installing) return;
     this.installing = true;
+    this.#onChange();
     rmSync(this.#logPath, { force: true });
     const [program, ...args] = INSTALL;
     const script = spawn(program!, args, {
@@ -80,6 +85,7 @@ export class Updates {
 
   #fail(reason: string): void {
     this.installing = false;
+    this.#onChange();
     dialog.showErrorBox(this.#texts().updateFailed, reason);
   }
 
@@ -110,6 +116,7 @@ export class Updates {
     // Any other version counts, so that a bad one can be taken back.
     if (version === app.getVersion() || version === this.available) return;
     this.available = version;
+    this.#onChange();
     const { updateReady, updateHint } = this.#texts();
     const notification = new Notification({ title: updateReady(version), body: updateHint });
     notification.on("click", () => this.install());
