@@ -116,7 +116,9 @@ test("a thread waits for its project rather than jump there", { tags: ["PROJ-2"]
   const id = await createChat({ project: "move-the-stock", expert: "stock" });
   await say(id);
   await open();
-  await page.evaluate((id) => void (location.hash = id), id);
+  const address = `${page.url()}#${id}`;
+  // The page before would ask for the list and the thread, too.
+  await page.goto("about:blank");
   const seen: string[] = [];
   page.on("request", (request) => void (request.url().endsWith(`/chats/${id}/events`) && seen.push("the thread")));
   const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
@@ -126,7 +128,7 @@ test("a thread waits for its project rather than jump there", { tags: ["PROJ-2"]
     await route.continue();
   });
   const asked = page.waitForRequest("**/api/chats?*");
-  await page.reload();
+  await page.goto(address);
   await asked;
   // By then, everything that is on the screen without the list has asked for what it shows.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
