@@ -49,6 +49,8 @@ export type Column<Row> = {
   number?: NumberStyle;
   /** What to show instead of the value */
   render?: (row: Row, keyboard: CellKeyboard) => ReactNode;
+  /** Has only a small sign in its cells, which nobody sorts or filters by */
+  sign?: true;
   /** Where the value leads to */
   link?: (row: Row) => string;
   /** Whether the link looks like the cells without one, because another column has the title */
@@ -147,6 +149,8 @@ export function Grid<Row>({ label, rows, columns, maxRows, onSelect, ref }: Prop
           rowHeight={rowHeight}
           headerHeight={rowHeight}
           headerDisplay="compact"
+          // There is no room for its button beside the name of a small sign.
+          hideColumnMenu={columns.some(({ sign }) => sign)}
           viewportWidth="stretch"
           viewportHeight={maxRows ? contentHeight : "stretch"}
           highlightHoverRow
@@ -214,7 +218,7 @@ function formatOf<Row>({ number, format }: Column<Row>): Column<Row>["format"] {
 }
 
 function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
-  const { name, header, type = "text", value, render, link, isPlain } = column;
+  const { name, header, type = "text", value, render, sign, link, isPlain } = column;
   const format = formatOf(column);
   const shown: GridColumn<Row> = {
     name,
@@ -223,6 +227,7 @@ function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
     width: { px },
     filterUi: type === "number" ? "condition" : "valueList",
     value: (row) => value(row) ?? null,
+    ...(sign && { queryable: false, align: "center" }),
     ...(format && { format: (value) => format(value as string | number) }),
   };
   if (link) {

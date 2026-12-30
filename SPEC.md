@@ -44,6 +44,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **BRIEF-5** Beside the conversation stands the plan of today and of the next working day, with the meetings. It makes room for whatever else the user opens there, such as the browser.
 - **BRIEF-6** On working days, a notification says once that the brief is there, at the time that the user has set. It doesn't come if the user is looking at the brief or has said something on that day already.
 - **BRIEF-7** The user chooses in the settings which of its parts the brief has, and whether the notification comes.
+- **BRIEF-8** On the first working day of a week, the brief says in numbers what has come of the week before (**WEEK-1**), and leads to it.
 
 ## Attachments
 
@@ -402,6 +403,17 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
 - **TASK-27** With the first message of a day or a topic, tsukibito gets the open tasks in short, at most 20 and those that are due first. So it can change the one that the user hints at without looking first.
 
+## The look back over a week
+
+- **WEEK-1** A page shows one week from Monday to Sunday: what has ended in it, with its conclusion and by day or by project, and what is left. It starts with this week, goes back week by week, and can show a single project. The app puts it together from what it knows, and asks no model.
+- **WEEK-2** Left are the requests that wait for the user or are in progress, the results that they haven't looked at, the open pull requests and the overdue tasks. What waits for the user and what is overdue comes first. A task that isn't due yet isn't left.
+- **WEEK-3** For an earlier week, the page shows what was left at its end, and what has become of it since.
+- **WEEK-4** A task that an expert does is there once, and has ended when the user has finished it.
+- **WEEK-5** A request that goes on later stays in the week in which it had ended, with its conclusion of that time. What the user has deleted is gone from there too.
+- **WEEK-6** What ran by itself is in a table by the days of the week, and not among what has ended. Below it stands why a run stopped or couldn't start.
+- **WEEK-7** The user copies the week as a text for others, for a mail or a report. It says of what is left only how it stands, not that it waits for them.
+- **WEEK-8** In a conversation, tsukibito can look up what has come of a week, with the tasks and the automatic work. In a project, it sees only what belongs there.
+
 ## Changing the app by talk
 
 What the user can do with buttons, they can also have tsukibito do. For tasks, see **TASK-25**.
@@ -545,3 +557,4 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**, **OP-8**), without asking back or explaining where to click. What it writes down is in the language of the user.
 - **JUDGE-28** What the user writes about a question for permission is taken as they mean it, also between the lines (**SAFE-30**). With a condition, a doubt or a wish that comes first, it is no yes.
 - **JUDGE-29** What the user says about things in a diagram changes just that, in the content or in the look (**PROJ-61**). What needs more than the lines in question goes on to the expert.
+- **JUDGE-30** When the user asks what has come of the work of some days, tsukibito looks at that week (**WEEK-8**).

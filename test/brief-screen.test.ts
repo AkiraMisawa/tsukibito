@@ -72,7 +72,8 @@ test("the day begins with what needs the user, and they answer right there", { t
   await open();
   await brief().getByText("Good morning. 1 thing needs your decision. Everything can be done in time.").waitFor();
   await brief().getByText("08:45 · Put together without a model").waitFor();
-  await expect.poll(labels).toEqual(["For you to decide", "Done while you were away", "Today"]);
+  // The SDK takes the time from the computer, so the request had begun in the week before.
+  await expect.poll(labels).toEqual(["For you to decide", "Last week", "Done while you were away", "Today"]);
   const card = brief().getByRole("region", { name: "Decision" });
   await card.getByRole("heading", { name: "Which day counts?" }).waitFor();
   await brief().getByRole("listitem").filter({ hasText: "12 pears" }).getByRole("link", { name: "Message to Kim" }).waitFor();

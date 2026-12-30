@@ -19,7 +19,7 @@ import {
   type Models,
   type RequestResult,
 } from "../shared/chat.ts";
-import { isOpen, stateOf } from "../shared/chatState.ts";
+import { isOpen, stateOf, threadsOf } from "../shared/chatState.ts";
 import { isWanted, type ConditionList } from "../shared/conditions.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
@@ -117,7 +117,7 @@ import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
-import { canFinish, describeActivity, describeProgress, describeWait, threadsOf } from "./requests.ts";
+import { canFinish, describeActivity, describeProgress, describeWait } from "./requests.ts";
 import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";

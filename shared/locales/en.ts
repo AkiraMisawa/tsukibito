@@ -712,6 +712,7 @@ export const en = {
     schedule: (days: string, time: string) => `${days} at ${time}`,
     effort: (level: string) => `Effort: ${level}`,
     everyDay: "Every day",
+    weekdays: "Weekdays",
     files: (path: string) => `When ${path} is complete`,
     expert: "Expert",
     name: "Title",
@@ -924,6 +925,7 @@ export const en = {
     talk: "Conversation",
     tasks: "Tasks",
     allRequests: "All requests",
+    week: "Look back",
     reviews: "Reviews",
     requests: "Requests",
     triggers: "Automatic work",
@@ -1313,6 +1315,7 @@ export const en = {
     withoutModel: "Put together without a model",
     parts: {
       decisions: "For you to decide",
+      week: "Last week",
       time: "Time that is missing",
       ended: "Done while you were away",
       today: "Today",
@@ -1330,6 +1333,60 @@ export const en = {
     plan: "Plan",
     nothingPlanned: "Nothing is planned.",
     settings: "Customize",
+    lookBack: "Look back on last week",
+  },
+
+  /** What has come of the work in a week */
+  week: {
+    lastWeek: "Last week",
+    project: "Project",
+    everyProject: "All projects",
+    noProject: "Without a project",
+    copy: "Copy for a report",
+    copied: "Copied. You can paste it now.",
+    close: "Close",
+    /** `isCurrent` is whether the week isn't over yet */
+    sum: (ended: number, left: number, isCurrent: boolean) => {
+      const what = ended === 0 ? "Nothing" : ended === 1 ? "1 thing" : `${ended} things`;
+      const begin = `${what}${isCurrent ? (ended > 1 ? " have" : " has") : ""} ended`;
+      if (left === 0) return `${begin}, and nothing ${isCurrent ? "is" : "was"} left.`;
+      return `${begin}, and ${left} ${isCurrent ? (left === 1 ? "is left" : "are left") : left === 1 ? "was left at the end" : "were left at the end"}.`;
+    },
+    runs: (count: number, stopped: number) =>
+      `Automatic work ran ${count === 1 ? "once" : `${count} times`}${stopped === 0 ? "" : `, and ${stopped} ${stopped === 1 ? "run" : "runs"} didn't get to the end`}.`,
+    left: "Left",
+    leftThen: "Left at the end of the week",
+    nothingLeft: "Nothing is left.",
+    ended: "Done",
+    nothingEnded: "Nothing has ended.",
+    automatic: "Automatic work",
+    work: "Work",
+    when: "When",
+    groupBy: "Show by",
+    groups: { day: "Day", project: "Project" },
+    askedBy: (name: string) => `Asked by ${name}`,
+    /** For what is left */
+    toSee: "To look at",
+    toLook: "There is a result that you haven't looked at yet.",
+    toCheck: "There is a result for you to check.",
+    toMerge: "A pull request isn't merged yet.",
+    wasDue: (day: string) => `It was due on ${day}.`,
+    late: "Overdue",
+    sinceToday: "since today",
+    since: (day: string) => `since ${day}`,
+    /** What has become of what was left in an earlier week */
+    endedLater: (day: string) => `It ended on ${day}.`,
+    stillLeft: "It is still open.",
+    stopped: "Didn't get to the end",
+    onDay: (day: string, title: string) => `${day}: ${title}`,
+    /** In the text for others. They don't have to know what is up to the user alone */
+    forOthers: {
+      waiting: "being clarified",
+      late: (day: string) => `was due ${day}`,
+      look: "result being checked",
+      pull: "in review",
+      working: "in progress",
+    },
   },
 
   home: {

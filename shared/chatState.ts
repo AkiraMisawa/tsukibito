@@ -16,3 +16,24 @@ export function isOpen(chat: ChatSummary): boolean {
 export function needsUser(chat: ChatSummary): boolean {
   return stateOf(chat) === "waiting" && !chat.request?.helps;
 }
+
+/** The requests without their parts. What the parts have made stands with them. */
+export function threadsOf(chats: ChatSummary[]): (ChatSummary & { request: ExpertRequest })[] {
+  const byId = new Map(chats.map(({ id, request }) => [id, request]));
+  return chats.flatMap(({ request, ...chat }) => {
+    if (!request || request.helps) return [];
+    const parts = request.parts?.flatMap(({ id }) => byId.get(id)?.pullRequests ?? []) ?? [];
+    return { ...chat, request: { ...request, pullRequests: [...request.pullRequests, ...parts] } };
+  });
+}
+
+/** The parts of the list of a project, in the order of what matters most to the user */
+export const GROUPS = ["waiting", "look", "working", "queued", "done", "tidied"] as const;
+export type Group = (typeof GROUPS)[number];
+
+/** A result that nobody has opened and a pull request that is open are for the user to look at. */
+export function groupOf({ state, tidied, unopened, pullRequests }: ExpertRequest): Group {
+  if (state !== "done") return state;
+  if (tidied) return "tidied";
+  return unopened || pullRequests.some(({ state }) => state === "open") ? "look" : "done";
+}
