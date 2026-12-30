@@ -3,6 +3,7 @@ import type { CalendarView } from "../shared/calendar.ts";
 import type {
   BrowserWish,
   ChangedText,
+  Compared,
   ChatEvent,
   ChatSummary,
   Decision,
@@ -750,7 +751,7 @@ export async function fetchChecks(chatId: string): Promise<Judged[]> {
 }
 
 /** A changed file of a copy, before and after. null if it can't be shown */
-export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<ChangedText | null> {
+export async function fetchTexts(chatId: string, repository: string, texts: ChangedText): Promise<Compared | null> {
   const wanted = new URLSearchParams(Object.entries(texts).flatMap(([name, hash]) => (hash ? [[name, hash]] : [])));
   return (await request(`/api/chats/${chatId}/changes/${encodeURIComponent(repository)}?${wanted}`)).json();
 }

@@ -1,11 +1,17 @@
-import { createCSSVariablesTheme, i18n, registerCustomTheme, type SelectedLineRange } from "@pierre/diffs";
-import { MultiFileDiff, type MultiFileDiffProps } from "@pierre/diffs/react";
+import {
+  createCSSVariablesTheme,
+  i18n,
+  parseDiffFromFile,
+  processFile,
+  registerCustomTheme,
+  type SelectedLineRange,
+} from "@pierre/diffs";
+import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ChangedFile, ChangedText } from "../shared/chat.ts";
-import type { LinesPart } from "../shared/inquiries.ts";
+import type { ChangedFile, ChangedText, Compared } from "../shared/chat.ts";
 import { fetchTexts } from "./api.ts";
+import { rootOf } from "./differenceLines.ts";
 import { useLanguage, useTexts } from "./language.ts";
-import { nameLines, type AddPart } from "./parts.ts";
 
 const THEME = "tsukibito";
 registerCustomTheme(
@@ -14,8 +20,6 @@ registerCustomTheme(
   "diffs",
 );
 
-export type FindLine = () => Element | undefined;
-
 type Props = {
   chatId: string;
   /** The name of the copy that the file is in */
@@ -23,19 +27,26 @@ type Props = {
   file: ChangedFile;
   /** Whether what was there stands on the left, and what is new on the right */
   split: boolean;
-  /** Called when a new version comes. The first line that is new in it is what `find` finds, once it is on the screen */
-  onWritten?: (find?: FindLine) => void;
-  onAdd: AddPart;
+  /** The lines that the keys have marked */
+  marked: SelectedLineRange | null;
+  /** Called after the lines were drawn, also again, such as with their colours. false if the file can't be shown */
+  onDrawn: (isShown: boolean) => void;
+  /** Called with each new version, once it is on the screen, and with the one before */
+  onVersion: (before: string | undefined, after: string) => void;
+  onAdd: (lines: SelectedLineRange) => void;
   onError: (error: unknown) => void;
 };
 
 /** What is different in a file. Stays as it is until the next version has loaded */
-export default function CodeDifference({ chatId, repository, file, split, onWritten, onAdd, onError }: Props) {
+export default function CodeDifference(props: Props) {
+  const { chatId, repository, file, split, onError } = props;
+  const latest = useRef(props);
+  latest.current = props;
   const language = useLanguage();
   const { changes: texts, parts } = useTexts();
   const { path } = file;
   const { before = null, after = null } = file.texts ?? {};
-  const [shown, setShown] = useState<{ hashes: ChangedText; texts: ChangedText | null } | null>(null);
+  const [shown, setShown] = useState<{ hashes: ChangedText; texts: Compared | null } | null>(null);
 
   useLayoutEffect(() => {
     const { unchanged, showAll, showLine, noNewline } = texts;
@@ -53,32 +64,35 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
     };
   }, [chatId, repository, before, after]);
 
-  /** The lines that the user is about to add to the message */
-  const [marked, setMarked] = useState<SelectedLineRange | null>(null);
+  /** The lines that the user pulls the button over */
+  const [pulled, setPulled] = useState<SelectedLineRange | null>(null);
   const box = useRef<HTMLDivElement>(null);
   /** The last move of the pointer, while it is there */
   const pointer = useRef<PointerEvent>(null);
   /** The text of the version before */
   const known = useRef<string>(undefined);
-  useEffect(() => {
+  // Before the screen shows it, so that what the user reads can stay where it is.
+  useLayoutEffect(() => {
     if (!shown) return;
+    if (!shown.texts) latest.current.onDrawn(false);
     const text = shown.texts?.after ?? "";
-    const before = known.current;
-    onWritten?.(before === undefined ? undefined : () => findLine(box.current, before, text));
+    latest.current.onVersion(known.current, text);
     known.current = text;
   }, [shown]);
 
-  const files = useMemo(() => {
+  const difference = useMemo(() => {
     if (!shown?.texts) return null;
     const { hashes, texts } = shown;
     const version = (name: keyof ChangedText) => ({ name: path, contents: texts[name] ?? "", cacheKey: `${path} ${hashes[name]}` });
-    return { oldFile: version("before"), newFile: version("after") };
+    const [oldFile, newFile] = [version("before"), version("after")];
+    if (texts.hunks === null) return parseDiffFromFile(oldFile, newFile);
+    // Git has counted these changes. The library would find others, which split what belongs together.
+    const cacheKey = `${path} ${hashes.before} ${hashes.after}`;
+    return { ...processFile(`--- a\n+++ b\n${texts.hunks}`, { cacheKey, oldFile, newFile })!, name: path, prevName: undefined };
   }, [shown, path]);
 
-  const add = useRef(onAdd);
-  add.current = onAdd;
   // The library draws everything again when one of these is new.
-  const options = useMemo<MultiFileDiffProps<undefined, undefined>["options"]>(
+  const options = useMemo<FileDiffProps<undefined, undefined>["options"]>(
     () => ({
       theme: { light: THEME, dark: THEME },
       themeType: "system",
@@ -91,21 +105,21 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
       // A line that says that two lines are hidden is no shorter than these.
       collapsedContextThreshold: 4,
       enableGutterUtility: true,
-      onLineSelectionStart: setMarked,
-      onLineSelectionChange: setMarked,
-      onLineSelectionEnd: () => setMarked(null),
-      onGutterUtilityClick: (range) => {
-        const part = readLines(box.current, split, range);
-        const change = `${repository}/${path}`;
-        add.current({ file: { path: change, title: nameLines(change, part.lines) }, ...part, writer: null });
+      onLineSelectionStart: setPulled,
+      onLineSelectionChange: setPulled,
+      onLineSelectionEnd: () => setPulled(null),
+      onGutterUtilityClick: (range) => latest.current.onAdd(range),
+      onPostRender: (_, __, phase) => {
+        if (phase === "unmount") return;
+        latest.current.onDrawn(true);
+        if (pointer.current && !buttonIn(box.current)) moveAgain(box.current, pointer.current);
       },
-      onPostRender: () => pointer.current && !buttonIn(box.current) && moveAgain(box.current, pointer.current),
     }),
-    [split, repository, path],
+    [split],
   );
 
   if (!file.texts || shown?.texts === null) return <p className="dim">{texts.noText}</p>;
-  if (!files) return null;
+  if (!difference) return null;
   return (
     <div
       ref={box}
@@ -117,12 +131,10 @@ export default function CodeDifference({ chatId, repository, file, split, onWrit
       }}
       onPointerLeave={() => (pointer.current = null)}
     >
-      <MultiFileDiff {...files} selectedLines={marked} options={options} />
+      <FileDiff fileDiff={difference} selectedLines={pulled ?? props.marked} options={options} />
     </div>
   );
 }
-
-const rootOf = (box: Element | null) => box?.querySelector("diffs-container")?.shadowRoot;
 
 /** The button on the line under the pointer */
 const buttonIn = (box: Element | null) => rootOf(box)?.querySelector<HTMLElement>("[data-utility-button]");
@@ -133,49 +145,4 @@ const buttonIn = (box: Element | null) => rootOf(box)?.querySelector<HTMLElement
  */
 function moveAgain(box: Element | null, last: PointerEvent): void {
   rootOf(box)?.elementFromPoint(last.clientX, last.clientY)?.dispatchEvent(new PointerEvent("pointermove", last));
-}
-
-/** The lines on the screen. Side by side, a line that hasn't changed is there twice. */
-function linesIn(box: Element | null) {
-  return [...(rootOf(box)?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].map((line) => {
-    const { line: number, lineType, lineIndex } = line.dataset;
-    /** Where it stands from the top, if everything is below each other, and if it is side by side */
-    const [order = 0, row = 0] = lineIndex!.split(",").map(Number);
-    const mark = { "change-addition": "+", "change-deletion": "-" }[lineType!] ?? " ";
-    // What was there before has numbers of its own.
-    const isOld = mark === "-" || line.closest("[data-deletions]") !== null;
-    return { line, number: Number(number), mark, isOld, order, row };
-  });
-}
-
-/** The first line on the screen from where two versions of a file differ */
-function findLine(box: Element | null, before: string, after: string): Element | undefined {
-  const known = before.split("\n");
-  const first = after.split("\n").findIndex((line, index) => line !== known[index]) + 1;
-  return linesIn(box).find(({ isOld, number }) => !isOld && number >= first)?.line;
-}
-
-type Marked = Pick<LinesPart, "lines" | "gone" | "text">;
-
-/** What the user has marked on the screen. A line that hasn't changed gets the number that it has now. */
-function readLines(box: Element | null, split: boolean, range: SelectedLineRange): Marked {
-  const { start, end, side, endSide = side } = range;
-  const all = linesIn(box);
-  const place = split ? "row" : "order";
-  const find = (number: number, side?: string) =>
-    all.find((line) => line.number === number && line.isOld === (side === "deletions"))![place];
-  const [first, last] = [find(start, side), find(end, endSide)].sort((a, b) => a - b) as [number, number];
-  const isMarked = ({ isOld, [place]: at }: (typeof all)[number]) =>
-    at >= first && at <= last && (!split || side !== endSide || isOld === (side === "deletions"));
-  const orders = new Set(all.filter(isMarked).map(({ order }) => order));
-  const marked = all
-    .filter(({ order, mark, isOld }) => orders.has(order) && (mark === "-" || !isOld))
-    .sort((a, b) => a.order - b.order);
-  const now = marked.filter(({ isOld }) => !isOld);
-  const numbers = (now.length > 0 ? now : marked).map(({ number }) => number);
-  return {
-    lines: [...new Set([numbers[0], numbers.at(-1)])].join("-"),
-    ...(now.length === 0 && { gone: true }),
-    text: marked.map(({ line, mark }) => `${mark}${line.textContent.replace(/\n$/, "")}`).join("\n"),
-  };
 }

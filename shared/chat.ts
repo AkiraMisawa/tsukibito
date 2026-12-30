@@ -278,6 +278,8 @@ export type FileChange = {
 
 /** A file that is different in a copy */
 export type ChangedFile = Pick<FileChange, "path" | "added" | "removed"> & {
+  /** How many changes there are in it. Lines that follow each other count as one */
+  count: number;
   state: "added" | "changed" | "deleted";
   /** The hashes to get its texts with, null where the file doesn't exist. null for a file that isn't text */
   texts: ChangedText | null;
@@ -285,6 +287,12 @@ export type ChangedFile = Pick<FileChange, "path" | "added" | "removed"> & {
 
 /** A file before and after its change. null where it doesn't exist */
 export type ChangedText = { before: string | null; after: string | null };
+
+/** The texts, and where Git says that they differ */
+export type Compared = ChangedText & {
+  /** As in a patch, but each line has only its mark. null if one of the texts doesn't exist */
+  hunks: string | null;
+};
 
 /** The copy of a repository in which something is different. `repository` is its name */
 export type ChangedCopy = { repository: string; files: ChangedFile[] };

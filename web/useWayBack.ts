@@ -25,10 +25,12 @@ export function useKept<T>(name: string, read: () => T): T | undefined {
   return before;
 }
 
-/** A state that is the same again when the user comes back from the settings */
+/** A state that is the same again when the user comes back from the settings, or opens the pane with it again */
 export function useKeptState<T>(name: string, initial: T) {
   const [value, setValue] = useState(() => (kept.get(name) as T | undefined) ?? initial);
   useKept(name, () => value);
+  const keep = useEffectEvent(() => kept.set(name, value));
+  useEffect(() => () => void keep(), [name]);
   return [value, setValue] as const;
 }
 

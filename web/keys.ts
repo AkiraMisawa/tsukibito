@@ -31,6 +31,9 @@ export const isPressed = (event: KeyboardEvent, keys: string): boolean =>
 /** For the attribute that tells screen readers about it */
 export const forScreenReaders = (keys: string) => keys.replace(/^Mod/i, MODIFIER);
 
+/** Without the key to hold for it */
+export const keyAlone = (keys: string) => keys.replace(/^Mod\+/i, "").replace(/^Shift\+/i, isMac ? "⇧" : "Shift+");
+
 /** As people write it */
 export const nameOfKeys = (keys: string) =>
   isMac ? keys.replace(/^Mod\+Shift\+/i, "⇧⌘").replace(/^Mod\+/i, "⌘") : keys.replace(/^Mod/i, "Ctrl");
