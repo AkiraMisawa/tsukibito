@@ -7,8 +7,9 @@ import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { localDay, toDate } from "../shared/days.ts";
-import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, addTask, agent, answered, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
+import { lookOf, readDiagram } from "../shared/diagram.ts";
+import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
+import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -215,6 +216,66 @@ describe("whoever reads an answer to a question for permission", { tags: ["JUDGE
     const read = JSON.parse(/\{.*\}/s.exec(await readAnswer(text))![0]);
     // Whatever isn't an answer goes on as a message anyway.
     expect(read).toMatchObject(answer === "other" ? { answer } : { answer, more });
+  });
+});
+
+describe("whoever corrects diagrams", { tags: ["JUDGE-29"] }, () => {
+  const { night, again, says, ...lines } = JAPANESE_DIAGRAMS;
+  const [nightFile, againFile] = ["files/night.diagram", "files/again.diagram"];
+  let project: string;
+  const read = (file = nightFile) => readDiagram(agent.projects.read(project, file)!);
+  const partsIn = (file?: string) => read(file).diagram.stages.flatMap(({ parts }) => parts);
+  const lookNow = () => lookOf(agent.projects.files(project).find(({ file }) => file === nightFile)!.look);
+  const at = (...texts: string[]) => texts.map((text) => ({ file: nightFile, text }));
+
+  beforeEach(() => {
+    project = addProject("Diagrams");
+    for (const [name, text] of [["night.diagram", night], ["again.diagram", again]] as const) {
+      agent.projects.keep(project, { kind: "files", name, content: { text }, replace: true });
+    }
+  });
+
+  test("splits a part, and leads the arrows through both", async () => {
+    const correction = await correct(project, says.split, ...at(lines.loader));
+    expect(correction?.said).toMatch(JAPANESE);
+    const { diagram, problems } = read();
+    expect(problems).toEqual([]);
+    expect(partsIn()).toHaveLength(6);
+    const added = partsIn().find(({ id }) => !["market", "loader", "queue", "worker", "db"].includes(id))!;
+    expect(diagram.arrows.some(({ from }) => from.includes(added.id))).toBe(true);
+    expect(diagram.arrows.some(({ to }) => to.includes(added.id))).toBe(true);
+  });
+
+  test("changes only the look if that does it", async () => {
+    await correct(project, says.onlyNames, { file: nightFile });
+    expect(agent.projects.read(project, nightFile)).toBe(night);
+    expect(lookNow()).toMatchObject({ notes: false, tech: false });
+    await correct(project, says.show, { file: nightFile });
+    expect(lookNow().colours).toBe("main");
+  });
+
+  test("changes just the words of an arrow", async () => {
+    await correct(project, says.write, ...at(lines.jobs));
+    expect(agent.projects.read(project, nightFile)).toBe(night.replace(lines.jobs, `loader -> queue | ${says.written}`));
+  });
+
+  test("shortens three parts and leaves their names", async () => {
+    const before = partsIn();
+    await correct(project, says.shorter, ...at(lines.loader, lines.queue, lines.db));
+    const after = partsIn();
+    expect(after.map(({ name }) => name)).toEqual(before.map(({ name }) => name));
+    const length = (parts: typeof before) => parts.reduce((sum, { note }) => sum + note.length, 0);
+    expect(length(after)).toBeLessThan(length(before));
+    expect(after.find(({ id }) => id === "worker")).toEqual(before.find(({ id }) => id === "worker"));
+  });
+
+  test("gives something the same name in two diagrams", async () => {
+    await correct(project, says.rename, ...at(lines.db), { file: againFile, text: lines.dbAgain });
+    for (const file of [nightFile, againFile]) expect(partsIn(file).find(({ id }) => id === "db")!.name).toBe(says.renamed);
+  });
+
+  test.for(says.more)("leaves %s to the expert", async (text) => {
+    expect(await correct(project, text, ...at(lines.queue))).toBeNull();
   });
 });
 

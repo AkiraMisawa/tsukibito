@@ -41,15 +41,17 @@ type ReceiverProps = {
   /** The name of the expert who can get it straight */
   name: string;
   direct: boolean;
+  /** Whether the app tries first to do itself what the message says */
+  corrects?: boolean;
   onChange: (direct: boolean) => void;
 };
 
 /** Says who gets the message, and lets the user choose */
-export function Receiver({ name, direct, onChange }: ReceiverProps) {
+export function Receiver({ name, direct, corrects = false, onChange }: ReceiverProps) {
   const texts = useTexts().replies;
   return (
     <p className="receiver dim small">
-      {direct ? texts.direct(name) : texts.toManager}{" "}
+      {corrects ? texts.corrects(direct ? name : null) : direct ? texts.direct(name) : texts.toManager}{" "}
       <button type="button" className="plain" onClick={() => onChange(!direct)}>
         {direct ? texts.sendToManager : texts.sendDirectly(name)}
       </button>

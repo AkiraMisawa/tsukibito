@@ -20,6 +20,7 @@ import type {
   Tests,
 } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
+import type { Correction } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
 import { standingOf, type Blocked, type EvidenceDetails, type Way } from "../shared/conditions.ts";
@@ -66,6 +67,7 @@ import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { Conditions } from "./conditions.ts";
 import { sharedExperts, type Config } from "./config.ts";
 import { type Consent, readConsent } from "./consent.ts";
+import { correctDiagrams, CORRECTING, type Wish } from "./corrections.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { CopyWatch, type ComparedCopy } from "./copyWatch.ts";
@@ -132,6 +134,8 @@ const UNUSED_LIMIT_MS = 5 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 /** How long the user waits for the title that a model suggests */
 const TITLE_TIMEOUT_MS = 30_000;
+/** The user waits for it, and an expert can still do it. */
+const CORRECTION_TIMEOUT_MS = 20_000;
 /** Where an expert can write if the user agrees */
 const KNOWLEDGE_FOLDERS = ["knowledge", "skills"];
 /** Characters of answers that go to tsukibito with a message. The user has seen all of them */
@@ -762,6 +766,33 @@ export class Agent {
     const title = readTitle(text);
     if (title === undefined) throw new UserError("no-title");
     return title;
+  }
+
+  /** Has a small model change diagrams as the user wants. null if an expert has to do it. Nothing has changed then */
+  async correctDiagrams(
+    project: string,
+    { chat, model: current, ...wish }: Wish & { chat?: string; model: string },
+    signal: AbortSignal,
+  ): Promise<Correction | null> {
+    const model = await this.judge.modelFor(current);
+    return correctDiagrams(this.projects, project, wish, async (text) => {
+      // With something else in its place, a line would lose it.
+      if (this.secrets.withoutSecrets(text) !== text) return { text: "", tokens: 0 };
+      try {
+        const { text: answer, used } = await this.#engine.ask({
+          model,
+          effort: await this.#closestEffort("low", model),
+          instructions: CORRECTING,
+          text,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(CORRECTION_TIMEOUT_MS)]),
+        });
+        for (const event of used) this.#count(event, { id: chat ?? project, model, automatic: false, project });
+        return { text: answer, tokens: used.reduce((sum, { usage }) => sum + usage.input + usage.output, 0) };
+      } catch (error) {
+        if (!signal.aborted) console.error("Nobody has corrected a diagram", error);
+        return { text: "", tokens: 0 };
+      }
+    });
   }
 
   /** Answers a question for permission if that is what the user has written. A small model reads it. */
@@ -2202,7 +2233,7 @@ export class Agent {
 
   #count(
     { usage: { models, ...usage }, plan }: Extract<ChatEvent, { type: "used" }>,
-    { id, model, automatic }: { id: string; model: string; automatic: boolean },
+    { id, model, automatic, project = this.projects.of(id) }: { id: string; model: string; automatic: boolean; project?: string },
   ): void {
     const { maxTokens, feedback } = this.#dispatcher.current(id) ?? {};
     const thread = this.requests.threadOf(id) ?? id;
@@ -2215,7 +2246,7 @@ export class Agent {
       plan,
       chatId: id,
       expert: this.requests.get(id)?.expert ?? null,
-      project: this.projects.of(id),
+      project,
       automatic,
       ...(onComments && { onComments }),
     });

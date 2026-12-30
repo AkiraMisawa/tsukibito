@@ -208,6 +208,8 @@ export class CopilotEngine implements Engine {
     // The event that names the model has already gone by.
     const translate = eventTranslator(() => null, providerOf(model) === "copilot");
     try {
+      // It may have been given up while the session began.
+      signal.throwIfAborted();
       await new Promise<void>((resolve, reject) => {
         signal.addEventListener("abort", () => reject(signal.reason));
         session.on((event) => {

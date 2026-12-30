@@ -457,6 +457,8 @@ export const en = {
     replyTo: (name: string) => `Reply to ${name}`,
     quote: "Quote and reply",
     direct: (name: string) => `Goes straight to ${name}.`,
+    /** `name` is null for tsukibito */
+    corrects: (name: string | null) => `The app corrects the diagram itself. What needs more than that goes to ${name ?? "tsukibito"}.`,
     toManager: "Goes to tsukibito, who asks the experts if necessary.",
     sendToManager: "Send it to tsukibito",
     sendDirectly: (name: string) => `Send it to ${name}`,
@@ -466,6 +468,20 @@ export const en = {
   parts: {
     add: "Add to message",
     remove: (name: string) => `Take ${name} out of the message`,
+    /** What is called the same in other diagrams */
+    alike: (names: string[], diagrams: number) =>
+      `${names.join(", ")} in ${diagrams === 1 ? "another diagram" : `${diagrams} other diagrams`}`,
+    count: (count: number) => `${count} in the message`,
+    write: "Say what to change",
+  },
+
+  /** What a small model does with words about diagrams */
+  corrected: {
+    working: "Correcting the diagram…",
+    tokens: (count: string) => `${count} tokens`,
+    undo: "Undo",
+    undone: "Undone.",
+    pass: (name: string) => `Have ${name} do it`,
   },
 
   /** Of a change, before the user allows it */
@@ -1634,6 +1650,11 @@ export const en = {
       directions: { fit: "As it fits", right: "Left to right", down: "Top to bottom" },
       size: "Size of the text",
       sizes: { small: "Small text", medium: "Medium text", large: "Large text" },
+      press: "Press a part, an arrow or the name of a stage to say what should change.",
+      /** For those who can't see that it is no part */
+      stage: (name: string) => `Stage ${name}`,
+      /** Only with a mouse */
+      pull: "Or pull a frame around several parts.",
       empty: "There is nothing to draw in this file.",
       leftOut: (line: number, reason: string, text: string) => `Line ${line} is left out: ${reason}. “${text}”`,
       reasons: {

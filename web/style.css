@@ -4920,6 +4920,74 @@ a.topic-link:hover {
   }
 }
 
+/* What the user can point at, and what the message has */
+.diagram [data-kind="reach"] {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.diagram rect[data-kind="reach"] {
+  fill: transparent;
+  stroke: none;
+}
+
+.diagram [data-pointable] {
+  user-select: none;
+
+  > g {
+    cursor: pointer;
+    outline: none;
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > :is([data-kind="says"], [data-kind="stage"]) {
+    fill: var(--link);
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > :is([data-kind="box"], [data-kind="line"], [data-kind="band"]) {
+    stroke: var(--link);
+  }
+
+  > g:is(:hover, :focus-visible, [data-pointed]) > [data-kind="tip"] {
+    fill: var(--link);
+  }
+
+  > g:is(:focus-visible, [data-pointed]) > :is([data-kind="box"], [data-kind="line"], [data-kind="band"]) {
+    stroke-width: 2.6;
+  }
+
+  > g:is(:focus-visible, [data-pointed]) > [data-kind="says"] {
+    text-decoration: underline;
+  }
+}
+
+.diagram [data-kind="frame"] {
+  fill: color-mix(in srgb, var(--link) 9%, transparent);
+  stroke: var(--link);
+}
+
+.diagram-hint {
+  margin-top: 10px;
+}
+
+@media (hover: none) {
+  .diagram-hint > span {
+    display: none;
+  }
+}
+
+.corrected {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.corrected > button {
+  flex: none;
+  min-height: 0;
+  text-decoration: underline;
+}
+
 .sheet-frame {
   flex: 1;
   min-height: 0;
