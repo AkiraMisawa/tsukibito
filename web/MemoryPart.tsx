@@ -20,6 +20,7 @@ import { useProjectFiles } from "./ProjectFiles.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { Rewriting } from "./Rewriting.tsx";
 import { useUnfinished } from "./unfinished.ts";
+import { formatRoughly } from "./usageTable.ts";
 
 type Props = {
   project: Project;
@@ -86,12 +87,12 @@ function Share({ project, files, onError }: ShareProps) {
       <dl className="figures" aria-label={texts.share}>
         <div>
           <dt>{texts.total}</dt>
-          <dd>{texts.about(total.toLocaleString(language))}</dd>
+          <dd>{texts.about(formatRoughly(total, language))}</dd>
         </div>
         {(["goal", "instructions", "list", "rest"] as const).map((part) => (
           <div key={part}>
             <dt>{texts[part]}</dt>
-            <dd className="addend">{share[part].toLocaleString(language)}</dd>
+            <dd className="addend">{formatRoughly(share[part], language)}</dd>
           </div>
         ))}
       </dl>

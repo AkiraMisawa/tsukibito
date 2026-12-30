@@ -42,7 +42,7 @@ export function MonthTotal({ month, setMonth, months, records }: MonthProps) {
           </option>
         ))}
       </select>
-      <p className="total">{formatSpent(total, allTexts, language)}</p>
+      <p className="total">{formatSpent(total, allTexts, language, "exact")}</p>
       {total.cost !== null && (
         <p className="dim small">{texts.tokens(total.tokens.toLocaleString(language))}</p>
       )}
