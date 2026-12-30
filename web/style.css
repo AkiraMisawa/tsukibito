@@ -4424,8 +4424,8 @@ a.topic-link:hover {
   position: absolute;
   z-index: 5;
   inset: 0;
-  display: grid;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 20px;
   background: var(--ground);
@@ -4449,6 +4449,11 @@ a.topic-link:hover {
 .drop-area > .closed {
   min-height: 0;
   color: var(--dim);
+}
+
+/* What happens to files that are dropped beside both */
+.drop-area > .usual {
+  flex: 1;
 }
 
 .drop-area > .aimed {

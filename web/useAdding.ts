@@ -115,9 +115,9 @@ export function useAdding({ project, onFiles, onProject }: Options) {
     note,
     problem,
     unknown,
-    /** Copies files, or uses them where they are. Folders are never copied. */
+    /** Copies files, or uses them where they are. Folders are never copied, and what has no place always is. */
     add: async (chosen: Chosen[], inPlace: boolean) => {
-      const placed = chosen.filter(({ isFolder }) => inPlace || isFolder);
+      const placed = chosen.filter(({ isFolder, path }) => isFolder || (inPlace && path !== null));
       await run(async (done) => {
         for (const each of chosen) {
           if (!placed.includes(each)) done.copied.push(await copyToProject(id, each.path ?? each.file));

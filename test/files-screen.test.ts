@@ -59,11 +59,8 @@ test("files are dropped on the list, and one click undoes that", { tags: ["PROJ-
   await page.mouse.move(5, 5);
   await copyZone().waitFor({ state: "hidden" });
   await one.over(search());
-  // Beside both places, nothing happens.
-  await one.drop(pane().getByText("The browser doesn't say where it is"));
-  await copyZone().waitFor({ state: "hidden" });
-  await one.over(search());
-  await one.drop(copyZone());
+  // Wherever the user drops it on the tab
+  await one.drop(pane().getByRole("link", { name: "Files", exact: true }));
   await pane().getByText('A copy of "boxes.csv" is in the project now.').waitFor();
   expect(await names()).toEqual(["boxes.csv"]);
   // The conversation beside it has nothing to do with that.
