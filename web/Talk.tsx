@@ -41,6 +41,7 @@ import {
   deleteChat,
   fetchSaid,
   finishRequest,
+  keepAttached,
   forgetNotes,
   moveChat,
   passFeedback,
@@ -213,6 +214,17 @@ export function Talk(props: TalkProps) {
   function reply(said: Said) {
     change({ said, direct: true });
     setAim({});
+  }
+
+  /** Puts what is attached here into the project. */
+  async function keep(name: string): Promise<string | null> {
+    try {
+      const { file } = await keepAttached(project!.id, chatId!, name);
+      return projectLink(project!.id, "files", file);
+    } catch (error) {
+      report(error);
+      return null;
+    }
   }
 
   function addPart(part: Part, proposal?: string) {
@@ -851,6 +863,7 @@ export function Talk(props: TalkProps) {
               ? texts.chats.afterReply
               : describeWait(person.name, project, chat.resumesAt !== null, texts)
           }
+          onKeep={project && chatId ? keep : undefined}
           onTakeBack={({ id }) => void takeBackMessage(chatId!, id).then(onChange).catch(report)}
           sent={sent}
           placed={placed}
@@ -1014,6 +1027,7 @@ export function Talk(props: TalkProps) {
           changes={chat.changes}
           writing={chat.activity?.file}
           running={chat.running}
+          onAdd={addPart}
           onClose={() => setBeside(null)}
           onError={report}
         />

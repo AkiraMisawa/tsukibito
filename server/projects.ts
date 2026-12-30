@@ -1,4 +1,5 @@
 import {
+  constants,
   copyFileSync,
   globSync,
   mkdirSync,
@@ -7,16 +8,20 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
 import { efforts } from "../shared/effort.ts";
 import {
+  nameOf,
   notifyRequests,
+  type AddedFile,
   type FileVersion,
+  type Given,
   type Origin,
   type Project,
   type ProjectDraft,
@@ -115,6 +120,13 @@ export type Keeping = Source & {
   goesOn?: boolean;
 };
 
+/** A file of the user, of which a project gets a copy. `origin` is set if the app can look at it later */
+export type Adding = {
+  name: string;
+  content: { bytes: Uint8Array } | { path: string };
+  origin?: Origin;
+};
+
 /**
  * The projects of the user, and which conversations belong to them. The folders are read every
  * time, so edits by hand take effect at once.
@@ -157,6 +169,11 @@ export class Projects {
       folders: folders.map((path) => resolvePath(path, this.#home)),
       repositories: repositories.map((address) => toRepository(address, this.#home)),
     };
+  }
+
+  /** The folders and files that it uses in place, as the project names them and as complete paths */
+  given(id: string): Pick<Given, "entry" | "path">[] {
+    return this.#read(id).folders.map((entry) => ({ entry, path: resolvePath(entry, this.#home) }));
   }
 
   has(id: string): boolean {
@@ -335,7 +352,8 @@ export class Projects {
     }
     mkdirSync(join(directory, kind), { recursive: true });
     const next = `${target}.tmp`;
-    if ("path" in content) copyFileSync(content.path, next);
+    // On a Mac, a copy takes no room until one of the two changes.
+    if ("path" in content) copyFileSync(content.path, next, constants.COPYFILE_FICLONE);
     else writeFileSync(next, "text" in content ? content.text : content.bytes);
 
     const isSameWork = goesOn && isDeepStrictEqual(formerSource, source);
@@ -351,6 +369,48 @@ export class Projects {
     this.#saveSources(directory, { ...sources, [file]: note });
     renameSync(next, target);
     return { file, version: earlier.length + 1 };
+  }
+
+  /**
+   * Keeps a copy of a file of the user. The same content isn't kept twice, and another one under the
+   * same name is a new version.
+   */
+  addCopy(id: string, { name, content, origin }: Adding): AddedFile {
+    const files = this.files(id).filter(({ kind }) => kind === "files");
+    const size = "path" in content ? statSync(content.path).size : content.bytes.length;
+    const same = files.find(({ file }) => {
+      const path = this.locate(id, file);
+      if (statSync(path).size !== size) return false;
+      return readFileSync(path).equals("path" in content ? readFileSync(content.path) : content.bytes);
+    });
+    if (same) return { file: same.file, version: same.version, isNew: false };
+    const wanted = toFileName(name);
+    // Two names that differ only in this are the same file on Windows and on a Mac.
+    const known = files.find(({ file }) => file.toLowerCase() === `files/${wanted}`.toLowerCase());
+    const saved = this.keep(id, {
+      ...{ kind: "files", name: known ? nameOf(known.file) : wanted, content, replace: true },
+      ...(origin && { origins: [origin] }),
+    });
+    return { ...saved, isNew: true };
+  }
+
+  /** Undoes `addCopy`, unless somebody has saved something else there since. */
+  takeBack(id: string, { file, version }: SavedFile): void {
+    const target = this.locate(id, file);
+    const directory = this.#folder(id);
+    const sources = this.#sources(directory);
+    const earlier = [...(sources[file]?.earlier ?? [])];
+    if (version !== earlier.length + 1) throw new UserError("note-changed", file, 409);
+    const former = earlier.pop();
+    if (!former) return this.remove(id, file);
+    const kept = join(directory, VERSIONS, file, String(earlier.length + 1));
+    const { updatedAt, ...source } = former;
+    copyFileSync(kept, `${target}.tmp`);
+    utimesSync(`${target}.tmp`, new Date(updatedAt), new Date(updatedAt));
+    renameSync(`${target}.tmp`, target);
+    const note = { ...source, ...(earlier.length > 0 && { earlier }) };
+    this.#saveSources(directory, { ...sources, [file]: note });
+    rmSync(kept);
   }
 
   /** Brings an earlier version back for the user, as the newest one. */
@@ -452,10 +512,24 @@ function parseHeader(header: string): unknown {
   }
 }
 
+const FORBIDDEN = /[\\/:*?"<>|\p{Cc}]/gu;
+const DEVICE = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+const MAX_NAME_LENGTH = 100;
+
+/** The name for a file of the user, which may come from a system that allows more */
+function toFileName(given: string): string {
+  // A Mac can write a letter and its mark as two characters.
+  const name = given.normalize("NFC").replace(FORBIDDEN, "_").replace(/^[. ]+|[. ]+$/g, "");
+  const ending = extname(name).slice(0, MAX_NAME_LENGTH / 2);
+  const start = name.slice(0, name.length - ending.length).slice(0, MAX_NAME_LENGTH - ending.length - 1);
+  const whole = `${start}${ending}`;
+  return DEVICE.test(whole) || whole === "" ? `_${whole}` : whole;
+}
+
 /** Only names that every system can have, right in the folder */
 function checkName(name: string, kind: ProjectFile["kind"]): void {
-  const isPlain = !/[\\/:*?"<>|\p{Cc}]|^[. ]|[. ]$/u.test(name) && name.length <= 100;
-  const isDevice = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
+  const isPlain = name.search(FORBIDDEN) === -1 && !/^[. ]|[. ]$/.test(name) && name.length <= MAX_NAME_LENGTH;
+  const isDevice = DEVICE.test(name);
   if (!isPlain || isDevice || name === "") throw new Error(`"${name}" can't be the name of a file`);
   if (kind === "memory" && !name.endsWith(".md")) throw new Error("Names in the memory end with .md");
 }

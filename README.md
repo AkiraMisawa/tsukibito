@@ -194,10 +194,19 @@ The expert that fits is in charge of a thread. Where it needs what others know, 
 
 Has a conversation grown into a project? **Move…** above it takes it into a new project or one that exists, together with its threads, or out again.
 
-Under **Files** is what the project keeps:
+Under **Files** is what the project keeps and what it reads:
 
-- **Results**: files that the experts have made for you or for each other. Each one is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail.
+- **Files**: what the experts have made for you or for each other, and what you have added. Each result is also a card in the conversation, and a click opens it beside the conversation, or over the whole width. The app shows text, Markdown, CSV and Excel files and web pages, and saves a copy of anything else. A button copies what is open as it is shown, for example for a mail. The experts also read the PDFs and pictures among them, a PDF only as far as they need it.
 - **Memory**: short notes that every later request gets to know of, such as what you have decided. tsukibito and the experts write them by themselves, and you can ask for one ("remember that ..."). Conversations that are open hear of a new or changed note with your next message.
+
+Drop files or folders on the list to add them, or press **Add**:
+
+- **Use it where it is**: the app reads the folder or the file at its place, such as the results of a batch on a network drive. Nothing is copied, and what changes there counts at once. A click opens it, to look at. Folders are always used this way.
+- **Put in a copy**: the file stays in the project when the original is gone or changes. The same content is kept once, and another one with the same name is a new version. If the original changes later, the list says so and reads it again when you want.
+
+The desktop app knows where a dropped file is. A browser doesn't tell it: there you write the path to use something where it is, and the list doesn't hear of changes in the original of a dropped copy.
+
+What is attached to a message goes into the project with a click on **Keep in the project** beside its name.
 
 When something is written anew, the version before stays. Choose an earlier one above the text to read it or to bring it back, and **What changed** to see what differs from the version before. This also works for the memory.
 
@@ -340,7 +349,7 @@ repositories:
 You need [Git](https://git-scm.com), with a sign-in for these addresses. The app asks before it downloads a repository for the first time.
 
 1. For each request, the expert gets a copy of the latest commit. It never touches a clone of yours, so you can go on working there
-2. It changes files in the copy and runs commands, such as the tests, without asking you. While it works, a line above the input says how many files and lines have changed. Click it to see the differences beside the conversation as they are written. This uses no tokens
+2. It changes files in the copy and runs commands, such as the tests, without asking you. While it works, a line above the input says how many files and lines have changed. Click it to see the differences beside the conversation as they are written. This uses no tokens. To say something about a line there, press the **+** that appears on it, or pull it over several lines, and write your message
 3. When it is done, you see which commands have tested the change and how they ended, what it does to the architecture, whether it keeps to [your standards](#what-reviews-look-at), and the difference of every file. The app doesn't take the word of the expert for the tests: it knows what has run since the files changed for the last time. A run in which no test was found, or all were skipped, doesn't count, and neither does a command that ends well whatever the code does, such as `git status`. A change that isn't tested goes back to the expert once. If something still can't be tested, the question says that first. If you allow it, the app pushes a branch and opens a pull request on GitHub, with the sign-in that Git has. With **Always allow**, it no longer asks for changes to this repository, unless something in them isn't tested. The conversation shows afterwards which commands have tested the change, what the expert says about the architecture and your standards, and which files had conflicts. For other servers it gives you the address to open one, if the server names it
 4. If you ask for more in the same request, it goes into the same pull request
 5. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it

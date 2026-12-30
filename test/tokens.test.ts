@@ -22,12 +22,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Using web pages in the browser added the same search, 600, for an expert that has no other rare tool.
 // Naming the files that go along with a request added 120 for whoever can ask an expert.
 // Reading and changing tasks added 1,300 for tsukibito.
+// Reading PDFs among the files of a project added 200 for tsukibito.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 11_600],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_200],
-  ["tsukibito in a project", { project: "move" }, 15_300],
+  ["tsukibito in a project", { project: "move" }, 15_400],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_400 : 19_700],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_800 : 26_600],
 ] as const)(

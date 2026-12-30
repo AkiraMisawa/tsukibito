@@ -72,7 +72,8 @@ export async function open(): Promise<void> {
   await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
 }
 
-export const message = () => page.getByRole("textbox", { name: "Message" });
+/** Exactly, because the settings have a field for the time of a message. */
+export const message = () => page.getByRole("textbox", { name: "Message", exact: true });
 /** The answers of experts in a conversation with tsukibito, each below the thread that it comes from */
 export const posts = () => page.locator("main .line:has(> .topic-link):has(.message.assistant)");
 export const reply = () => page.locator(".message.assistant");

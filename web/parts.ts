@@ -1,12 +1,19 @@
 import type { AddedPart } from "../shared/inquiries.ts";
 import { plainLines, shortened } from "../shared/plainText.ts";
+import { nameOf } from "../shared/projects.ts";
 
-/** Something in a file of the project, or on a page in the browser, that the user can add to a message */
+/**
+ * Something in a file of the project, on a page in the browser, or in what is different in a copy, that
+ * the user can add to a message
+ */
 export type Part = {
-  /** For a page, its address */
+  /** For a page, its address. For a copy, `change` of `LinesPart` */
   file: { path: string; title: string };
   /** Only for a page: where it is there. See `PagePart` */
   at?: string;
+  /** Only for a copy. See `LinesPart` */
+  lines?: string;
+  gone?: boolean;
   /** In Markdown, or what the marked words or the selected cells show. Empty for the whole file */
   text: string;
   /** For the user, if the text would tell too late which part it is */
@@ -24,14 +31,22 @@ export type Writer = { name: string; request: string };
 const PART_LENGTH = 300;
 
 /** Whoever corrects a file has to find the place, so the marks of Markdown stay. */
-export function toAddedPart({ file, at, text }: Part): AddedPart {
+export function toAddedPart({ file, at, lines, gone, text }: Part): AddedPart {
   if (at !== undefined) return { page: file.path, at, text };
+  if (lines !== undefined) {
+    return { change: file.path, lines, ...(gone && { gone }), text: shortened(text, PART_LENGTH) };
+  }
   return { file: file.path, ...(text && { text: shortened(text, PART_LENGTH) }) };
 }
 
 /** Whether a message would say no more with it. A part of a file names the file already. */
-export const isIn = (parts: Part[], { file, at, text }: Part): boolean =>
-  parts.some((part) => part.file.path === file.path && part.at === at && (!text || part.text === text));
+export const isIn = (parts: Part[], { file, at, lines, text }: Part): boolean =>
+  parts.some(
+    (part) => part.file.path === file.path && part.at === at && part.lines === lines && (!text || part.text === text),
+  );
+
+/** Lines of a file as people read them, such as "price.py 8–13" */
+export const nameLines = (path: string, lines: string) => `${nameOf(path)} ${lines.replace("-", "–")}`;
 
 /** An address as people read it. One without encryption stays as it is, except on this computer. */
 export const shortAddress = (url: string) =>

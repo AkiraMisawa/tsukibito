@@ -20,7 +20,7 @@ export function PartList({ parts, offer = NOTHING, onAdd, onRemove, children }: 
   return (
     <>
       {parts.map((part, index) => (
-        <li key={index} className="file part" title={readable(part.text)}>
+        <li key={index} className="file part" title={part.lines ? part.text : readable(part.text)}>
           <PartName part={part} />
           <button type="button" aria-label={texts.remove(part.file.title)} onClick={() => onRemove(part)}>
             ×
@@ -55,11 +55,13 @@ export function OfferButton({ offer, onAdd }: { offer: Offer; onAdd: (part: Part
   );
 }
 
-function PartName({ part: { file, text, name = text } }: { part: Part }) {
+function PartName({ part: { file, lines, text, name = text } }: { part: Part }) {
+  // Code isn't Markdown. What is new and what is gone shows when the mouse is on it.
+  const shown = lines ? text.replace(/^[-+ ]\s*/gm, "") : name && readable(name);
   return (
     <span className="part-name">
       <b>{file.title}</b>
-      {name && `: ${readable(name)}`}
+      {shown && `: ${shown}`}
     </span>
   );
 }

@@ -796,7 +796,10 @@ export class Agent {
 
   /** What tsukibito has to know of the ongoing conversation with the first message of a day */
   #recall(chatId: string): { recall?: Recall; told?: string[] } {
-    const { day, told: { lines: told } = {} } = this.ongoing.get(chatId) ?? {};
+    const part = this.ongoing.get(chatId);
+    if (!part) return {};
+    const { day } = part;
+    const told = [...(part.told?.lines ?? []), ...this.desk.glance()];
     const last = this.ongoing.before(chatId);
     if (!last || last.day === day) return { told };
     const { before } = this.#chats.get(chatId)!.state;
