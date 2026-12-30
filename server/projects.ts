@@ -15,6 +15,7 @@ import { extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 import { z } from "zod";
+import { changeLook, isDiagram, type LookChange } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import {
   nameOf,
@@ -48,7 +49,7 @@ import { addressesSchema, toRepository, type Repository } from "./repositoryAddr
 
 const PROFILE = "PROJECT.md";
 const KINDS = ["memory", "files"] as const;
-/** Who wrote what, and what is pinned. It is not in the files, because they can have any format */
+/** Who wrote what, and what the user has chosen for it. It is not in the files, because they can have any format */
 const SOURCES = ".sources.json";
 /** What was replaced, in one folder per file. The names are the numbers of the versions */
 const VERSIONS = ".versions";
@@ -101,9 +102,11 @@ export type ProjectProfile = Omit<Project, "repositories" | "state" | "problem">
 /** Empty for what the user has written */
 type Source = Omit<FileVersion, "version" | "updatedAt">;
 
+/** What the user has chosen for a file. It stays when the file gets a new version */
+type Choices = Pick<ProjectFile, "pinned" | "look">;
+
 /** What the app notes about a file */
-type FileNote = Source & {
-  pinned?: true;
+type FileNote = Source & Choices & {
   /** What it was before, from the first version on. `gone` stands for those that the user has deleted */
   earlier?: (Source & Pick<FileVersion, "updatedAt"> & { gone?: true })[];
 };
@@ -268,10 +271,10 @@ export class Projects {
           const stat = statSync(path, { throwIfNoEntry: false });
           if (!stat?.isFile()) return [];
           const file = `${kind}/${name}`;
-          const readTitle = /\.md$/i.test(name) ? titleOf : isPage(name) ? titleOfPage : undefined;
+          const hasHeading = /\.md$/i.test(name) || isDiagram(name);
+          const readTitle = hasHeading ? titleOf : isPage(name) ? titleOfPage : undefined;
           const title = readTitle?.(file, readFileSync(path, "utf8")) ?? name;
-          const pinned = sources[file]?.pinned && { pinned: true as const };
-          return [{ file, kind, title, ...pinned, ...newest(stat.mtime, sources[file]) }];
+          return [{ file, kind, title, ...newest(stat.mtime, sources[file]), ...choicesOf(sources[file]) }];
         });
     });
     return files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -351,7 +354,7 @@ export class Projects {
       throw new Error(`${file} exists. Read it first, then set replace or choose another name`);
     }
     const sources = this.#sources(directory);
-    const { earlier = [], pinned, ...formerSource } = sources[file] ?? {};
+    const { earlier = [], pinned, look, ...formerSource } = sources[file] ?? {};
     if (updatedAt && former?.mtime.toISOString() !== updatedAt) {
       throw new UserError("note-changed", file, 409);
     }
@@ -370,7 +373,7 @@ export class Projects {
       copyFileSync(target, join(folder, String(earlier.length)));
     }
     // Before the file itself, so that a crash in between loses nothing.
-    const note = { ...source, ...(pinned && { pinned }), ...(earlier.length > 0 && { earlier }) };
+    const note = { ...source, ...choicesOf(sources[file]), ...(earlier.length > 0 && { earlier }) };
     this.#saveSources(directory, { ...sources, [file]: note });
     renameSync(next, target);
     return { file, version: earlier.length + 1 };
@@ -404,7 +407,7 @@ export class Projects {
     const target = this.locate(id, file);
     const directory = this.#folder(id);
     const sources = this.#sources(directory);
-    const { earlier: all = [], pinned } = sources[file] ?? {};
+    const { earlier: all = [] } = sources[file] ?? {};
     const earlier = [...all];
     if (version !== earlier.length + 1) throw new UserError("note-changed", file, 409);
     const former = earlier.pop();
@@ -415,7 +418,7 @@ export class Projects {
     copyFileSync(kept, `${target}.tmp`);
     utimesSync(`${target}.tmp`, new Date(updatedAt), new Date(updatedAt));
     renameSync(`${target}.tmp`, target);
-    const note = { ...source, ...(pinned && { pinned }), ...(earlier.length > 0 && { earlier }) };
+    const note = { ...source, ...choicesOf(sources[file]), ...(earlier.length > 0 && { earlier }) };
     this.#saveSources(directory, { ...sources, [file]: note });
     rmSync(kept);
   }
@@ -452,6 +455,14 @@ export class Projects {
     const sources = this.#sources(directory);
     const { pinned: _, ...note } = sources[file] ?? {};
     this.#saveSources(directory, { ...sources, [file]: { ...note, ...(pinned && { pinned }) } });
+  }
+
+  /** How the user wants to see a diagram */
+  changeLook(id: string, file: string, change: LookChange): void {
+    this.locate(id, file);
+    const directory = this.#folder(id);
+    const sources = this.#sources(directory);
+    this.#saveSources(directory, { ...sources, [file]: { ...sources[file], look: changeLook(sources[file]?.look, change) } });
   }
 
   /** Brings an earlier version back for the user, as the newest one. */
@@ -541,7 +552,9 @@ export function replaceOnce(text: string, part: string, content: string): string
   return before + content + after;
 }
 
-function newest(changedAt: Date, { earlier = [], pinned: _, ...source }: FileNote = {}): FileVersion {
+const choicesOf = ({ pinned, look }: FileNote = {}): Choices => ({ ...(pinned && { pinned }), ...(look && { look }) });
+
+function newest(changedAt: Date, { earlier = [], pinned: _, look: _look, ...source }: FileNote = {}): FileVersion {
   return { ...source, version: earlier.length + 1, updatedAt: changedAt.toISOString() };
 }
 

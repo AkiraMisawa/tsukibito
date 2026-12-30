@@ -31,7 +31,12 @@ export async function readFigure(
 /** What a model has to know after it has saved a file: what a report can't draw, or which reports draw the file */
 export async function noteFigures(projects: Projects, id: string, file: string): Promise<string[]> {
   if (!isReport(file)) return noteReports(projects, id, file);
-  const problems = figuresIn(projects.read(id, file) ?? "", file).map(async (figure) => {
+  return tryFigures(projects, id, figuresIn(projects.read(id, file) ?? "", file));
+}
+
+/** Says of each figure that can't be drawn why. */
+export async function tryFigures(projects: Projects, id: string, figures: Figure[]): Promise<string[]> {
+  const problems = figures.map(async (figure) => {
     try {
       const data = await readFigure(projects, id, figure);
       if (figure.chart) await defineGraph(toGraph(data, figure.chart));

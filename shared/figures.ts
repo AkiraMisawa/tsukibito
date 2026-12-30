@@ -51,6 +51,12 @@ export function toFigure(address: string, from: string): Figure | null {
   return { file, ...(sheet && { sheet }), ...(isChart && { chart }) };
 }
 
+/** The same for a place that has only charts */
+export function toChart(address: string, from: string): (Figure & Required<Pick<Figure, "chart">>) | null {
+  const figure = toFigure(address, from);
+  return figure && { ...figure, chart: figure.chart ?? {} };
+}
+
 /** All figures in a text in Markdown, `from` being its file */
 export function figuresIn(text: string, from: string): Figure[] {
   return [...text.matchAll(PICTURE)].flatMap(([, quoted, plain]) => toFigure(quoted ?? plain!, from) ?? []);

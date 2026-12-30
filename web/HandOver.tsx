@@ -7,13 +7,18 @@ type Props = {
   project: string;
   file: string;
   version: number;
-  /** Makes a page for any browser of a text in Markdown. null for other files, or if not all of it is shown */
-  toPage: (() => Promise<string>) | null;
+  /** What to give instead of the file. null for all other files, or if not all of it is shown */
+  made: Made | null;
   onError: (error: unknown) => void;
 };
 
+const ENDINGS = { asPage: ".html", asPicture: ".png" };
+
+/** What is made of a file that others can't open, as it is shown */
+export type Made = { kind: keyof typeof ENDINGS; make: () => Promise<Blob> };
+
 /** Gives a file to somebody who doesn't have the app, in a form that they can open */
-export function HandOver({ project, file, version, toPage, onError }: Props) {
+export function HandOver({ project, file, version, made, onError }: Props) {
   const id = useId();
   const texts = useTexts().project.handOver;
   /** null if the settings name none */
@@ -22,10 +27,10 @@ export function HandOver({ project, file, version, toPage, onError }: Props) {
   const [put, setPut] = useState<{ path: string | null } | null>(null);
   const isTable = /\.csv$/i.test(file);
   const name = file.split("/").at(-1)!;
-  const given = name.replace(/\.[^.]+$/, (end) => (toPage ? ".html" : isTable ? ".xlsx" : end));
+  const given = name.replace(/\.[^.]+$/, (end) => (made ? ENDINGS[made.kind] : isTable ? ".xlsx" : end));
 
   const make = async () =>
-    toPage ? new Blob([await toPage()]) : fetchProjectBytes(project, isTable ? "workbook" : "copy", file, version);
+    made ? made.make() : fetchProjectBytes(project, isTable ? "workbook" : "copy", file, version);
 
   async function save() {
     const link = document.createElement("a");
@@ -61,7 +66,7 @@ export function HandOver({ project, file, version, toPage, onError }: Props) {
         {given !== name && (
           <button type="button" onClick={() => void save().catch(onError)}>
             {texts.save(given)}
-            <small>{isTable ? texts.asWorkbook : texts.asPage}</small>
+            <small>{texts[made?.kind ?? "asWorkbook"]}</small>
           </button>
         )}
         {folder && (

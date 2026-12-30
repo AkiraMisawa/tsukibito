@@ -73,7 +73,7 @@ export const MOST_SELECTED = 20;
 /** The grids on the screen. They draw only the rows in view, so they say themselves what they have. */
 export const gridCopies = new WeakMap<Element, () => Copied>();
 
-/** The charts on the screen as pictures. Set by `drawPictures` right before they are copied */
+/** The charts and diagrams on the screen as pictures. Set by `drawPictures` right before they are copied */
 export const pictures = new WeakMap<Element, { address: string; width: number; height: number }>();
 
 /** What an element shows. Buttons are left out. `text` is for where there is no HTML. */

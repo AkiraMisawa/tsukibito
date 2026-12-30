@@ -1,3 +1,4 @@
+import type { ChosenLook } from "./diagram.ts";
 import type { Effort } from "./effort.ts";
 import type { Problem } from "./problems.ts";
 
@@ -59,6 +60,8 @@ export type ProjectFile = {
   title: string;
   /** Set if the user wants everybody to know of it, also when it is old */
   pinned?: true;
+  /** How the user wants to see a diagram */
+  look?: ChosenLook;
 } & FileVersion;
 
 /** How many of the newest every conversation of a project knows by name from the beginning */
