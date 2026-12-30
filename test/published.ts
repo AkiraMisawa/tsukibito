@@ -93,21 +93,22 @@ export async function openPullRequest(id: string): Promise<void> {
   await check();
 }
 
-/** Writes something to an expert, and allows whatever it asks. */
-export async function say(id: string, text = "Go"): Promise<void> {
+/** Writes something to an expert, and allows whatever it asks, but for a change that the user declines. */
+export async function say(id: string, text = "Go", change: "once" | "deny" = "once"): Promise<void> {
   await post(`/api/chats/${id}/messages`, { text, model: FIRST });
-  await allowAll(id);
+  await allowAll(id, change);
 }
 
-/** Allows whatever an expert asks until it has replied. */
-export async function allowAll(id: string): Promise<void> {
+/** Allows whatever an expert asks until it has replied. Without a sandbox, as on Windows, it also asks about each command. */
+export async function allowAll(id: string, change: "once" | "deny" = "once"): Promise<void> {
   for (;;) {
     const { approvals } = await watchUntil(
       id,
       (s) => s.approvals.length > 0 || (!s.running && s.messages.at(-1)?.role === "assistant"),
     );
     if (!approvals[0]) return;
-    await post(`/api/chats/${id}/approvals/${approvals[0].id}`, { decision: "once" });
+    const decision = approvals[0].kind === "change" ? change : "once";
+    await post(`/api/chats/${id}/approvals/${approvals[0].id}`, { decision });
     await watchUntil(id, (s) => !s.approvals.some((one) => one.id === approvals[0]!.id));
   }
 }

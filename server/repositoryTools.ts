@@ -7,11 +7,12 @@ import { listConditions } from "./conditionList.ts";
 import { describeSentBack } from "./conditions.ts";
 import { pathsOf, shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
-import { lookAtConditions, ranFor } from "./evidence.ts";
+import { lookAtConditions, ranFor, waysOf } from "./evidence.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { News } from "./repositories.ts";
 import { placeOf, type Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
+import { describeKnownWays } from "./knownWays.ts";
 import { describeSolutions } from "./solutions.ts";
 import { tool } from "./tool.ts";
 
@@ -54,6 +55,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
             ? [`The user lets these leave the sandbox. Run them exactly like this, after cd to the folder:\n${commands.join("\n")}`]
             : []),
           ...describeSolutions(agent.solutions.for(place)),
+          ...describeKnownWays(agent.knownWays.for(place)),
           `# Standards of the user\nKeep to them from the start. propose_change needs an answer to every line.\n${listChecks(checksFor(repository))}`,
         ].join("\n");
         return opened.length > 0 ? reportAccess(text, { kind: "programs", target: opened.join("\n") }) : text;
@@ -155,6 +157,7 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         agent.testRuns.close(chatId, place);
         agent.unsolved.settle(chatId, place);
         if (!mayGoOn) return "The user declined. Ask what to change";
+        agent.knownWays.used(chatId, place, waysOf(agent, conditions, name));
         const message = `${title}\n\n${description}`;
         const answer = await copies.publish(workspace, repository, { tree, branch, message }).catch((error: Error) => {
           throw new Error(`${error.message}\nIf others have pushed to this branch, call update_copy and propose the change again`);

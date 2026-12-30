@@ -44,11 +44,11 @@ export class Conditions {
   name(request: string, named: Omit<Condition, "id">[]): ConditionList {
     const list = this.current(request) ?? { id: randomUUID(), conditions: [] };
     const conditions = [...list.conditions];
-    for (const { how, from, ...one } of named) {
+    for (const { how, isUsersWay, from, ...one } of named) {
       const what = inOneLine(one.what);
       const index = conditions.findIndex((condition) => condition.what === what);
-      if (index === -1) conditions.push({ id: randomUUID(), what, how, from });
-      else if (!conditions[index]!.isUsersWay) conditions[index] = { ...conditions[index]!, how };
+      if (index === -1) conditions.push({ id: randomUUID(), what, how, isUsersWay, from });
+      else if (!conditions[index]!.isUsersWay) conditions[index] = { ...conditions[index]!, how, isUsersWay };
     }
     if (conditions.filter(isWanted).length > MOST) throw new Error(`Name at most ${MOST}. Keep to what matters most`);
     // What they get back shows them what the user has changed, too.

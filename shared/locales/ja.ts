@@ -310,6 +310,7 @@ export const ja: Texts = {
     rewrite: "書き換える",
     changeWay: "検証のやり方を指定する",
     way: "検証のやり方",
+    wayStays: "このやり方で検証できた変更があれば、同じリポジトリの次の依頼でも、合うところではこのやり方で検証します。",
     drop: "この条件を外す",
     close: "閉じる",
     verified: (count, all) => `検証ずみ ${count}/${all}`,
@@ -455,6 +456,13 @@ export const ja: Texts = {
     undone: "元に戻しました。",
     always: "次からの図も、そう描きます。",
     pass: (name) => `${name}に頼む`,
+  },
+
+  knownWays: {
+    title: "覚えた検証のやり方",
+    hint: "あなたが変更を許可すると、完了の条件をそれぞれどう検証したかを、アプリが覚えます。同じリポジトリで働く専門家に、次の作業の前に伝えます。あなたが指定したやり方を先に使い、ほかは手がかりにします。",
+    yours: "あなたの指定",
+    shows: (what) => `前回の条件は「${what}」`,
   },
 
   verification: {
@@ -976,6 +984,7 @@ export const ja: Texts = {
       change_standard: "レビューの基準を変える",
       remove_standard: "レビューの基準を外す",
       forget_solution: "止められたコマンドへの対処を忘れる",
+      forget_known_way: "覚えた検証のやり方を忘れる",
       correct_file: "プロジェクトのファイルやメモを直す",
       retry_request: "上限が明けるのを待たずに依頼を続ける",
       pass_comments: "専門家に新しいコメントとチェックの対応を始めさせる",

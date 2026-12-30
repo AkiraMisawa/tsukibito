@@ -152,6 +152,7 @@ export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClo
               onSave={save}
               onCancel={() => setWriting(null)}
             />
+            {writing === "how" && <p className="dim small">{texts.wayStays}</p>}
           </>
         ) : (
           <>

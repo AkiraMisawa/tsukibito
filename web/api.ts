@@ -21,6 +21,7 @@ import type { Checkup } from "../shared/checkups.ts";
 import type { EvidenceDetails, Way } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { FilePart, PagePart, Reply } from "../shared/inquiries.ts";
+import type { KnownWay } from "../shared/knownWays.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { AppEdit } from "../shared/operations.ts";
@@ -207,6 +208,14 @@ export async function removeTerm(write: string): Promise<void> {
 const onlyTarget = ({ kind, target, repository }: Target): Target => ({ kind, target, repository });
 
 /** What has got commands past the sandbox on this computer, the latest first */
+export async function fetchKnownWays(): Promise<KnownWay[]> {
+  return (await request("/api/known-ways")).json();
+}
+
+export async function forgetKnownWay(id: string): Promise<void> {
+  await send("DELETE", `/api/known-ways/${id}`);
+}
+
 export async function fetchSolutions(): Promise<Solution[]> {
   return (await request("/api/solutions")).json();
 }
