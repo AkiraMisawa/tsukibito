@@ -725,6 +725,46 @@ test("tokens are rough where they give an idea, and exact where the user looks t
   await bar.getByText("28,236 tokens You").waitFor();
 });
 
+test("pointing at a reply shows what that one has used, if the user wants to see it", { tags: ["USAGE-7"] }, async () => {
+  addExpert("stock", "Stock");
+  const ask = { name: "ask_expert", args: { expert: "stock", title: "Count", message: "Count" } };
+  await restartWith({ words: ["Certainly"], tokens: 28_231, calls: [ask] });
+  await open();
+  await send("Count the boxes");
+  await posts().waitFor();
+  await settle();
+  await restartWith({ words: ["You're welcome"], tokens: 1_995 });
+  await send("Thanks");
+  const thanks = page.locator(".line", { hasText: "You're welcome" });
+  await thanks.waitFor();
+  await settle();
+  const shown = page.locator(".spent .usage:visible");
+  await thanks.hover();
+  expect(await page.locator(".spent").count()).toBe(0);
+
+  await changeSetting("appearance.replyUsage", true);
+  await page.reload();
+  // Each knows what it has used before the mouse comes.
+  await expect.poll(() => page.locator(".spent .usage").count()).toBe(3);
+  await page.mouse.move(0, 0);
+  await expect.poll(() => shown.count()).toBe(0);
+  const height = await page.locator(".messages > .column").evaluate((column) => column.scrollHeight);
+  await thanks.hover();
+  await expect.poll(() => shown.allTextContents()).toEqual(["2K tokens · first"]);
+  // The mouse gets there without passing anything else.
+  await shown.hover();
+  expect(await shown.getAttribute("title")).toBe("1,995 sent (80 at the cached rate), 5 received");
+  // tsukibito needed two requests to the model to ask Stock, and Stock one to answer.
+  await posts().hover();
+  await expect.poll(() => shown.allTextContents()).toEqual(["28K tokens · first"]);
+  await page.locator(".line", { hasText: "Certainly" }).first().hover();
+  await expect.poll(() => shown.allTextContents()).toEqual(["56K tokens · first"]);
+  // The app has greeted the user without a model.
+  await page.locator(".line", { hasText: "Nothing needs your decision" }).hover();
+  await expect.poll(() => shown.count()).toBe(0);
+  expect(await page.locator(".messages > .column").evaluate((column) => column.scrollHeight)).toBe(height);
+});
+
 test(
   "the effort is chosen for a message and for an expert",
   { tags: ["CONF-11", "CONF-13"] },

@@ -5,6 +5,7 @@ import { eventTranslator } from "../server/copilot/events.ts";
 import { withCost } from "../server/usageLog.ts";
 import { localDay } from "../shared/days.ts";
 import { en } from "../shared/locales/en.ts";
+import type { ChatSummary, Usage } from "../shared/chat.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
 import { coveredByPlan, formatRoughly, formatSpent, spent, usageBars, usageTable } from "../web/usageTable.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
@@ -73,6 +74,34 @@ test("records what was used per conversation, expert and model, also after the c
 
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
   expect((await report()).records).toEqual(records);
+});
+
+test("notes what each reply has used, also of an expert, until the conversation is deleted", { tags: ["USAGE-7"] }, async () => {
+  addExpert();
+  const args = { expert: "stock", title: "Count", message: "Count" };
+  await restartWith({ words: ["Yes"], calls: [{ name: "ask_expert", args }] });
+  const id = await createChat();
+  await ask(id);
+  await ask(id, SECOND);
+  const request = (await get<ChatSummary[]>("/api/chats")).find(({ request }) => request)!.id;
+  const usage = (chat: string, reply: number) => get<Usage | null>(`/api/chats/${chat}/replies/${reply}/usage`);
+  const [first, second] = WITH_CLAUDE
+    ? ["claude-opus-5-6", "claude-sonnet-5-6"]
+    : ["first", "second"];
+  // Asking the expert took a request to the model of its own.
+  const asking = { input: 200, cached: 160, output: 10, models: [first] };
+  const once = { input: 100, cached: 80, output: 5 };
+  expect(await usage(id, 1)).toMatchObject(asking);
+  expect(await usage(id, 2)).toMatchObject({ ...once, models: [second] });
+  expect(await usage(request, 1)).toMatchObject({ ...once, models: [first] });
+  expect(await usage(id, 3)).toBeNull();
+
+  await restartWith({ words: ["Yes"] });
+  await ask(id);
+  expect(await usage(id, 1)).toMatchObject(asking);
+  expect(await usage(id, 3)).toMatchObject({ ...once, models: [first] });
+  await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE" });
+  expect(await usage(id, 1)).toBeNull();
 });
 
 test.skipIf(WITH_CLAUDE)("knows the cost where a price is set", { tags: ["USAGE-3"] }, async () => {

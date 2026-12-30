@@ -2021,6 +2021,10 @@ export const ja: Texts = {
         title: "コードのフォント",
         help: "パス、ファイルの変更箇所、`config.json` にも使います。",
       },
+      "appearance.replyUsage": {
+        title: "返答ごとの使用量",
+        help: "返答にマウスを乗せると、使ったトークン数、AIクレジット、モデルを下に表示します。この設定ができる前の返答の分は記録がなく、表示されません。",
+      },
       "shortcuts.list": {
         title: "左の一覧",
         help: "開け閉めします。",

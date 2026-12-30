@@ -94,6 +94,7 @@ import { mcpServers } from "./mcp.ts";
 import { findModel } from "./modelNames.ts";
 import { describeWork, NAMING, readTitle } from "./naming.ts";
 import { NoteLog } from "./noteLog.ts";
+import { ReplyUsage } from "./replyUsage.ts";
 import { noteAt } from "./notes.ts";
 import { goTo, whereRun, type OpenCopy } from "./openCopies.ts";
 import { isAutomatic, Outbox, type Outgoing } from "./outbox.ts";
@@ -264,6 +265,7 @@ export class Agent {
   /** What there is to tell at the beginning of a day */
   readonly #tell: () => Promise<Told>;
   readonly notes: NoteLog;
+  readonly replyUsage: ReplyUsage;
   readonly permissions: PermissionStore;
   readonly judged: JudgedSteps;
   readonly offers: Offers;
@@ -350,6 +352,7 @@ export class Agent {
     this.reviews = new CodeReviews(home, this.repositories, this.standards);
     this.usage = new UsageLog(join(home, "usage"));
     this.notes = new NoteLog(home);
+    this.replyUsage = new ReplyUsage(home);
     this.pullRequests = new PullRequestWatch(home, {
       program: config.gitPath,
       isPaused: (chatId) => this.projects.isPaused(chatId),
@@ -1670,6 +1673,7 @@ export class Agent {
     this.unsolved.take(id);
     this.judged.forget(id);
     this.notes.forget(id);
+    this.replyUsage.forget(id);
     this.secrets.forget(id);
     for (const [each, record] of this.requests.all) {
       const isOwn = record.askedBy?.chatId === id;
@@ -1876,8 +1880,7 @@ export class Agent {
     // The last version of each
     const files = all.filter(({ file }, at) => at === all.findLastIndex((other) => other.file === file));
     const last = this.#replyOf(id);
-    const hasNotes = this.notes.of(id)?.some(({ reply }) => reply === last);
-    const more = { ...(files.length > 0 && { files }), ...(hasNotes && { reply: last }) };
+    const more = { ...(files.length > 0 && { files }), ...(last > 0 && { reply: last }) };
     // What the expert has written goes before what it has asked afterwards.
     const at = replies && inquiry && inquiry.askedAt > replies.at ? replies.at : new Date().toISOString();
     const results = this.#dispatcher.held(chatId)?.results ?? [];
@@ -2104,6 +2107,7 @@ export class Agent {
       onEvent: (event, chat) => {
         if (event.type === "used") {
           this.#count(event, { id, model: chat.state.model!, automatic: chat.automatic });
+          this.replyUsage.add(id, countReplies(chat.state.messages), event.usage);
           const { input, output } = event.usage;
           // Claude tells what a reply cost without any tokens.
           if (input > 0) this.ongoing.note(id, input + output);

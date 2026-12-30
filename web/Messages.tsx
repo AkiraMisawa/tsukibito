@@ -72,7 +72,7 @@ type Props = {
   renderAppEdits: (message: Message) => ReactNode;
   /** Shows what tsukibito has told at the beginning of a day */
   renderBrief: (brief: Brief) => ReactNode;
-  /** What a reply has to do with the knowledge of experts, below its last message */
+  /** What the app knows about a reply, below its last message */
   renderNotes: (message: Message) => ReactNode;
   /** What goes to the model later: messages, and results that are on the screen already */
   queue: Message[];

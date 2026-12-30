@@ -45,6 +45,7 @@ export const SETTINGS: Partial<Record<SettingKey, "undo" | "ask">> = {
   "appearance.fontSize": "undo",
   "appearance.fontFamily": "undo",
   "appearance.codeFontFamily": "undo",
+  "appearance.replyUsage": "undo",
   "shortcuts.list": "undo",
   "shortcuts.pane": "undo",
   "shortcuts.changes": "undo",
