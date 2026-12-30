@@ -448,6 +448,15 @@ export const en = {
     follow: "Follow the work",
     split: "Side by side",
     ignoreSpaces: "Ignore spaces",
+    seen: "Seen",
+    seenOf: (path: string) => `I have seen ${path}`,
+    seenCount: (count: number, all: number) => `Seen ${count}/${all}`,
+    changedSince: "Changed since you saw it",
+    /** Above a file that has changed again after the user has seen it */
+    sinceShown: "Only what has changed since you saw it.",
+    allShown: "The whole change, also what you have seen.",
+    showAllOfIt: "Show the whole change",
+    showSince: "Show only what is new",
     openAll: "Open all",
     closeAll: "Close all",
     close: "Close",
@@ -469,7 +478,7 @@ export const en = {
     of: (count: number) => `of ${count}`,
     goTo: "Number of a change to go to",
     /** What the keys do in the differences */
-    keys: { move: "Line", take: "Several", add: "Add to message", next: "Next change", number: "Number", back: "Back" },
+    keys: { move: "Line", take: "Several", add: "Add to message", next: "Next change", number: "Number", seen: "Seen", back: "Back" },
   },
 
   /** Questions with choices */

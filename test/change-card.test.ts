@@ -44,7 +44,7 @@ test("the card about a change shows it like the pane", { tags: ["DEV-38"] }, asy
   // A comment in SQL looks like the head of a patch once its line is gone.
   expect(await changed("old.sql")).toEqual(["1- -- old", "2- select 1;"]);
   const summaries = await card().locator(".changed-files summary").allInnerTexts();
-  expect(summaries.map((text) => text.replace(/\s+/g, " ").trim())).toEqual(["A new.txt +1 −0", "D old.sql +0 −2", "M price.py src +1 −1"]);
+  expect(summaries.map((text) => text.replace(/\s+/g, " ").trim())).toEqual(["A new.txt +1 −0 Seen", "D old.sql +0 −2 Seen", "M price.py src +1 −1 Seen"]);
   const price = file("price.py");
   const word = price.locator("[data-line] span", { hasText: /^return$/ }).last();
   const colour = (text: typeof word) => text.evaluate((text) => getComputedStyle(text).color);
