@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { MAX_CONDITION } from "../shared/conditions.ts";
+import type { Correction } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
@@ -35,7 +36,8 @@ import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
-import { lookSchema } from "./diagrams.ts";
+import { undoCorrection } from "./corrections.ts";
+import { chosenLookSchema, lookSchema } from "./diagrams.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
@@ -143,6 +145,17 @@ const modelSchema = z.strictObject({
   effort: z.enum(efforts).nullable().default(null),
 });
 const messageSchema = saidSchema.extend(modelSchema.shape).refine(hasContent);
+/** What the user has said about diagrams. `model` is that of the conversation, and `chat` its id if there is one yet */
+const wishForDiagramsSchema = z.strictObject({
+  text: z.string().trim().min(1),
+  parts: z.array(z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() })).min(1),
+  model: z.string().min(1),
+  chat: z.string().min(1).optional(),
+});
+const undoSchema = z.strictObject({
+  files: z.array(versionSchema),
+  looks: z.array(z.strictObject({ file: z.string().min(1), before: chosenLookSchema.nullable(), after: chosenLookSchema })),
+});
 /** The conversation of tsukibito in which the user has dealt with a request */
 const fromSchema = z.strictObject({ from: z.string().min(1) });
 /** What the user says to an expert there */
@@ -513,6 +526,18 @@ export function createApp(host: Host, webRoot: string): Hono {
   app.post("/api/projects/:id/look", byTalk("change_look", lookSchema), async (c) => {
     const { file, ...change } = c.var.body;
     (await host.agent).projects.changeLook(c.req.param("id"), file, change);
+    return c.body(null, 204);
+  });
+
+  /** Has diagrams changed as the user wants, if that takes no more than what they point at. */
+  app.post("/api/projects/:id/corrections", async (c) => {
+    const wish = await readBody(c, wishForDiagramsSchema);
+    // It stops when the user has gone.
+    return c.json((await (await host.agent).correctDiagrams(c.req.param("id"), wish, c.req.raw.signal)) satisfies Correction | null);
+  });
+
+  app.post("/api/projects/:id/corrections/undo", async (c) => {
+    undoCorrection((await host.agent).projects, c.req.param("id"), await readBody(c, undoSchema));
     return c.body(null, 204);
   });
 

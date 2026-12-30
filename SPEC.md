@@ -354,6 +354,9 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-57** The user chooses on a diagram how it looks, without a model: one look for their own work and one to show it to others, each with or without explanations, technology and small charts, what the colours say, the direction, and the size of the text. What they choose belongs to the file, also when it gets a new version, and changes nothing in it.
 - **PROJ-58** A part of a diagram can have a small chart of a CSV or Excel file of the project, drawn from zero and from what the file holds now (**PROJ-44**).
 - **PROJ-59** Copied or handed over (**PROJ-43**), a diagram is a picture with its title. It has the look that the user has chosen, on a light ground.
+- **PROJ-60** The user points at things in a diagram to add them to the message (**PROJ-41**): they press a part, an arrow, or the name of a stage, which stands for all of its parts. Pulling a frame takes the parts that lie in it as a whole, and arrows only if there is no part. Pressing something again takes it out. The diagram marks what the message has. It can come from several diagrams, and the message field offers parts of the same name in the others.
+- **PROJ-61** A message that is only about diagrams, or things in them, goes to a small model first. It gets the lines of these things, how the diagrams look and the words, and nothing of the conversation. It can change only these lines, and the look that the user sees. Then a line above the message field says what it has changed and what that took, and undoes all of it with one click, unless somebody has changed the same since. What has changed is a new version of the file, by the user.
+- **PROJ-62** If the small model would have to know more than that, or what it writes can't be drawn, nothing changes, and the message goes to whoever would have got it without it.
 
 ## Threads
 
@@ -540,3 +543,4 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-26** When the user has a request done with a certain model or effort, tsukibito passes on just that (**REQ-9**). Otherwise it names no model.
 - **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**, **OP-8**), without asking back or explaining where to click. What it writes down is in the language of the user.
 - **JUDGE-28** What the user writes about a question for permission is taken as they mean it, also between the lines (**SAFE-30**). With a condition, a doubt or a wish that comes first, it is no yes.
+- **JUDGE-29** What the user says about things in a diagram changes just that, in the content or in the look (**PROJ-61**). What needs more than the lines in question goes on to the expert.

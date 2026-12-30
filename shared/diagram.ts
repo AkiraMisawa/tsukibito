@@ -1,4 +1,5 @@
 // A diagram of a system. An expert writes what is in it as a short text, and the app draws it as the user wants to see it.
+import type { SavedFile } from "./projects.ts";
 
 export type DiagramPart = {
   id: string;
@@ -11,6 +12,8 @@ export type DiagramPart = {
   tech: string;
   /** The address of a chart, as a report has it */
   chart?: string;
+  /** Which line of the text it is, from 1 on */
+  line: number;
 };
 
 export type DiagramStage = {
@@ -18,6 +21,7 @@ export type DiagramStage = {
   /** Whether its parts are not of the system itself, such as the people who use it */
   outside: boolean;
   parts: DiagramPart[];
+  line: number;
 };
 
 export type DiagramArrow = {
@@ -26,6 +30,7 @@ export type DiagramArrow = {
   to: string[];
   /** What goes along. May be empty */
   says: string;
+  line: number;
 };
 
 export type Diagram = {
@@ -70,6 +75,16 @@ export type ChosenLook = { use: DiagramUse } & Partial<Record<DiagramUse, Partia
 /** What they have just chosen. Without `use`, it is for the look that they see */
 export type LookChange = { use?: DiagramUse } & Partial<DiagramLook>;
 
+/** What a small model has changed as the user wanted. All of it can be undone at once */
+export type Correction = {
+  /** What that was, in the language of the user */
+  said: string;
+  tokens: number;
+  files: SavedFile[];
+  /** `before` is null if the user had chosen nothing yet */
+  looks: { file: string; before: ChosenLook | null; after: ChosenLook }[];
+};
+
 export const usualLooks: Record<DiagramUse, DiagramLook> = {
   work: { notes: true, tech: true, charts: false, colours: "none", direction: "fit", size: "medium" },
   show: { notes: true, tech: false, charts: true, colours: "main", direction: "fit", size: "medium" },
@@ -107,7 +122,7 @@ export function readDiagram(text: string): { diagram: Diagram; problems: Diagram
     if (from && to) {
       const says = afterBar(line)[0] ?? "";
       later.push(() => {
-        const arrow = { from: known(idsIn(from)), to: known(idsIn(to)), says };
+        const arrow = { from: known(idsIn(from)), to: known(idsIn(to)), says, line: index + 1 };
         if (arrow.from.some((id) => arrow.to.includes(id))) refuse("own-arrow", arrow.from.find((id) => arrow.to.includes(id)));
         else if (arrow.from.length > 0 && arrow.to.length > 0) diagram.arrows.push(arrow);
       });
@@ -120,7 +135,7 @@ export function readDiagram(text: string): { diagram: Diagram; problems: Diagram
     const [, word, rest = ""] = /^(\S+)\s*(.*)$/.exec(line)!;
     if (!isIndented && word === "stage" && rest) {
       const name = rest.replace(/,\s*outside$/i, "");
-      diagram.stages.push({ name, outside: name !== rest, parts: [] });
+      diagram.stages.push({ name, outside: name !== rest, parts: [], line: index + 1 });
       return;
     }
     if (!isIndented && word === "main" && rest) {
@@ -141,7 +156,7 @@ export function readDiagram(text: string): { diagram: Diagram; problems: Diagram
     const [note = "", tech = ""] = afterBar(rest);
     const named = rest.split("|")[0]!.trim();
     const [, name, many] = /^(.*\S)\s+x(\d+)$/.exec(named) ?? [];
-    const part = { id: word!, name: name ?? named, ...(many && { many: Number(many) }), note, tech };
+    const part = { id: word!, name: name ?? named, ...(many && { many: Number(many) }), note, tech, line: index + 1 };
     parts.set(part.id, part);
     stage.parts.push(part);
   });

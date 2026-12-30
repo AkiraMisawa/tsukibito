@@ -82,6 +82,8 @@ function takeOut(shown: Element, selector: string): SVGSVGElement {
   const copy = shown.cloneNode(true) as HTMLElement;
   // It is gone again before anything is painted.
   copy.style.cssText += `;position:fixed;${ON_LIGHT}`;
+  // What the user points at is nobody else's business.
+  for (const pointed of copy.querySelectorAll("[data-pointed]")) pointed.removeAttribute("data-pointed");
   shown.after(copy);
   const drawing = copy.querySelector<SVGSVGElement>(selector)!;
   const styles = [drawing, ...drawing.querySelectorAll("*")].map((element) => {

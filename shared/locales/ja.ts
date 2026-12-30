@@ -382,6 +382,7 @@ export const ja: Texts = {
     replyTo: (name) => `${name}に返信`,
     quote: "引用して返信",
     direct: (name) => `${name}に直接届きます。`,
+    corrects: (name) => `図は、アプリがその場で直します。それで足りないことは、${name ?? "付き人"}に届きます。`,
     toManager: "付き人が受け取り、必要なら専門家に頼みます。",
     sendToManager: "付き人に送る",
     sendDirectly: (name) => `${name}に直接送る`,
@@ -391,6 +392,17 @@ export const ja: Texts = {
   parts: {
     add: "メッセージに添える",
     remove: (name) => `${name} をメッセージから外す`,
+    alike: (names, diagrams) => `ほかの${diagrams}つの図の ${names.join("、")}`,
+    count: (count) => `${count}つをメッセージに添えました`,
+    write: "直したいことを書く",
+  },
+
+  corrected: {
+    working: "図を直しています…",
+    tokens: (count) => `${count}トークン`,
+    undo: "元に戻す",
+    undone: "元に戻しました。",
+    pass: (name) => `${name}に頼む`,
   },
 
   tests: {
@@ -1489,6 +1501,9 @@ export const ja: Texts = {
       directions: { fit: "幅に合わせる", right: "左から右", down: "上から下" },
       size: "文字の大きさ",
       sizes: { small: "文字 小", medium: "文字 中", large: "文字 大" },
+      press: "箱、矢印、段の名前を押すと、どう直したいかを書けます。",
+      stage: (name) => `段「${name}」`,
+      pull: "ドラッグで囲むと、いくつかまとめて選べます。",
       empty: "このファイルには、描けるものがありません。",
       leftOut: (line, reason, text) => `${line}行目は描いていません。${reason}。「${text}」`,
       reasons: {
