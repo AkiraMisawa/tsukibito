@@ -64,6 +64,8 @@ type Props = {
   renderTrials: (trials: Trial[]) => ReactNode;
   /** Shows the steps of the work where they were named */
   renderSteps: (message: Message) => ReactNode;
+  /** Shows what has to hold before the work counts as done, where it was named */
+  renderConditions: (list: string) => ReactNode;
   /** Shows what tsukibito has changed about the user's tasks */
   renderEdits: (message: Message) => ReactNode;
   /** The same for the app */
@@ -104,7 +106,7 @@ export type Placed = {
 export function Messages(props: Props) {
   const { place, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
-  const { renderSteps, renderEdits, renderAppEdits, renderBrief, renderNotes } = props;
+  const { renderSteps, renderConditions, renderEdits, renderAppEdits, renderBrief, renderNotes } = props;
   const { queue, queueNote, onTakeBack, onKeep, sent, placed, onEarlier } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -262,6 +264,7 @@ export function Messages(props: Props) {
     if (message.role === "part") return <PartLine key={message.id} day={message.text} />;
     if (message.brief) return <Fragment key={message.id}>{renderBrief(message.brief)}</Fragment>;
     if (message.steps) return <Fragment key={message.id}>{renderSteps(message)}</Fragment>;
+    if (message.role === "conditions") return <Fragment key={message.id}>{renderConditions(message.id)}</Fragment>;
     if (message.role === "resume") {
       return (
         <p key={message.id} className="event">
@@ -368,12 +371,14 @@ function renderPlaced({ id, content }: Pick<Placed, "id" | "content">) {
 }
 
 /**
- * Whether the face of who replies is shown already for what comes at `index`. The steps have none,
- * because they are no words of anybody.
+ * Whether the face of who replies is shown already for what comes at `index`. The steps and what has
+ * to hold have none, because they are no words of anybody.
  */
 export function isSpeaking(messages: Message[], index = messages.length): boolean {
-  const last = messages[messages[index - 1]?.steps ? index - 2 : index - 1];
-  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "part", "brief", "steps"].includes(last.role);
+  let at = index - 1;
+  while (["steps", "conditions"].includes(messages[at]?.role ?? "")) at--;
+  const last = messages[at];
+  return last !== undefined && !["user", "report", "resume", "feedback", "handover", "part", "brief"].includes(last.role);
 }
 
 /**

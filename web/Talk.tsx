@@ -18,6 +18,7 @@ import {
   type RequestResult,
 } from "../shared/chat.ts";
 import { isOpen, stateOf } from "../shared/chatState.ts";
+import { isWanted, type ConditionList } from "../shared/conditions.ts";
 import { localDay } from "../shared/days.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Inquiry, Reply } from "../shared/inquiries.ts";
@@ -33,6 +34,7 @@ import { saidIn } from "../shared/said.ts";
 import type { Task } from "../shared/tasks.ts";
 import { mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
+  addCondition,
   allowStopped,
   answerApproval,
   answerInWords,
@@ -43,6 +45,7 @@ import {
   createChat,
   decideMerge,
   deleteChat,
+  dropCondition,
   fetchSaid,
   finishRequest,
   keepAttached,
@@ -50,6 +53,7 @@ import {
   moveChat,
   passFeedback,
   replyTo,
+  rewriteCondition,
   sendMessage,
   retryChat,
   setOnComments,
@@ -69,6 +73,7 @@ import { CheckupCard } from "./CheckupCard.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
+import { ConditionBox, ConditionPane } from "./Conditions.tsx";
 import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
@@ -125,7 +130,7 @@ import { useKeptState } from "./useWayBack.ts";
 import { useWritten } from "./useWritten.ts";
 
 /** What the automatic mode has checked, the browser, the changes to code, or a page as it was when an expert tried something */
-type Beside = "checks" | "browser" | "changes" | { seen: Seen };
+type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string };
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -187,7 +192,7 @@ export function Talk(props: TalkProps) {
   const former = useFormer(isOngoing ? chats : [], chatId, report);
   const before = useMemo(() => [...former.messages, ...chat.before], [former.messages, chat.before]);
   /** Everything of the thread or the ongoing conversation, whoever was in charge of it */
-  const messages = useMemo(() => withLastOpened([...before, ...chat.messages]), [before, chat.messages]);
+  const messages = useMemo(() => withLastOnly([...before, ...chat.messages]), [before, chat.messages]);
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -212,7 +217,8 @@ export function Talk(props: TalkProps) {
   const { browser } = chat;
   const hasBrowser = window.desktop !== undefined && chatId !== null;
   const showsBrowser = beside === "browser" && hasBrowser;
-  const seen = typeof beside === "object" ? beside?.seen : undefined;
+  const seen = beside && typeof beside === "object" && "seen" in beside ? beside.seen : undefined;
+  const conditionId = beside && typeof beside === "object" && "condition" in beside ? beside.condition : undefined;
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
   const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
@@ -276,6 +282,19 @@ export function Talk(props: TalkProps) {
 
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
+
+  const conditionList = chat.conditions.find(({ conditions }) => conditions.some(({ id }) => id === conditionId));
+  const condition = conditionList?.conditions.find((each) => each.id === conditionId && isWanted(each));
+  const canChange = ({ over }: ConditionList) => !over && request !== undefined && request.state !== "done";
+  /** Says why it hasn't, if it hasn't */
+  const succeeds = (change: Promise<void>) =>
+    change.then(
+      () => true,
+      (error: unknown) => {
+        report(error);
+        return false;
+      },
+    );
 
   const hasCaughtUp = useCaughtUp(messages, onChange, report);
 
@@ -920,6 +939,21 @@ export function Talk(props: TalkProps) {
             const state = (isCurrent && request?.state) || "queued";
             return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
           }}
+          renderConditions={(id) => {
+            const list = chat.conditions.find((each) => each.id === id);
+            if (!list) return null;
+            return (
+              <ConditionBox
+                list={list}
+                chatId={chatId!}
+                name={person.name}
+                running={chat.running}
+                shown={conditionId}
+                onShow={(condition) => setBeside({ condition })}
+                onAdd={canChange(list) ? (what) => succeeds(addCondition(chatId!, what)) : undefined}
+              />
+            );
+          }}
           renderEdits={({ id, edits }) => (
             <TaskEdits
               edits={edits!}
@@ -1136,6 +1170,19 @@ export function Talk(props: TalkProps) {
           onClose={() => setBeside(null)}
         />
       )}
+      {conditionList && condition && (
+        <ConditionPane
+          key={conditionId}
+          condition={condition}
+          chatId={chatId!}
+          name={person.name}
+          onRewrite={
+            canChange(conditionList) ? (what) => succeeds(rewriteCondition(chatId!, condition.id, what)) : undefined
+          }
+          onDrop={() => void dropCondition(chatId!, condition.id).catch(report)}
+          onClose={() => setBeside(null)}
+        />
+      )}
       {beside === "checks" && (
         <ChecksPane
           chatId={chatId!}
@@ -1150,10 +1197,16 @@ export function Talk(props: TalkProps) {
   );
 }
 
-/** Leaves out what was opened in the browser before the last time, separately for web apps and sites. */
-function withLastOpened(messages: Message[]): Message[] {
-  const last = [messages.findLast(({ role }) => role === "webApp"), messages.findLast(({ role }) => role === "site")];
-  return messages.filter((message) => (message.role !== "webApp" && message.role !== "site") || last.includes(message));
+/**
+ * Leaves out what was opened in the browser before the last time, separately for web apps and sites, and
+ * what has to hold where someone else has named more of it after they had taken over.
+ */
+function withLastOnly(messages: Message[]): Message[] {
+  const keys = messages.map(({ id, role }) => {
+    if (role === "webApp" || role === "site") return role;
+    return role === "conditions" ? id : null;
+  });
+  return messages.filter((_, index) => keys[index] === null || keys.lastIndexOf(keys[index]!) === index);
 }
 
 /** Finds which answer belongs to which question. The same expert can have been asked several times. */

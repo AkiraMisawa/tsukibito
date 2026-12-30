@@ -40,6 +40,8 @@ export class ToolEvents {
   readonly #operations = new Set<string>();
   /** The running calls that say how far the work is, and whether they do so beside those that do it */
   readonly #progress = new Map<string, { isBeside: boolean }>();
+  /** The running calls that name what has to hold */
+  readonly #conditions = new Set<string>();
   /** The running calls that can change files in the copies of repositories, or what these are compared with */
   readonly #writing = new Set<string>();
 
@@ -53,6 +55,11 @@ export class ToolEvents {
     if (WRITING.has(tool)) this.#writing.add(id);
     if (tool === "show_steps") {
       this.#progress.set(id, { isBeside: true });
+      return [];
+    }
+    // Other tools can run beside it.
+    if (tool === "name_conditions") {
+      this.#conditions.add(id);
       return [];
     }
     if (tool === "finish_request") this.#progress.set(id, { isBeside: false });
@@ -73,10 +80,13 @@ export class ToolEvents {
 
   /**
    * `log` is what the tool saved with the conversation: the id of the data if a graph was drawn, or
-   * what was published, which result it is in the project, the steps of the work, or what has
-   * changed about tasks or the app.
+   * what was published, which result it is in the project, the steps of the work, the id of
+   * what has to hold before it is done, or what has changed about tasks or the app.
    */
   finished(id: string, log?: string): ChatEvent[] {
+    if (this.#conditions.delete(id)) {
+      return log === undefined ? [] : [{ type: "message", message: { id: log, role: "conditions", text: "" } }];
+    }
     const done: ChatEvent = { type: "activity", activity: null, ...(this.#writing.delete(id) && { wrote: true }) };
     const progress = this.#progress.get(id);
     if (progress) {

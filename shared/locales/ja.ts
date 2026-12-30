@@ -40,6 +40,7 @@ export const ja: Texts = {
     "claude-off": () => "設定でClaudeを使わないことになっています",
     "config-changed": () =>
       "ファイルがほかの場所で変わりました。読み直してから、もう一度変えてください",
+    "condition-gone": () => "この条件はもうありません",
     "config-invalid": (reason) => `設定に誤りがあります。${reason}`,
     "copilot-failed": (reason) => `GitHub Copilotを使えません: ${reason}`,
     "engine-fixed": () =>
@@ -281,6 +282,20 @@ export const ja: Texts = {
     },
   },
 
+  conditions: {
+    title: "完了の条件",
+    add: "条件を足す",
+    added: "条件",
+    example: "例: 10年物でも価格が変わらない",
+    addThis: "足す",
+    rewrite: "書き換える",
+    drop: "この条件を外す",
+    close: "閉じる",
+    howLater: (name) => `どう検証するかは、${name}が決めます`,
+    toldLater: (name) => `変えた条件は、次のメッセージと一緒に${name}に伝わります。`,
+    fromUser: "あなたの依頼",
+    fromExpert: (name) => `${name}の提案`,
+  },
   checks: {
     open: (skipped) => (skipped > 0 ? `自動モード・見送り${skipped}件` : "自動モード"),
     title: "この会話で自動モードが確かめたこと",

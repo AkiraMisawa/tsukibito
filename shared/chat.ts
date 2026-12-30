@@ -1,5 +1,6 @@
 // The state of a conversation and how it changes, shared by the server and the UI.
 import type { Brief } from "./brief.ts";
+import type { ConditionList } from "./conditions.ts";
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
@@ -21,8 +22,9 @@ export type Message = {
    * an expert published a change to a repository, "access" that the sandbox was opened for commands,
    * "webApp" that an expert has started the web app of a repository, "site" that the agent has opened a
    * site in the browser, "trials" what an expert has tried in its web app, "file" that someone saved a result
-   * in the project, and "steps" that an expert has named those of its work. `text` is then the title, if
-   * there is one, or names the web app or the site. The app itself sends "report", which has only
+   * in the project, "steps" that an expert has named those of its work, and "conditions" what has to hold
+   * before it counts as done, which is in the state under the same id. `text` is then the title, if there is
+   * one, or names the web app or the site. The app itself sends "report", which has only
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says,
@@ -31,7 +33,7 @@ export type Message = {
    * only the topic is another one.
    * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "report" | "resume" | "feedback" | "handover" | "tasks" | "operations" | "part" | "brief";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "conditions" | "report" | "resume" | "feedback" | "handover" | "tasks" | "operations" | "part" | "brief";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -417,6 +419,8 @@ export type ChatState = {
   kept: number;
   /** What the judge has decided in it */
   judged: JudgedHere;
+  /** What has to hold before the work of a request counts as done, also of work that is over */
+  conditions: ConditionList[];
   /** null if nothing is open there */
   browser: BrowserView | null;
   /**
@@ -446,6 +450,7 @@ export type ChatEvent =
   | { type: "failed"; error: string; limit?: UsageLimit }
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
+  | { type: "conditions"; conditions: ConditionList[] }
   | { type: "browser"; browser: BrowserView | null }
   | { type: "changes"; changes: ChangedCopy[] }
   | { type: "finished" };
@@ -638,6 +643,7 @@ export const emptyChat: ChatState = {
   error: null,
   kept: 0,
   judged: { passed: 0, stopped: 0, open: [] },
+  conditions: [],
   browser: null,
   changes: null,
   resumesAt: null,
@@ -685,6 +691,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, kept: event.count };
     case "judged":
       return { ...state, judged: event.judged };
+    case "conditions":
+      return { ...state, conditions: event.conditions };
     case "browser":
       return { ...state, browser: event.browser };
     case "changes":
