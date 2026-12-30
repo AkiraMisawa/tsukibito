@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
+import type { Approval, Decision, Question } from "../shared/chat.ts";
+import { isUnverified } from "../shared/conditions.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
 import { LONGEST_ANSWER, plainYes } from "../shared/yesNo.ts";
@@ -19,9 +20,12 @@ type Props = {
   chatId: string;
   /** `said` is what the user says with a refusal */
   onAnswer: (decision: Decision, said?: string) => void;
+  /** The condition whose evidence is beside the conversation, and how another one gets there. Missing elsewhere */
+  shown?: string;
+  onCondition?: (id: string) => void;
 };
 
-export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
+export function ApprovalCard({ approval, chatId, onAnswer, shown, onCondition }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.approval;
   const { doubt, eachTime, isFinal, below } = approval;
@@ -37,14 +41,14 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
   const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const target = eachTime || isFinal ? null : targetOf(approval);
-  const isRisky = approval.kind === "change" && isUntested(approval.tests);
-  const allow = isRisky ? allTexts.tests.allow : approval.kind === "signIn" ? texts.signedIn : allowAll || target?.repository ? texts.allowOnce : texts.allow;
+  const isRisky = approval.kind === "change" && isUnverified(approval.verification);
+  const allow = isRisky ? allTexts.verification.allow : approval.kind === "signIn" ? texts.signedIn : allowAll || target?.repository ? texts.allowOnce : texts.allow;
   return (
     <section className="approval" aria-label={texts.label}>
       <h3>{ask(approval, allTexts)}</h3>
       {subject && <p className="subject">{subject}</p>}
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
-      <Content question={approval} chatId={chatId} />
+      <Content question={approval} {...{ chatId, shown, onCondition }} />
       <div className="choices">
         <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer(plainYes(approval))}>
           {plainYes(approval) === "session" ? texts.allowForRequest : allow}
@@ -163,12 +167,12 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
     case "change":
       return {
         subject: texts.changeRoute(question),
-        always: targetOf(question) ? texts.alwaysChange(question.place) : texts.neverUntested,
+        always: targetOf(question) ? texts.alwaysChange(question.place) : texts.neverUnverified,
       };
   }
 }
 
-function Content({ question, chatId }: { question: Question; chatId: string }) {
+function Content({ question, chatId, shown, onCondition }: { question: Question } & Omit<Props, "approval" | "onAnswer">) {
   const texts = useTexts();
   const language = useLanguage();
   switch (question.kind) {
@@ -232,7 +236,7 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
         </>
       );
     case "change":
-      return <ProposedChange chatId={chatId} proposal={question} />;
+      return <ProposedChange proposal={question} {...{ chatId, shown, onCondition }} />;
     case "trigger":
       return (
         <>

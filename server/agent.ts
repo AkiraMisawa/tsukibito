@@ -17,13 +17,12 @@ import type {
   Question,
   RequestOrigin,
   TalkPart,
-  Tests,
 } from "../shared/chat.ts";
 import { localDay, mondayOf } from "../shared/days.ts";
 import type { Correction, Looks } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
-import { standingOf, type Blocked, type EvidenceDetails, type Way } from "../shared/conditions.ts";
+import { standingOf, type Blocked, type EvidenceDetails, type Verification, type Way } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { AddedPart, Inquiry, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { isSameTarget, type AllowedKind, type Offer, type ShownJudged, type Target } from "../shared/permissions.ts";
@@ -80,7 +79,7 @@ import { Dispatcher, type Ending } from "./dispatcher.ts";
 import type { CommandRun, Engine, EngineHooks, Role, Session, Tool } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
-import { treesOf } from "./evidence.ts";
+import { ranFor, treesOf } from "./evidence.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
 import { find } from "./finding.ts";
 import { gistOf } from "./gist.ts";
@@ -1612,28 +1611,21 @@ export class Agent {
     return answer;
   }
 
-  /** How the tests of a change to the repository at `place` stand */
-  lookAtTests(chatId: string, place: string, change: { paths: string[]; named: string[]; missing?: string }): Tests {
-    return this.testRuns.look(chatId, { ...change, ...this.#copyAt(chatId, place) });
-  }
-
-  /** Called when the user gets to see a change. What its tests show about the verification stays on this computer. */
-  async noteChange(chatId: string, repository: Repository, files: FileChange[], tests: Tests): Promise<void> {
-    const { expert, workspace } = this.requests.get(chatId) ?? {};
-    if (tests.standing === "unneeded" || !expert || !workspace) return;
+  /** Called when the user gets to see a change. What it shows about how the repository is verified stays on this computer. */
+  async noteChange(chatId: string, repository: Repository, files: FileChange[], { needed, conditions }: Verification): Promise<void> {
     const place = placeOf(repository.address);
-    const paths = pathsOf(files);
+    const copies = this.#copiesFor(chatId);
+    const change = { copy: copies.find((copy) => copy.place === place)!, copies, paths: pathsOf(files) };
+    this.testRuns.propose(chatId, change);
+    const { expert, workspace } = this.requests.get(chatId) ?? {};
+    if (!needed || !expert || !workspace) return;
+    const verified = conditions.filter((condition) => standingOf(condition) === "verified").length;
     this.#checkups.note({
       ...{ place, name: repository.name, chat: chatId, expert, project: this.projects.of(chatId) ?? null },
-      ...this.testRuns.measure(chatId, { ...this.#copyAt(chatId, place), paths }, tests),
-      standing: tests.standing,
+      ...this.testRuns.measure(chatId, change, ranFor(this, conditions).map(({ command }) => command)),
+      standing: verified === 0 ? "untested" : verified < conditions.length ? "partly" : "passed",
       parts: newParts(files, await this.repositories.list(workspace, repository)),
     });
-  }
-
-  #copyAt(chatId: string, place: string): { copy: OpenCopy; copies: OpenCopy[] } {
-    const copies = this.#copiesFor(chatId);
-    return { copies, copy: copies.find((copy) => copy.place === place)! };
   }
 
   async #afterCommand(chatId: string, run: CommandRun): Promise<string | null> {

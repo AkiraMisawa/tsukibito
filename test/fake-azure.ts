@@ -5,7 +5,7 @@ import { CONSENT } from "../server/consent.ts";
 import { CORRECTING } from "../server/corrections.ts";
 import { COMMAND_JUDGE, JUDGE } from "../server/judge.ts";
 import { NAMING } from "../server/naming.ts";
-import { SENT_BACK } from "../server/testRuns.ts";
+import { SENT_BACK } from "../server/conditions.ts";
 
 type Request = { path: string; apiKey: string | undefined; body: { model: string; input: unknown[] } };
 
@@ -57,7 +57,7 @@ export const isJudging = (request: string) =>
 export const ALLOWED = JSON.stringify({ allow: true, decision: "allow", reason: "You have asked for it" });
 
 /**
- * The next calls of a fake model. A change that nobody has tested comes back to it. It then insists,
+ * The next calls of a fake model. A change that nobody has verified comes back to it. It then insists,
  * because most tests are about something else, unless `insists` is false.
  */
 export function pickCalls({ calls = [], insists = true }: FakeOptions, each = (calls: Call[]): Call[][] => [calls]) {

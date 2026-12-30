@@ -145,9 +145,8 @@ test("the card about a change shows what has moved, and what nobody would see", 
   renameSync(copy("price.py"), copy("price.md"));
   writeFileSync(copy("price.md"), lines(20, { 3: `${REVERSED}third` }));
   renameSync(copy("same.py"), copy("same.md"));
-  const { args } = propose({ title: "Write it down", description: "As asked", branch: "words" });
-  const untested = { name: "propose_change", args: { ...args, tests: undefined, ...ANSWERS } };
-  await restartWith({ words: ["Published"], calls: [untested, untested] });
+  const change = propose({ title: "Write it down", description: "As asked", branch: "words" });
+  await restartWith({ words: ["Published"], calls: [change, change] });
   await post(`/api/chats/${id}/messages`, { text: "Publish it", model: FIRST });
   await show(id);
   await card().getByText("May I open a pull request").waitFor();
@@ -156,8 +155,8 @@ test("the card about a change shows what has moved, and what nobody would see", 
   await file("price.md").getByText(/^Characters that nobody sees .+: U\+202E$/).waitFor();
   expect((await file("price.md").locator("summary").innerText()).replace(/\s+/g, " ").trim()).toBe("R price.md ← price.py +1 −1");
   await file("same.md").getByText("What the file says is the same.").waitFor();
-  // Texts need no test, but what was code before does.
-  await card().getByText("Not tested").first().waitFor();
+  // Texts need no conditions, but what was code before does.
+  await card().getByText("Not verified", { exact: true }).waitFor();
 });
 
 test("a review shows what has moved, and what nobody would see", { tags: ["DEV-50", "DEV-52", "REVIEW-2"] }, async () => {

@@ -26,15 +26,15 @@ test("the user has the verification of a repository looked at, or doesn't", { ta
   // Whoever doesn't know what a verification is learns it, and what the reasons mean.
   await proposal(PRICER).getByText(/^Before an expert is done with a change, it has to verify that the change is right/).waitFor();
   const reasons = await proposal(PRICER).getByRole("listitem").allTextContents();
-  expect(reasons[0]).toBe("In 3 requests, checks on GitHub failed although the tests had passed hereSo the verification misses some mistakes.");
+  expect(reasons[0]).toBe("In 3 requests, checks on GitHub failed although the change had been verified hereSo the verification misses some mistakes.");
   expect(reasons).toHaveLength(4);
   await proposal(PRICER).getByText(/^How changes to pricer are verified/).waitFor();
   const text = (await proposal(PRICER).locator("pre").textContent())!;
   for (const reason of [
-    "- In 3 requests, checks on GitHub failed although the tests had passed here",
+    "- In 3 requests, checks on GitHub failed although the change had been verified here",
     "- With the same files, it once went well and once failed: npm test",
     "- New in the repository: api/go.mod",
-    "- The tests of one change take about 12 minutes",
+    "- Verifying one change takes about 12 minutes",
   ]) {
     expect(text).toContain(reason);
   }

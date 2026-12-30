@@ -113,12 +113,13 @@ export class Solutions {
     }
   }
 
-  /** Called when these commands have tested a change. Others that were stopped before were meant to do that. */
+  /** Called when these commands have verified a change. Tests that were stopped before were meant to do that. */
   tested(chatId: string, place: string, commands: string[]): void {
     const stopped = this.#stopped.get(chatId) ?? [];
     const isTest = (one: Stopped) => one.place === place && TESTS.test(one.command);
     this.#stopped.set(chatId, stopped.filter((one) => !isTest(one)));
-    const instead = commands.join(" && ");
+    const instead = commands.filter((command) => TESTS.test(command)).join(" && ");
+    if (!instead) return;
     for (const { command } of stopped.filter(isTest)) {
       if (!commands.includes(command)) this.#helped(chatId, place, { kind: "instead", command, instead });
     }

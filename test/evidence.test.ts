@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { standingOf, type Condition, type EvidenceDetails } from "../shared/conditions.ts";
 import { startFakeForge } from "./fake-forge.ts";
@@ -48,6 +49,19 @@ test("a condition holds only by what the app has seen itself", { tags: ["DEV-41"
   expect((await app.request(`${ORIGIN}/api/evidence/x%2f..%2f../requests`)).status).toBe(404);
   await app.request(`${ORIGIN}/api/chats/${id}`, { method: "DELETE", headers: { origin: ORIGIN } });
   expect((await app.request(`${ORIGIN}/api/evidence/${cut!.evidence![1]!.id}`)).status).toBe(404);
+});
+
+test("a command that looked at nothing shows nothing", { tags: ["DEV-41"] }, async () => {
+  const id = await begin(await startFakeForge());
+  setPrice("2");
+  writeFileSync(copy("price.test.cjs"), 'require("node:test").test("rounds", () => {});\n');
+  const all = "node --test --test-reporter=tap";
+  const none = `${all} --test-name-pattern=cuts`;
+  const calls = [all, none, "echo ok"].flatMap((command) => [run(command), verify(CUT, { commands: [command] })]);
+  const [passed, empty, nothing] = await work(id, ...calls);
+  expect(passed).toBe(`Still to verify:\n- ${REST} (a search)`);
+  expect(empty).toContain(`- ${none}: ran no test at all`);
+  expect(nothing).toContain("- echo ok: ends well whatever the code does");
 });
 
 test("evidence leaves secrets out", { tags: ["DEV-42"] }, async () => {

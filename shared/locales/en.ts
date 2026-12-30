@@ -14,6 +14,12 @@ function inMinutes(seconds: number): string {
 /** Seconds, with a decimal if there are few */
 export const toShort = (seconds: number) => (seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds)));
 
+/** What took longer than nothing, in whole minutes and seconds */
+export function inWhole(seconds: number): { minutes: number; rest: number } {
+  const all = Math.max(1, Math.round(seconds));
+  return { minutes: Math.floor(all / 60), rest: all % 60 };
+}
+
 /** The settings about one look of diagrams. `K` is its place in the file */
 function lookSettings<K extends string>(place: K, name: string) {
   const help = "Counts for every diagram for which you haven't chosen something else.";
@@ -268,7 +274,7 @@ export const en = {
     operation: "May I change this in the app?",
     comments: (expert: string) => `May I let ${expert} begin by itself with what is new on its pull requests?`,
     commentsLimits: (tokens: number, asksBefore: boolean) =>
-      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are tested are published without asking you, as you have allowed for the repository."}`,
+      `That is failed checks, conflicts, and what you and others who work on the repository write. All such work together uses up to ${tokens.toLocaleString("en")} tokens per day. ${asksBefore ? "You are still asked before a change is published." : "Changes that are verified are published without asking you, as you have allowed for the repository."}`,
     repository: "May I download this repository and work on a copy?",
     command: "May I run this command?",
     /** Above the reason that an expert gives */
@@ -309,8 +315,8 @@ export const en = {
     alwaysTool: (server: string) =>
       `"Always" holds for all tools of ${server} that only read and for every expert and project, until you take it back in the settings.`,
     alwaysChange: (place: string) =>
-      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. You are still asked about changes that aren't tested and before anything is merged. Secrets are kept back.`,
-    neverUntested: "You are asked about a change that isn't tested each time, also where you always allow changes.",
+      `"Always" holds for all pull requests of experts to ${place}, new ones and additions, until you take it back in the settings. You are still asked about changes that aren't verified and before anything is merged. Secrets are kept back.`,
+    neverUnverified: "You are asked about a change that isn't verified each time, also where you always allow changes.",
     neverTool: (server: string) =>
       `${server} doesn't say that this tool only reads, so it can't be allowed for good.`,
     doubt: (reason: string) => `Why it didn't go ahead by itself: ${reason}`,
@@ -405,7 +411,7 @@ export const en = {
     lookEffect: "What to look at opens beside the conversation. What you find counts as evidence, marked as yours.",
     lookThere: "What to look at stands in the conversation of this request.",
     drop: (count: number) => (count === 1 ? "Drop this condition" : `Drop these ${count} conditions`),
-    dropEffect: "The work then counts as done without it, and nobody has verified that.",
+    dropEffect: "The work then counts as done without it. The description of the pull request says that you have dropped it.",
   },
   checks: {
     /** Below the conversation */
@@ -513,23 +519,23 @@ export const en = {
   },
 
   /** Of a change, before the user allows it */
-  tests: {
-    label: "Tests of this change",
-    untested: "Not tested",
-    partly: "Tested only in part",
-    none: "No command has tested this change.",
-    unneeded: "It changes only texts and pictures, so there is nothing to test.",
-    results: {
-      passed: () => "Passed",
-      failed: (exitCode = 1) => `Failed (exit code ${exitCode})`,
-      outdated: () => "Ran before the last change",
-      hidden: () => "Result unknown",
-      empty: () => "Ran no test",
-      "no-test": () => "Tests nothing",
-      stopped: () => "Stopped by the sandbox",
-      "not-run": () => "Not run",
+  /** What was verified of a change that is proposed */
+  verification: {
+    label: "What was verified",
+    unverified: "Not verified",
+    partly: "Not everything is verified",
+    none: "The expert hasn't named what has to hold for this change.",
+    unneeded: "It changes only texts and pictures, so there is nothing to verify.",
+    /** Below a condition */
+    open: "Nobody has verified this",
+    changedSince: "The files have changed since it was verified",
+    took: (seconds: number) => {
+      const { minutes, rest } = inWhole(seconds);
+      return `It took ${minutes > 0 ? `${minutes} min ` : ""}${rest} s`;
     },
-    allow: "Allow without tests",
+    dropped: (whats: string[]) => `You have dropped: ${whats.join(", ")}`,
+    left: "Not verified, in the words of the expert",
+    allow: "Allow without evidence",
   },
   change: {
     tooLong: "This difference is too long to show here.",
@@ -537,6 +543,7 @@ export const en = {
     open: "Open a pull request",
     onlyBranch: "The branch is pushed. Open the pull request where the repository is.",
     unasked: "Published without asking you, as you have allowed for this repository",
+    listed: "What was verified also goes into the description of the pull request",
     takesIn: (base: string) =>
       `It also takes in what others have merged into ${base}. Below is all that the pull request will change.`,
     conflicts: (files: string[]) =>
@@ -562,7 +569,7 @@ export const en = {
     onComments: {
       label: "Go on with the pull request by itself",
       begins: "With failed checks, conflicts and comments of the team. It asks before it publishes.",
-      publishes: "With failed checks, conflicts and comments of the team. Tested changes go out unasked.",
+      publishes: "With failed checks, conflicts and comments of the team. Verified changes go out unasked.",
       paused: "Begins once automatic work is no longer stopped.",
       "used-up": "Today's tokens for this are used up. It goes on tomorrow.",
       stuck: "Checks still fail after several attempts, so it waits for you.",
@@ -572,7 +579,7 @@ export const en = {
   fix: {
     label: "Needs work",
     ask: (names: string[]) => `What should happen with ${names.join(" and ")}?`,
-    conflicts: "Takes in what others have merged, resolves the conflicts and tests the result.",
+    conflicts: "Takes in what others have merged, resolves the conflicts and verifies the result.",
     failed: "Gets the logs of the failed checks.",
     comments: "Gets the new comments.",
     result: "What it changes goes into the same pull request.",
@@ -2154,7 +2161,7 @@ export const en = {
     placeholder: "wiki.example.com or *.example.com",
     allow: "Allow",
     ask: "Always ask",
-    askHint: "In both modes, you are asked about changes that aren't tested, pull requests to repositories that aren't allowed above, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down. The tools that you add here are asked about each time, too, whatever else is allowed.",
+    askHint: "In both modes, you are asked about changes that aren't verified, pull requests to repositories that aren't allowed above, commands that delete, send or publish something outside of the sandbox, new experts and automatic work, and about what experts write down. The tools that you add here are asked about each time, too, whatever else is allowed.",
     askedSince: (since: string) => `Since ${since}`,
     askAbout: "Ask about",
     changes: (server: string) => `${server}: all tools that don't say they only read`,
@@ -2192,16 +2199,16 @@ export const en = {
     reason: (reason: Reason): string => {
       switch (reason.kind) {
         case "missed":
-          return `In ${reason.requests} requests, checks on GitHub failed although the tests had passed here`;
+          return `In ${reason.requests} requests, checks on GitHub failed although the change had been verified here`;
         case "unsteady":
           return `With the same files, it once went well and once failed: ${reason.commands.join(", ")}`;
         case "untested":
-          return `The changes of the last ${reason.requests} requests weren't tested`;
+          return `Nothing of the changes in the last ${reason.requests} requests was verified`;
         case "grown":
           return `New in the repository: ${reason.files.join(", ")}`;
         case "slow": {
           const { seconds, before } = reason;
-          const now = `The tests of one change take about ${inMinutes(seconds)}`;
+          const now = `Verifying one change takes about ${inMinutes(seconds)}`;
           return before === undefined ? now : `${now}. Before, it was ${inMinutes(before)}`;
         }
       }

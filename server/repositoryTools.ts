@@ -1,15 +1,18 @@
 import { z } from "zod";
-import { isUntested, type OpenedAccess, type PublishedChange } from "../shared/chat.ts";
+import type { OpenedAccess, PublishedChange } from "../shared/chat.ts";
+import { isUnverified } from "../shared/conditions.ts";
 import type { Agent } from "./agent.ts";
 import { findingFields, listChecks, requireAnswers, toChecks, withAnswers } from "./answers.ts";
+import { listConditions } from "./conditionList.ts";
+import { describeSentBack } from "./conditions.ts";
 import { pathsOf, shorten } from "./difference.ts";
 import type { Tool } from "./engine.ts";
+import { lookAtConditions, ranFor } from "./evidence.ts";
 import { addressIn, openPullRequest } from "./pullRequests.ts";
 import type { News } from "./repositories.ts";
 import { placeOf, type Repository } from "./repositoryAddress.ts";
 import { readRules } from "./repositoryRules.ts";
 import { describeSolutions } from "./solutions.ts";
-import { describeMissing } from "./testRuns.ts";
 import { tool } from "./tool.ts";
 
 /** Tools to change the code of repositories. `workspace` names the folder with the copies. */
@@ -97,25 +100,25 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         description: z
           .string()
           .min(1)
-          .describe("For the reviewers, in Markdown: why, what to look at and how it was tested"),
+          .describe("For the reviewers, in Markdown: why, and what to look at. The app adds the conditions"),
+        in_its_language: z
+          .array(z.strictObject({ condition: z.string().describe("Its what"), line: z.string().trim().min(1) }))
+          .optional()
+          .describe("Only if description is in another language: every condition, also dropped ones, with what came out"),
         branch: z
           .string()
           .regex(/^[a-z0-9][a-z0-9-]{0,40}$/, "Use lowercase letters, digits and hyphens")
           .describe("Two or three words that name the branch, such as fix-rounding"),
         ...findingFields,
-        tests: z
-          .array(z.string().trim().min(1))
-          .optional()
-          .describe("The commands that have tested the files as they are now, just as you ran them. The app knows how they ended"),
-        untested: z
+        not_verified: z
           .string()
           .trim()
           .min(1)
           .optional()
-          .describe("For the user: what of this change you couldn't test in any way, and why. Nothing else"),
+          .describe("For the user: what else matters and nobody has verified, and why"),
       }),
       async (input, { chatId }) => {
-        const { repository: name, title, description, branch: words, structure, standards, untested } = input;
+        const { repository: name, title, description, branch: words, structure, standards, not_verified: left, in_its_language: translated } = input;
         const repository = find(name);
         const { branch: before, files, tree, ...target } = await copies.change(workspace, repository);
         if (files.length === 0) return "Failed: Nothing has changed";
@@ -128,19 +131,26 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
 
         const place = placeOf(repository.address);
         const paths = pathsOf(files);
-        const tests = agent.lookAtTests(chatId, place, { paths, named: input.tests ?? [], missing: untested });
-        if (isUntested(tests) && agent.testRuns.sendsBack(chatId, place)) return describeMissing(tests);
+        const verification = await lookAtConditions(agent, chatId, paths, left);
+        const { conditions, dropped } = verification;
+        const isOpen = isUnverified(verification);
+        // If the user has dropped all of them, the expert has nothing left to verify.
+        const canVerify = conditions.length > 0 || dropped.length === 0;
+        if (isOpen && canVerify && agent.testRuns.sendsBack(chatId, place)) return describeSentBack(verification);
 
-        if (tests.standing === "passed") agent.solutions.tested(chatId, place, tests.tried.map(({ command }) => command));
+        const listed = listConditions(verification, translated);
+        if (listed) await agent.secrets.checkLeaving(chatId, name, [listed]);
 
-        await agent.noteChange(chatId, repository, files, tests);
+        if (!isOpen) agent.solutions.tested(chatId, place, ranFor(agent, conditions).map(({ command }) => command));
+
+        await agent.noteChange(chatId, repository, files, verification);
 
         const branch = before ?? `tsukibito/${words}-${workspace}`;
         const again = before !== null;
         const { address } = repository;
-        const about = { repository: name, place, title, description, branch, again, ...target };
-        const findings = { structure: structure!, checks, tests };
-        const unasked = !isUntested(tests) && agent.mayPublish(address);
+        const about = { repository: name, place, title, description, ...(listed && { listed }), branch, again, ...target };
+        const findings = { structure: structure!, checks, verification };
+        const unasked = !isOpen && agent.mayPublish(address);
         const mayGoOn = await agent.confirm(chatId, { kind: "change", ...about, ...findings, files: files.map(shorten) });
         agent.testRuns.close(chatId, place);
         agent.unsolved.settle(chatId, place);
@@ -153,10 +163,11 @@ export function repositoryTools(agent: Agent, repositories: Repository[], worksp
         const published = { repository: name, branch, ...(unasked && { unasked: seen }) };
         const note = unasked ? " The user wasn't asked, because they allow that for this repository" : "";
         try {
-          const draft = { address, branch, base: target.base, title, description };
-          const { number, html_url: url } = await openPullRequest(draft, { program: copies.program });
+          const draft = { address, branch, base: target.base, title, description, conditions: listed };
+          const { number, html_url: url, problem } = await openPullRequest(draft, { program: copies.program });
           agent.pullRequests.add(chatId, { address, repository: name, number, title, url });
-          return report(`Published. Pull request: ${url}${note}`, title, { ...published, url, opened: true });
+          const old = problem ? `. Its description still has the conditions of the last change: ${problem}` : "";
+          return report(`Published. Pull request: ${url}${old}${note}`, title, { ...published, url, opened: true });
         } catch (error) {
           const url = addressIn(answer);
           const next = url ? `The user can open it at ${url}` : "The user has to open it";
@@ -182,7 +193,7 @@ function describeNews({ branches, conflicts, isPart, commit }: News): string {
           ...(isPart ? ["Then call update_copy again: there can be more."] : []),
         ]
       : ["There are no conflicts."]),
-    "Run the tests before you call propose_change: both can be right on their own and still not work together.",
+    "Run the tests and verify the conditions again before you call propose_change: both can be right on their own and still not work together.",
   ].join("\n");
 }
 

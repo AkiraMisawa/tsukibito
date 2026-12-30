@@ -1,9 +1,12 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import { keepEvidence } from "../server/evidence.ts";
+import type { ChatSummary, ExpertRequest, Question } from "../shared/chat.ts";
+import { standingOf } from "../shared/conditions.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { CLOCK_LAG_MS } from "./conditions.ts";
+import type { Call } from "./fake-azure.ts";
 import { ANSWERS, copies, type FakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
 import { createChat, FIRST, get, host, post, restartWith, watchUntil } from "./harness.ts";
@@ -36,16 +39,34 @@ export const byTeam = (login: string, body: string, time: string) => ({
 });
 
 /** What `publish` tells the expert to do. */
-export const propose = (change: { title: string; description: string; branch: string }) => ({
+export const propose = (change: { title: string; description: string; branch: string; not_verified?: string }) => ({
   name: "propose_change",
-  args: { repository: "pricer", tests: ["npm test"], ...ANSWERS, ...change },
+  args: { repository: "pricer", ...ANSWERS, ...change },
 });
 
-/** As if the tests that `propose` names had just passed. The app forgets that when it starts again. */
-export async function passTests(id: string, copy = copies()[0]!): Promise<void> {
+/** What has to hold for a change of `verifyChange` */
+export const RIGHT = "The prices are right";
+
+/** An expert names it, and shows with these commands that it holds. */
+export const NAME_RIGHT: Call = { name: "name_conditions", args: { conditions: [{ what: RIGHT, how: "the tests", from: "you" }] } };
+export const showRight = (...commands: string[]): Call => ({
+  name: "verify_condition",
+  args: { condition: RIGHT, holds: true, said: "The tests pass", commands },
+});
+
+/** How the conditions stood when the user was asked about a change */
+export const standingsOf = (question: Question | undefined) =>
+  question?.kind === "change" ? question.verification.conditions.map(standingOf) : null;
+
+/** As if an expert had just verified its change with its tests, so that nothing speaks against it. */
+export async function verifyChange(id: string, copy = copies()[0]!): Promise<void> {
+  const agent = await host.agent;
   // The tests end after the files were written, also by the clock.
   await sleep(CLOCK_LAG_MS);
-  (await host.agent).testRuns.note(id, { command: `cd "${copy}" && npm test`, exitCode: 0 });
+  agent.testRuns.note(id, { command: `cd "${copy}" && npm test`, exitCode: 0, seconds: 2, output: "2 passed" });
+  agent.conditions.name(id, [{ what: RIGHT, how: "the tests", from: { expert: "dev" } }]);
+  const evidence = await keepEvidence(agent, id, { holds: true, said: "2 passed", commands: ["npm test"], pictures: [] });
+  agent.conditions.addEvidence(id, agent.conditions.find(id, RIGHT).id, evidence);
 }
 
 /** Has an expert open a pull request, and returns the conversation. */
