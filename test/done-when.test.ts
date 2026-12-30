@@ -3,7 +3,7 @@ import { isWanted, type ConditionList } from "../shared/conditions.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
-import { app, azure, createChat, FIRST, ORIGIN, post, put, restartWith, watchUntil } from "./harness.ts";
+import { app, azure, createChat, FIRST, host, ORIGIN, post, put, restartWith, watchUntil } from "./harness.ts";
 import { check, publish, say } from "./published.ts";
 
 const ATM = "The calibration ends at the money";
@@ -177,6 +177,16 @@ test("an expert at work hears of a change before it ends its answer", { tags: ["
   expect(lastBody()).toContain(`${CHANGED} before this counts as done. They are now:\\n- ${ATM} (${byTest.how})\\n- ${SAME}`);
   expect(messages.filter(({ role }) => role === "user")).toHaveLength(1);
   expect(conditions[0]!.changed).toBeUndefined();
+});
+
+test("an expert that names more hears of a change with the answer", { tags: ["DEV-40"] }, async () => {
+  const id = await begin([name(byTest)]);
+  await say(id, "It fails at the money");
+  await post(`/api/chats/${id}/conditions`, { what: SAME });
+  const { conditions } = await host.agent;
+  const { conditions: all } = conditions.name(id, [{ what: FAST, how: byTime.how, from: { expert: "dev" } }]);
+  expect(all.map(({ what }) => what)).toEqual([ATM, SAME, FAST]);
+  expect(conditions.news(id)).toBeNull();
 });
 
 test("an expert hears what is wrong with its conditions", { tags: ["DEV-39"] }, async () => {
