@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { stateOf } from "../shared/chatState.ts";
+import { isDiagram } from "../shared/diagram.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { ATTACHED, nameOf, type Project, type SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
@@ -26,6 +27,7 @@ import { Talk, type TalkProps } from "./Talk.tsx";
 import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
+import { useAbout } from "./useAbout.ts";
 import { useNarrow } from "./useNarrow.ts";
 import type { OpenChats } from "./useOpenChats.ts";
 
@@ -86,13 +88,22 @@ export function ProjectPage(props: Props) {
   const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given !== null ? lastOf(given) : isSent ? nameOf(file) : file);
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
+  /** What the user writes in the conversation. See `place` in Talk */
+  const message = useAbout(open.talk ?? project.id);
+  const added = message.about.parts.filter((part) => part.file.path === file);
   const look = !reading ? "" : wide ? "reading whole" : "reading";
 
   /** The conversation may be hidden behind the file. */
-  function addPart(part: Part, proposal?: string) {
+  function addPart(part: Part | null, proposal?: string) {
     setWide(false);
     onTalk();
     add.current!(part, proposal);
+  }
+
+  /** While the user points at more, the file stays where it hides the message field. */
+  function point(parts: Part[], goesOn: boolean) {
+    message.add(...parts);
+    if (goesOn && !isCovered) add.current!(null);
   }
 
   const report = (error: unknown) => setPaneProblem(toProblem(error));
@@ -156,6 +167,9 @@ export function ProjectPage(props: Props) {
             chats={own}
             offer={offer}
             onAdd={project.state === "active" ? addPart : undefined}
+            added={added}
+            onPoint={point}
+            onTakeOut={message.takeOut}
             onChange={reloadFiles}
             onError={report}
           />
@@ -220,6 +234,7 @@ export function ProjectPage(props: Props) {
           onProblem={onProblem}
           offer={paneOpen && reading ? offer : undefined}
           addRef={add}
+          onFiles={reloadFiles}
         />
       </div>
       {paneOpen && (
@@ -267,8 +282,19 @@ export function ProjectPage(props: Props) {
           {renderPane()}
           {reading && given === null && !isSent && isCovered && (
             <p className="offer-bar dim small">
-              {partTexts.add}
-              <OfferButton offer={offer} onAdd={addPart} />
+              {isDiagram(file!) && added.length > 0 ? (
+                <>
+                  {partTexts.count(added.length)}
+                  <button type="button" onClick={() => addPart(null)}>
+                    {partTexts.write}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {partTexts.add}
+                  <OfferButton offer={offer} onAdd={addPart} />
+                </>
+              )}
             </p>
           )}
         </aside>

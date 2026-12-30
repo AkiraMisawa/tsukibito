@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { CONSENT } from "../server/consent.ts";
+import { CORRECTING } from "../server/corrections.ts";
 import { COMMAND_JUDGE, JUDGE } from "../server/judge.ts";
 import { NAMING } from "../server/naming.ts";
 import { SENT_BACK } from "../server/testRuns.ts";
@@ -38,17 +39,19 @@ export type FakeOptions = {
   insists?: boolean;
   /** Refuses the requests that contain this text. */
   refuse?: string;
-  /** What the judge answers, or whoever finds a title or reads an answer. Allows everything when omitted */
+  /** What the judge answers, or whoever finds a title, reads an answer or corrects a diagram. Allows everything when omitted */
   judge?: (text: string) => string;
   /** How long it thinks */
   judgeDelayMs?: number;
+  /** What it waits for */
+  judgeUntil?: Promise<void>;
   /** Whether a usage limit refuses a request, by its content */
   limited?: (content: string) => boolean;
 };
 
-/** Whether a request is a question to the judge, for a title, or what an answer means */
+/** Whether a request is a question to the judge, for a title, what an answer means, or how to correct a diagram */
 export const isJudging = (request: string) =>
-  [JUDGE, COMMAND_JUDGE, NAMING, CONSENT].some((text) => request.includes(text.slice(0, text.indexOf("\n"))));
+  [JUDGE, COMMAND_JUDGE, NAMING, CONSENT, CORRECTING].some((text) => request.includes(text.slice(0, text.indexOf("\n"))));
 
 /** Holds for pages and tools, and for commands */
 export const ALLOWED = JSON.stringify({ allow: true, decision: "allow", reason: "You have asked for it" });
@@ -92,7 +95,7 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     if (isReply) requests.push({ path: req.url!, apiKey: req.headers["api-key"] as string, body });
     else judged.push({ model: body.model, text: whole });
     const words = isReply ? options.words : [judge(whole)];
-    if (!isReply) await sleep(options.judgeDelayMs ?? 0, undefined, { ref: false });
+    if (!isReply) await Promise.all([options.judgeUntil, sleep(options.judgeDelayMs ?? 0, undefined, { ref: false })]);
 
     if (options.refuse && whole.includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });

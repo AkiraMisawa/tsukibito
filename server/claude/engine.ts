@@ -151,6 +151,8 @@ export class ClaudeEngine implements Engine {
   async ask({ model, effort, instructions, text, signal }: Prompt): Promise<Answer> {
     if (!this.#config.claude.enabled) throw new UserError("claude-off");
     const sdk = await loadSdk();
+    // It may have been given up while the SDK was loaded.
+    signal.throwIfAborted();
     const abortController = new AbortController();
     signal.addEventListener("abort", () => abortController.abort(signal.reason));
     const query = sdk.query({

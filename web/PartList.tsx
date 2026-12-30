@@ -7,14 +7,16 @@ const NOTHING = new Offer();
 type Props = {
   parts: Part[];
   offer?: Offer;
-  onAdd: (part: Part) => void;
+  /** What is called like one of the parts elsewhere, for the user to add all of it at once */
+  alike: Part[];
+  onAdd: (...parts: Part[]) => void;
   onRemove: (part: Part) => void;
   /** Who gets the message */
   children: ReactNode;
 };
 
 /** What the user has added to the message from files of the project, and what they could add */
-export function PartList({ parts, offer = NOTHING, onAdd, onRemove, children }: Props) {
+export function PartList({ parts, offer = NOTHING, alike, onAdd, onRemove, children }: Props) {
   const texts = useTexts().parts;
   const offered = useSyncExternalStore(offer.subscribe, offer.get)?.();
   return (
@@ -27,6 +29,21 @@ export function PartList({ parts, offer = NOTHING, onAdd, onRemove, children }: 
           </button>
         </li>
       ))}
+      {alike.length > 0 && (
+        <li>
+          <button
+            type="button"
+            className="file part offer"
+            title={alike.map(({ file, name }) => `${file.title}: ${name}`).join("\n")}
+            onClick={() => onAdd(...alike)}
+          >
+            <span aria-hidden="true">＋</span>
+            <span className="part-name">
+              {texts.alike([...new Set(alike.map(({ name }) => name!))], new Set(alike.map(({ file }) => file.path)).size)}
+            </span>
+          </button>
+        </li>
+      )}
       {offered && !isIn(parts, offered) && (
         <li>
           <OfferButton offer={offer} onAdd={onAdd} />

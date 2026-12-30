@@ -1,4 +1,4 @@
-import type { LookChange } from "../shared/diagram.ts";
+import type { Correction, LookChange } from "../shared/diagram.ts";
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
@@ -17,7 +17,7 @@ import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Checkup } from "../shared/checkups.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
-import type { PagePart, Reply } from "../shared/inquiries.ts";
+import type { FilePart, PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
 import type { AppEdit } from "../shared/operations.ts";
@@ -526,6 +526,19 @@ export async function pinFile(id: string, file: string, pinned: boolean): Promis
 /** How the user wants to see a diagram */
 export async function changeLook(id: string, file: string, change: LookChange): Promise<void> {
   await send("POST", `${projectPath(id)}/look`, { file, ...change });
+}
+
+/** Has a small model change diagrams. null if somebody has to do it who knows more */
+export async function correctDiagrams(
+  id: string,
+  wish: { text: string; parts: FilePart[]; model: string; chat?: string },
+  signal: AbortSignal,
+): Promise<Correction | null> {
+  return (await send("POST", `${projectPath(id)}/corrections`, wish, signal)).json();
+}
+
+export async function undoCorrection(id: string, { files, looks }: Correction): Promise<void> {
+  await send("POST", `${projectPath(id)}/corrections/undo`, { files, looks });
 }
 
 export async function fetchOutside(id: string): Promise<Outside> {
