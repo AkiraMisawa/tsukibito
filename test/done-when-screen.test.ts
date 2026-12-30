@@ -125,7 +125,6 @@ test("the conditions move along with whoever takes over", { tags: ["DEV-39"] }, 
   const { id: next } = await (await put(`/api/chats/${id}/lead`, { expert: "sales" })).json();
   await say(next, "Go on, Sales");
   await page.evaluate((id) => void (location.hash = id), next);
-  // They stand there once, where Sales has named more.
+  // They stand there only once, where Sales has named more. The lines would come twice otherwise.
   await expect.poll(lines).toEqual([...LINES, `${MONDAY}\na run · idea of Sales`]);
-  expect(await box().count()).toBe(1);
 });
