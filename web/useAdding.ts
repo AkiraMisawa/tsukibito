@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Problem } from "../shared/problems.ts";
-import { nameOf, type AddedFile, type Project, type ProjectFile } from "../shared/projects.ts";
-import { changeProject, copyToProject, deleteProjectFile, readOrigins, takeBackCopy, toProblem } from "./api.ts";
+import { nameOf, type AddedFile, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
+import {
+  changeProject,
+  copyToProject,
+  deleteProjectFile,
+  keepAttached,
+  readOrigins,
+  takeBackCopy,
+  toProblem,
+} from "./api.ts";
 import type { Chosen } from "./chosen.ts";
 import { useTexts } from "./language.ts";
 
@@ -116,6 +124,9 @@ export function useAdding({ project, onFiles, onProject }: Options) {
     use: (path: string) => run((done) => use([path], done)),
     /** Copies what is at a path. */
     copy: (path: string) => run(async (done) => void done.copied.push(await copyToProject(id, path))),
+    /** Copies what came with a message. */
+    keep: ({ file, chatId }: SentFile) =>
+      run(async (done) => void done.copied.push(await keepAttached(id, chatId, nameOf(file)))),
     stop: (entry: string) =>
       run(async (done) => {
         await change(used.current.filter((each) => each !== entry));

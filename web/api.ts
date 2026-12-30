@@ -27,6 +27,7 @@ import type {
   Origin,
   OriginState,
   Outside,
+  SentFile,
   Project,
   ProjectDraft,
   ProjectFile,
@@ -508,11 +509,16 @@ export async function fetchGiven(id: string, path: string): Promise<GivenView> {
   return (await request(`${projectPath(id)}/given?${new URLSearchParams({ path })}`)).json();
 }
 
+/** What was attached to messages in a project, newest first */
+export async function fetchSent(id: string): Promise<SentFile[]> {
+  return (await request(`${projectPath(id)}/attached`)).json();
+}
+
 export async function fetchFileVersions(id: string, file: string): Promise<FileVersion[]> {
   return (await request(filePath(id, "versions", file))).json();
 }
 
-export async function fetchProjectFile(id: string, file: string, version: number): Promise<ShownFile> {
+export async function fetchProjectFile(id: string, file: string, version?: number): Promise<ShownFile> {
   return (await request(filePath(id, "file", file, version))).json();
 }
 
@@ -555,7 +561,7 @@ export async function deleteProjectFile(id: string, file: string): Promise<void>
 }
 
 /** Where the browser gets a file to save it */
-export const projectCopyLink = (id: string, file: string, version: number) =>
+export const projectCopyLink = (id: string, file: string, version?: number) =>
   filePath(id, "copy", file, version);
 
 export const projectPageLink = (id: string, file: string, version: number) =>

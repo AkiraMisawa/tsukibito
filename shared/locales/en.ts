@@ -1314,8 +1314,11 @@ export const en = {
       emptyFolder: "This folder is empty.",
       more: (count: number) => (count === 1 ? "1 more is not shown." : `${count} more are not shown.`),
       keep: "Keep in the project",
-      kept: "In the project",
+      kept: "Kept in the project",
       keepFile: (name: string) => `Keep "${name}" in the project`,
+      sent: (count: number) => `From your messages (${count})`,
+      sentHint:
+        "What you have attached to messages. All conversations of this project can read it. It goes away with its conversation unless you keep it in the project.",
     },
     given: "Your folders and files",
     givenHint: "Requests read them where they are, and never change them. Nothing is copied.",

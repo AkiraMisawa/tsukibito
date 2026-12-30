@@ -10,21 +10,29 @@ import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { toFigure, type FigureData } from "../shared/figures.ts";
-import { nameOf, projectStates, type OriginState, type ProjectShare, type ShownFile } from "../shared/projects.ts";
+import {
+  ATTACHED,
+  nameOf,
+  projectStates,
+  type OriginState,
+  type ProjectShare,
+  type SentFile,
+  type ShownFile,
+} from "../shared/projects.ts";
 import type { Problem } from "../shared/problems.ts";
 import { decisions } from "../shared/reviews.ts";
 import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
-import { toUpload } from "./attachments.ts";
+import { isImage, isPdf, toUpload } from "./attachments.ts";
 import type { Browsers } from "./browsers.ts";
 import { calendarSchema } from "./calendars.ts";
 import type { Chat } from "./chat.ts";
 import { readConfigText } from "./configFile.ts";
 import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
-import { resolvePath } from "./files.ts";
+import { decodeText, resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
@@ -491,9 +499,26 @@ export function createApp(host: Host, webRoot: string): Hono {
     c.json(await host.outside.open((await host.agent).projects, c.req.param("id"), c.req.query("path") ?? "")),
   );
 
+  /** Finds what was attached to a message in a project. null for what the project keeps itself */
+  async function findSent(id: string, file: string) {
+    if (!file.startsWith(ATTACHED)) return null;
+    const { attachments, projects } = await host.agent;
+    const found = attachments.find(projects.chatsOf(id), file);
+    if (!found) throw new UserError("note-not-found", nameOf(file), 404);
+    return { ...found, bytes: attachments.read(found) };
+  }
+
+  app.get("/api/projects/:id/attached", async (c) =>
+    c.json((await host.agent).sentTo(c.req.param("id")) satisfies SentFile[]),
+  );
+
   app.get("/api/projects/:id/file", async (c) => {
     const { projects } = await host.agent;
-    const all = projects.read(c.req.param("id"), c.req.query("file") ?? "", readVersion(c));
+    const file = c.req.query("file") ?? "";
+    const sent = await findSent(c.req.param("id"), file);
+    // Some PDFs consist of letters only.
+    const sentText = sent && !isPdf(sent) ? decodeText(sent.bytes) : null;
+    const all = sent ? sentText : projects.read(c.req.param("id"), file, readVersion(c));
     const text = all && all.slice(0, MAX_SHOWN_CHARACTERS);
     return c.json({ text, cut: text !== all } satisfies ShownFile);
   });
@@ -561,6 +586,10 @@ export function createApp(host: Host, webRoot: string): Hono {
     const { projects } = await host.agent;
     const file = c.req.query("file") ?? "";
     const id = c.req.param("id");
+    const sent = await findSent(id, file);
+    // An image is shown from here. No script can be in one of those that the user can attach.
+    const type = sent && isImage(sent) ? sent.mimeType : "application/octet-stream";
+    if (sent) return c.body(new Uint8Array(sent.bytes), 200, { "content-type": type });
     const { bytes, updatedAt } = projects.readBytes(id, file, readVersion(c));
     // Who changes the file has to say what it was made from.
     c.header("etag", JSON.stringify(updatedAt));

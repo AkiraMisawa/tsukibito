@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { nameOf, type Outside, type Project, type ProjectFile } from "../shared/projects.ts";
+import type { ChatSummary } from "../shared/chat.ts";
+import { nameOf, type Outside, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
 import { explain } from "../shared/problems.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
-import { fetchOutside, fetchProjectFiles } from "./api.ts";
+import { fetchOutside, fetchProjectFiles, fetchSent } from "./api.ts";
 import { AddingArea, DropArea } from "./AddingArea.tsx";
+import { formatMoment } from "./dates.ts";
 import { FilePicture } from "./FilePicture.tsx";
 import { useOrigin } from "./fileTexts.ts";
 import { lastOf } from "./InPlace.tsx";
@@ -54,13 +56,20 @@ export function useProjectFiles(project: string) {
 }
 
 /** How the user looks at the files. It stays while they read one of them. */
-export type FileListView = { words: string; order: (typeof ORDERS)[number] };
+export type FileListView = {
+  words: string;
+  order: (typeof ORDERS)[number];
+  /** Whether what came with messages is open */
+  showsSent: boolean;
+};
 
-export const initialFileListView: FileListView = { words: "", order: "newest" };
+export const initialFileListView: FileListView = { words: "", order: "newest", showsSent: false };
 
 type ListProps = {
   project: Project;
   files: ProjectFile[] | undefined;
+  /** All conversations of the project */
+  chats: ChatSummary[];
   view: FileListView;
   onViewChange: (view: FileListView) => void;
   /** Loads the files again. */
@@ -69,7 +78,7 @@ type ListProps = {
 };
 
 /** The files of a project, what it uses where the user has it, and what it remembers */
-export function FileList({ project, files, view, onViewChange, onFiles, onChange }: ListProps) {
+export function FileList({ project, files, chats, view, onViewChange, onFiles, onChange }: ListProps) {
   const allTexts = useTexts();
   const { adding: texts, ...projectTexts } = allTexts.project;
   const origin = useOrigin();
@@ -81,6 +90,7 @@ export function FileList({ project, files, view, onViewChange, onFiles, onChange
     useCallback(() => fetchOutside(id), [id, folders.join("\n")]),
     OUTSIDE_INTERVAL_MS,
   );
+  const [allSent] = useFresh<SentFile[]>(useCallback(() => fetchSent(id), [id]), REFRESH_INTERVAL_MS);
   const reload = async () => void (await Promise.all([onFiles(), lookOutside()]));
   const adding = useAdding({ project, onFiles: reload, onProject: onChange });
   const [isAdding, setAdding] = useState(false);
@@ -90,14 +100,18 @@ export function FileList({ project, files, view, onViewChange, onFiles, onChange
     return words.every((word) => text.includes(word));
   };
   const writerOf = ({ expert }: ProjectFile) => (expert === undefined ? texts.you : people(expert).name);
+  const byName = (a: string, b: string) => a.localeCompare(b, language, { numeric: true });
   const wanted = files?.filter((file) => isWanted(file.title, file.file, writerOf(file)));
   const kept = wanted?.filter(({ kind }) => kind === "files").toSorted(
     view.order === "name"
-      ? (a, b) => a.title.localeCompare(b.title, language, { numeric: true })
+      ? (a, b) => byName(a.title, b.title)
       : (a, b) => b.updatedAt.localeCompare(a.updatedAt),
   );
   const memory = wanted?.filter(({ kind }) => kind === "memory");
   const given = folders.filter((entry) => isWanted(entry));
+  const topicOf = ({ chatId }: SentFile) => chats.find(({ id }) => id === chatId)?.title ?? "";
+  const sent = (allSent ?? []).filter((each) => isWanted(nameOf(each.file), topicOf(each)));
+  if (view.order === "name") sent.sort((a, b) => byName(nameOf(a.file), nameOf(b.file)));
   const isSearching = words.length > 0;
   const isEmpty = kept?.length === 0 && given.length === 0;
   // In a browser, a folder needs its path.
@@ -171,7 +185,9 @@ export function FileList({ project, files, view, onViewChange, onFiles, onChange
           </p>
         )}
       </div>
-      {isSearching && isEmpty && memory?.length === 0 && <p className="small">{texts.nothing}</p>}
+      {isSearching && isEmpty && memory?.length === 0 && sent.length === 0 && (
+        <p className="small">{texts.nothing}</p>
+      )}
       {!(isSearching && isEmpty) && (
         <section>
           <h2>{texts.all}</h2>
@@ -216,6 +232,25 @@ export function FileList({ project, files, view, onViewChange, onFiles, onChange
           </ul>
         </section>
       )}
+      {sent.length > 0 && (
+        <section>
+          <details
+            open={isSearching || view.showsSent}
+            onToggle={({ currentTarget }) => {
+              // A search opens it only for as long as it lasts.
+              if (!isSearching) onViewChange({ ...view, showsSent: currentTarget.open });
+            }}
+          >
+            <summary>{texts.sent(sent.length)}</summary>
+            <p className="dim small">{texts.sentHint}</p>
+            <ul>
+              {sent.map((each) => (
+                <SentRow key={each.file} project={id} sent={each} topic={topicOf(each)} adding={problem ? null : adding} />
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
       {!problem && <DropArea onDrop={(chosen, inPlace) => void adding.add(chosen, inPlace)} />}
     </>
   );
@@ -251,6 +286,36 @@ function FileRow({ project, file, writer, hasChanged, adding }: FileRowProps) {
         items={hasChanged ? [{ text: texts.readAgain, key: "r", onPick: () => void adding.readAgain(file) }] : []}
         onDelete={() => void adding.remove(file)}
       />
+    </li>
+  );
+}
+
+type SentRowProps = {
+  project: string;
+  sent: SentFile;
+  /** The title of the conversation */
+  topic: string;
+  /** null if the project can't be changed */
+  adding: Adding | null;
+};
+
+function SentRow({ project, sent, topic, adding }: SentRowProps) {
+  const texts = useTexts().project.adding;
+  const language = useLanguage();
+  const name = nameOf(sent.file);
+  const about = [formatMoment(sent.attachedAt, language), topic].filter(Boolean).join(" · ");
+  return (
+    <li className="stored">
+      <a href={projectLink(project, "files", sent.file)}>
+        <FilePicture name={name} />
+        <span>
+          <b>{name}</b>
+          <small title={about}>{about}</small>
+        </span>
+      </a>
+      {adding && (
+        <RowMenu label={texts.menu(name)} items={[{ text: texts.keep, key: "k", onPick: () => void adding.keep(sent) }]} />
+      )}
     </li>
   );
 }

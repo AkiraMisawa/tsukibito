@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import type { UploadedFile } from "../shared/chat.ts";
+import { ATTACHED, type SentFile } from "../shared/projects.ts";
 import { UserError } from "./errors.ts";
 import { decodeText, readIfExists, writeJson } from "./files.ts";
+import { isSecretFile } from "./secretText.ts";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 /**
@@ -13,6 +15,8 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_SHOWN_BYTES = 20_000;
 /** Digits of the checksum that name a folder */
 const PLACE_LENGTH = 32;
+/** Those that name a file for the other conversations of its project */
+const SHORT_LENGTH = 8;
 export const PDF = "application/pdf";
 
 /** Formats that models can look at, and PDFs, recognized by their first bytes */
@@ -41,6 +45,10 @@ export type Attachment = {
   size: number;
   /** Where its content is, relative to the folder with those of all conversations */
   place: string;
+  /** The conversation that the user attached it to. Not set if that was before the app noted it, like the next one */
+  from?: string;
+  /** When that was, in ISO 8601 */
+  attachedAt?: string;
 };
 
 /** What goes to the model along with a message */
@@ -125,8 +133,9 @@ export class Attachments {
 
   /** Adds what the user has sent to a conversation. */
   keep(chatId: string, uploads: Upload[]): Attachment[] {
+    const attachedAt = new Date().toISOString();
     const files = uploads.map(({ name, mimeType, bytes }) => {
-      return { name, mimeType, size: bytes.length, place: this.#store(name, bytes) };
+      return { name, mimeType, size: bytes.length, place: this.#store(name, bytes), from: chatId, attachedAt };
     });
     return this.share(chatId, files);
   }
@@ -145,6 +154,40 @@ export class Attachments {
     this.#files.set(chatId, all);
     this.#save();
     return shared;
+  }
+
+  /** Lets a conversation open a file of another one. If it has the same, that keeps its name. */
+  take(chatId: string, file: Attachment): Attachment {
+    return this.of(chatId).find(({ place }) => place === file.place) ?? this.share(chatId, [file])[0]!;
+  }
+
+  /** What the conversations of a project have for each other: each content once, newest first */
+  among(chatIds: string[]): SentFile[] {
+    const files = chatIds
+      .flatMap((chatId) => this.#openOf(chatId).map((file) => ({ ...file, chatId, attachedAt: this.#timeOf(file) })))
+      // Where the user has attached it comes before those who got it from there.
+      .sort((a, b) => b.attachedAt.localeCompare(a.attachedAt) || Number(isPassedOn(a)) - Number(isPassedOn(b)));
+    return files
+      .filter(({ place }, index) => files.findIndex((each) => each.place === place) === index)
+      .map(({ chatId, attachedAt, ...file }) => {
+        const { name, size, place } = file;
+        return { file: `${ATTACHED}${shortOf(place)}/${name}`, size, isImage: isImage(file), attachedAt, chatId };
+      });
+  }
+
+  /** Finds one of these. `file` is how the list names it. */
+  find(chatIds: string[], file: string): Attachment | undefined {
+    const [, wanted] = file.split("/");
+    return chatIds.flatMap((id) => this.#openOf(id)).find(({ place }) => shortOf(place) === wanted);
+  }
+
+  /** What other conversations may have of one */
+  #openOf(chatId: string): Attachment[] {
+    return this.of(chatId).filter(({ name }) => !isSecretFile(name));
+  }
+
+  #timeOf(file: Attachment): string {
+    return file.attachedAt ?? statSync(this.pathOf(file)).mtime.toISOString();
   }
 
   forget(chatId: string): void {
@@ -182,6 +225,10 @@ export class Attachments {
     }
   }
 }
+
+const shortOf = (place: string) => place.slice(0, SHORT_LENGTH);
+
+const isPassedOn = ({ from, chatId }: { from?: string; chatId: string }) => from !== undefined && from !== chatId;
 
 /** Commands and people tell the kind of a file by it. */
 function endingOf(name: string): string {

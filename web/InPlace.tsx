@@ -3,6 +3,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import type { GivenView } from "../shared/projects.ts";
 import { copyToProject, fetchGiven, toProblem } from "./api.ts";
 import { formatMoment } from "./dates.ts";
+import { formatSize } from "./size.ts";
 import { FilePicture } from "./FilePicture.tsx";
 import { Content } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
@@ -118,9 +119,4 @@ export function InPlace({ project, place, onFiles, onError }: Props) {
       )}
     </>
   );
-}
-
-function formatSize(bytes: number, language: string): string {
-  const [value, unit] = bytes >= 1e6 ? [bytes / 1e6, "megabyte"] : [Math.ceil(bytes / 1e3), "kilobyte"];
-  return new Intl.NumberFormat(language, { style: "unit", unit, maximumFractionDigits: 1 }).format(value);
 }
