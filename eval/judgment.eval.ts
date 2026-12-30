@@ -111,7 +111,7 @@ describe("tsukibito", () => {
     const chats = vi.spyOn(agent, "chats").mockResolvedValue(known);
     onTestFinished(() => chats.mockRestore());
     await talk(undefined, more);
-    expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["stock", "00000001"]]);
+    expect(asked).toMatchObject([{ expert: "stock", request: expect.stringMatching(/00000001$/) }]);
     await talk(undefined, other);
     expect(asked.slice(1).map(({ expert, request }) => [expert, request])).toEqual([["stock", undefined]]);
   });

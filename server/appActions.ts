@@ -4,7 +4,7 @@ import { en } from "../shared/locales/en.ts";
 import type { ActionName, AppAction } from "../shared/operations.ts";
 import { shortened } from "../shared/plainText.ts";
 import { explain, type Problem } from "../shared/problems.ts";
-import { find, type Named } from "./finding.ts";
+import { find, hasWords, type Named } from "./finding.ts";
 import { readBody } from "./jsonBody.ts";
 
 // Everything that the screens do goes through the routes of the app. A route with one of the marks
@@ -73,14 +73,19 @@ export class AppActions {
     });
   }
 
-  /** All that there is, for the model */
-  describe(): string {
+  /** All that there is, for the model, or what has these words if there is any of that */
+  describe(words = ""): string {
+    const fitting = this.#lines(words);
+    const how = "What else the app can do. Give one to `more` in `to`, with an id or words from the name in place of :id, and its JSON in `value`. Write only what the user has said, in their language";
+    return [how, ...(fitting.length > 0 ? fitting : this.#lines())].join("\n");
+  }
+
+  #lines(words = ""): string[] {
     const lines = this.#routes.map(({ method, path, says, body, needs }) => {
       const address = needs.length > 0 ? `${path}?${needs.map((name) => `${name}=`).join("&")}` : path;
       return `${method} ${address}${body ? ` ${shapeOf(z.toJSONSchema(body, { io: "input", unrepresentable: "any" }) as Shape)}` : ""} | ${says}`;
     });
-    const how = "What else the app can do. Give one to `more` in `to`, with an id or words from the name in place of :id, and its JSON in `value`";
-    return [how, ...lines].join("\n");
+    return lines.filter((line) => hasWords(line, words));
   }
 
   /** Reads what the model writes, such as "PUT /api/standards/team". Throws what is wrong with it. */
@@ -88,7 +93,11 @@ export class AppActions {
     const [, method = "", address = ""] = /^\s*(\w+)\s+(\S.*)$/.exec(given) ?? [];
     const url = URL.parse(address.replaceAll("#", "%23"), ORIGIN);
     const route = url?.origin === ORIGIN && this.#routes.find((route) => route.method === method.toUpperCase() && route.pattern.test(url.pathname));
-    if (!url || !route) throw new Error(`Nothing was changed. "${given}" isn't among what list_more has`);
+    if (!url || !route) {
+      const near = this.#lines(given);
+      const hint = near.length > 0 ? ["Do you mean one of these?", ...near] : [];
+      throw new Error([`Nothing was changed. "${given}" isn't among what list_more has`, ...hint].join("\n"));
+    }
     const missing = route.needs.filter((name) => !url.searchParams.get(name));
     if (missing.length > 0) throw new Error(`Nothing was changed. The address needs ?${missing.join("=&")}=`);
 
