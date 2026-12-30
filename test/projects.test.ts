@@ -325,8 +325,8 @@ test("an expert fills a sheet from a file of the user", { tags: ["PROJ-38", "PRO
   expect(denied).toContain("can't be read");
   expect(saved).toContain("Saved as files/boxes.xlsx");
   expect(formulas).toContain("West,1240");
-  // Only the model that has looked has got a number of the file.
-  expect(saved).not.toContain("1240");
+  // Only the model that has looked has got something of the file. Its numbers can be part of an id, too.
+  expect(saved).not.toContain("West");
 
   // tsukibito can't open files, but reads what is in the project.
   await restartWith({

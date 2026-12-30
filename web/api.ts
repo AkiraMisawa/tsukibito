@@ -13,6 +13,7 @@ import type {
   Message,
   Models,
   UploadedFile,
+  Usage,
 } from "../shared/chat.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
@@ -411,6 +412,11 @@ export async function pauseTriggers(paused: boolean): Promise<void> {
 /** `month` is yyyy-mm. */
 export async function fetchUsage(month: string): Promise<UsageReport> {
   return (await request(`/api/usage?${new URLSearchParams({ month })}`)).json();
+}
+
+/** null if nothing is known of it */
+export async function fetchReplyUsage(chatId: string, reply: number): Promise<Usage | null> {
+  return (await request(`/api/chats/${chatId}/replies/${reply}/usage`)).json();
 }
 
 /** The week that a day is in */

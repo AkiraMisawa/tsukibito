@@ -4,7 +4,7 @@ import { localDay } from "../shared/days.ts";
 import type { Correction } from "../shared/diagram.ts";
 import type { ProjectFile } from "../shared/projects.ts";
 import type { UsageReport } from "../shared/usage.ts";
-import { azure, FIRST, get, host, post, restartWith } from "./harness.ts";
+import { azure, changeSetting, FIRST, get, host, post, restartWith, settle } from "./harness.ts";
 
 const NIGHT = `# The nightly run
 
@@ -132,6 +132,41 @@ test("one undo is for everything that has changed", { tags: ["PROJ-61"] }, async
   const refused = await undo({ ...again, looks: [] });
   expect([refused.status, (await refused.json()).error]).toEqual([409, { code: "note-changed", detail: "files/night.diagram" }]);
   expect(read()).toBe(AGAIN);
+});
+
+test("words can be about all diagrams from now on", { tags: ["PROJ-63"] }, async () => {
+  answer = { look: { A: { notes: false } }, always: true, said: "No explanations from now on" };
+  expect(await correct(night(LOADER))).toMatchObject({ always: { work: { notes: false } }, looks: [{ file: "files/night.diagram" }] });
+
+  // They already see one of them as they want it.
+  const again = { file: "files/again.diagram" };
+  answer = { always: true, said: "From now on, too" };
+  expect(await correct([again])).toBeNull();
+  await post(`/api/projects/${project}/look`, { file: again.file, use: "show", size: "large", colours: "main" });
+  expect(await correct([again])).toMatchObject({ always: { show: { size: "large" } }, files: [], looks: [] });
+
+  // What isn't about the look is for somebody else.
+  answer = { lines: { A6: "loader Reader" }, always: true, said: "It is called Reader everywhere" };
+  await post(`/api/projects/${project}/look`, { file: "files/night.diagram", notes: true });
+  expect(await correct(night(LOADER))).toBeNull();
+  expect(read()).toBe(NIGHT);
+});
+
+test("the settings say how all diagrams look, and what is to be in them", { tags: ["PROJ-63", "PROJ-64"] }, async () => {
+  await changeSetting("diagramsForWork.notes", false);
+  await changeSetting("diagramWishes", "At most ten parts");
+  answer = { look: { A: { notes: false } }, said: "No explanations" };
+  // It looks like that already.
+  expect(await correct(night(LOADER))).toBeNull();
+  const { text } = azure.judged[0]!;
+  expect(text).toContain("At most ten parts");
+  expect(text).toMatch(/looks like \{[^}]*notes[^}]*false/);
+
+  const { id } = await (await post("/api/chats", { model: FIRST, project })).json();
+  await post(`/api/chats/${id}/messages`, { text: "Hello", model: FIRST });
+  await expect.poll(() => JSON.stringify(azure.requests)).toContain("In diagrams, the user wants: At most ten parts");
+  await settle();
+  expect((await changeSetting("diagramWishes", "x".repeat(301))).status).toBe(400);
 });
 
 describe("nothing changes", () => {

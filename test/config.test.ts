@@ -16,7 +16,7 @@ describe("config", () => {
     expect(config).toEqual({
       port: 4321,
       startAtLogin: true,
-      appearance: { fontSize: 14 },
+      appearance: { fontSize: 14, replyUsage: false },
       voice: { azureDeployment: "gpt-transcribe" },
       instructions: "",
       parallelRequests: 3,
@@ -30,6 +30,9 @@ describe("config", () => {
         buffer: 90,
       },
       brief: { notify: true, time: "08:30", parts: ["decisions", "week", "time", "ended", "today"] },
+      diagramsForWork: { notes: true, tech: true, charts: false, colours: "none", direction: "fit", size: "medium" },
+      diagramsToShow: { notes: true, tech: false, charts: true, colours: "main", direction: "fit", size: "medium" },
+      diagramWishes: "",
       taskTokensPerDay: 300_000,
       reviewTokensPerDay: 500_000,
       commentTokensPerDay: 2_000_000,

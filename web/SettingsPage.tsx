@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Models } from "../shared/chat.ts";
 import type { SettingGroup, SettingKey } from "../shared/config.ts";
+import { diagramUses, type DiagramUse } from "../shared/diagram.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { listSettings, type Setting, type SettingsView } from "../shared/settings.ts";
 import { AccountSettings } from "./AccountSettings.tsx";
@@ -14,9 +15,11 @@ import {
   updatePersonal,
   updateSharedExperts,
 } from "./api.ts";
+import { DiagramSettings } from "./DiagramSettings.tsx";
 import { useTexts } from "./language.ts";
+import { LOOK_SETTINGS } from "./looks.ts";
 import { PermissionSettings } from "./PermissionSettings.tsx";
-import { PERMISSIONS, SECRETS, VOICE } from "./place.ts";
+import { DIAGRAMS, PERMISSIONS, SECRETS, VOICE } from "./place.ts";
 import { RepositoryState } from "./RepositoryState.tsx";
 import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
@@ -168,6 +171,21 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
                 <VoiceSettings key={part} isAim={aim === part} values={values.voice} onError={report}>
                   {items(inPart)}
                 </VoiceSettings>
+              );
+            }
+            if (part === DIAGRAMS) {
+              const ofLook = (use: DiagramUse, { key }: Setting) => key.startsWith(`${LOOK_SETTINGS[use]}.`);
+              return (
+                <DiagramSettings
+                  key={part}
+                  values={values}
+                  uses={diagramUses.filter((use) => inPart.some((setting) => ofLook(use, setting)))}
+                  isAim={aim === part || diagramUses.some((use) => aim?.startsWith(LOOK_SETTINGS[use]))}
+                  onChange={onChange}
+                  onError={report}
+                >
+                  {items(inPart.filter((setting) => !diagramUses.some((use) => ofLook(use, setting))))}
+                </DiagramSettings>
               );
             }
             if (part === PERMISSIONS) {

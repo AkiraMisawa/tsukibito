@@ -18,7 +18,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
 import { drawDiagram, drawPictures } from "./pictures.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
-import type { Pointing } from "./DiagramView.tsx";
+import type { LookKeeping, Pointing } from "./DiagramView.tsx";
 import { FigureContext } from "./figures.ts";
 import { useOrigin } from "./fileTexts.ts";
 import { HandOver, type Made } from "./HandOver.tsx";
@@ -221,7 +221,11 @@ export function FileView(props: Props) {
       onSelect={select}
       title={known?.title}
       look={known?.look}
-      onLook={saveLook}
+      keeping={{
+        save: saveLook,
+        others: (files ?? []).filter((each) => each.file !== file && isDiagram(each.file)),
+        onError,
+      }}
       pointing={
         place
           ? {
@@ -430,13 +434,13 @@ type ContentProps = {
   /** Of a diagram: what to call it, how the user wants to see it, and what keeps that */
   title?: string;
   look?: ChosenLook;
-  onLook?: (change: LookChange) => Promise<void>;
+  keeping?: LookKeeping;
   /** What the user says something about in it */
   pointing?: Pointing;
 };
 
 /** The text of a file as the app shows its kind */
-export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, onLook, pointing }: ContentProps) {
+export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, look, keeping, pointing }: ContentProps) {
   if (/\.md$/i.test(file)) {
     return <NoteText text={text} file={file} linkTo={linkTo} around={rewritable ? withRewriting : undefined} />;
   }
@@ -450,7 +454,7 @@ export function Content({ file, text, cut, linkTo, rewritable, onSelect, title, 
   if (isDiagram(file)) {
     return (
       <Suspense>
-        <DiagramView text={text} title={title ?? nameOf(file)} look={look} onLook={onLook} pointing={pointing} />
+        <DiagramView text={text} title={title ?? nameOf(file)} look={look} keeping={keeping} pointing={pointing} />
       </Suspense>
     );
   }

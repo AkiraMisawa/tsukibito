@@ -257,6 +257,8 @@ To see how a system fits together, ask for a diagram. The expert writes only wha
 
 To change a diagram, point at what you mean: press a part, an arrow or the name of a stage, or pull a frame around several parts. They go into the message field, also from several diagrams, and it offers parts of the same name in the others. Then say what should change, such as "make these shorter" or "call it risk results". A small model gets only the lines in question, not the conversation, so that takes a few hundred tokens. A line above the message field says what it has changed, and undoes all of it with one click. What it can't do with these lines goes to the expert, like any other message.
 
+If you want every diagram as you have chosen it for one, press **From now on, too** above it, or say so: "no explanations, from now on, too". The app remembers nothing by itself. In the settings, you see how diagrams look for work and to show others, and can write what you want in them, such as "at most ten parts" (`diagramsForWork`, `diagramsToShow`, `diagramWishes`).
+
 To try something out, ask for a page: a web page with buttons, sliders or charts that an expert writes for one question. It runs beside the conversation, and everything it needs is in its file. It reaches neither the app nor any other address, so it can't pass on what it shows. If a script fails, or the page needs something from outside, a line below it says so. Mark some words in it and add them to your message to have it changed. For the limits to hold, a browser has to be as new as Chrome or Edge 152. The desktop app always is.
 
 To give a result to somebody who doesn't have the app, press **Hand over**. A text in Markdown becomes a page that every browser opens, with its charts as pictures, a CSV an Excel file with the same values, and a diagram a picture. Save it, or put it into a shared folder. The settings name that folder (`handOverFolder`).
@@ -557,7 +559,7 @@ Whoever works on a request can offer a change that the work needs. An expert tha
 
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows about how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". Point at the number, such as 28K, for the exact ones. You can save more:
+The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows about how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". Point at the number, such as 28K, for the exact ones. To see the same of each reply when you point at it, turn on **Settings > Appearance > Usage of each reply**. You can save more:
 
 - Choose **New topic** when something else has nothing to do with what was said before. Until a pause, all of that is sent again with every message
 - Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"
@@ -629,7 +631,7 @@ The page **Settings** explains every setting. The tab **JSON** next to it shows 
 - `$schema` leads to a file that the app writes. With it, VS Code completes names, explains them and marks mistakes
 - Changes apply without a restart, except for `port` and `startAtLogin`. While a reply is in progress, they wait until it is done
 - While the file has a mistake, the app keeps the last settings that worked, and the page shows the line
-- **Appearance** has the size of the text and the fonts, for example `"appearance": { "fontSize": 13, "fontFamily": "Meiryo", "codeFontFamily": "Cascadia Code" }`. Every font on the computer works
+- **Appearance** has the size of the text and the fonts, for example `"appearance": { "fontSize": 13, "fontFamily": "Meiryo", "codeFontFamily": "Cascadia Code" }`. Every font on the computer works. With `"replyUsage": true`, pointing at a reply shows what it has used
 
 ### MCP servers
 

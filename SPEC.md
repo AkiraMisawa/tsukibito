@@ -364,6 +364,8 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-60** The user points at things in a diagram to add them to the message (**PROJ-41**): they press a part, an arrow, or the name of a stage, which stands for all of its parts. Pulling a frame takes the parts that lie in it as a whole, and arrows only if there is no part. Pressing something again takes it out. The diagram marks what the message has. It can come from several diagrams, and the message field offers parts of the same name in the others.
 - **PROJ-61** A message that is only about diagrams, or things in them, goes to a small model first. It gets the lines of these things, how the diagrams look and the words, and nothing of the conversation. It can change only these lines, and the look that the user sees. Then a line above the message field says what it has changed and what that took, and undoes all of it with one click, unless somebody has changed the same since. What has changed is a new version of the file, by the user.
 - **PROJ-62** If the small model would have to know more than that, or what it writes can't be drawn, nothing changes, and the message goes to whoever would have got it without it.
+- **PROJ-63** If a diagram looks different from others because the user has chosen so, they can have all of them drawn like that from then on, with one click or in the words of **PROJ-61**. That holds for the look in which they chose it, for work or to show others, and for every diagram for which they haven't chosen something else. The app remembers nothing by itself. It only says so when they have chosen the same for a second diagram of the project. One click takes it back.
+- **PROJ-64** The settings show how diagrams look unless the user chooses something else for one, and lead back to the usual look. There, the user can also write what they want in diagrams, such as at most ten parts. Whoever writes a diagram is told so, and the small model of **PROJ-61**, too.
 
 ## Threads
 
@@ -489,6 +491,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **USAGE-4** Where GitHub Copilot reports no credits for a reply or a summary, the cost is unknown instead of 0. Every sum that lacks such a cost says so.
 - **USAGE-5** The settings of a project show what it has used in a month: the cost, how many of the tokens came from the cache, each conversation, and how many requests, pull requests and results came out of it. Below the model for tsukibito stands how much of this month is its conversations.
 - **USAGE-6** Where a number of tokens only gives an idea, it has two digits, such as 28K: below a conversation, for the month in the list on the left and in a project, beside the bars of the usage page, and for what a project adds. Pointing at the number below a conversation, or at a bar, shows the exact ones. Totals of the usage page, tables and limits are always exact.
+- **USAGE-7** With a setting, which is off at first, pointing at a reply shows below it how many tokens and AI credits that one has used, and with which model. This holds for conversations, threads, and the answers of experts between the replies of tsukibito, also after a restart. The app notes it for every reply, whatever the setting says.
 
 ## Screen
 

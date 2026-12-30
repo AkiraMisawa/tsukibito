@@ -75,6 +75,9 @@ export type ChosenLook = { use: DiagramUse } & Partial<Record<DiagramUse, Partia
 /** What they have just chosen. Without `use`, it is for the look that they see */
 export type LookChange = { use?: DiagramUse } & Partial<DiagramLook>;
 
+/** How diagrams are to look for which the user chooses nothing else, where that is not as usual */
+export type LookWishes = Partial<Record<DiagramUse, Partial<DiagramLook>>>;
+
 /** What a small model has changed as the user wanted. All of it can be undone at once */
 export type Correction = {
   /** What that was, in the language of the user */
@@ -83,9 +86,14 @@ export type Correction = {
   files: SavedFile[];
   /** `before` is null if the user had chosen nothing yet */
   looks: { file: string; before: ChosenLook | null; after: ChosenLook }[];
+  /** How the user wants diagrams to look from now on, if they have said so. The settings don't have it yet */
+  always?: LookWishes;
 };
 
-export const usualLooks: Record<DiagramUse, DiagramLook> = {
+export type Looks = Record<DiagramUse, DiagramLook>;
+
+/** How diagrams look until the user wants something else in the settings */
+export const usualLooks: Looks = {
   work: { notes: true, tech: true, charts: false, colours: "none", direction: "fit", size: "medium" },
   show: { notes: true, tech: false, charts: true, colours: "main", direction: "fit", size: "medium" },
 };
@@ -175,8 +183,15 @@ export function changeLook(chosen: ChosenLook | undefined, { use = chosen?.use ?
   return { ...chosen, use, ...(Object.keys(change).length > 0 && { [use]: { ...chosen?.[use], ...change } }) };
 }
 
-/** How a diagram is to be drawn, as far as the user has chosen something */
-export const lookOf = (chosen: ChosenLook | undefined): DiagramLook => {
+/** How a diagram is to be drawn. `looks` is what the user wants for those for which they have chosen nothing */
+export const lookOf = (chosen: ChosenLook | undefined, looks: Looks): DiagramLook => {
   const use = chosen?.use ?? "work";
-  return { ...usualLooks[use], ...chosen?.[use] };
+  return { ...looks[use], ...chosen?.[use] };
 };
+
+/** What the user has chosen for a diagram, in the look that they see, that others don't have */
+export function ownChoices(chosen: ChosenLook | undefined, looks: Looks): Partial<DiagramLook> {
+  const use = chosen?.use ?? "work";
+  const usual = looks[use];
+  return Object.fromEntries(Object.entries(chosen?.[use] ?? {}).filter(([kind, value]) => usual[kind as keyof DiagramLook] !== value));
+}
