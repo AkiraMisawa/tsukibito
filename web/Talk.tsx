@@ -27,6 +27,7 @@ import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
 import type { Project, ProjectFile, SavedFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
+import { isMeant } from "../shared/requestId.ts";
 import { saidIn } from "../shared/said.ts";
 import type { Task } from "../shared/tasks.ts";
 import {
@@ -400,7 +401,7 @@ export function Talk(props: TalkProps) {
   const answers = request ? matchAnswers([...messages, ...chat.queue], findAsked) : new Map<string, RequestResult>();
 
   function findAsked({ id, requestId }: Message): ChatSummary | undefined {
-    return chats.find((chat) => chat.id === requestId || chat.request?.askedBy?.callId === id);
+    return chats.find((chat) => (requestId && isMeant(chat.id, requestId)) || chat.request?.askedBy?.callId === id);
   }
 
   const threads = new Map(threadsOf(chats).map((thread) => [thread.id, thread]));
@@ -472,6 +473,8 @@ export function Talk(props: TalkProps) {
 
   /** The thread that this conversation is a part of */
   const helped = chats.find(({ id }) => id === request?.helps);
+  /** Whoever had this request begun */
+  const requester = people(workerOn(chats.find(({ id }) => id === request?.askedBy?.chatId)?.request));
   /** The conversations of the SDK that are on the screen as one */
   const shown = new Set([chatId, ...before.flatMap(({ by }) => (isOngoing && by ? by.request : []))]);
   function isAskedHere(asked: ChatSummary): boolean {
@@ -699,7 +702,7 @@ export function Talk(props: TalkProps) {
   }
 
   function describeOpening() {
-    if (request?.askedBy) return people(workerOn(helped?.request));
+    if (request?.askedBy) return requester;
     if (!request?.trigger) return null;
     const trigger = triggers.triggers.find(({ id }) => id === request.trigger);
     const start = trigger && describeStart(trigger, texts, language);
@@ -841,6 +844,7 @@ export function Talk(props: TalkProps) {
           name={summary.title}
           inPane={inPane}
           thread={helped}
+          requester={requester}
           heading={summary.part ? <PartName day={summary.part.day} /> : heading}
           newLink={newLink()}
           task={overview.tasks?.tasks.find(({ help }) => help?.request === summary.id)}
@@ -1127,6 +1131,8 @@ type TopicProps = {
   inPane: boolean;
   /** The one that it is a part of */
   thread?: ChatSummary;
+  /** Whoever had it begun, if the user didn't do that themselves */
+  requester: Person;
   /** Shown instead of the name */
   heading?: ReactNode;
   newLink?: Link;
@@ -1145,7 +1151,7 @@ type TopicProps = {
 
 /** What the open conversation is about, and what can be done with it */
 function TopicLine(props: TopicProps) {
-  const { chat, name, inPane, thread, heading, newLink, task, projects } = props;
+  const { chat, name, inPane, thread, requester, heading, newLink, task, projects } = props;
   const { canFinish, onFinish, others, onLead, onMove, onDelete } = props;
   const { title, request } = chat;
   const { chats: texts, requests, tasks } = useTexts();
@@ -1156,7 +1162,7 @@ function TopicLine(props: TopicProps) {
   const isAutomatic = request?.trigger || request?.automatic;
   const isBusy = !!request?.since || state === "queued";
   const canChange = !thread && !request?.review && others.length > 0;
-  const origin = request?.askedBy ? people(workerOn(thread?.request)).name : origins[isAutomatic ? "automatic" : "user"];
+  const origin = request?.askedBy ? requester.name : origins[isAutomatic ? "automatic" : "user"];
 
   return (
     <div className="topic">

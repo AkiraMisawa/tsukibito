@@ -1,5 +1,6 @@
 import type { PendingReplies, RequestOrigin } from "../shared/chat.ts";
 import type { Problem } from "../shared/problems.ts";
+import { isMeant } from "../shared/requestId.ts";
 import type { Steps } from "../shared/steps.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import type { Outgoing } from "./outbox.ts";
@@ -17,12 +18,14 @@ export type Former = {
 };
 
 export type RequestRecord = {
-  /** Expert id. null if tsukibito does it itself, which it only does in a project */
+  /** Expert id. null if tsukibito does it itself */
   expert: string | null;
   /** Given by tsukibito. Requests the user started directly have none */
   title?: string;
   /** Set when tsukibito made the request, or whoever is in charge of the one that it helps with */
   askedBy?: RequestOrigin;
+  /** Set if the user had it begun in another request, but it is no part of that one */
+  apart?: boolean;
   /** The conversation that gets the result */
   reportTo?: string;
   /** Whether that conversation knows that the expert ended without a result */
@@ -98,16 +101,21 @@ export class Requests {
     return this.#records.get(id);
   }
 
+  /** The whole id of a request that a model names, perhaps by a short one */
+  idOf(given: string): string {
+    return this.all.find(([id]) => isMeant(id, given))?.[0] ?? given;
+  }
+
   /** The request that this one helps with */
   threadOf(id: string): string | undefined {
-    const asker = this.#records.get(id)?.askedBy?.chatId;
-    return asker !== undefined && this.#records.has(asker) ? asker : undefined;
+    const { askedBy, apart } = this.#records.get(id) ?? {};
+    return askedBy && !apart && this.#records.has(askedBy.chatId) ? askedBy.chatId : undefined;
   }
 
   /** The requests that help with this one */
   helpersOf(id: string): string[] {
     if (!this.#records.has(id)) return [];
-    return this.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === id ? each : []));
+    return this.all.flatMap(([each]) => (this.threadOf(each) === id ? each : []));
   }
 
   /** The conversations of a thread: its own, and those of its parts */
@@ -129,10 +137,10 @@ export class Requests {
     const { expert, title, model, until } = to;
     const record = this.#records.get(id)!;
     const isKept = until > 0 || !record.former;
-    for (const helper of this.helpersOf(id)) {
-      const { askedBy, reportTo, ...rest } = this.#records.get(helper)!;
-      const next = { askedBy: { ...askedBy!, chatId: to.id }, reportTo: reportTo === id ? to.id : reportTo };
-      this.#records.set(helper, { ...rest, ...next });
+    for (const [asked, { askedBy, reportTo, ...rest }] of this.all) {
+      if (askedBy?.chatId !== id) continue;
+      const next = { askedBy: { ...askedBy, chatId: to.id }, reportTo: reportTo === id ? to.id : reportTo };
+      this.#records.set(asked, { ...rest, ...next });
     }
     this.#records.set(to.id, {
       ...{ ...record, expert, title, model, askedAt: new Date().toISOString() },

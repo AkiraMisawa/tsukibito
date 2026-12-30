@@ -153,6 +153,8 @@ There are three ways to **create** an expert:
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
 
+tsukibito knows the latest requests. If you ask for more about one of them, it goes on with that one, and otherwise it begins a new one. Say so if you want it the other way, or if a request should use a certain model or think more: "have Stock look into this in a thread of its own, with Opus and high effort". You can say the same to an expert while it works on something. The new request then stands on its own, and its answer appears in both places.
+
 The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Of long answers it gets only the beginning and the end, and reads the rest when it needs it. You always see all of it. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
 
 Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
@@ -161,7 +163,7 @@ When something is for you to decide, tsukibito or an expert asks with a card. It
 
 **Reply** beside a name, or **Quote and reply** on words that you have marked, answers just that. A reply to an expert goes straight to it without a call of tsukibito's model, and its answer appears below. tsukibito hears of both when you write to it the next time.
 
-For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it, or in a project as a request.
+For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself: in your conversation with it, or as a request in the background if it takes long or you ask for that.
 
 An expert writes down what took work to find out and what only people know, such as which file holds which figure. What one look into a file shows stays out. The index of the knowledge is sent with every request, so before it gets too long, the expert is told to make room in it.
 

@@ -36,7 +36,17 @@ const MANAGER_TOOLS = [
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,
 ];
-const EXPERT_TOOLS = ["create", "edit", "finish_request", "glob", "grep", "show_steps", "tool_search_tool", "view"];
+const EXPERT_TOOLS = [
+  "create",
+  "edit",
+  "finish_request",
+  "glob",
+  "grep",
+  "show_steps",
+  "start_request",
+  "tool_search_tool",
+  "view",
+];
 // Claude reads skills like other files.
 if (!WITH_CLAUDE) EXPERT_TOOLS.push("skill");
 const REFUSED = /The user declined/g;

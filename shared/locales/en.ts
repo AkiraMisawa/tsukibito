@@ -196,6 +196,7 @@ export const en = {
     keep_standard: "Keeping a standard",
     skill: "Checking the procedure",
     ask_expert: "Asking an expert",
+    start_request: "Beginning another request",
     stop_request: "Stopping an expert",
     save_expert: "Creating an expert",
     save_trigger: "Setting up automatic work",

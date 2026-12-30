@@ -30,7 +30,7 @@ type Hooks = {
   resumes: (message: Outgoing) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
   /** Writes the text of a message at the last moment, and loads the files that go along with it. */
-  compose: (message: Outgoing) => { text: string; files: ShownFile[] };
+  compose: (message: Outgoing) => Promise<{ text: string; files: ShownFile[] }>;
   /** What waits for a conversation has changed. */
   onQueue: (chatId: string) => void;
   /** Called when a reply is complete, or can't be had. */
@@ -275,7 +275,8 @@ export class Dispatcher {
       active.message = { ...active.message, attempts: attempts + 1, resumesAt: undefined };
       if (!arrived) this.#addHeld(active.message);
       this.#outbox.save(active.message);
-      const composed = this.#hooks.compose(active.message);
+      const composed = await this.#hooks.compose(active.message);
+      if (this.#stopped || active !== this.#active.get(chatId)) return;
       const text = arrived ? resume(composed.text, refusals > 1) : composed.text;
       await chat.send(text, model ?? chat.state.model!, {
         effort: effort === undefined ? chat.state.effort : effort,

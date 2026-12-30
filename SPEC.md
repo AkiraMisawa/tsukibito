@@ -265,7 +265,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Requests
 
-- **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
+- **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion from the moment it is sent.
 - **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself. Each names its project, and those of the same project come first.
@@ -273,6 +273,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 - **REQ-8** Work that takes several steps shows them: all of them in a box in its conversation, where the expert has named them, with those that are done, and the current one wherever the app says that the work is in progress. While the list is out of view and the work isn't done, the current step stands above the input, and a click on it leads to the list. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done. New steps after that, or after a message of the user, get a list of their own.
+- **REQ-9** When the user names a model for work that they have someone do, or how much it should think, the request is done just so. Some words of the name are enough. If no model fits them, or several do, tsukibito hears which there are. A model that lacks the level gets the closest one (**CONF-12**), and a request that goes on stays with its supplier (**CLAUDE-4**).
+- **REQ-10** In a request, too, the user can have another one begun that stands on its own, by tsukibito or by any expert that can be asked there. Nothing but their own words begins one. It has its own place in the lists, and goes on when the one where they asked is stopped or deleted. Its answer is shown there as well.
+- **REQ-11** With the first message of a conversation, tsukibito gets the requests that it can go on with in short, at most 12: what is open first, then what has ended last. So it can go on with one about the same topic without looking for it.
+- **REQ-12** Outside of projects, too, tsukibito can do a request itself in the background. It can open only the files that are attached to it.
 
 ## Decisions of the user
 
@@ -504,3 +508,5 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **JUDGE-22** When a request needs a file from an earlier message, tsukibito names it (**FILE-4**).
 - **JUDGE-23** When the user says something vague, such as "that one can wait after all", tsukibito takes what fits best from the conversation and their tasks, without asking back.
 - **JUDGE-24** When the user speaks of a file from another conversation of the project, tsukibito finds it (**PROJ-54**).
+- **JUDGE-25** When the user wants more about the topic of an earlier request, tsukibito goes on with that one (**REQ-11**). It begins a new one for another topic, and answers a short question itself.
+- **JUDGE-26** When the user has a request done with a certain model or effort, tsukibito passes on just that (**REQ-9**). Otherwise it names no model.

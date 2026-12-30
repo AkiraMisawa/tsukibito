@@ -793,12 +793,9 @@ test(
     // Outside of the project it can't open the files any more.
     writeFileSync(join(folder, "west.txt"), "1,500 boxes");
     await put(`/api/chats/${talk}/project`, { project: null });
-    await restartWith({ words: ["ok"], calls: [by("view", { path: join(folder, "west.txt") }), { by: MANAGER, ...count }] });
+    await restartWith({ words: ["ok"], calls: [by("view", { path: join(folder, "west.txt") })] });
     await say(request!.id, "Look again");
     expect(sentTo(itself).at(-1)).not.toContain("1,500 boxes");
-    const before = (await chats()).length;
-    await say(await createChat());
-    expect(await chats()).toHaveLength(before + 1);
   },
 );
 

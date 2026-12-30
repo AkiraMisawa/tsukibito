@@ -126,9 +126,19 @@ export function describeGoAhead(steps: Step[], text: string): Reply {
 }
 
 /** What tsukibito gets when it has asked an expert */
-export function describeAsked(id: string, begun: boolean, files: string[] = []): string {
-  const more = files.length > 0 ? `\nIt has these files: ${files.join(", ")}` : "";
-  return `Request id: ${id}\nState: ${begun ? "in progress" : "waiting in line"}${more}`;
+export function describeAsked(
+  id: string,
+  begun: boolean,
+  files: string[] = [],
+  { model, effort }: { model?: string; effort?: string } = {},
+): string {
+  return [
+    `Request id: ${id}`,
+    `State: ${begun ? "in progress" : "waiting in line"}`,
+    ...(model ? [`Model: ${model}`] : []),
+    ...(effort ? [`Effort: ${effort}`] : []),
+    ...(files.length > 0 ? [`It has these files: ${files.join(", ")}`] : []),
+  ].join("\n");
 }
 
 /**

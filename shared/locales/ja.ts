@@ -181,6 +181,7 @@ export const ja: Texts = {
     keep_standard: "基準を書き留めています",
     skill: "手順を確かめています",
     ask_expert: "専門家に頼んでいます",
+    start_request: "別の依頼を始めています",
     stop_request: "専門家を止めています",
     save_expert: "専門家を作っています",
     save_trigger: "自動実行を準備しています",

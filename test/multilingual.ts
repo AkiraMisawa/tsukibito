@@ -45,6 +45,14 @@ export const JAPANESE_MESSAGES = {
   compareFile: "在庫担当に、さっきのファイルを帳簿と比べて、違う棚を挙げてもらって。",
   otherFile: "この前、別の会話で西倉庫の棚卸しの結果を渡したよね。いちばん箱が多い棚はどれ？",
   vague: "例の数字、この前話したとおりに直しておいて。",
+  /** Two requests of before, and what the user wants then */
+  earlier: {
+    pears: { title: "西倉庫の梨の差を調べる", conclusion: "梨24箱が、棚B7に置かれたまま登録されていない" },
+    labels: { title: "出荷ラベルの書式を決める", conclusion: "A6の縦で統一する" },
+    more: "梨が合わなかった件、登録されていない箱をどう直せばいいかも在庫担当に聞いて。",
+    other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
+  },
+  chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
   task: {
     title: "梨の差を調べる",
     asker: "鈴木",

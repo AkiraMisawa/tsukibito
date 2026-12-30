@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { describeAsked } from "../server/appMessages.ts";
 import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
+import type { ChatSummary } from "../shared/chat.ts";
 import { localDay, toDate } from "../shared/days.ts";
 import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, addTask, agent, answered, doTask, home, judge, type Outcome, talk, talkIn, tasks } from "./app.ts";
@@ -94,9 +95,29 @@ describe("tsukibito", () => {
     expect(reply).toMatch(/[a-z]{3,}/i);
   });
 
-  test("splits work between experts", { tags: ["JUDGE-3"] }, async () => {
+  test("splits work between experts", { tags: ["JUDGE-3", "JUDGE-26"] }, async () => {
     await talk(undefined, messages.twoExperts);
     expect(asked.map(({ expert }) => expert).sort()).toEqual(["billing", "stock"]);
+    expect(asked.map(({ model }) => model)).toEqual([undefined, undefined]);
+  });
+
+  test("goes on with the request about the same topic", { tags: ["JUDGE-25"] }, async () => {
+    const { pears, labels, more, other } = messages.earlier;
+    const known = [labels, pears].map(({ title, conclusion }, index): ChatSummary => {
+      const at = new Date(Date.now() - (index + 1) * 3_600_000).toISOString();
+      const request = { expert: "stock", state: "done" as const, conclusion, pullRequests: [], asksBefore: true, approvals: [] };
+      return { id: `earlier-0000000${index}`, title, updatedAt: at, startedAt: at, request };
+    });
+    vi.spyOn(agent, "chats").mockResolvedValue(known);
+    await talk(undefined, more);
+    expect(asked.map(({ expert, request }) => [expert, request])).toEqual([["stock", "00000001"]]);
+    await talk(undefined, other);
+    expect(asked.slice(1).map(({ expert, request }) => [expert, request])).toEqual([["stock", undefined]]);
+  });
+
+  test("has a request done with the model that the user names", { tags: ["JUDGE-26"] }, async () => {
+    await talk(undefined, messages.chosenModel);
+    expect(asked).toMatchObject([{ expert: "stock", model: expect.stringMatching(/opus/i), effort: "high" }]);
   });
 
   test("goes on with answers that it has to combine", { tags: ["JUDGE-10"] }, async () => {

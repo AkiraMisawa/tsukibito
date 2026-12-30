@@ -87,6 +87,7 @@ import { Judge, type Order } from "./judge.ts";
 import { JudgedSteps } from "./judgedSteps.ts";
 import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
+import { findModel } from "./modelNames.ts";
 import { describeWork, NAMING, readTitle } from "./naming.ts";
 import { NoteLog } from "./noteLog.ts";
 import { noteAt } from "./notes.ts";
@@ -100,6 +101,7 @@ import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
+import { glanceAtRequests } from "./requestGlance.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { describeBrief } from "./briefText.ts";
@@ -140,16 +142,21 @@ const MAX_HELP = 5;
 const LIMITS = new Set<string | undefined>(["token-limit", "task-limit", "review-limit", "comment-limit"]);
 
 type ExpertTask = {
-  /** Without one, tsukibito does it itself in the background. Only in a project */
+  /** Without one, tsukibito does it itself in the background */
   expert?: string;
   title: string;
   message: string;
+  /** Can be a short id */
   request?: string;
   /** Names of attached files. Those of the current message when omitted */
   files?: string[];
+  /** As the user has named it */
+  model?: string;
   effort?: Effort;
   /** Whether tsukibito goes on when the answers are there */
   follow_up?: boolean;
+  /** Whether it is no part of the request in which it is asked for */
+  apart?: boolean;
 };
 
 type UserMessage = {
@@ -179,6 +186,9 @@ type AgentOptions = {
   /** The browser of the app, which it only has in a window of its own */
   openView?: OpenView;
 };
+
+/** What a message is sent with. What isn't set stays as it is */
+type Changed = Pick<Outgoing, "model" | "effort">;
 
 /** A conversation that is about to begin */
 type Prepared = { chatId: string; model: string; effort: Effort | null | undefined };
@@ -803,12 +813,17 @@ export class Agent {
     return { id: last.id, title, from: this.#nameOf(last.expert), canHelp: last.expert !== null, said, answered, files, steps };
   }
 
-  /** What tsukibito has to know of the ongoing conversation with the first message of a day, or after a pause */
-  #recall(chatId: string): { recall?: Recall; told?: string[] } {
+  /**
+   * What tsukibito has to know with the first message of a conversation. In the ongoing one, that is
+   * also the first one of a day, or after a pause.
+   */
+  async #recall(chatId: string): Promise<{ recall?: Recall; told?: string[] }> {
+    if (this.requests.get(chatId)) return {};
+    const requests = glanceAtRequests(await this.chats(), this.projects.of(chatId));
     const topic = this.ongoing.topicOf(chatId);
     const [first] = topic;
-    if (!first) return {};
-    const told = [...(first.told?.lines ?? []), ...this.desk.glance()];
+    if (!first) return { told: requests };
+    const told = [...(first.told?.lines ?? []), ...this.desk.glance(), ...requests];
     const day = this.ongoing.before(chatId);
     const isPause = topic.length > 1;
     const parts = isPause ? topic.slice(0, -1) : day && day.day !== first.day ? this.ongoing.topicOf(day.id) : [];
@@ -941,7 +956,7 @@ export class Agent {
   /** Has the conversation in which the user has dealt with a request show how it goes on. */
   #answerIn(from: string, id: string, said?: Reply): void {
     const record = this.requests.get(id);
-    const isElsewhere = this.requests.get(from) && this.requests.threadOf(id) !== from;
+    const isElsewhere = this.requests.get(from) && record?.askedBy?.chatId !== from;
     if (!record || isElsewhere || this.projects.of(from) !== this.projects.of(id)) {
       throw new UserError("chat-not-found", undefined, 404);
     }
@@ -1133,33 +1148,31 @@ export class Agent {
   }
 
   /** Asks an expert on behalf of tsukibito, or of whoever is in charge of a request. They hear of the result later. */
-  async askExpert(task: ExpertTask, origin: RequestOrigin): Promise<string> {
+  async askExpert({ apart, ...task }: ExpertTask, origin: RequestOrigin): Promise<string> {
     const { expert = null, title } = task;
     const asker = this.#chats.get(origin.chatId)!.state;
     const project = this.projects.of(origin.chatId);
     const current = this.#dispatcher.current(origin.chatId);
-    const helps = this.requests.get(origin.chatId) !== undefined;
-    if (helps) this.#checkHelp(expert, origin, task.request);
-    if (project === undefined && expert === null) throw new Error("Name an expert");
-    if (project !== undefined && !this.projects.includes(project, expert)) {
-      throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
+    const helps = !apart && this.requests.get(origin.chatId) !== undefined;
+    const request = task.request === undefined ? undefined : this.requests.idOf(task.request);
+    if (apart) this.#checkApart(origin.chatId);
+    if (helps) this.#checkHelp(expert, origin, request);
+    this.#checkExpert(expert, project);
+    const known = request === undefined ? undefined : this.requests.get(request);
+    if (request !== undefined && known?.expert !== expert) {
+      throw new Error(`There is no request ${request} ${expert ? `to "${expert}"` : "without an expert"}`);
     }
-    const known = task.request === undefined ? undefined : this.requests.get(task.request);
-    if (task.request !== undefined && known?.expert !== expert) {
-      throw new Error(`There is no request ${task.request} ${expert ? `to "${expert}"` : "without an expert"}`);
-    }
-    if (known) this.#checkProject(task.request!, project);
-    if (known) this.#checkThread(task.request!, helps ? origin.chatId : undefined);
+    if (known) this.#checkProject(request!, project);
+    if (known) this.#checkThread(request!, helps ? origin.chatId : undefined);
     const named = task.files && (await Promise.all(task.files.map((name) => this.takeFile(origin.chatId, name))));
     const files = named?.map(({ file }) => file) ?? current?.attachments ?? [];
-    const usual = this.#usualFor(expert, project);
-    const model = known ? undefined : (usual.model ?? (await this.#inherited(asker.model!, project)));
-    const id = task.request ?? this.#engine.newId(model!);
-    const effort = known
-      ? await this.#changedEffort(id, task.effort)
-      : await this.#closestEffort(task.effort ?? usual.effort, model!);
+    const wanted = task.model === undefined ? undefined : findModel((await this.models()).options, task.model, asker.model!);
+    const { model, effort } = known
+      ? await this.#changedChoice(request!, wanted?.id, task.effort)
+      : await this.#choiceFor({ expert, project, near: asker.model!, model: wanted?.id, effort: task.effort });
+    const id = request ?? this.#engine.newId(model!);
     const askedAt = new Date().toISOString();
-    const record = this.requests.get(id) ?? { expert, title, askedBy: origin, askedAt, done: false };
+    const record = this.requests.get(id) ?? { expert, title, askedBy: origin, apart, askedAt, done: false };
     const { maxTokens, byHand } = current ?? {};
     const limits = helps ? { maxTokens, byHand } : undefined;
     const followUp = task.follow_up || helps ? current?.id : undefined;
@@ -1172,7 +1185,29 @@ export class Agent {
     // What goes wrong from here on is part of the result.
     const attachments = this.attachments.share(id, files);
     void this.#dispatch({ chatId: id, text: task.message, attachments, model, effort, ...limits }).catch(() => {});
-    return describeAsked(id, this.#dispatcher.isActive(id), files.map(({ name }) => name));
+    // Only what was named, because the model may have made it fit.
+    const level = effort ?? (task.effort && "this model has only its own");
+    const chosen = { model: wanted?.name, effort: wanted || task.effort ? level : undefined };
+    return describeAsked(id, this.#dispatcher.isActive(id), files.map(({ name }) => name), chosen);
+  }
+
+  /** Whether an expert can be asked in a project, or outside of any. null is tsukibito. Throws the reason if not. */
+  #checkExpert(expert: string | null, project: string | undefined): void {
+    if (expert === null) return;
+    if (project !== undefined && !this.projects.includes(project, expert)) {
+      throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
+    }
+    const experts = this.#expertsOf(project === undefined ? undefined : this.projects.get(project)).map(({ id }) => id);
+    if (experts.includes(expert)) return;
+    throw new Error(`There is no expert "${expert}". There are: ${experts.join(", ") || "none"}`);
+  }
+
+  /** Whether the user has asked for a request of its own in another one. Throws what to do instead. */
+  #checkApart(chatId: string): void {
+    const current = this.#dispatcher.current(chatId);
+    if (!current?.direct || current.feedback) {
+      throw new Error("Only the user can have one begun, and they haven't asked for it. Suggest it in your answer");
+    }
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
@@ -1467,8 +1502,9 @@ export class Agent {
     if (!(await this.open(id))) throw new UserError("chat-not-found", undefined, 404);
     const parts = this.#withTopic(id);
     const askedIn = (chat: string) => this.requests.all.flatMap(([each, { askedBy }]) => (askedBy?.chatId === chat ? each : []));
-    const asked = parts.flatMap(askedIn);
-    const moved = [...parts, ...asked, ...asked.flatMap((each) => this.requests.helpersOf(each))];
+    const moved = [...parts];
+    // What was asked in a request that was asked for here is added in its turn.
+    for (const each of moved) moved.push(...askedIn(each));
     for (const each of project === null ? [] : moved) {
       const { expert = null } = this.requests.get(each) ?? {};
       if (expert !== null && !this.projects.includes(project!, expert)) {
@@ -1682,11 +1718,28 @@ export class Agent {
     return (await this.models()).options[0]?.id ?? model;
   }
 
-  /** For a request that goes on. Without a new effort, everything stays as it is. */
-  async #changedEffort(chatId: string, effort?: Effort): Promise<Effort | null | undefined> {
-    if (!effort) return undefined;
-    const chat = await this.open(chatId);
-    return this.#closestEffort(effort, chat?.state.model ?? "");
+  /** For a new request. `near` is the model of the conversation that makes it. */
+  async #choiceFor({ expert, project, near, ...wanted }: {
+    expert: string | null;
+    project: string | undefined;
+    near: string;
+    model?: string;
+    effort?: Effort;
+  }): Promise<Changed> {
+    const usual = this.#usualFor(expert, project);
+    const model = wanted.model ?? usual.model ?? (await this.#inherited(near, project));
+    return { model, effort: await this.#closestEffort(wanted.effort ?? usual.effort, model) };
+  }
+
+  /** For a request that goes on. What isn't named stays as it is. */
+  async #changedChoice(chatId: string, model?: string, effort?: Effort): Promise<Changed> {
+    if (!model && !effort) return {};
+    const { state } = (await this.open(chatId)) ?? {};
+    const current = state?.model ?? "";
+    if (model && !canSwitch(current, model)) {
+      throw new Error(`Request ${chatId} can't go on with that model. Make a new one without its id. Put what matters from the earlier one into the message`);
+    }
+    return { model, effort: await this.#closestEffort(effort ?? state?.effort ?? null, model ?? current) };
   }
 
   async #closestEffort(wanted: Effort | null, model: string): Promise<Effort | null> {
@@ -1847,7 +1900,7 @@ export class Agent {
     };
   }
 
-  #compose(message: Outgoing): { text: string; files: ShownFile[] } {
+  async #compose(message: Outgoing): Promise<{ text: string; files: ShownFile[] }> {
     const { id, chatId, text, answers, feedback, attachments = [], arrived = false, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
@@ -1867,7 +1920,7 @@ export class Agent {
     const news = feedback ? [] : this.pullRequests.news(chatId);
     const earlier = this.#chats.get(chatId)!.state.messages.filter(isIncoming).length - Number(arrived);
     const handover = this.#handoverTo(chatId, earlier <= 0);
-    const { recall, told } = (earlier <= 0 && this.#recall(chatId)) || {};
+    const { recall, told } = earlier <= 0 ? await this.#recall(chatId) : {};
     return {
       text: withReport(composed, { results: short, open, changes, feedback: news, handover, recall, told }),
       files: attachments.filter(isShown).map((file) => {
@@ -1891,9 +1944,8 @@ export class Agent {
     const request = this.requests.get(id);
     if (!request) return { user: written, passedOn: [] };
     const { askedBy, trigger } = request;
-    const thread = this.requests.threadOf(id);
-    // What whoever is in charge has written isn't from the user.
-    const above = thread === undefined ? undefined : await this.#orderOf(thread);
+    // What whoever works on a request has written isn't from the user.
+    const above = askedBy && this.requests.get(askedBy.chatId) ? await this.#orderOf(askedBy.chatId) : undefined;
     // The user has set it up or agreed to it.
     const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
     // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
@@ -2278,27 +2330,32 @@ export class Agent {
     return `${title} ${conclusion}`;
   }
 
-  /** Requests that an SDK doesn't know, because they wait in line or for the user, or could not begin */
+  /** Requests that an SDK doesn't know, because they have just been sent, wait in line or for the user, or could not begin */
   #notBegun(begun: ChatSummary[], query: string): ChatSummary[] {
     const known = new Set(begun.map(({ id }) => id));
     const words = wordsOf(query);
-    return this.requests.all.flatMap(([id, { title = "", askedAt, problem, former }]) => {
-      if (!askedAt || known.has(id) || !(problem || former || this.#isOpen(id))) return [];
+    return this.requests.all.flatMap(([id, { askedAt, problem, former, ...record }]) => {
+      if (known.has(id)) return [];
+      const [first] = this.#dispatcher.messages(id);
+      const at = askedAt ?? first?.at;
+      if (!at || !(problem || former || this.#isOpen(id))) return [];
+      const { text = "", attachments = [] } = first ?? {};
+      const title = record.title ?? this.secrets.withoutSecrets(text || attachments.map(({ name }) => name).join(", "));
       if (!words.every((word) => normalize(title).includes(word))) return [];
-      return { id, title, updatedAt: askedAt, startedAt: askedAt };
+      return { id, title, updatedAt: at, startedAt: at };
     });
   }
 
   #progress(id: string, record: RequestRecord): ExpertRequest {
-    const { expert, askedBy, trigger, automatic, conclusion, problem, unread, unopened, tidied, stopped, replies } =
-      record;
+    const { expert, askedBy, apart, trigger, automatic, conclusion } = record;
+    const { problem, unread, unopened, tidied, stopped, replies } = record;
     const { approvals = [], activity, messages } = this.#chats.get(id)?.state ?? {};
     const own = this.#dispatcher.since(id);
     const helpers = this.requests.helpersOf(id);
     const [since] = [id, ...helpers].flatMap((each) => this.#dispatcher.since(each) ?? []).sort();
     const isInProgress = this.#isInProgress(id);
     return {
-      ...{ expert, askedBy, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals },
+      ...{ expert, askedBy, apart, trigger, automatic, conclusion, state: this.#stateOf(id, record), approvals },
       ...{ unread, unopened, tidied, stopped, since, replies, helps: this.requests.threadOf(id) },
       parts: helpers.length === 0 ? undefined : helpers.map((id) => ({
         id,

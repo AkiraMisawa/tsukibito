@@ -61,7 +61,7 @@ export class ToolEvents {
     if (tool === "show_trials") this.#trials.add(id);
     if (tool === "save_to_project") this.#savings.add(id);
     if (tool === "manage_tasks") this.#tasks.add(id);
-    if (tool !== "ask_expert") return [activity];
+    if (tool !== "ask_expert" && tool !== "start_request") return [activity];
 
     const { title = "", message: order, request } = input as { title?: string; message?: string; request?: string };
     const message = { id, role: "request" as const, text: title, requestId: request, order };

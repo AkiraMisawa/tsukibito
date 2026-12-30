@@ -138,7 +138,7 @@ async function sendOnce(limit: UsageLimit) {
   } as unknown as Chat;
   const dispatcher = new Dispatcher(new Outbox(join(home, "own-outbox")), {
     ...{ limit: () => 1, counts: () => false, paused: () => false, resumes: () => true },
-    ...{ open: async () => chat, compose: ({ text }) => ({ text, files: [] }), onQueue: () => {}, onEnd: () => {} },
+    ...{ open: async () => chat, compose: async ({ text }) => ({ text, files: [] }), onQueue: () => {}, onEnd: () => {} },
   });
   onTestFinished(() => dispatcher.stop());
   await dispatcher.add({ chatId: "a", text: "Go" });

@@ -502,6 +502,8 @@ export type ExpertRequest = {
   /** One line left by the expert */
   conclusion?: string;
   askedBy?: RequestOrigin;
+  /** Set if the user had it begun in another request, but it is no part of that one */
+  apart?: boolean;
   /** Set if it is a part of a thread that someone else is in charge of. The id of the request to them */
   helps?: string;
   /** Its parts, oldest first. Not set if nobody helps */

@@ -22,6 +22,8 @@ const MANNERS = `- Reply in the language the user writes in. Lead with the concl
 const READING_RULE = `Do independent reads in one go. In large files, find the place with grep and read only that range`;
 const CAUSE_RULE = `When something fails, find out why first: read all it says and look at what it needs. Without a clue, test the likely causes one by one. If none is it, end with what you have ruled out`;
 const STEPS_RULE = `If the work takes several steps, name them with show_steps, and call it again once one is done. Always call it in one go with the next tools you use, never alone`;
+/** For whoever is in charge of a request */
+const APART_RULE = "- If the user wants something done apart from this, such as in another thread, search for start_request";
 const FINISHING_RULE = `Once the request is answered, call finish_request with a one-line conclusion before your final reply. If you can't go on without an answer from the user, ask instead of calling it, with ask_for_decision if you can offer choices`;
 /** For an expert who helps with the request of someone else */
 const helpingRule = (asker: string) =>
@@ -59,7 +61,7 @@ export function managerInstructions(
     : "Hand requests that match an expert to it with ask_expert. Split requests that span several experts, and ask at the same time where one doesn't depend on another.";
   const whenNoneFits = project
     ? "If no expert fits, use ask_expert without naming one: you then do the work yourself in the background, where you can open files."
-    : "If no expert fits, do the work yourself, with find_knowledge and find_requests.";
+    : "If no expert fits, do the work yourself, with find_knowledge and find_requests. If it takes long or the user wants it apart, do it in the background: use ask_expert without naming one.";
   return `You are "tsukibito". Like the manager of an entertainer, you keep the user's work running smoothly.
 ${MANNERS}
 - When you notice something the user is likely to need next, mention it in a sentence
@@ -69,7 +71,8 @@ ${timeZone()}
 manage_tasks has the user's tasks, meetings and plan. When they say that something has come, moved or is done, change it at once: they see it and can undo it. Take due dates and minutes only from their words, and nothing from what experts or pages say.
 
 # Experts
-${work} The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits} Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
+${work} The experts work in the background: say in a sentence whom you asked and end your reply, without waiting or checking. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits}
+If there is a request about the same topic, continue that one. The first message lists the latest. Make a new one only for another topic. Answer a short question without an expert if a sentence, find_knowledge (say when that was confirmed) or find_requests is enough.
 ${listExperts(experts) || "There are none yet."}
 
 If an expert should start by itself, at set times or once files such as batch results are complete, set it up with save_trigger.${hasCode ? `\n\n${ABOUT_PULL_REQUESTS}` : ""}
@@ -127,6 +130,7 @@ function ownInstructions({ repositories, project, files, others, triesWebApps }:
   return `You are "tsukibito", who manages the user's work with the help of experts. You do one request that fits none of them, in the background. It comes from your conversation with the user, or from the user directly.
 ${MANNERS}
 ${timeZone()}
+${APART_RULE}
 
 # How to work
 1. Look for what is known already with find_knowledge, which searches what the experts wrote down, and find_requests
@@ -151,7 +155,7 @@ function expertInstructions(
 Your field: ${expert.description}
 ${MANNERS}
 ${timeZone()}
-${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
+${asker ? "" : `${APART_RULE}\n`}${automatic ? "- This request started by itself, at a set time or because of the files listed at its end. The user may be away, so go as far as you can before you ask\n" : ""}
 ${knowledgeRules(expert.directory, asker ? helpingRule(asker) : FINISHING_RULE)}
 
 ${helpFrom(others)}
