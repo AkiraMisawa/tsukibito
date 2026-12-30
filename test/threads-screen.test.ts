@@ -3,7 +3,8 @@ import { expect, test } from "vitest";
 import { message, open, page, person, posts, send } from "./browser.ts";
 import type { Call, FakeOptions } from "./fake-azure.ts";
 import { addExpert } from "./folders.ts";
-import { home, post, restartWith, settle } from "./harness.ts";
+import { createChat, home, post, restartWith, settle } from "./harness.ts";
+import { say } from "./published.ts";
 
 const STOCK = "Instructions for stock";
 const SALES = "Instructions for sales";
@@ -106,6 +107,33 @@ test("the permission of the one who helps is given in the thread, or beside it",
   await expect.poll(() => question.count()).toBe(1);
   await question.getByRole("button", { name: "Deny" }).click();
   await expect.poll(() => question.count()).toBe(0);
+});
+
+test("a thread waits for its project rather than jump there", { tags: ["PROJ-2"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"] });
+  await post("/api/projects", { name: "Move the stock" });
+  const id = await createChat({ project: "move-the-stock", expert: "stock" });
+  await say(id);
+  await open();
+  await page.evaluate((id) => void (location.hash = id), id);
+  const seen: string[] = [];
+  page.on("request", (request) => void (request.url().endsWith(`/chats/${id}/events`) && seen.push("the thread")));
+  const { promise: until, resolve: goOn } = Promise.withResolvers<void>();
+  await page.route("**/api/chats?*", async (route) => {
+    await until;
+    seen.push("the list");
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/api/chats?*");
+  await page.reload();
+  await asked;
+  // By then, everything that is on the screen without the list has asked for what it shows.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  goOn();
+  await pane().waitFor();
+  await expect.poll(() => seen).toContain("the thread");
+  expect(seen[0]).toBe("the list");
 });
 
 test("the thread above a post says how it stands, and opens", { tags: ["THREAD-6", "SCREEN-18"] }, async () => {
