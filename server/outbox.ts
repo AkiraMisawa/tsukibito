@@ -20,6 +20,8 @@ export type Outgoing = {
   answers?: boolean;
   /** Whether the text is feedback on pull requests instead of what someone has said */
   feedback?: boolean;
+  /** Whether it has no text, and has the work go on with what has changed in the app for it */
+  goesOn?: boolean;
   attachments?: Attachment[];
   /** What came out of requests to experts. The model gets it before `text` */
   results?: RequestResult[];

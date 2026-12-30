@@ -125,9 +125,12 @@ test("the goal and the rules reach everybody who works on the project", { tags: 
 
   const before = azure.requests.length;
   await say(await createChat({ expert: "stock" }));
+  expect(JSON.stringify(azure.requests.slice(before))).not.toContain("Empty by March");
   await say(await createChat());
   const others = JSON.stringify(azure.requests.slice(before));
-  expect(others).not.toContain("Empty by March");
+  // Of the projects, tsukibito knows only the goal there.
+  expect(others.match(/Empty by March/g)).toHaveLength(1);
+  expect(others).not.toContain("Count twice");
   expect(others).not.toContain("save_to_project");
 });
 
@@ -493,8 +496,9 @@ test("a request goes on only in its own project", { tags: ["PROJ-20", "REQ-4"] }
 
   await restartWith({ words: ["ok"], calls: [again(inNorth, "x"), again(alone, "Count alone"), find] });
   await say(await createChat());
-  expect(sentTo(MANAGER).at(-1)).toContain('belongs to the project \\"North\\"');
-  expect(sentTo(STOCK)).toHaveLength(1);
+  // Outside of projects, both go on where they belong.
+  expect(sentTo(STOCK).map((body) => body.includes("Count twice")).toSorted()).toEqual([false, true]);
+  expect((await chats()).filter(({ request }) => request)).toHaveLength(3);
 
   // Each names its project. Those of the same project come first, however old they are.
   await restartWith({ words: ["ok"], calls: [find] });
@@ -1087,7 +1091,8 @@ test("the user sees how many tokens a project adds to each conversation", { tags
   const added = (await sizeOf(await createChat({ project }))) - (await sizeOf(await createChat()));
   const { goal, instructions, list, rest } = empty;
   const total = goal + instructions + list + rest;
-  expect(Math.abs(total - added) / added).toBeLessThan(0.15);
+  // Outside, tsukibito hears instead how to find the project that some work belongs to.
+  expect(Math.abs(total - added) / added).toBeLessThan(0.2);
 
   // Only the list of the newest notes grows with the memory, and not without end.
   write(`projects/${project}/memory/limit.md`, `# At most 5 boxes\n\n${"Because of the fire doors. ".repeat(99)}`);

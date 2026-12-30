@@ -54,6 +54,8 @@ async function talk(id: string, text: string): Promise<void> {
   await settle();
 }
 
+const lastFrom = (who: string) => azure.requests.map(({ body }) => JSON.stringify(body)).findLast((body) => body.includes(who))!;
+
 /** The model and the effort with which the expert has got a text */
 function sentWith(text: string): (string | undefined)[] {
   const isMeant = ({ body }: { body: object }) => [STOCK, text].every((each) => JSON.stringify(body).includes(each));
@@ -286,4 +288,45 @@ test("tsukibito does a request itself outside of projects", { tags: ["REQ-12"] }
   const { project, request } = (await find("Compare prices"))!;
   expect([project, request]).toEqual([undefined, expect.objectContaining({ expert: null, state: "done", conclusion: "Pears are cheaper" })]);
   expect(answers((await see(id)).queue)).toEqual(["Compare prices: ok"]);
+});
+
+test("tsukibito has work done in the project that it belongs to", { tags: ["REQ-13", "REQ-11", "PROJ-20", "PROJ-2"] }, async () => {
+  addExpert("stock", "Stock");
+  addExpert("sales", "Sales");
+  const add = async (draft: object) => (await (await post("/api/projects", draft)).json()).id as string;
+  const about = { goal: "Everything is counted\nby May", instructions: "Count twice", repositories: ["https://github.com/acme/shelves.git"] };
+  const move = await add({ name: "Move the stock", experts: ["stock"], ...about });
+  const month = await add({ name: "Month end" });
+  await put(`/api/projects/${await add({ name: "Old one" })}/state`, { state: "archived" });
+  const calls = [
+    [ask("Count pears", { project: "stock" }), ask("Count plums")],
+    [ask("Look at sales", { expert: "sales", project: move }), ask("Look", { project: "Old one" })],
+  ];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat({ ongoing: true });
+  await talk(id, "Both, please");
+  const [first] = azure.requests.map(({ body }) => JSON.stringify(body)).filter((body) => body.includes("Both, please"));
+  const listed = /Projects by now.*?(?=\\n<)/.exec(first!)![0].split("\\n");
+  expect(listed).toEqual([
+    "Projects by now: id | name | goal | experts | repositories",
+    `${month} | Month end |  | all | `,
+    `${move} | Move the stock | Everything is counted by May | stock | shelves`,
+  ]);
+
+  // It keeps to the rules there, and the answer comes to where it was asked for.
+  const [pears, plums] = [(await find("Count pears"))!, (await find("Count plums"))!];
+  expect([pears.project, plums.project]).toEqual([move, undefined]);
+  const heard = (title: string) => azure.requests.map(({ body }) => JSON.stringify(body)).find((body) => body.includes(STOCK) && body.includes(`Please: ${title}`))!;
+  expect([heard("Count pears"), heard("Count plums")].map((body) => body.includes("Count twice"))).toEqual([true, false]);
+  expect(answers((await see(id)).queue).toSorted()).toEqual(["Count pears: ok", "Count plums: ok"]);
+  expect(lastFrom(MANAGER)).toContain(`\\"sales\\" is not in this project, but stock. The user can add it at #project/${move}/settings`);
+  expect(lastFrom(MANAGER)).toContain('No project has the words \\"Old one\\"');
+
+  // Outside of projects, it goes on with a request of any of them.
+  await restartWith({ words: ["ok"], calls: [ask("Count pears", { request: pears.id.slice(-8), message: "Once more" })] });
+  await talk(await createChat(), "The pears again");
+  expect(lastFrom(MANAGER)).toContain(`${pears.id.slice(-8)} | Count pears | stock in Move the stock | waiting`);
+  expect(lastFrom(STOCK)).toContain("Once more");
+  expect((await find("Count pears"))!.project).toBe(move);
+  expect(await chats()).toHaveLength(4);
 });

@@ -163,6 +163,11 @@ export class Projects {
     return projects.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Those in which work goes on */
+  active(): Project[] {
+    return this.list().filter(({ state, problem }) => state === "active" && !problem);
+  }
+
   /** Throws the reason if the project doesn't exist or can't be read. */
   get(id: string): ProjectProfile {
     const { folders, repositories, ...project } = this.#read(id);

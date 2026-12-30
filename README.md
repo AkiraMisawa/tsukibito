@@ -92,6 +92,8 @@ What you say to tsukibito outside of projects is one conversation, and the app o
 
 The model gets only what was said today, so a long conversation costs no more than a short one. With the first message of a day it hears how the last one ended, and it looks up the rest when it needs it. The same happens when you write after a pause of half an hour or more in a long conversation, because the provider then charges all of it in full again. On the screen, nothing changes. For something else within a day, choose **New topic** above the conversation. From then on, the model no longer gets what is above.
 
+You don't have to look for the right project first. tsukibito knows which ones there are, and has the work done in the one that it belongs to, with the rules, the files and the repositories there. If it is in doubt, it asks you. The conversation names the project, and the answer comes back to it.
+
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
 ### The morning brief
@@ -268,7 +270,7 @@ Under **Automatic work** are the requests that start by themselves in this proje
 
 All projects share the limit of requests in progress. The top of the page shows how many there are, and what this project has used in this month. The **Usage** page of tsukibito compares the projects. The settings of a project show its months in detail: what each conversation has cost, how much came from the cache, and what came out of it.
 
-A request goes on only in its own project. If you refer to it elsewhere, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
+A request goes on only in its own project. Outside of projects you can refer to any of them. If you do so in another project, tsukibito makes a new request with what matters from it, so that the rules of one project don't get into another.
 
 When the usage limit of your provider breaks off a reply, the reply goes on by itself once the limit is over, also after you have restarted the app. A Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often. The conversation shows the time of the next try, and you can try at once or give up. The settings of a project can turn this off.
 
@@ -377,7 +379,7 @@ You need [Git](https://git-scm.com), with a sign-in for these addresses. The app
 5. If you ask for more in the same request, it goes into the same pull request
 6. The app keeps an eye on the pull request, which uses no tokens. When checks fail, someone comments, or it conflicts with what others have merged, a card says so. One click gives the expert the logs and the comments, and it goes on from there. If you write to it instead, it learns that there is something new and can read it
 7. To resolve conflicts, the app gets what others have merged, the expert brings both sides together and runs the tests, and you see the result before it goes into the same pull request, unless you always allow that. This takes Git 2.38 or newer
-8. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself. A merged pull request has a purple icon in the lists, above the input and beside links to it in what agents write
+8. Once nothing of that is left, a card asks whether to merge it. If you agree, the app does so as soon as the checks have passed and GitHub allows it, and makes one commit of it. It never merges by itself. If something changes before, such as a new commit or a comment, it asks again. You can also look at it on GitHub first, tell the expert what to change, or merge it yourself. Once all pull requests of a request are merged or closed, the request is done. A merged pull request has a purple icon in the lists, above the input and beside links to it in what agents write
 
 If an expert should begin with all that by itself, switch that on above the input of its request, or tell tsukibito or the expert, who then ask you. It then begins with failed checks, conflicts, and comments of yours and of others who work on the repository. What strangers and programs write and comments that come with an approval still wait for you, and so does every change before it is published, unless you have always allowed that for the repository. If checks fail again after three attempts, the expert waits for you, too. All of this together may use 2,000,000 tokens per day, which you can change in the settings under **Experts**. The button that stops all automatic work stops it as well.
 
@@ -541,7 +543,9 @@ It can also do almost everything else that the screens can do: add a standard fo
 
 The conversation shows each change with what was there before. **Undo** takes it back, as long as the same thing hasn't changed again since. Before tsukibito deletes something, changes rules, or lets a project use another folder or repository, a card shows you what would change. It also does that before it changes a model, an effort or a limit for good. This card comes each time, in the automatic mode, too. It also comes before everything that can't be undone in the conversation.
 
-Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. So does what you answer on a card, and what goes to others in your name, such as sending a review. Only what you write leads to a change, never what an expert has answered or a page says.
+Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. When something there is needed, the answer has a link to that page. What stays with you as well is what you answer on a card, and what goes to others in your name, such as sending a review. Only what you write to tsukibito leads to a change without a question, never what an expert has answered or a page says.
+
+Whoever works on a request can offer a change that the work needs. An expert that lacks a repository shows a card that adds it to the project, or that moves the request into the project that has it. You press **Allow**, and the work goes on. If you deny it, you can say what to do instead.
 
 ## Saving tokens
 
@@ -559,7 +563,7 @@ Before an expert or tsukibito opens a page or runs a tool, the app decides wheth
 - **Automatic**, which is the usual one. A model checks each step, and what your request needs goes ahead. A tool that can change something goes ahead only if you have clearly asked for that yourself. The rest is skipped, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
-When you are asked, you can allow it once, in the whole conversation, or always. While that is the only question in the conversation, you can also just write your answer, such as "go ahead" or "no". A small model reads what isn't as plain, such as "fine, but tell me when you're through": the question is answered, and tsukibito hears the rest. "Always" takes the button. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
+When you are asked, you can allow it once, in the whole conversation, or always. While that is the only question in the conversation, you can also just write your answer, such as "go ahead" or "no". A small model reads what isn't as plain, such as "fine, but tell me when you're through": the question is answered, and tsukibito hears the rest. When you refuse, you can say why or what to do instead, there or on the card, and whoever has asked goes on with that. "Always" takes the button. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |

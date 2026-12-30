@@ -55,6 +55,11 @@ const askSchema = z.strictObject({
     .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
 });
 
+/** Outside of projects, where tsukibito can have work done in any of them */
+const askAnywhereSchema = askSchema.extend({
+  project: z.string().optional().describe("Id of the project that the work belongs to"),
+});
+
 /** For whoever is in charge of a request, who always gets the answers */
 const askOthersSchema = askSchema.omit({ follow_up: true }).extend({
   expert: z.string().describe("Expert id"),
@@ -89,7 +94,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     tool(
       "ask_expert",
       "Ask an expert to do some work. Each request is a separate conversation that goes on in the background",
-      askSchema,
+      project ? askSchema : askAnywhereSchema,
       (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
     ),
     tool(
@@ -161,16 +166,23 @@ function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
   );
 }
 
-/** Lets tsukibito change the app for the user, who can undo that or is asked first. */
-function operatingTool(agent: Agent): Tool {
+const OFFER = `Offer the user a change of the app that your work needs. They agree on a card, and then you go on with it.
+add_to_project adds a repository or a folder to this project. Outside of projects, list_projects has them, and more moves this request into one: "PUT /api/chats/this/project" with {"project": "ID"}`;
+
+/**
+ * Lets tsukibito change the app for the user, who can undo that or is asked first. Whoever works on a
+ * request can only offer it.
+ */
+function operatingTool(agent: Agent, isOffer = false): Tool {
   return tool(
     "operate_app",
-    "Change the app as the user says, in their words. They can undo it or are asked first",
+    isOffer ? OFFER : "Change the app as the user says, in their words. They can undo it or are asked first",
     z.strictObject({ steps: z.array(stepSchema).min(1) }),
     async ({ steps }, { chatId }) => {
       const { text, edits, actions } = await agent.operate(chatId, steps);
       return edits.length + actions.length > 0 ? { text, log: JSON.stringify({ appEdits: edits, appActions: actions }) } : text;
     },
+    isOffer,
   );
 }
 
@@ -282,6 +294,7 @@ export function requestTools(
     graphTool(agent),
     ...browserTools(agent),
     ...pastTools(agent, project, id),
+    operatingTool(agent, true),
   ];
 }
 

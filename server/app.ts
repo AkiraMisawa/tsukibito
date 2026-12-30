@@ -104,7 +104,11 @@ const readingSchema = z.strictObject({
 const hash = z.string().regex(/^[0-9a-f]{40,64}$/).nullable();
 /** Which texts of a changed file to read */
 const hashesSchema = z.strictObject({ before: hash, after: hash });
-const answerSchema = z.strictObject({ decision: z.enum(approvalDecisions) });
+const answerSchema = z.strictObject({
+  decision: z.enum(approvalDecisions),
+  /** What the user says with a refusal, for whoever has asked */
+  said: z.string().trim().min(1).max(LONGEST_ANSWER).optional(),
+});
 /** What the user has written about a question for permission */
 const wordsSchema = z.strictObject({ text: z.string().trim().min(1).max(LONGEST_ANSWER), offersAll: z.boolean() });
 const wishSchema = z.strictObject({
@@ -991,9 +995,9 @@ export function createApp(host: Host, webRoot: string): Hono {
   );
 
   app.post("/api/chats/:id/approvals/:approvalId", async (c) => {
-    const { decision } = await readBody(c, answerSchema);
+    const { decision, said } = await readBody(c, answerSchema);
     const chat = await openChat(c.req.param("id"));
-    if (!chat.answer(c.req.param("approvalId"), decision)) {
+    if (!chat.answer(c.req.param("approvalId"), decision, said)) {
       throw new UserError("approval-over", undefined, 409);
     }
     return c.body(null, 202);

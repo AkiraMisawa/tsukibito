@@ -35,3 +35,9 @@ export const mayAnswer = (text: string) => text.length <= LONGEST_ANSWER && !/[?
 
 /** What a plain yes stands for. Commands need folders and sites again and again. */
 export const plainYes = ({ kind }: Question): Decision => (kind === "folder" || kind === "network" ? "session" : "once");
+
+/** What the user has decided in words. null if they haven't. `more` is whether they also said something else */
+export type Consent = { decision: Decision | null; more: boolean };
+
+/** Whoever has asked hears what is said beside a no. The rest goes on as a message. */
+export const isPassedOn = ({ decision, more }: Consent) => decision === "deny" && more;

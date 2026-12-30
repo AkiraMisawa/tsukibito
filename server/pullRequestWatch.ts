@@ -54,6 +54,8 @@ type Stored = Opened &
     mergeProblem?: Problem;
     /** Whether the app has merged it */
     merged?: true;
+    /** When it was merged or closed (ISO 8601), once the app has seen that */
+    endedAt?: string;
   };
 
 /** What needs nobody any more, because the expert has it or the user has decided something else */
@@ -90,6 +92,8 @@ type Options = {
   begin: (chatId: string, feedback: string) => void;
   /** Called when the checks of a pull request have failed. */
   onFailure: (chatId: string, address: string) => void;
+  /** Called when none of the pull requests of a conversation is open any more. `at` is when the last one ended (ISO 8601). */
+  onEnd: (chatId: string, at: string) => void;
 };
 
 /**
@@ -163,6 +167,11 @@ export class PullRequestWatch {
   /** The addresses of the repositories that they are for */
   repositoriesOf(chatId: string): string[] {
     return (this.#all.get(chatId) ?? []).map(({ address }) => address);
+  }
+
+  /** Whether one of them is neither merged nor closed */
+  isOpen(chatId: string): boolean {
+    return (this.#all.get(chatId) ?? []).some(({ state }) => state === "open");
   }
 
   /** Whether the user should decide something about one of them */
@@ -319,8 +328,8 @@ export class PullRequestWatch {
     const { program, isPaused } = this.#options;
     const forges = new Map<string, Promise<Forge>>();
     for (const [chatId, all] of [...this.#all]) {
-      for (const { url, address, number, state, settled } of all) {
-        const isDue = state === "open" && now >= (this.#next.get(url) ?? 0);
+      for (const { url, address, number, state, endedAt, settled } of all) {
+        const isDue = (state === "open" || !endedAt) && now >= (this.#next.get(url) ?? 0);
         if (!isDue || this.#stopped || isPaused(chatId)) continue;
         const forge = forges.get(address) ?? forgeOf(address, { program, env: QUIET });
         forges.set(address, forge);
@@ -328,6 +337,7 @@ export class PullRequestWatch {
           const view = await lookAt(await forge, number, settledFor(settled));
           this.#update(chatId, url, view);
           await this.#merge(chatId, url, await forge, view, now);
+          this.#end(chatId, url);
         } catch (error) {
           this.#change(chatId, url, { problem: toProblem(error) });
         }
@@ -373,12 +383,19 @@ export class PullRequestWatch {
     if (isUnchecked(known, now) || WAITING.includes(standing ?? "")) return;
     try {
       await forge.merge(known.number, sha);
-      end({ state: "merged", merged: true });
+      end({ state: "merged", merged: true, endedAt: new Date().toISOString() });
     } catch (error) {
       // Without a clear answer from GitHub, the next look tells whether it is merged.
       if (!(error instanceof ForgeError) || error.status >= 500) throw error;
       end({ mergeProblem: toProblem(error) });
     }
+  }
+
+  /** Says so if this was the last one to end. */
+  #end(chatId: string, url: string): void {
+    const all = this.#all.get(chatId) ?? [];
+    if (!this.#find(chatId, url)?.endedAt || !all.every(({ endedAt }) => endedAt)) return;
+    this.#options.onEnd(chatId, all.map(({ endedAt }) => endedAt!).sort().at(-1)!);
   }
 
   #plan(chatId: string, url: string, now: number): void {
@@ -391,7 +408,7 @@ export class PullRequestWatch {
   #update(chatId: string, url: string, view: PullRequestView): void {
     const known = this.#find(chatId, url);
     if (!known) return;
-    const { state, sha, approved, comments } = view;
+    const { state, sha, approved, comments, endedAt } = view;
     // What someone writes with their approval doesn't stop what the user has agreed to.
     const fresh = comments.filter((comment) => isFresh(comment, known.settled) && !(known.agreed && comment.approves));
     const failed = view.checks?.filter((check) => check.state === "failed").map(({ name }) => name) ?? [];
@@ -402,6 +419,7 @@ export class PullRequestWatch {
     if (checks === "failed") this.#options.onFailure(chatId, known.address);
     this.#change(chatId, url, {
       ...{ state, sha, approved, checks, failed, conflicts, problem: null },
+      endedAt: endedAt ?? undefined,
       // If others merge something more, there can be new ones with the same commit.
       ...(conflicts === false && { settled: { ...known.settled, conflicts: null } }),
       ...(checks === "passed" && { tries: 0 }),

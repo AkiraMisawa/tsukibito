@@ -5,7 +5,7 @@ import type { Approval, Decision } from "../shared/chat.ts";
 import type { ShownJudged } from "../shared/permissions.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { addExpert } from "./folders.ts";
-import { azure, createChat, FIRST, get, post, restartWith, SHELL_TOOL, watchUntil } from "./harness.ts";
+import { azure, createChat, FIRST, get, host, post, restartWith, SHELL_TOOL, watchUntil } from "./harness.ts";
 
 // Without a sandbox, every command is up to the user or the judge.
 const off = vi.hoisted(() => async (original: () => Promise<object>) => ({
@@ -89,6 +89,36 @@ test("once the user has refused a command, they decide about the others", { tags
   await talk(id, "Go first");
   expect(await talk(id, "Go second", "deny")).toMatchObject([{ command: "rm -f x" }, { command: "echo two > a.txt" }]);
   expect(azure.judged).toHaveLength(1);
+});
+
+test("an expert hears why the user has refused a command, or a site that it needs", { tags: ["SAFE-31"] }, async () => {
+  const forge = await startFakeForge();
+  addExpert("dev", "Developer", `repositories: [${forge.address}]\n`);
+  const calls = [
+    { name: "open_repository", args: { repository: "pricer" }, by: "Go first" },
+    command("rm -f x", "Go second"),
+    command("echo two > a.txt", "Go third"),
+  ];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat({ expert: "dev" });
+  await talk(id, "Go first");
+  const refuse = async (said: string) => {
+    const { approvals } = await watchUntil(id, (s) => s.approvals.length > 0);
+    await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny", said });
+  };
+  const heard = () => JSON.stringify(azure.requests.at(-1)!.body).replaceAll("\\", "");
+
+  await post(`/api/chats/${id}/messages`, { text: "Go second", model: FIRST });
+  await refuse("Keep x, we need it");
+  await watchUntil(id, (s) => !s.running);
+  expect(heard()).toContain('The user declined. With the refusal, they said: "Keep x, we need it"');
+
+  // The model hears nothing while a command runs, so it comes with what that says.
+  const verdict = (await (await host.agent).open(id))!.review({ kind: "network", site: "a.invalid" });
+  await refuse("Take the mirror");
+  expect(await verdict).toMatchObject({ allowed: false });
+  await talk(id, "Go third");
+  expect(heard()).toContain('With the refusal, they said: "Take the mirror"');
 });
 
 test("the user decides about commands on the code of others", { tags: ["REVIEW-1", "SAFE-27"] }, async () => {

@@ -158,10 +158,13 @@ export class AppDesk {
     this.#from = sources;
   }
 
-  /** Does all of the steps, or none. `project` is the one of the conversation, which reaches no others. */
+  /**
+   * Does all of the steps, or none. `project` is the one of the conversation, which reaches no others.
+   * With `offers`, the user hasn't asked for it, and confirms whatever it is.
+   */
   async take(
     steps: Step[],
-    { project, model }: { project: string | undefined; model: string },
+    { project, model, offers = false }: { project: string | undefined; model: string; offers?: boolean },
     confirm: (changes: AppChanges) => Promise<boolean>,
   ): Promise<{ text: string } & AppChanges> {
     const seen: string[] = [];
@@ -182,7 +185,7 @@ export class AppDesk {
       return { text: [...seen, ...(changes.length > 0 ? ["It is like that already"] : [])].join("\n\n"), edits, actions };
     }
 
-    if (asks || actions.length > 0) {
+    if (asks || offers || actions.length > 0) {
       if (!(await confirm({ edits, actions }))) throw new Error("The user declined, so nothing was changed. Ask what they want instead");
       const now = await this.#state();
       if (edits.some((edit) => !isSame(readNow(edit, now), edit.before))) {
@@ -296,14 +299,16 @@ export class AppDesk {
     const projects = to ? [find(all, to, "project")] : all;
     return projects
       .map(({ id, name, state, goal, instructions, experts, repositories, folders }) =>
-        JSON.stringify({ id, name, state, goal, rules: instructions, experts, repositories, folders }),
+        // The rules can be long, and are nobody's business who works elsewhere.
+        JSON.stringify({ id, name, state, goal, ...(to && { rules: instructions }), experts, repositories, folders }),
       )
       .join("\n") || "There are none";
   }
 }
 
-/** Whether a step changes nothing */
-export const isLook = ({ do: name, to = "" }: Step) => isList(name) || (name === "more" && isReading(to));
+/** Whether a step shows what only the user and tsukibito see, such as tasks, or the rules of a project. Everybody can know what can be changed. */
+export const isPrivate = ({ do: name, to = "" }: Step) =>
+  name === "more" ? isReading(to) : isList(name) && name !== "list_more" && !(name === "list_projects" && !to);
 const isList = (name: Step["do"]): name is List => (LISTS as readonly string[]).includes(name);
 
 const isAboutSame = (one: AppEdit, other: AppEdit) =>
@@ -376,7 +381,7 @@ function locate(
     }
     case "setting": {
       if (SETTINGS[given as SettingKey]) return { id: given, name: given };
-      if (given in en.settings.items) throw new Error(`Nothing was changed. Only the user can change ${given}, in the settings of the app`);
+      if (given in en.settings.items) throw new Error(`Nothing was changed. Only the user can change ${given}, at #settings/${given}`);
       const fitting = settings.map(({ key }) => ({ id: key, name: titleOf(key) })).filter(({ name }) => hasWords(name, given));
       // With all of them, the next attempt fits.
       if (fitting.length === 0) throw new Error(`Nothing was changed. No setting has the words "${given}"\n${describeSettings(state.settings)}`);
@@ -402,7 +407,7 @@ function check({ thing, id, field, after }: AppEdit, { state, project }: Pick<Pl
   if (thing !== "project") return;
   // The reply that does it would break off.
   if (id === project && (field === "state" || field === "gone")) {
-    throw new Error("Nothing was changed. That isn't possible from within the project. The user can do it in its settings, or ask you outside of it");
+    throw new Error(`Nothing was changed. That isn't possible from within the project. The user can do it at #project/${project}/settings, or ask you outside of it`);
   }
   if (field === "state" || field === "gone") return;
   const read = projectChangeSchema.safeParse({ [field]: after });

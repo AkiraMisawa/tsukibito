@@ -35,7 +35,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await button("Allow").click();
   await card().getByText("May I run this command?").waitFor();
   expect(await card().textContent()).toContain("outside of the sandbox");
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   await button("Deny").click();
   // The expert looks for another way before it ends, so it says this twice.
   await settle();
@@ -110,7 +110,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   await line.getByText("It asks before it publishes.").waitFor();
   await ask("Two");
   await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny", "Say why not"]);
   await button("Always allow").click();
   await reply().getByText("Now 2").waitFor();
   await line.getByText("Tested changes go out unasked.").waitFor();
@@ -216,7 +216,7 @@ test("the user sees first that a change isn't tested", { tags: ["DEV-17", "DEV-2
   await about.getByText("Reason in the words of the expert").waitFor();
   await about.getByText(untested).waitFor();
   expect(await about.getByRole("listitem").allTextContents()).toEqual(["npm testFailed (exit code 2)", "npm run lintPassed"]);
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow without tests", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow without tests", "Deny", "Say why not"]);
   await card().getByText("You are asked about a change that isn't tested each time").waitFor();
   await button("Allow without tests").click();
   await page.locator(".message.assistant").last().getByText("Done").waitFor();

@@ -32,6 +32,8 @@ export type Comment = {
 /** A pull request as it is on GitHub now */
 export type PullRequestView = {
   state: PullRequest["state"];
+  /** When it was merged or closed (ISO 8601). null while it is open */
+  endedAt: string | null;
   /** The latest commit */
   sha: string;
   /** null if the sign-in may not see them */
@@ -56,6 +58,7 @@ const writtenSchema = z.object({ user, body: text, author_association: z.string(
 const pullRequestSchema = z.object({
   state: z.enum(["open", "closed"]),
   merged_at: z.string().nullable(),
+  closed_at: z.string().nullish(),
   head: z.object({ sha: z.string() }),
   mergeable: z.boolean().nullish(),
   mergeable_state: z.string().nullish(),
@@ -124,6 +127,7 @@ export async function lookAt(forge: Forge, number: number, since: string | null)
   ];
   return {
     state: pullRequest.merged_at ? "merged" : pullRequest.state,
+    endedAt: pullRequest.state === "open" ? null : (pullRequest.merged_at ?? pullRequest.closed_at ?? new Date().toISOString()),
     sha,
     checks: await checksOf(forge, sha),
     comments: comments

@@ -13,6 +13,10 @@ import { fileLines, type ProjectChanges } from "./projectNews.ts";
 const FROM_APP = /^<from-app kind="(report|resume)">\n([^]*?)\n<\/from-app>\n?/;
 /** Feedback on a pull request: the user has passed it on, or the expert begins with it by itself */
 const FEEDBACK = /^<from-app kind="(feedback|comments)">\n([^]*?)\n<\/from-app>$/;
+/** Has whoever works on a request go on once the user has agreed to a change of the app */
+const CHANGED = `<from-app kind="changed">
+The user has agreed, and it is changed. What that gives you is there now. Go on with the request.
+</from-app>`;
 /** What has an agent go on that was about to end its reply. The user doesn't see it. */
 const BEFORE_END = '<from-app kind="before-end">';
 /** What the user replies to, a question on a card that the message answers, or what the user has allowed */
@@ -50,6 +54,9 @@ You were interrupted before you had finished. Check what is already done, then g
 ${escape(sent)}
 </from-app>`;
 }
+
+/** Has the agent go on with what has changed in the app for its work. */
+export const goOnAfterChange = () => CHANGED;
 
 /** Has an expert go on with what checks and people say about its pull requests. */
 export function withFeedback(text: string, automatic: boolean): string {
@@ -318,6 +325,7 @@ export function toMessage(id: string, sent: string, known: string[] = []): Messa
   const rest = sent.slice(frame.length, sent.length - attached.length);
   const [isFeedback, began, feedback = ""] = FEEDBACK.exec(rest) ?? [];
   if (isFeedback) return { id, role: "feedback", text: feedback, ...(began === "comments" && { automatic: true }) };
+  if (rest.startsWith(CHANGED)) return { id, role: "resume", text: "", automatic: true };
   const said = toReply(rest);
   const results = [...content.matchAll(ANSWER)].map(([, id, state, title, kept, files, reply, content = ""]) => {
     const about = { id: id!, title: title!, state: state as RequestResult["state"] };

@@ -36,6 +36,7 @@ import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { countReplies } from "../shared/notes.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
+import { type Consent, isPassedOn } from "../shared/yesNo.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
   type AttachedFile,
@@ -47,13 +48,14 @@ import {
   type Recall,
   isIncoming,
   shorten,
+  goOnAfterChange,
   withAbout,
   withAttached,
   withFeedback,
   withReport,
 } from "./appMessages.ts";
 import type { AppActions } from "./appActions.ts";
-import { type AppChanges, AppDesk, isLook, type SettingsAccess, type Step } from "./appDesk.ts";
+import { type AppChanges, AppDesk, isPrivate, type SettingsAccess, type Step } from "./appDesk.ts";
 import { type Attachment, Attachments, isShown, type ShownFile, type Upload } from "./attachments.ts";
 import { READ_ATTACHMENT } from "./attachmentTool.ts";
 import { Browsers } from "./browsers.ts";
@@ -64,16 +66,17 @@ import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { Conditions } from "./conditions.ts";
 import { sharedExperts, type Config } from "./config.ts";
-import { type Consent, readConsent } from "./consent.ts";
+import { readConsent } from "./consent.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { CopyWatch } from "./copyWatch.ts";
 import { DailyTokens } from "./dailyTokens.ts";
 import { Dispatcher, type Ending } from "./dispatcher.ts";
-import type { CommandRun, Engine, EngineHooks, Role, Session } from "./engine.ts";
+import type { CommandRun, Engine, EngineHooks, Role, Session, Tool } from "./engine.ts";
 import { Engines } from "./engines.ts";
 import { UserError } from "./errors.ts";
 import { Experts, type ExpertChoices, type ExpertProfile } from "./experts.ts";
+import { find } from "./finding.ts";
 import { gistOf } from "./gist.ts";
 import { Improvements } from "./improvements.ts";
 import { Inquiries } from "./inquiries.ts";
@@ -105,7 +108,7 @@ import { Projects, type ProjectProfile } from "./projects.ts";
 import { PullRequestWatch } from "./pullRequestWatch.ts";
 import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
-import { glanceAtRequests } from "./requestGlance.ts";
+import { glanceAtProjects, glanceAtRequests } from "./requestGlance.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { describeBrief } from "./briefText.ts";
@@ -152,6 +155,8 @@ type ExpertTask = {
   message: string;
   /** Can be a short id */
   request?: string;
+  /** Id or words from the name. Only tsukibito outside of projects can choose it */
+  project?: string;
   /** Names of attached files. Those of the current message when omitted */
   files?: string[];
   /** As the user has named it */
@@ -358,6 +363,7 @@ export class Agent {
       isBusy: (chatId) => this.#isInProgress(chatId),
       begin: (chatId, feedback) => this.#beginWithFeedback(chatId, feedback),
       onFailure: (chatId, address) => this.#checkups.failed(chatId, placeOf(address)),
+      onEnd: (chatId, at) => this.#endWithPullRequests(this.requests.threadOf(chatId) ?? chatId, at),
     });
     this.triggers = new Triggers(home, {
       start: (...run) => this.#startTrigger(...run),
@@ -424,8 +430,8 @@ export class Agent {
         const verdict = await this.#chats.get(chatId)?.review(action, givenUp);
         if (!verdict) return { allowed: false, reason: "The user is not available." };
         if (verdict.allowed) this.#noteAction(chatId, action);
-        else if (action.kind === "command" && verdict.reason === DECLINED && this.unsolved.has(chatId)) {
-          return { allowed: false, reason: `${DECLINED} ${LESS}` };
+        else if (action.kind === "command" && verdict.reason.startsWith(DECLINED) && this.unsolved.has(chatId)) {
+          return { allowed: false, reason: `${verdict.reason} ${LESS}` };
         }
         return verdict;
       },
@@ -676,11 +682,14 @@ export class Agent {
     this.finishRequest(id);
   }
 
-  /** Opens a conversation. Returns undefined if it doesn't exist. */
-  async open(id: string): Promise<Chat | undefined> {
+  /**
+   * Opens a conversation. Returns undefined if it doesn't exist. `begins` is for the message that is
+   * about to be answered there. Others leave it alone while there is one.
+   */
+  async open(id: string, begins = false): Promise<Chat | undefined> {
     await this.#closing.get(id);
     const chat = this.#chats.get(id);
-    if (chat && this.#isOutdated(id, chat)) await this.#close(id, chat);
+    if (chat && (begins || !this.#dispatcher.isActive(id)) && this.#isOutdated(id, chat)) await this.#close(id, chat);
     const opened = this.#chats.get(id) ?? this.#opening.get(id);
     if (opened) return opened;
 
@@ -760,7 +769,8 @@ export class Agent {
     if (!chat || !question) throw new UserError("approval-over", undefined, 409);
     const answer = await this.judge.readAnswer(question, wrote, { id, model: chat.state.model! }, signal);
     const consent = readConsent(answer, question, offersAll);
-    if (consent.decision && !chat.answer(approvalId, consent.decision)) throw new UserError("approval-over", undefined, 409);
+    const said = isPassedOn(consent) ? wrote : undefined;
+    if (consent.decision && !chat.answer(approvalId, consent.decision, said)) throw new UserError("approval-over", undefined, 409);
     return consent;
   }
 
@@ -849,7 +859,9 @@ export class Agent {
    */
   async #recall(chatId: string): Promise<{ recall?: Recall; told?: string[] }> {
     if (this.requests.get(chatId)) return {};
-    const requests = glanceAtRequests(await this.chats(), this.projects.of(chatId));
+    const project = this.projects.of(chatId);
+    const active = project === undefined ? this.projects.active() : [];
+    const requests = [...glanceAtProjects(active), ...glanceAtRequests(await this.chats(), project, this.projects.list())];
     const topic = this.ongoing.topicOf(chatId);
     const [first] = topic;
     if (!first) return { told: requests };
@@ -924,6 +936,18 @@ export class Agent {
     this.pullRequests.settle(id);
     this.#dropResult(id);
     this.#report(id);
+  }
+
+  /**
+   * Once the pull requests of a request have been merged or closed, its last answer waits for nobody.
+   * It does if someone has said something since, or work is left.
+   */
+  #endWithPullRequests(id: string, at: string): void {
+    const { done, settledAt = at, steps } = this.requests.get(id) ?? { done: true };
+    const isOpen = this.requests.withHelpers(id).some((each) => this.pullRequests.isOpen(each));
+    const isLeft = steps !== undefined && steps.done < steps.names.length;
+    if (done || isOpen || isLeft || Date.parse(settledAt) > Date.parse(at) || this.inquiries.of(id) || this.#isInProgress(id)) return;
+    this.finishRequest(id);
   }
 
   /**
@@ -1181,10 +1205,10 @@ export class Agent {
   async askExpert({ apart, ...task }: ExpertTask, origin: RequestOrigin): Promise<string> {
     const { expert = null, title } = task;
     const asker = this.#chats.get(origin.chatId)!.state;
-    const project = this.projects.of(origin.chatId);
     const current = this.#dispatcher.current(origin.chatId);
     const helps = !apart && this.requests.get(origin.chatId) !== undefined;
     const request = task.request === undefined ? undefined : this.requests.idOf(task.request);
+    const project = this.#projectFor(origin.chatId, request, task.project);
     if (apart) this.#checkApart(origin.chatId);
     if (helps) this.#checkHelp(expert, origin, request);
     this.#checkExpert(expert, project);
@@ -1221,11 +1245,20 @@ export class Agent {
     return describeAsked(id, this.#dispatcher.isActive(id), files.map(({ name }) => name), chosen);
   }
 
+  /** Where a request belongs that is asked for in a conversation. From outside of projects, tsukibito reaches all of them. */
+  #projectFor(chatId: string, request: string | undefined, named: string | undefined): string | undefined {
+    const own = this.projects.of(chatId);
+    if (own !== undefined || this.requests.get(chatId)) return own;
+    if (request !== undefined) return this.projects.of(request);
+    return named ? find(this.projects.active(), named, "project").id : undefined;
+  }
+
   /** Whether an expert can be asked in a project, or outside of any. null is tsukibito. Throws the reason if not. */
   #checkExpert(expert: string | null, project: string | undefined): void {
     if (expert === null) return;
     if (project !== undefined && !this.projects.includes(project, expert)) {
-      throw new Error(`"${expert}" is not in this project. The user can add it in its settings`);
+      const { experts } = this.projects.get(project);
+      throw new Error(`"${expert}" is not in this project, but ${experts.join(", ")}. The user can add it at #project/${project}/settings`);
     }
     const experts = this.#expertsOf(project === undefined ? undefined : this.projects.get(project)).map(({ id }) => id);
     if (experts.includes(expert)) return;
@@ -1242,16 +1275,33 @@ export class Agent {
   /** Whether the current reply is to a message of the user, and not to answers of experts or what the app has noticed */
   #isAsked(chatId: string): boolean {
     const current = this.#dispatcher.current(chatId);
-    return !!current?.direct && !current.feedback;
+    return !!current?.direct && !current.feedback && !current.goesOn;
   }
 
-  /** Changes the app as the user has said to tsukibito. Each change can be undone, or is confirmed first. */
+  /**
+   * Changes the app as the user has said to tsukibito. Each change can be undone, or is confirmed first.
+   * Whoever works on a request can only offer one, so all of theirs are confirmed. So is what tsukibito
+   * wants without a message of the user.
+   */
   async operate(chatId: string, steps: Step[]): Promise<{ text: string } & AppChanges> {
-    if (!this.#isAsked(chatId) && !steps.every(isLook)) {
-      throw new Error("Only a message of the user can lead to a change, and this isn't one. Suggest it in your answer");
+    const isRequest = this.requests.get(chatId) !== undefined;
+    if (isRequest && steps.some(isPrivate)) {
+      throw new Error("Only tsukibito can look at that for the user. You can use list_more, and list_projects without `to`");
     }
-    const place = { project: this.projects.of(chatId), model: this.#chats.get(chatId)!.state.model! };
-    return this.appDesk.take(steps, place, (changes) => this.confirm(chatId, { kind: "operation", ...changes }));
+    const place = {
+      project: this.projects.of(chatId),
+      model: this.#chats.get(chatId)!.state.model!,
+      offers: isRequest || !this.#isAsked(chatId),
+    };
+    // They don't know the id of their own request.
+    const own = steps.map((step) => ({ ...step, to: step.to?.replace(/^this$|(?<=\/api\/chats\/)this\b/, chatId) }));
+    const done = await this.appDesk.take(own, place, (changes) => this.confirm(chatId, { kind: "operation", ...changes }));
+    if (!isRequest || done.edits.length + done.actions.length === 0) return done;
+    // What a conversation can use is settled when a message is sent.
+    if (!this.#dispatcher.waiting(chatId).some(({ goesOn }) => goesOn)) {
+      await this.#dispatch({ chatId, text: "", goesOn: true, direct: true });
+    }
+    return { ...done, text: `${done.text}\nWhat this gives you is there with the next message, which the app sends when you end this reply. End it now with a sentence, without finish_request` };
   }
 
   /** Whether whoever works on a request can ask an expert for a part of it. Throws the reason if not. */
@@ -1449,7 +1499,22 @@ export class Agent {
     this.solutions.note(chatId, run, copies);
     this.unsolved.note(chatId, run, copies);
     this.#improvements.note(chatId, run, copies);
-    return run.sandboxed ? this.#openProgramsOf(chatId, run) : null;
+    const opened = run.sandboxed ? await this.#openProgramsOf(chatId, run) : null;
+    return [this.#chats.get(chatId)?.takeSaid(), opened].filter(Boolean).join("\n") || null;
+  }
+
+  /** The tools of the app, which tell the model what the user has said when they refused something */
+  #thatListen(tools: Tool[]): Tool[] {
+    return tools.map((tool) => ({
+      ...tool,
+      run: async (input, call) => {
+        const output = await tool.run(input, call);
+        const said = this.#chats.get(call.chatId)?.takeSaid();
+        if (!said) return output;
+        const { text, ...others } = typeof output === "string" ? { text: output } : output;
+        return { ...others, text: `${text}\n${said}` };
+      },
+    }));
   }
 
   /** Opens what a command was missing of a program. Tells the model to run it again then. */
@@ -1794,7 +1859,7 @@ export class Agent {
 
   /** Opens the conversation that a message goes to. A request is then not done any more. */
   async #openFor({ chatId, text, quote, arrived }: Outgoing): Promise<Chat> {
-    const chat = await this.open(chatId);
+    const chat = await this.open(chatId, true);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     // What the user has replied to stays where they read it.
     if (!this.requests.get(chatId)?.replies) this.#dropResult(chatId);
@@ -1849,6 +1914,7 @@ export class Agent {
       unread: (!stopped && !seen) || undefined,
       unopened: (!stopped && !opened && !isPart) || undefined,
       stopped: stopped || undefined,
+      settledAt: new Date().toISOString(),
     });
     if (stopped) this.#giveUp(id);
     if (!stopped || record.replies) this.#report(id);
@@ -1947,7 +2013,7 @@ export class Agent {
   }
 
   async #compose(message: Outgoing): Promise<{ text: string; files: ShownFile[] }> {
-    const { id, chatId, text, answers, feedback, attachments = [], arrived = false, results = [] } = message;
+    const { id, chatId, text, answers, feedback, goesOn, attachments = [], arrived = false, results = [] } = message;
     const whole = results.map(({ text }) => text);
     const parts = shorten(whole, text ? ANSWERS_LENGTH : NEEDED_ANSWERS_LENGTH);
     const short = results.map((result, index) => {
@@ -1960,7 +2026,7 @@ export class Agent {
       return reportTo === chatId && (asks || this.#isOpen(id)) ? { id, title, asks } : [];
     });
     const changes = this.#news.get(this.#chats.get(chatId)!)!.tell(this.#filesFor(chatId));
-    const about = feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
+    const about = goesOn ? goOnAfterChange() : feedback ? withFeedback(text, isAutomatic(message)) : withAbout(message, answers);
     const composed = withAttached(about, attachments.map((file) => this.#describeFile(chatId, file, true)));
     // Feedback has all of it already.
     const news = feedback ? [] : this.pullRequests.news(chatId);
@@ -2194,7 +2260,7 @@ export class Agent {
           workspace: null,
           instructions: managerInstructions(experts, Object.keys(this.#mcpServers), { hasCode, project, files }),
           extraInstructions,
-          tools: managerTools(this, hasCode, project),
+          tools: this.#thatListen(managerTools(this, hasCode, project)),
           mcpServers: this.#mcpServers,
         },
         access: { directory: null, writable: [], folders: [], closed: [], workspace: null },
@@ -2254,7 +2320,9 @@ export class Agent {
           triesWebApps: this.browsers !== null,
         }),
         extraInstructions,
-        tools: requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
+        tools: this.#thatListen(
+          requestTools(this, { ...place, workspace: commands ? { ...commands, id: id! } : undefined }),
+        ),
         mcpServers: Object.fromEntries(allowed),
       },
       // What its commands can read is open to its other tools, too.
@@ -2296,7 +2364,7 @@ export class Agent {
         workspace: { directory, readable, opened: programs, sites: [], hidden: [homedir(), this.#home], closed },
         instructions: reviewInstructions(),
         extraInstructions: this.#config.instructions,
-        tools: reviewerTools(this),
+        tools: this.#thatListen(reviewerTools(this)),
         mcpServers: {},
       },
       access: { directory, writable: [], folders: [], closed, workspace: directory, foreign: true },
@@ -2460,7 +2528,6 @@ export class Agent {
 
   /** Whether the user has changed what a conversation may use since it was opened */
   #isOutdated(id: string, chat: Chat): boolean {
-    if (this.#dispatcher.isActive(id)) return false;
     try {
       const request = this.requests.get(id);
       const { expert, project } = this.#basisOf(id, request);

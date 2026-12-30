@@ -9,7 +9,7 @@ import { en } from "../shared/locales/en.ts";
 import { ja } from "../shared/locales/ja.ts";
 import { listSettings } from "../shared/settings.ts";
 import { open, page, reply, send } from "./browser.ts";
-import { azure, home, restartWith } from "./harness.ts";
+import { azure, home, post, restartWith } from "./harness.ts";
 import { PATIENCE_MS } from "./patience.ts";
 
 // The settings on the screen: the page and the editor for the file.
@@ -462,4 +462,44 @@ test("the settings say when the app doesn't run with them", { tags: ["CONF-8", "
   writeText(good);
   await comeBack();
   await mistake.waitFor({ state: "detached" });
+});
+
+test("what an answer says is up to the user is one click away", { tags: ["SCREEN-27"] }, async () => {
+  const project = (await (await post("/api/projects", { name: "Move the stock" })).json()).id as string;
+  const pages = `[the servers](#settings/tools), [its repositories](#project/${project}/settings), [the port](#settings/port)`;
+  await restartWith({ words: [`Sign in [here](#settings/copilot). There are also ${pages} and [the cockpit](#cockpit).`] });
+  await open();
+  await send("What do I have to do?");
+  const link = (name: string) => reply().getByRole("link", { name, exact: true });
+  const distance = (part: string) =>
+    page.locator(`[data-group="${part}"]`).evaluate((section) => {
+      const scroller = section.closest("main")!;
+      const isAtEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+      return isAtEnd ? 0 : Math.abs(section.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+    });
+
+  await link("here").click();
+  await page.getByRole("heading", { name: "GitHub Copilot" }).waitFor();
+  await expect.poll(() => distance("copilot")).toBeLessThan(80);
+  await page.goBack();
+  await link("the port").click();
+  await expect.poll(() => setting("Port").isVisible()).toBe(true);
+  await page.goBack();
+  await link("its repositories").click();
+  await page.getByRole("heading", { name: "Move the stock" }).waitFor();
+  expect(page.url()).toContain(`#project/${project}/settings`);
+  await page.goBack();
+  await reply().getByText("the cockpit").waitFor();
+  expect(await link("the cockpit").count()).toBe(0);
+  expect(page.context().pages()).toHaveLength(1);
+
+  // Each part that the model can name is there.
+  const { instructions } = azure.requests[0]!.body as unknown as { instructions: string };
+  const [, named] = /Also (.*?) in place of models/.exec(instructions)!;
+  const parts = named!.replace(/ \(.*?\)/g, "").split(/, | or /);
+  expect(parts).toHaveLength(11);
+  for (const part of ["models", ...parts]) {
+    await page.evaluate((part) => (location.hash = `#settings/${part}`), part);
+    await expect.poll(() => distance(part), { message: part }).toBeLessThan(80);
+  }
 });

@@ -39,7 +39,7 @@ test("a tool that may change something can't be allowed for good", { tags: ["SAF
   await open();
   await send("How many?");
   await card().getByText("shop doesn't say that this tool only reads, so it can't be allowed for good.").waitFor();
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow once", "Allow stock in this conversation", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow once", "Allow stock in this conversation", "Deny", "Say why not"]);
 });
 
 test("the settings list what is allowed for good", { tags: ["SAFE-17"] }, async () => {
@@ -423,7 +423,7 @@ test("the user chooses in the settings what the app always asks about", { tags: 
   await talkTo("tsukibito");
   await send("Second");
   await card().getByText("You want to be asked about this each time. The settings change that.").waitFor();
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   await card().getByRole("button", { name: "Allow" }).click();
   await secondReply();
 

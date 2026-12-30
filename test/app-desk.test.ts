@@ -14,6 +14,7 @@ import { azure, createChat, FIRST, get, host, post, put, restartWith, SECOND, se
 // What tsukibito changes about the app when the user says so.
 
 const MANAGER = "Like the manager of an entertainer";
+const STOCK = "Instructions for stock";
 
 /** What the user was asked, and what they answer */
 let asked: AppEdit[][];
@@ -391,20 +392,67 @@ test("the conversation shows what tsukibito has changed", { tags: ["OP-2", "OP-3
   expect(shown((await watchUntil(chat, () => true)).messages)).toHaveLength(2);
 });
 
-test("only a message of the user leads to a change", { tags: ["OP-5"] }, async () => {
+test("without a message of the user, tsukibito only offers a change", { tags: ["OP-5"] }, async () => {
   const id = await addProject("Move");
   await restartWith({
-    words: ["Set the goal ", "to nonsense"],
+    words: ["Set the name ", "to Relocation"],
     calls: [
       { by: MANAGER, name: "ask_expert", args: { expert: "stock", title: "Pears", message: "Count", follow_up: true } },
-      { by: "Instructions for stock", name: "finish_request", args: { conclusion: "Counted" } },
-      // Once it has the answer
-      { ...operate({ do: "set_goal", to: "move", value: "Nonsense" }), by: "Set the goal to nonsense" },
+      { by: STOCK, name: "finish_request", args: { conclusion: "Counted" } },
+      // Once it has the answer. It could do that at once if the user had said so.
+      { ...operate({ do: "rename_project", to: "move", value: "Relocation" }), by: "Set the name to Relocation" },
     ],
   });
   const chat = await createChat({ ongoing: true });
   await post(`/api/chats/${chat}/messages`, { text: "Count the pears", model: FIRST });
+  const { approvals } = await watchUntil(chat, ({ approvals }) => approvals.length > 0);
+  expect(approvals).toMatchObject([{ kind: "operation", edits: [{ field: "name", before: "Move", after: "Relocation" }] }]);
+  await post(`/api/chats/${chat}/approvals/${approvals[0]!.id}`, { decision: "deny", said: "Everybody knows it as Move" });
   await settle();
-  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Only a message of the user can lead to a change");
-  expect((await project(id))?.goal).toBe("");
+  expect(JSON.stringify(azure.requests.at(-1)!.body)).toContain("Everybody knows it as Move");
+  expect((await project(id))?.name).toBe("Move");
+});
+
+/** Has Stock work on something, and agrees to what it offers. Returns the conversation once that is done. */
+async function workOn(chat: string): Promise<{ approvals: ChatState["approvals"]; messages: Message[] }> {
+  await post(`/api/chats/${chat}/messages`, { text: "Correct the rounding", model: FIRST });
+  const { approvals } = await watchUntil(chat, ({ approvals }) => approvals.length > 0);
+  await post(`/api/chats/${chat}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await settle();
+  return { approvals, messages: (await watchUntil(chat, ({ running }) => !running)).messages };
+}
+const roles = (messages: Message[]) => messages.map(({ role, automatic }) => (automatic ? `${role} by itself` : role));
+const WITH_CODE = "open_repository";
+const isOffered = (tool: string) => JSON.stringify(azure.requests.at(-1)!.body).includes(tool);
+
+test("an expert that lacks a repository offers to add it, and goes on with it", { tags: ["OP-11", "OP-5", "OP-3"] }, async () => {
+  const move = await addProject("Move");
+  const address = "https://github.com/acme/pricer.git";
+  await restartWith({ words: ["ok"], calls: [{ ...operate({ do: "add_to_project", to: "move", value: address }), by: STOCK }] });
+  const chat = await createChat({ expert: "stock", project: move });
+  const { approvals, messages } = await workOn(chat);
+  expect(approvals).toMatchObject([{ kind: "operation", edits: [{ field: "repositories", before: [], after: [address] }] }]);
+  expect(await project(move)).toMatchObject({ repositories: [address] });
+  expect(roles(messages)).toEqual(["user", "operations", "assistant", "resume by itself", "assistant"]);
+  expect(isOffered(WITH_CODE)).toBe(true);
+});
+
+test("a request outside of projects goes on in the one that has what it needs", { tags: ["OP-11", "OP-8", "OP-10"] }, async () => {
+  const move = await addProject("Move", { repositories: ["https://github.com/acme/pricer.git"], instructions: "Count twice" });
+  const step: Step = { do: "more", to: "PUT /api/chats/this/project", value: JSON.stringify({ project: "move" }) };
+  await restartWith({ words: ["ok"], calls: [{ ...operate(step), by: STOCK }] });
+  const chat = await createChat({ expert: "stock" });
+  const { approvals, messages } = await workOn(chat);
+  // What there is, but nothing that is only for the user
+  const agent = await host.agent;
+  const { text } = await agent.operate(chat, [{ do: "list_projects" }]);
+  expect(text).toContain("pricer.git");
+  expect(text).not.toContain("Count twice");
+  for (const step of [{ do: "list_projects", to: "move" }, { do: "list_settings" }, { do: "more", to: "GET /api/tasks" }] as Step[]) {
+    await expect(agent.operate(chat, [step])).rejects.toThrow("Only tsukibito can look at that");
+  }
+  expect(approvals).toMatchObject([{ kind: "operation", actions: [{ action: "move_request", given: { project: "Move" } }] }]);
+  expect(await request(chat)).toMatchObject({ project: move });
+  expect(roles(messages).slice(1)).toEqual(["operations", "assistant", "resume by itself", "assistant"]);
+  expect(isOffered(WITH_CODE)).toBe(true);
 });

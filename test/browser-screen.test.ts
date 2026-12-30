@@ -114,13 +114,13 @@ test("the user allows a site, and then what changes something there", { tags: ["
   await card().getByText(`${address}/`).waitFor();
   await card().getByText("I open and read pages there, and follow links.").waitFor();
   await card().getByText(`"Always" holds for all of ${site} and for every expert and project`).waitFor();
-  const buttons = ["Allow once", "Allow for this request", "Always allow", "Deny"];
+  const buttons = ["Allow once", "Allow for this request", "Always allow", "Deny", "Say why not"];
   expect(await card().getByRole("button").allTextContents()).toEqual(buttons);
   await answer("Always allow").click();
 
   await card().getByText("May I do this on the site?").waitFor();
   expect(await card().getByRole("listitem").allTextContents()).toEqual(["Write into “Note”: Act/365", "Press “Save”"]);
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   // The page stands beside the question.
   await expect.poll(isInPlace).toBe(true);
   await pane().getByText("tsukibito: waits for your answer").waitFor();

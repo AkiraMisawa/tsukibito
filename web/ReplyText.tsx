@@ -3,6 +3,7 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { useTexts } from "./language.ts";
 import { markdownPlugins } from "./markdown.ts";
+import { isPageLink } from "./place.ts";
 import { PullRequestIcon, useStateBehind } from "./PullRequestIcon.tsx";
 import { readTable } from "./table.ts";
 
@@ -12,7 +13,7 @@ const TableGrid = lazy(() => import("./TableGrid.tsx"));
 const WritingContext = createContext(false);
 
 export const replyComponents: Components = {
-  a: OuterLink,
+  a: Link,
   img: ImageLink,
   pre: CodeBlock,
   table: TableView,
@@ -29,10 +30,13 @@ export function ReplyText({ text, writing }: { text: string; writing: boolean })
   );
 }
 
-/** One to a pull request of an expert shows how that stands. */
-function OuterLink({ node: _, children, ...props }: ComponentProps<"a"> & ExtraProps) {
+/** One to a page of the app opens there, and one to a pull request of an expert shows how that stands. */
+function Link({ node: _, children, ...props }: ComponentProps<"a"> & ExtraProps) {
   const texts = useTexts().pullRequest;
   const state = useStateBehind(props.href);
+  if (props.href && isPageLink(props.href)) return <a {...props}>{children}</a>;
+  // Models can make up a page. An empty window would be worse than no link.
+  if (props.href?.startsWith("#")) return <>{children}</>;
   if (!state) return <a {...props} target="_blank" rel="noreferrer">{children}</a>;
   return (
     <a {...props} className="to-pull-request" title={texts[state]} target="_blank" rel="noreferrer">

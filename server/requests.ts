@@ -63,6 +63,8 @@ export type RequestRecord = {
   tidied?: boolean;
   /** Whether the user has ended the last reply */
   stopped?: boolean;
+  /** When the last reply ended (ISO 8601) */
+  settledAt?: string;
   /** One line of what the expert has written last */
   gist?: string;
   steps?: Steps;

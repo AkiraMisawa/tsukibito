@@ -3,7 +3,7 @@ import { needsUser } from "../shared/chatState.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import type { Project } from "../shared/projects.ts";
-import { ask } from "./ApprovalCard.tsx";
+import { ask } from "./approvalTexts.ts";
 import { approvalsOf, describePullRequest, describeReview, firstQuestion, needsLook } from "./requests.ts";
 import type { Overview } from "./useOverview.ts";
 
