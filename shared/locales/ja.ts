@@ -313,6 +313,7 @@ export const ja: Texts = {
     drop: "この条件を外す",
     close: "閉じる",
     verified: (count, all) => `検証ずみ ${count}/${all}`,
+    notDone: (count, all) => `未完了 ${count}/${all}`,
     standings: { open: "まだ", outdated: "もう一度", failed: "不合格", verified: "検証ずみ" },
     changedSince: "検証のあとに変更したので、もう一度検証します",
     howLater: (name) => `どう検証するかは、${name}が決めます`,

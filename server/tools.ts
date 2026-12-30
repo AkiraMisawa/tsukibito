@@ -413,11 +413,12 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
           .sort((a, b) => Number(isNear(b)) - Number(isNear(a)))
           .slice(0, MAX_FOUND)
           .map(({ id, title, project, updatedAt, excerpt, request }) => {
-            const { expert, state, steps, conclusion } = request ?? {};
+            const { expert, state, steps, conclusion, verified: counted } = request ?? {};
             const place = project && names.get(project);
             const step = state !== "done" && steps ? currentStep(steps) : undefined;
+            const verified = counted && `${counted.count} of ${counted.all} conditions`;
             const pullRequests = describePullRequests(request);
-            return { id, expert, title, project: place, updatedAt, state, step, conclusion, pullRequests, excerpt };
+            return { id, expert, title, project: place, updatedAt, state, step, verified, conclusion, pullRequests, excerpt };
           });
         return found.length > 0 ? JSON.stringify(found) : "Nothing found";
       },

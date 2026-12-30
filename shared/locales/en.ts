@@ -351,6 +351,8 @@ export const en = {
     drop: "Drop this condition",
     close: "Close",
     verified: (count: number, all: number) => `Verified ${count}/${all}`,
+    /** In its place while an expert asks how to go on */
+    notDone: (count: number, all: number) => `Not done ${count}/${all}`,
     standings: { open: "Not verified yet", outdated: "To verify again", failed: "Doesn't hold", verified: "Verified" },
     changedSince: "Something has changed since, so it has to be verified again",
     /** In place of how a condition is verified */

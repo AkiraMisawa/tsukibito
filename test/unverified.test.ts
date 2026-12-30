@@ -6,7 +6,7 @@ import { standingOf } from "../shared/conditions.ts";
 import type { Call } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { hiddenFolder } from "./folders.ts";
-import { azure, FIRST, get, post, restartWith, settle, watchUntil, WITH_CLAUDE } from "./harness.ts";
+import { azure, createChat, FIRST, get, post, restartWith, settle, watchUntil, WITH_CLAUDE } from "./harness.ts";
 import { propose, requestOf, say } from "./published.ts";
 import { begin, CUT, REST, run, search, setPrice, verify, work } from "./verified.ts";
 
@@ -169,4 +169,14 @@ test.runIf(SANDBOX && WITH_CLAUDE)("the user opens a site that is missing to ver
   const [local] = await work(id, ask([REST], { needs: "localhost" }), ask([REST], { needs: "https://prices.example/today" }));
   expect(local).toContain("Not for servers on this computer");
   expect((await cardOf(id))!.blocked!.needs).toEqual({ kind: "site", target: "prices.example" });
+});
+
+test("tsukibito finds how many conditions of a request are verified", { tags: ["DEV-47"] }, async () => {
+  const id = await begin(await startFakeForge());
+  setPrice("2");
+  await work(id, run(search("2")), show(CUT));
+  expect((await requestOf(id)).verified).toEqual({ count: 1, all: 2 });
+  await restartWith({ words: ["One of two"], calls: [{ name: "find_requests", args: { words: "" } }] });
+  await say(await createChat({ project: "move" }), "How far is it?");
+  expect(lastBody()).toContain('\\"verified\\":\\"1 of 2 conditions\\"');
 });

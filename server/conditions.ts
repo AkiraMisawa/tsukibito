@@ -29,6 +29,13 @@ export class Conditions {
     return this.of(request).find(({ over }) => !over);
   }
 
+  /** How many the user wants, and how many of these are verified. undefined if there are none */
+  count(request: string): { count: number; all: number } | undefined {
+    const wanted = this.current(request)?.conditions.filter(isWanted) ?? [];
+    if (wanted.length === 0) return undefined;
+    return { count: wanted.filter((condition) => !isOpen(condition)).length, all: wanted.length };
+  }
+
   /**
    * Whoever works on a request names some, or says of others how they will verify them, unless the
    * user has said how. The text of one can't change here, none goes away, and what the user has
