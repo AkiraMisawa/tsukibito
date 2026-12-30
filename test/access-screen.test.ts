@@ -52,6 +52,7 @@ test("the user answers what an expert asks for and takes it back", { tags: ["DEV
     "Allow for this request",
     "Always allow in this repository",
     "Deny",
+    "Say why not",
   ]);
   await button("Allow for this request").click();
   const opened = page.locator(".opened");
@@ -72,7 +73,7 @@ test("the user answers what an expert asks for and takes it back", { tags: ["DEV
 
   await ask("Fourth step");
   await card().getByText("You are asked about this each time").waitFor();
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   await button("Deny").click();
   await reply().nth(3).waitFor();
 

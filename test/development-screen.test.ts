@@ -35,7 +35,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await button("Allow").click();
   await card().getByText("May I run this command?").waitFor();
   expect(await card().textContent()).toContain("outside of the sandbox");
-  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny"]);
+  expect(await card().getByRole("button").allTextContents()).toEqual(["Allow", "Deny", "Say why not"]);
   await button("Deny").click();
   // The expert looks for another way before it ends, so it says this twice.
   await settle();
@@ -112,7 +112,7 @@ test("the user lets changes to a repository out for good", { tags: ["DEV-15", "D
   await line.getByText("It asks before it publishes.").waitFor();
   await ask("Two");
   await card().getByText(`"Always" holds for all pull requests of experts to ${place}`).waitFor();
-  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny"]);
+  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow", "Always allow", "Deny", "Say why not"]);
   await button("Always allow").click();
   await reply().getByText("Now 2").waitFor();
   await line.getByText("Verified changes go out unasked.").waitFor();
@@ -224,7 +224,7 @@ test("the user sees first what isn't verified of a change", { tags: ["DEV-17", "
   const listed = card().getByRole("listitem").filter({ has: page.getByRole("checkbox") });
   await expect.poll(async () => (await listed.allInnerTexts()).map((text) => text.trim())).toEqual([`${RIGHT}: 2 passed`, wanted[0]]);
   expect(await listed.getByRole("checkbox").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).checked))).toEqual([true, false]);
-  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow without evidence", "Deny"]);
+  expect(await card().locator(".choices").getByRole("button").allTextContents()).toEqual(["Allow without evidence", "Deny", "Say why not"]);
   await card().getByText("You are asked about a change that isn't verified each time").waitFor();
   await button("Allow without evidence").click();
   await page.locator(".message.assistant").last().getByText("Done").waitFor();

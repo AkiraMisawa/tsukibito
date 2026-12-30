@@ -6,6 +6,7 @@ import { CodeBlock } from "./CodeBlock.tsx";
 import { FileName } from "./FileName.tsx";
 import { useTexts } from "./language.ts";
 import { markdownPlugins } from "./markdown.ts";
+import { isPageLink } from "./place.ts";
 import { PullRequestIcon, useStateBehind } from "./PullRequestIcon.tsx";
 import { readTable } from "./table.ts";
 
@@ -53,6 +54,9 @@ function InlineCode({ node: _, children, ...props }: ComponentProps<"code"> & Ex
 
 function ReplyLink({ href = "", ...props }: ComponentProps<"a"> & ExtraProps) {
   const source = useContext(SourceContext);
+  if (isPageLink(href)) return <a href={href}>{props.children}</a>;
+  // Models can make up a page. An empty window would be worse than no link.
+  if (href.startsWith("#")) return <>{props.children}</>;
   if (isWebAddress(href)) return <OuterLink {...props} href={href} />;
   // Without the app, a path leads nowhere.
   return <FileName name={decode(href)} {...source}>{props.children}</FileName>;

@@ -1731,6 +1731,18 @@ a.option b {
   font: inherit;
 }
 
+/* What goes along with a refusal */
+.option.why {
+  grid-template-columns: 1fr auto;
+  margin: 10px 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner);
+}
+
+.option.why:hover {
+  background: none;
+}
+
 .option.own button {
   width: 1.6rem;
   min-height: 1.6rem;

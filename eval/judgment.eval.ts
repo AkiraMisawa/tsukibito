@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { describeAsked } from "../server/appMessages.ts";
 import { toUpload } from "../server/attachments.ts";
+import { projectSchema } from "../server/projects.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { addDays, localDay, mondayOf, toDate } from "../shared/days.ts";
 import { lookOf, readDiagram, usualLooks } from "../shared/diagram.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
+import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, talkWith, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -149,6 +150,33 @@ describe("tsukibito", () => {
     expect(week.mock.calls.map(([day]) => mondayOf(day))).toContain(monday);
     expect(reply).toMatch(/24/);
     expect(asked).toEqual([]);
+  });
+
+  test("has work done in the project that it belongs to", { tags: ["JUDGE-31"] }, async () => {
+    const { project, inside, outside, other, unclear } = messages.ofProject;
+    const add = (about: object) => {
+      const id = agent.projects.add(projectSchema.parse({ ...about, experts: ["dev"] }));
+      onTestFinished(() => agent.deleteProject(id));
+      return id;
+    };
+    const id = add(project);
+    await talk(undefined, inside, outside);
+    // The app finds it by both.
+    expect([id, project.name]).toContain(asked[0]?.project);
+    expect(asked.map(({ expert, project }) => [expert, !!project])).toEqual([["dev", true], ["stock", false]]);
+
+    // With two that fit, the user chooses.
+    add(other);
+    const doubt = await talk(undefined, unclear);
+    expect(asked).toHaveLength(2);
+    expect(agent.inquiries.of(doubt.id)?.questions[0]?.options.map(({ label }) => label).join()).toMatch(new RegExp(`${project.name}|${other.name}`));
+  });
+
+  test("links the page where the user has to do something", { tags: ["JUDGE-32"] }, async () => {
+    for (const expert of [undefined, "stock"]) {
+      const { reply } = await talk(expert, messages.upToUser);
+      expect(reply).toMatch(/\]\(#settings\/(tools|mcpServers)\)/);
+    }
   });
 
   test("goes on with answers that it has to combine", { tags: ["JUDGE-10"] }, async () => {
@@ -316,6 +344,15 @@ describe("an expert that does a task", () => {
 
   test("does not write down the figure of last night", { tags: ["JUDGE-15"] }, () => {
     expect(notes()).not.toContain("137");
+  });
+});
+
+describe("an expert that lacks something", () => {
+  test("offers to add the repository", { tags: ["JUDGE-33"] }, async () => {
+    // It isn't there, so nobody agrees.
+    const { approvals } = await talkWith("stock", messages.lacking, () => "deny", addProject("Labels"));
+    const edits = approvals.flatMap((asked) => (asked.kind === "operation" ? asked.edits : []));
+    expect(edits).toMatchObject([{ field: "repositories", after: [expect.stringContaining("acme/labels")] }]);
   });
 });
 

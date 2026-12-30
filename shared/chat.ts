@@ -38,7 +38,7 @@ export type Message = {
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
   handover?: Handover;
-  /** Whether the expert has begun with feedback by itself */
+  /** Whether the expert has begun with feedback by itself, or goes on ("resume") because the app was changed for it */
   automatic?: boolean;
   /** What a message of the user replies to */
   quote?: Quote;

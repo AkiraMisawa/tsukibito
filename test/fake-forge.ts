@@ -300,7 +300,7 @@ export async function startFakeForge({
     await commit(corrections);
     const merge_commit_sha = (await inFiles("rev-parse", "HEAD")).stdout.toString().trim();
     const merged_at = new Date().toISOString();
-    Object.assign(pullRequest, { state: "closed", merged_at, merge_commit_sha });
+    Object.assign(pullRequest, { state: "closed", merged_at, closed_at: merged_at, merge_commit_sha });
   };
   if (Object.keys(contents).length > 0) await commit(contents);
 

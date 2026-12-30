@@ -25,6 +25,7 @@ import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 import { Chip } from "./State.tsx";
+import { useAim } from "./useAim.ts";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 
 /** The parts of the page. The last one isn't in the settings file. */
@@ -204,16 +205,25 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
               );
             }
             return (
-              <section key={part} data-group={part}>
-                <h2>{names[part]}</h2>
+              <SettingsPart key={part} part={part} title={names[part]} isAim={aim === part}>
                 {part === "copilot" && <AccountSettings onChange={loadModels} onError={report} />}
                 {items(inPart)}
-              </section>
+              </SettingsPart>
             );
           })}
         </div>
       </div>
     </main>
+  );
+}
+
+function SettingsPart({ part, title, isAim, children }: { part: Part; title: string; isAim: boolean; children: ReactNode }) {
+  const section = useAim(isAim, true);
+  return (
+    <section ref={section} data-group={part}>
+      <h2>{title}</h2>
+      {children}
+    </section>
   );
 }
 

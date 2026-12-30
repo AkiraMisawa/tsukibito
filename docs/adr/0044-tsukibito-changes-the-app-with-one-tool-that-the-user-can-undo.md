@@ -1,6 +1,6 @@
 ---
 date: 2026-12-30
-governs: [server/appDesk.ts, server/appActions.ts, shared/operations.ts, OP-1, OP-2, OP-3, OP-4, OP-5, OP-8]
+replacedBy: 0047-whoever-works-on-a-request-can-offer-a-change-of-the-app.md
 ---
 
 # tsukibito changes the app with one tool that the user can undo

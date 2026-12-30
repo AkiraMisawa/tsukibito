@@ -6,7 +6,7 @@ import { standingOf } from "../shared/conditions.ts";
 import type { Call } from "./fake-azure.ts";
 import { startFakeForge } from "./fake-forge.ts";
 import { hiddenFolder } from "./folders.ts";
-import { azure, get, post, restartWith, watchUntil, WITH_CLAUDE } from "./harness.ts";
+import { azure, FIRST, get, post, restartWith, settle, watchUntil, WITH_CLAUDE } from "./harness.ts";
 import { propose, requestOf, say } from "./published.ts";
 import { begin, CUT, REST, run, search, setPrice, verify, work } from "./verified.ts";
 
@@ -51,6 +51,21 @@ test("an expert goes on once when it would end with conditions that aren't verif
   setPrice("2");
   await work(id, run(search("2")), show(CUT), show(REST));
   expect(reminders()).toBe(2);
+});
+
+test("an expert goes on with a change of the app before it hears what is still to verify", { tags: ["DEV-49", "OP-11"] }, async () => {
+  const id = await begin(await startFakeForge());
+  setPrice("2");
+  const steps = [{ do: "add_to_project", to: "move", value: "https://github.com/acme/curves.git" }];
+  await restartWith({ words: ["ok"], calls: [{ name: "operate_app", args: { steps } }] });
+  await post(`/api/chats/${id}/messages`, { text: "Take the new curves, too", model: FIRST });
+  const { approvals } = await watchUntil(id, ({ approvals }) => approvals.length > 0);
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "once" });
+  await settle();
+  await ended(id);
+  expect(reminders()).toBe(1);
+  expect(lastBody().indexOf('kind=\\"changed\\"')).toBeGreaterThan(0);
+  expect(lastBody().indexOf('kind=\\"changed\\"')).toBeLessThan(lastBody().indexOf('kind=\\"before-end\\"'));
 });
 
 test("an expert says that work is done only once every condition is verified", { tags: ["DEV-49"] }, async () => {

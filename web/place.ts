@@ -102,6 +102,14 @@ export function readNotePlace(place: string): Omit<NoteRef, "title"> & { thread:
   return { thread, expert, file: file.join("/") };
 }
 
+/** Whether a link that a model has written leads to a page of the app */
+export function isPageLink(link: string): boolean {
+  if (!link.startsWith("#")) return false;
+  const [kind = "", id] = link.slice(1).split("/");
+  if (kind === EXPERT || kind === PROJECT) return !!id;
+  return [...PAGES, SETTINGS, TASKS, WEEK, NEW_PROJECT].some((page) => page === kind);
+}
+
 function linkTo(kind: string, id: string, view: string, file?: string): string {
   const parts = [id, ...(view === "talk" ? [] : [view]), ...(file ? [file] : [])];
   return `#${[kind, ...parts.map(encodeURIComponent)].join("/")}`;

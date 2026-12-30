@@ -43,6 +43,7 @@ const EXPERT_TOOLS = [
   "finish_request",
   "glob",
   "grep",
+  "operate_app",
   "show_steps",
   "start_request",
   "tool_search_tool",
