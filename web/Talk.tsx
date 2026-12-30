@@ -142,6 +142,7 @@ import { useFormer } from "./useFormer.ts";
 import { useShortcut } from "./useShortcut.ts";
 import { useKeptState } from "./useWayBack.ts";
 import { useWritten } from "./useWritten.ts";
+import { VerifiedCount } from "./VerifiedCount.tsx";
 
 /**
  * What the automatic mode has checked, the browser, the changes to code, a page as it was when an expert
@@ -1445,6 +1446,7 @@ function TopicLine(props: TopicProps) {
     <div className="topic">
       <div>
         {state && <StateChip state={state} />}
+        <VerifiedCount chat={chat} />
         {request && inPane ? (
           <p>
             <Crew

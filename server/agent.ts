@@ -2644,6 +2644,7 @@ export class Agent {
       ...(own && { activity: activity ?? undefined }),
       gist: own ? gistOf(messages ?? []) : record.gist,
       steps: record.steps,
+      verified: this.conditions.count(id),
       stoppedSteps: isInProgress ? undefined : this.judged.of(id).open,
       problem: isInProgress ? undefined : problem,
       pullRequests: this.pullRequests.of(id),
