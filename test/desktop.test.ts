@@ -806,7 +806,7 @@ test("finds the programs that the terminal finds", { tags: ["APP-9"] }, () => {
   if (WINDOWS) return;
   mkdirSync(join(home, "shell"));
   // A shell in the group of the app would stop at a terminal that somebody else uses.
-  const leads = `[ "$(ps -o pgid= -p $$ | tr -d ' ')" = $$ ] || exit 1`;
+  const leads = `[ "$(/bin/ps -o pgid= -p $$ | tr -d ' ')" = $$ ] || exit 1`;
   const shell = write("shell/sh", `#!/bin/sh\necho Welcome\n${leads}\nPATH=/opt/tools:/usr/bin exec "$2"\n`);
   chmodSync(shell, 0o755);
   useShellPath(shell);
