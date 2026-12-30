@@ -50,11 +50,15 @@ export function describeNews(chat: ChatSummary, texts: Texts): string {
   return [texts.states[state], detail].filter(Boolean).join(" · ");
 }
 
+/** How much the app proposes by itself */
+export const countProposals = ({ improvements, checkups }: Overview): number => improvements.length + checkups.length;
+
 /** What tsukibito has for the user, in one line */
-export function describeManager({ chats, current, improvements }: Overview, { sidebar: texts }: Texts): string {
+export function describeManager(overview: Overview, { sidebar: texts }: Texts): string {
+  const { chats, current } = overview;
   const waiting = current.filter(needsUser).length;
   if (waiting > 0) return texts.waiting(waiting);
   // A proposal comes before the first message of a day. It doesn't push away what was said since.
   const hasBegun = chats.some(({ part }) => part?.isCurrent);
-  return improvements.length > 0 && !hasBegun ? texts.proposes : texts.nothingWaiting;
+  return countProposals(overview) > 0 && !hasBegun ? texts.proposes : texts.nothingWaiting;
 }

@@ -212,6 +212,11 @@ export class Repositories {
     return text(await inCopy(["write-tree"]));
   }
 
+  /** The files of a copy as `change` has found them */
+  async list(workspace: string, repository: Repository): Promise<string[]> {
+    return text(await this.#inCopy(workspace, repository)(["ls-files", "-z"]), "").split("\0").filter(Boolean);
+  }
+
   /**
    * Fetches what others have published, and merges it into a copy: first what they have pushed to the
    * branch of its pull request, then the branch that it is meant for. Commands can't do that, because

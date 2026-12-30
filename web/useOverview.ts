@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
+import type { Checkup } from "../shared/checkups.ts";
 import type { Improvement } from "../shared/improvements.ts";
 import type { Project } from "../shared/projects.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { Triggers } from "../shared/triggers.ts";
-import { fetchChats, fetchExperts, fetchImprovements, fetchProjects, fetchTasks, fetchTriggers } from "./api.ts";
+import {
+  fetchChats,
+  fetchCheckups,
+  fetchExperts,
+  fetchImprovements,
+  fetchProjects,
+  fetchTasks,
+  fetchTriggers,
+} from "./api.ts";
 import { useLanguage } from "./language.ts";
 
 const REFRESH_INTERVAL_MS = 2000;
@@ -22,6 +31,7 @@ export type Overview = {
   tasks: TaskView | null;
   /** What tsukibito proposes to have improved in the app */
   improvements: Improvement[];
+  checkups: Checkup[];
 };
 
 export const emptyOverview: Overview = {
@@ -32,6 +42,7 @@ export const emptyOverview: Overview = {
   triggers: { paused: false, triggers: [] },
   tasks: null,
   improvements: [],
+  checkups: [],
 };
 
 /** Conversations, experts, projects, automatic work and tasks. Reloads to show progress everywhere. */
@@ -43,17 +54,18 @@ export function useOverview(onError: (error: unknown) => void) {
 
   const reload = useCallback(async () => {
     loadedAt.current = Date.now();
-    const [chats, experts, projects, triggers, tasks, improvements] = await Promise.all([
+    const [chats, experts, projects, triggers, tasks, improvements, checkups] = await Promise.all([
       fetchChats(),
       fetchExperts(),
       fetchProjects(),
       fetchTriggers(),
       fetchTasks(),
       fetchImprovements(),
+      fetchCheckups(),
     ]);
     const archived = projects.filter(({ state }) => state === "archived").map(({ id }) => id);
     const current = chats.filter(({ project }) => !project || !archived.includes(project));
-    const found = { chats, current, experts, projects, triggers, tasks, improvements };
+    const found = { chats, current, experts, projects, triggers, tasks, improvements, checkups };
     // Don't render again if nothing has changed.
     const text = JSON.stringify(found);
     if (text === loaded.current) return;

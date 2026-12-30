@@ -19,7 +19,7 @@ import { programFolders, searchPath, SHARED_PLACES, without, withoutLinks } from
 import { tryProgram } from "./trial.ts";
 
 /** Programs, by the files that show the need for them */
-const USUAL_FOR: [RegExp, string[]][] = [
+export const USUAL_FOR: [RegExp, string[]][] = [
   [/^package\.json$/, ["node", "npm"]],
   [/^pnpm-lock\.yaml$/, ["pnpm"]],
   [/^yarn\.lock$/, ["yarn"]],

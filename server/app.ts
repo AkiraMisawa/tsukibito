@@ -6,7 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { efforts } from "../shared/effort.ts";
-import { improvementAnswers } from "../shared/improvements.ts";
+import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
 import { toFigure, type FigureData } from "../shared/figures.ts";
@@ -97,8 +97,8 @@ const hash = z.string().regex(/^[0-9a-f]{40,64}$/).nullable();
 /** Which texts of a changed file to read */
 const hashesSchema = z.strictObject({ before: hash, after: hash });
 const answerSchema = z.strictObject({ decision: z.enum(approvalDecisions) });
-const improvementSchema = z.strictObject({
-  answer: z.enum(improvementAnswers),
+const wishSchema = z.strictObject({
+  answer: z.enum(proposalAnswers),
   title: z.string().trim().min(1),
   text: z.string().trim().min(1),
 });
@@ -344,8 +344,17 @@ export function createApp(host: Host, webRoot: string): Hono {
 
   /** Answers a proposal to improve the app. */
   app.post("/api/improvements/:id", async (c) => {
-    const { answer, ...wish } = await readBody(c, improvementSchema);
+    const { answer, ...wish } = await readBody(c, wishSchema);
     await (await host.agent).improve(c.req.param("id"), answer, wish);
+    return c.body(null, 204);
+  });
+
+  app.get("/api/checkups", async (c) => c.json((await host.agent).checkups));
+
+  /** Answers a proposal to look at the verification of a repository. */
+  app.post("/api/checkups/:place", async (c) => {
+    const { answer, ...wish } = await readBody(c, wishSchema);
+    await (await host.agent).checkUp(c.req.param("place"), answer, wish);
     return c.body(null, 204);
   });
 

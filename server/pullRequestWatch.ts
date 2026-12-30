@@ -88,6 +88,8 @@ type Options = {
   isBusy: (chatId: string) => boolean;
   /** Has the expert begin with what is new. */
   begin: (chatId: string, feedback: string) => void;
+  /** Called when the checks of a pull request have failed. */
+  onFailure: (chatId: string, address: string) => void;
 };
 
 /**
@@ -397,6 +399,7 @@ export class PullRequestWatch {
     const conflicts = view.conflicts ?? known.conflicts;
     // All of them together are one piece of work.
     const checks = !view.checks?.length ? null : isRunning ? "running" : failed.length > 0 ? "failed" : "passed";
+    if (checks === "failed") this.#options.onFailure(chatId, known.address);
     this.#change(chatId, url, {
       ...{ state, sha, approved, checks, failed, conflicts, problem: null },
       // If others merge something more, there can be new ones with the same commit.

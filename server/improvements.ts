@@ -1,4 +1,4 @@
-import type { Improvement, ImprovementAnswer, Wanted } from "../shared/improvements.ts";
+import type { Improvement, ProposalAnswer, Wanted } from "../shared/improvements.ts";
 import type { CommandRun } from "./engine.ts";
 import { readIfExists, writeJson } from "./files.ts";
 import { whereRun, type OpenCopy } from "./openCopies.ts";
@@ -44,7 +44,7 @@ type Seen = {
   outside: boolean;
 };
 
-type Saved = { seen: Seen[]; answers: Record<string, { answer: ImprovementAnswer; at: string }> };
+type Saved = { seen: Seen[]; answers: Record<string, { answer: ProposalAnswer; at: string }> };
 
 /**
  * Counts what the sandbox stops in one request after the other. What has helped an expert is in
@@ -84,7 +84,7 @@ export class Improvements {
     });
   }
 
-  answer(id: string, answer: ImprovementAnswer): void {
+  answer(id: string, answer: ProposalAnswer): void {
     this.#saved.answers[id] = { answer, at: new Date().toISOString() };
     this.#save();
   }

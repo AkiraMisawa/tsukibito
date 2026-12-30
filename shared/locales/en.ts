@@ -1,8 +1,14 @@
 import type { BrowserStep } from "../chat.ts";
+import type { Reason } from "../checkups.ts";
 import type { Improvement } from "../improvements.ts";
 
 /** What the proposal to improve the app is made of. `names` are those of the programs. */
 type ImprovementText = Improvement & { title: string; names: string };
+
+function inMinutes(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
 
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
@@ -1745,6 +1751,56 @@ export const en = {
     skipped: "Skipped",
     judgedHint: "The model reads what you have written and the step, but no results. It checks a tool that only reads once in a conversation. What it uses is on the usage page.",
   },
+  /** What the app proposes by itself */
+  proposal: { content: "What I ask for", ask: "Ask for it", later: "Not now" },
+
+  /** The proposal to look at how a repository is verified */
+  checkup: {
+    question: (name: string) => `Shall I ask for a better verification of ${name}?`,
+    title: (name: string) => `Look at the verification of ${name} again`,
+    happened: (name: string) =>
+      `Before an expert is done with a change, it has to verify that the change is right, for example with tests. For ${name}, that could work better.`,
+    noticed: "What I have noticed",
+    /** What each reason means for the user */
+    meaning: {
+      missed: "So the verification misses some mistakes.",
+      unsteady: "So a test that passes doesn't prove much.",
+      untested: "So nobody has verified that they are right.",
+      grown: "It may not be verified yet.",
+      slow: "Each change has to wait for that.",
+    },
+    what: "What changes",
+    change: (name: string) => `How changes to ${name} are verified, such as its tests. What is verified today stays so.`,
+    reason: (reason: Reason): string => {
+      switch (reason.kind) {
+        case "missed":
+          return `In ${reason.requests} requests, checks on GitHub failed although the tests had passed here`;
+        case "unsteady":
+          return `With the same files, it once went well and once failed: ${reason.commands.join(", ")}`;
+        case "untested":
+          return `The changes of the last ${reason.requests} requests weren't tested`;
+        case "grown":
+          return `New in the repository: ${reason.files.join(", ")}`;
+        case "slow": {
+          const { seconds, before } = reason;
+          const now = `The tests of one change take about ${inMinutes(seconds)}`;
+          return before === undefined ? now : `${now}. Before, it was ${inMinutes(before)}`;
+        }
+      }
+    },
+    text: (name: string, reasons: string[]) =>
+      [
+        `Look at how changes to ${name} are verified, and improve it.`,
+        "",
+        "What the app has noticed:",
+        ...reasons.map((reason) => `- ${reason}`),
+        "",
+        "Find the cause of each first. If there is an expert for verification, ask it. What is verified today has to stay so, and a verification that says that all is well has to be true.",
+      ].join("\n"),
+    never: "Never for this repository",
+    hint: 'It becomes a request to the expert who has changed the repository last, with exactly this text. "Not now" proposes it again if it goes on.',
+  },
+
   /** The proposal to have the app improved */
   improvement: {
     question: "Shall I ask for a change to tsukibito?",
@@ -1762,7 +1818,6 @@ export const en = {
       `So that a mistake does no harm, commands can touch only a small part of this computer (the sandbox). That seems to be too little for this work.${outside ? " Outside of it, they went well." : ""}`,
     what: "What changes",
     change: "The code of this app, tsukibito, so that it works in the sandbox, too. The repositories that the experts worked on stay as they are.",
-    content: "What I ask for",
     wishes: {
       listen: "Let commands in the sandbox start a server on this computer",
       connect: "Let commands in the sandbox reach a server on this computer",
@@ -1779,8 +1834,6 @@ export const en = {
         "What has to stay: all that the sandbox protects. Commands still can't reach tsukibito itself, change files outside of their copy or read secrets",
         "How to check: a test stops at the same thing first, and then goes well without a question to the user",
       ].join("\n"),
-    ask: "Ask for it",
-    later: "Not now",
     never: "Never propose this",
     hint: 'It becomes a request to the expert who works on the code of tsukibito, with exactly this text. "Not now" proposes it again if it goes on.',
   },

@@ -21,7 +21,7 @@ import { limitTo } from "../limit.ts";
 import { isInside, type Verdict } from "../permissions.ts";
 import type { Workspace } from "../sandbox.ts";
 import { CopilotAccounts } from "./accounts.ts";
-import { commandHook } from "./commands.ts";
+import { commandHooks } from "./commands.ts";
 import { Door } from "./door.ts";
 import { eventTranslator, restoreChat } from "./events.ts";
 import { withKeychain } from "./keychain.ts";
@@ -281,6 +281,7 @@ export class CopilotEngine implements Engine {
       ...tools.map(({ name }) => name),
     ]);
     const common = this.#commonConfig;
+    const { begin, onPostToolUse } = commandHooks((run) => this.#hooks.afterCommand(id, run));
     const config: ResumeSessionOptions = {
       ...common,
       systemMessage: systemMessage(instructions, extraInstructions),
@@ -295,13 +296,16 @@ export class CopilotEngine implements Engine {
               this.#answers.set(toolCallId!, Promise.resolve({ allowed: true }));
               return { permissionDecision: "allow", modifiedArgs: { ...(toolArgs as object), dangerouslyDisableSandbox: true } };
             }
-            if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) return;
+            if (known.has(toolName) && !leavesSandbox(toolName, toolArgs, sandboxed)) {
+              if (isShell(toolName)) begin(toolCallId);
+              return;
+            }
             // Otherwise the SDK would run what only reads without a question: a tool whose MCP server says
             // that, and commands that it knows, such as "cat" with any file of the user.
             const permissionDecisionReason = "The app decides about this.";
             return { permissionDecision: "ask", permissionDecisionReason };
           },
-          onPostToolUse: commandHook((run) => this.#hooks.afterCommand(id, run)),
+          onPostToolUse,
           onAgentStop: ({ stopHookActive }) => {
             const reason = workspace && !stopHookActive ? this.#hooks.ending(id) : null;
             return reason === null ? undefined : { decision: "block", reason };

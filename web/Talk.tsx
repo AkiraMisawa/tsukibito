@@ -60,6 +60,7 @@ import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
 import { CallView } from "./CallView.tsx";
 import { ChangesButton, ChangesPane } from "./ChangesPane.tsx";
+import { CheckupCard } from "./CheckupCard.tsx";
 import { ChecksPane } from "./ChecksPane.tsx";
 import { CommentsSwitch } from "./CommentsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
@@ -745,9 +746,13 @@ export function Talk(props: TalkProps) {
       {texts.home.noExperts} <a href={pageLink("new-expert")}>{texts.sidebar.newExpert}</a>
     </p>
   );
-  const proposals = (isOngoing ? overview.improvements : []).map((one) => (
-    <ImprovementCard key={one.id} improvement={one} onChange={onChange} onError={report} />
-  ));
+  const actions = { onChange, onError: report };
+  const proposals = isOngoing
+    ? [
+        ...overview.improvements.map((one) => <ImprovementCard key={one.id} improvement={one} {...actions} />),
+        ...overview.checkups.map((one) => <CheckupCard key={one.place} checkup={one} {...actions} />),
+      ]
+    : [];
   const start = {
     person,
     chats: project ? [] : overview.current,

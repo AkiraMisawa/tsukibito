@@ -194,3 +194,33 @@ test("a change goes back once, until the user has seen it", { tags: ["DEV-26"] }
   runs.forget("b");
   expect(back()).toEqual([true, false, true]);
 });
+
+test("the app measures the tests of a change, and sees when they end in two ways", { tags: ["DEV-35"] }, () => {
+  const { copy, runs, look } = makeCopy();
+  let time = Date.now() - 60_000;
+  const run = (text: string, exitCode: number | null, seconds?: number) => {
+    runs.note("a", { command: `cd "${copy.directory}" && ${text}`, exitCode, seconds }, [copy], time++);
+  };
+  const measure = (...named: string[]) => runs.measure("a", { copy, copies: [copy], paths: [PATH] }, look(named));
+  // With other files than now, nothing counts.
+  run("npm test", 1, 50);
+  run("npm test", 0, 50);
+  expect(measure("npm test")).toEqual({ seconds: null, unsteady: [] });
+  time = Date.now() + 1000;
+  // Something has happened in between each time: another command, or the sandbox.
+  run("npm test", 1, 50);
+  run("npm ci", 0, 20);
+  run("npm test", 0, 40.4);
+  run("npm test", null);
+  run("npm test", 0, 40.4);
+  run("npm run lint", 0, 2);
+  expect(measure("npm test", "npm run lint")).toEqual({ seconds: 42, unsteady: [] });
+  run("npm run e2e", 1);
+  runs.interrupt("a", time++);
+  run("npm run e2e", 0);
+  // How long that took isn't known.
+  expect(measure("npm test", "npm run e2e")).toEqual({ seconds: null, unsteady: [] });
+  run("npm run lint", 1, 2);
+  run("npm run lint", 0, 3);
+  expect(measure("npm test", "npm run lint")).toEqual({ seconds: 43, unsteady: ["npm run lint"] });
+});

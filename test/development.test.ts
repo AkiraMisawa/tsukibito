@@ -393,6 +393,21 @@ test.runIf(SANDBOX)("tests that looked at nothing don't count for a change", { t
   expect(questions).toMatchObject([{ kind: "change", tests: { standing: "partly", tried } }]);
 });
 
+test.runIf(SANDBOX)("the app knows what the tests of a change took, and why they ended in two ways", { tags: ["DEV-35"] }, async () => {
+  addProgram("greet", LEADS["a script"]);
+  const forge = await startFakeForge();
+  const id = await startExpert(forge, [OPEN]);
+  await talk(id);
+  writeFileSync(copy("price.txt"), "1\n");
+  // The app opens the program for the second time, so that says nothing about the tests.
+  const greet = command(`cd "${copy(".")}" && greet`);
+  await restartWith({ words: ["ok"], calls: [greet, greet, propose({ tests: ["greet"] })] });
+  const { questions } = await talk(id, "deny");
+  expect(questions.at(-1)).toMatchObject({ kind: "change", tests: { standing: "passed" } });
+  const { seen } = JSON.parse(readFileSync(join(home, "checkups.json"), "utf8"));
+  expect(seen).toMatchObject([{ name: "pricer", chat: id, expert: "dev", standing: "passed", seconds: expect.any(Number), unsteady: [] }]);
+});
+
 test("a change needs an answer to every standard before the user sees it", { tags: ["DEV-13"] }, async () => {
   const forge = await startFakeForge({
     files: { "price.txt": "one\n", "REVIEW.md": "Be kind\n", "ARCHITECTURE.md": "One file per price\n", "ruff.toml": "" },

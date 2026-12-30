@@ -3,6 +3,7 @@ import { minutesOf, toMinutes } from "../shared/days.ts";
 import { isWorkday } from "../shared/plan.ts";
 import { briefOf, useBriefSentence } from "./BriefView.tsx";
 import { useTexts } from "./language.ts";
+import { countProposals } from "./news.ts";
 import { notify } from "./notify.ts";
 import { homeLink } from "./place.ts";
 import type { Board } from "./useBoard.ts";
@@ -26,6 +27,6 @@ export function useBriefNotification(board: Board | null, overview: Overview, is
     const isTime = isWorkday(today, situation) && minutesOf(situation.now) >= toMinutes(brief.time);
     if (!brief.notify || !isTime || localStorage.getItem(STORED) === today) return;
     localStorage.setItem(STORED, today);
-    if (!isSeen) notify(texts.manager, { body: sentence(briefOf(board, overview), overview.improvements.length), tag: STORED }, homeLink);
+    if (!isSeen) notify(texts.manager, { body: sentence(briefOf(board, overview), countProposals(overview)), tag: STORED }, homeLink);
   }, [board]);
 }
