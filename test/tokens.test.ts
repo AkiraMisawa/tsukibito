@@ -27,14 +27,15 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Beginning another request from one added 120 for whoever is in charge.
 // Changing the app for the user added 1,250 for tsukibito.
 // Writing a diagram that the app draws added 330 in a project.
+// Looking up what came of a week added 150 for tsukibito.
 // Naming what has to hold before work counts as done added 1,000 for an expert with repositories, and verifying it 900.
 // Asking the user about what can't be verified added 950 for whoever of these is in charge.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 13_400],
+  ["tsukibito", {}, 13_550],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_400],
-  ["tsukibito in a project", { project: "move" }, 17_450],
+  ["tsukibito in a project", { project: "move" }, 17_600],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_250 : 20_650],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 43_000 : 29_800],
 ] as const)(

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { composeBrief, type BriefPart } from "../shared/brief.ts";
+import { composeBrief, weekToTell, type BriefPart } from "../shared/brief.ts";
 import type {
   ChangedFile,
   ChatEvent,
@@ -19,7 +19,7 @@ import type {
   TalkPart,
   Tests,
 } from "../shared/chat.ts";
-import { localDay } from "../shared/days.ts";
+import { localDay, mondayOf } from "../shared/days.ts";
 import type { Correction } from "../shared/diagram.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import type { Checkup } from "../shared/checkups.ts";
@@ -36,6 +36,7 @@ import { saidIn } from "../shared/said.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { countReplies } from "../shared/notes.ts";
+import { sumUp, type Week } from "../shared/week.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { azureModelId, canSwitch, claudeModelId, providerOf, putFirst } from "../shared/models.ts";
 import {
@@ -111,6 +112,7 @@ import { Repositories } from "./repositories.ts";
 import { isSameOnWeb, placeOf, toRepository, webPlace, type Repository } from "./repositoryAddress.ts";
 import { glanceAtRequests } from "./requestGlance.ts";
 import { goOn, Requests, type RequestRecord } from "./requests.ts";
+import { lookBack } from "./week.ts";
 import { whyClosed, withRepository, type Wanted } from "./reach.ts";
 import { describeBrief } from "./briefText.ts";
 import { Ongoing, type Told } from "./ongoing.ts";
@@ -405,7 +407,10 @@ export class Agent {
     this.#tell = async () => {
       const [chats, now] = await Promise.all([this.chats(), situation()]);
       const known = { chats, tasks: tasks.list().tasks };
-      const brief = composeBrief({ ...known, situation: now, parts: briefParts() });
+      const parts = briefParts();
+      const monday = parts.includes("week") ? weekToTell(now) : null;
+      const lastWeek = monday && sumUp(await this.week(monday));
+      const brief = composeBrief({ ...known, situation: now, parts, lastWeek: lastWeek || null });
       return { brief, lines: describeBrief(brief, known) };
     };
     this.appDesk = new AppDesk({ agent: this, tasks, settings, actions });
@@ -568,6 +573,25 @@ export class Agent {
         const request = this.#progress(chat.id, record);
         return { ...chat, title: record.title ?? chat.title, resumesAt, request };
       });
+  }
+
+  /** What has ended in the week of a day, what was left at its end or is left now, and what ran by itself */
+  async week(day: string): Promise<Week> {
+    const chats = await this.chats();
+    const begun = new Map(chats.map(({ id, startedAt }) => [id, startedAt]));
+    const putAway = this.projects.list().filter(({ state }) => state === "archived").map(({ id }) => id);
+    return lookBack(mondayOf(day), {
+      // Whoever took a request over got a conversation of their own, but it had begun before.
+      chats: chats.map((chat) => {
+        const [first] = this.requests.get(chat.id)?.former ?? [];
+        return { ...chat, startedAt: (first && begun.get(first.id)) ?? chat.startedAt };
+      }),
+      tasks: this.#tasks.all,
+      triggers: this.triggers.history(),
+      endingsOf: (id) => this.requests.get(id)?.endings ?? [],
+      isPutAway: (project) => putAway.includes(project),
+      now: new Date(),
+    });
   }
 
   /** Starts a conversation, with tsukibito unless an expert is named. */

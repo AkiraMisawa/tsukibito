@@ -27,6 +27,7 @@ import {
   settingsLink,
   tasksLink,
   usePlace,
+  weekLink,
   type ExpertTab,
   type Place,
 } from "./place.ts";
@@ -53,6 +54,7 @@ import { usePane, type Pane } from "./usePane.ts";
 import { useShortcutHint } from "./shortcuts.ts";
 import { useRoster } from "./useRoster.ts";
 import { useWayBack } from "./useWayBack.ts";
+import { WeekPage } from "./WeekPage.tsx";
 
 type Props = {
   /** null if they can't be read */
@@ -60,7 +62,7 @@ type Props = {
   onSettingsChange: (settings: SettingsView) => void;
 };
 
-const MANAGER_PAGES = ["tasks", "requests", "reviews", "triggers", "usage"] as const;
+const MANAGER_PAGES = ["tasks", "requests", "week", "reviews", "triggers", "usage"] as const;
 const EXPERT_PAGES = ["requests", "triggers", "knowledge", "settings"] as const;
 
 export function Workspace({ settings, onSettingsChange }: Props) {
@@ -140,7 +142,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         { label: texts.tabs.talk, link: talk, current: !page },
         ...MANAGER_PAGES.map((each) => ({
           label: texts.tabs[each === "requests" ? "allRequests" : each],
-          link: each === "tasks" ? tasksLink() : pageLink(each),
+          link: each === "tasks" ? tasksLink() : each === "week" ? weekLink() : pageLink(each),
           current: each === page,
         })),
       ];
@@ -296,6 +298,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       );
     }
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
+    if (place.kind === "week") return <WeekPage day={place.day} overview={overview} onError={report} />;
     if (place.kind === "usage") {
       return <UsagePage chats={chats} experts={experts} projects={projects} onError={report} />;
     }

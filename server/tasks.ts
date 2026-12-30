@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
-import { localDay, TIME_PATTERN, toDate } from "../shared/days.ts";
+import { isDay, TIME_PATTERN } from "../shared/days.ts";
 import {
   isSameTask,
   taskModes,
@@ -23,9 +23,7 @@ const MAX_REPLY_LENGTH = 20_000;
 /** How long the user needs to check what an expert has done */
 const CHECK_MINUTES = 15;
 
-const day = z
-  .string()
-  .refine((text) => /^\d{4}-\d\d-\d\d$/.test(text) && localDay(toDate(text)) === text);
+const day = z.string().refine(isDay);
 
 const reply = z.string().max(MAX_REPLY_LENGTH);
 
@@ -72,6 +70,11 @@ export class Tasks {
     this.#path = join(home, "tasks.json");
     const saved = JSON.parse(readIfExists(this.#path) ?? "{}");
     this.#list = { tasks: [], daysOff: [], modes: {}, ...saved };
+  }
+
+  /** Everything, however long ago it was finished */
+  get all(): readonly Task[] {
+    return this.#list.tasks;
   }
 
   /** What is open, and what was finished in the last days */

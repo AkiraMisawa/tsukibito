@@ -11,13 +11,14 @@ import { InquiryCard } from "./InquiryCard.tsx";
 import { useTexts } from "./language.ts";
 import { Line } from "./Messages.tsx";
 import { usePeople, workerOn } from "./people.ts";
-import { briefSettingsLink, chatLink, pageLink, tasksLink } from "./place.ts";
+import { briefSettingsLink, chatLink, pageLink, tasksLink, weekLink } from "./place.ts";
 import type { Said } from "./replies.ts";
 import { ChatList } from "./StartPage.tsx";
 import { TaskEdits } from "./TaskEdits.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
 import type { Board } from "./useBoard.ts";
 import type { Overview } from "./useOverview.ts";
+import { describeCount } from "./weekTexts.ts";
 
 /** More of them are in the table with all requests. */
 const MOST_ENDED = 6;
@@ -26,8 +27,8 @@ const MOST_ENDED = 6;
 const putOffOn = new Map<string, TaskEdit[]>();
 
 /** What tsukibito would tell now. It changes until the user says something on this day. */
-export function briefOf({ tasks, situation, brief: { parts } }: Board, { current }: Overview): Brief {
-  return composeBrief({ chats: current, tasks, situation, parts });
+export function briefOf({ tasks, situation, lastWeek, brief: { parts } }: Board, { current }: Overview): Brief {
+  return composeBrief({ chats: current, tasks, situation, parts, lastWeek });
 }
 
 /** Whether the user answers a question where the brief shows it */
@@ -67,7 +68,7 @@ export function BriefView(props: Props) {
   const day = localDay(at);
   const isToday = day === localDay(new Date());
   const [edits, setEdits] = useState(putOffOn.get(day) ?? []);
-  const { shortage, canWait, overdue, meetings } = brief;
+  const { shortage, canWait, overdue, meetings, lastWeek } = brief;
   const { projects } = overview;
   const tasks = board?.tasks ?? [];
 
@@ -172,6 +173,14 @@ export function BriefView(props: Props) {
   const contents: Record<BriefPart, ReactNode> = {
     decisions: brief.decisions.length > 0 && (
       <ChatList chats={chatsOf(brief.decisions)} projects={projects} namesProject more={renderQuestion} />
+    ),
+    week: lastWeek && (
+      <>
+        <p>{describeCount(lastWeek, false, allTexts)}</p>
+        <p>
+          <a href={weekLink(lastWeek.monday)}>{texts.lookBack}</a>
+        </p>
+      </>
     ),
     time: (shortage || overdue.length > 0 || edits.length > 0) && renderTime(),
     ended: ended.length > 0 && (

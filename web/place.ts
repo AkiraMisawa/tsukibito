@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
+import { isDay } from "../shared/days.ts";
 import type { NoteRef } from "../shared/notes.ts";
 
 const PAGES = [
@@ -34,6 +35,8 @@ export type Place =
   | { kind: "project"; id: string; view: ProjectView; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }
+  /** `day` is one of the week. This week without it */
+  | { kind: "week"; day?: string }
   /** The page or the file, with the place in it to go to */
   | { kind: "settings"; json: boolean; setting?: string }
   | { kind: "chat"; id: string };
@@ -42,6 +45,7 @@ const EXPERT = "expert";
 const PROJECT = "project";
 const NEW_PROJECT = "new-project";
 const TASKS = "tasks";
+const WEEK = "week";
 const SETTINGS = "settings";
 const JSON_VIEW = "json";
 /** Parts of the settings page. Those with the secrets aren't in the file. */
@@ -63,6 +67,7 @@ export function tasksLink(view: TasksView = "list", task?: string): string {
   const parts = task ? [view, task] : view === "list" ? [] : [view];
   return `#${[TASKS, ...parts].join("/")}`;
 }
+export const weekLink = (day?: string) => `#${[WEEK, ...(day ? [day] : [])].join("/")}`;
 export const chatLink = (id: string) => `#${id}`;
 
 /** Without a tab, a new request to the expert */
@@ -114,6 +119,7 @@ function readPlace(): Place {
   if (kind === TASKS) {
     return { kind, view: TASK_VIEWS.find((each) => each === parts[0]) ?? "list", task: parts[1] };
   }
+  if (kind === WEEK) return { kind, day: parts.find(isDay) };
   if (kind !== EXPERT && kind !== PROJECT) return { kind: "chat", id: hash };
   const [id = "", view, file] = parts.map(decodeURIComponent);
   if (kind === PROJECT) {

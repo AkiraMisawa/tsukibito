@@ -108,13 +108,21 @@ test("the user compares versions, and brings one back", { tags: ["PROJ-23"] }, a
   await compare.click();
   await expect.poll(changes).toEqual({ old: ["12", "12", "12"], new: ["4", "4", "4"] });
 
+  const back = pane().getByRole("link", { name: "Back" });
   const look = async (name: string) => {
-    await pane().getByRole("link", { name: "Back" }).click();
     await pane().getByRole("link", { name }).click();
     await compare.click();
   };
+  // First to the thread that it was opened from
+  await back.click();
+  await pane().getByRole("textbox", { name: "Message" }).waitFor();
+  await back.click();
+  await pane().getByRole("link", { name: "Files", exact: true }).click();
+  // The list of threads leads to the same files.
+  await pane().getByRole("searchbox", { name: "Find a file" }).waitFor();
   await look("count.csv");
   await expect.poll(() => pane().locator(".minus, .plus").allTextContents()).toEqual(["-West,4\n", "+West,12\n"]);
+  await back.click();
   await look("odd.txt");
   await pane().getByText("One of the two versions can't be read").waitFor();
   await compare.click();

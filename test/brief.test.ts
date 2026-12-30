@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { briefParts, composeBrief, type Brief } from "../shared/brief.ts";
+import { briefParts, composeBrief, weekToTell, type Brief } from "../shared/brief.ts";
 import type { Meeting } from "../shared/calendar.ts";
 import type { ChatSummary, ExpertRequest, Message } from "../shared/chat.ts";
 import { addDays, localDay, mondayOf, toMinutes } from "../shared/days.ts";
@@ -22,9 +22,9 @@ const WORKDAY: Workday = {
 };
 const at = (day: string, time: string) => new Date(`${day}T${time}:00`);
 
-type Facts = { chats?: ChatSummary[]; tasks?: Task[]; parts?: Brief["parts"] } & Partial<Situation>;
-const compose = ({ chats = [], tasks = [], parts = [...briefParts], ...more }: Facts) =>
-  composeBrief({ chats, tasks, parts, situation: { workday: WORKDAY, meetings: [], daysOff: [], now: at(MONDAY, "08:00"), ...more } });
+type Facts = { chats?: ChatSummary[]; tasks?: Task[]; parts?: Brief["parts"]; lastWeek?: Brief["lastWeek"] } & Partial<Situation>;
+const compose = ({ chats = [], tasks = [], parts = [...briefParts], lastWeek, ...more }: Facts) =>
+  composeBrief({ chats, tasks, parts, lastWeek: lastWeek ?? null, situation: { workday: WORKDAY, meetings: [], daysOff: [], now: at(MONDAY, "08:00"), ...more } });
 
 function task(title: string, hours: number, more: Partial<Task> = {}): Task {
   const nothing = { asker: "", due: null, dueTime: null, start: null, day: null, project: null };
@@ -137,13 +137,23 @@ async function talk(id: string, text: string): Promise<Message[]> {
   return (await watchUntil(id, () => true)).before;
 }
 
-test("stays as it was with the first message of the day", { tags: ["BRIEF-1", "BRIEF-2"] }, async () => {
+test("looks back on the first working day of a week", { tags: ["BRIEF-8"] }, () => {
+  const situation = (day: string, daysOff: string[] = []) => ({ workday: WORKDAY, meetings: [], daysOff, now: at(day, "08:30") });
+  const before = addDays(MONDAY, -7);
+  expect(weekToTell(situation(MONDAY))).toBe(before);
+  for (const day of [TUESDAY, FRIDAY, addDays(MONDAY, 5)]) expect(weekToTell(situation(day))).toBeNull();
+  // After a holiday it is the next day that begins the week.
+  expect(weekToTell(situation(MONDAY, [MONDAY]))).toBeNull();
+  expect(weekToTell(situation(TUESDAY, [MONDAY]))).toBe(before);
+});
+
+test("stays as it was with the first message of the day", { tags: ["BRIEF-1", "BRIEF-2", "BRIEF-8"] }, async () => {
   addExpert("stock", "Stock");
   await restartWith({ words: ["Noted"] });
-  const monday = pass(7);
-  const count = add("Count the\npears", { due: monday, minutes: 600 });
   const wait = await createChat({ expert: "stock" });
   await talk(wait, "Which boxes?");
+  const monday = pass(7);
+  const count = add("Count the\npears", { due: monday, minutes: 600 });
   const before = azure.requests.length;
   const first = await goOn();
   expect(azure.requests).toHaveLength(before);
@@ -152,7 +162,8 @@ test("stays as it was with the first message of the day", { tags: ["BRIEF-1", "B
   expect(others).toEqual([]);
   expect(brief).toMatchObject({ decisions: [wait], shortage: { due: monday }, parts: briefParts });
   expect(new Date(brief!.at).getHours()).toBe(8);
-  for (const text of ["the app has told the user", "Which boxes?", `(${wait})`, "minutes are missing until"]) {
+  const week = `Last week, from ${addDays(monday, -7)}: 0 ended, 1 left at its end, 0 automatic runs`;
+  for (const text of ["the app has told the user", week, "Which boxes?", `(${wait})`, "minutes are missing until"]) {
     expect(lastBody()).toContain(text);
   }
 
@@ -169,7 +180,7 @@ test("stays as it was with the first message of the day", { tags: ["BRIEF-1", "B
   // On the next day it is another one.
   pass(1);
   const [last] = briefIn(await talk(await goOn(), "And now?"));
-  expect(last).toMatchObject({ shortage: null, decisions: [wait] });
+  expect(last).toMatchObject({ shortage: null, decisions: [wait], lastWeek: null });
 });
 
 test("isn't lost with a first message that didn't get there", { tags: ["BRIEF-2"] }, async () => {
@@ -190,4 +201,5 @@ test("has only what the user has chosen", { tags: ["BRIEF-7"] }, async () => {
   expect(brief!.parts).toEqual(["today"]);
   expect(lastBody()).toContain("1 tasks, until");
   expect(lastBody()).not.toContain("minutes are missing");
+  expect(lastBody()).not.toContain("Last week");
 });

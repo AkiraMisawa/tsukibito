@@ -53,6 +53,7 @@ const SHARED_TESTS = [
   "usage",
   "unverified",
   "web-app-tools",
+  "week",
 ].map((name) => `test/${name}.test.ts`);
 const CLAUDE_TESTS = "test/claude.test.ts";
 
