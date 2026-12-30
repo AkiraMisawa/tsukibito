@@ -1,6 +1,7 @@
 import type { ChatSummary } from "../shared/chat.ts";
 import { isOpen } from "../shared/chatState.ts";
 import { localDay } from "../shared/days.ts";
+import { oneLine, shortened } from "../shared/plainText.ts";
 import { shortId } from "../shared/requestId.ts";
 import { currentStep } from "../shared/steps.ts";
 
@@ -27,12 +28,6 @@ function describe({ id, title, updatedAt, request }: ChatSummary): string {
   const { expert, state, steps, conclusion } = request!;
   const day = localDay(new Date(updatedAt));
   const standing = state === "done" ? [`done ${day}`, conclusion] : [state, steps && currentStep(steps).name];
-  const cells = [shortId(id), cut(title, MAX_LENGTH.title), expert ?? "you"];
-  return [...cells, cut(standing.filter(Boolean).join(": "), MAX_LENGTH.standing)].join(" | ");
-}
-
-/** On one line, because both can come from any message */
-function cut(text: string, length: number): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > length ? `${line.slice(0, length).toWellFormed()}…` : line;
+  const cells = [shortId(id), shortened(oneLine(title), MAX_LENGTH.title), expert ?? "you"];
+  return [...cells, shortened(oneLine(standing.filter(Boolean).join(": ")), MAX_LENGTH.standing)].join(" | ");
 }

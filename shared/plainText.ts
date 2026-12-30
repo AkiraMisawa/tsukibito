@@ -10,6 +10,9 @@ export function plainLines(markdown: string): string[] {
     .filter(Boolean);
 }
 
+/** For what stands in a list, because a title can come from any message */
+export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
 export function shortened(text: string, length: number): string {
   return text.length > length ? `${text.slice(0, length).toWellFormed()}…` : text;
 }

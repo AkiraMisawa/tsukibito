@@ -26,8 +26,7 @@ export type Message = {
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says,
-   * and "operations" where it changed the app, as `appEdits`
-   * and `appActions` say.
+   * and "operations" where it changed the app, as `appEdits` and `appActions` say.
    * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
    * only the topic is another one.
    * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.

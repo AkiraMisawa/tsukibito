@@ -1,6 +1,7 @@
 import type { Brief, BriefPart } from "../shared/brief.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { toTime } from "../shared/days.ts";
+import { oneLine } from "../shared/plainText.ts";
 import type { Task } from "../shared/tasks.ts";
 
 /** How many of each kind the model hears of. The user sees all of them. */
@@ -32,4 +33,3 @@ export function describeBrief(brief: Brief, { chats, tasks }: { chats: ChatSumma
   return told.length > 0 ? ["At the beginning of the day, the app has told the user:", ...told] : [];
 }
 
-const oneLine = (text: string) => text.replace(/\s+/g, " ");

@@ -33,10 +33,7 @@ const REUSE_MS = 10 * 60_000;
 
 const askSchema = z.strictObject({
   expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
-  title: z
-    .string()
-    .min(1)
-    .describe("Short title for the list of requests. When continuing a request, its title"),
+  title: z.string().min(1).describe("Short topic. When continuing a request, its title"),
   message: z
     .string()
     .min(1)
@@ -55,10 +52,6 @@ const askSchema = z.strictObject({
     .boolean()
     .optional()
     .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
-});
-
-const askInProjectSchema = askSchema.extend({
-  title: z.string().min(1).describe("Short topic. When continuing a request, its title"),
 });
 
 /** For whoever is in charge of a request, who always gets the answers */
@@ -95,7 +88,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     tool(
       "ask_expert",
       "Ask an expert to do some work. Each request is a separate conversation that goes on in the background",
-      project ? askInProjectSchema : askSchema,
+      askSchema,
       (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
     ),
     tool(

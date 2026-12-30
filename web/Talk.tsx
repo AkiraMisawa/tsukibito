@@ -522,7 +522,7 @@ export function Talk(props: TalkProps) {
       })),
     ),
   ];
-  /** The question that a short yes or no answers. Not set if it could also answer something else */
+  /** The question that words can answer. Not set if it could also answer something else */
   const simple = approvals.length === 1 && !isAskedOtherwise() ? approvals[0] : undefined;
   function isAskedOtherwise(): boolean {
     const isWaiting = askedHere.some(({ request, inquiry }) => inquiry || (request!.state === "waiting" && request!.approvals.length === 0));

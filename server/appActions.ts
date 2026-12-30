@@ -2,6 +2,7 @@ import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { en } from "../shared/locales/en.ts";
 import type { ActionName, AppAction } from "../shared/operations.ts";
+import { shortened } from "../shared/plainText.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { find, type Named } from "./finding.ts";
 import { readBody } from "./jsonBody.ts";
@@ -134,7 +135,7 @@ export class AppActions {
     const lists = Array.isArray(answer) ? answer : Object.values(answer).filter(Array.isArray).flat();
     return (lists as Partial<Record<"id" | "name" | "title" | "text" | "command" | "project", string>>[]).flatMap(
       ({ id, name, title, text, command, project }) =>
-        id === undefined ? [] : [{ id, name: cut(name ?? title ?? text ?? command ?? id), project }],
+        id === undefined ? [] : [{ id, name: shortened(name ?? title ?? text ?? command ?? id, MAX_NAME), project }],
     );
   }
 
@@ -163,8 +164,6 @@ const LISTS: Record<string, string> = {
 };
 
 type Listed = Named & { project?: string };
-
-const cut = (name: string) => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME).toWellFormed()}…` : name);
 
 function readJson(value: string): Record<string, unknown> {
   try {

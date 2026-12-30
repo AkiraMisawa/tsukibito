@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addDays, localDay, minutesOf, TIME_PATTERN, toTime } from "../shared/days.ts";
 import { lateTasks, makePlan, plannedAt, putOff, type Plan, type Situation } from "../shared/plan.ts";
+import { oneLine } from "../shared/plainText.ts";
 import { USUAL_MINUTES, type Task, type TaskDraft, type TaskEdit } from "../shared/tasks.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import { taskChangeSchema, type Tasks } from "./tasks.ts";
@@ -138,8 +139,6 @@ const EMPTY = {
 const shortId = (id: string) => id.slice(0, 8);
 /** `never` comes after every day. */
 const dueOf = ({ due, dueTime }: Task, never = "none") => (due ? [due, dueTime].filter(Boolean).join(" ") : never);
-/** A title can come from any message. */
-const oneLine = (text: string) => text.replace(/\s+/g, " ");
 
 function readChange({ task: _, due, day, delete: isGone, ...rest }: Wish, task: Task | null): Change {
   if (!task && !rest.title) throw new Error("A new task needs a title");

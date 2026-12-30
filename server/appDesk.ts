@@ -17,6 +17,7 @@ import {
   type Field,
   type Thing,
 } from "../shared/operations.ts";
+import { oneLine } from "../shared/plainText.ts";
 import type { ProjectState } from "../shared/projects.ts";
 import { shortId } from "../shared/requestId.ts";
 import { listSettings } from "../shared/settings.ts";
@@ -26,7 +27,7 @@ import type { Agent } from "./agent.ts";
 import { type AppActions, isReading, type Wanted } from "./appActions.ts";
 import { jsonSchema } from "./configFile.ts";
 import { UserError } from "./errors.ts";
-import { find, oneLine } from "./finding.ts";
+import { find } from "./finding.ts";
 import { findModel } from "./modelNames.ts";
 import { projectChangeSchema } from "./projects.ts";
 import { placeOf } from "./repositoryAddress.ts";
@@ -412,7 +413,7 @@ function needed(given: string): string {
 }
 
 function readTitle(given: string): string {
-  const title = needed(given).replace(/\s+/g, " ");
+  const title = oneLine(needed(given));
   if (title.length > MAX_TITLE) throw new Error(`Nothing was changed. A name has at most ${MAX_TITLE} characters`);
   return title;
 }
