@@ -63,6 +63,9 @@ test("the next request in a repository learns how conditions were verified there
   const others = named.map((one) => ({ ...one, how: "a glance" }));
   await work(next, { name: "name_conditions", args: { conditions: others } });
   expect((await conditionsOf(next)).map(({ how }) => how)).toEqual([USERS, "a glance"]);
+  // It also stays their way if the expert finds only later that it fits.
+  await work(next, { name: "name_conditions", args: { conditions: [{ ...named[1], how: USERS }] } });
+  expect((await conditionsOf(next)).map(({ isUsersWay }) => isUsersWay)).toEqual([true, true]);
 
   const [users] = await known();
   const asUser = { method: "DELETE", headers: { origin: ORIGIN } };
