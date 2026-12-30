@@ -23,14 +23,17 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Naming the files that go along with a request added 120 for whoever can ask an expert.
 // Reading and changing tasks added 1,300 for tsukibito.
 // Reading PDFs among the files of a project added 200 for tsukibito.
+// Naming a model for a request, and going on with one about the same topic, added 400 for whoever can ask an expert.
+// Beginning another request from one added 120 for whoever is in charge.
+// Changing the app for the user added 1,250 for tsukibito.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 11_600],
+  ["tsukibito", {}, 13_400],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
-  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_200],
-  ["tsukibito in a project", { project: "move" }, 15_400],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_400 : 19_700],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 39_800 : 26_600],
+  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_300 : 15_400],
+  ["tsukibito in a project", { project: "move" }, 17_100],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 21_900 : 20_300],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 40_100 : 26_900],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },

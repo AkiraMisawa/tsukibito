@@ -12,6 +12,7 @@ import {
   applyChatEvent,
   emptyChat,
   type ChatSummary,
+  type Decision,
   type Message,
   type Models,
   type RequestResult,
@@ -27,11 +28,14 @@ import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
 import type { Project, ProjectFile, SavedFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
+import { isMeant } from "../shared/requestId.ts";
 import { saidIn } from "../shared/said.ts";
 import type { Task } from "../shared/tasks.ts";
+import { mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
   allowStopped,
   answerApproval,
+  answerInWords,
   answerInquiry,
   answerOffer,
   changeLead,
@@ -54,7 +58,8 @@ import {
   toProblem,
   watchChat,
 } from "./api.ts";
-import { ApprovalCard } from "./ApprovalCard.tsx";
+import { AppEdits } from "./AppEdits.tsx";
+import { ApprovalCard, offersAll } from "./ApprovalCard.tsx";
 import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
 import { BrowserPane } from "./BrowserPane.tsx";
@@ -112,6 +117,7 @@ import { forget } from "./unfinished.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { receiverOf, useAbout } from "./useAbout.ts";
 import type { Board } from "./useBoard.ts";
+import { useCaughtUp } from "./useCaughtUp.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
 import { useShortcut } from "./useShortcut.ts";
@@ -228,6 +234,8 @@ export function Talk(props: TalkProps) {
   useShortcut("changes", hasChanges && beside !== "changes" ? () => openChanges(true) : null);
 
   /** What stood beside the conversation last */
+  /** What a model took for an answer to a question, and what for. The user sees that until they write again */
+  const [understood, setUnderstood] = useState<{ text: string; decision: Decision } | null>(null);
   const [lastBeside, setLastBeside] = useState<Beside>("changes");
   if (beside && beside !== lastBeside) setLastBeside(beside);
   function toggleBeside() {
@@ -269,6 +277,8 @@ export function Talk(props: TalkProps) {
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
 
+  const hasCaughtUp = useCaughtUp(messages, onChange, report);
+
   /** Whether the app knows where a message goes. Without the overview it would begin something new. */
   const isPlaced = chatId !== null || overview !== emptyOverview;
   const isLoaded = overview !== emptyOverview && (!chatId || chat !== emptyChat) && !former.isLoading;
@@ -303,8 +313,24 @@ export function Talk(props: TalkProps) {
   }
 
   /** Sends what the user has written: to an expert if it is about their work, or else to this conversation. */
-  async function submit(text: string, files: File[]): Promise<boolean> {
+  async function submit(text: string, files: File[], asked?: string): Promise<boolean> {
     const { said, parts, direct } = about;
+    setUnderstood(null);
+    if (simple && simple.approval.id === asked && !said && parts.length + files.length === 0) {
+      const { approval, chatId } = simple;
+      const answer = readYesNo(text);
+      if (answer !== null) return act(() => answerApproval(chatId!, approval.id, answer ? plainYes(approval) : "deny"));
+      if (mayAnswer(text)) {
+        let more = true;
+        const isRead = await act(async () => {
+          const consent = await answerInWords(chatId!, approval.id, { text, offersAll: offersAll(approval, texts) });
+          if (consent.decision) setUnderstood({ text, decision: consent.decision });
+          more = consent.more;
+        });
+        // Whoever has asked doesn't hear the words, only the decision.
+        if (!isRead || !more) return isRead;
+      }
+    }
     const message = {
       text,
       quote: said ? toQuote(said, direct) : undefined,
@@ -400,7 +426,7 @@ export function Talk(props: TalkProps) {
   const answers = request ? matchAnswers([...messages, ...chat.queue], findAsked) : new Map<string, RequestResult>();
 
   function findAsked({ id, requestId }: Message): ChatSummary | undefined {
-    return chats.find((chat) => chat.id === requestId || chat.request?.askedBy?.callId === id);
+    return chats.find((chat) => (requestId && isMeant(chat.id, requestId)) || chat.request?.askedBy?.callId === id);
   }
 
   const threads = new Map(threadsOf(chats).map((thread) => [thread.id, thread]));
@@ -472,6 +498,8 @@ export function Talk(props: TalkProps) {
 
   /** The thread that this conversation is a part of */
   const helped = chats.find(({ id }) => id === request?.helps);
+  /** Whoever had this request begun */
+  const requester = people(workerOn(chats.find(({ id }) => id === request?.askedBy?.chatId)?.request));
   /** The conversations of the SDK that are on the screen as one */
   const shown = new Set([chatId, ...before.flatMap(({ by }) => (isOngoing && by ? by.request : []))]);
   function isAskedHere(asked: ChatSummary): boolean {
@@ -497,6 +525,18 @@ export function Talk(props: TalkProps) {
       })),
     ),
   ];
+  /** The question that words can answer. Not set if it could also answer something else */
+  const simple = approvals.length === 1 && !isAskedOtherwise() ? approvals[0] : undefined;
+  function isAskedOtherwise(): boolean {
+    const isWaiting = askedHere.some(({ request, inquiry }) => inquiry || (request!.state === "waiting" && request!.approvals.length === 0));
+    if (summary?.inquiry || isWaiting) return true;
+    // A reply that is held up by its own question can't have asked anything else.
+    if (chat.approvals.length > 0) return false;
+    const said = [...messages, ...chat.queue].flatMap(({ role, text, results = [] }) => {
+      return role === "assistant" ? [text] : results.map(({ text }) => text);
+    });
+    return /[?？]\s*$/.test(said.at(-1) ?? "");
+  }
   const { passed, stopped, open, offer } = chat.judged;
   /** What was stopped here and is still needed, and the same of the experts that were asked here */
   const stops: { id: string; steps: StoppedStep[]; from: Person }[] = [
@@ -675,6 +715,7 @@ export function Talk(props: TalkProps) {
       return texts.replies.replyTo(isFormer ? person.name : about.direct ? name : people().name);
     }
     if (receiver && about.direct) return texts.composer.askExpert(receiver.name);
+    if (simple) return texts.composer.yesOrNo;
     if (request?.review) return texts.review.ask;
     if (expertId) return texts.composer.askExpert(person.name);
     return project && !inPane ? texts.project.ask(project.name) : texts.composer.askManager;
@@ -699,7 +740,7 @@ export function Talk(props: TalkProps) {
   }
 
   function describeOpening() {
-    if (request?.askedBy) return people(workerOn(helped?.request));
+    if (request?.askedBy) return requester;
     if (!request?.trigger) return null;
     const trigger = triggers.triggers.find(({ id }) => id === request.trigger);
     const start = trigger && describeStart(trigger, texts, language);
@@ -841,6 +882,7 @@ export function Talk(props: TalkProps) {
           name={summary.title}
           inPane={inPane}
           thread={helped}
+          requester={requester}
           heading={summary.part ? <PartName day={summary.part.day} /> : heading}
           newLink={newLink()}
           task={overview.tasks?.tasks.find(({ help }) => help?.request === summary.id)}
@@ -878,8 +920,24 @@ export function Talk(props: TalkProps) {
             const state = (isCurrent && request?.state) || "queued";
             return <StepBox steps={steps!} state={state} ref={isCurrent ? setStepList : undefined} />;
           }}
-          renderEdits={(edits) => (
-            <TaskEdits edits={edits} tasks={overview.tasks?.tasks} onChange={onChange} onError={report} />
+          renderEdits={({ id, edits }) => (
+            <TaskEdits
+              edits={edits!}
+              tasks={hasCaughtUp(id) ? overview.tasks?.tasks : undefined}
+              onChange={onChange}
+              onError={report}
+            />
+          )}
+          renderAppEdits={({ id, appEdits, appActions }) => (
+            <AppEdits
+              edits={appEdits!}
+              actions={appActions!}
+              overview={overview}
+              settings={hasCaughtUp(id) ? settings : undefined}
+              models={models?.options}
+              onChange={onChange}
+              onError={report}
+            />
           )}
           renderBrief={renderBrief}
           renderNotes={({ id }) => {
@@ -948,6 +1006,11 @@ export function Talk(props: TalkProps) {
             {text} {link}
           </p>
         ))}
+        {understood && (
+          <p className="small dim" role="status">
+            {texts.composer.understood(understood.text, understood.decision)}
+          </p>
+        )}
         {chatId && chat.resumesAt && project?.state !== "paused" && (
           <p className="notice choice">
             <span>{texts.home.resumesAt(formatMoment(chat.resumesAt, language))}</span>
@@ -1000,6 +1063,7 @@ export function Talk(props: TalkProps) {
             running={chat.running || !!request?.waitsForParts}
             disabled={!model || !isPlaced || (expertId !== null && !!expert?.problem)}
             earlier={isLoaded ? { here: saidHere, elsewhere: chatsLikeThis, read: fetchSaid } : undefined}
+            asked={simple?.approval.id}
             onSend={submit}
             focusOn={aim}
             proposal={aim?.proposal}
@@ -1127,6 +1191,8 @@ type TopicProps = {
   inPane: boolean;
   /** The one that it is a part of */
   thread?: ChatSummary;
+  /** Whoever had it begun, if the user didn't do that themselves */
+  requester: Person;
   /** Shown instead of the name */
   heading?: ReactNode;
   newLink?: Link;
@@ -1145,7 +1211,7 @@ type TopicProps = {
 
 /** What the open conversation is about, and what can be done with it */
 function TopicLine(props: TopicProps) {
-  const { chat, name, inPane, thread, heading, newLink, task, projects } = props;
+  const { chat, name, inPane, thread, requester, heading, newLink, task, projects } = props;
   const { canFinish, onFinish, others, onLead, onMove, onDelete } = props;
   const { title, request } = chat;
   const { chats: texts, requests, tasks } = useTexts();
@@ -1156,7 +1222,7 @@ function TopicLine(props: TopicProps) {
   const isAutomatic = request?.trigger || request?.automatic;
   const isBusy = !!request?.since || state === "queued";
   const canChange = !thread && !request?.review && others.length > 0;
-  const origin = request?.askedBy ? people(workerOn(thread?.request)).name : origins[isAutomatic ? "automatic" : "user"];
+  const origin = request?.askedBy ? requester.name : origins[isAutomatic ? "automatic" : "user"];
 
   return (
     <div className="topic">

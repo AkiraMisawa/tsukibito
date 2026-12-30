@@ -7,7 +7,7 @@ export function describeTrigger(trigger: TriggerDraft, texts: Texts, language: s
 }
 
 export function describeStart(
-  { when }: TriggerDraft,
+  { when }: Pick<TriggerDraft, "when">,
   { triggers: texts }: Texts,
   language: string,
 ): string {
@@ -25,7 +25,7 @@ export function describeLimits(
   return [limits, ...(effort ? [texts.effort(levels[effort])] : [])];
 }
 
-function describeDays(days: number[], texts: Texts["triggers"], language: string): string {
+export function describeDays(days: number[], texts: Texts["triggers"], language: string): string {
   if (days.length === 0 || days.length === weekdayNames(language).length) return texts.everyDay;
   const names = days.toSorted((a, b) => a - b).map((day) => weekdayNames(language)[day]!);
   return new Intl.ListFormat(language, { type: "unit", style: "short" }).format(names);

@@ -155,6 +155,12 @@ export class Triggers {
     this.#save();
   }
 
+  /** Changes a part of one and leaves the rest as it is. */
+  async change(id: string, change: Partial<Pick<Stored, "enabled" | "when">>): Promise<void> {
+    const { enabled, ...draft } = { ...this.#get(id), ...change };
+    await this.save(draft, enabled, id);
+  }
+
   delete(id: string): void {
     this.#state.triggers = this.#state.triggers.filter((trigger) => trigger.id !== id);
     this.#save();

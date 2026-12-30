@@ -167,6 +167,8 @@ There are three ways to **create** an expert:
 
 There are two ways to **ask** an expert. Tell tsukibito, and it chooses one that fits. Or open the expert and ask directly. Either way each request is a conversation of its own, listed under the expert with its title, state, date and conclusion.
 
+tsukibito knows the latest requests. If you ask for more about one of them, it goes on with that one, and otherwise it begins a new one. Say so if you want it the other way, or if a request should use a certain model or think more: "have Stock look into this in a thread of its own, with Opus and high effort". You can say the same to an expert while it works on something. The new request then stands on its own, and its answer appears in both places.
+
 The experts work in the background. You can go on with tsukibito meanwhile, or leave the conversation, and each answer appears there as the expert has written it. tsukibito replies to it only if it still has something to do with it, such as combining two answers, which saves tokens. Of long answers it gets only the beginning and the end, and reads the rest when it needs it. You always see all of it. Pressing **Stop** in the conversation with tsukibito doesn't stop the experts: stop one in its own conversation, or tell tsukibito to.
 
 Three requests are in progress at once, and the others wait in line. **Settings > Experts > Requests at the same time** changes that. When the app ends, the work stops, and it goes on by itself when you start the app again. Nothing goes on while the computer sleeps.
@@ -175,7 +177,7 @@ When something is for you to decide, tsukibito or an expert asks with a card. It
 
 **Reply** beside a name, or **Quote and reply** on words that you have marked, answers just that. A reply to an expert goes straight to it without a call of tsukibito's model, and its answer appears below. tsukibito hears of both when you write to it the next time.
 
-For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself, in your conversation with it, or in a project as a request.
+For small questions tsukibito looks into the knowledge of all experts and past conversations itself, which costs fewer tokens than asking. It only reads the knowledge. Work that no expert covers it does itself: in your conversation with it, or as a request in the background if it takes long or you ask for that.
 
 An expert writes down what took work to find out and what only people know, such as which file holds which figure. What one look into a file shows stays out. The index of the knowledge is sent with every request, so before it gets too long, the expert is told to make room in it.
 
@@ -523,6 +525,21 @@ A run stops when it has used its number of tokens. It can go slightly over, beca
 
 Automatic work needs the app to be running and the computer to be awake. If it misses something, it runs once as soon as it can. Checking the time and the files uses no tokens.
 
+## Changing the app by talk
+
+Most of what you do with buttons, you can also have tsukibito do: "count the pears at half past eight from now on", "put away everything about November", "Friday is off", "make the text larger". It can
+
+- rename requests, put them away and back, mark them as done, and delete them
+- switch automatic work on and off, change its time, run it, pause all of it, and change what it does
+- change the name, the goal, the rules, the experts, the repositories and the folders of a project, and pause, archive or delete it
+- change days off, the model and the effort of an expert, and most settings
+
+It can also do almost everything else that the screens can do: add a standard for reviews, correct a comment of a review before you send it, put someone else in charge of a request, create a project, add a term for voice input. And it can look up what they show, such as "what did November cost?".
+
+The conversation shows each change with what was there before. **Undo** takes it back, as long as the same thing hasn't changed again since. Before tsukibito deletes something, changes rules, or lets a project use another folder or repository, a card shows you what would change. It also does that before it changes a model, an effort or a limit for good. This card comes each time, in the automatic mode, too. It also comes before everything that can't be undone in the conversation.
+
+Permissions, the sandbox, MCP servers, accounts and everything about where your data goes stay with you, in the settings. So does what you answer on a card, and what goes to others in your name, such as sending a review. Only what you write leads to a change, never what an expert has answered or a page says.
+
 ## Saving tokens
 
 The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
@@ -539,7 +556,7 @@ Before an expert or tsukibito opens a page or runs a tool, the app decides wheth
 - **Automatic**, which is the usual one. A model checks each step, and what your request needs goes ahead. A tool that can change something goes ahead only if you have clearly asked for that yourself. The rest is skipped, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
-When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
+When you are asked, you can allow it once, in the whole conversation, or always. While that is the only question in the conversation, you can also just write your answer, such as "go ahead" or "no". A small model reads what isn't as plain, such as "fine, but tell me when you're through": the question is answered, and tsukibito hears the rest. "Always" takes the button. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |

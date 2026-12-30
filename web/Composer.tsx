@@ -26,7 +26,10 @@ type Props = {
   disabled: boolean;
   /** What the user can bring back. Not set until it is known, or where it would be of no use */
   earlier?: Earlier;
-  onSend: (text: string, files: File[]) => Promise<boolean>;
+  /** What the message could be an answer to */
+  asked?: string;
+  /** `asked` is what that was when the user began to write */
+  onSend: (text: string, files: File[], asked?: string) => Promise<boolean>;
   onStop: () => void;
   /** Whenever this changes to something else, the user goes on in the text. */
   focusOn?: unknown;
@@ -40,7 +43,7 @@ type Props = {
 
 export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
-  const { earlier, onSend, onStop, focusOn, proposal, about, children } = props;
+  const { earlier, asked, onSend, onStop, focusOn, proposal, about, children } = props;
   const texts = useTexts().composer;
   const { text, files, setText, setFiles, drop } = useDraft(place, initialText);
   const [sending, setSending] = useState(false);
@@ -51,6 +54,12 @@ export function Composer(props: Props) {
   const voice = useVoice({ area, text, onText: setText, expert, project });
   const recall = useRecall({ area, place, text, setText, earlier });
   const isSpeaking = voice.phase === "recording" || voice.phase === "working";
+  // Another question can come up while the user still answers the one before.
+  const isWriting = hasContent || voice.phase !== "idle";
+  const askedBefore = useRef<string>(undefined);
+  useEffect(() => {
+    if (!isWriting) askedBefore.current = asked;
+  }, [isWriting, asked]);
   const canSend = !disabled && !sending && !isSpeaking && hasContent;
 
   function attach(list: FileList) {
@@ -94,7 +103,7 @@ export function Composer(props: Props) {
   async function submit() {
     if (!canSend) return;
     setSending(true);
-    if (await onSend(text, files)) {
+    if (await onSend(text, files, askedBefore.current)) {
       drop(text, files);
       recall.finish();
     }

@@ -29,7 +29,7 @@ export function commentsTool(agent: Agent): Tool {
     "begin_on_comments",
     `Let the expert of a request go on by itself ${BEGINNING}`,
     z.strictObject({ request: z.string().describe("Id of the request"), on: z.boolean() }),
-    (choice, { chatId }) => switchOver(agent, choice, chatId),
+    ({ request, on }, { chatId }) => switchOver(agent, { request: agent.requests.idOf(request), on }, chatId),
     true,
   );
 }

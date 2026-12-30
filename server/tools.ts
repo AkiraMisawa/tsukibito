@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import { efforts } from "../shared/effort.ts";
 import { defineGraph } from "../shared/graph.ts";
 import { currentStep } from "../shared/steps.ts";
 import type { Task } from "../shared/tasks.ts";
 import type { Agent } from "./agent.ts";
+import { stepSchema } from "./appDesk.ts";
 import { isIncoming, withAttached } from "./appMessages.ts";
 import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
@@ -30,11 +32,8 @@ const PAGE_LENGTH = 6000;
 const REUSE_MS = 10 * 60_000;
 
 const askSchema = z.strictObject({
-  expert: z.string().describe("Expert id"),
-  title: z
-    .string()
-    .min(1)
-    .describe("Short title for the list of requests. When continuing a request, its title"),
+  expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
+  title: z.string().min(1).describe("Short topic. When continuing a request, its title"),
   message: z
     .string()
     .min(1)
@@ -44,24 +43,28 @@ const askSchema = z.strictObject({
     .array(z.string())
     .optional()
     .describe("Attached files that it needs. Default: those of this message"),
+  model: z.string().optional().describe("Only if the user names one"),
   effort: z
-    .enum(["low", "medium", "high"])
+    .enum(efforts)
     .optional()
-    .describe("Only if the task needs less or more thought than usual"),
+    .describe("Only if the user names one, or the task needs less or more thought than usual"),
   follow_up: z
     .boolean()
     .optional()
     .describe("Have the answers sent to you once all of this reply are there, for a next step or to combine them"),
 });
 
-const askInProjectSchema = askSchema.extend({
-  expert: z.string().optional().describe("Expert id. Leave it out if none fits, to do the work yourself in the background"),
-  title: z.string().min(1).describe("Short topic. When continuing a request, its title"),
+/** For whoever is in charge of a request, who always gets the answers */
+const askOthersSchema = askSchema.omit({ follow_up: true }).extend({
+  expert: z.string().describe("Expert id"),
+  title: z.string().min(1).describe("The part, in a few words. When continuing a request, its title"),
 });
 
-/** For whoever is in charge of a request, who always gets the answers */
-const askOthersSchema = askSchema.omit({ follow_up: true, effort: true }).extend({
-  title: z.string().min(1).describe("The part, in a few words. When continuing a request, its title"),
+/** For a request that the user has begun from another one */
+const apartSchema = askSchema.omit({ follow_up: true, request: true }).extend({
+  expert: z.string().optional().describe("Expert id. Default: you. Empty if none fits"),
+  title: z.string().min(1).describe("Short topic"),
+  message: askSchema.shape.message.describe("What to do. This conversation can't be seen there, so include all the background"),
 });
 
 const stepsSchema = z.strictObject({
@@ -85,7 +88,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     tool(
       "ask_expert",
       "Ask an expert to do some work. Each request is a separate conversation that goes on in the background",
-      project ? askInProjectSchema : askSchema,
+      askSchema,
       (request, { chatId, callId }) => agent.askExpert(request, { chatId, callId }),
     ),
     tool(
@@ -93,7 +96,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
       "Stop an expert that works on a request, or take back a request that waits in line",
       z.strictObject({ id: z.string() }),
       async ({ id }) => {
-        await agent.stopRequest(id);
+        await agent.stopRequest(agent.requests.idOf(id));
         return "Stopped";
       },
       true,
@@ -115,14 +118,17 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     tool(
       "save_trigger",
       "Let an expert start by itself at a set time or when files such as the results of a batch are complete. The user reviews it, and can change it later on the page for automatic work",
-      triggerSchema,
-      async (trigger, { chatId }) => {
+      triggerSchema.extend({
+        replaces: z.string().optional().describe("Id of the automatic work to change. list_work of operate_app has all about it"),
+      }),
+      async ({ replaces, ...trigger }, { chatId }) => {
         const { name } = agent.experts.get(trigger.expert);
-        if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name }))) {
+        const old = replaces === undefined ? undefined : agent.appDesk.findWork(replaces, project?.id);
+        if (!(await agent.confirm(chatId, { kind: "trigger", trigger, name, replaces: old?.title }))) {
           return "The user declined. Ask what to change";
         }
-        await agent.triggers.save({ ...trigger, project: project?.id }, true);
-        return "Switched on. It works while the app is running";
+        await agent.triggers.save({ ...trigger, project: old ? old.project : project?.id }, old?.enabled ?? true, old?.id);
+        return old ? `Changed. It is ${old.enabled ? "on" : "off"}` : "Switched on. It works while the app is running";
       },
       true,
     ),
@@ -130,6 +136,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     askingTool(agent),
     attachmentTool(agent),
     taskTool(agent, project),
+    operatingTool(agent),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
@@ -149,6 +156,19 @@ function taskTool({ desk }: Agent, project?: ProjectProfile): Tool {
       const { text, edits } = await desk.change(changes, project?.id ?? null);
       // The log lets ToolEvents show it in the conversation.
       return { text, log: JSON.stringify(edits) };
+    },
+  );
+}
+
+/** Lets tsukibito change the app for the user, who can undo that or is asked first. */
+function operatingTool(agent: Agent): Tool {
+  return tool(
+    "operate_app",
+    "Change the app as the user says. They can undo it, or are asked first",
+    z.strictObject({ steps: z.array(stepSchema).min(1) }),
+    async ({ steps }, { chatId }) => {
+      const { text, edits, actions } = await agent.operate(chatId, steps);
+      return edits.length + actions.length > 0 ? { text, log: JSON.stringify({ appEdits: edits, appActions: actions }) } : text;
     },
   );
 }
@@ -233,8 +253,8 @@ export function requestTools(
       },
     ),
     attachmentTool(agent),
-    // Only whoever is in charge asks the user to decide something.
-    ...(asker === undefined ? [askingTool(agent)] : []),
+    // Only whoever is in charge asks the user to decide something, or begins something else for them.
+    ...(asker === undefined ? [askingTool(agent), apartTool(agent, id)] : []),
     ...(others.length > 0
       ? [
           tool(
@@ -261,6 +281,18 @@ export function requestTools(
     ...browserTools(agent),
     ...pastTools(agent, project, id),
   ];
+}
+
+/** Lets the user begin something else from a request. `self` is the expert who works on it, or null for tsukibito. */
+function apartTool(agent: Agent, self: string | null): Tool {
+  return tool(
+    "start_request",
+    "Begin another request that stands on its own, if the user wants one. Its answer goes to them, and to you with the next message",
+    apartSchema,
+    ({ expert = self ?? "", ...request }, { chatId, callId }) =>
+      agent.askExpert({ ...request, expert: expert || undefined, apart: true }, { chatId, callId }),
+    true,
+  );
 }
 
 /** The log lets ToolEvents show in the conversation how far the work is. */
@@ -364,7 +396,8 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
         id: z.string(),
         page: z.int().min(1).max(999).optional().describe("1 is the end. The higher, the further back"),
       }),
-      async ({ id, page = 1 }, { chatId }) => {
+      async ({ id: given, page = 1 }, { chatId }) => {
+        const id = agent.requests.idOf(given);
         const isOwn = agent.requests.get(id)?.expert === expert || agent.requests.threadOf(id) === chatId;
         if (expert && !isOwn) throw new Error("No such request");
         const messages = await agent.history.read(id);

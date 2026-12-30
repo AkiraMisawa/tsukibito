@@ -7,7 +7,7 @@ import { useTaskTexts, type TaskTexts } from "./taskTexts.ts";
 
 type Props = {
   edits: TaskEdit[];
-  /** As they are now. Not set until they are loaded */
+  /** As they are now. Not set until the app knows how they are after the changes */
   tasks?: Task[];
   onChange: () => Promise<void>;
   onError: (error: unknown) => void;

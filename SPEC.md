@@ -142,6 +142,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **SAFE-27** The judge also decides about a command that leaves the sandbox, and about a site that a command in it wants to reach. For a site it gets the latest commands, too. What can't be undone, such as deleting, sending or publishing, never happens without the user, even if they have asked for it: the app knows the usual programs for that and asks each time, and the judge leaves the rest of it to the user, as well as what it can't see through, or stops it if the work doesn't need it. The judge decides about a folder that an expert asks for (**DEV-22**) as well, and never hears the reason that the expert gives. The user is also asked about every command while the review agent looks at code of others, and about every further one once they have refused one in the conversation, except for one that they have allowed for good (**DEV-24**).
 - **SAFE-28** A web page that a model has written runs apart from the app. It reads and changes nothing of the app, and reaches no other address: it loads nothing, sends nothing, and opens no other page.
 - **SAFE-29** The user can allow several sites together if they belong to one owner, such as `*.example.com`, but not `*.co.jp` or all customers of a service. The question about a page offers that unless the judge has doubts about the page. In the automatic mode, a conversation suggests it once below the reply when that saves enough: at least 3 sites and 20 pages lately, and nothing there was stopped or refused. It goes with the next message, and a place that the user has declined doesn't come again. The settings offer it, too, also for sites that were allowed one by one, and one entry then takes the place of theirs.
+- **SAFE-30** While one question for permission is open in a conversation, the user can also answer it in words. A short yes or no, such as "go ahead" or "don't", in any language of the app, does the same as its first button and its last, without a model. A small model reads other answers of up to 200 characters that aren't a question. It takes them for a yes, for a yes to everything like it in the conversation, for a no, or for none of these, and the screen says what it took them for. It never gets the question itself, only of which kind it is. What the user also says goes on as a message, and so does everything that isn't an answer, or that the model hasn't read. What holds for good is allowed only with the buttons. All of this counts only if nothing else is asked there, and if the question was there before the user began to write.
 
 ## Experts
 
@@ -265,7 +266,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 
 ## Requests
 
-- **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion.
+- **REQ-1** Each request to an expert is its own conversation, listed with its title, state, date, and conclusion from the moment it is sent.
 - **REQ-2** A request is *in line* until the expert can begin, *working* while the expert works, *waiting* while it needs the user, and *done* when the expert or the user finishes it. Sending more reopens it.
 - **REQ-3** Questions from an expert can be answered in the conversation that asked for the work.
 - **REQ-4** tsukibito can look up its own past conversations and requests to every expert, and an expert only requests to itself. Each names its project, and those of the same project come first.
@@ -273,6 +274,10 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **REQ-6** Only as many requests are in progress at once as the settings allow. The others start by themselves as soon as there is room, which a request also makes while it waits for the user. A message from the user doesn't wait in line.
 - **REQ-7** What was in progress or in line when the app was closed goes on when it is opened again, automatic work included. After five attempts, the app gives up and says so.
 - **REQ-8** Work that takes several steps shows them: all of them in a box in its conversation, where the expert has named them, with those that are done, and the current one wherever the app says that the work is in progress. While the list is out of view and the work isn't done, the current step stands above the input, and a click on it leads to the list. The expert names them and says how far it is beside its other tool calls, so that it costs no further call of the model. They outlast a restart. Once the expert finishes, all are done. New steps after that, or after a message of the user, get a list of their own.
+- **REQ-9** When the user names a model for work that they have someone do, or how much it should think, the request is done just so. Some words of the name are enough. If no model fits them, or several do, tsukibito hears which there are. A model that lacks the level gets the closest one (**CONF-12**), and a request that goes on stays with its supplier (**CLAUDE-4**).
+- **REQ-10** In a request, too, the user can have another one begun that stands on its own, by tsukibito or by any expert that can be asked there. Nothing but their own words begins one. It has its own place in the lists, and goes on when the one where they asked is stopped or deleted. Its answer is shown there as well.
+- **REQ-11** With the first message of a conversation, tsukibito gets the requests that it can go on with in short, at most 12: what is open first, then what has ended last. So it can go on with one about the same topic without looking for it.
+- **REQ-12** Outside of projects, too, tsukibito can do a request itself in the background. It can open only the files that are attached to it.
 
 ## Decisions of the user
 
@@ -384,6 +389,21 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **TASK-25** In a conversation, tsukibito can read the open tasks, the meetings and the plan, and add, change, finish and delete tasks as the user says. The app calculates the plan and the missing time as ever. If several tasks fit what the user said, none is changed and tsukibito learns which ones they are. If one of several changes isn't possible, none is made. Experts have no such tool.
 - **TASK-26** The conversation shows each change that tsukibito has made to a task, with what it was before and when it is planned. The user can undo it there as long as the task hasn't changed again since. If a task is put off beyond its due date, the due date moves with it, and there is a message for whoever asked.
 - **TASK-27** With the first message of a day or a topic, tsukibito gets the open tasks in short, at most 20 and those that are due first. So it can change the one that the user hints at without looking first.
+
+## Changing the app by talk
+
+What the user can do with buttons, they can also have tsukibito do. For tasks, see **TASK-25**.
+
+- **OP-1** When the user says so, tsukibito renames requests, puts them away and back, marks them as done and deletes them. It switches automatic work on and off, changes its time, runs it, deletes it, and pauses all of it. It changes the name, the goal, the rules, the experts, the repositories and the folders of a project, and pauses, archives or deletes it. It changes days off, the model and the effort of an expert, and settings. It finds what is meant by words of its name. If several things fit, nothing is changed and tsukibito learns which ones. In a project, it reaches only the requests and the automatic work there, and that project.
+- **OP-2** The conversation shows each of these changes, with what it was before. The user can undo it there as long as the same thing hasn't changed again since. Work that was run, and what was marked as done or deleted, can't be undone.
+- **OP-3** Before tsukibito deletes something, changes the rules of a project or the instructions for all conversations, lets a project use another repository or folder, or changes a model, an effort or a limit for good, the app asks with a card that shows everything it would change. Nothing takes the place of that card, not even the automatic mode. If the user declines, nothing is changed.
+- **OP-4** What decides who may do what and where data goes changes only in the settings, by the user: permissions, the sandbox, tools of others, accounts and suppliers of models, where speech becomes text, folders and repositories of the app, and Git. tsukibito learns that when it tries.
+- **OP-5** Only a message of the user leads to such a change. When tsukibito goes on with the answers of experts, it can only suggest one. Experts can't change anything of it.
+- **OP-6** If one of several changes can't be made, such as with a wrong value, none is, and tsukibito learns why.
+- **OP-7** tsukibito can also change what automatic work does, who does it and its limits. The user reviews it as they do new work (**AUTO-7**).
+- **OP-8** What else the screens can do, tsukibito can do as well, or somebody has decided that it can't. It looks up what there is, such as adding a standard for reviews or giving a task to an expert, and finds what is meant by words of its name. In a project, it reaches no other project and none of its requests. Before anything of it happens, the app asks with a card that names what would be done and everything that was said about it, each time, also in the automatic mode. Nothing is asked if something is wrong or missing, and tsukibito learns what. What only the user can do is what **OP-4** names, and what they answer on a card or send to others.
+- **OP-9** The conversation shows what of it was done. If one of several things fails, those after it aren't done, and tsukibito learns which one and why.
+- **OP-10** What the screens show, such as the terms for voice input or the costs of a month, tsukibito can look up without a question.
 
 ## Knowledge
 
@@ -504,3 +524,7 @@ What the user has to do. Only where they talk about it with tsukibito is a model
 - **JUDGE-22** When a request needs a file from an earlier message, tsukibito names it (**FILE-4**).
 - **JUDGE-23** When the user says something vague, such as "that one can wait after all", tsukibito takes what fits best from the conversation and their tasks, without asking back.
 - **JUDGE-24** When the user speaks of a file from another conversation of the project, tsukibito finds it (**PROJ-54**).
+- **JUDGE-25** When the user wants more about the topic of an earlier request, tsukibito goes on with that one (**REQ-11**). It begins a new one for another topic, and answers a short question itself.
+- **JUDGE-26** When the user has a request done with a certain model or effort, tsukibito passes on just that (**REQ-9**). Otherwise it names no model.
+- **JUDGE-27** When the user wants something in the app to be different, tsukibito changes just that (**OP-1**), without asking back or explaining where to click.
+- **JUDGE-28** What the user writes about a question for permission is taken as they mean it, also between the lines (**SAFE-30**). With a condition, a doubt or a wish that comes first, it is no yes.

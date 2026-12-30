@@ -2,6 +2,8 @@ import { useState } from "react";
 import { isUntested, type Approval, type Decision, type Question } from "../shared/chat.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { targetOf } from "../shared/permissions.ts";
+import { plainYes } from "../shared/yesNo.ts";
+import { WantedEdits } from "./AppEdits.tsx";
 import { Difference, ProposedChange } from "./ChangeView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { Said } from "./Said.tsx";
@@ -20,7 +22,7 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
   const { doubt, eachTime, isFinal, below } = approval;
   /** How much the user allows for good */
   const [range, setRange] = useState<"always" | "below">("always");
-  const { subject, isForRequest, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
+  const { subject, ...lasting } = present(approval, texts, range === "below" ? below : undefined);
   const { allowAll, always } = eachTime ? { always: texts.eachTime } : lasting;
   const target = eachTime || isFinal ? null : targetOf(approval);
   const isRisky = approval.kind === "change" && isUntested(approval.tests);
@@ -32,8 +34,8 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
       {doubt !== undefined && <p className="notice">{doubt === null ? texts.noJudgement : texts.doubt(doubt)}</p>}
       <Content question={approval} chatId={chatId} />
       <div className="choices">
-        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer(isForRequest ? "session" : "once")}>
-          {isForRequest ? texts.allowForRequest : allow}
+        <button type="button" className={isRisky ? undefined : "main"} onClick={() => onAnswer(plainYes(approval))}>
+          {plainYes(approval) === "session" ? texts.allowForRequest : allow}
         </button>
         {allowAll && (
           <button type="button" onClick={() => onAnswer("session")}>
@@ -62,6 +64,9 @@ export function ApprovalCard({ approval, chatId, onAnswer }: Props) {
   );
 }
 
+/** Whether the card can allow it in the whole conversation */
+export const offersAll = (approval: Approval, { approval: texts }: Texts) => !approval.eachTime && !!present(approval, texts).allowAll;
+
 /** The question in one sentence */
 export function ask(question: Question, { approval: texts, manager }: Texts): string {
   switch (question.kind) {
@@ -79,6 +84,8 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
       return texts.expert(question.name);
     case "trigger":
       return texts.trigger(question.name);
+    case "operation":
+      return texts.operation;
     case "comments":
       return texts.comments(question.name ?? manager);
     case "repository":
@@ -99,8 +106,6 @@ export function ask(question: Question, { approval: texts, manager }: Texts): st
 type Presentation = {
   /** What it is about: a file, an address or a tool */
   subject?: string;
-  /** Whether allowing it once would make no sense, because commands need it again and again */
-  isForRequest?: boolean;
   /** Label for allowing the same thing in the whole conversation, where that is possible */
   allowAll?: string;
   /** What allowing it for good would mean, or why that isn't possible */
@@ -136,6 +141,7 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
     case "write":
       return { subject: question.files.join(", "), allowAll: texts.allowWrite };
     case "expert":
+    case "operation":
       return {};
     case "trigger":
       return { subject: question.trigger.title };
@@ -152,7 +158,7 @@ function present(question: Question, texts: Texts["approval"], below?: string): 
     case "network": {
       const { repository } = question;
       const subject = question.kind === "folder" ? question.path : question.site;
-      return { subject, isForRequest: true, always: repository && texts.alwaysReach(repository.place) };
+      return { subject, always: repository && texts.alwaysReach(repository.place) };
     }
     case "standard":
       return { subject: question.name };
@@ -206,6 +212,8 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
       return <p className="order">{texts.approval.commentsLimits(question.tokensPerDay, question.asksBefore)}</p>;
     case "expert":
       return <pre className="content">{question.content}</pre>;
+    case "operation":
+      return <WantedEdits edits={question.edits} actions={question.actions} />;
     case "command":
       return (
         <>
@@ -236,6 +244,7 @@ function Content({ question, chatId }: { question: Question; chatId: string }) {
             ))}
           </ul>
           <p className="order">{question.trigger.message}</p>
+          {question.replaces && <p className="small dim">{texts.approval.replaces(question.replaces)}</p>}
         </>
       );
   }

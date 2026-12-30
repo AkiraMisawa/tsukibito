@@ -22,6 +22,7 @@ export function scopeOf(question: Question): string | null {
     case "signIn":
     case "expert":
     case "trigger":
+    case "operation":
     case "comments":
     case "repository":
     case "command":

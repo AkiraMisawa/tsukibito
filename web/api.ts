@@ -19,6 +19,7 @@ import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
 import type { Note, ReplyKey } from "../shared/notes.ts";
+import type { AppEdit } from "../shared/operations.ts";
 import type { Allowed, Judged, ShownJudged, ShownAsked, AlwaysAsked, Offer, Target } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
 import type {
@@ -331,6 +332,11 @@ export async function deleteTask(id: string): Promise<void> {
 
 export async function undoTaskEdit({ before, after }: TaskEdit): Promise<void> {
   await send("POST", "/api/tasks/undo", { before, after });
+}
+
+/** Takes back what tsukibito has changed about the app. */
+export async function undoAppEdit(edit: AppEdit): Promise<void> {
+  await send("POST", "/api/operations/undo", edit);
 }
 
 /** Who could do the open tasks that nobody works on, by the id of the task */
@@ -817,6 +823,15 @@ export async function answerApproval(
   decision: Decision,
 ): Promise<void> {
   await send("POST", `/api/chats/${chatId}/approvals/${approvalId}`, { decision });
+}
+
+/** Has a model read what the user has written about a question. It answers the question if they have decided. */
+export async function answerInWords(
+  chatId: string,
+  approvalId: string,
+  words: { text: string; offersAll: boolean },
+): Promise<{ decision: Decision | null; more: boolean }> {
+  return (await send("POST", `/api/chats/${chatId}/approvals/${approvalId}/words`, words)).json();
 }
 
 /** Goes on with a reply although a usage limit may not be over yet. */

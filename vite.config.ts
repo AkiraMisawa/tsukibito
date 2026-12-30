@@ -14,8 +14,10 @@ const server = process.env.TSUKIBITO_SERVER ?? "http://127.0.0.1:4321";
 /** The tests of what works the same with every engine. They run once with each. One per line, so that branches seldom conflict */
 const SHARED_TESTS = [
   "access",
+  "app-desk",
   "attachments",
   "background",
+  "begun-requests",
   "brief",
   "browser-tools",
   "changes",

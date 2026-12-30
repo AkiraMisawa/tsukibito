@@ -50,10 +50,14 @@ export function useOverview(onError: (error: unknown) => void) {
   const [overview, setOverview] = useState<Overview>();
   const language = useLanguage();
   const loaded = useRef("");
+  /** How often loading has begun, and which of these times the screen shows */
+  const begun = useRef(0);
+  const shown = useRef(0);
   const loadedAt = useRef(0);
 
   const reload = useCallback(async () => {
     loadedAt.current = Date.now();
+    const turn = ++begun.current;
     const [chats, experts, projects, triggers, tasks, improvements, checkups] = await Promise.all([
       fetchChats(),
       fetchExperts(),
@@ -63,6 +67,9 @@ export function useOverview(onError: (error: unknown) => void) {
       fetchImprovements(),
       fetchCheckups(),
     ]);
+    // What comes late must not take the place of something newer.
+    if (turn < shown.current) return;
+    shown.current = turn;
     const archived = projects.filter(({ state }) => state === "archived").map(({ id }) => id);
     const current = chats.filter(({ project }) => !project || !archived.includes(project));
     const found = { chats, current, experts, projects, triggers, tasks, improvements, checkups };

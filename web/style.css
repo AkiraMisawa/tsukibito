@@ -682,6 +682,10 @@ footer {
   padding-bottom: 12px;
 }
 
+footer > [role="status"] {
+  margin-bottom: 6px;
+}
+
 /* With the same edges as the conversation between them, whether that has a scrollbar or not */
 :is(.topic, footer) {
   flex: none;

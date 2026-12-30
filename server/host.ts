@@ -6,6 +6,7 @@ import type { Problem } from "../shared/problems.ts";
 import type { FileChange } from "../shared/chat.ts";
 import type { Unshared } from "../shared/sharing.ts";
 import { Agent } from "./agent.ts";
+import type { AppActions } from "./appActions.ts";
 import { personalRepository, sharedExperts } from "./config.ts";
 import {
   changeSetting,
@@ -57,6 +58,8 @@ export class Host {
   readonly speech: Speech;
   readonly glossary: Glossary;
   readonly outside = new Outside();
+  /** What the screens can do, set once there are routes for them */
+  actions!: AppActions;
   /** Whether Git is changing files, and the settings file can be incomplete for a moment */
   #isTakingIn = false;
 
@@ -221,6 +224,8 @@ export class Host {
       parallelRequests: () => this.#config.parallelRequests,
       permissions: () => this.#config.permissions,
       tasks: this.tasks,
+      settings: { read: () => this.values, change: (path, value) => this.changeSetting(path, value) },
+      actions: () => this.actions,
       situation: async () => ({
         workday: this.#config.workday,
         meetings: (await this.calendars.view()).meetings,

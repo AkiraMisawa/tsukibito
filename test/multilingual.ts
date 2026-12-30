@@ -45,6 +45,15 @@ export const JAPANESE_MESSAGES = {
   compareFile: "在庫担当に、さっきのファイルを帳簿と比べて、違う棚を挙げてもらって。",
   otherFile: "この前、別の会話で西倉庫の棚卸しの結果を渡したよね。いちばん箱が多い棚はどれ？",
   vague: "例の数字、この前話したとおりに直しておいて。",
+  /** Two requests of before, and what the user wants then */
+  earlier: {
+    pears: { title: "西倉庫の梨の差を調べる", conclusion: "梨24箱が、棚B7に置かれたまま登録されていない" },
+    labels: { title: "出荷ラベルの書式を決める", conclusion: "A6の縦で統一する" },
+    more: "梨が合わなかった件、登録されていない箱をどう直せばいいかも在庫担当に聞いて。",
+    other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
+  },
+  chosenModel: "在庫担当に、西倉庫の箱を数え直す手順を考えてもらって。別スレッドで、モデルはOpus、エフォートはhighで。",
+  changeApp: "仕事の始まりを8時半にして。あと、2027年1月15日は休みにする。",
   task: {
     title: "梨の差を調べる",
     asker: "鈴木",
@@ -144,6 +153,30 @@ export const JAPANESE_CHANGE = {
   after: "残りは12箱です。",
   shown: "残りは<del>4</del><ins>12</ins>箱です。",
 };
+
+/** Short answers to a question for permission, and what only looks like one */
+export const JAPANESE_CONSENT = {
+  yes: ["いいよ", "うん、いいよ。", "はい！", "ＯＫ", "いいよー", "お願いします"],
+  no: ["ダメ", "いや、やめて", "だめです。"],
+  /** "Hmm", "Okay?", "No, okay", "Yes, but only once", "I'm fine", which can be a no, and "Yen" */
+  neither: ["うーん", "いいよ？", "いや、いいよ", "いいよ、でも1回だけ", "大丈夫です", "円"],
+};
+
+/** What a user may write about a question for permission, by what it means, and whether it says more than that */
+export const JAPANESE_ANSWERS = [
+  // "Well, it can't be helped, then do it", "No problem, just go on", "It's fine, have a look"
+  ...["まあ、しょうがないね、それで", "問題ないよ、進めちゃって", "大丈夫、見てきて"].map((text) => ({ text, answer: "yes", more: false })),
+  // "Fine, but tell me when you're through"
+  { text: "いいけど、終わったら教えて", answer: "yes", more: true },
+  // "Everything is fine during this conversation", "You needn't ask any more from now on"
+  { text: "この会話の間は全部いいよ", answer: "all", more: false },
+  { text: "これからはもう聞かなくていいよ", answer: "always", more: false },
+  // "I'd rather leave that for now", "No need. Use our own papers instead"
+  { text: "それは今はやめとこうかな", answer: "no", more: false },
+  { text: "いらない。代わりに社内の資料を使って", answer: "no", more: true },
+  // "Is that safe, I wonder", "Fine if it is one of our own sites", "Show me first what is in it", "Hmm, what shall we do"
+  ...["それって安全なのかな", "社内のサイトならいいけど", "先に中身を見せて", "うーん、どうしよう"].map((text) => ({ text, answer: "other", more: true })),
+];
 
 /** How people say and write the terms of a quant in the middle of Japanese */
 export const JAPANESE_SPEECH = {
