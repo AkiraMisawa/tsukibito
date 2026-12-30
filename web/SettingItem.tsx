@@ -6,6 +6,7 @@ import { efforts, type Effort } from "../shared/effort.ts";
 import { locales, type Language } from "../shared/locales/index.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { Setting, SettingsView } from "../shared/settings.ts";
+import type { ShortcutName } from "../shared/shortcuts.ts";
 import { toProblem } from "./api.ts";
 import { FONT_SIZES, FontControl } from "./AppearanceControls.tsx";
 import { offeredEfforts } from "./EffortPicker.tsx";
@@ -116,7 +117,8 @@ export function SettingItem({ setting, value, view, models, isAim, note, onChang
         );
       case "shortcuts.list":
       case "shortcuts.pane":
-        return <ShortcutControl name={key === "shortcuts.list" ? "list" : "pane"} label={title} onChange={change} />;
+      case "shortcuts.changes":
+        return <ShortcutControl name={key.replace("shortcuts.", "") as ShortcutName} label={title} onChange={change} />;
       case "azure.models":
         return (
           <>

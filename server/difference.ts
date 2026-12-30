@@ -43,8 +43,15 @@ export async function readChangedFiles(
   from: string,
   to: string,
 ): Promise<ChangedFile[]> {
-  const { stdout } = await run(["diff-tree", "-r", "--no-renames", "--raw", "--numstat", "-z", from, to]);
-  const parts = stdout.toString("latin1").split("\0").filter(Boolean);
+  const compare = async (...form: string[]) =>
+    (await run(["diff-tree", "-r", "--no-renames", ...form, from, to])).stdout.toString("latin1");
+  // In a file that is new or gone, everything is one change, so its text isn't needed.
+  const [list, texts] = await Promise.all([
+    compare("--raw", "--numstat", "-z"),
+    compare("--diff-filter=M", "--unified=0", ...ALIKE),
+  ]);
+  const counts = texts.split(/(?:^|\n)diff --git /).slice(1).map((text) => text.split("\n@@ ").length - 1);
+  const parts = list.split("\0").filter(Boolean);
   // First come all hashes, each followed by its path, and then all numbers.
   const count = parts.filter((part) => part.startsWith(":")).length;
   return parts.slice(2 * count).map((line, index) => {
@@ -56,11 +63,24 @@ export async function readChangedFiles(
       path: decode(path.join("\t")),
       added: Number(added) || 0,
       removed: Number(removed) || 0,
+      count: letter === "M" ? counts.shift()! : Number(added) || Number(removed) ? 1 : 0,
       state: letter === "A" ? "added" : letter === "D" ? "deleted" : "changed",
       texts: hasText ? { before: exists(before), after: exists(after) } : null,
     };
   });
 }
+
+/** Where two versions of a file differ, with a few lines around it. See `Compared` */
+export async function readHunks(run: (args: string[]) => Promise<GitOutput>, before: string, after: string): Promise<string> {
+  // Otherwise the settings of the user could leave out marks and join hunks.
+  const settings = ["-c", "diff.suppressBlankEmpty=false"];
+  const { stdout } = await run([...settings, "diff", "--unified=4", "--inter-hunk-context=0", ...ALIKE, before, after]);
+  const patch = stdout.toString("latin1");
+  return patch.slice(patch.indexOf("\n@@ ") + 1).replace(/^([ +-])[^\n]*/gm, "$1");
+}
+
+/** So that Git finds the same changes when it counts and when it shows them, whatever the user has set */
+const ALIKE = ["--diff-algorithm=myers", "--indent-heuristic", "--no-ext-diff", "--no-textconv", "--no-color"];
 
 /** The mode of a repository inside of another one */
 const REPOSITORY = "160000";
