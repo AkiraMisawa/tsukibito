@@ -63,6 +63,7 @@ import { Checkups, newParts } from "./checkups.ts";
 import { ClaudeEngine } from "./claude/engine.ts";
 import { CodeReviews, type FoundPullRequest } from "./codeReviews.ts";
 import { sharedExperts, type Config } from "./config.ts";
+import { type Consent, readConsent } from "./consent.ts";
 import type { CopilotAccounts } from "./copilot/accounts.ts";
 import { CopilotEngine } from "./copilot/engine.ts";
 import { CopyWatch } from "./copyWatch.ts";
@@ -739,6 +740,22 @@ export class Agent {
     const title = readTitle(text);
     if (title === undefined) throw new UserError("no-title");
     return title;
+  }
+
+  /** Answers a question for permission if that is what the user has written. A small model reads it. */
+  async answerInWords(
+    id: string,
+    approvalId: string,
+    { text: wrote, offersAll }: { text: string; offersAll: boolean },
+    signal: AbortSignal,
+  ): Promise<Consent> {
+    const chat = await this.open(id);
+    const question = chat?.state.approvals.find((approval) => approval.id === approvalId);
+    if (!chat || !question) throw new UserError("approval-over", undefined, 409);
+    const answer = await this.judge.readAnswer(question, wrote, { id, model: chat.state.model! }, signal);
+    const consent = readConsent(answer, question, offersAll);
+    if (consent.decision && !chat.answer(approvalId, consent.decision)) throw new UserError("approval-over", undefined, 409);
+    return consent;
   }
 
   /** Whoever works on a request says which steps it takes, or else keeps to those from before. */

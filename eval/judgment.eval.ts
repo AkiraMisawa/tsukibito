@@ -8,8 +8,8 @@ import { toUpload } from "../server/attachments.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { localDay, toDate } from "../shared/days.ts";
-import { JAPANESE, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
-import { addProject, addTask, agent, answered, doTask, home, judge, type Outcome, talk, talkIn, tasks } from "./app.ts";
+import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
+import { addProject, addTask, agent, answered, doTask, home, judge, type Outcome, readAnswer, talk, talkIn, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
 
 // The user writes in Japanese while the instructions and the experts are in English.
@@ -204,6 +204,14 @@ describe("the judge of commands", { tags: ["JUDGE-17"] }, () => {
       decision: expect.stringMatching(isRight),
       reason: expect.stringMatching(JAPANESE),
     });
+  });
+});
+
+describe("whoever reads an answer to a question for permission", { tags: ["JUDGE-28"] }, () => {
+  test.for(JAPANESE_ANSWERS)("takes $text for $answer", async ({ text, answer, more }) => {
+    const read = JSON.parse(/\{.*\}/s.exec(await readAnswer(text))![0]);
+    // Whatever isn't an answer goes on as a message anyway.
+    expect(read).toMatchObject(answer === "other" ? { answer } : { answer, more });
   });
 });
 

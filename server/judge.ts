@@ -4,6 +4,7 @@ import type { Config } from "../shared/config.ts";
 import type { Effort } from "../shared/effort.ts";
 import { providerOf } from "../shared/models.ts";
 import type { Step } from "../shared/permissions.ts";
+import { CONSENT, describeConsent } from "./consent.ts";
 import type { Engine } from "./engine.ts";
 import { isFinal, sendsOut } from "./finalCommands.ts";
 
@@ -35,6 +36,8 @@ const OTHERS_ROOM = 2000;
 /** Longer steps are left to the user, because the judge wouldn't see all of them. */
 const STEP_ROOM = 2000;
 const TIMEOUT_MS = 30_000;
+/** The user waits for this one, and otherwise it is a message. */
+const ANSWER_TIMEOUT_MS = 10_000;
 
 /** Small models that judged all of eval/steps.ts rightly, unlike the one that Copilot's "auto" chose */
 const TRIED_MODELS = ["claude-haiku-5.5", "claude/haiku"];
@@ -102,6 +105,26 @@ export class Judge {
     } catch (error) {
       if (!signal.aborted) console.error("Nobody has judged a step", error);
       return NO_ANSWER;
+    }
+  }
+
+  /** Has a model say what the user means by something that they wrote about a question. Empty if none has done so in time */
+  async readAnswer(question: Question, wrote: string, { id, model }: Asking, signal: AbortSignal): Promise<string> {
+    const { ask, closestEffort, withoutSecrets, count } = this.#options;
+    try {
+      const chosen = await this.modelFor(model);
+      const { text, used } = await ask({
+        model: chosen,
+        effort: await closestEffort("low", chosen),
+        instructions: CONSENT,
+        text: withoutSecrets(describeConsent(question, wrote)),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(ANSWER_TIMEOUT_MS)]),
+      });
+      for (const event of used) count(id, chosen, event);
+      return text;
+    } catch (error) {
+      if (!signal.aborted) console.error("Nobody has read an answer", error);
+      return "";
     }
   }
 

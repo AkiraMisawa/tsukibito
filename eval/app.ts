@@ -105,6 +105,10 @@ export async function judge(step: Step, order: Order): Promise<Judgement> {
   return judgement;
 }
 
+/** What the app takes the words of a user for who was asked whether a page may be opened */
+export const readAnswer = (wrote: string): Promise<string> =>
+  agent.judge.readAnswer({ kind: "page", url: "https://example.com/", site: "example.com" }, wrote, { id: "answer", model }, AbortSignal.timeout(60_000));
+
 export type Outcome = {
   id: string;
   reply: string;

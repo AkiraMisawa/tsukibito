@@ -13,6 +13,7 @@ export const ja: Texts = {
     "attachments-too-large": () => "添付が多すぎます。合わせて30MBまでです",
     "merge-changed": () => "マージを決めたあとに新しいコミットが入ったため、まだマージしていません",
     "approval-over": () => "この確認はもう終わっています",
+    "only-on-card": () => "この先ずっと続く許可は、言葉では出せません。確認のカードのボタンで選んでください",
     "browser-missing": () => "会話の横のブラウザは、デスクトップ版だけで使えます",
     "browser-tab-closed": () => "このタブは閉じています",
     "browser-no-address": (text) => `「${text}」は、ここで開けるアドレスではありません。example.com のように書いてください`,
@@ -274,6 +275,10 @@ export const ja: Texts = {
     noJudgement: "自動で確かめられなかったので、確認します。",
     eachTime: "必ず聞くように設定されています。設定で変えられます。",
     deny: "断る",
+    answers: {
+      yes: "はい, うん, いいよ, いいですよ, OKです, オッケー, オーケー, おっけー, どうぞ, お願い, お願いします, よろしく, よろしくお願いします, 許可, 許可する, 許可します, 進めて, 進めていいよ, 進めてください, やって, やっていいよ, やってください, 通して, 通していいよ",
+      no: "いいえ, いや, だめ, ダメ, 駄目, だめです, ダメです, 駄目です, やめて, やめておいて, やめてください, 許可しない, 許可しません, 断る, 断って, 拒否, 却下",
+    },
   },
 
   checks: {
@@ -681,6 +686,9 @@ export const ja: Texts = {
     send: "送る",
     stop: "止める",
     askManager: "付き人に頼む",
+    yesOrNo: "「いいよ」か「ダメ」、またはほかのこと",
+    understood: (said, decision) =>
+      `「${said}」を、${decision === "deny" ? "断る" : decision === "session" ? "この会話の間は許可する" : "許可する"}返事として受け取りました`,
     askExpert: (name) => `${name}に直接頼む`,
     model: "モデル",
     autoModel: "自動",

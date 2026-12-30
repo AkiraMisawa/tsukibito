@@ -825,6 +825,15 @@ export async function answerApproval(
   await send("POST", `/api/chats/${chatId}/approvals/${approvalId}`, { decision });
 }
 
+/** Has a model read what the user has written about a question. It answers the question if they have decided. */
+export async function answerInWords(
+  chatId: string,
+  approvalId: string,
+  words: { text: string; offersAll: boolean },
+): Promise<{ decision: Decision | null; more: boolean }> {
+  return (await send("POST", `/api/chats/${chatId}/approvals/${approvalId}/words`, words)).json();
+}
+
 /** Goes on with a reply although a usage limit may not be over yet. */
 export async function retryChat(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/retry`);

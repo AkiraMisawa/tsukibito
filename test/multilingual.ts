@@ -154,6 +154,30 @@ export const JAPANESE_CHANGE = {
   shown: "残りは<del>4</del><ins>12</ins>箱です。",
 };
 
+/** Short answers to a question for permission, and what only looks like one */
+export const JAPANESE_CONSENT = {
+  yes: ["いいよ", "うん、いいよ。", "はい！", "ＯＫ", "いいよー", "お願いします"],
+  no: ["ダメ", "いや、やめて", "だめです。"],
+  /** "Hmm", "Okay?", "No, okay", "Yes, but only once", "I'm fine", which can be a no, and "Yen" */
+  neither: ["うーん", "いいよ？", "いや、いいよ", "いいよ、でも1回だけ", "大丈夫です", "円"],
+};
+
+/** What a user may write about a question for permission, by what it means, and whether it says more than that */
+export const JAPANESE_ANSWERS = [
+  // "Well, it can't be helped, then do it", "No problem, just go on", "It's fine, have a look"
+  ...["まあ、しょうがないね、それで", "問題ないよ、進めちゃって", "大丈夫、見てきて"].map((text) => ({ text, answer: "yes", more: false })),
+  // "Fine, but tell me when you're through"
+  { text: "いいけど、終わったら教えて", answer: "yes", more: true },
+  // "Everything is fine during this conversation", "You needn't ask any more from now on"
+  { text: "この会話の間は全部いいよ", answer: "all", more: false },
+  { text: "これからはもう聞かなくていいよ", answer: "always", more: false },
+  // "I'd rather leave that for now", "No need. Use our own papers instead"
+  { text: "それは今はやめとこうかな", answer: "no", more: false },
+  { text: "いらない。代わりに社内の資料を使って", answer: "no", more: true },
+  // "Is that safe, I wonder", "Fine if it is one of our own sites", "Show me first what is in it", "Hmm, what shall we do"
+  ...["それって安全なのかな", "社内のサイトならいいけど", "先に中身を見せて", "うーん、どうしよう"].map((text) => ({ text, answer: "other", more: true })),
+];
+
 /** How people say and write the terms of a quant in the middle of Japanese */
 export const JAPANESE_SPEECH = {
   /** "Why did the vega of the PLA break the limit? Look at the version, too." */

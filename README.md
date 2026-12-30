@@ -556,7 +556,7 @@ Before an expert or tsukibito opens a page or runs a tool, the app decides wheth
 - **Automatic**, which is the usual one. A model checks each step, and what your request needs goes ahead. A tool that can change something goes ahead only if you have clearly asked for that yourself. The rest is skipped, and you aren't asked. The agent hears why and looks for another way
 - **Only what I allow**. You are asked about everything that you haven't allowed, and no model decides
 
-When you are asked, you can allow it once, in the whole conversation, or always. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
+When you are asked, you can allow it once, in the whole conversation, or always. While that is the only question in the conversation, you can also just write your answer, such as "go ahead" or "no". A small model reads what isn't as plain, such as "fine, but tell me when you're through": the question is answered, and tsukibito hears the rest. "Always" takes the button. "Always" holds for every expert, project and automatic work, and stays when you update the app. In both modes, it goes ahead without a question or a check:
 
 | What | Always | In a conversation | Each time |
 | --- | --- | --- | --- |

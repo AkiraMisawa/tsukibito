@@ -26,6 +26,7 @@ import type { Personal, Sharing } from "../shared/sharing.ts";
 import type { Spoken } from "../shared/speech.ts";
 import type { TaskView } from "../shared/tasks.ts";
 import type { UsageReport } from "../shared/usage.ts";
+import { LONGEST_ANSWER } from "../shared/yesNo.ts";
 import { AppActions, byTalk, forReading } from "./appActions.ts";
 import { appEditSchema } from "./appDesk.ts";
 import { isImage, isPdf, toUpload } from "./attachments.ts";
@@ -102,6 +103,8 @@ const hash = z.string().regex(/^[0-9a-f]{40,64}$/).nullable();
 /** Which texts of a changed file to read */
 const hashesSchema = z.strictObject({ before: hash, after: hash });
 const answerSchema = z.strictObject({ decision: z.enum(approvalDecisions) });
+/** What the user has written about a question for permission */
+const wordsSchema = z.strictObject({ text: z.string().trim().min(1).max(LONGEST_ANSWER), offersAll: z.boolean() });
 const wishSchema = z.strictObject({
   answer: z.enum(proposalAnswers),
   title: z.string().trim().min(1),
@@ -966,6 +969,13 @@ export function createApp(host: Host, webRoot: string): Hono {
       throw new UserError("approval-over", undefined, 409);
     }
     return c.body(null, 202);
+  });
+
+  app.post("/api/chats/:id/approvals/:approvalId/words", async (c) => {
+    const words = await readBody(c, wordsSchema);
+    const { id, approvalId } = c.req.param();
+    // It stops when the user has gone.
+    return c.json(await (await host.agent).answerInWords(id, approvalId, words, c.req.raw.signal));
   });
 
   app.post("/api/chats/:id/inquiry", async (c) => {

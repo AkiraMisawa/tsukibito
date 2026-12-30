@@ -1,4 +1,4 @@
-import type { BrowserStep } from "../chat.ts";
+import type { BrowserStep, Decision } from "../chat.ts";
 import type { Reason } from "../checkups.ts";
 import type { Improvement } from "../improvements.ts";
 
@@ -23,6 +23,7 @@ export const en = {
     "attachments-too-large": () => "The attachments are too large. Together they can be up to 30 MB.",
     "merge-changed": () => "It wasn't merged, because it has new commits since you agreed.",
     "approval-over": () => "This question has already been closed.",
+    "only-on-card": () => "What holds for longer can't be allowed in words. Use the buttons of the question.",
     "browser-missing": () => "Only the desktop app has a browser beside the conversation.",
     "browser-tab-closed": () => "This tab is closed.",
     "browser-no-address": (text: string) => `"${text}" is no address that can be opened here. Write it like example.com.`,
@@ -295,6 +296,11 @@ export const en = {
     noJudgement: "It couldn't be checked automatically, so this is up to you.",
     eachTime: "You want to be asked about this each time. The settings change that.",
     deny: "Deny",
+    /** What the user can write instead of pressing a button. Leave out what can also mean something else */
+    answers: {
+      yes: "yes, yep, yeah, yes please, sure, ok, okay, go ahead, go for it, allow, allow it, do it, please do",
+      no: "no, nope, no thanks, don't, do not, don't do it, do not do it, deny, refuse",
+    },
   },
 
   /** What the automatic mode has checked in a conversation */
@@ -730,6 +736,10 @@ export const en = {
     send: "Send",
     stop: "Stop",
     askManager: "Ask tsukibito",
+    yesOrNo: "Yes, no, or something else",
+    /** After a model has read an answer to a question for permission */
+    understood: (said: string, decision: Decision) =>
+      `"${said}" was taken as a ${decision === "deny" ? "no" : decision === "session" ? "yes for this conversation" : "yes"}.`,
     askExpert: (name: string) => `Ask ${name} directly`,
     model: "Model",
     autoModel: "Auto",
