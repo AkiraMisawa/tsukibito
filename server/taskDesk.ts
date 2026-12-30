@@ -7,6 +7,8 @@ import { taskChangeSchema, type Tasks } from "./tasks.ts";
 
 /** What the model gets at most. The plan needs none of it, so nothing is lost for the user. */
 const MAX_LISTED = 60;
+/** What it gets without having asked */
+const MAX_GLANCED = 20;
 const MEETING_DAYS = 7;
 const MAX_MEETINGS = 40;
 
@@ -38,6 +40,18 @@ export class TaskDesk {
 
   constructor(sources: Sources) {
     this.#from = sources;
+  }
+
+  /** The open tasks in short, for a conversation that begins. What is due first comes first. */
+  glance(): string[] {
+    const open = this.#open();
+    const listed = open.toSorted((a, b) => dueOf(a).localeCompare(dueOf(b))).slice(0, MAX_GLANCED);
+    if (listed.length === 0) return [];
+    const more = open.length > listed.length ? `, ${listed.length} of ${open.length}` : "";
+    return [
+      `Open tasks of the user by now${more}: id | title | who asked | due`,
+      ...listed.map((task) => [shortId(task.id), oneLine(task.title), oneLine(task.asker), dueOf(task, "")].join(" | ")),
+    ];
   }
 
   /** Everything that is open, what the plan makes of it, and the meetings of the next days */
@@ -122,6 +136,8 @@ const EMPTY = {
 
 /** Enough to tell the tasks of one user apart, and much shorter for the model */
 const shortId = (id: string) => id.slice(0, 8);
+/** `never` comes after every day. */
+const dueOf = ({ due, dueTime }: Task, never = "none") => (due ? [due, dueTime].filter(Boolean).join(" ") : never);
 /** A title can come from any message. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ");
 
@@ -162,11 +178,11 @@ function describeTasks(tasks: Task[], plan: Plan, now: Date): string[] {
   return [
     "Open tasks: id | title | who asked | due | minutes left | begins in the plan",
     ...tasks.map((task) => {
-      const { id, title, asker, due, dueTime, minutes, help } = task;
+      const { id, title, asker, minutes, help } = task;
       const begin = plannedAt(task, plan);
       const place = begin ? `${begin.day} ${toTime(begin.at)}` : "no time found";
       const notes = [late.has(id) && "too late", help && !help.minutes && "an expert is at work"];
-      const cells = [shortId(id), oneLine(title), asker, [due, dueTime].filter(Boolean).join(" "), minutes];
+      const cells = [shortId(id), oneLine(title), asker, dueOf(task, ""), minutes];
       return [...cells, [place, ...notes].filter(Boolean).join(", ")].join(" | ");
     }),
   ];

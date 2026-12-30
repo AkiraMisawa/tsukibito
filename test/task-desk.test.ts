@@ -6,7 +6,7 @@ import type { Meeting } from "../shared/calendar.ts";
 import type { Message } from "../shared/chat.ts";
 import { isSameTask, type Task, type TaskDraft, type TaskEdit, type TaskView } from "../shared/tasks.ts";
 import { addExpert } from "./folders.ts";
-import { azure, createChat, FIRST, get, host, patch, post, restartWith, watchUntil } from "./harness.ts";
+import { azure, createChat, FIRST, get, host, patch, post, restartWith, settle, watchUntil } from "./harness.ts";
 
 // What tsukibito does with the tasks of the user when they talk about them.
 
@@ -62,6 +62,45 @@ test("a long list is cut for the model, and it is told so", { tags: ["TASK-25", 
   expect(seen).toContain("Task 59");
   expect(seen).not.toContain("Task 60");
   expect(seen).toContain("5 more, planned later");
+});
+
+test("a conversation begins with the tasks that are due first", { tags: ["TASK-27"] }, async () => {
+  const any = add("Count the pears");
+  const later = add("Send the\nprices", { asker: "Kim", due: THURSDAY });
+  const first = add("Check the curve", { due: THURSDAY, dueTime: "09:00" });
+  host.tasks.change(first, { due: WEDNESDAY, dueTime: "15:00" });
+  host.tasks.change(add("Count the apples"), { done: true });
+  const lines = [
+    "Open tasks of the user by now: id | title | who asked | due",
+    `${short(first)} | Check the curve |  | ${WEDNESDAY} 15:00`,
+    `${short(later)} | Send the prices | Kim | ${THURSDAY}`,
+    `${short(any)} | Count the pears |  | `,
+  ];
+  expect(desk.glance()).toEqual(lines);
+
+  for (let count = 0; count < 20; count++) add(`Task ${count}`);
+  expect(desk.glance()).toHaveLength(21);
+  expect(desk.glance()[0]).toContain("by now, 20 of 23:");
+  for (const { id } of [...all()]) host.tasks.delete(id);
+  expect(desk.glance()).toEqual([]);
+});
+
+test("each topic gets the open tasks once", { tags: ["TASK-27", "TOKEN-6"] }, async () => {
+  await restartWith({ words: ["ok"] });
+  add("Count the pears");
+  const project = (await (await post("/api/projects", { name: "Move" })).json()).id;
+  const told = async (to: object, ...texts: string[]) => {
+    const id = await createChat(to);
+    for (const text of texts) {
+      await post(`/api/chats/${id}/messages`, { text, model: FIRST });
+      await watchUntil(id, ({ running, messages }) => !running && messages.at(-1)?.role === "assistant");
+      await settle();
+    }
+    return JSON.stringify(azure.requests.at(-1)!.body).split("Open tasks of the user").length - 1;
+  };
+  expect(await told({ ongoing: true }, "Hello", "And now?")).toBe(1);
+  expect(await told({ ongoing: true }, "Something else")).toBe(1);
+  expect(await told({ project }, "Hello")).toBe(0);
 });
 
 test("tsukibito adds a task with what the user has said", { tags: ["TASK-25", "TASK-26"] }, async () => {
