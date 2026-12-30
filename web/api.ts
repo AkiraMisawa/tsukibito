@@ -1,3 +1,4 @@
+import type { LookChange } from "../shared/diagram.ts";
 import type { FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
@@ -520,6 +521,11 @@ export async function cleanVersions(id: string): Promise<void> {
 /** Whether every conversation of the project knows of a file from the beginning, also when it is old */
 export async function pinFile(id: string, file: string, pinned: boolean): Promise<void> {
   await send("POST", `${projectPath(id)}/pins`, { file, pinned });
+}
+
+/** How the user wants to see a diagram */
+export async function changeLook(id: string, file: string, change: LookChange): Promise<void> {
+  await send("POST", `${projectPath(id)}/look`, { file, ...change });
 }
 
 export async function fetchOutside(id: string): Promise<Outside> {

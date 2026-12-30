@@ -4647,6 +4647,185 @@ a.topic-link:hover {
   color-scheme: light;
 }
 
+/*
+ * A diagram. The lines are those of a sheet of paper, whatever looks best on the screen: it is also
+ * for documents and slides of others. Its texts have the sizes that it was laid out with.
+ */
+.diagram-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-bottom: 12px;
+  font-size: var(--small);
+}
+
+.diagram-choices > .tabs {
+  border: 0;
+}
+
+/* On a line of their own, they begin where the texts around them do. */
+.diagram-choices > .check {
+  margin-left: -4px;
+}
+
+.diagram-choices > select {
+  margin-left: -6px;
+}
+
+/* The drawing keeps this much free around it, so its first line stands where the texts above it begin. */
+.diagram-frame {
+  margin: 0 -6px;
+  overflow-x: auto;
+}
+
+.diagram {
+  --flow: light-dark(#2b78d6, #4b93ea);
+  font-family: var(--font);
+}
+
+.diagram svg {
+  display: block;
+}
+
+.diagram text {
+  fill: var(--ink);
+}
+
+.diagram :is([data-kind="name"], [data-kind="stage"]) {
+  font-weight: 600;
+}
+
+.diagram :is([data-kind="note"], [data-kind="tech"], [data-kind="stage"], [data-kind="many"], [data-kind="chart"] text) {
+  fill: var(--dim);
+}
+
+.diagram [data-kind="tech"] {
+  font-family: var(--mono);
+}
+
+.diagram [data-kind="many"] {
+  text-anchor: end;
+}
+
+.diagram [data-kind="box"] {
+  fill: var(--ground);
+  stroke: var(--ink);
+  stroke-width: 1.1;
+}
+
+/* Who isn't part of the system has no line around it. */
+.diagram .outside > [data-kind="box"] {
+  fill: var(--side);
+  stroke: none;
+}
+
+.diagram [data-kind="line"] {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.1;
+}
+
+.diagram [data-kind="tip"] {
+  fill: var(--ink);
+}
+
+.diagram [data-kind="band"] {
+  fill: none;
+  stroke: var(--rule);
+}
+
+.diagram [data-kind="curve"],
+.diagram [data-kind="other-curve"] {
+  fill: none;
+  stroke: var(--flow);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.diagram [data-kind="bars"],
+.diagram [data-kind="other-bars"] {
+  fill: none;
+  stroke: var(--flow);
+}
+
+.diagram :is([data-kind="other-curve"], [data-kind="other-bars"]) {
+  stroke: var(--dim);
+}
+
+.diagram [data-kind="base"] {
+  stroke: var(--edge);
+}
+
+.diagram[data-colours="main"] .main > [data-kind="line"] {
+  stroke: var(--flow);
+  stroke-width: 2.6;
+}
+
+.diagram[data-colours="main"] .main > [data-kind="tip"] {
+  fill: var(--flow);
+}
+
+.diagram[data-colours="main"] .main > [data-kind="box"] {
+  stroke: var(--flow);
+  stroke-width: 1.8;
+}
+
+.diagram[data-colours="main"] [data-kind="band"] {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+
+.diagram[data-colours="main"] [data-kind="stage"] {
+  fill: var(--ink);
+}
+
+.diagram[data-colours="stage"] {
+  .hue-0 {
+    --hue: var(--own);
+  }
+
+  .hue-1 {
+    --hue: var(--auto);
+  }
+
+  .hue-2 {
+    --hue: light-dark(#f47230, #e76624);
+  }
+
+  .hue-3 {
+    --hue: light-dark(#6a4ce2, #9887ef);
+  }
+
+  .outside {
+    --hue: var(--dim);
+  }
+
+  [data-kind="box"] {
+    fill: color-mix(in srgb, var(--hue) 10%, var(--ground));
+    stroke: var(--hue);
+    stroke-width: 1.5;
+    rx: 8px;
+  }
+
+  :is([data-kind="name"], [data-kind="note"], [data-kind="tech"]) {
+    text-anchor: middle;
+  }
+
+  [data-kind="chart"] {
+    --flow: var(--hue);
+  }
+
+  [data-kind="line"] {
+    stroke: var(--dim);
+    stroke-width: 1.4;
+  }
+
+  [data-kind="tip"] {
+    fill: var(--dim);
+  }
+}
+
 .sheet-frame {
   flex: 1;
   min-height: 0;
