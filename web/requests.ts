@@ -11,8 +11,9 @@ import { describeStanding } from "./Made.tsx";
 const URGENCY = ["waiting", "working", "queued", "done"];
 
 /** The first thing that the user has to decide on a card */
-export function firstQuestion({ inquiry }: ChatSummary): string | undefined {
-  return inquiry?.questions[0]?.question;
+export function firstQuestion({ inquiry }: ChatSummary, texts: Texts): string | undefined {
+  const { questions, blocked } = inquiry ?? {};
+  return blocked ? texts.blocked.asks(blocked.conditions[0]!.what) : questions?.[0]?.question;
 }
 
 /** The results that a thread has made, with those of everybody who helps */
@@ -58,7 +59,7 @@ export function describeProgress(
   const { request, questions } = chat;
   if (questions?.[0]) return texts.home.asks(name, ask(questions[0], texts));
   if (request?.problem) return explain(texts, request.problem);
-  const question = firstQuestion(chat);
+  const question = firstQuestion(chat, texts);
   if (question) return texts.home.asks(name, question);
   if (!request) return "";
   const { state, pullRequests, steps, conclusion = "" } = request;
@@ -88,7 +89,7 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   if (problem) return explain(texts, problem);
   const [approval] = approvalsOf(request);
   if (approval) return ask(approval, texts);
-  const question = firstQuestion(chat);
+  const question = firstQuestion(chat, texts);
   if (question) return question;
   if (state === "working") {
     if (!steps) return gist || describeActivity(activity, texts);

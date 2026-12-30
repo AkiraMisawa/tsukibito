@@ -1,15 +1,20 @@
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 import type { Condition } from "../shared/conditions.ts";
 import type { Agent } from "./agent.ts";
 import { describeConditions, describeOpen } from "./conditions.ts";
 import type { Tool } from "./engine.ts";
 import { keepEvidence } from "./evidence.ts";
+import { expandHome } from "./files.ts";
 import { tool } from "./tool.ts";
 import { pictureSchema } from "./trials.ts";
 
-/** For whoever changes code. `self` is their id, null for tsukibito, and `others` whom they can ask */
-export function conditionTools(agent: Agent, self: string | null, others: string[]): Tool[] {
-  return [nameTool(agent, self, others), verifyTool(agent)];
+/**
+ * For whoever changes code. `self` is their id, null for tsukibito, and `others` whom they can ask.
+ * `inCharge` is false for those who only help, since they don't ask the user.
+ */
+export function conditionTools(agent: Agent, self: string | null, others: string[], inCharge: boolean): Tool[] {
+  return [nameTool(agent, self, others), verifyTool(agent), ...(inCharge ? [askTool(agent)] : [])];
 }
 
 function nameTool(agent: Agent, self: string | null, others: string[]): Tool {
@@ -60,6 +65,26 @@ function verifyTool(agent: Agent): Tool {
       const evidence = await keepEvidence(agent, chatId, { holds, said, commands, pictures });
       const all = agent.conditions.addEvidence(chatId, id, evidence);
       return holds ? describeOpen(all) : `Find the cause and correct it, not the condition. ${describeOpen(all)}`;
+    },
+  );
+}
+
+function askTool(agent: Agent): Tool {
+  const text = () => z.string().trim().min(1);
+  return tool(
+    "ask_about_conditions",
+    "Let the user decide about conditions that you can't verify in any way: open what is missing, look themselves, or drop them",
+    z.strictObject({
+      conditions: z.array(z.string()).min(1).describe("Their what, for one reason"),
+      why: text().describe("What is in the way, in the user's language"),
+      tried: z.array(text()).min(1).describe("What came of each other attempt"),
+      look: text().optional().describe("Where the user can look, and for what"),
+      needs: text().optional().describe("Site or full path of the folder that your commands would need"),
+    }),
+    async ({ conditions, needs: target, ...about }, { chatId }) => {
+      const kind = target && isAbsolute(expandHome(target)) ? "folder" : "site";
+      await agent.askAbout(chatId, conditions, { ...about, ...(target && { needs: { kind, target } }) });
+      return "The user has it on a card, so don't repeat it. End your reply: say that the work isn't done, and what is";
     },
   );
 }

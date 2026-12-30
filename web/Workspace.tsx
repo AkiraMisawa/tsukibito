@@ -248,6 +248,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       );
     }
     if (place.kind === "standards") return <StandardsPage />;
+    // Only the chats tell whether this one stands beside another, as in a project. It would jump there.
+    if (place.kind === "chat" && !isLoaded && !problem) return null;
     if (chat?.request?.review) {
       return (
         <ReviewPage

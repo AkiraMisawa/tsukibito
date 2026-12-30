@@ -34,7 +34,7 @@ export function ConditionBox({ list, chatId, name, running, shown, onShow, onAdd
     <section className="condition-box" aria-label={texts.title}>
       <p className="dim small">
         <span>{texts.title}</span>
-        <span>{texts.verified(verified, wanted.length)}</span>
+        {wanted.length > 0 && <span>{texts.verified(verified, wanted.length)}</span>}
       </p>
       <ul>
         {wanted.map((condition) => {
@@ -48,7 +48,7 @@ export function ConditionBox({ list, chatId, name, running, shown, onShow, onAdd
               <small>
                 {standing === "open" && describe(condition)}
                 {standing === "outdated" && texts.changedSince}
-                {(standing === "verified" || standing === "failed") && condition.evidence!.at(-1)!.said}
+                {(standing === "verified" || standing === "failed") && (condition.evidence!.at(-1)!.said || texts.evidence.looked)}
               </small>
             </li>
           );
@@ -126,10 +126,12 @@ type PaneProps = {
   onChange?: (change: { what: string } | { how: string }) => Promise<boolean>;
   onDrop: () => void;
   onClose: () => void;
+  /** Set while the user is asked to look themselves. `what` they should look at, if somebody has said it */
+  look?: { what?: string; onLook: (id: string, seen: { holds: boolean; said: string }) => Promise<boolean> };
 };
 
 /** One of them, beside the conversation, with what shows whether it holds */
-export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClose }: PaneProps) {
+export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClose, look }: PaneProps) {
   const texts = useTexts().conditions;
   const describe = useDescription(name);
   const { id, what, how = "", evidence = [] } = condition;
@@ -174,7 +176,8 @@ export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClo
           <>
             <h3>{what}</h3>
             <p className="dim small">{describe(condition)}</p>
-            {onChange && (
+            {look && <Looking place={`${place} seen`} what={look.what} onLook={(seen) => look.onLook(id, seen)} />}
+            {onChange && !look && (
               <div className="choices">
                 <button type="button" className="plain" onClick={() => setWriting("what")}>
                   {texts.rewrite}
@@ -187,12 +190,51 @@ export function ConditionPane({ condition, chatId, name, onChange, onDrop, onClo
                 </button>
               </div>
             )}
-            {evidence.length === 0 && <p className="dim">{onChange ? texts.evidence.later : texts.evidence.none}</p>}
+            {evidence.length === 0 && !look && <p className="dim">{onChange ? texts.evidence.later : texts.evidence.none}</p>}
             <EvidenceList evidence={evidence} name={name} />
           </>
         )}
       </div>
     </aside>
+  );
+}
+
+type LookingProps = {
+  place: string;
+  what?: string;
+  /** Says whether it was saved */
+  onLook: (seen: { holds: boolean; said: string }) => Promise<boolean>;
+};
+
+/** The user looks themselves whether a condition holds. */
+function Looking({ place, what, onLook }: LookingProps) {
+  const texts = useTexts().conditions.look;
+  const { value: said, set: setSaid, finish } = useUnfinished(place, "");
+  const [saving, setSaving] = useState(false);
+
+  async function save(holds: boolean) {
+    setSaving(true);
+    if (await onLook({ holds, said: said.trim() })) finish();
+    setSaving(false);
+  }
+
+  return (
+    <section className="looking" aria-label={texts.title}>
+      <h4>{texts.title}</h4>
+      {what && <p>{what}</p>}
+      <label>
+        <span className="dim small">{texts.what}</span>
+        <input type="text" maxLength={MAX_CONDITION} value={said} onChange={({ target }) => setSaid(target.value)} />
+      </label>
+      <div className="choices">
+        <button type="button" className="main" disabled={saving} onClick={() => void save(true)}>
+          {texts.holds}
+        </button>
+        <button type="button" disabled={saving} onClick={() => void save(false)}>
+          {texts.fails}
+        </button>
+      </div>
+    </section>
   );
 }
 

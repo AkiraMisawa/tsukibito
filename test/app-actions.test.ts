@@ -32,6 +32,7 @@ const CLOSED = {
     "POST /api/chats/:id/approvals/:approvalId/words",
     "POST /api/chats/:id/inquiry",
     "DELETE /api/chats/:id/inquiry/:inquiryId",
+    "POST /api/chats/:id/conditions/:condition/evidence",
     "POST /api/chats/:id/merge",
     "POST /api/chats/:id/offer",
     "POST /api/chats/:id/stopped-steps",
