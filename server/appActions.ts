@@ -77,7 +77,9 @@ export class AppActions {
   describe(words = ""): string {
     const fitting = this.#lines(words);
     const how = "What else the app can do. Give one to `more` in `to`, with an id or words from the name in place of :id, and its JSON in `value`. Write only what the user has said, in their language";
-    return [how, ...(fitting.length > 0 ? fitting : this.#lines())].join("\n");
+    if (fitting.length > 0) return [how, ...fitting].join("\n");
+    const missing = `Nothing here has "${words}" in it. What isn't below either is up to the user: link the page of the app`;
+    return [missing, how, ...this.#lines()].join("\n");
   }
 
   #lines(words = ""): string[] {

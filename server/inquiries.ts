@@ -21,7 +21,7 @@ const inquirySchema = z.strictObject({
           label: z.string(),
           effect: z.string().optional(),
           values: z.array(z.string()).optional().describe("Its other cells"),
-          recommended: z.boolean().optional(),
+          recommended: z.boolean().optional().describe("Exactly one, in a table any"),
         }),
       ),
       columns: z
