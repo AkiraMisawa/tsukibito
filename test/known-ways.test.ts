@@ -5,7 +5,7 @@ import { describeKnownWays, KnownWays } from "../server/knownWays.ts";
 import type { KnownWay } from "../shared/knownWays.ts";
 import { startFakeForge, type FakeForge } from "./fake-forge.ts";
 import { addExpert, write } from "./folders.ts";
-import { app, createChat, FIRST, get, home, host, ORIGIN, post, put, restartWith, watchUntil } from "./harness.ts";
+import { app, createChat, get, home, host, ORIGIN, put, restartWith, watchUntil } from "./harness.ts";
 import { propose, say } from "./published.ts";
 import { begin, CUT, REST, run, search, setPrice, verify, work } from "./verified.ts";
 
@@ -27,10 +27,7 @@ async function change(forge: FakeForge, decision: "once" | "deny" = "once"): Pro
   setPrice("2");
   const show = (what: string, text: string) => [run(search(text)), verify(what, { commands: [search(text)] })];
   await restartWith({ words: ["ok"], calls: [...show(CUT, "2"), ...show(REST, "three"), propose(CHANGE)] });
-  await post(`/api/chats/${id}/messages`, { text: "Go", model: FIRST });
-  const { approvals } = await watchUntil(id, (state) => state.approvals.length > 0);
-  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision });
-  await conditionsOf(id);
+  await say(id, "Go", decision);
   return id;
 }
 
