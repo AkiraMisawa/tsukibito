@@ -16,6 +16,7 @@ import type {
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Checkup } from "../shared/checkups.ts";
+import type { EvidenceDetails } from "../shared/conditions.ts";
 import type { Improvement, ProposalAnswer } from "../shared/improvements.ts";
 import type { PagePart, Reply } from "../shared/inquiries.ts";
 import type { Language } from "../shared/locales/index.ts";
@@ -712,8 +713,14 @@ export async function addCondition(chatId: string, what: string): Promise<void> 
   await send("POST", `/api/chats/${chatId}/conditions`, { what });
 }
 
-export async function rewriteCondition(chatId: string, condition: string, what: string): Promise<void> {
-  await send("PUT", `/api/chats/${chatId}/conditions/${condition}`, { what });
+/** Says one in other words, or how it has to be verified */
+export async function changeCondition(chatId: string, condition: string, change: { what: string } | { how: string }): Promise<void> {
+  await send("PUT", `/api/chats/${chatId}/conditions/${condition}`, change);
+}
+
+/** `id` is that of an `Evidence` */
+export async function fetchEvidence(id: string): Promise<EvidenceDetails> {
+  return (await request(`/api/evidence/${id}`)).json();
 }
 
 export async function dropCondition(chatId: string, condition: string): Promise<void> {

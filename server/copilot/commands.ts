@@ -3,6 +3,8 @@ import type { CommandRun } from "../engine.ts";
 
 /** What the SDK adds when it takes the sandbox for the cause. The model gives up because of it. */
 const SDK_NOTE = /\n?<this failure may be caused by the active sandbox policy[^>]*>/;
+/** What it adds to each output for the model. The app gets the exit code by itself, and the output as the command wrote it. */
+const SDK_ENDING = /\n?<shellId: \S+ completed with exit code \d+>\s*$/;
 const NOTE =
   "<The sandbox may have stopped this. Find out what was missing, and look for a way that stays inside it. If there is none, use ask_for_access if you have it, or say in your answer what is missing>";
 
@@ -45,7 +47,8 @@ export function commandHooks(afterCommand: (run: CommandRun) => Promise<string |
     const output = text.replace(SDK_NOTE, "");
     const { command, begunAt: since } = started;
     const seconds = since === undefined ? undefined : (Date.now() - since) / 1000;
-    const run = { command, sandboxed: started.sandboxed, output, exitCode: ended.exitCode, seconds };
+    const written = output.replace(SDK_ENDING, "");
+    const run = { command, sandboxed: started.sandboxed, output: written, exitCode: ended.exitCode, seconds };
     const note = (await afterCommand(run)) ?? (output === text ? null : NOTE);
     return note === null ? undefined : { modifiedResult: { ...toolResult, textResultForLlm: `${output}\n${note}` } };
   };

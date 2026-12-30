@@ -919,7 +919,7 @@ li:nth-child(3n) .eyes {
   font-weight: 600;
 }
 
-:is(.steps, .trial-box) .mark {
+:is(.steps, .trial-box, .condition-box) .mark {
   margin: 0.05rem 0 0;
 }
 
@@ -966,16 +966,34 @@ li:nth-child(3n) .eyes {
   margin-left: calc(2rem + 10px);
 }
 
+.condition-box > p:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
 .condition-box li {
   display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  gap: 0 8px;
   padding: 3px 0;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .condition-box small {
+  grid-column: 2;
   color: var(--dim);
   font-size: var(--small);
+}
+
+.condition-box .failed small {
+  color: var(--alert);
+}
+
+.condition-box .outdated small {
+  color: var(--wait);
 }
 
 .condition-box form {
@@ -1000,6 +1018,10 @@ li:nth-child(3n) .eyes {
   margin: 4px 0 0;
 }
 
+.panel.beside.condition {
+  --width: var(--pane-width, 30rem);
+}
+
 .panel.condition h3 {
   margin: 0 0 4px;
   font-size: 1rem;
@@ -1009,6 +1031,62 @@ li:nth-child(3n) .eyes {
 
 .panel.condition .scroll > p {
   margin: 0 0 8px;
+}
+
+.condition dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 14px;
+  margin: 12px 0 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--rule);
+  font-size: var(--small);
+  line-height: 1.6;
+}
+
+.condition dt {
+  color: var(--dim);
+}
+
+.condition dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.condition dd.bad {
+  color: var(--alert);
+}
+
+.condition h4 {
+  margin: 16px 0 2px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.condition pre {
+  max-height: 24rem;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--corner);
+  background: var(--side);
+  font-size: var(--small);
+  line-height: 1.6;
+  overflow: auto;
+}
+
+.condition .scroll img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--edge);
+}
+
+.condition details {
+  margin-top: 16px;
+}
+
+.condition .scroll > p:last-child {
+  margin-top: 16px;
 }
 
 /* The current one, above the input */

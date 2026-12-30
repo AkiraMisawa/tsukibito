@@ -58,14 +58,14 @@ test("steps are taken until one fails", { tags: ["WEB-5"] }, async () => {
 test("only the latest pictures are kept", { tags: ["WEB-13"] }, () => {
   const pictures = new LatestPictures();
   for (let number = 1; number <= 41; number++) expect(pictures.add(Buffer.from(`${number}`))).toBe(number);
-  expect([1, 2, 41, 42].map((number) => pictures.get(number)?.toString())).toEqual([undefined, "2", "41", undefined]);
+  expect([1, 2, 41, 42].map((number) => pictures.get(number)?.png.toString())).toEqual([undefined, "2", "41", undefined]);
 });
 
 test("the pictures of the page have numbers", { tags: ["WEB-13"] }, async () => {
   let picture = async () => Buffer.from("now");
   const { apps, use } = await startWebApp({ open: async (reach) => ({ ...(await openView(reach)), picture: () => picture() }) });
   expect((await use([])).text).toMatch(/This was picture 2\.$/);
-  expect(apps.pictureOf("one", 2)?.toString()).toBe("now");
+  expect(apps.pictureOf("one", 2)?.png.toString()).toBe("now");
   // The system can refuse one, which is no reason to end the work.
   picture = () => Promise.reject(new Error("No picture"));
   expect((await use(["press Plain"])).text).toMatch(/plain pressed(?!.*picture)/s);
