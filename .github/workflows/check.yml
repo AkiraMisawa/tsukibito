@@ -19,8 +19,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest] # macOS has mac.yml
+        # The tests take twice as long on Windows, so three computers share them there. None of the three
+        # sees all tests, so only Linux checks SPEC.md and how many lines run.
         # A pull request also repeats the tests that it changes, so that none gets in that sometimes fails.
-        script: ${{ fromJSON(github.event_name == 'pull_request' && '["test", "test:changed"]' || '["test"]') }}
+        script: [test, test -- --shard=1/3, test -- --shard=2/3, test -- --shard=3/3, "test:changed"]
+        exclude:
+          - { os: windows-latest, script: test }
+          - { os: ubuntu-latest, script: test -- --shard=1/3 }
+          - { os: ubuntu-latest, script: test -- --shard=2/3 }
+          - { os: ubuntu-latest, script: test -- --shard=3/3 }
+          - { script: "${{ github.event_name != 'pull_request' && 'test:changed' || '' }}" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -42,6 +50,14 @@ jobs:
           if [ -f $profile ]; then sudo apparmor_parser --remove $profile; fi
           # The tests of the sandbox are skipped if this fails.
           bwrap --ro-bind / / --dev /dev --proc /proc --unshare-net unshare --map-root-user true
+      # About half of the time on Windows goes into Git, which the tests start about 40,000 times. The git.exe
+      # on the PATH only starts the real one, and C: is slower than the drive of the workspace. Without both,
+      # the tests that use Git a lot take a fifth less.
+      - name: Make Git quicker
+        if: runner.os == 'Windows'
+        run: |
+          (Resolve-Path "$(git --exec-path)/../../bin").Path >> $env:GITHUB_PATH
+          "TEMP=$env:RUNNER_TEMP", "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - run: npm ci
       # Its first start on a fresh computer has taken longer than a test has time, on Windows over 30 seconds.
       - name: Start Chrome once
