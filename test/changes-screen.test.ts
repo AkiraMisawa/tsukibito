@@ -1,5 +1,4 @@
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Locator } from "playwright-core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -9,35 +8,11 @@ import { en } from "../shared/locales/en.ts";
 import { FileList } from "../web/ChangesPane.tsx";
 import { describeActivity } from "../web/requests.ts";
 import { message, open, page, person, readyToSend } from "./browser.ts";
+import { copy, edit, lines, OPEN, openCopy, opener, pane, part, show } from "./changed-copy.ts";
 import type { Call } from "./fake-azure.ts";
-import { copies, startFakeForge } from "./fake-forge.ts";
-import { azure, createChat, post, restartWith } from "./harness.ts";
-import { addDeveloper, say } from "./published.ts";
-
-const OPEN: Call = { name: "open_repository", args: { repository: "pricer" } };
-const lines = (count: number, change: Record<number, string> = {}) =>
-  Array.from({ length: count }, (_, index) => `${change[index + 1] ?? `line ${index + 1}`}\n`).join("");
-
-/** A file in the copy of the first request */
-const copy = (...path: string[]) => join(copies()[0]!, ...path);
-const pane = () => page.getByRole("complementary", { name: "Changes" });
-/** A file with its differences */
-const part = (name: string) => pane().locator("details").filter({ hasText: name });
-const opener = () => page.locator("footer").getByRole("button", { name: /changed file/ });
-
-/** Opens the conversation of an expert that has a copy of these files. */
-async function openCopy(files: Record<string, string>): Promise<string> {
-  addDeveloper(await startFakeForge({ files }));
-  await restartWith({ words: ["ok"], calls: [OPEN] });
-  const id = await createChat({ expert: "dev" });
-  await say(id);
-  return id;
-}
-
-async function show(id: string): Promise<void> {
-  await open();
-  await page.evaluate((id) => (location.hash = `#${id}`), id);
-}
+import { startFakeForge } from "./fake-forge.ts";
+import { azure, post, restartWith } from "./harness.ts";
+import { addDeveloper } from "./published.ts";
 
 test("the user reads what is different beside the conversation", { tags: ["DEV-31", "SCREEN-10"] }, async () => {
   const id = await openCopy({ "src/price.py": lines(40), "old.txt": "old\n" });
@@ -109,10 +84,6 @@ test("what is written comes into view until the user reads something else", { ta
   await restartWith({ words: [] });
   const all = Object.fromEntries(Array.from({ length: 80 }, (_, index) => [index + 1, `new ${index + 1}`]));
   for (const name of names) writeFileSync(copy(name), lines(80, all));
-  const edit = (name: string, line: string): Call => ({
-    name: "edit",
-    args: { path: copy(name), old_str: `${line}\n`, new_str: `changed ${line}\n` },
-  });
   const finish = Promise.withResolvers<void>();
   /** Has the expert make a change, and holds the end of its reply. */
   const begin = async (call: Call) => {
@@ -228,7 +199,7 @@ test("the conversation and the list name the file that is being written", { tags
   // It can be several files at once.
   expect(describe({ tool: "apply_patch" })).toBe("Writing files");
 
-  const files = ["price.py", "src/price.py"].map((path): ChangedFile => ({ path, added: 1, removed: 0, state: "changed", texts: null }));
+  const files = ["price.py", "src/price.py"].map((path): ChangedFile => ({ path, added: 1, removed: 0, count: 1, state: "changed", texts: null }));
   const marked = (writing: string | undefined) => {
     const copies = [{ repository: "pricer", files }];
     const list = renderToStaticMarkup(createElement(FileList, { copies, writing, onChoose() {} }));

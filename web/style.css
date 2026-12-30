@@ -344,13 +344,10 @@ button.icon.main {
   align-self: start;
 }
 
-/* The number that opens it, while the key for it is held */
-.person[data-number]::before {
-  content: attr(data-number) / "";
+/* The key that opens it, while the other key for it is held */
+:is([data-number], [data-hint])::before {
   position: absolute;
   z-index: 1;
-  top: 2px;
-  left: 2px;
   min-width: 1.3rem;
   border-radius: var(--corner-small);
   background: var(--ink);
@@ -359,6 +356,20 @@ button.icon.main {
   font-weight: 600;
   line-height: 1.3rem;
   text-align: center;
+}
+
+.person[data-number]::before {
+  content: attr(data-number) / "";
+  top: 2px;
+  left: 2px;
+}
+
+.made-item[data-hint]::before {
+  content: attr(data-hint) / "";
+  top: calc(50% - 0.65rem);
+  left: 5px;
+  box-sizing: border-box;
+  padding: 0 0.2rem;
 }
 
 .person:hover,
@@ -2876,11 +2887,17 @@ footer.sending {
   text-align: center;
 }
 
+.changes {
+  --keys: 2rem;
+}
+
 .changes > .differences {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* What covers the lines: the name of the file, and what the keys do */
+  scroll-padding: var(--control) 0 var(--keys);
   overscroll-behavior: contain;
 }
 
@@ -2888,6 +2905,59 @@ footer.sending {
   .changes > .differences {
     scroll-behavior: smooth;
   }
+}
+
+.changes > .differences:focus-visible {
+  outline-offset: -2px;
+}
+
+/* The marked line shows it already. */
+.changes > .differences:has(+ .keys:not([hidden])) {
+  outline: none;
+}
+
+.changes .differences > div {
+  padding-bottom: var(--keys);
+}
+
+.changes > .keys {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  height: var(--keys);
+  padding: 0 16px;
+  overflow: hidden;
+  border-top: 1px solid var(--rule);
+  background: var(--side);
+  color: var(--dim);
+  font-size: var(--small);
+  line-height: calc(var(--keys) - 1px);
+  white-space: nowrap;
+}
+
+.changes > .keys[hidden] {
+  display: none;
+}
+
+.change-number {
+  color: var(--dim);
+  font-size: var(--small);
+  white-space: nowrap;
+}
+
+.change-number input {
+  box-sizing: content-box;
+  min-height: 0;
+  padding: 1px 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--corner-small);
+  background: var(--card);
+  text-align: center;
+  font: inherit;
+  color: var(--ink);
 }
 
 .changes .differences details {
@@ -3839,6 +3909,7 @@ a.topic-link:hover {
 }
 
 .made-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;

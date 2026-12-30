@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
+import { flushSync } from "react-dom";
 import { useNarrow } from "./useNarrow.ts";
 import { useShortcut } from "./useShortcut.ts";
 
@@ -52,6 +53,13 @@ export function usePane(address: string, isNamed: boolean | undefined, stays: bo
     stays || isNamed
       ? { isOpen, toggle: () => setOpen(!isOpen), uncover: () => isOver && setOpen(false) }
       : null;
-  useShortcut("pane", pane && pane.toggle);
+  useShortcut("pane", pane && (() => press(pane.toggle)));
   return pane;
+}
+
+function press(toggle: () => void) {
+  const isInside = document.activeElement?.closest(".half.pane");
+  flushSync(toggle);
+  // Whoever was in it goes on in the message of the page.
+  if (isInside) document.querySelector<HTMLElement>(".half:not(.pane) .composer textarea")?.focus();
 }

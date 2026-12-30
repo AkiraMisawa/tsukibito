@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { expect, test, vi } from "vitest";
 import { CopyWatch } from "../server/copyWatch.ts";
-import type { Activity, ChangedCopy, ChangedText, ChatState } from "../shared/chat.ts";
+import type { Activity, ChangedCopy, ChangedText, ChatState, Compared } from "../shared/chat.ts";
 import type { Call } from "./fake-azure.ts";
 import { copies, startFakeForge } from "./fake-forge.ts";
 import { JAPANESE_TEXT, JAPANESE_TEXT_IN_SHIFT_JIS } from "./multilingual.ts";
@@ -31,10 +31,10 @@ const seen = async (id: string, isSo: (changes: ChangedCopy[]) => boolean) =>
 
 const textsOf = (id: string, { before, after }: ChangedText) => {
   const hashes = Object.entries({ before, after }).flatMap(([name, hash]) => (hash ? `${name}=${hash}` : []));
-  return get<ChangedText | null>(`/api/chats/${id}/changes/pricer?${hashes.join("&")}`);
+  return get<Compared | null>(`/api/chats/${id}/changes/pricer?${hashes.join("&")}`);
 };
 
-test("whoever looks sees what an expert has changed, without a model", { tags: ["DEV-31"] }, async () => {
+test("whoever looks sees what an expert has changed, without a model", { tags: ["DEV-31", "DEV-37"] }, async () => {
   const id = await openCopy({ "price.txt": "one\ntwo\nthree\n", "old.txt": "old\n", "same.txt": "same\n" });
   // Nobody looks until all of it is there.
   await restartWith({ words: [] });
@@ -49,16 +49,21 @@ test("whoever looks sees what an expert has changed, without a model", { tags: [
   expect(change).toMatchObject({
     repository: "pricer",
     files: [
-      { path: "data/names.csv", removed: 0, state: "added", texts: { before: null } },
-      { path: "data/raw.bin", added: 0, removed: 0, state: "added", texts: null },
-      { path: "old.txt", added: 0, removed: 1, state: "deleted", texts: { after: null } },
-      { path: "price.txt", added: 2, removed: 1, state: "changed" },
+      { path: "data/names.csv", removed: 0, count: 1, state: "added", texts: { before: null } },
+      { path: "data/raw.bin", added: 0, removed: 0, count: 0, state: "added", texts: null },
+      { path: "old.txt", added: 0, removed: 1, count: 1, state: "deleted", texts: { after: null } },
+      { path: "price.txt", added: 2, removed: 1, count: 2, state: "changed" },
     ],
   });
   const [names, , old, price] = change!.files.map(({ texts }) => texts!);
-  expect(await textsOf(id, price!)).toEqual({ before: "one\ntwo\nthree\n", after: "one\n2\nthree\nfour\n" });
-  expect(await textsOf(id, old!)).toEqual({ before: "old\n", after: null });
-  expect(await textsOf(id, names!)).toEqual({ before: null, after: JAPANESE_TEXT });
+  expect(await textsOf(id, price!)).toEqual({
+    before: "one\ntwo\nthree\n",
+    after: "one\n2\nthree\nfour\n",
+    // The texts have the rest.
+    hunks: "@@ -1,3 +1,4 @@\n \n-\n+\n \n+\n",
+  });
+  expect(await textsOf(id, old!)).toEqual({ before: "old\n", after: null, hunks: null });
+  expect(await textsOf(id, names!)).toEqual({ before: null, after: JAPANESE_TEXT, hunks: null });
 
   // One that would keep the screen busy isn't shown.
   writeFileSync(copy("long.txt"), "0123456789\n".repeat(100_000));

@@ -158,6 +158,7 @@ test("the user chooses the keys of the shortcuts", { tags: ["SCREEN-26"] }, asyn
     ["ControlOrMeta+c", "already does something else"],
     ["ControlOrMeta+1", "already does something else"],
     ["ControlOrMeta+.", 'belongs to "Pane on the right"'],
+    ["ControlOrMeta+d", 'belongs to "Changes of an expert"'],
   ] as const) {
     await press.press(keys);
     await own.getByRole("alert").getByText(reason).waitFor();
