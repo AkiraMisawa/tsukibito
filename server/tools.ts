@@ -10,7 +10,7 @@ import { stepSchema } from "./appDesk.ts";
 import { isIncoming, withAttached } from "./appMessages.ts";
 import { attachmentTool } from "./attachmentTool.ts";
 import { browserTools, webAppTools } from "./browserTools.ts";
-import { conditionTool } from "./conditionTools.ts";
+import { conditionTools } from "./conditionTools.ts";
 import type { Tool, ToolOutput } from "./engine.ts";
 import { describeDraft, draftSchema, type ExpertProfile } from "./experts.ts";
 import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
@@ -270,7 +270,7 @@ export function requestTools(
       : []),
     ...(workspace
       ? [
-          conditionTool(agent, id, others.map((other) => other.id)),
+          ...conditionTools(agent, id, others.map((other) => other.id)),
           ...repositoryTools(agent, repositories, workspace.id),
           ...webAppTools(agent, repositories, workspace),
           ...pullRequestTools(agent),

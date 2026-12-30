@@ -9,7 +9,7 @@ import { fetchProjectFiles, fetchWeek } from "./api.ts";
 import { copy, copyShown } from "./copying.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { chatLink, weekLink } from "./place.ts";
-import { Mark } from "./State.tsx";
+import { FailedMark } from "./State.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
 import type { Overview } from "./useOverview.ts";
 import { EndedList, LeftList } from "./WeekItems.tsx";
@@ -201,7 +201,7 @@ function Stopped({ automatic }: { automatic: WeekRuns[] }) {
         const name = texts.onDay(nameWeekday(dayOf(at), language), title);
         return (
           <li key={at + title}>
-            <Mark look="failed" label={texts.stopped} />
+            <FailedMark label={texts.stopped} />
             <div>
               {chatId ? <a href={chatLink(chatId)}>{name}</a> : <b>{name}</b>}
               <p>{problem ? explain(allTexts, problem) : allTexts.project.list.stopped}</p>

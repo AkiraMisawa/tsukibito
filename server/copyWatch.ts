@@ -1,18 +1,21 @@
 import type { ChangedCopy } from "../shared/chat.ts";
 
+/** A copy as it is now. See `ChangedFiles` */
+export type ComparedCopy = ChangedCopy & { tree: string; isChanged: boolean };
+
 /**
  * Finds out what is different in the copies of conversations, one comparison at a time for each of
  * them. Commands and edits can end faster than Git compares a large repository.
  */
 export class CopyWatch {
-  readonly #compare: (chatId: string) => Promise<ChangedCopy[]>;
-  readonly #show: (chatId: string, changes: ChangedCopy[]) => void;
+  readonly #compare: (chatId: string) => Promise<ComparedCopy[]>;
+  readonly #show: (chatId: string, copies: ComparedCopy[]) => void;
   /** What is being compared. `again` is whether something has changed since that began */
   readonly #running = new Map<string, { again: boolean; ended: Promise<void> }>();
 
   constructor(
-    compare: (chatId: string) => Promise<ChangedCopy[]>,
-    show: (chatId: string, changes: ChangedCopy[]) => void,
+    compare: (chatId: string) => Promise<ComparedCopy[]>,
+    show: (chatId: string, copies: ComparedCopy[]) => void,
   ) {
     this.#compare = compare;
     this.#show = show;

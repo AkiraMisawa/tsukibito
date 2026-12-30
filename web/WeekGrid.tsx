@@ -5,7 +5,7 @@ import { Grid, type Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { usePeople } from "./people.ts";
 import { chatLink } from "./place.ts";
-import { Mark, StateMark } from "./State.tsx";
+import { FailedMark, StateMark } from "./State.tsx";
 import { describeStart, weekdayNames } from "./triggerTexts.ts";
 import { dayOf } from "./weekTexts.ts";
 
@@ -48,7 +48,7 @@ export default function WeekGrid({ monday, automatic }: Props) {
             const worst = worstOf(runs);
             if (!worst) return null;
             const { state, chatId } = worst;
-            const mark = state === "stopped" ? <Mark look="failed" label={nameState(state)} /> : <StateMark state={state} />;
+            const mark = state === "stopped" ? <FailedMark label={nameState(state)} /> : <StateMark state={state} />;
             const shown = <>{mark}{runs.length > 1 && runs.length}</>;
             // The grid leaves clicks on elements of this class alone.
             return chatId ? <a className="run ex-interactive" tabIndex={-1} href={chatLink(chatId)}>{shown}</a> : <span className="run">{shown}</span>;

@@ -10,6 +10,9 @@ function inMinutes(seconds: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
+/** Seconds, with a decimal if there are few */
+export const toShort = (seconds: number) => (seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds)));
+
 /** Every sentence the user can see. Other locales follow this shape. */
 export const en = {
   languageName: "English",
@@ -191,6 +194,7 @@ export const en = {
     start_web_app: "Starting the web app",
     use_browser: "Using the browser",
     show_trials: "Listing what it has tried",
+    verify_condition: "Showing what it has verified",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
     begin_on_comments: "Setting up automatic work",
@@ -314,14 +318,42 @@ export const en = {
     example: "Such as: prices for 10 years stay the same",
     addThis: "Add",
     rewrite: "Rewrite",
+    /** Lets the user say how the condition has to be verified */
+    changeWay: "Say how to verify it",
+    /** Names the field for that */
+    way: "How to verify it",
     drop: "Drop this condition",
     close: "Close",
+    verified: (count: number, all: number) => `Verified ${count}/${all}`,
+    standings: { open: "Not verified yet", outdated: "To verify again", failed: "Doesn't hold", verified: "Verified" },
+    changedSince: "Something has changed since, so it has to be verified again",
     /** In place of how a condition is verified */
     howLater: (name: string) => `${name} decides how to verify it`,
+    yourWay: (how: string) => `Your way: ${how}`,
     toldLater: (name: string) => `${name} hears of your changes with your next message.`,
     /** Who wants it */
     fromUser: "your request",
     fromExpert: (name: string) => `idea of ${name}`,
+    /** What shows whether a condition holds */
+    evidence: {
+      title: "Evidence",
+      later: "The evidence appears here once it is verified.",
+      none: "There is no evidence.",
+      result: "Result",
+      holds: "Holds",
+      fails: "Doesn't hold",
+      outdated: (result: string) => `${result}. It doesn't count any more, because something has changed since`,
+      at: "Verified at",
+      said: (name: string) => `In the words of ${name}`,
+      ended: (exitCode: number, seconds?: number) =>
+        [exitCode === 0 ? "Ended well" : `Failed with exit code ${exitCode}`, ...(seconds === undefined ? [] : [`${toShort(seconds)} s`])].join(" · "),
+      cut: "only the end of the output",
+      noOutput: "It wrote nothing.",
+      picture: "The page at that moment",
+      earlier: (time: string) => `Before, at ${time}`,
+      keptByApp: "The app has kept the commands, their outputs and the pictures itself as they ran.",
+      gone: "The details are no longer there.",
+    },
   },
   checks: {
     /** Below the conversation */
@@ -392,6 +424,8 @@ export const en = {
     replyTo: (name: string) => `Reply to ${name}`,
     quote: "Quote and reply",
     direct: (name: string) => `Goes straight to ${name}.`,
+    /** `name` is null for tsukibito */
+    corrects: (name: string | null) => `The app corrects the diagram itself. What needs more than that goes to ${name ?? "tsukibito"}.`,
     toManager: "Goes to tsukibito, who asks the experts if necessary.",
     sendToManager: "Send it to tsukibito",
     sendDirectly: (name: string) => `Send it to ${name}`,
@@ -401,6 +435,20 @@ export const en = {
   parts: {
     add: "Add to message",
     remove: (name: string) => `Take ${name} out of the message`,
+    /** What is called the same in other diagrams */
+    alike: (names: string[], diagrams: number) =>
+      `${names.join(", ")} in ${diagrams === 1 ? "another diagram" : `${diagrams} other diagrams`}`,
+    count: (count: number) => `${count} in the message`,
+    write: "Say what to change",
+  },
+
+  /** What a small model does with words about diagrams */
+  corrected: {
+    working: "Correcting the diagram…",
+    tokens: (count: string) => `${count} tokens`,
+    undo: "Undo",
+    undone: "Undone.",
+    pass: (name: string) => `Have ${name} do it`,
   },
 
   /** Of a change, before the user allows it */
@@ -1626,6 +1674,11 @@ export const en = {
       directions: { fit: "As it fits", right: "Left to right", down: "Top to bottom" },
       size: "Size of the text",
       sizes: { small: "Small text", medium: "Medium text", large: "Large text" },
+      press: "Press a part, an arrow or the name of a stage to say what should change.",
+      /** For those who can't see that it is no part */
+      stage: (name: string) => `Stage ${name}`,
+      /** Only with a mouse */
+      pull: "Or pull a frame around several parts.",
       empty: "There is nothing to draw in this file.",
       leftOut: (line: number, reason: string, text: string) => `Line ${line} is left out: ${reason}. “${text}”`,
       reasons: {

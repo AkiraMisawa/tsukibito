@@ -347,7 +347,8 @@ test("the app hears of commands that have ended, and the model what the app says
     return said && (said.modifiedResult as { textResultForLlm: string }).textResultForLlm;
   };
   expect(await copilot({ command: "a" }, "no a", 127)).toBe("no a\nRun it again");
-  await copilot({ command: "a" }, "no a", 127, false);
+  const ending = "<shellId: 0 completed with exit code 127>";
+  expect(await copilot({ command: "a" }, `no a\n${ending}`, 127, false)).toBe(`no a\n${ending}\nRun it again`);
   // This one goes on in the background until its output is read.
   vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());

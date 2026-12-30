@@ -1,5 +1,5 @@
 // Decides where everything in a diagram stands. It knows nothing of the screen, so that it can be tested with any diagram.
-import type { Diagram, DiagramArrow, DiagramLook, DiagramPart } from "../shared/diagram.ts";
+import type { Diagram, DiagramArrow, DiagramLook, DiagramPart, DiagramStage } from "../shared/diagram.ts";
 
 export type TextKind = "name" | "note" | "tech" | "says" | "stage";
 
@@ -35,7 +35,7 @@ export type Layout = {
   height: number;
   direction: "right" | "down";
   /** The name of each stage and the line beside its parts */
-  stages: { label: PlacedText; band: [Point, Point] }[];
+  stages: { stage: DiagramStage; label: PlacedText; band: [Point, Point] }[];
   parts: PlacedPart[];
   arrows: PlacedArrow[];
 };
@@ -50,6 +50,15 @@ const EXTRAS = [0, 20, 45, 80, 130];
 const LINE = 1.5;
 /** Where the stack of a part that is there several times shows behind it */
 export const STACK = 4;
+
+/** What a frame takes that the user pulls: the parts that lie in it as a whole, and arrows only if there is no part */
+export function takenBy(frame: Box, { parts, arrows }: Layout): { parts: PlacedPart[]; arrows: PlacedArrow[] } {
+  const holds = ({ x, y, width = 0, height = 0 }: Point & Partial<Box>) =>
+    x >= frame.x && y >= frame.y && x + width <= frame.x + frame.width && y + height <= frame.y + frame.height;
+  const taken = parts.filter(holds);
+  if (taken.length > 0) return { parts: taken, arrows: [] };
+  return { parts: [], arrows: arrows.filter(({ label, lines }) => (label ? holds(label) : lines.some(({ points }) => points.every(holds)))) };
+}
 
 /** Lays a diagram out in the direction that the look names, or in the one that fits into a room of this width. */
 export function layOut(diagram: Diagram, look: DiagramLook, measure: Measure, room: number): Layout {
@@ -571,16 +580,16 @@ class Placing {
       width: Math.ceil(Math.max(0, ...right, ...points.map(({ x }) => x), ...(this.#isDown ? [] : this.#headings(names))) + STACK),
       height: Math.ceil(Math.max(0, ...bottom, ...points.map(({ y }) => y)) + STACK),
       direction: this.#isDown ? "down" : "right",
-      stages: stages.map(({ name }, index) => {
+      stages: stages.map((stage, index) => {
         const { along, long } = this.#stages[index]![0]!;
         const size = this.#sizes.stage;
-        const text = { text: name, size, kind: "stage" as const };
+        const text = { text: stage.name, size, kind: "stage" as const };
         if (this.#isDown) {
           const x = head - 10 * scale;
-          return { label: { ...text, x: 0, y: along + size * 1.1 }, band: [{ x, y: along }, { x, y: along + long }] };
+          return { stage, label: { ...text, x: 0, y: along + size * 1.1 }, band: [{ x, y: along }, { x, y: along + long }] };
         }
         const y = size * LINE;
-        return { label: { ...text, x: along, y: size }, band: [{ x: along, y }, { x: along + long, y }] };
+        return { stage, label: { ...text, x: along, y: size }, band: [{ x: along, y }, { x: along + long, y }] };
       }),
       parts,
       arrows: placed,

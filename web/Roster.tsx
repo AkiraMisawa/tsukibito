@@ -215,7 +215,7 @@ export function Roster({ overview, place, current, currentProject, usage, onNavi
       <div className="foot">
         <a href={pageLink("usage")}>
           <span className="dim">{texts.monthUsage}</span>
-          <b>{formatSpent(spent(usage), allTexts, language)}</b>
+          <b>{formatSpent(spent(usage), allTexts, language, "rough")}</b>
         </a>
         <a href={settingsLink} aria-current={kind === "settings" ? "page" : undefined}>
           <span className="dim">{texts.settings}</span>

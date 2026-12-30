@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
-import type { Expert, ExpertRequest } from "../shared/chat.ts";
-import type { Project } from "../shared/projects.ts";
+import type { ChatSummary, Expert, ExpertRequest } from "../shared/chat.ts";
+import type { FileVersion, Project } from "../shared/projects.ts";
 import type { Shape } from "./Face.tsx";
+import type { Writer } from "./parts.ts";
 
 /** The id of the review agent. No expert can have it, because theirs name folders */
 export const REVIEWER = "@reviewer";
@@ -21,6 +22,14 @@ export function usePeople(): People {
 /** The id of who works on a request */
 export function workerOn(request: ExpertRequest | undefined): string | null {
   return request?.review ? REVIEWER : (request?.expert ?? null);
+}
+
+/** The expert who has written a file last. null if no expert has */
+export function writerOf(versions: FileVersion[], chats: ChatSummary[], people: People): Writer | null {
+  const [writer] = versions.flatMap(({ chatId }) => chats.find(({ id }) => id === chatId) ?? []);
+  // Whoever is in charge of a thread gets what is about a part of it.
+  const thread = chats.find(({ id }) => id === writer?.request?.helps) ?? writer;
+  return thread?.request ? { name: people(workerOn(thread.request)).name, request: thread.id } : null;
 }
 
 /** Whoever is in charge of a request, and then everybody who helps with it, once each */

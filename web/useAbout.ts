@@ -1,4 +1,6 @@
-import { isIn, type Part, type Writer } from "./parts.ts";
+import { isDiagram } from "../shared/diagram.ts";
+import type { FilePart } from "../shared/inquiries.ts";
+import { isIn, toAddedPart, type Part, type Writer } from "./parts.ts";
 import type { Said } from "./replies.ts";
 import { useUnfinished } from "./unfinished.ts";
 
@@ -20,8 +22,8 @@ export function useAbout(place: string) {
   return {
     about,
     change: (changes: Partial<About>) => set((now) => ({ ...now, ...changes })),
-    add(part: Part) {
-      set((now) => (isIn(now.parts, part) ? now : { ...now, parts: [...now.parts, part] }));
+    add(...parts: Part[]) {
+      set((now) => ({ ...now, parts: parts.reduce((all, part) => (isIn(all, part) ? all : [...all, part]), now.parts) }));
     },
     /** The user begins with who gets it again, once there is nothing left to be about. */
     takeOut(part: Part) {
@@ -46,4 +48,10 @@ export function receiverOf({ said, parts }: About): Writer | null {
   if (said) return said.request ? { name: said.name, request: said.request } : null;
   const [first, ...others] = parts.map(({ writer }) => writer);
   return first && others.every((writer) => writer?.request === first.request) ? first : null;
+}
+
+/** What a message is about if that is nothing but diagrams of the project, or parts of them. null otherwise */
+export function diagramPartsOf({ parts }: About): FilePart[] | null {
+  const added = parts.map(toAddedPart).filter((part): part is FilePart => "file" in part && /^files\//.test(part.file) && isDiagram(part.file));
+  return added.length > 0 && added.length === parts.length ? added : null;
 }

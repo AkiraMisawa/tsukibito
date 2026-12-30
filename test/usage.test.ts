@@ -6,7 +6,7 @@ import { withCost } from "../server/usageLog.ts";
 import { localDay } from "../shared/days.ts";
 import { en } from "../shared/locales/en.ts";
 import type { PricedUsage, UsageReport } from "../shared/usage.ts";
-import { coveredByPlan, formatSpent, spent, usageBars, usageTable } from "../web/usageTable.ts";
+import { coveredByPlan, formatRoughly, formatSpent, spent, usageBars, usageTable } from "../web/usageTable.ts";
 import { NOWHERE, signInAs, startFakeGitHub } from "./fake-github.ts";
 import {
   app,
@@ -143,7 +143,7 @@ test("every sum says that a cost is missing in it", { tags: ["USAGE-4", "USAGE-1
     [null, 0.5, 0.5, 0, 10, 0],
     [null, null, null, 0, 10, 1],
   ]);
-  const total = (some: PricedUsage[]) => formatSpent(spent(some), en, "en");
+  const total = (some: PricedUsage[]) => formatSpent(spent(some), en, "en", "exact");
   expect(records.map((record) => total([record]))).toEqual(["$0.50", "$1.00+", "10 tokens"]);
   expect(total(records)).toBe("$1.50+");
   // Bars in dollars would show too little.
@@ -159,6 +159,23 @@ test("counts Claude at the prices of the API, but as nothing if a plan covers it
   const covered = withCost({ ...record, plan: true }, {});
   expect(covered).toMatchObject({ cost: 0, dollars: 0.5 });
   expect(coveredByPlan([withCost(record, {}), covered])).toBe(0.5);
+});
+
+test("a rough number of tokens has two digits, in the units of the language", { tags: ["USAGE-6"] }, () => {
+  const counts = [0, 14, 692, 1000, 1940, 9950, 28_236, 99_500, 149_500, 999_499, 1_234_567, 12_345_678];
+  const rough = (language: string) => counts.map((count) => formatRoughly(count, language));
+  expect(rough("en")).toEqual(["0", "14", "690", "1K", "1.9K", "10K", "28K", "100K", "150K", "1M", "1.2M", "12M"]);
+  // Languages of East Asia count in units of 10,000.
+  const units = (text: string) => text.replaceAll("\u4e07", "*");
+  expect(rough("ja").map(units)).toEqual(
+    ["0", "14", "690", "1,000", "1,900", "1*", "2.8*", "10*", "15*", "100*", "120*", "1,200*"],
+  );
+
+  const tokens = { tokens: 28_236, cost: null, complete: true };
+  expect(formatSpent(tokens, en, "en", "rough")).toBe("28K tokens");
+  expect(formatSpent(tokens, en, "en", "exact")).toBe("28,236 tokens");
+  // Money is short, and what counts in the end.
+  expect(formatSpent({ ...tokens, cost: 1234.56 }, en, "en", "rough")).toBe("$1,234.56");
 });
 
 test("refuses a month that is not one", { tags: ["SAFE-11"] }, async () => {

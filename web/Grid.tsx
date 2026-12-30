@@ -10,7 +10,7 @@ import {
   type GridTemplateCell,
   type SelectionRange,
 } from "@ex-grid/core";
-import { ExGrid, templateColumn, useMenuItems } from "@ex-grid/react";
+import { ExGrid, templateColumn, useMenuItems, type ExGridApi } from "@ex-grid/react";
 import {
   useEffect,
   useLayoutEffect,
@@ -18,12 +18,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import type { Language } from "../shared/locales/index.ts";
 import { copyCells, gridCopies, MOST_SELECTED, type CopiedColumn, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
 import { formatNumber, type NumberStyle } from "./table.ts";
+import { pressEscape } from "./useEscape.ts";
 
 /** Of the header too, in relation to the text */
 const ROW_HEIGHT = 2;
@@ -51,6 +53,8 @@ export type Column<Row> = {
   sign?: true;
   /** Where the value leads to */
   link?: (row: Row) => string;
+  /** Whether the link looks like the cells without one, because another column has the title */
+  isPlain?: boolean;
   /** The narrowest it gets, in relation to the size of the text like "em" in CSS */
   least: number;
   /** Its part of the width that is left over */
@@ -68,10 +72,11 @@ type Props<Row> = {
   maxRows?: number;
   /** Gets what reads the selected cells, or null if there are none. */
   onSelect?: (read: ReadCells) => void;
+  ref?: Ref<ExGridApi<Row>>;
 };
 
 /** An ex-grid that is as wide as its parent */
-export function Grid<Row>({ label, rows, columns, maxRows, onSelect }: Props<Row>) {
+export function Grid<Row>({ label, rows, columns, maxRows, onSelect, ref }: Props<Row>) {
   const language = useLanguage();
   const font = useGridFont();
   const fontSize = font.sizePx;
@@ -137,6 +142,7 @@ export function Grid<Row>({ label, rows, columns, maxRows, onSelect }: Props<Row
     <div className="grid" ref={frame} style={maxRows ? undefined : { flex: 1 }}>
       {size.width > 0 && (
         <ExGrid
+          ref={ref}
           source={source}
           copyAnswer={copyAnswer}
           columns={gridColumns}
@@ -154,6 +160,8 @@ export function Grid<Row>({ label, rows, columns, maxRows, onSelect }: Props<Row
           locale={language}
           chrome={CHROME}
           onSelectionChanged={onSelect && select}
+          // The grid keeps the key from the page, also when it has nothing to close itself.
+          onLeave={() => pressEscape(frame.current)}
         />
       )}
     </div>
@@ -210,7 +218,7 @@ function formatOf<Row>({ number, format }: Column<Row>): Column<Row>["format"] {
 }
 
 function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
-  const { name, header, type = "text", value, render, sign, link } = column;
+  const { name, header, type = "text", value, render, sign, link, isPlain } = column;
   const format = formatOf(column);
   const shown: GridColumn<Row> = {
     name,
@@ -224,7 +232,7 @@ function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
   };
   if (link) {
     return templateColumn(shown, (cell) => (
-      <CellLink {...cell} href={link(cell.row)}>
+      <CellLink {...cell} href={link(cell.row)} isPlain={isPlain}>
         {value(cell.row)}
       </CellLink>
     ));
@@ -234,18 +242,19 @@ function toGridColumn<Row>(column: Column<Row>, px: number): GridColumn<Row> {
 
 type CellLinkProps = CellKeyboard & {
   href: string;
+  isPlain?: boolean;
   children: ReactNode;
 };
 
 /** The arrow keys move between the cells. Space goes into this one, and Enter then follows the link. */
-function CellLink({ focusRequest, takeKeyboard, href, children }: CellLinkProps) {
+function CellLink({ focusRequest, takeKeyboard, href, isPlain, children }: CellLinkProps) {
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (focusRequest) takeKeyboard(link.current!);
   }, [focusRequest]);
   // The grid leaves clicks and keys on elements of this class alone.
   return (
-    <a ref={link} className="title-link ex-interactive" tabIndex={-1} href={href}>
+    <a ref={link} className={`cell-link ex-interactive${isPlain ? "" : " title-link"}`} tabIndex={-1} href={href}>
       {children}
     </a>
   );

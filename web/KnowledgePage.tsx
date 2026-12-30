@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import type { ExGridApi } from "@ex-grid/react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { fetchNote, fetchNotes } from "./api.ts";
@@ -8,6 +9,7 @@ import type { Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
 import { expertLink } from "./place.ts";
+import { useEscapeFrom } from "./useEscape.ts";
 
 const Grid = lazy(async () => ({ default: (await import("./Grid.tsx")).Grid<Note> }));
 
@@ -26,6 +28,18 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
   const language = useLanguage();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [text, setText] = useState<string | null>(null);
+  const isOpen = file !== undefined && paneOpen;
+  const pane = useRef<HTMLElement>(null);
+  const reader = useRef<HTMLDivElement>(null);
+  const grid = useRef<ExGridApi<Note>>(null);
+  const listLink = expertLink(id, "knowledge");
+  useEscapeFrom(pane, isOpen ? listLink : null);
+
+  // The list would keep Escape and the arrow keys for itself. It gets the keyboard back when the pane closes.
+  useLayoutEffect(() => {
+    if (isOpen) reader.current!.focus();
+    else grid.current?.returnKeyboard();
+  }, [isOpen, file]);
 
   useEffect(() => void fetchNotes(id).then(setNotes, onError), [id]);
 
@@ -41,17 +55,27 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
 
   const columns = useMemo<Column<Note>[]>(() => {
     const { columns: headers, kinds } = texts;
+    const linkTo = ({ file }: Note) => expertLink(id, "knowledge", file);
     return [
       {
         name: "title",
         header: headers.title,
         value: ({ title }) => title,
-        link: ({ file }) => expertLink(id, "knowledge", file),
+        link: linkTo,
         least: 13,
         share: 1.2,
       },
       { name: "kind", header: headers.kind, value: ({ kind }) => kinds[kind], least: 7.5, from: 34 },
-      { name: "file", header: headers.file, value: ({ file }) => file, least: 11.5, share: 1, from: 45 },
+      {
+        name: "file",
+        header: headers.file,
+        value: ({ file }) => file,
+        link: linkTo,
+        isPlain: true,
+        least: 11.5,
+        share: 1,
+        from: 45,
+      },
       {
         name: "updatedAt",
         header: headers.updatedAt,
@@ -68,22 +92,22 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
         <p className="dim small">{notes?.length === 0 ? texts.none : texts.intro}</p>
         {notes && notes.length > 0 && (
           <Suspense>
-            <Grid label={texts.label} rows={notes} columns={columns} />
+            <Grid ref={grid} label={texts.label} rows={notes} columns={columns} />
           </Suspense>
         )}
       </main>
-      {file && paneOpen && (
-        <aside className="panel" aria-label={file}>
+      {isOpen && (
+        <aside className="panel" aria-label={file} ref={pane}>
           <Edge of="file" />
           <header>
             <p className="path">{file}</p>
-            <a className="icon" href={expertLink(id, "knowledge")} aria-label={texts.close}>
+            <a className="icon" href={listLink} aria-label={texts.close} title={`${texts.close} (Esc)`}>
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M3 3l10 10M13 3L3 13" />
               </svg>
             </a>
           </header>
-          <div className="scroll assistant">
+          <div className="scroll assistant" ref={reader} tabIndex={-1}>
             {text !== null && (
               <NoteText
                 text={text}

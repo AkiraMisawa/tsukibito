@@ -22,8 +22,8 @@ export type Part = {
   writer: Writer | null;
 };
 
-/** Adds a part to the next message. `proposal` becomes its text, unless the user has begun one. */
-export type AddPart = (part: Part, proposal?: string) => void;
+/** Adds a part to the next message, and lets the user go on there. `proposal` becomes its text, unless they have begun one. */
+export type AddPart = (part: Part | null, proposal?: string) => void;
 
 export type Writer = { name: string; request: string };
 

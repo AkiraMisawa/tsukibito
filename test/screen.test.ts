@@ -30,7 +30,18 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, createChat, FIRST, freePort, home, post, restartWith } from "./harness.ts";
+import {
+  azure,
+  changeSetting,
+  createChat,
+  FIRST,
+  freePort,
+  home,
+  post,
+  restartWith,
+  settle,
+  watchUntil,
+} from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -223,15 +234,48 @@ test(
   },
 );
 
-test("the user reads what an expert has written down", { tags: ["KNOW-4"] }, async () => {
+test("the user reads what an expert has written down", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
   addExpert("stock", "Stock");
   await open();
   await talkTo("Stock");
   await tab("What it knows").click();
-  await page.getByRole("main").getByRole("link", { name: "index" }).click();
+  const pane = page.getByRole("complementary");
+  const link = (name: string) => page.getByRole("main").getByRole("link", { name, exact: true });
+  await link("index").click();
   // Links between the files lead to the next one on the same page.
-  await page.getByRole("complementary").getByRole("link", { name: "facts" }).click();
-  await page.getByRole("complementary").getByText("Body of the facts about stock").waitFor();
+  await pane.getByRole("link", { name: "facts" }).click();
+  await pane.getByText("Body of the facts about stock").waitFor();
+  await page.keyboard.press("Escape");
+  await pane.waitFor({ state: "detached" });
+
+  // The name of the file opens it as well.
+  await link("skills/count/SKILL.md").click();
+  await pane.getByText("Body of the skill for stock").waitFor();
+  // Whoever has selected a cell meanwhile
+  await page.getByRole("grid").focus();
+  await page.keyboard.press("Escape");
+  await pane.waitFor({ state: "detached" });
+});
+
+test("the keyboard goes from the list to what it opens, and back", { tags: ["KNOW-4", "SCREEN-28"] }, async () => {
+  addExpert("stock", "Stock");
+  // All columns fit beside the text. Without one of them, the list would begin at its first cell.
+  await page.setViewportSize({ width: 1800, height: 720 });
+  await open();
+  await talkTo("Stock");
+  await tab("What it knows").click();
+  const pane = page.getByRole("complementary");
+  const link = page.getByRole("main").getByRole("link", { name: "count", exact: true });
+  await clickPart(page.getByRole("gridcell", { name: "Procedure" }));
+  await page.keyboard.press("ArrowLeft");
+  for (const _ of ["once", "again"]) {
+    await page.keyboard.press("Space");
+    await link.and(page.locator(":focus")).waitFor();
+    await page.keyboard.press("Enter");
+    await pane.getByText("Body of the skill for stock").waitFor();
+    await page.keyboard.press("Escape");
+    await pane.waitFor({ state: "detached" });
+  }
 });
 
 test("every page fits a narrow screen", { tags: ["SCREEN-10"] }, async () => {
@@ -653,6 +697,33 @@ test(
     await expect.poll(() => ended.count()).toBe(0);
   },
 );
+
+test("tokens are rough where they give an idea, and exact where the user looks them up", { tags: ["USAGE-6"] }, async () => {
+  await restartWith({ words: ["Noted."], tokens: 28_231 });
+  const project = (await (await post("/api/projects", { name: "Move" })).json()).id;
+  const id = await createChat({ project });
+  await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+  await settle();
+
+  await open();
+  await page.goto(`${page.url().split("#")[0]}#${id}`);
+  const below = page.locator(".usage");
+  await below.getByText("28K tokens").waitFor();
+  expect(await below.getAttribute("title")).toBe("28,231 sent (80 at the cached rate), 5 received");
+  await page.getByRole("link", { name: "Usage this month 28K tokens" }).waitFor();
+  await page.locator(".load").getByRole("link", { name: "28K tokens this month" }).waitFor();
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await page.getByText("Its conversations took 28K tokens of 28K tokens in this month.").waitFor();
+
+  await page.getByRole("link", { name: "Usage this month" }).click();
+  await expect.poll(() => page.locator(".total").textContent()).toBe("28,236 tokens");
+  await expect.poll(cells).toEqual(["tsukibito", "28,236", "28,236", "0"]);
+  const bar = page.getByRole("group", { name: "Tokens by expert" }).locator(".bar");
+  expect(await bar.locator(".track").textContent()).toBe("28K tokens");
+  await bar.hover();
+  await bar.getByText("28,236 tokens You").waitFor();
+});
 
 test(
   "the effort is chosen for a message and for an expert",

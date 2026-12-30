@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { changeLook, lookOf, readDiagram, usualLooks, type DiagramLook } from "../shared/diagram.ts";
 import type { ProjectFile } from "../shared/projects.ts";
-import { layOut } from "../web/diagramLayout.ts";
+import { layOut, takenBy, type Box, type PlacedArrow, type PlacedPart } from "../web/diagramLayout.ts";
 import { faultsIn, makeUp, measure, partsOf } from "./diagrams.ts";
 import { get, host, post } from "./harness.ts";
 
@@ -32,23 +32,25 @@ test("a diagram is read from its text", { tags: ["PROJ-55"] }, () => {
       {
         name: "Input",
         outside: true,
+        line: 3,
         parts: [
-          { id: "market", name: "Market data", note: "Closing prices", tech: "Vendor feed" },
-          { id: "books", name: "Books", note: "", tech: "" },
+          { id: "market", name: "Market data", note: "Closing prices", tech: "Vendor feed", line: 4 },
+          { id: "books", name: "Books", note: "", tech: "", line: 5 },
         ],
       },
       {
         name: "Compute",
         outside: false,
+        line: 6,
         parts: [
-          { id: "loader", name: "Loader", note: "Checks the prices", tech: "" },
-          { id: "worker", name: "Risk run", many: 8, note: "Takes the next job", tech: "Python", chart: "run.csv?x=Time&y=Left" },
+          { id: "loader", name: "Loader", note: "Checks the prices", tech: "", line: 7 },
+          { id: "worker", name: "Risk run", many: 8, note: "Takes the next job", tech: "Python", chart: "run.csv?x=Time&y=Left", line: 8 },
         ],
       },
     ],
     arrows: [
-      { from: ["market", "books"], to: ["loader"], says: "reads at 9 pm" },
-      { from: ["loader"], to: ["worker"], says: "jobs" },
+      { from: ["market", "books"], to: ["loader"], says: "reads at 9 pm", line: 10 },
+      { from: ["loader"], to: ["worker"], says: "jobs", line: 11 },
     ],
     main: ["market", "loader", "worker"],
   });
@@ -91,7 +93,7 @@ stage Empty`;
     [14, "unknown-part", "nobody"],
   ]);
   expect(problems[2]!.text).toBe("a Again");
-  expect(diagram.arrows).toEqual([{ from: ["a"], to: ["b"], says: "" }]);
+  expect(diagram.arrows).toEqual([{ from: ["a"], to: ["b"], says: "", line: 9 }]);
   expect(diagram.main).toEqual(["a"]);
   expect(diagram.stages.map(({ name }) => name)).toEqual(["First", "Second"]);
 });
@@ -142,6 +144,28 @@ test("the look decides what is drawn", { tags: ["PROJ-57", "PROJ-58"] }, () => {
   const chosen = changeLook({ use: "show", work: { notes: false }, show: { tech: true } }, { size: "large" });
   expect(lookOf(chosen)).toEqual({ ...usualLooks.show, tech: true, size: "large" });
   expect(changeLook(chosen, { use: "work" })).toEqual({ ...chosen, use: "work" });
+});
+
+test("a frame takes the parts in it as a whole, or else arrows", { tags: ["PROJ-60"] }, () => {
+  const layout = lay(`${NIGHT}books -> worker\n`);
+  const taken = (frame: Box) => {
+    const { parts, arrows } = takenBy(frame, layout);
+    return [parts.map(({ part }) => part.id), arrows.map(({ arrow }) => arrow.line)];
+  };
+  const around = ({ x, y, width, height }: Box, edge = 1) => ({ x: x - edge, y: y - edge, width: width + 2 * edge, height: height + 2 * edge });
+  const all = { x: 0, y: 0, width: layout.width, height: layout.height };
+  expect(taken(all)).toEqual([["market", "books", "loader", "worker"], []]);
+  const [market] = layout.parts as [PlacedPart];
+  expect(taken(around(market))).toEqual([["market"], []]);
+  expect(taken(around(market, -2))).toEqual([[], []]);
+  const [reads, , silent] = layout.arrows as [PlacedArrow, PlacedArrow, PlacedArrow];
+  expect(taken(around(reads.label!))).toEqual([[], [10]]);
+  // Without words, it is the line that counts.
+  const [xs, ys] = [silent.lines[0]!.points.map(({ x }) => x), silent.lines[0]!.points.map(({ y }) => y)];
+  const line = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  expect(silent.arrow.line).toBe(14);
+  expect(takenBy(around(line), { ...layout, parts: [] }).arrows).toContain(silent);
+  expect(takenBy({ ...line, width: line.width / 2 }, { ...layout, parts: [] }).arrows).not.toContain(silent);
 });
 
 test("the look of a diagram stays with its file", { tags: ["PROJ-57", "PROJ-55"] }, async () => {

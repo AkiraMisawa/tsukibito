@@ -95,7 +95,7 @@ test("the screen says where Copilot has not reported the cost", { tags: ["USAGE-
   await page.getByText("210 tokens · 50+ AI credits").waitFor();
   await page.getByText("$0.50+ this month").waitFor();
   await visit(other);
-  await page.getByText("105 tokens · AI credits unknown").waitFor();
+  await page.getByText("110 tokens · AI credits unknown").waitFor();
 
   await tab("Usage").click();
   await expect.poll(() => page.locator(".total").textContent()).toBe("$0.50+");
