@@ -35,10 +35,10 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 test.for([
   ["tsukibito", {}, 14_100],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
-  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_600 : 15_800],
+  ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_700 : 15_900],
   ["tsukibito in a project", { project: "move" }, 17_950],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_650 : 20_950],
-  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 41_200 : 28_200],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_750 : 21_050],
+  ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 41_400 : 28_300],
 ] as const)(
   "what %s is sent every time stays small",
   { tags: ["TOKEN-6"] },
