@@ -310,7 +310,7 @@ function Load({ chats, limit, usage }: LoadProps) {
         <>
           {" · "}
           <a href={pageLink("usage")}>
-            {texts.spent(formatSpent(spent(usage), allTexts, language))}
+            {texts.spent(formatSpent(spent(usage), allTexts, language, "rough"))}
           </a>
         </>
       )}

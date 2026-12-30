@@ -123,10 +123,21 @@ function hasFullCost({ cost, unreported }: PricedUsage): boolean {
   return cost !== null && !unreported;
 }
 
-/** The cost, or the tokens if no price is known */
-export function formatSpent({ cost, tokens, complete }: Spent, texts: Texts, language: string): string {
+/** The cost, or the tokens if no price is known. Those are rough where they are only mentioned, and exact where the user looks them up. */
+export function formatSpent(
+  { cost, tokens, complete }: Spent,
+  texts: Texts,
+  language: string,
+  precision: "rough" | "exact",
+): string {
   if (cost !== null) return complete ? formatDollars(cost) : texts.usagePage.atLeast(formatDollars(cost));
-  return texts.usagePage.tokens(tokens.toLocaleString(language));
+  const count = precision === "rough" ? formatRoughly(tokens, language) : tokens.toLocaleString(language);
+  return texts.usagePage.tokens(count);
+}
+
+/** A count in two digits, in the units of the language, such as 28K */
+export function formatRoughly(count: number, language: string): string {
+  return count.toLocaleString(language, { notation: "compact", maximumSignificantDigits: 2, useGrouping: true });
 }
 
 export function formatDollars(amount: number, decimals = 2): string {

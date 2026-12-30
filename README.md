@@ -542,7 +542,7 @@ Permissions, the sandbox, MCP servers, accounts and everything about where your 
 
 ## Saving tokens
 
-The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". You can save more:
+The app sends short instructions, loads the descriptions of MCP tools and of rarely used tools only when they are needed, summarizes long conversations early and writes long results to files. Each conversation shows about how many tokens it has used and which models replied, also when you leave the choice to Copilot with "Auto". Point at the number, such as 28K, for the exact ones. You can save more:
 
 - Choose **New topic** when something else has nothing to do with what was said before. Until a pause, all of that is sent again with every message
 - Allow the sites and tools that you use every day for good, so that no model has to judge them. See "Permissions"

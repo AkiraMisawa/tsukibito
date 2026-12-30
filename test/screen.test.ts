@@ -30,7 +30,18 @@ import {
 } from "./browser.ts";
 import { startFakeClaude } from "./fake-claude.ts";
 import { addExpert, write } from "./folders.ts";
-import { azure, changeSetting, createChat, FIRST, freePort, home, post, restartWith } from "./harness.ts";
+import {
+  azure,
+  changeSetting,
+  createChat,
+  FIRST,
+  freePort,
+  home,
+  post,
+  restartWith,
+  settle,
+  watchUntil,
+} from "./harness.ts";
 import { JAPANESE_CONFIRMED, JAPANESE_TYPED } from "./multilingual.ts";
 
 const WINDOWS = process.platform === "win32";
@@ -653,6 +664,33 @@ test(
     await expect.poll(() => ended.count()).toBe(0);
   },
 );
+
+test("tokens are rough where they give an idea, and exact where the user looks them up", { tags: ["USAGE-6"] }, async () => {
+  await restartWith({ words: ["Noted."], tokens: 28_231 });
+  const project = (await (await post("/api/projects", { name: "Move" })).json()).id;
+  const id = await createChat({ project });
+  await post(`/api/chats/${id}/messages`, { text: "Please", model: FIRST });
+  await watchUntil(id, (s) => !s.running && s.messages.length === 2);
+  await settle();
+
+  await open();
+  await page.goto(`${page.url().split("#")[0]}#${id}`);
+  const below = page.locator(".usage");
+  await below.getByText("28K tokens").waitFor();
+  expect(await below.getAttribute("title")).toBe("28,231 sent (80 at the cached rate), 5 received");
+  await page.getByRole("link", { name: "Usage this month 28K tokens" }).waitFor();
+  await page.locator(".load").getByRole("link", { name: "28K tokens this month" }).waitFor();
+  await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
+  await page.getByText("Its conversations took 28K tokens of 28K tokens in this month.").waitFor();
+
+  await page.getByRole("link", { name: "Usage this month" }).click();
+  await expect.poll(() => page.locator(".total").textContent()).toBe("28,236 tokens");
+  await expect.poll(cells).toEqual(["tsukibito", "28,236", "28,236", "0"]);
+  const bar = page.getByRole("group", { name: "Tokens by expert" }).locator(".bar");
+  expect(await bar.locator(".track").textContent()).toBe("28K tokens");
+  await bar.hover();
+  await bar.getByText("28,236 tokens You").waitFor();
+});
 
 test(
   "the effort is chosen for a message and for an expert",

@@ -59,7 +59,7 @@ export function ProjectSettings(props: Props) {
   // Where no expert fits, tsukibito also does requests, with the model for those.
   const talks = new Set(chats.filter(({ request }) => !request).map(({ id }) => id));
   const [talked, all] = [usage.filter(({ chatId }) => talks.has(chatId)), usage].map((records) =>
-    formatSpent(spent(records), allTexts, language),
+    formatSpent(spent(records), allTexts, language, "rough"),
   );
 
   // On a narrow screen the parts stand in one row, which can be longer than the screen.
