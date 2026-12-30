@@ -14,6 +14,8 @@ export type Part = {
   /** Only for a copy. See `LinesPart` */
   lines?: string;
   gone?: boolean;
+  /** Only for lines: what the user says about just these, and what names that until it is sent */
+  note?: { id: string; text: string };
   /** In Markdown, or what the marked words or the selected cells show. Empty for the whole file */
   text: string;
   /** For the user, if the text would tell too late which part it is */
@@ -31,10 +33,10 @@ export type Writer = { name: string; request: string };
 const PART_LENGTH = 300;
 
 /** Whoever corrects a file has to find the place, so the marks of Markdown stay. */
-export function toAddedPart({ file, at, lines, gone, text }: Part): AddedPart {
+export function toAddedPart({ file, at, lines, gone, note, text }: Part): AddedPart {
   if (at !== undefined) return { page: file.path, at, text };
   if (lines !== undefined) {
-    return { change: file.path, lines, ...(gone && { gone }), text: shortened(text, PART_LENGTH) };
+    return { change: file.path, lines, ...(gone && { gone }), text: shortened(text, PART_LENGTH), ...(note && { note: note.text }) };
   }
   return { file: file.path, ...(text && { text: shortened(text, PART_LENGTH) }) };
 }
@@ -42,7 +44,7 @@ export function toAddedPart({ file, at, lines, gone, text }: Part): AddedPart {
 /** Whether a message would say no more with it. A part of a file names the file already. */
 export const isIn = (parts: Part[], { file, at, lines, text }: Part): boolean =>
   parts.some(
-    (part) => part.file.path === file.path && part.at === at && part.lines === lines && (!text || part.text === text),
+    (part) => part.file.path === file.path && part.at === at && part.lines === lines && !part.note && (!text || part.text === text),
   );
 
 /** Lines of a file as people read them, such as "price.py 8–13" */

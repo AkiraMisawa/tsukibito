@@ -34,6 +34,7 @@ const SHARED_TESTS = [
   "inquiries",
   "judge",
   "limits",
+  "line-notes",
   "notes",
   "ongoing",
   "ongoing-pause",

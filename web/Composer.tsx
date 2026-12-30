@@ -35,22 +35,26 @@ type Props = {
   focusOn?: unknown;
   /** What the text becomes then, unless the user has begun one */
   proposal?: string;
+  /** Whenever this changes to something else, the message is sent, if there is anything to send. */
+  sendOn?: unknown;
   /** What the message is about, as points of a list */
   about?: ReactNode;
+  /** Whether that says something without a text, too */
+  saysMore?: boolean;
   /** Choices for the message, below it */
   children: ReactNode;
 };
 
 export function Composer(props: Props) {
   const { place, placeholder, initialText = "", expert, project, running, disabled } = props;
-  const { earlier, asked, onSend, onStop, focusOn, proposal, about, children } = props;
+  const { earlier, asked, onSend, onStop, focusOn, proposal, sendOn, about, saysMore = false, children } = props;
   const texts = useTexts().composer;
   const { text, files, setText, setFiles, drop } = useDraft(place, initialText);
   const [sending, setSending] = useState(false);
   const filePicker = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
-  const hasContent = text.trim() !== "" || files.length > 0;
+  const hasContent = text.trim() !== "" || files.length > 0 || saysMore;
   const voice = useVoice({ area, text, onText: setText, expert, project });
   const recall = useRecall({ area, place, text, setText, earlier });
   const isSpeaking = voice.phase === "recording" || voice.phase === "working";
@@ -109,6 +113,10 @@ export function Composer(props: Props) {
     }
     setSending(false);
   }
+
+  useEffect(() => {
+    if (sendOn) void submit();
+  }, [sendOn]);
 
   function onKeyDown(event: KeyboardEvent) {
     if (!isSpeaking && recall.onKeyDown(event)) {

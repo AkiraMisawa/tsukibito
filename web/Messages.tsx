@@ -480,7 +480,8 @@ function PartText({ part, chat }: { part: AddedPart; chat?: string }) {
             {nameLines(part.change, part.lines)}
           </FileName>
         </b>
-        <code>{part.text}</code>
+        {/* Whoever wants to see the lines finds them behind the name. */}
+        {part.note ? <span title={part.text}>{part.note}</span> : <code>{part.text}</code>}
       </>
     );
   }
@@ -508,7 +509,7 @@ type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts" | 
 
 export function OwnMessage({ message: { files, text, quote, parts, by }, onKeep }: OwnProps) {
   return (
-    <div className="message user">
+    <div className={text ? "message user" : "message user no-text"}>
       {quote && (
         <blockquote>
           {quote.from && <b>{quote.from}</b>}

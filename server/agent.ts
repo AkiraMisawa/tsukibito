@@ -102,6 +102,7 @@ import { Offers } from "./offers.ts";
 import { mcpServers } from "./mcp.ts";
 import { findModel } from "./modelNames.ts";
 import { describeWork, NAMING, readTitle } from "./naming.ts";
+import { LineNotes, notesIn } from "./lineNotes.ts";
 import { NoteLog } from "./noteLog.ts";
 import { ReplyUsage } from "./replyUsage.ts";
 import { noteAt } from "./notes.ts";
@@ -294,6 +295,7 @@ export class Agent {
   readonly testRuns = new TestRuns();
   /** What has to hold before the work of a request counts as done */
   readonly conditions: Conditions;
+  readonly lineNotes: LineNotes;
   readonly unsolved = new Unsolved();
   readonly solutions: Solutions;
   readonly knownWays: KnownWays;
@@ -354,6 +356,7 @@ export class Agent {
     this.projects = new Projects(home);
     this.requests = new Requests(join(home, "requests.json"));
     this.conditions = new Conditions(this.requests, (id) => this.#chats.get(id)?.showConditions());
+    this.lineNotes = new LineNotes(this.requests, (id) => this.#chats.get(id)?.showLineNotes());
     this.inquiries = new Inquiries(join(home, "inquiries.json"));
     this.graphs = new GraphStore(join(home, "graphs"));
     this.pictures = new ChatStore(join(home, "pictures"));
@@ -486,6 +489,7 @@ export class Agent {
           commands.length > 0 ? describeUnsolved(commands) : null,
           this.conditions.news(chatId),
           needsProof ? this.conditions.remind(chatId, await this.compareCopies(chatId)) : null,
+          goesOn ? null : this.lineNotes.remind(chatId, this.#dispatcher.waiting(chatId).flatMap(({ parts = [] }) => parts)),
         ];
         const text = news.filter((each) => each !== null).join("\n\n");
         return text ? beforeEnd(text) : null;
@@ -993,7 +997,7 @@ export class Agent {
 
   /** What the user has said, and what was answered last */
   #endOf(messages: Message[], room: number): [said: string, answered: string] {
-    const asked = messages.flatMap((message) => (message.role === "user" && message.text ? withAbout(message) : []));
+    const asked = messages.flatMap((message) => (message.role === "user" && (message.text || message.parts) ? withAbout(message) : []));
     const answer = messages.findLast(({ role }) => role === "assistant")?.text ?? "";
     return shorten([asked.join("\n\n"), answer], room) as [string, string];
   }
@@ -1050,17 +1054,27 @@ export class Agent {
     // Another window can have had it go on meanwhile.
     const from = this.ongoing.topicOf(chatId).at(-1)?.id ?? chatId;
     const id = this.#isTooLong(from) ? this.#leave(from, message.model) : from;
+    const parts = message.parts && this.lineNotes.add(id, message.parts);
     try {
       const attachments = this.attachments.keep(id, uploads);
-      await this.#dispatch({ chatId: id, ...message, attachments, direct: true });
+      await this.#dispatch({ chatId: id, ...message, parts, attachments, direct: true });
     } catch (error) {
       // The next attempt finds everything as it was.
+      this.lineNotes.takeBack(id, parts);
       if (id !== from && !this.#isOpen(id)) await this.#delete(id);
       throw error;
     } finally {
       if (id !== from) this.#leaving = undefined;
     }
+    if (notesIn(parts).length > 0) this.#declineChanges(id);
     return id;
+  }
+
+  /** Whoever has notes on a change doesn't agree to it yet. The agent would wait for the answer, and the notes for the agent. */
+  #declineChanges(id: string): void {
+    const chat = this.#chats.get(id);
+    const asked = chat?.state.approvals.filter(({ kind }) => kind === "change") ?? [];
+    for (const { id } of asked) chat!.answer(id, "deny", "My notes on its lines come with the next message. End your answer");
   }
 
   /** Whether the ongoing conversation goes on in another part, because this one would be charged in full again */
@@ -1329,7 +1343,10 @@ export class Agent {
     const taken = this.#dispatcher.waiting(chatId).filter(({ id }) => !messageId || id === messageId);
     const found = this.#dispatcher.cancel(chatId, messageId);
     // It may have asked experts before a usage limit broke it off.
-    for (const { id } of taken) this.#dropFollowUp(id);
+    for (const { id, parts } of taken) {
+      this.#dropFollowUp(id);
+      this.lineNotes.takeBack(chatId, parts);
+    }
     if (taken.some(({ feedback }) => feedback)) this.pullRequests.reopen(chatId);
     if (found) this.#dispatcher.next();
     const record = this.requests.get(chatId);
@@ -1871,6 +1888,7 @@ export class Agent {
     this.permissions.forget(id);
     this.testRuns.forget(id);
     this.conditions.forget(id);
+    this.lineNotes.forget(id);
     this.solutions.forgetChat(id);
     this.unsolved.take(id);
     this.judged.forget(id);
@@ -1999,7 +2017,7 @@ export class Agent {
   }
 
   /** Opens the conversation that a message goes to. A request is then not done any more. */
-  async #openFor({ chatId, text, quote, arrived }: Outgoing): Promise<Chat> {
+  async #openFor({ chatId, text, quote, parts, arrived }: Outgoing): Promise<Chat> {
     const chat = await this.open(chatId, true);
     if (!chat) throw new UserError("chat-not-found", undefined, 404);
     // What the user has replied to stays where they read it.
@@ -2008,9 +2026,10 @@ export class Agent {
     const isOpen = this.pullRequests.of(chatId).some(({ state }) => state === "open");
     if (record) this.requests.set(chatId, goOn(record, isOpen));
     if (record?.conditions) this.#chats.get(chatId)?.showConditions();
+    if (record?.lineNotes) this.#chats.get(chatId)?.showLineNotes();
     if (!arrived) this.unsolved.take(chatId);
     // Results of experts and an interrupted reply don't change what the user can allow.
-    if (text && !arrived && !quote?.allowed) {
+    if ((text || parts) && !arrived && !quote?.allowed) {
       const had = [this.judged.leave(chatId), this.offers.leave(chatId)];
       if (had.includes(true)) this.#chats.get(chatId)?.showJudged();
     }
@@ -2205,8 +2224,8 @@ export class Agent {
     const setUp = trigger === undefined ? undefined : this.triggers.messageOf(trigger);
     // An SDK doesn't keep who a message came from, so earlier ones could be from anyone.
     const current = this.#dispatcher.current(id);
-    const isSaid = current?.direct && current.text && !current.feedback && !current.quote?.allowed;
-    const direct = isSaid ? [current.text] : [];
+    const isSaid = current?.direct && !current.feedback && !current.quote?.allowed;
+    const direct = isSaid ? writtenIn(current) : [];
     const before = wordsIn(this.#chats.get(id)?.state.before ?? []);
     return {
       user: [
@@ -2260,7 +2279,7 @@ export class Agent {
       if (feedback) return isSending ? [] : [{ id, role: "feedback", text, automatic: isAutomatic(message) }];
       return [
         ...(results ? [{ id: `${id}-results`, role: "report" as const, text: "", results }] : []),
-        ...(text && !isSending
+        ...((text || parts) && !isSending
           ? [{ id, role: "user" as const, text, quote, parts, files: attachments.map(({ name }) => name) }]
           : []),
       ];
@@ -2303,6 +2322,7 @@ export class Agent {
       secrets: this.secrets,
       judged: this.judged,
       conditions: this.conditions,
+      lineNotes: this.lineNotes,
       judge: this.judge,
       offers: this.offers,
       onOpened: (site) => this.#suggest(id, site),
@@ -2714,8 +2734,11 @@ export class Agent {
 
 /** What the user has written, or whoever has asked for the work, without what the user has only allowed */
 function wordsIn(messages: Message[]): string[] {
-  return messages.flatMap(({ role, text, quote }) => (role === "user" && text && !quote?.allowed ? text : []));
+  return messages.flatMap((message) => (message.role === "user" && !message.quote?.allowed ? writtenIn(message) : []));
 }
+
+/** What the user has written in a message, also about lines */
+const writtenIn = ({ text, parts }: Reply): string[] => [...(text ? [text] : []), ...notesIn(parts)];
 
 /** For conversations whose commands get nothing more, or that have none */
 const nothingOpened = () => ({ programs: [], opened: [], copies: () => [] });

@@ -1,7 +1,8 @@
 import type { SelectedLineRange } from "@pierre/diffs";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import type { ChangedCopy } from "../shared/chat.ts";
-import { fetchTexts } from "./api.ts";
+import type { LineNote } from "../shared/lineNotes.ts";
+import { fetchTexts, putAwayNote } from "./api.ts";
 import { ChangedFiles } from "./ChangedFiles.tsx";
 import { ChangeNumber } from "./ChangeNumber.tsx";
 import { firstDifference, readLines } from "./differenceLines.ts";
@@ -9,11 +10,14 @@ import { Edge } from "./Edge.tsx";
 import { FileLine, Lines } from "./FileLine.tsx";
 import { keyAlone } from "./keys.ts";
 import { useTexts } from "./language.ts";
+import { NoteBox } from "./NoteBox.tsx";
 import { nameLines, type AddPart } from "./parts.ts";
 import { SeenBox } from "./SeenBox.tsx";
 import { useShortcutHint, useShortcuts } from "./shortcuts.ts";
+import type { useAbout } from "./useAbout.ts";
 import { useEscape } from "./useEscape.ts";
 import { useHeld } from "./useHeld.ts";
+import { useNotes, type ShownNote } from "./useNotes.ts";
 import { useSeen } from "./useSeen.ts";
 import { useShortcut } from "./useShortcut.ts";
 import { useWalk } from "./useWalk.ts";
@@ -66,6 +70,14 @@ type PaneProps = {
   entersAtOnce: boolean;
   /** Adds lines to the message, where the user goes on */
   onAdd: AddPart;
+  /** What the message is about that the user writes, with their notes on lines */
+  message: Pick<ReturnType<typeof useAbout>, "about" | "write">;
+  /** Those that the user has sent */
+  lineNotes: LineNote[];
+  /** The id of a note that the user wants to see, in a new object each time */
+  sought: { note: string } | null;
+  /** Sends the message with all notes. */
+  onSend: () => void;
   /** Goes back to the message. */
   onLeave: () => void;
   onClose: () => void;
@@ -74,8 +86,8 @@ type PaneProps = {
 
 /** What is different in the copies of a conversation, beside it. It grows with the work. */
 export function ChangesPane(props: PaneProps) {
-  const { chatId, changes, writing, running, written, entersAtOnce, onAdd, onLeave, onClose, onError } = props;
-  const texts = useTexts().changes;
+  const { chatId, changes, writing, running, written, entersAtOnce, message, lineNotes, sought, onAdd, onSend, onLeave, onClose, onError } = props;
+  const { changes: texts, notes: notesTexts } = useTexts();
   /** Whether what is written comes into view */
   const [follows, setFollows] = useState(true);
   const [atFirst] = useState(written);
@@ -174,16 +186,70 @@ export function ChangesPane(props: PaneProps) {
     split,
     onOpen: (key) => choose(key, true),
     onStay: stay,
-    onAdd: add,
+    onAdd: begin,
     onSee: see,
     onNumber: () => number.current!.focus(),
     onLeave,
   });
 
-  function add(key: string, range: SelectedLineRange) {
+  const notes = useNotes(message, lineNotes);
+  /** Whether the user has begun the note with the keys, and goes on with them after it */
+  const usesKeys = useRef(false);
+
+  function begin(key: string, range: SelectedLineRange) {
     const part = readLines(differences.current!.querySelector(`[data-key="${CSS.escape(key)}"]`), split, range);
-    onAdd({ file: { path: key, title: nameLines(key, part.lines) }, ...part, writer: null });
+    usesKeys.current = walk.isIn();
+    stay();
+    notes.begin({ file: { path: key, title: nameLines(key, part.lines) }, ...part, writer: null });
   }
+
+  /** Leaves the field of a note. */
+  function goOn() {
+    if (usesKeys.current) walk.begin();
+    else differences.current!.focus({ preventScroll: true });
+  }
+
+  const renderNote = (note: ShownNote, isLost: boolean, isApart = false) => (
+    <NoteBox
+      {...{ note, isLost, isApart }}
+      running={running}
+      isWriting={note.id === notes.writing}
+      onChange={notes.change}
+      onKeep={() => {
+        const lines = notes.keep();
+        // Without a word about them, they go along with what the user says in the message.
+        if (lines) onAdd(lines);
+        else goOn();
+      }}
+      onSend={() => {
+        const lines = notes.keep();
+        if (lines) return onAdd(lines);
+        goOn();
+        onSend();
+      }}
+      onCancel={() => {
+        notes.cancel();
+        goOn();
+      }}
+      onEdit={() => notes.edit(note.id)}
+      onDelete={() => notes.drop(note.id)}
+      onReply={() => {
+        const { key, lines } = note;
+        usesKeys.current = false;
+        notes.begin({ file: { path: key, title: nameLines(key, lines.lines) }, ...lines, writer: null });
+      }}
+      onPutAway={() => void putAwayNote(chatId, note.id).catch(onError)}
+    />
+  );
+  const apart = notes.all.filter((note) => !files.some(({ key }) => key === note.key));
+
+  useEffect(() => {
+    const note = notes.all.find(({ id }) => id === sought?.note);
+    if (!note) return;
+    stay();
+    choose(note.key, true);
+    goTo(note.key, () => differences.current!.querySelector(`[data-note="${note.id}"]`) ?? undefined);
+  }, [sought]);
 
   useShortcut("changes", () =>
     walk.isIn() || document.activeElement === number.current ? onLeave() : walk.begin(),
@@ -291,6 +357,9 @@ export function ChangesPane(props: PaneProps) {
         onBlur={() => document.activeElement !== differences.current && walk.rest()}
       >
         <div ref={parts}>
+          {apart.map((note) => (
+            <Fragment key={note.id}>{renderNote(note, true, true)}</Fragment>
+          ))}
           {files.map(({ key, repository, file }) => (
             <details
               key={key}
@@ -300,6 +369,9 @@ export function ChangesPane(props: PaneProps) {
             >
               <summary>
                 <FileLine file={file}>
+                  {!isOpen(key) && notes.all.some((note) => note.key === key) && (
+                    <small>{notesTexts.count(notes.all.filter((note) => note.key === key).length)}</small>
+                  )}
                   <SeenBox path={file.path} isSeen={seenFiles.includes(key)} onToggle={() => see(key)} />
                 </FileLine>
               </summary>
@@ -321,7 +393,10 @@ export function ChangesPane(props: PaneProps) {
                     marked={walk.marks?.key === key ? walk.marks.lines : null}
                     onDrawn={(isShown) => walk.onDrawn(key, isShown)}
                     onVersion={(before, after) => onVersion(key, before, after)}
-                    onAdd={(range) => add(key, range)}
+                    onAdd={(range) => begin(key, range)}
+                    notes={notes.all.filter((note) => note.key === key)}
+                    writing={notes.writing}
+                    renderNote={renderNote}
                   />
                 </Suspense>
               )}
@@ -350,7 +425,7 @@ const leaveOutSpaces = ({ files, ...copy }: ChangedCopy): ChangedCopy => ({
 const KEYS = [
   ["move", "↑↓"],
   ["take", keyAlone("Mod+Shift+↑↓")],
-  ["add", "Enter"],
+  ["note", "Enter"],
   ["next", "N"],
   ["number", "G"],
   ["seen", "V"],

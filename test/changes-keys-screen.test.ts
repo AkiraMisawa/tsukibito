@@ -64,7 +64,8 @@ test("the user goes through the changes with the keys and adds lines", { tags: [
 
   await press("ArrowDown", "Shift+ArrowDown");
   await expect.poll(marked).toEqual(["a five", "line 6"]);
-  await press("Enter");
+  // The second one is for the note, which says nothing.
+  await press("Enter", "Enter");
   await expect.poll(added).toEqual(["a.txt 5–6: a five line 6"]);
   await expect.poll(isInMessage).toBe(true);
   expect(await marked()).toEqual([]);
@@ -109,7 +110,7 @@ test("the user goes through the changes with the keys and adds lines", { tags: [
   await expect.poll(marked).toEqual(["line 60"]);
   await press("n", "n", "n", "n", "n", "n", "n", "n");
   await expect.poll(marked).toEqual(["line 60"]);
-  await press("ArrowDown", "Enter");
+  await press("ArrowDown", "Enter", "Enter");
   await expect.poll(added).toEqual(["a.txt 5–6: a five line 6", "c.txt 60: c sixty"]);
 
   // Side by side, a row is a step, with what was there and what there is now.
@@ -117,7 +118,7 @@ test("the user goes through the changes with the keys and adds lines", { tags: [
   await expect.poll(() => part("c.txt").locator("[data-code]").count()).toBe(2);
   await press(GO);
   await expect.poll(marked).toEqual(["line 60", "c sixty"]);
-  await press("Shift+N", "Shift+ArrowDown", "Enter");
+  await press("Shift+N", "Shift+ArrowDown", "Enter", "Enter");
   await expect.poll(added).toHaveLength(3);
   expect((await added())[2]).toBe("c.txt 30–31: line 30 line 31 c thirty c more");
 });
@@ -248,7 +249,7 @@ test("during the work, the keys begin with what was written last", { tags: ["DEV
   await part("a.txt").getByText("new 8").waitFor();
   expect(await marked()).toEqual(["changed line 45"]);
   expect(Math.abs((await markedAt()) - at)).toBeLessThan(3);
-  await press("Enter");
+  await press("Enter", "Enter");
   await expect.poll(added).toEqual(["b.txt 53: changed line 45"]);
 });
 

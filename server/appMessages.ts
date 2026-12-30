@@ -23,7 +23,7 @@ const BEFORE_END = '<from-app kind="before-end">';
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 /** What the user has added from a file */
 const PART =
-  /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page|(changed|deleted)-lines file="([^"]*)" lines="([^"]*)">\n([^]*?)\n<\/\7-lines)>\n?/;
+  /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page|(changed|deleted)-lines file="([^"]*)" lines="([^"]*)">\n([^]*?)\n<\/\7-lines)>(?:\n<note(?: id="(\d+)")?>\n([^]*?)\n<\/note>)?\n?/;
 /** What the user has attached, at the end, so that the text of the user names the conversation in lists */
 const ATTACHED = /(?:(?:^|\n)<attached-file name="[^"\n]*"[^\n]*\/>)+$/;
 const ATTACHED_NAME = /<attached-file name="([^"\n]*)"/g;
@@ -87,7 +87,9 @@ function describePart(part: AddedPart): string {
   }
   if ("change" in part) {
     const tag = part.gone ? "deleted-lines" : "changed-lines";
-    return `<${tag} file="${inQuotes(part.change)}" lines="${part.lines}">\n${escape(part.text)}\n</${tag}>`;
+    const lines = `<${tag} file="${inQuotes(part.change)}" lines="${part.lines}">\n${escape(part.text)}\n</${tag}>`;
+    if (part.note === undefined) return lines;
+    return `${lines}\n<note${part.id === undefined ? "" : ` id="${part.id}"`}>\n${escape(part.note)}\n</note>`;
   }
   const { file, text } = part;
   const name = `name="${inQuotes(file)}"`;
@@ -307,7 +309,7 @@ function describeChanges({ changed, deleted, pinned }: ProjectChanges): string[]
 }
 
 const FRAME =
-  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|attached-file|from-page|changed-lines|deleted-lines)\b)/g;
+  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|attached-file|from-page|changed-lines|deleted-lines|note)\b)/g;
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
@@ -358,10 +360,11 @@ function toReply(sent: string): Reply {
   const parts: AddedPart[] = [];
   let text = sent.slice(frame.length);
   for (let part = PART.exec(text); part; part = PART.exec(text)) {
-    const [frame, whole, file, content, page, at, said, kind, change, lines, code] = part;
+    const [frame, whole, file, content, page, at, said, kind, change, lines, code, id, note] = part;
     if (page !== undefined) parts.push({ page, at: at!, text: said! });
     else if (change !== undefined) {
-      parts.push({ change, lines: lines!, ...(kind === "deleted" && { gone: true }), text: code! });
+      const noted = note !== undefined && { note, ...(id && { id: Number(id) }) };
+      parts.push({ change, lines: lines!, ...(kind === "deleted" && { gone: true }), text: code!, ...noted });
     }
     else parts.push(file === undefined ? { file: whole! } : { file, text: content! });
     text = text.slice(frame.length);

@@ -1,5 +1,7 @@
 import type { SelectedLineRange } from "@pierre/diffs";
+import type { ChangedText } from "../shared/chat.ts";
 import type { LinesPart } from "../shared/inquiries.ts";
+import { showUnseen } from "../shared/unseen.ts";
 
 // What the library has drawn of a difference, read from the screen. `box` is what the difference is in.
 
@@ -90,6 +92,57 @@ export function readLines(box: Element | null, split: boolean, range: SelectedLi
     text: marked.map(({ line, mark }) => `${mark}${line.textContent.replace(/\n$/, "")}`).join("\n"),
   };
 }
+
+export type Place = {
+  side: "additions" | "deletions";
+  start: number;
+  end: number;
+  /** Whether the lines are gone, and this is one that is like them */
+  isOther?: true;
+};
+
+/** How far from its lines a note can be when they are gone. Beyond it, others are likely to be about something else. */
+const NEAR = 20;
+const LIKE = 0.6;
+
+const wordsOf = (line: string): string[] => line.match(/[\p{L}\p{N}_]+/gu) ?? [];
+
+/** How much of two lines is the same, from 0 to 1 */
+function compareWords(some: string[], others: string[]): number {
+  const rest = [...others];
+  const same = some.filter((word) => rest.includes(word) && rest.splice(rest.indexOf(word), 1));
+  return (2 * same.length) / (some.length + others.length || 1);
+}
+
+/**
+ * Where lines that the user has marked are now: those with the same text that are closest to where they were.
+ * If somebody has changed them since, it is the line close to them that is most like one of them, or null.
+ */
+export function findLines({ lines, gone, text }: Marked, { before, after }: ChangedText): Place | null {
+  const [first, last = first] = lines.split("-").map(Number) as [number, number?];
+  const own = text.split("\n").filter((line) => gone || !line.startsWith("-")).map((line) => line.slice(1));
+  // The end can be missing, and what stood between them where the pane doesn't show it.
+  const known = own.length === last - first + 1 ? own : own.slice(0, 1);
+  const isSame = (line: string | undefined, known: string) =>
+    known.endsWith("…") ? line?.startsWith(known.slice(0, -1)) : line === known;
+  const now = showUnseen((gone ? before : after) ?? "").split(/\r?\n/);
+  const starts = now.flatMap((_, at) => (known.every((line, index) => isSame(now[at + index], line)) ? [at + 1] : []));
+  const [start] = starts.sort((a, b) => Math.abs(a - first) - Math.abs(b - first));
+  const side = gone ? "deletions" : "additions";
+  if (start !== undefined) return { side, start, end: start + last - first };
+  const near = now.flatMap((line, at) => {
+    const number = at + 1;
+    const like = Math.max(...known.map((each) => compareWords(wordsOf(each), wordsOf(line))));
+    const distance = Math.max(first - number, number - last, 0);
+    return like >= LIKE && distance <= NEAR ? [{ number, like, distance }] : [];
+  });
+  const [best] = near.sort((a, b) => b.like - a.like || a.distance - b.distance);
+  return best ? { side, start: best.number, end: best.number, isOther: true } : null;
+}
+
+/** Whether the pane shows a line. The library hides those far from every change until the user opens them. */
+export const isShown = (box: Element | null, { side, end }: Place): boolean =>
+  !!rootOf(box)?.querySelector(`slot[name="annotation-${side}-${end}"]`);
 
 /** The number of the first line that differs between two versions of a file */
 export function firstDifference(before: string, after: string): number {

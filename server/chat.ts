@@ -20,6 +20,7 @@ import { isFinal, sends, sendsOut } from "./finalCommands.ts";
 import type { Judge } from "./judge.ts";
 import type { Conditions } from "./conditions.ts";
 import type { JudgedSteps } from "./judgedSteps.ts";
+import type { LineNotes } from "./lineNotes.ts";
 import type { Offers } from "./offers.ts";
 import type { OpenCopy } from "./openCopies.ts";
 import { applyRules, isInside, type Access, type Action, type Verdict } from "./permissions.ts";
@@ -78,6 +79,7 @@ export type Options = {
   secrets: SecretGuard;
   judged: JudgedSteps;
   conditions: Conditions;
+  lineNotes: LineNotes;
   judge: Judge;
   offers: Offers;
   /** Called when the judge has let a page of this site pass for the user, not in work that began by itself */
@@ -140,6 +142,7 @@ export class Chat {
       kept: options.secrets.list(session.id).length,
       judged: { ...options.judged.of(session.id), offer: options.offers.of(session.id) },
       conditions: options.conditions.of(session.id),
+      lineNotes: options.lineNotes.of(session.id),
     };
     this.#options = options;
     session.on((event) =>
@@ -249,6 +252,11 @@ export class Chat {
   /** Called when an expert or the user has changed what has to hold, or the work with it is over. */
   showConditions(): void {
     this.#publish({ type: "conditions", conditions: this.#options.conditions.of(this.id) });
+  }
+
+  /** Called when the user has sent or put away notes on lines, or one has got its answer. */
+  showLineNotes(): void {
+    this.#publish({ type: "lineNotes", lineNotes: this.#options.lineNotes.of(this.id) });
   }
 
   /** Called with every change of the browser beside the conversation. */

@@ -47,6 +47,7 @@ import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
 import { handOver } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { readBody } from "./jsonBody.ts";
+import { notesIn } from "./lineNotes.ts";
 import { findNamed, openNamed, show } from "./namedFiles.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
@@ -141,6 +142,7 @@ const saidSchema = z.strictObject({
           lines: z.string().regex(/^\d+(-\d+)?$/),
           gone: z.literal(true).optional(),
           text: z.string().min(1),
+          note: z.string().trim().min(1).optional(),
         }),
       ]),
     )
@@ -1046,6 +1048,11 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.delete("/api/chats/:id/line-notes/:note", async (c) => {
+    (await host.agent).lineNotes.putAway(c.req.param("id"), Number(c.req.param("note")));
+    return c.body(null, 204);
+  });
+
   app.post("/api/chats/:id/conditions/:condition/evidence", async (c) => {
     const { id, condition } = c.req.param();
     await (await host.agent).noteLook(id, condition, await readBody(c, seenSchema));
@@ -1181,6 +1188,6 @@ function readVersion(c: Context): number | undefined {
   return version.data;
 }
 
-function hasContent({ text, files }: { text: string; files: unknown[] }): boolean {
-  return text !== "" || files.length > 0;
+function hasContent({ text, files, parts }: z.infer<typeof saidSchema>): boolean {
+  return text !== "" || files.length > 0 || notesIn(parts).length > 0;
 }

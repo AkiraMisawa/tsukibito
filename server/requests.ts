@@ -5,6 +5,7 @@ import { isMeant } from "../shared/requestId.ts";
 import type { Steps } from "../shared/steps.ts";
 import type { Ending } from "../shared/week.ts";
 import { readIfExists, writeJson } from "./files.ts";
+import type { KeptNotes } from "./lineNotes.ts";
 import type { Outgoing } from "./outbox.ts";
 
 /** What work that began by itself keeps to */
@@ -71,6 +72,7 @@ export type RequestRecord = {
   steps?: Steps;
   /** What has to hold before its work counts as done, also of work that is over */
   conditions?: ConditionList[];
+  lineNotes?: KeptNotes;
   done: boolean;
   /** One line */
   conclusion?: string;
@@ -80,16 +82,19 @@ export type RequestRecord = {
 
 /**
  * How a request ended the last time doesn't count any more once it goes on. The steps do as long as
- * it wasn't done, and what has to hold also as long as one of its pull requests is open.
+ * it wasn't done, and what has to hold and answers to notes also as long as one of its pull requests
+ * is open.
  */
 export function goOn(record: RequestRecord, isOpen: boolean): RequestRecord {
   const isOver = record.done && !isOpen;
+  const { lineNotes } = record;
   return {
     ...record,
     ...{ done: false, stopped: undefined, problem: undefined, gist: undefined },
     ...{ unread: undefined, unopened: undefined, tidied: undefined },
     steps: record.done ? undefined : record.steps,
     conditions: isOver ? record.conditions?.map((list) => ({ ...list, over: true })) : record.conditions,
+    lineNotes: isOver && lineNotes ? { ...lineNotes, notes: lineNotes.notes.filter(({ answer }) => !answer) } : lineNotes,
   };
 }
 
@@ -170,7 +175,7 @@ export class Requests {
     this.#records.set(to.id, {
       ...{ ...record, expert, title, model, askedAt: new Date().toISOString() },
       former: [...(record.former ?? []), ...(isKept ? [{ id, expert: record.expert, until }] : [])],
-      ...{ workspace: undefined, problem: undefined, stopped: undefined },
+      ...{ workspace: undefined, lineNotes: undefined, problem: undefined, stopped: undefined },
     });
     const { askedAt, workspace, gist, conclusion } = record;
     const own = { expert: record.expert, askedAt, workspace, gist, conclusion };

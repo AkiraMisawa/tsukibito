@@ -11,19 +11,27 @@ type Props = {
   alike: Part[];
   onAdd: (...parts: Part[]) => void;
   onRemove: (part: Part) => void;
+  /** Shows a note on lines in its place. */
+  onOpen: (part: Part) => void;
   /** Who gets the message */
   children: ReactNode;
 };
 
 /** What the user has added to the message from files of the project, and what they could add */
-export function PartList({ parts, offer = NOTHING, alike, onAdd, onRemove, children }: Props) {
+export function PartList({ parts, offer = NOTHING, alike, onAdd, onRemove, onOpen, children }: Props) {
   const texts = useTexts().parts;
   const offered = useSyncExternalStore(offer.subscribe, offer.get)?.();
   return (
     <>
       {parts.map((part, index) => (
         <li key={index} className="file part" title={part.lines ? part.text : readable(part.text)}>
-          <PartName part={part} />
+          {part.note ? (
+            <button type="button" className="part-name" onClick={() => onOpen(part)}>
+              <b>{part.file.title}</b>: {part.note.text}
+            </button>
+          ) : (
+            <PartName part={part} />
+          )}
           <button type="button" aria-label={texts.remove(part.file.title)} onClick={() => onRemove(part)}>
             ×
           </button>
