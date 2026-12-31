@@ -37,12 +37,13 @@ test("the card about a change shows it like the pane", { tags: ["DEV-38"] }, asy
   writeFileSync(copy("new.txt"), "new\n");
   rmSync(copy("old.sql"));
   await askToPublish(id);
+  // On a slow computer, the files are drawn in any order.
   await expect.poll(() => changed("price.py")).toEqual(["20- line 20", "20+ return 20"]);
-  expect(await changed("new.txt")).toEqual(["1+ new"]);
+  await expect.poll(() => changed("new.txt")).toEqual(["1+ new"]);
   // The A beside its name says it already.
   expect(await file("new.txt").textContent()).not.toContain("file mode");
   // A comment in SQL looks like the head of a patch once its line is gone.
-  expect(await changed("old.sql")).toEqual(["1- -- old", "2- select 1;"]);
+  await expect.poll(() => changed("old.sql")).toEqual(["1- -- old", "2- select 1;"]);
   const summaries = await card().locator(".changed-files summary").allInnerTexts();
   expect(summaries.map((text) => text.replace(/\s+/g, " ").trim())).toEqual(["A new.txt +1 −0 Seen", "D old.sql +0 −2 Seen", "M price.py src +1 −1 Seen"]);
   const price = file("price.py");
