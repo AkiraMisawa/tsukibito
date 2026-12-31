@@ -1984,21 +1984,6 @@ blockquote > code {
   margin-top: 12px;
 }
 
-.count {
-  margin-left: 8px;
-  padding: 0 6px;
-  border-radius: var(--corner-small);
-  font: 400 var(--small)/1.6 var(--mono);
-}
-
-.count.plus {
-  background: var(--plus);
-}
-
-.count.minus {
-  background: var(--minus);
-}
-
 .published {
   padding: 8px 14px 12px;
   border: 1px solid var(--edge);
@@ -2625,11 +2610,6 @@ input[type="search"]:focus-visible {
   z-index: 1;
   padding: 4px 0;
   background: var(--ground);
-}
-
-.review .count:not(.plus, .minus) {
-  background: var(--wait-back);
-  color: var(--wait);
 }
 
 .patch {
