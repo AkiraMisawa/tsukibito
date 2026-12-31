@@ -3,6 +3,7 @@ import type { FileChange } from "../shared/chat.ts";
 import { readPatch, type PatchLine } from "../shared/patch.ts";
 import type { Remark, ReviewComment } from "../shared/reviews.ts";
 import { showUnseen } from "../shared/unseen.ts";
+import { FileLine } from "./FileLine.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
 import { UnseenInPatch } from "./Unseen.tsx";
@@ -36,7 +37,7 @@ const LOOKS: Record<PatchLine["mark"], string> = {
 export function ReviewFile({ review, file, comments, open: opensAtOnce, actions }: FileProps) {
   const allTexts = useTexts();
   const texts = allTexts.review;
-  const { path, from, added, removed, content } = file;
+  const { path, content } = file;
   const place = `${review} comment ${path}`;
   /** The lines that get a new comment, each by its side and its number */
   const { value: writing, set: setWriting } = useUnfinished<string[]>(place, []);
@@ -52,13 +53,9 @@ export function ReviewFile({ review, file, comments, open: opensAtOnce, actions 
   return (
     <details open={open} onToggle={({ currentTarget }) => setOpen(currentTarget.open)}>
       <summary>
-        <span className="path">
-          {path}
-          {from && <small> ← {from}</small>}
+        <span>
+          <FileLine file={file}>{comments.length > 0 && <small>{texts.comments(comments.length)}</small>}</FileLine>
         </span>
-        <span className="count plus">+{added}</span>
-        <span className="count minus">-{removed}</span>
-        {comments.length > 0 && <span className="count">{texts.comments(comments.length)}</span>}
       </summary>
       {content === null && (
         <>

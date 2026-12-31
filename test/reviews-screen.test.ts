@@ -111,6 +111,22 @@ test("the user checks the drafts beside the difference and sends them", { tags: 
   ]);
 });
 
+test("one line above each file says what happens to it", { tags: ["REVIEW-2"] }, async () => {
+  const forge = await startFakeForge();
+  await review(await propose(forge));
+  const heads = main().locator(".changed-files summary");
+  const texts = (await heads.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
+  expect(texts).toEqual(["D AGENTS.md +0 −1", "M price.txt +2 −1 2 comments"]);
+  // The name isn't broken into pieces, and the numbers stand beside it.
+  const areInOneLine = await heads.evaluateAll((heads) =>
+    heads.map((head) => {
+      const [name, end, ...more] = [...head.querySelectorAll("b, .line-end")].flatMap((part) => [...part.getClientRects()]);
+      return more.length === 0 && end!.top < name!.bottom && name!.top < end!.bottom;
+    }),
+  );
+  expect(areInOneLine).toEqual([true, true]);
+});
+
 test("the user talks with the review agent beside the difference", { tags: ["REVIEW-4", "REVIEW-5", "SCREEN-18", "SCREEN-21"] }, async () => {
   const forge = await startFakeForge();
   await review(`${await propose(forge)} Look at the digits`);

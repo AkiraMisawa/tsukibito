@@ -269,7 +269,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 ## Reviews
 
 - **REVIEW-1** The user can have the review agent look at a pull request of someone else on GitHub, by its address. It gets the difference, what the author and others say, and a copy of the code, in which it can run commands as in **DEV-3**. It has no MCP servers.
-- **REVIEW-2** The agent drafts a summary, and comments on lines of the difference. The user sees them there and can change and delete them, and write their own. They stay after a restart.
+- **REVIEW-2** The agent drafts a summary, and comments on lines of the difference. The user sees them there and can change and delete them, and write their own. They stay after a restart. The line above each file says the same as in **DEV-31**: whether it is new or gone, its name, and how many lines are new and gone. It also says how many comments the file has.
 - **REVIEW-3** Nothing goes to GitHub until the user sends it. Then all drafts go as one review in the user's name, with an approval or a request for changes if the user wants that. GitHub takes only comments on the user's own pull requests. If it refuses, the user learns why, and the drafts stay.
 - **REVIEW-4** The user can talk with the agent about the pull request, and have it change the drafts. What the user has written stays unless they ask for something else.
 - **REVIEW-5** The page with the reviews shows how each one stands.
