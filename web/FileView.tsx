@@ -4,6 +4,7 @@ import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../sha
 import { figuresIn } from "../shared/figures.ts";
 import type { Lines } from "../shared/namedFiles.ts";
 import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
+import { isDeck } from "../shared/slides.ts";
 import {
   changeLook,
   correctFile,
@@ -44,6 +45,7 @@ const CsvView = lazy(() => import("./CsvView.tsx"));
 const DiagramView = lazy(() => import("./DiagramView.tsx"));
 const FileDifference = lazy(() => import("./FileDifference.tsx"));
 const SheetView = lazy(() => import("./SheetView.tsx"));
+const SlidesView = lazy(() => import("./SlidesView.tsx"));
 const SheetDifference = lazy(() => import("./SheetDifference.tsx"));
 
 const MAX_PLACES = 10;
@@ -222,11 +224,11 @@ export function FileView(props: Props) {
   const isSheet = /\.xlsx$/i.test(file);
   /** Whether a web page runs. To compare or to rewrite it, its text is shown */
   const isRunning = /\.html?$/i.test(file) && shown.text !== null && !before && writing !== "all";
-  const isDrawn = isDiagram(file) && shown.text !== null && !before && writing !== "all";
+  const isDrawn = (isDiagram(file) || isDeck(file)) && shown.text !== null && !before && writing !== "all";
   const isShown = isSheet || shown.text !== null;
   const canRewrite = version === newest.version && !before && !isSheet && Boolean(shown.text) && !shown.cut;
   // What a report draws from other files. Whoever has written it may have saved those right after it.
-  const isReport = /\.md$/i.test(file) && version === newest.version && !before;
+  const isReport = (/\.md$/i.test(file) || isDeck(file)) && version === newest.version && !before;
   const drawn = new Set(isReport ? figuresIn(shown.text ?? "", file).map((figure) => figure.file) : []);
   const sources = (files ?? []).filter((each) => drawn.has(each.file));
   const newer = sources
@@ -262,7 +264,7 @@ export function FileView(props: Props) {
     />
   );
   /** Without what the user chooses with */
-  const copied = () => (isDrawn && view.current!.querySelector(".diagram-frame")) || view.current!;
+  const copied = () => (isDrawn && view.current!.querySelector(".diagram-frame, .slides-all")) || view.current!;
   const at = version === newest.version ? null : about.updatedAt;
   const stamp = (files ?? []).map(({ updatedAt }) => updatedAt).join();
   const rewriting = {
@@ -481,6 +483,13 @@ export function Content(props: ContentProps) {
     return (
       <Suspense>
         <CsvView text={text} cut={cut} onSelect={onSelect} />
+      </Suspense>
+    );
+  }
+  if (isDeck(file)) {
+    return (
+      <Suspense>
+        <SlidesView text={text} rewritable={rewritable} />
       </Suspense>
     );
   }

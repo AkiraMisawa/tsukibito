@@ -20,7 +20,9 @@ test("the packed app has every package that it uses", { tags: ["repo"] }, () => 
   const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
   const used = globSync("{server,shared,desktop}/**/*.{ts,cjs}")
     .filter((path) => basename(path) !== "pack.ts")
-    .flatMap((path) => [...readFileSync(path, "utf8").matchAll(/(?:from |import\()"((?:@[\w-]+\/)?[\w-]+)["/]/g)])
+    // Types are gone when the app runs.
+    .map((path) => readFileSync(path, "utf8").replace(/^import type [^;]+;/gm, ""))
+    .flatMap((text) => [...text.matchAll(/(?:from |import\()"((?:@[\w-]+\/)?[\w-]+)["/]/g)])
     .map(([, name]) => name);
   const packed = [...Object.keys(dependencies), "electron"];
   expect(used).toContain("hono");

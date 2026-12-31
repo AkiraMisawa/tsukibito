@@ -36,14 +36,15 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Offering a change of the app that their work needs added 110 for experts.
 // Saying how many choices to recommend, and to link such a page without looking further, added 60 for everybody.
 // Answering each note of the user on lines added 500 for an expert with repositories.
+// Writing slides that the app places added 200 in a project, and showing diagrams in reports 30.
 // Showing what the user wants to see added 880 for tsukibito.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
   ["tsukibito", {}, 15_130],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_700 : 15_900],
-  ["tsukibito in a project", { project: "move" }, 18_980],
-  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_750 : 21_050],
+  ["tsukibito in a project", { project: "move" }, 19_210],
+  ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_980 : 21_280],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 44_050 : 30_950],
 ] as const)(
   "what %s is sent every time stays small",

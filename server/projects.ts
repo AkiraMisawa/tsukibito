@@ -31,6 +31,7 @@ import {
   type ProjectState,
   type SavedFile,
 } from "../shared/projects.ts";
+import { isDeck } from "../shared/slides.ts";
 import { isMissingFile, toProblem, UserError } from "./errors.ts";
 import { FRONT_MATTER, withFrontMatter } from "./experts.ts";
 import {
@@ -276,7 +277,7 @@ export class Projects {
           const stat = statSync(path, { throwIfNoEntry: false });
           if (!stat?.isFile()) return [];
           const file = `${kind}/${name}`;
-          const hasHeading = /\.md$/i.test(name) || isDiagram(name);
+          const hasHeading = /\.md$/i.test(name) || isDiagram(name) || isDeck(name);
           const readTitle = hasHeading ? titleOf : isPage(name) ? titleOfPage : undefined;
           const title = readTitle?.(file, readFileSync(path, "utf8")) ?? name;
           return [{ file, kind, title, ...newest(stat.mtime, sources[file]), ...choicesOf(sources[file]) }];
