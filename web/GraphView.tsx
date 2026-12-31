@@ -47,6 +47,29 @@ export default function GraphView({ title, graph }: Props) {
   );
 }
 
+type FixedProps = {
+  title: string;
+  definition: ChartDefinition;
+  width: number;
+  height: number;
+};
+
+/** A chart in a place whose size is known, with nothing to choose */
+export function FixedChart({ title, definition, width, height }: FixedProps) {
+  return (
+    <ExChart
+      definition={definition}
+      title={title}
+      width={width}
+      height={height}
+      label={WORDS[useLanguage()]}
+      chrome={NO_TOOLBAR}
+      legend={definition.series.length > 1 ? undefined : NO_LEGEND}
+      zoom="none"
+    />
+  );
+}
+
 /** A chart. The children say where its data comes from. `plain` leaves out the buttons above it */
 export function ChartView({ title, graph, plain, children }: Props & { plain?: boolean; children: ReactNode }) {
   const texts = useTexts().graph;

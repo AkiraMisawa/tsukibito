@@ -108,7 +108,8 @@ function Failed({ title, figure, reason }: { title: string; figure: Figure; reas
   return <p className="notice">{useTexts().figure.failed(title || nameOf(figure.file), reason)}</p>;
 }
 
-function Source({ file, updatedAt }: { file: string; updatedAt: string }) {
+/** Where something is drawn from */
+export function Source({ file, updatedAt }: { file: string; updatedAt: string }) {
   const texts = useTexts().figure;
   const { project } = useContext(FigureContext)!;
   return (

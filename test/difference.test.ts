@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { expect, test } from "vitest";
 import { compareLines, compareMarkdown, showMarks } from "../web/difference.ts";
-import { markdownPlugins } from "../web/markdown.ts";
+import { markdownPlugins } from "../shared/markdown.ts";
 import { JAPANESE_CHANGE } from "./multilingual.ts";
 
 /** What the screen shows, without line breaks. Parts that went or came stand in brackets */

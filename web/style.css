@@ -5025,6 +5025,233 @@ a.topic-link:hover {
 }
 
 /*
+ * Slides. Others see them on white, so they have no dark look. All lengths on a slide are points, on a
+ * sheet of 960 to 540 that is made as large as its place.
+ */
+.slides-all > section + section {
+  margin-top: 24px;
+}
+
+.slides-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.slide {
+  color-scheme: light;
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.slide-sheet {
+  position: absolute;
+  width: 960px;
+  height: 540px;
+  transform: scale(calc(100cqw / 960px));
+  transform-origin: 0 0;
+  line-height: 1.45;
+}
+
+.slide-sheet > * {
+  position: absolute;
+}
+
+.slide-title h3 {
+  font-size: inherit;
+  line-height: 1.3;
+}
+
+.slide:not([data-kind="content"]) > .slide-sheet > .slide-title {
+  display: grid;
+  align-items: end;
+}
+
+.slide:not([data-kind="content"]) > .slide-sheet > .slide-text {
+  color: var(--dim);
+}
+
+.slide-sheet h4 {
+  font-size: inherit;
+}
+
+.slide-sheet :is(h3, h4, p, ul, ol, figure, table) {
+  margin: 0;
+}
+
+/* As large as elsewhere, however small the slide is */
+.slide-sheet .passage > .passage-tools {
+  top: auto;
+  bottom: 100%;
+  font-size: 1rem;
+  transform: scale(calc(960px / 100cqw));
+  transform-origin: 100% 100%;
+}
+
+/* There is no room above it. */
+.slide-sheet > .slide-title .passage > .passage-tools {
+  top: 100%;
+  bottom: auto;
+  transform-origin: 100% 0;
+}
+
+.slide-sheet :is(ul, ol) {
+  padding-left: 1.15em;
+}
+
+.slide-sheet ul {
+  list-style: disc;
+}
+
+.slide-sheet ol {
+  list-style: decimal;
+}
+
+.slide-sheet li.checked {
+  list-style: none;
+}
+
+.slide-sheet li.checked > p:first-child {
+  display: inline;
+}
+
+.slide-sheet :is(p, li, ul, ol) + :is(p, li, ul, ol),
+.slide-sheet li > p + :is(ul, ol) {
+  margin-top: 0.45em;
+}
+
+.slide-sheet figcaption {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pointer would miss the points of a chart that isn't drawn in its own size. */
+.slide-sheet .ex-chart {
+  pointer-events: none;
+}
+
+.slide-sheet .ex-chart [class*="ex-chart-reference"] {
+  display: none;
+}
+
+.slide-diagram {
+  display: grid;
+  place-items: center;
+}
+
+.slide-sheet table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.slide-sheet :is(th, td) {
+  height: var(--row);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.slide-sheet :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.slide-sheet th {
+  border-bottom-color: var(--ink);
+  font-weight: 600;
+}
+
+.slide-missing {
+  color: var(--dim);
+  font-size: 14px;
+}
+
+/* Nobody wants it in a copy. */
+.slide-number::after {
+  content: attr(data-number);
+}
+
+.slide-number {
+  right: 48px;
+  bottom: 20px;
+  color: var(--dim);
+  font-size: 10px;
+}
+
+.slides .rewriting {
+  margin-top: 8px;
+}
+
+.slide-notes {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.slide-notes > .passage {
+  flex: 1;
+}
+
+.presentation {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+}
+
+.presentation-screen {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  height: 100%;
+  background: #111315;
+  color: #eceef0;
+}
+
+.presented {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  container-type: size;
+}
+
+.presented > .slide {
+  width: min(100cqw, 177.78cqh);
+  border: 0;
+}
+
+.presented-notes {
+  max-height: 26dvh;
+  padding: 12px 20px;
+  overflow-y: auto;
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+
+.presentation-bar {
+  color-scheme: dark;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 4px 16px;
+  color: var(--dim);
+  font-size: var(--small);
+}
+
+/*
  * A diagram. The lines are those of a sheet of paper, whatever looks best on the screen: it is also
  * for documents and slides of others. Its texts have the sizes that it was laid out with.
  */

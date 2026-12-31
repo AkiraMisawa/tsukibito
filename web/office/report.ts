@@ -1,10 +1,10 @@
 // Writes a report as a file of Word, with headings, lists, tables and charts that others can go on with there.
 import type { ChartDefinition } from "@ex-grid/chart";
 import type { AlignType, List, ListItem, PhrasingContent, RootContent } from "mdast";
-import type { Written } from "../markdown.ts";
+import type { Written } from "../../shared/markdown.ts";
 import { toTable } from "../table.ts";
 import { addChart, chartFrame } from "./chart.ts";
-import { columnWidths } from "./columns.ts";
+import { columnWidths } from "../../shared/columns.ts";
 import { escape, OfficeFile } from "./file.ts";
 import { addReportParts, DOCUMENT, lookOf, NAMES, pagesOf, TEXT_AREA, TWENTIETHS, TYPE } from "./reportParts.ts";
 import { plainText, runsOf, type Run } from "./runs.ts";

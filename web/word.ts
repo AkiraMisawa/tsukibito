@@ -1,6 +1,6 @@
 import type { FigurePlace } from "./api.ts";
 import type { Seen } from "./diagramPicture.tsx";
-import { readMarkdown } from "./markdown.ts";
+import { readMarkdown } from "../shared/markdown.ts";
 import { writeReport } from "./office/report.ts";
 import { readFigures } from "./reportFigures.ts";
 

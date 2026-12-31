@@ -21,36 +21,45 @@ export const withRewriting = (passage: Passage, content: ReactNode) => (
 
 /** A passage that the user can rewrite in its place, or add to a message */
 function PassageView({ passage, children }: { passage: Passage; children: ReactNode }) {
-  const texts = useTexts();
-  const { writing, onBegin, onAdd, ...rewriting } = useContext(RewrittenContext)!;
-  const { text, onSave } = rewriting;
-  const { start, end } = passage;
-
-  if (writing !== "all" && writing?.start === start) {
-    return (
-      <Rewriting
-        {...rewriting}
-        text={text.slice(start, end)}
-        required={!replacePassage(text, passage, "").trim()}
-        onSave={(content) => onSave(replacePassage(text, passage, content))}
-      />
-    );
-  }
+  const { writing } = useContext(RewrittenContext)!;
+  if (writing !== "all" && writing?.start === passage.start) return <PassageField passage={passage} />;
   return (
     <div className="passage">
       {children}
-      {!writing && (
-        <div className="passage-tools">
-          {onAdd && (
-            <button type="button" onClick={() => onAdd(text.slice(start, end))}>
-              {texts.parts.add}
-            </button>
-          )}
-          <button type="button" onClick={() => onBegin(passage)}>
-            {texts.memoryPart.rewrite}
-          </button>
-        </div>
+      <PassageTools passage={passage} />
+    </div>
+  );
+}
+
+/** Where the user writes a passage anew */
+export function PassageField({ passage }: { passage: Passage }) {
+  const { writing: _, onBegin: _begin, onAdd: _add, ...rewriting } = useContext(RewrittenContext)!;
+  const { text, onSave } = rewriting;
+  return (
+    <Rewriting
+      {...rewriting}
+      text={text.slice(passage.start, passage.end)}
+      required={!replacePassage(text, passage, "").trim()}
+      onSave={(content) => onSave(replacePassage(text, passage, content))}
+    />
+  );
+}
+
+/** What the user can do with a passage. Nothing while they rewrite one */
+export function PassageTools({ passage }: { passage: Passage }) {
+  const texts = useTexts();
+  const { writing, onBegin, onAdd, text } = useContext(RewrittenContext)!;
+  if (writing) return null;
+  return (
+    <div className="passage-tools">
+      {onAdd && (
+        <button type="button" onClick={() => onAdd(text.slice(passage.start, passage.end))}>
+          {texts.parts.add}
+        </button>
       )}
+      <button type="button" onClick={() => onBegin(passage)}>
+        {texts.memoryPart.rewrite}
+      </button>
     </div>
   );
 }
