@@ -372,6 +372,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-62** If the small model would have to know more than that, or what it writes can't be drawn, nothing changes, and the message goes to whoever would have got it without it.
 - **PROJ-63** If a diagram looks different from others because the user has chosen so, they can have all of them drawn like that from then on, with one click or in the words of **PROJ-61**. That holds for the look in which they chose it, for work or to show others, and for every diagram for which they haven't chosen something else. The app remembers nothing by itself. It only says so when they have chosen the same for a second diagram of the project. One click takes it back.
 - **PROJ-64** The settings show how diagrams look unless the user chooses something else for one, and lead back to the usual look. There, the user can also write what they want in diagrams, such as at most ten parts. Whoever writes a diagram is told so, and the small model of **PROJ-61**, too.
+- **PROJ-65** Code among the files of a project has its lines numbered and the colours of its language, as in **DEV-43**. That also holds for what the project uses where it is (**PROJ-49**) and for what was attached (**PROJ-54**). Marked words in it can be added to a message (**PROJ-41**) and stay marked meanwhile. A copy has the code without the numbers. Wherever the app shows a file as code, the language follows from its name, also for the files of a .NET solution, for MATLAB and for VBA.
 
 ## Threads
 
@@ -531,6 +532,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-28** Escape closes a file or a task that is open beside a page, as its button does. If something else has opened after it, such as **DEV-31**, each press closes one of them, the last one first. A text field and a spreadsheet in what is open keep the key for themselves.
 - **SCREEN-29** The name of a file in a conversation opens it with a press: in a reply, as code or as a link, above a message that it was attached to, and in what a message quotes. That holds for the files of the project, what the expert knows, what was attached, and what is in a folder that the user has given to the project or the expert. A name can be a complete path. It opens beside the conversation, but outside of a project, what an expert knows opens on its own page. Back and Escape lead to the thread in which it was opened. A name that the app can't open stays a text. No model is asked.
 - **SCREEN-30** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
+- **SCREEN-31** A link works as soon as the user sees it, also while the app is still starting.
 
 ## Desktop app
 

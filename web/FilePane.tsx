@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { FileBeside } from "../shared/namedFiles.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { fetchNamedFile, namedCopyLink, toProblem } from "./api.ts";
@@ -9,8 +9,6 @@ import type { OpenFile } from "./namedFiles.ts";
 import { ShownFile } from "./SentView.tsx";
 import { formatSize } from "./size.ts";
 import { useEscape } from "./useEscape.ts";
-
-const CodeText = lazy(() => import("./CodeText.tsx"));
 
 type Props = {
   file: OpenFile;
@@ -72,22 +70,16 @@ export function FilePane({ file: { chat, name }, stamp, onClose }: Props) {
                 </a>
               </div>
             </div>
-            {isCode(file) ? (
-              <>
-                {file.cut && <p className="notice">{texts.cut}</p>}
-                <Suspense>
-                  <CodeText name={file.name} text={file.text!} lines={file.lines} />
-                </Suspense>
-              </>
-            ) : (
-              <ShownFile name={file.name} address={namedCopyLink(chat, name)} isImage={file.isImage} shown={file} />
-            )}
+            <ShownFile
+              name={file.name}
+              address={namedCopyLink(chat, name)}
+              isImage={file.isImage}
+              shown={file}
+              lines={file.lines}
+            />
           </>
         )}
       </div>
     </aside>
   );
 }
-
-/** Whoever goes to a line wants to see it as it is written. */
-const isCode = ({ name, text, lines }: FileBeside) => text !== null && (!!lines || !/\.(?:md|[ct]sv)$/i.test(name));

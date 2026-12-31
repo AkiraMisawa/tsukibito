@@ -1,6 +1,7 @@
 import { createCSSVariablesTheme, i18n, registerCustomTheme } from "@pierre/diffs";
 import type { FileDiffProps } from "@pierre/diffs/react";
 import { useLayoutEffect } from "react";
+import "./codeLanguages.ts";
 import { useLanguage, useTexts } from "./language.ts";
 
 const THEME = "tsukibito";

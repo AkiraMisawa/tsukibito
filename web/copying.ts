@@ -70,15 +70,15 @@ export type Cells = {
 /** How many rows and columns of a selection are read. It can be a whole sheet */
 export const MOST_SELECTED = 20;
 
-/** The grids on the screen. They draw only the rows in view, so they say themselves what they have. */
-export const gridCopies = new WeakMap<Element, () => Copied>();
+/** What says itself what it has: a grid draws only the rows in view, and code is drawn in a tree of its own. */
+export const ownCopies = new WeakMap<Element, () => Copied>();
 
 /** The charts and diagrams on the screen as pictures. Set by `drawPictures` right before they are copied */
 export const pictures = new WeakMap<Element, { address: string; width: number; height: number }>();
 
 /** What an element shows. Buttons are left out. `text` is for where there is no HTML. */
 export function copyShown(shown: Element, text: string): Copied {
-  const only = shown.children.length === 1 && gridCopies.get(shown.firstElementChild!);
+  const only = shown.children.length === 1 && ownCopies.get(shown.firstElementChild!);
   if (only) return only();
   const content = [...shown.childNodes].map(write).join("");
   return { html: page(`<div style="${TEXT}">${content}</div>`), text };
@@ -89,8 +89,8 @@ function write(node: Node): string {
   if (!(node instanceof HTMLElement)) return "";
   const picture = pictures.get(node);
   if (picture) return `<p><img src="${picture.address}" width="${picture.width}" height="${picture.height}"></p>`;
-  const grid = gridCopies.get(node);
-  if (grid) return fragment(grid().html);
+  const own = ownCopies.get(node);
+  if (own) return fragment(own().html);
   const tag = node.localName;
   if (tag === "button") return "";
   if (node instanceof HTMLInputElement) return node.checked ? "\u2611" : "\u2610";
@@ -122,6 +122,9 @@ function mark(node: HTMLElement, content: string): string {
   const tag = node.localName === "span" ? "span" : "div";
   return `<${tag} style="${STYLES[kind]}">${content}</${tag}>`;
 }
+
+/** Code as it is written */
+export const copyCode = (text: string): Copied => ({ html: page(`<pre style='${STYLES.pre}'>${escape(text)}</pre>`), text });
 
 /** Cells of a table. Each has the text that the app shows and, for spreadsheets, the exact number with its format. */
 export function copyCells(columns: CopiedColumn[], rows: CopiedCell[][], withHeader: boolean): Copied {
