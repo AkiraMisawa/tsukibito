@@ -9,6 +9,7 @@ import { deleteTrigger, pauseTriggers, runTrigger, saveTrigger } from "./api.ts"
 import { formatMoment } from "./dates.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { useLanguage, useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { expertsIn, usePeople } from "./people.ts";
 import { chatLink, pageLink, projectLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
@@ -56,7 +57,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
   }, [usage]);
 
   return (
-    <main>
+    <PageMain>
       <section className="column wide" aria-label={texts.title}>
         <div className="lead">
           <div className="dim small">
@@ -106,7 +107,7 @@ export function TriggersPage({ overview, expert, models, usage, onChange, onErro
           </>
         )}
       </section>
-    </main>
+    </PageMain>
   );
 }
 

@@ -448,6 +448,9 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **OP-9** The conversation shows what of it was done. If one of several things fails, those after it aren't done, and tsukibito learns which one and why.
 - **OP-10** What the screens show, such as the terms for voice input or the costs of a month, tsukibito can look up without a question. Whoever works on a request can only look up which projects there are, without their rules, and what can be changed.
 - **OP-11** When an expert lacks something that the app can change, such as a repository of its project, or a project to work in, it offers that change on the card. Once the user agrees, the request goes on by itself, with what is new. If they decline, the expert hears why (**SAFE-31**) and goes on without it.
+- **OP-12** When the user wants to see something, tsukibito opens it beside the conversation: a file, a request, a task, a note of an expert, or a page such as the usage or a day with its meetings and plan. It finds it by words from its name or content, by its id or by its address, without a model reading what there is. Of what fits equally well, the newest comes first. A conversation with tsukibito only comes up if nothing else fits as well. In a project, it looks only among the requests and files of that project.
+- **OP-13** What the user can have meant instead, at most four, stands above what has opened, and one click changes to it without a model. If nothing fits, nothing opens, and tsukibito is told where the app has looked.
+- **OP-14** Something opens by itself only in answer to a message of the user who wants to see it, while that conversation is on the screen. Otherwise a card in the conversation opens it. The card stays and opens it again later.
 
 ## Knowledge
 
@@ -537,6 +540,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-29** The name of a file in a conversation opens it with a press: in a reply, as code or as a link, above a message that it was attached to, and in what a message quotes. That holds for the files of the project, what the expert knows, what was attached, and what is in a folder that the user has given to the project or the expert. A name can be a complete path. It opens beside the conversation, but outside of a project, what an expert knows opens on its own page. Back and Escape lead to the thread in which it was opened. A name that the app can't open stays a text. No model is asked.
 - **SCREEN-30** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
 - **SCREEN-31** A link works as soon as the user sees it, also while the app is still starting.
+- **SCREEN-32** What tsukibito shows beside the conversation can be used as on its own page, and a link in it opens there as well. Back and Escape lead to what was open before, and in the end close it. Its own page is one click away.
 
 ## Desktop app
 
@@ -584,3 +588,4 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-31** Outside of projects, tsukibito has work done in the project that it belongs to, without being told to (**REQ-13**). If it is in doubt about that, it lets the user choose on a card first.
 - **JUDGE-32** When only the user can do something in the app, the answer links the page for it (**SCREEN-30**).
 - **JUDGE-33** An expert that lacks a repository offers to add it to the project (**OP-11**), instead of asking the user to do that.
+- **JUDGE-34** When the user wants to see something and names it vaguely, tsukibito opens it at once (**OP-12**), without searching for it first. When they only ask about something, it doesn't open by itself.

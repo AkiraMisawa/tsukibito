@@ -37,6 +37,19 @@ describe("tsukibito", () => {
     });
   });
 
+  /** Has two requests of the last hours: one about labels, and before that one about pears */
+  function haveEarlier() {
+    const { pears, labels } = messages.earlier;
+    const known = [labels, pears].map(({ title, conclusion }, index): ChatSummary => {
+      const at = new Date(Date.now() - (index + 1) * 3_600_000).toISOString();
+      const request = { expert: "stock", state: "done" as const, conclusion, pullRequests: [], asksBefore: true, approvals: [] };
+      return { id: `earlier-0000000${index}`, title, updatedAt: at, startedAt: at, request };
+    });
+    const chats = vi.spyOn(agent, "chats").mockResolvedValue(known);
+    onTestFinished(() => chats.mockRestore());
+    return chats;
+  }
+
   test(
     "hands work to the expert in charge with the facts it needs",
     { tags: ["JUDGE-1", "JUDGE-10"] },
@@ -103,15 +116,29 @@ describe("tsukibito", () => {
     expect(asked.map(({ model }) => model)).toEqual([undefined, undefined]);
   });
 
+  test("shows what the user wants to see at once", { tags: ["JUDGE-34"] }, async () => {
+    const { show, showPage, ask, labels } = messages.earlier;
+    const chats = haveEarlier();
+    const showing = vi.spyOn(agent, "show");
+    onTestFinished(() => showing.mockRestore());
+    const shown = () => showing.mock.settledResults.map(({ value }) => [value.thing.link, value.opens]);
+    await talk(undefined, show);
+    expect(shown()).toEqual([["#earlier-00000001", true]]);
+    await talk(undefined, showPage);
+    expect(shown().slice(1)).toEqual([["#usage", true]]);
+    // It hasn't looked for anything with words before.
+    expect(chats.mock.calls.filter(([words]) => words)).toEqual([]);
+
+    showing.mockClear();
+    const { reply } = await talk(undefined, ask);
+    expect(reply).toContain(labels.conclusion.slice(0, 2));
+    expect(shown().filter(([, opens]) => opens)).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
   test("goes on with the request about the same topic", { tags: ["JUDGE-25"] }, async () => {
-    const { pears, labels, more, other } = messages.earlier;
-    const known = [labels, pears].map(({ title, conclusion }, index): ChatSummary => {
-      const at = new Date(Date.now() - (index + 1) * 3_600_000).toISOString();
-      const request = { expert: "stock", state: "done" as const, conclusion, pullRequests: [], asksBefore: true, approvals: [] };
-      return { id: `earlier-0000000${index}`, title, updatedAt: at, startedAt: at, request };
-    });
-    const chats = vi.spyOn(agent, "chats").mockResolvedValue(known);
-    onTestFinished(() => chats.mockRestore());
+    const { more, other } = messages.earlier;
+    haveEarlier();
     await talk(undefined, more);
     expect(asked).toMatchObject([{ expert: "stock", request: expect.stringMatching(/00000001$/) }]);
     await talk(undefined, other);

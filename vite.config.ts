@@ -44,6 +44,7 @@ const SHARED_TESTS = [
   "reviews",
   "safety",
   "secrets",
+  "showing",
   "standards",
   "steps",
   "task-desk",

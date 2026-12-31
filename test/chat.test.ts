@@ -609,7 +609,7 @@ test("writes long results of MCP tools to a file instead of sending them", { tag
   await watchUntil(id, (s) => !s.running);
 
   const last = JSON.stringify(azure.requests.at(-1)!.body);
-  expect(last.length).toBeLessThan(21_000);
+  expect(last.length).toBeLessThan(22_000);
   const folder = WITH_CLAUDE ? "claude/sdk/projects/*/*/tool-results" : "results";
   const [result] = globSync(`${folder}/*`, { cwd: home });
   expect(last).toContain(basename(result!));

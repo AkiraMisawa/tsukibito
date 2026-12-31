@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { GivenView } from "../shared/projects.ts";
 import { copyToProject, fetchGiven, toProblem } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { formatMoment } from "./dates.ts";
 import { formatSize } from "./size.ts";
 import { FilePicture } from "./FilePicture.tsx";
@@ -24,6 +25,7 @@ type Props = {
 /** A folder or a file that a project uses where the user has it, to look at */
 export function InPlace({ project, place, onFiles, onError }: Props) {
   const allTexts = useTexts();
+  const go = useGo();
   const { adding: texts, ...projectTexts } = allTexts.project;
   const language = useLanguage();
   const [view, setView] = useState<GivenView | null>(null);
@@ -50,7 +52,7 @@ export function InPlace({ project, place, onFiles, onError }: Props) {
     try {
       const { file } = await copyToProject(project, path);
       await onFiles();
-      location.hash = projectLink(project, "files", file);
+      go(projectLink(project, "files", file));
     } catch (error) {
       onError(error);
     }

@@ -11,12 +11,14 @@ import {
   setProjectState,
   toProblem,
 } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { EntryList } from "./EntryList.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { MemoryPart } from "./MemoryPart.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { NotificationPart } from "./NotificationPart.tsx";
+import { PageMain } from "./PageMain.tsx";
 import { homeLink, pageLink, projectLink } from "./place.ts";
 import { AboutFields, MemberFields, PageProblem } from "./ProjectFields.tsx";
 import { Row, type RowProps } from "./Row.tsx";
@@ -174,7 +176,7 @@ export function ProjectSettings(props: Props) {
   }
 
   return (
-    <main>
+    <PageMain>
       <div className="column wide settings-page parts">
         <nav ref={nav} aria-label={texts.settingsParts}>
           {PARTS.map((each) => (
@@ -192,7 +194,7 @@ export function ProjectSettings(props: Props) {
           {renderPart()}
         </div>
       </div>
-    </main>
+    </PageMain>
   );
 }
 
@@ -236,6 +238,7 @@ type StateProps = { project: Project; chats: ChatSummary[]; run: (work: () => Pr
 
 function StatePart({ project: { id, state, directory }, chats, run }: StateProps) {
   const { project: texts, chats: chatTexts } = useTexts();
+  const go = useGo();
   const [deleting, setDeleting] = useState(false);
   const [restart, setRestart] = useState<"none" | "running" | "done">("none");
 
@@ -247,14 +250,14 @@ function StatePart({ project: { id, state, directory }, chats, run }: StateProps
   const setState = (state: ProjectState) =>
     void run(async () => {
       await setProjectState(id, state);
-      if (state === "archived") location.hash = pageLink("archive");
+      if (state === "archived") go(pageLink("archive"));
     });
 
   const remove = () =>
     void run(async () => {
       await deleteProject(id);
       for (const owner of [id, ...chats.map((chat) => chat.id)]) forget(owner);
-      location.hash = homeLink;
+      go(homeLink);
     });
 
   return (

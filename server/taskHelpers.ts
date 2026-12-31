@@ -1,12 +1,11 @@
 import { localDay } from "../shared/days.ts";
-import { readingWords } from "../shared/locales/reading.ts";
 import type { TaskDraft, TaskHelper } from "../shared/tasks.ts";
-import { normalize } from "../shared/words.ts";
 import type { DailyTokens } from "./dailyTokens.ts";
 import type { Experts } from "./experts.ts";
 import type { Projects } from "./projects.ts";
 import type { Requests } from "./requests.ts";
 import type { Tasks } from "./tasks.ts";
+import { tellingWords } from "./tellingWords.ts";
 
 /** How much a word says about a field, depending on where it stands */
 const IN_NAME = 3;
@@ -16,14 +15,6 @@ const ELSEWHERE = 1;
 const IN_TITLE = 2;
 /** A single word of the message that is somewhere in the knowledge isn't enough. */
 const ENOUGH = 3;
-
-const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
-/** Japanese writes with Hiragana what holds a sentence together. Numbers are mostly dates. */
-const SAYS_LITTLE = /^[\p{Script=Hiragana}\d]*$/u;
-const PLURAL = /(?<=^[a-z]{3,})s$/;
-const COMMON = new Set(
-  Object.values(readingWords).flatMap(({ common }) => common.split(" ").map(simplify)),
-);
 
 type Sources = {
   experts: Experts;
@@ -102,19 +93,4 @@ export class TaskHelpers {
         };
       });
   }
-}
-
-function tellingWords(text: string): Set<string> {
-  // "P&L" is one word.
-  const joined = normalize(text).replace(/(?<=\w)&(?=\w)/g, "");
-  const words = [...segmenter.segment(joined)]
-    .filter(({ isWordLike }) => isWordLike)
-    .map(({ segment }) => simplify(segment))
-    .filter((word) => word.length > 1 && !SAYS_LITTLE.test(word) && !COMMON.has(word));
-  return new Set(words);
-}
-
-/** Makes "trades" and "trade" the same word. */
-function simplify(word: string): string {
-  return word.replace(PLURAL, "");
 }

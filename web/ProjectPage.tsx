@@ -2,38 +2,30 @@ import { useMemo, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { stateOf } from "../shared/chatState.ts";
 import { isDiagram } from "../shared/diagram.ts";
-import { explain, type Problem } from "../shared/problems.ts";
-import { ATTACHED, nameOf, type Project, type SavedFile } from "../shared/projects.ts";
+import type { Problem } from "../shared/problems.ts";
+import type { Project, SavedFile } from "../shared/projects.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { toProblem } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { Edge } from "./Edge.tsx";
-import { ExpertNote } from "./ExpertNote.tsx";
 import { Face } from "./Face.tsx";
 import { SavedCard } from "./FileCard.tsx";
-import { FileView } from "./FileView.tsx";
-import { InPlace, lastOf } from "./InPlace.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { OfferButton } from "./PartList.tsx";
 import { Offer, type AddPart, type Part } from "./parts.ts";
 import { usePeople } from "./people.ts";
-import { chatLink, noteLink, pageLink, projectLink, readGivenPlace, readNotePlace, type ProjectView } from "./place.ts";
-import { FileList, initialFileListView, useProjectFiles } from "./ProjectFiles.tsx";
-import { ProjectTasks } from "./ProjectTasks.tsx";
-import { initialListView, RequestList } from "./RequestList.tsx";
-import { SentView } from "./SentView.tsx";
+import { chatLink, pageLink, projectLink, type ProjectView } from "./place.ts";
+import { useProjectFiles } from "./ProjectFiles.tsx";
+import { listOf, LISTS, ProjectPart, readFile, titleOf, useListViews } from "./ProjectPart.tsx";
 import { Tabs } from "./Tabs.tsx";
 import { TitleField } from "./TitleField.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
-import { ProjectTriggers } from "./Triggers.tsx";
 import { formatSpent, spent } from "./usageTable.ts";
 import type { Board } from "./useBoard.ts";
 import { useAbout } from "./useAbout.ts";
 import { useEscapeFrom } from "./useEscape.ts";
 import { useNarrow } from "./useNarrow.ts";
 import type { OpenChats } from "./useOpenChats.ts";
-
-/** What can stand beside the conversation. The first one does if nothing else is chosen */
-const LISTS = ["requests", "tasks", "files", "triggers"] as const;
 
 type Props = {
   project: Project;
@@ -62,9 +54,9 @@ export function ProjectPage(props: Props) {
   const { problem, onProblem, ...rest } = others;
   const { project: texts, parts: partTexts } = useTexts();
   const people = usePeople();
+  const go = useGo();
   const [paneProblem, setPaneProblem] = useState<Problem | null>(null);
-  const [listView, setListView] = useState(initialListView);
-  const [fileListView, setFileListView] = useState(initialFileListView);
+  const views = useListViews();
   /** Whether an open file takes the whole width */
   const [wide, setWide] = useState(false);
   /** The thread that the user gives another title */
@@ -75,31 +67,25 @@ export function ProjectPage(props: Props) {
   const own = useMemo(() => chats.filter((chat) => chat.project === project.id), [chats, project]);
   const [files, reloadFiles] = useProjectFiles(project.id);
   const request = own.find(({ id }) => id === open.request);
-  const shownFile = files?.find((each) => each.file === file);
-  const list = LISTS.find((each) => each === view) ?? LISTS[0];
+  const list = listOf(view);
   const reading = !request && file !== undefined;
-  const note = view === "knowledge" && file ? readNotePlace(file) : undefined;
-  /** What the project uses where the user has it, if that is open */
-  const given = view === "files" && file ? readGivenPlace(file) : null;
-  const isSent = view === "files" && file !== undefined && file.startsWith(ATTACHED);
+  const { note, given, isSent = false } = file ? readFile(view, file) : {};
   /** The thread that was in the pane before the file */
   const [before, setBefore] = useState<string | null>(null);
   if (!reading && before !== (request?.id ?? null)) setBefore(request?.id ?? null);
   const thread = chats.find(({ id }) => id === (note ? note.thread : reading && before));
   const back = thread?.request ? chatLink(thread.id) : projectLink(project.id, file ? "files" : "requests");
-  const noted = chats.flatMap(({ notes = [] }) => notes.flatMap(({ used, learnt }) => [...used, ...learnt]));
-  const known = noted.findLast((each) => each.expert === note?.expert && each.file === note.file);
-  const title = request?.title ?? known?.title ?? shownFile?.title ?? note?.file ?? (given !== null ? lastOf(given) : isSent ? nameOf(file) : file);
+  const title = request?.title ?? (file && titleOf(view, file, files, chats));
   /** Whether the file hides the message field, in which the user adds something from it otherwise */
   const isCovered = useNarrow(1240) || wide;
   /** Whether what is open can be put into a message */
-  const canAdd = paneOpen && reading && given === null && !isSent;
+  const canAdd = paneOpen && reading && given === undefined && !isSent;
   /** What the user writes in the conversation. See `place` in Talk */
   const message = useAbout(open.talk ?? project.id);
   const added = message.about.parts.filter((part) => part.file.path === file);
   const look = !reading ? "" : wide ? "reading whole" : "reading";
   const pane = useRef<HTMLElement>(null);
-  useEscapeFrom(pane, reading && paneOpen ? back : null);
+  useEscapeFrom(pane, reading && paneOpen ? () => go(back) : null);
 
   /** The conversation may be hidden behind the file. */
   function addPart(part: Part | null, proposal?: string) {
@@ -144,84 +130,21 @@ export function ProjectPage(props: Props) {
       );
     }
     return (
-      <div className="scroll">
-        {paneProblem && <PaneProblem problem={paneProblem} />}
-        {note ? (
-          <ExpertNote
-            key={file}
-            note={note}
-            chats={chats}
-            linkTo={(other) => noteLink({ ...note, file: other }, thread)}
-            onError={report}
-          />
-        ) : given !== null ? (
-          <InPlace key={file} project={project.id} place={given} onFiles={reloadFiles} onError={report} />
-        ) : isSent ? (
-          <SentView
-            key={file}
-            project={project.id}
-            file={file}
-            chats={own}
-            onFiles={reloadFiles}
-            onError={report}
-          />
-        ) : file ? (
-          <FileView
-            key={file}
-            project={project.id}
-            file={file}
-            known={shownFile}
-            files={files}
-            chats={own}
-            offer={offer}
-            onAdd={project.state === "active" ? addPart : undefined}
-            added={added}
-            onPoint={point}
-            onTakeOut={message.takeOut}
-            onChange={reloadFiles}
-            onError={report}
-          />
-        ) : list === "files" ? (
-          <FileList
-            key={project.id}
-            project={project}
-            files={files}
-            chats={own}
-            view={fileListView}
-            onViewChange={setFileListView}
-            onFiles={reloadFiles}
-            onChange={rest.onChange}
-          />
-        ) : list === "tasks" ? (
-          board && (
-            <ProjectTasks
-              project={project.id}
-              board={board}
-              onChange={rest.onChange}
-              onError={report}
-            />
-          )
-        ) : list === "triggers" ? (
-          <ProjectTriggers
-            project={project}
-            overview={rest.overview}
-            models={rest.models?.options ?? []}
-            onChange={rest.onChange}
-            onError={report}
-          />
-        ) : (
-          <RequestList
-            project={project}
-            chats={own}
-            files={files}
-            talkId={open.talk}
-            view={listView}
-            onViewChange={setListView}
-            onChange={rest.onChange}
-            onError={report}
-          />
-        )}
-      </div>
+      <ProjectPart
+        {...{ project, view, file, files, views, board }}
+        onFiles={reloadFiles}
+        talkId={open.talk}
+        overview={rest.overview}
+        models={rest.models}
+        offer={offer}
+        onAdd={addPart}
+        added={added}
+        onPoint={point}
+        onTakeOut={message.takeOut}
+        problem={paneProblem}
+        onChange={rest.onChange}
+        onError={report}
+      />
     );
   }
 
@@ -308,14 +231,6 @@ export function ProjectPage(props: Props) {
         </aside>
       )}
     </div>
-  );
-}
-
-function PaneProblem({ problem }: { problem: Problem }) {
-  return (
-    <p className="notice error" role="alert">
-      {explain(useTexts(), problem)}
-    </p>
   );
 }
 

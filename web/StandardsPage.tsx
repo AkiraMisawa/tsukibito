@@ -4,6 +4,7 @@ import { explain, type Problem } from "../shared/problems.ts";
 import { translate, type Standard, type StandardDraft, type Standards } from "../shared/standards.ts";
 import { addStandard, changeStandard, deleteStandard, fetchStandards, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { useUnfinished, type Unfinished } from "./unfinished.ts";
 
 type Repository = Standards["repositories"][number];
@@ -39,7 +40,7 @@ export function StandardsPage() {
 
   const { standards = [], repositories = [] } = found ?? {};
   return (
-    <main>
+    <PageMain>
       <div className="column standards">
         <p>{texts.intro}</p>
         {problem && (
@@ -68,7 +69,7 @@ export function StandardsPage() {
             </button>
           ))}
       </div>
-    </main>
+    </PageMain>
   );
 }
 

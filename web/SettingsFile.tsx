@@ -6,6 +6,7 @@ import { explainSchema, listSettings, type SettingsView } from "../shared/settin
 import { fetchSettingsFile, saveSettingsFile, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
 import { leaveWithoutAsking, useReturn } from "./leaving.ts";
+import { PageMain } from "./PageMain.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 
 /** The texts of the editor in other languages. It reads them only once, when it is loaded. */
@@ -107,7 +108,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
   }
 
   return (
-    <main className="settings-file">
+    <PageMain className="settings-file">
       <header>
         <span className="path">{configPath}</span>
         <a className="button" href={editorLink(configPath)} onClick={leaveWithoutAsking}>
@@ -145,7 +146,7 @@ export function SettingsFile({ view, setting, onChange }: Props) {
           )}
         </p>
       )}
-    </main>
+    </PageMain>
   );
 }
 

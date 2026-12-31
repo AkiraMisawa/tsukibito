@@ -3,6 +3,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import { fetchChats } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { byUrgency } from "./requests.ts";
 
@@ -63,7 +64,7 @@ export function RequestsPage({ chats, projects, expert, onError }: Props) {
   }, [query, chats]);
 
   return (
-    <main className="sheet">
+    <PageMain className="sheet">
       <input
         type="search"
         placeholder={texts.search}
@@ -78,6 +79,6 @@ export function RequestsPage({ chats, projects, expert, onError }: Props) {
           <RequestGrid label={texts.label} chats={shown} columns={columns} projects={names} />
         </Suspense>
       )}
-    </main>
+    </PageMain>
   );
 }

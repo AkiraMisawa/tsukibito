@@ -213,6 +213,7 @@ export const ja: Texts = {
     read_knowledge: "専門家の知識を調べています",
     manage_tasks: "タスクを見ています",
     operate_app: "アプリを操作しています",
+    show_beside: "見せるものを探しています",
     save_to_project: "プロジェクトに書き残しています",
     read_from_project: "プロジェクトの資料を読んでいます",
     find_requests: "過去の依頼を調べています",
@@ -955,6 +956,17 @@ export const ja: Texts = {
     usage: "使用量",
     knowledge: "覚えていること",
     settings: "設定",
+  },
+
+  shown: {
+    others: "ほかの候補",
+    close: "閉じる",
+    ownPage: "ページで開く",
+    isOpen: "横に開いています",
+    hint: "押すと横に開きます",
+    kinds: { file: "資料", request: "依頼", task: "タスク", note: "専門家が覚えていること", talk: "会話" },
+    day: (name) => `${name}の予定と計画`,
+    gone: "もうありません。",
   },
 
   operations: {
