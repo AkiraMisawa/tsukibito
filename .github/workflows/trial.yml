@@ -1,0 +1,54 @@
+# Compares e2e (https://e2e.com) with Playwright on every system. Only for this branch, not to be merged.
+name: trial
+
+on:
+  push:
+    branches: [claude/project-thread-sggrun]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      E2E_TELEMETRY_DISABLED: "1"
+      E2E_BROWSERS_PATH: ${{ github.workspace }}/node_modules/.browsers
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Allow the sandbox for commands
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f $profile ]; then sudo apparmor_parser --remove $profile; fi
+      - name: Make Git quicker
+        if: runner.os == 'Windows'
+        run: |
+          (Resolve-Path "$(git --exec-path)/../../bin").Path >> $env:GITHUB_PATH
+          "TEMP=$env:RUNNER_TEMP", "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npx e2e-web install chromium --only-shell
+      - name: Start Chrome once
+        run: >-
+          node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 0 }).then(async (browser) => { console.log(browser.version()); await browser.newPage(); await browser.close(); })"
+      - name: One test at a time
+        run: node trial/compare.mjs times-one.jsonl 5 1
+      - name: As many at once as npm test runs
+        run: node trial/compare.mjs times-many.jsonl 5 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: times-${{ matrix.os }}
+          path: times-*.jsonl
