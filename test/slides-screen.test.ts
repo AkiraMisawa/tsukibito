@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import type { Locator } from "playwright-core";
 import { expect, test } from "vitest";
 import { message, page, paste } from "./browser.ts";
 import { azure } from "./harness.ts";
+import { openOffice, pagesIn, shapesIn } from "./office.ts";
 import { begin, keep, pane, talk, versions } from "./results.ts";
 
 const CAUSES = "Cause,Share\nTime of the volatility,84\nMarket data,7\nApproximation,9\n";
@@ -126,6 +128,50 @@ test("the user presents the slides", { tags: ["PROJ-69"] }, async () => {
   await shown.getByRole("button", { name: "End" }).click();
   await shown.waitFor({ state: "detached" });
   await expect.poll(isWhole).toBe(false);
+});
+
+test("slides become a PowerPoint file with the numbers of their files", { tags: ["PROJ-70", "PROJ-43"] }, async () => {
+  await begun(`${DECK}\n![Lost](lost.csv)\n`);
+  await open();
+  await pane().getByRole("button", { name: "Hand over" }).click();
+  const saved = page.waitForEvent("download");
+  await pane().getByRole("button", { name: "Save deck.pptx" }).click();
+  const download = await saved;
+  expect(download.suggestedFilename()).toBe("deck.pptx");
+  const { xml } = openOffice(readFileSync(await download.path()));
+  const slides = [1, 2, 3, 4].map((number) => shapesIn(xml(`ppt/slides/slide${number}.xml`)));
+  expect(slides[0]!.map(({ says }) => says)).toEqual([["The desk is green again"], ["For risk management"]]);
+  expect(slides[1]!.map(({ name }) => name)).toEqual(["Title", "Text", "Text", "Share of each cause", "Slide number"]);
+  expect(xml("ppt/charts/chart1.xml")).toContain("<c:v>84</c:v>");
+  expect(slides[2]!.map(({ says }) => says.join())).toEqual(
+    expect.arrayContaining(["Desk,Correlation,Yen options,0.77,FX options,0.91", "Risk run,sensitivities"]),
+  );
+  expect(slides[3]!.map(({ says }) => says.join())).toContain(`Could not show "Lost": files/lost.csv doesn't exist any more.`);
+  const [first, second] = shapesIn(xml("ppt/notesSlides/notesSlide2.xml")).at(-1)!.says;
+  expect(first).toBe("The shares add up to 100%.");
+  expect(second).toMatch(/^causes\.csv, \w{3} \d+, \d{4}, \d+:\d\d [AP]M$/);
+});
+
+test("only the slides are on the paper, each on a page of its own", { tags: ["PROJ-71"] }, async () => {
+  await begun();
+  await open();
+  await pane().getByRole("button", { name: "Hand over" }).click();
+  // The window for printing is one of the browser, and nobody could close it here.
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute("data-prints", document.title);
+  });
+  const title = await page.title();
+  await pane().getByRole("button", { name: "Print, or save as PDF" }).click();
+  await page.locator('body[data-prints="deck"]').waitFor();
+  await page.emulateMedia({ media: "print" });
+  await page.locator(".pages .ex-chart-svg").waitFor();
+  expect(await cutIn(page.locator(".pages"))).toEqual([]);
+  expect(await pane().isVisible()).toBe(false);
+  await page.emulateMedia({ media: null });
+  // Making a PDF ends as printing does.
+  expect(pagesIn(await page.pdf({ preferCSSPageSize: true }))).toEqual(Array.from({ length: 4 }, () => "0 0 960 540"));
+  await page.locator(".pages").waitFor({ state: "detached" });
+  expect(await page.title()).toBe(title);
 });
 
 test("what is on no slide or doesn't fit is said to the user and to the model", { tags: ["PROJ-68"] }, async () => {

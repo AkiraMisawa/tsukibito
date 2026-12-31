@@ -1,13 +1,14 @@
 // Writes a report as a file of Word, with headings, lists, tables and charts that others can go on with there.
 import type { ChartDefinition } from "@ex-grid/chart";
 import type { AlignType, List, ListItem, PhrasingContent, RootContent } from "mdast";
+import { columnWidths } from "../../shared/columns.ts";
 import type { Written } from "../../shared/markdown.ts";
 import { toTable } from "../table.ts";
 import { addChart, chartFrame } from "./chart.ts";
-import { columnWidths } from "../../shared/columns.ts";
+import { DRAWING, emu } from "./drawing.ts";
 import { escape, OfficeFile } from "./file.ts";
 import { addReportParts, DOCUMENT, lookOf, NAMES, pagesOf, TEXT_AREA, TWENTIETHS, TYPE } from "./reportParts.ts";
-import { plainText, runsOf, type Run } from "./runs.ts";
+import { markOf, plainText, runsOf, type Run } from "./runs.ts";
 
 /** What stands where the text names another file of the project */
 export type ReportFigure =
@@ -19,10 +20,7 @@ export type ReportFigure =
       | { kind: "picture"; bytes: Uint8Array; width: number; height: number }
     ));
 
-const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const PICTURE = "http://schemas.openxmlformats.org/drawingml/2006/picture";
-/** Drawings are measured in these */
-const PER_POINT = 12_700;
 /** Of the width of a chart */
 const CHART_HEIGHT = 0.48;
 const CHART_TEXT = 9;
@@ -123,7 +121,7 @@ class ReportWriter {
     const number = ordered ? BULLETS + this.#numbered.push({ level, start: start ?? 1 }) : BULLETS;
     const write = ({ checked, children: parts }: ListItem, index: number) => {
       const isLast = depth === 0 && index === children.length - 1 && parts.length === 1;
-      const mark = checked == null ? "" : checked ? "\u2611 " : "\u2610 ";
+      const mark = markOf(checked);
       return parts.map((child, place) => {
         if (child.type !== "paragraph" || place > 0) return this.#block(child, depth + 1);
         const runs = runsOf(child.children);
@@ -148,7 +146,7 @@ class ReportWriter {
     }
     const number = ++this.#drawings;
     if (figure.kind === "chart") {
-      const path = addChart(this.#file, "word", number, figure.definition, CHART_TEXT);
+      const path = addChart(this.#file, "word", number, figure.definition, { size: CHART_TEXT });
       const frame = chartFrame(this.#file.relate(DOCUMENT, "chart", path));
       return drawing(number, figure.title, { width: TEXT_AREA.width, height: TEXT_AREA.width * CHART_HEIGHT }, frame);
     }
@@ -261,7 +259,7 @@ const RULE = `<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" 
 const GAP = `<w:p><w:pPr><w:spacing w:after="0" w:line="160" w:lineRule="exact"/></w:pPr></w:p>`;
 
 type Size = { width: number; height: number };
-const extent = ({ width, height }: Size) => `cx="${Math.round(width * PER_POINT)}" cy="${Math.round(height * PER_POINT)}"`;
+const extent = ({ width, height }: Size) => `cx="${emu(width)}" cy="${emu(height)}"`;
 
 /** The title is for whoever can't see it. */
 function drawing(number: number, title: string, size: Size, graphic: string): string {

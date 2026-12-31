@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("desktop", {
   place: (id, bounds) => ipcRenderer.send("place", id, bounds),
   /** What such a page looks like now, as the address of a picture */
   still: (id) => ipcRenderer.invoke("still", id),
+  /** The page as a printer would get it, in the bytes of a PDF */
+  toPdf: () => ipcRenderer.invoke("toPdf"),
   /** Where a file is that the user has dropped or chosen */
   pathOf: (file) => webUtils.getPathForFile(file),
 });

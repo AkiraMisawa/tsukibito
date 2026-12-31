@@ -9,10 +9,12 @@ type Props = {
   version: number;
   /** What to give instead of the file. Empty for all other files, or if not all of it is shown */
   made: Made[];
+  /** Opens the window of the browser for printing. Not set where that makes no sense */
+  onPrint?: () => Promise<void>;
   onError: (error: unknown) => void;
 };
 
-const ENDINGS = { asDocument: ".docx", asPage: ".html", asPicture: ".png", asWorkbook: ".xlsx" };
+const ENDINGS = { asDocument: ".docx", asSlides: ".pptx", asPaper: ".pdf", asPage: ".html", asPicture: ".png", asWorkbook: ".xlsx" };
 
 /** What is made of a file that others can't open, as it is shown */
 export type Made = { kind: keyof typeof ENDINGS; make: () => Promise<Blob> };
@@ -21,7 +23,7 @@ export type Made = { kind: keyof typeof ENDINGS; make: () => Promise<Blob> };
 type Form = { name: string; kind?: Made["kind"]; make: () => Promise<Blob> };
 
 /** Gives a file to somebody who doesn't have the app, in a form that they can open */
-export function HandOver({ project, file, version, made, onError }: Props) {
+export function HandOver({ project, file, version, made, onPrint, onError }: Props) {
   const id = useId();
   const texts = useTexts().project.handOver;
   /** null if the settings name none */
@@ -72,6 +74,12 @@ export function HandOver({ project, file, version, made, onError }: Props) {
             <small>{texts[form.kind!]}</small>
           </button>
         ))}
+        {onPrint && (
+          <button type="button" onClick={() => void onPrint().catch(onError)}>
+            {texts.print}
+            <small>{texts.printHint}</small>
+          </button>
+        )}
         {folder &&
           given.map((form) => (
             <button key={form.name} type="button" onClick={() => void putThere(form, false).catch(onError)}>

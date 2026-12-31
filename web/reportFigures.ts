@@ -3,7 +3,7 @@ import type { RootContent } from "mdast";
 import { isDiagram } from "../shared/diagram.ts";
 import { toFigure, toGraph, type Figure } from "../shared/figures.ts";
 import { defineGraph } from "../shared/graph.ts";
-import { locales } from "../shared/locales/index.ts";
+import { locales, type Language } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
 import { nameOf } from "../shared/projects.ts";
 import { fetchDrawn, fetchFigure, toProblem, type FigurePlace } from "./api.ts";
@@ -14,6 +14,10 @@ import type { ReportFigure } from "./office/report.ts";
 /** Nobody reads more rows than this on paper */
 const MOST_ROWS = 100;
 
+/** Says where numbers are from, for somebody who doesn't have the app */
+export const sourceOf = (file: string, updatedAt: string, language: Language) =>
+  nameOf(file) + locales[language].figure.savedAt(formatExactly(updatedAt, language));
+
 /** What each paragraph stands for that names another file. What can't be shown says why. */
 export async function readFigures(content: RootContent[], place: FigurePlace, seen: Seen): Promise<Map<RootContent, ReportFigure>> {
   const texts = locales[seen.language];
@@ -21,8 +25,7 @@ export async function readFigures(content: RootContent[], place: FigurePlace, se
   async function read(figure: Figure, title: string, address: string): Promise<ReportFigure> {
     const { file, chart } = figure;
     const about = (updatedAt: string, more = "") => {
-      const source = nameOf(file) + texts.figure.savedAt(formatExactly(updatedAt, seen.language)) + more;
-      return { title, source };
+      return { title, source: sourceOf(file, updatedAt, seen.language) + more };
     };
     if (isDiagram(file)) {
       const drawn = await fetchDrawn(address, place);

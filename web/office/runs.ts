@@ -48,6 +48,9 @@ export function runsOf(nodes: PhrasingContent[], look: Omit<Run, "text"> = {}): 
 
 export const plainText = (nodes: PhrasingContent[]) => runsOf(nodes).map(({ text }) => text).join("");
 
+/** Stands before an item of a list that is done or yet to do. Empty for all others */
+export const markOf = (checked: boolean | null | undefined) => (checked == null ? "" : checked ? "\u2611 " : "\u2610 ");
+
 const isLink = (address: string) => /^(?:https?|mailto):/i.test(address);
 
 /** Where a line of Markdown ends, its paragraph goes on. Between words in Japanese, there is no space. */

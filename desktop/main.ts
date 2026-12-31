@@ -87,6 +87,7 @@ async function start(): Promise<void> {
     placeView(window, id, bounds && zoomed(bounds, window.webContents.zoomFactor));
   });
   ipcMain.handle("still", (_, id: string) => pictureOf(id));
+  ipcMain.handle("toPdf", () => window.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
 
   await window.loadURL(address);
   const atLogin = process.argv.includes("--hidden") || app.getLoginItemSettings().wasOpenedAtLogin;

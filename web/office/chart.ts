@@ -1,9 +1,9 @@
 import type { ChartDefinition, ChartSeries } from "@ex-grid/chart";
+import { colour as fill, DRAWING, faint, hundredths, NO_LINE } from "./drawing.ts";
 import { escape, type OfficeFile } from "./file.ts";
 import { cellsOf, headOf, toWorkbook, type Cell } from "./workbook.ts";
 
 const CHART = "http://schemas.openxmlformats.org/drawingml/2006/chart";
-const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const RELATIONS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const NAMES = `xmlns:c="${CHART}" xmlns:a="${DRAWING}" xmlns:r="${RELATIONS}"`;
 const CHART_TYPE = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
@@ -17,15 +17,29 @@ const COLOURS = 6;
 /** About how many days have their names below a chart */
 const NAMED_DAYS = 8;
 
-const fill = (colour: string) => `<a:solidFill><a:schemeClr val="${colour}"/></a:solidFill>`;
-/** The colour of the text, of which so many percent are left */
-const faint = (percent: number) =>
-  `<a:solidFill><a:schemeClr val="tx1"><a:lumMod val="${percent * 1000}"/><a:lumOff val="${(100 - percent) * 1000}"/></a:schemeClr></a:solidFill>`;
-const NO_LINE = "<a:ln><a:noFill/></a:ln>";
 const dot = (colour: string) => `<c:symbol val="circle"/><c:size val="6"/><c:spPr>${colour}${NO_LINE}</c:spPr>`;
 
-/** Adds a chart with its data, so that others can change it. Returns the path of its part. `size` is that of its text */
-export function addChart(file: OfficeFile, folder: string, number: number, definition: ChartDefinition, size: number): string {
+export type Range = { from: number; to: number };
+
+export type ChartOptions = {
+  /** Of its text, in points */
+  size: number;
+  /** What its axis has to reach, to compare it with another one */
+  range?: Range;
+  /** Whether it stands in a part of a diagram. Then only its highest value is written there */
+  isSmall?: boolean;
+  /** The accent of its first series, from 0 on */
+  accent?: number;
+};
+
+/** Adds a chart with its data, so that others can change it. Returns the path of its part. */
+export function addChart(
+  file: OfficeFile,
+  folder: string,
+  number: number,
+  definition: ChartDefinition,
+  { size, range, isSmall = false, accent = 0 }: ChartOptions,
+): string {
   const path = `${folder}/charts/chart${number}.xml`;
   const workbook = `${folder}/embeddings/chart${number}.xlsx`;
   const { series, axis } = definition;
@@ -39,23 +53,24 @@ export function addChart(file: OfficeFile, folder: string, number: number, defin
   const rows = across.map((cell, row) => [cell, ...values.map((column) => column[row]!)]);
   file.addMedia(workbook, WORKBOOK_TYPE, toWorkbook([head, ...rows], hasDays));
 
-  const text = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${size * 100}">${fill("tx1")}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
-  const isLabelled = hasBars && places.length * series.length <= MOST_LABELLED;
+  const text = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${hundredths(size)}">${fill("tx1")}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  const isLabelled = hasBars && !isSmall && places.length * series.length <= MOST_LABELLED;
   const names = axis.values === "labels" ? stringsAt(0, across.map(String)) : numbersAt(0, across as number[], hasDays ? "yyyy/m/d" : "General");
   /** A line goes on over a place that only others have, and ends where its own value is missing. */
   const isSpanned = !series.some(({ points }) => points.some(({ y }) => y === null));
   const written = series.map((one, index) => {
     const column = values[index]!;
-    const colour = fill(`accent${(index % COLOURS) + 1}`);
+    const colour = fill(`accent${((accent + index) % COLOURS) + 1}`);
     const about = `<c:idx val="${index}"/><c:order val="${index}"/><c:tx>${reference("str", headOf(index + 1), [one.name])}</c:tx>`;
     const numbers = numbersAt(index + 1, column, formatOf(one));
     if (hasBars) {
-      const labels = isLabelled ? labelsFor(text, `<c:dLblPos val="outEnd"/>${SHOWN}`) : "";
+      const labels = isLabelled ? labelsFor(text, `<c:dLblPos val="outEnd"/>${SHOWN}`) : isSmall && index === 0 ? labelsFor(text, HIDDEN, highestOf(column), "outEnd") : "";
       return `<c:ser>${about}<c:spPr>${colour}</c:spPr><c:invertIfNegative val="0"/>${labels}<c:cat>${names}</c:cat><c:val>${numbers}</c:val></c:ser>`;
     }
     const isJoined = one.kind !== "observation";
     const line = isJoined ? `<a:ln w="25400" cap="rnd">${colour}<a:round/></a:ln>` : NO_LINE;
-    const labels = one.pointLabels ? labelsFor(text, HIDDEN, extremesOf(column)) : "";
+    const extremes = isSmall && index === 0 ? highestOf(column) : one.pointLabels ? extremesOf(column) : [];
+    const labels = extremes.length > 0 ? labelsFor(text, HIDDEN, extremes) : "";
     // Nothing leads to them, so that they would be missing.
     const alone = isJoined && !isSpanned ? column.flatMap((value, at) => (value !== null && (column[at - 1] ?? column[at + 1]) == null ? [at] : [])) : [];
     const dots = alone.map((at) => `<c:dPt><c:idx val="${at}"/><c:marker>${dot(colour)}</c:marker></c:dPt>`).join("");
@@ -64,18 +79,25 @@ export function addChart(file: OfficeFile, folder: string, number: number, defin
   });
 
   const all = values.flat().filter((value) => value !== null);
-  const range = hasBars ? fromZero(all) : "";
+  const reached = range ? ends(roundOut(hasBars ? { from: Math.min(range.from, 0), to: Math.max(range.to, 0) } : range)) : hasBars || isSmall ? fromZero(all) : "";
   const plots = {
-    bar: ["barChart", `<c:barDir val="col"/><c:grouping val="clustered"/>`, `<c:gapWidth val="70"/><c:overlap val="-6"/>`],
+    bar: ["barChart", `<c:barDir val="${axis.down ? "bar" : "col"}"/><c:grouping val="clustered"/>`, `<c:gapWidth val="70"/><c:overlap val="-6"/>`],
     scatter: ["scatterChart", `<c:scatterStyle val="lineMarker"/>`, ""],
     line: ["lineChart", `<c:grouping val="standard"/>`, `<c:marker val="1"/>`],
   };
   const [name, before, after] = plots[kind];
   const plot = `<c:${name}>${before}<c:varyColors val="0"/>${written.join("")}${after}<c:axId val="1"/><c:axId val="2"/></c:${name}>`;
-  const horizontal = acrossAxis(kind, hasDays ? places : null, kind === "scatter" ? titleOf(axis.title ?? "", size) : "", text);
+  const horizontal = acrossAxis(kind, {
+    days: hasDays ? places : null,
+    title: kind === "scatter" && !isSmall ? titleOf(axis.title ?? "", size) : "",
+    text,
+    isHidden: isSmall,
+    isDown: axis.down,
+  });
   const grid = `<c:majorGridlines><c:spPr><a:ln w="6350">${faint(15)}</a:ln></c:spPr></c:majorGridlines>`;
-  const vertical = `<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/>${range}</c:scaling><c:delete val="${isLabelled ? 1 : 0}"/><c:axPos val="l"/>${isLabelled ? "" : grid}<c:numFmt formatCode="${escape(formatOf(series[0]!))}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr>${NO_LINE}</c:spPr>${text}<c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="${hasBars || axis.values === "labels" ? "between" : "midCat"}"/></c:valAx>`;
-  const legend = series.length > 1 ? `<c:legend><c:legendPos val="t"/><c:overlay val="0"/>${text}</c:legend>` : "";
+  const isBare = isLabelled || isSmall;
+  const vertical = `<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/>${reached}</c:scaling><c:delete val="${isBare ? 1 : 0}"/><c:axPos val="${axis.down ? "b" : "l"}"/>${isBare ? "" : grid}<c:numFmt formatCode="${escape(formatOf(series[0]!))}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr>${NO_LINE}</c:spPr>${text}<c:crossAx val="1"/><c:crosses val="${axis.down ? "max" : "autoZero"}"/><c:crossBetween val="${hasBars || axis.values === "labels" ? "between" : "midCat"}"/></c:valAx>`;
+  const legend = series.length > 1 && !isSmall ? `<c:legend><c:legendPos val="t"/><c:overlay val="0"/>${text}</c:legend>` : "";
   const data = file.relate(path, "package", workbook);
   file.add(
     path,
@@ -125,14 +147,18 @@ const shows = (value: 0 | 1) =>
 const [HIDDEN, SHOWN] = [shows(0), shows(1)];
 
 /** The values that are written at their points: those of `extremes`, and what `others` says for the rest */
-function labelsFor(text: string, others: string, extremes: { at: number; isHigh: boolean }[] = []): string {
+function labelsFor(text: string, others: string, extremes: Extreme[] = [], above = "t"): string {
   const single = extremes.map(
-    ({ at, isHigh }) => `<c:dLbl><c:idx val="${at}"/><c:dLblPos val="${isHigh ? "t" : "b"}"/>${SHOWN}</c:dLbl>`,
+    ({ at, isHigh }) => `<c:dLbl><c:idx val="${at}"/><c:dLblPos val="${isHigh ? above : "b"}"/>${SHOWN}</c:dLbl>`,
   );
   return `<c:dLbls>${single.join("")}<c:spPr><a:noFill/>${NO_LINE}</c:spPr>${text}${others}</c:dLbls>`;
 }
 
-function extremesOf(values: (number | null)[]) {
+type Extreme = { at: number; isHigh: boolean };
+
+const highestOf = (values: (number | null)[]) => extremesOf(values).filter(({ isHigh }) => isHigh);
+
+function extremesOf(values: (number | null)[]): Extreme[] {
   const known = values.flatMap((value, at) => (value === null ? [] : [{ value, at }]));
   if (known.length === 0) return [];
   const high = known.reduce((best, each) => (each.value > best.value ? each : best));
@@ -147,11 +173,32 @@ function fromZero(values: number[]): string {
   return values.every((value) => value <= 0) ? `<c:max val="0"/>` : "";
 }
 
-/** `days` is set if the axis has days */
-function acrossAxis(kind: "bar" | "scatter" | "line", days: number[] | null, title: string, text: string): string {
+const ends = ({ from, to }: Range) => `<c:max val="${to}"/><c:min val="${from}"/>`;
+
+/** The next round numbers, as Office itself would end an axis */
+function roundOut({ from, to }: Range): Range {
+  const rough = (to - from || Math.abs(to) || 1) / 5;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].find((each) => each * power >= rough)! * power;
+  // Without the last digits that come from counting in binary
+  const round = (value: number) => Number((value * step).toPrecision(12));
+  return { from: round(Math.floor(from / step)), to: round(Math.ceil(to / step)) };
+}
+
+type Across = {
+  /** Set if the axis has days */
+  days: number[] | null;
+  title: string;
+  text: string;
+  isHidden: boolean;
+  /** Whether the names stand below each other, with the first one on top */
+  isDown: boolean;
+};
+
+function acrossAxis(kind: "bar" | "scatter" | "line", { days, title, text, isHidden, isDown }: Across): string {
   const span = days ? days.at(-1)! - days[0]! : 0;
   const format = days ? (span > 300 ? "yyyy/m" : "m/d") : "General";
-  const common = `<c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>${title}<c:numFmt formatCode="${format}" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525">${faint(50)}</a:ln></c:spPr>${text}<c:crossAx val="2"/><c:crosses val="autoZero"/>`;
+  const common = `<c:axId val="1"/><c:scaling><c:orientation val="${isDown ? "maxMin" : "minMax"}"/></c:scaling><c:delete val="${isHidden ? 1 : 0}"/><c:axPos val="${isDown ? "l" : "b"}"/>${title}<c:numFmt formatCode="${format}" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525">${faint(50)}</a:ln></c:spPr>${text}<c:crossAx val="2"/><c:crosses val="autoZero"/>`;
   if (days) {
     // Whole weeks, if the chart is long enough
     const step = span <= NAMED_DAYS ? 1 : Math.ceil(span / NAMED_DAYS / 7) * 7;
@@ -163,7 +210,7 @@ function acrossAxis(kind: "bar" | "scatter" | "line", days: number[] | null, tit
 
 function titleOf(title: string, size: number): string {
   if (!title) return "";
-  const look = `sz="${size * 100}" b="0"`;
+  const look = `sz="${hundredths(size)}" b="0"`;
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr ${look}>${fill("tx1")}</a:defRPr></a:pPr><a:r><a:rPr lang="en-US" ${look}>${fill("tx1")}</a:rPr><a:t>${escape(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 

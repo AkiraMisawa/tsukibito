@@ -10,6 +10,7 @@ declare global {
       focus: () => void;
       place: (id: string, bounds: Bounds | null) => void;
       still: (id: string) => Promise<string | null>;
+      toPdf: () => Promise<Uint8Array<ArrayBuffer>>;
       pathOf: (file: File) => string;
     };
   }
