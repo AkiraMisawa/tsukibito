@@ -15,6 +15,8 @@ const VARIANTS = {
   "playwright+chrome": { DRIVER: "playwright" },
   // With the browser that e2e uses, so that only the driver differs
   "playwright+shell": { DRIVER: "playwright", CHROME_PATH: SHELL_PATH },
+  // Looks as often as e2e while it waits
+  "playwright+chrome+quick": { DRIVER: "playwright", QUICK: "1" },
   "e2e+shell": { DRIVER: "e2e" },
 };
 const names = chosen.length ? chosen : Object.keys(VARIANTS);

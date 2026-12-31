@@ -44,9 +44,17 @@ jobs:
         run: >-
           node -e "require('playwright-core').chromium.launch({ channel: 'chrome', timeout: 0 }).then(async (browser) => { console.log(browser.version()); await browser.newPage(); await browser.close(); })"
       - name: One test at a time
-        run: node trial/compare.mjs times-one.jsonl 5 1
+        run: node trial/compare.mjs times-one.jsonl 5 1 playwright+chrome playwright+chrome+quick e2e+shell
       - name: As many at once as npm test runs
-        run: node trial/compare.mjs times-many.jsonl 5 3
+        run: node trial/compare.mjs times-many.jsonl 5 3 playwright+chrome playwright+chrome+quick e2e+shell
+      - name: Single steps
+        if: always()
+        run: node trial/steps.mjs 100 5
+      - name: The desktop app with e2e
+        if: always()
+        env:
+          DRIVER: electron
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npx vitest run --config trial/vitest.config.ts
       - uses: actions/upload-artifact@v7
         if: always()
         with:

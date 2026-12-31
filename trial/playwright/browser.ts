@@ -41,10 +41,33 @@ afterAll(async () => {
   rmSync(microphone, { force: true });
 }, 60_000);
 
+/**
+ * Playwright looks after 20, 50, 100 and 100 ms and then only every 500 ms, unless it has less than 2.5 s in all.
+ * So this waits several times for a short time, which makes it look every 100 ms.
+ */
+function lookMoreOften(): void {
+  const locator = Object.getPrototypeOf(page.locator("body")) as Locator & { quick?: boolean };
+  if (locator.quick) return;
+  const { waitFor } = locator;
+  locator.quick = true;
+  locator.waitFor = async function (this: Locator, { timeout = PATIENCE_MS, ...options } = {}) {
+    const until = performance.now() + timeout;
+    while (true) {
+      const left = until - performance.now();
+      try {
+        return await waitFor.call(this, { ...options, timeout: Math.min(Math.max(left, 1), 2_400) });
+      } catch (error) {
+        if ((error as Error).name !== "TimeoutError" || left <= 2_400) throw error;
+      }
+    }
+  };
+}
+
 beforeEach(async ({ task }) => {
   // Chrome on Windows leaves TZ out of account, but the app doesn't.
   page = await timed("page", task.name, () => browser.newPage({ timezoneId: process.env.TZ }));
   page.setDefaultTimeout(PATIENCE_MS);
+  if (process.env.QUICK) lookMoreOften();
   errors = [];
   // The screen itself reports the mistakes of a page that runs in it.
   const inPage = /\/api\/projects\/[^/]+\/page\?/;

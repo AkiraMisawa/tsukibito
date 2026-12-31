@@ -28,7 +28,13 @@ const PORTED = [
   "a question from an expert is answered where the work was asked for",
   "what needs the user comes first everywhere, until it is answered",
 ];
-const FILES = ["tasks-screen", "sheet-screen", "screen"];
+const FILES = ["tasks-screen", "sheet-screen", "screen"].map((name) => `test/${name}.test.ts`);
+/** DRIVER=electron tries the desktop app with e2e. */
+const TESTS: Record<string, string[]> = {
+  playwright: FILES,
+  e2e: ["trial/e2e/*.test.ts"],
+  electron: ["trial/electron.test.ts"],
+};
 
 export default defineConfig({
   root: join(folder, ".."),
@@ -45,8 +51,8 @@ export default defineConfig({
   ],
   test: {
     env: { COPILOT_DISABLE_KEYTAR: "1" },
-    include: driver === "playwright" ? FILES.map((name) => `test/${name}.test.ts`) : ["trial/e2e/*.test.ts"],
-    testNamePattern: new RegExp(`^(${PORTED.map((name) => name.replaceAll(/[.,]/g, "\\$&")).join("|")})$`),
+    include: TESTS[driver],
+    testNamePattern: driver === "electron" ? undefined : new RegExp(`^(${PORTED.map((name) => name.replaceAll(/[.,]/g, "\\$&")).join("|")})$`),
     tags: specTags(readSpecs(() => true)),
     globalSetup: "test/build.ts",
     setupFiles: "test/conditions.ts",
