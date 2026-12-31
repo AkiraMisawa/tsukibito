@@ -5,7 +5,7 @@ import { isAtLine, isWebAddress } from "../shared/namedFiles.ts";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { FileName } from "./FileName.tsx";
 import { useTexts } from "./language.ts";
-import { markdownPlugins } from "./markdown.ts";
+import { markdownPlugins } from "../shared/markdown.ts";
 import { isPageLink } from "./place.ts";
 import { PullRequestIcon, useStateBehind } from "./PullRequestIcon.tsx";
 import { readTable } from "./table.ts";

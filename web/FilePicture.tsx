@@ -20,5 +20,6 @@ function pictureOf(name: string): string {
   if (/\.([ct]sv|xlsx)$/i.test(name)) return "M6 10h36v34H6zM6 18h36M6 26h36M6 35h36M18 10v34M30 10v34";
   if (/\.html?$/i.test(name)) return "M5 10h38v34H5zM5 18h38M9 14h1M14 14h1M12 25h13v12H12zM30 25h8M30 31h8M30 37h5";
   if (/\.diagram$/i.test(name)) return "M5 9h17v12H5zM26 33h17v12H26zM22 15h13v18M31 28l4 5 4-5";
+  if (/\.slides$/i.test(name)) return "M5 9h38v27H5zM11 16h16M11 22h10M31 30v-8M36 30V19M24 36v9M16 46h16";
   return "M11 6h18l9 9v33H11zM29 6v9h9";
 }

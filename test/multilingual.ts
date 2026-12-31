@@ -328,3 +328,11 @@ export const JAPANESE_SPEECH = {
   /** "Compare by month." */
   byMonth: (month: string) => `${month}ごとに比べて。`,
 };
+
+/** Headings that need two lines on a slide, each broken where a reader would pause */
+export const JAPANESE_HEADINGS = {
+  /** "Once all warehouses count the same way," "the weekly difference should nearly disappear" */
+  comma: ["倉庫ごとの数え方をそろえると、", "毎週の在庫の差はほとんど出なくなるはずです"],
+  /** "Once both warehouses count the same way" "the weekly difference nearly disappears" */
+  particle: ["西倉庫と東倉庫の数え方をそろえると", "毎週の在庫の差はほとんどなくなります"],
+};

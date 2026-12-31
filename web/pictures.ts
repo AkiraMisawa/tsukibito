@@ -22,9 +22,10 @@ export async function drawPictures(shown: Element): Promise<void> {
 }
 
 async function drawChart(chart: Element): Promise<void> {
-  const drawing = chart.querySelector(".ex-chart-svg");
+  const drawing = chart.querySelector<SVGSVGElement>(".ex-chart-svg");
   if (!drawing) return;
-  const { width, height } = drawing.getBoundingClientRect();
+  // Not what it takes on the screen: slides are shown smaller than they are.
+  const [width, height] = [drawing.width, drawing.height].map(({ baseVal }) => baseVal.value) as [number, number];
   const { canvas, pen } = begin(width, height);
   pen.drawImage(await toImage(takeOut(chart, ".ex-chart-svg"), width, height), 0, 0, width, height);
   keep(chart, canvas);

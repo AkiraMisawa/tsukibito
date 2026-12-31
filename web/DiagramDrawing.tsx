@@ -20,7 +20,7 @@ import { PartChart } from "./PartChart.tsx";
 import { useFrame } from "./useFrame.ts";
 
 /** Around the drawing, so that thick lines at its edge aren't cut */
-const EDGE = 6;
+export const EDGE = 6;
 /** The room that everything has until the page knows it */
 const USUAL_ROOM = 800;
 /** Colours for the stages. After the last one, the first one comes again */

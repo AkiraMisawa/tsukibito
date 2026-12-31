@@ -2,11 +2,15 @@ import { isDiagram } from "../shared/diagram.ts";
 import { figuresIn, toGraph, type DiagramData, type Figure, type FigureData } from "../shared/figures.ts";
 import { defineGraph } from "../shared/graph.ts";
 import { nameOf, type FileVersion } from "../shared/projects.ts";
+import { isDeck } from "../shared/slides.ts";
 import { rowsOf } from "./origins.ts";
 import type { Projects } from "./projects.ts";
 import { isSpreadsheet, readSheet } from "./spreadsheets.ts";
 
-const isReport = (file: string) => /\.md$/i.test(file);
+/** Whether a file shows others, as reports and slides do */
+const showsFigures = (file: string) => /\.md$/i.test(file) || isDeck(file);
+/** Answers to a model must not grow with what it has written */
+const MAX_LISTED = 10;
 
 /**
  * Finds the version of a file that a report draws. For an earlier version of the report, `at` is when that
@@ -42,7 +46,7 @@ export async function readFigure(
 
 /** What a model has to know after it has saved a file: what a report can't draw, or which reports draw the file */
 export async function noteFigures(projects: Projects, id: string, file: string): Promise<string[]> {
-  if (!isReport(file)) return noteReports(projects, id, file);
+  if (!showsFigures(file)) return noteReports(projects, id, file);
   return tryFigures(projects, id, figuresIn(projects.read(id, file) ?? "", file));
 }
 
@@ -69,7 +73,13 @@ export async function tryFigures(projects: Projects, id: string, figures: Figure
 export function noteReports(projects: Projects, id: string, file: string): string[] {
   const reports = projects
     .files(id)
-    .filter((each) => isReport(each.file))
+    .filter((each) => showsFigures(each.file))
     .filter((each) => figuresIn(projects.read(id, each.file) ?? "", each.file).some((figure) => figure.file === file));
   return reports.map((each) => `${each.file} shows it. Check that its text still holds`);
+}
+
+/** Notes for a model, but not more than it can use */
+export function listSome(notes: string[]): string[] {
+  const more = notes.length - MAX_LISTED;
+  return more > 0 ? [...notes.slice(0, MAX_LISTED), `And ${more} more`] : notes;
 }

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useMemo, type ReactNode } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
-import { markdownPlugins } from "./markdown.ts";
+import { markdownPlugins } from "../shared/markdown.ts";
 import { toFigure } from "../shared/figures.ts";
 import { showMarks } from "./difference.ts";
 import { FigureContext, liftFigures } from "./figures.ts";

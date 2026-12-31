@@ -107,7 +107,8 @@ function readAxis(column: SnapshotColumn, rowCount: number) {
   }
   // The axis places days, not times.
   if (column.kind === "date" && rows.every((row) => (column.valueAt(row) ?? 0n) % TICKS_PER_DAY === 0n)) {
-    const axis: ChartAxisOptions = { values: "dates", title };
+    // Short labels, over the month or the year they stand in. Of full dates, only one or two fit.
+    const axis: ChartAxisOptions = { values: "dates", title, grouped: true };
     const positions = rows.map((row) => {
       const ticks = column.valueAt(row);
       return ticks === null ? null : Number(ticks / TICKS_PER_DAY);

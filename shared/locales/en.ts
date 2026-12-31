@@ -1832,6 +1832,28 @@ export const en = {
       noTable: "This is no CSV or Excel file of the project.",
       more: (count: number) => (count === 1 ? "And 1 more." : `And ${count} more.`),
     },
+    slides: {
+      count: (count: number) => (count === 1 ? "1 slide" : `${count} slides`),
+      slide: (number: number) => `Slide ${number}`,
+      present: "Present",
+      presentation: "Presentation",
+      /** What the speaker says */
+      notes: "Notes",
+      noNotes: "There are no notes for this slide.",
+      place: (number: number, count: number) => `${number} of ${count}`,
+      before: "Back",
+      next: "Next",
+      end: "End",
+      tooMuch: "This slide holds more than fits on it. Shorten it, or make two of it.",
+      empty: "There is no slide in this file. Each one begins with a heading.",
+      leftOut: (line: number, reason: string) => `What begins in line ${line} is on no slide: ${reason}.`,
+      reasons: {
+        "before-first": "it stands before the first heading",
+        "no-place": "a slide has no place for it",
+      },
+      more: (count: number) => (count === 1 ? "And 1 more." : `And ${count} more.`),
+      noFigure: "This is no CSV or Excel file and no diagram of the project.",
+    },
     page: {
       error: (text: string) => `The page has a mistake: ${text}`,
       blocked: (address: string) => `The page can't reach anything outside of it, so this doesn't work: ${address}`,

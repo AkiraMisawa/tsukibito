@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { expect, test } from "vitest";
-import { markdownPlugins } from "../web/markdown.ts";
+import { markdownPlugins } from "../shared/markdown.ts";
 import { JAPANESE_BOLD } from "./multilingual.ts";
 
 test("shows bold text next to Japanese punctuation", { tags: ["SCREEN-9"] }, () => {
