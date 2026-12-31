@@ -33,6 +33,7 @@ import type { MergeDecision, OnComments } from "../shared/pullRequests.ts";
 import type { ReviewDecision } from "../shared/reviews.ts";
 import { saidIn } from "../shared/said.ts";
 import type { ShownSecret } from "../shared/secrets.ts";
+import type { Shown } from "../shared/shown.ts";
 import type { Standards as StandardsView } from "../shared/standards.ts";
 import { countReplies } from "../shared/notes.ts";
 import { sumUp, type Week } from "../shared/week.ts";
@@ -126,6 +127,7 @@ import { ReviewRequests } from "./reviewRequests.ts";
 import { openHome, without } from "./sandbox.ts";
 import { Standards } from "./standards.ts";
 import { SecretGuard } from "./secretGuard.ts";
+import { findShown } from "./showing.ts";
 import { TaskDesk } from "./taskDesk.ts";
 import { TaskHelpers } from "./taskHelpers.ts";
 import type { Tasks } from "./tasks.ts";
@@ -1459,6 +1461,24 @@ export class Agent {
       await this.#dispatch({ chatId, text: "", goesOn: true, direct: true });
     }
     return { ...done, text: `${done.text}\nWhat this gives you is there with the next message, which the app sends when you end this reply. End it now with a sentence, without finish_request` };
+  }
+
+  /** Finds something of the app to show beside a conversation of tsukibito. It opens only if the user has asked to see it. */
+  async show(chatId: string, { what, asked }: { what: string; asked: boolean }): Promise<Shown> {
+    const project = this.projects.of(chatId);
+    const isHere = (id?: string) => project === undefined || id === project;
+    const found = await findShown(
+      {
+        chats: (await this.chats()).filter((chat) => chat.id !== chatId && isHere(chat.project)),
+        projects: this.projects.list().filter(({ id, state }) => isHere(id) && (project !== undefined || state !== "archived")),
+        filesOf: (id) => this.projects.files(id),
+        sentTo: (id) => this.sentTo(id),
+        tasks: this.#tasks.all,
+        experts: this.experts,
+      },
+      what,
+    );
+    return { ...found, opens: asked && this.#isAsked(chatId) };
   }
 
   /** Whether the app has whoever works on a request go on with what it has changed for them */

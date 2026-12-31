@@ -4,10 +4,12 @@ import type { ConfigFile } from "../shared/config.ts";
 import { closestEffort, type Effort } from "../shared/effort.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { createReview, toProblem } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { Composer } from "./Composer.tsx";
 import { EffortPicker } from "./EffortPicker.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { PageMain } from "./PageMain.tsx";
 import { chatLink, pageLink } from "./place.ts";
 import type { RequestColumn } from "./RequestGrid.tsx";
 import { byUrgency } from "./requests.ts";
@@ -31,6 +33,7 @@ type Props = {
 export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.review;
+  const go = useGo();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [picked, setPicked] = useState<string>();
   const [pickedEffort, setPickedEffort] = useState<Effort | null>();
@@ -47,7 +50,7 @@ export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }:
     try {
       const id = await createReview(text, model!, effort, files);
       await onChange();
-      location.hash = chatLink(id);
+      go(chatLink(id));
       return true;
     } catch (error) {
       setProblem(toProblem(error));
@@ -57,7 +60,7 @@ export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }:
 
   return (
     <>
-      <main className="sheet">
+      <PageMain className="sheet">
         <p>
           {texts.intro} {texts.standardsHint} <a href={pageLink("standards")}>{texts.changeStandards}</a>
         </p>
@@ -73,7 +76,7 @@ export function ReviewsPage({ chats, models, settings, tokensPerDay, onChange }:
             <RequestGrid label={allTexts.tabs.reviews} chats={reviews} columns={COLUMNS} />
           </Suspense>
         )}
-      </main>
+      </PageMain>
       <footer>
         {problem && (
           <p className="notice error" role="alert">

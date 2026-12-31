@@ -5,12 +5,13 @@ import type { Project } from "../shared/projects.ts";
 import type { Task, TaskHelper } from "../shared/tasks.ts";
 import { fetchFinishedTasks, fetchHelpers, toProblem } from "./api.ts";
 import { useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { TASK_VIEWS, tasksLink, type TasksView } from "./place.ts";
 import { Tabs } from "./Tabs.tsx";
 import { TaskCalendar } from "./TaskCalendar.tsx";
 import { TaskIntake } from "./TaskIntake.tsx";
 import { TaskList } from "./TaskList.tsx";
-import { TaskPane } from "./TaskPane.tsx";
+import { TaskDetails, TaskPane } from "./TaskPane.tsx";
 import { ShortageNotice } from "./ShortageNotice.tsx";
 import type { Board } from "./useBoard.ts";
 import { useTaskActions } from "./useTaskActions.tsx";
@@ -24,6 +25,8 @@ type Props = {
   current?: string;
   /** Whether the pane with that task is open */
   paneOpen: boolean;
+  /** Whether the open task is all there is room for */
+  isAlone?: boolean;
   experts: Expert[];
   projects: Project[];
   onChange: () => Promise<void>;
@@ -32,7 +35,7 @@ type Props = {
 
 /** What the user has to do: taking it in, the plan as a list or a calendar, and what is finished */
 export function TasksPage(props: Props) {
-  const { board, view, current, paneOpen, experts, projects, onChange, onCalendarsChange } = props;
+  const { board, view, current, paneOpen, isAlone = false, experts, projects, onChange, onCalendarsChange } = props;
   const allTexts = useTexts();
   const texts = allTexts.tasks;
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -58,15 +61,34 @@ export function TasksPage(props: Props) {
     };
   }, [board.tasks, experts]);
 
+  const notice = problem && (
+    <p className="notice error" role="alert">
+      {explain(allTexts, problem)}
+    </p>
+  );
+  const pane = task && {
+    task,
+    request: board.requests.get(task),
+    helper: helpers[task.id],
+    modes: board.modes,
+    ...{ experts, projects, view, actions },
+  };
+  // Those that were finished long ago are still loading.
+  if (isAlone && !pane && view === "finished" && !finished && !problem) return null;
+  if (isAlone && pane) {
+    return (
+      <>
+        {notice}
+        <TaskDetails key={task.id} {...pane} />
+        {news}
+      </>
+    );
+  }
   return (
     <div className="with-panel">
-      <main>
+      <PageMain>
         <div className={view === "list" ? "column tasks" : "column wide tasks"}>
-          {problem && (
-            <p className="notice error" role="alert">
-              {explain(allTexts, problem)}
-            </p>
-          )}
+          {notice}
           <TaskIntake
             board={board}
             projects={projects}
@@ -105,20 +127,8 @@ export function TasksPage(props: Props) {
             </Suspense>
           )}
         </div>
-      </main>
-      {task && paneOpen && (
-        <TaskPane
-          key={task.id}
-          task={task}
-          request={board.requests.get(task)}
-          helper={helpers[task.id]}
-          experts={experts}
-          modes={board.modes}
-          projects={projects}
-          view={view}
-          actions={actions}
-        />
-      )}
+      </PageMain>
+      {pane && paneOpen && <TaskPane key={task.id} {...pane} />}
       {news}
     </div>
   );

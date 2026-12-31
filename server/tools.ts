@@ -26,6 +26,7 @@ import { repositoryTools } from "./repositoryTools.ts";
 import { reviewTools } from "./reviewTools.ts";
 import type { Workspace } from "./sandbox.ts";
 import { wishSchema } from "./taskDesk.ts";
+import { describeShown } from "./showing.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 import { describeWeek } from "./weekText.ts";
@@ -146,6 +147,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     attachmentTool(agent),
     taskTool(agent, project),
     operatingTool(agent),
+    showingTool(agent),
     ...knowledgeTools(agent),
     ...(project ? projectTools(agent, project) : []),
     graphTool(agent),
@@ -186,6 +188,27 @@ function operatingTool(agent: Agent, isOffer = false): Tool {
       return edits.length + actions.length > 0 ? { text, log: JSON.stringify({ appEdits: edits, appActions: actions }) } : text;
     },
     isOffer,
+  );
+}
+
+/** Lets tsukibito show the user something of the app, without leaving the conversation. It changes nothing. */
+function showingTool(agent: Agent): Tool {
+  return tool(
+    "show_beside",
+    "Open something of the app beside the conversation: a file, request, task, note of an expert, or page",
+    z.strictObject({
+      what: z
+        .string()
+        .min(1)
+        .describe(
+          "Id, words from its name or content, or a link such as #usage, #tasks/calendar, #day/YYYY-MM-DD (meetings and plan), #week/YYYY-MM-DD (what came of it), #requests or #project/ID/files",
+        ),
+      asked: z.boolean().describe("Whether the user wants to see it. If not, they get a card that opens it"),
+    }),
+    async (wish, { chatId }) => {
+      const shown = await agent.show(chatId, wish);
+      return { text: describeShown(shown), log: JSON.stringify(shown) };
+    },
   );
 }
 

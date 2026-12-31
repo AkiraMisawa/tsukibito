@@ -14,6 +14,7 @@ import {
 import { Edge } from "./Edge.tsx";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { CommentCard, Editor, ReviewFile, type CommentActions } from "./ReviewDifference.tsx";
 import { Talk, type TalkProps } from "./Talk.tsx";
@@ -65,7 +66,7 @@ export function ReviewPage({ chat, talking, ...rest }: Props) {
   return (
     <div className="with-panel">
       <div className="half review">
-        <main className="scroll">
+        <PageMain className="scroll">
           <header>
             <h2>{chat.title}</h2>
             {review && (
@@ -82,7 +83,7 @@ export function ReviewPage({ chat, talking, ...rest }: Props) {
             <Summary id={id} review={review} onSave={(summary) => act(changeReviewSummary(id, summary))} />
           )}
           {review && <Content id={id} review={review} actions={actions} />}
-        </main>
+        </PageMain>
         {review?.files && (
           <Sending
             // What is sent begins anew.

@@ -3,6 +3,7 @@ import { minutesOf, toTime } from "../shared/days.ts";
 import { nextWorkday, type Block } from "../shared/plan.ts";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { tasksLink } from "./place.ts";
 import { useTaskTexts } from "./taskTexts.ts";
 import type { Board } from "./useBoard.ts";
@@ -23,6 +24,21 @@ export function PlanPane({ board }: { board: Board }) {
         {next && <Day day={next} board={board} />}
       </div>
     </aside>
+  );
+}
+
+/** The meetings and the plan of one day */
+export function DayPage({ day, board }: { day?: string; board: Board }) {
+  const texts = useTexts().tasks;
+  return (
+    <PageMain>
+      <div className="column">
+        <Day day={day ?? board.today} board={board} />
+        <p>
+          <a href={tasksLink("calendar")}>{texts.views.calendar}</a>
+        </p>
+      </div>
+    </PageMain>
   );
 }
 

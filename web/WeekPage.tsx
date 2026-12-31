@@ -6,8 +6,10 @@ import { explain } from "../shared/problems.ts";
 import type { ProjectFile } from "../shared/projects.ts";
 import { countWeek, type Week, type WeekRuns } from "../shared/week.ts";
 import { fetchProjectFiles, fetchWeek } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { copy, copyShown } from "./copying.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { chatLink, weekLink } from "./place.ts";
 import { FailedMark } from "./State.tsx";
 import { useTaskTexts } from "./taskTexts.ts";
@@ -30,6 +32,7 @@ export function WeekPage({ day, overview, onError }: Props) {
   const { chats, projects } = overview;
   const allTexts = useTexts();
   const texts = allTexts.week;
+  const go = useGo();
   const language = useLanguage();
   const { texts: taskTexts, today, fullDay } = useTaskTexts();
   const thisWeek = mondayOf(today);
@@ -53,9 +56,9 @@ export function WeekPage({ day, overview, onError }: Props) {
   }, [week, chosen]);
   const known = { threads, projects, files };
   const age = monday === thisWeek ? taskTexts.thisWeek : monday === addDays(thisWeek, -7) ? texts.lastWeek : "";
-  const go = (weeks: number) => {
+  const move = (weeks: number) => {
     const next = addDays(monday, 7 * weeks);
-    location.hash = weekLink(next === thisWeek ? undefined : next);
+    go(weekLink(next === thisWeek ? undefined : next));
   };
   const name = taskTexts.week(fullDay(monday), fullDay(addDays(monday, 6)));
 
@@ -76,17 +79,17 @@ export function WeekPage({ day, overview, onError }: Props) {
   }
 
   return (
-    <main>
+    <PageMain>
       <div className="column week-page">
         <div className="day-title">
           <h2>
             {name} {age && <small className="dim">{age}</small>}
           </h2>
           <div className="choices">
-            <button type="button" onClick={() => go(-1)}>
+            <button type="button" onClick={() => move(-1)}>
               {taskTexts.earlier}
             </button>
-            <button type="button" disabled={monday === thisWeek} onClick={() => go(1)}>
+            <button type="button" disabled={monday === thisWeek} onClick={() => move(1)}>
               {taskTexts.later}
             </button>
             {listed.length > 0 && (
@@ -153,7 +156,7 @@ export function WeekPage({ day, overview, onError }: Props) {
           </>
         )}
       </div>
-    </main>
+    </PageMain>
   );
 }
 

@@ -33,6 +33,7 @@ const MANAGER_TOOLS = [
   "operate_app",
   "save_expert",
   "save_trigger",
+  "show_beside",
   "stop_request",
   "tool_search_tool",
   ...KNOWLEDGE_TOOLS,

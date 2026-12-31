@@ -38,6 +38,8 @@ export class ToolEvents {
   readonly #tasks = new Set<string>();
   /** The running calls of operate_app */
   readonly #operations = new Set<string>();
+  /** The running calls of show_beside */
+  readonly #showings = new Set<string>();
   /** The running calls that say how far the work is, and whether they do so beside those that do it */
   readonly #progress = new Map<string, { isBeside: boolean }>();
   /** The running calls that name what has to hold */
@@ -71,6 +73,7 @@ export class ToolEvents {
     if (tool === "save_to_project") this.#savings.add(id);
     if (tool === "manage_tasks") this.#tasks.add(id);
     if (tool === "operate_app") this.#operations.add(id);
+    if (tool === "show_beside") this.#showings.add(id);
     if (tool !== "ask_expert" && tool !== "start_request") return [activity];
 
     const { title = "", message: order, request } = input as { title?: string; message?: string; request?: string };
@@ -81,7 +84,7 @@ export class ToolEvents {
   /**
    * `log` is what the tool saved with the conversation: the id of the data if a graph was drawn, or
    * what was published, which result it is in the project, the steps of the work, the id of
-   * what has to hold before it is done, or what has changed about tasks or the app.
+   * what has to hold before it is done, what has changed about tasks or the app, or what is shown of it.
    */
   finished(id: string, log?: string): ChatEvent[] {
     if (this.#conditions.delete(id)) {
@@ -121,6 +124,9 @@ export class ToolEvents {
     }
     if (this.#operations.delete(id) && log !== undefined) {
       return [{ type: "message", message: { id, role: "operations", text: "", ...JSON.parse(log) } }, done];
+    }
+    if (this.#showings.delete(id) && log !== undefined) {
+      return [{ type: "message", message: { id, role: "shown", text: "", shown: JSON.parse(log) } }, done];
     }
     if (!asked || log === undefined) return [done];
 

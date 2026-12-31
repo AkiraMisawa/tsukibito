@@ -15,6 +15,7 @@ import {
   projectPageLink,
   restoreProjectFile,
 } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
 import { drawDiagram, drawPictures } from "./pictures.ts";
@@ -83,6 +84,7 @@ type Begun = { passage: Passage | "all"; loaded: Loaded };
 export function FileView(props: Props) {
   const { project, file, known, files, chats, offer, onAdd, added, onPoint, onTakeOut, onChange, onError } = props;
   const { project: texts, figure: figureTexts, memoryPart } = useTexts();
+  const go = useGo();
   const origin = useOrigin();
   const people = usePeople();
   const rewritten = `${project} rewritten ${file}`;
@@ -127,7 +129,7 @@ export function FileView(props: Props) {
       await deleteProjectFile(project, file);
       await onChange();
       // The user may have opened something else meanwhile.
-      if (location.hash === projectLink(project, "files", file)) location.hash = projectLink(project, "files");
+      if (view.current || location.hash === projectLink(project, "files", file)) go(projectLink(project, "files"));
     } catch (error) {
       onError(error);
     }

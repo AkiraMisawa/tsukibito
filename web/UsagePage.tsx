@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from "react";
 import type { ChatSummary, Expert } from "../shared/chat.ts";
 import type { Project } from "../shared/projects.ts";
 import { useLanguage, useTexts } from "./language.ts";
+import { PageMain } from "./PageMain.tsx";
 import { CostNotes, MonthTotal, useUsage } from "./Spending.tsx";
 import { formatSpent, usageBars, usageTable, type Bar, type Grouping } from "./usageTable.ts";
 
@@ -33,7 +34,7 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
   const { inDollars, bars } = usageBars(records, names);
 
   return (
-    <main>
+    <PageMain>
       <div className="column wide">
         <div className="spending">
           <MonthTotal {...choice} records={records} />
@@ -90,7 +91,7 @@ export function UsagePage({ chats, experts, projects, onError }: Props) {
           </>
         )}
       </div>
-    </main>
+    </PageMain>
   );
 }
 

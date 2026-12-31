@@ -238,6 +238,7 @@ export const en = {
     read_knowledge: "Looking through the knowledge of the experts",
     manage_tasks: "Looking at your tasks",
     operate_app: "Changing the app",
+    show_beside: "Looking for what to show",
     save_to_project: "Keeping something in the project",
     read_from_project: "Reading what the project keeps",
     find_requests: "Looking through past requests",
@@ -1046,6 +1047,20 @@ export const en = {
     usage: "Usage",
     knowledge: "What it knows",
     settings: "Settings",
+  },
+
+  /** What tsukibito shows of the app beside a conversation */
+  shown: {
+    others: "Or one of these:",
+    close: "Close",
+    ownPage: "Open its own page",
+    isOpen: "Open beside the conversation",
+    /** Below the name of a page */
+    hint: "Opens beside the conversation",
+    kinds: { file: "File", request: "Request", task: "Task", note: "What an expert knows", talk: "Conversation" },
+    /** `name` is a day, such as "today" */
+    day: (name: string) => `Meetings and plan: ${name}`,
+    gone: "This is no longer there.",
   },
 
   /** What tsukibito changes about the app */

@@ -18,6 +18,7 @@ import {
 import { DiagramSettings } from "./DiagramSettings.tsx";
 import { useTexts } from "./language.ts";
 import { LOOK_SETTINGS } from "./looks.ts";
+import { PageMain } from "./PageMain.tsx";
 import { PermissionSettings } from "./PermissionSettings.tsx";
 import { DIAGRAMS, PERMISSIONS, SECRETS, VOICE } from "./place.ts";
 import { RepositoryState } from "./RepositoryState.tsx";
@@ -126,7 +127,7 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
     list.current?.querySelector(`[data-group="${part}"]`)?.scrollIntoView();
 
   return (
-    <main>
+    <PageMain>
       <div className="column wide settings-page">
         <nav aria-label={texts.settings.parts}>
           {parts.map((part) => (
@@ -213,7 +214,7 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
           })}
         </div>
       </div>
-    </main>
+    </PageMain>
   );
 }
 
