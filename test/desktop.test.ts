@@ -20,6 +20,7 @@ import { dragFiles } from "./dragging.ts";
 import type { Call } from "./fake-azure.ts";
 import { addGivenFolder, write } from "./folders.ts";
 import { azure, freePort, home, restartWith } from "./harness.ts";
+import { pagesIn } from "./office.ts";
 import { PATIENCE_MS } from "./patience.ts";
 import { QUICK_BACKEND, recording, voice } from "./speech.ts";
 import { startForge } from "./web-app/start.ts";
@@ -350,6 +351,25 @@ test("a file that is dropped is used where it is", { tags: ["PROJ-46"] }, async 
     element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
   });
   await pane.getByText('A copy of "from-a-page.txt" is in the project now.').waitFor();
+});
+
+test("slides become a PDF with one on each page", { tags: ["PROJ-71", "PROJ-43"] }, async () => {
+  const folder = join(home, "shared");
+  mkdirSync(folder);
+  write("desktop/projects/stock/PROJECT.md", "---\nname: Move the stock\n---\n");
+  write("desktop/projects/stock/files/boxes.csv", "Shelf,Boxes\nWest,4\n");
+  write("desktop/projects/stock/files/deck.slides", "# Boxes\n\n## By shelf\n![](boxes.csv?bars)\n\n## All\n![](boxes.csv)\n");
+  const { window } = await openDesktop({ handOverFolder: folder });
+  await window.evaluate(() => (location.hash = "project/stock/files/files%2Fdeck.slides"));
+  const pane = window.getByRole("complementary", { name: "Threads, tasks and files" });
+  await pane.getByRole("button", { name: "Hand over" }).click();
+  // The window for printing would only be in the way here.
+  expect(await pane.getByRole("button", { name: /^Print/ }).count()).toBe(0);
+  await pane.getByRole("button", { name: "Put deck.pdf into the shared folder" }).click();
+  await pane.getByText(`It is in ${join(folder, "deck.pdf")}.`).waitFor();
+  expect(pagesIn(readFileSync(join(folder, "deck.pdf")))).toEqual(["0 0 960 540", "0 0 960 540", "0 0 960 540"]);
+  // Nothing of the paper stays on the screen.
+  expect(await window.locator(".pages").count()).toBe(0);
 });
 
 test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {

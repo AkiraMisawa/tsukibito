@@ -4,7 +4,7 @@ import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../sha
 import { figuresIn } from "../shared/figures.ts";
 import type { Lines } from "../shared/namedFiles.ts";
 import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
-import { isDeck } from "../shared/slides.ts";
+import { isDeck, readSlides } from "../shared/slides.ts";
 import {
   changeLook,
   correctFile,
@@ -184,15 +184,24 @@ export function FileView(props: Props) {
     }
   }
 
+  const hasSlides = (text: string) => isDeck(file) && readSlides(text).slides.length > 0;
+
   /** What others get who can't open such a file. Empty if they can, or if there is nothing to see */
   function madeOf(text: string): Made[] {
+    const [place, seen] = [{ project, file, at }, { language, appearance, looks }];
     if (/\.md$/i.test(file)) {
       const makePage = async () => {
         await drawPictures(view.current!);
         return new Blob([toDocument(known?.title ?? file, copyShown(view.current!, ""))]);
       };
-      const makeDocument = async () => (await import("./word.ts")).toWord(text, { project, file, at }, { language, appearance, looks });
+      const makeDocument = async () => (await import("./word.ts")).toWord(text, place, seen);
       return [{ kind: "asDocument", make: makeDocument }, { kind: "asPage", make: makePage }];
+    }
+    if (hasSlides(text)) {
+      const makeSlides = async () => (await import("./powerpoint.ts")).toPowerPoint(text, place, seen);
+      const makePaper = async () => (await import("./paper.tsx")).toPdf(text, place, seen);
+      const slides: Made = { kind: "asSlides", make: makeSlides };
+      return window.desktop ? [slides, { kind: "asPaper", make: makePaper }] : [slides];
     }
     if (!isDiagram(file) || readDiagram(text).diagram.stages.length === 0) return [];
     const make = async () => toPng(await drawDiagram(view.current!.querySelector<HTMLElement>(".diagram")!));
@@ -266,6 +275,9 @@ export function FileView(props: Props) {
   /** Without what the user chooses with */
   const copied = () => (isDrawn && view.current!.querySelector(".diagram-frame, .slides-all")) || view.current!;
   const at = version === newest.version ? null : about.updatedAt;
+  /** null if only a part of it is here */
+  const whole = shown.cut ? null : shown.text;
+  const print = async () => (await import("./paper.tsx")).printSlides(shown.text!, { project, file, at }, { language, appearance, looks });
   const stamp = (files ?? []).map(({ updatedAt }) => updatedAt).join();
   const rewriting = {
     place: `${rewritten} text`,
@@ -345,7 +357,8 @@ export function FileView(props: Props) {
               project={project}
               file={file}
               version={version}
-              made={shown.text === null || shown.cut ? [] : madeOf(shown.text)}
+              made={whole === null ? [] : madeOf(whole)}
+              onPrint={whole !== null && !window.desktop && hasSlides(whole) ? print : undefined}
               onError={onError}
             />
           )}

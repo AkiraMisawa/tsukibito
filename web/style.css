@@ -5187,6 +5187,44 @@ a.topic-link:hover {
   font-size: 10px;
 }
 
+/* The slides on their way to a printer, each on a page of its own */
+.pages {
+  position: fixed;
+  left: -200vw;
+  width: 960px;
+  page: slides;
+  print-color-adjust: exact;
+}
+
+.pages > .slide {
+  break-inside: avoid;
+}
+
+@page slides {
+  size: 13.333in 7.5in;
+  margin: 0;
+}
+
+@media print {
+  body:has(> .pages) > :not(.pages) {
+    display: none;
+  }
+
+  .pages {
+    position: static;
+    width: 13.333in;
+  }
+
+  .pages > .slide {
+    height: 7.5in;
+    border: 0;
+  }
+
+  .pages > .slide + .slide {
+    break-before: page;
+  }
+}
+
 .slides .rewriting {
   margin-top: 8px;
 }

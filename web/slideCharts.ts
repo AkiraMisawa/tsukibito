@@ -9,7 +9,7 @@ export type Range = { from: number; to: number };
 /** Charts with the same axis still show their lines well if each takes this much of the height */
 const LEAST_SHARE = 1 / 3;
 /** Of the texts in a chart, in points */
-const TEXT = 12;
+export const CHART_TEXT = 12;
 /** How high the place of a bar is at least that lies beside its name */
 const LEAST_BAR = 20;
 
@@ -35,7 +35,7 @@ function hasLongNames(definition: ChartDefinition, { width, height }: Room): boo
   const { axis, series } = definition;
   if (axis.values !== "labels" || series.some(({ kind }) => kind !== "amount")) return false;
   if (axis.labels.length * LEAST_BAR > height) return false;
-  return buildScene(definition, { width, height, textWidth: (text) => widthOf(text, TEXT) }).xAngle !== 0;
+  return buildScene(definition, { width, height, textWidth: (text) => widthOf(text, CHART_TEXT) }).xAngle !== 0;
 }
 
 /** The chart as it stands in a place of this size. With `range`, its axis reaches at least these values. */

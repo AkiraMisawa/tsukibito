@@ -27,16 +27,16 @@ export type Tables = ReadonlyMap<string, string[][]>;
 
 const EDGE = 48;
 export const BODY: Box = { x: EDGE, y: 104, width: TITLE_WIDTH, height: 386 };
-const TITLES: Record<Slide["kind"], Box> = {
+export const TITLES: Record<Slide["kind"], Box> = {
   cover: { x: EDGE, y: 170, width: TITLE_WIDTH, height: 100 },
   section: { x: EDGE, y: 170, width: TITLE_WIDTH, height: 100 },
   content: { x: EDGE, y: 28, width: TITLE_WIDTH, height: 68 },
 };
 /** Below the title of the cover, or of a section */
-const SUBTITLE: Box = { x: EDGE, y: 286, width: TITLE_WIDTH, height: 130 };
+export const SUBTITLE: Box = { x: EDGE, y: 286, width: TITLE_WIDTH, height: 130 };
 
 /** Of the texts. The first one with which everything fits is taken */
-const SIZES = [18, 16, 14];
+export const SIZES = [18, 16, 14] as const;
 /** The heights of a line and of the row of a table, and what is free between two paragraphs, for the size of the text */
 export const LINE = 1.45;
 export const ROW = 2;

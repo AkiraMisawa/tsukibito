@@ -16,7 +16,7 @@ import { useAppearance } from "./appearance.ts";
 import { DiagramIn, measureWith } from "./DiagramDrawing.tsx";
 import { FixedChart } from "./GraphView.tsx";
 import { useTexts } from "./language.ts";
-import { runsOf } from "./office/runs.ts";
+import { markOf, runsOf } from "./office/runs.ts";
 import type { Passage } from "./passages.ts";
 import { fitDiagram } from "./slideDiagrams.ts";
 import { commonRange, toSlideChart, type Range } from "./slideCharts.ts";
@@ -194,7 +194,7 @@ export const SlideTexts = ({ nodes }: { nodes: SlideText[] }) =>
 function SlideList({ list: { ordered, start, children } }: { list: List }) {
   const items = children.map(({ checked, children }, index) => (
     <li key={index} className={checked == null ? undefined : "checked"}>
-      {checked != null && (checked ? "\u2611 " : "\u2610 ")}
+      {markOf(checked)}
       <SlideTexts nodes={children.filter(isText)} />
     </li>
   ));
