@@ -96,6 +96,12 @@ You don't have to look for the right project first. tsukibito knows which ones t
 
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
+### See something without looking for it
+
+Say what you want to see, such as "Show me the thing about the pears" or "What have I spent this month? Show me". It opens beside the conversation: a file, a request, a task, a note of an expert, or a page of the app such as the usage, the week or the plan of a day. You can work there as on its own page, go back, and close it with Esc.
+
+If you can have meant something else, that stands above it, and a click changes to it at no cost. A card in the conversation keeps what was shown, to open it again. When you only ask about something, you get the answer and at most such a card, and nothing opens by itself.
+
 ### The morning brief
 
 Each day begins with a message from tsukibito: what waits for your decision, whether time is missing for your tasks, what experts have finished while you were away, and what is planned for today. The app puts it together from what it knows, so it costs no tokens.

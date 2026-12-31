@@ -3,11 +3,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import type { Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { fetchNote, fetchNotes } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { formatMoment, toMinute } from "./dates.ts";
 import { Edge } from "./Edge.tsx";
 import type { Column } from "./Grid.tsx";
 import { useLanguage, useTexts } from "./language.ts";
 import { NoteText } from "./NoteText.tsx";
+import { PageMain } from "./PageMain.tsx";
 import { expertLink } from "./place.ts";
 import { useEscapeFrom } from "./useEscape.ts";
 
@@ -26,6 +28,7 @@ type Props = {
 export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props) {
   const texts = useTexts().knowledge;
   const language = useLanguage();
+  const go = useGo();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [text, setText] = useState<string | null>(null);
   const isOpen = file !== undefined && paneOpen;
@@ -33,7 +36,7 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
   const reader = useRef<HTMLDivElement>(null);
   const grid = useRef<ExGridApi<Note>>(null);
   const listLink = expertLink(id, "knowledge");
-  useEscapeFrom(pane, isOpen ? listLink : null);
+  useEscapeFrom(pane, isOpen ? () => go(listLink) : null);
 
   // The list would keep Escape and the arrow keys for itself. It gets the keyboard back when the pane closes.
   useLayoutEffect(() => {
@@ -88,14 +91,14 @@ export function KnowledgePage({ expert: { id }, file, paneOpen, onError }: Props
 
   return (
     <div className="with-panel">
-      <main className="sheet">
+      <PageMain className="sheet">
         <p className="dim small">{notes?.length === 0 ? texts.none : texts.intro}</p>
         {notes && notes.length > 0 && (
           <Suspense>
             <Grid ref={grid} label={texts.label} rows={notes} columns={columns} />
           </Suspense>
         )}
-      </main>
+      </PageMain>
       {isOpen && (
         <aside className="panel" aria-label={file} ref={pane}>
           <Edge of="file" />

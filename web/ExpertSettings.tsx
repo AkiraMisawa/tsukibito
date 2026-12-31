@@ -7,6 +7,7 @@ import { EffortPicker, offeredEfforts } from "./EffortPicker.tsx";
 import { ExpertUses } from "./ExpertUses.tsx";
 import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { PageMain } from "./PageMain.tsx";
 import { ShareExpert } from "./ShareExpert.tsx";
 import { asText, TextControl } from "./TextControl.tsx";
 
@@ -35,7 +36,7 @@ export function ExpertSettings(props: Props) {
   const change = (path: string[], value: unknown) => run(onChange(path, value));
 
   return (
-    <main>
+    <PageMain>
       <div className="column settings">
         {failure && <p className="notice error">{explain(texts, failure)}</p>}
         {problem ? (
@@ -140,7 +141,7 @@ export function ExpertSettings(props: Props) {
           <small>{texts.expert.descriptionHint(`${id}/EXPERT.md`)}</small>
         </section>
       </div>
-    </main>
+    </PageMain>
   );
 }
 

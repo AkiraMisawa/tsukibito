@@ -74,6 +74,8 @@ type Props = {
   renderEdits: (message: Message) => ReactNode;
   /** The same for the app */
   renderAppEdits: (message: Message) => ReactNode;
+  /** Shows what of the app it has opened beside the conversation */
+  renderShown: (message: Message) => ReactNode;
   /** Shows what tsukibito has told at the beginning of a day */
   renderBrief: (brief: Brief) => ReactNode;
   /** What the app knows about a reply, below its last message */
@@ -110,7 +112,7 @@ export type Placed = {
 export function Messages(props: Props) {
   const { place, named, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
-  const { renderSteps, renderConditions, renderEdits, renderAppEdits, renderBrief, renderNotes } = props;
+  const { renderSteps, renderConditions, renderEdits, renderAppEdits, renderShown, renderBrief, renderNotes } = props;
   const { queue, queueNote, onTakeBack, onKeep, sent, placed, onEarlier } = props;
   const messages = props.messages.filter((_, index, all) => !isSavedAgain(all, index));
   const allTexts = useTexts();
@@ -224,6 +226,8 @@ export function Messages(props: Props) {
     lastTop.current = scrollTop;
   }
 
+  /** Where the reply is being written. What it shows stands below that */
+  const last = messages.findLastIndex(({ shown }) => !shown);
   const renderMessage = (message: Message, index: number) => {
     const { id, role, results } = message;
     if (results) {
@@ -296,8 +300,10 @@ export function Messages(props: Props) {
           renderEdits(message)
         ) : message.appEdits ? (
           renderAppEdits(message)
+        ) : message.shown ? (
+          renderShown(message)
         ) : (
-          <Reply message={message} writing={running && index === messages.length - 1} />
+          <Reply message={message} writing={running && index === last} />
         )}
       </Line>
     );

@@ -12,6 +12,9 @@ export const JAPANESE_TEXT_IN_SHIFT_JIS = Buffer.from([0x95, 0x69, 0x96, 0xbc]);
 /** "**Up (yen weaker)** it is.": Markdown in which punctuation comes right before the closing mark */
 export const JAPANESE_BOLD = "**上昇（円安）**です。";
 
+/** "Difference of the pears in the west", "that thing with the pears", "that thing with the grapes" */
+export const JAPANESE_SHOWN = { title: "西倉庫の梨の差", asked: "梨のやつ", unknown: "ぶどうのやつ" };
+
 /** What an IME shows while the user types, and what the user confirms */
 export const JAPANESE_TYPED = "にほん";
 export const JAPANESE_CONFIRMED = "日本";
@@ -51,6 +54,10 @@ export const JAPANESE_MESSAGES = {
     labels: { title: "出荷ラベルの書式を決める", conclusion: "A6の縦で統一する" },
     more: "梨が合わなかった件、登録されていない箱をどう直せばいいかも在庫担当に聞いて。",
     other: "在庫担当に、東倉庫の来月の棚卸しは何日かかりそうか見積もってもらって。",
+    /** The user wants to see the first one, a page, and then only asks about the second one */
+    show: "この前の梨のやつ、ちょっと見せて。",
+    showPage: "今月いくら使ってるか見せて。",
+    ask: "出荷ラベルの書式って、結局どう決まったんだっけ？",
   },
   /** What came of the week before, and how the user asks for it */
   lastWeek: {

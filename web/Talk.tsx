@@ -13,6 +13,7 @@ import type { Brief } from "../shared/brief.ts";
 import {
   applyChatEvent,
   emptyChat,
+  startsReply,
   type ChatSummary,
   type Decision,
   type Message,
@@ -34,6 +35,7 @@ import type { Project, ProjectFile, SavedFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { isMeant } from "../shared/requestId.ts";
 import { saidIn } from "../shared/said.ts";
+import type { Shown } from "../shared/shown.ts";
 import type { Task } from "../shared/tasks.ts";
 import { isPassedOn, mayAnswer, plainYes, readYesNo } from "../shared/yesNo.ts";
 import {
@@ -70,6 +72,7 @@ import {
 } from "./api.ts";
 import { AppEdits } from "./AppEdits.tsx";
 import { ApprovalCard, offersAll } from "./ApprovalCard.tsx";
+import { useGo } from "./beside.ts";
 import { BlockedCard } from "./BlockedCard.tsx";
 import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
@@ -111,16 +114,20 @@ import {
   noteLink,
   pageLink,
   projectLink,
+  readPlace,
   secretsLink,
   settingsLink,
   tasksLink,
 } from "./place.ts";
+import { usePlaceNames } from "./placeNames.ts";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
 import { ReplyText } from "./ReplyText.tsx";
 import { ReplyUsage } from "./ReplyUsage.tsx";
 import { canFinish, describeActivity, describeProgress, describeWait } from "./requests.ts";
+import { ShownCard } from "./ShownCard.tsx";
+import { ShownPane, type OpenPage } from "./ShownPane.tsx";
 import { StartLine, StartPage } from "./StartPage.tsx";
 import { ChatChip, StateChip } from "./State.tsx";
 import { StepBox, StepLine } from "./StepList.tsx";
@@ -146,9 +153,22 @@ import { VerifiedCount } from "./VerifiedCount.tsx";
 
 /**
  * What the automatic mode has checked, the browser, the changes to code, a page as it was when an expert
- * tried something, a condition, or a file
+ * tried something, a condition, a file, or a page of the app
  */
-type Beside = "checks" | "browser" | "changes" | { seen: Seen } | { condition: string } | { file: OpenFile };
+type Beside =
+  | "checks"
+  | "browser"
+  | "changes"
+  | { seen: Seen }
+  | { condition: string }
+  | { file: OpenFile }
+  | { page: OpenPage };
+
+const pageIn = (beside: Beside | null | undefined) =>
+  beside && typeof beside === "object" && "page" in beside ? beside.page : undefined;
+
+/** The conversations that the user has begun in this window, until they are on the screen */
+const begunHere = new Set<string>();
 
 export type TalkProps = {
   /** The open conversation, or null for a new one */
@@ -206,13 +226,14 @@ export function Talk(props: TalkProps) {
   const texts = useTexts();
   const language = useLanguage();
   const people = usePeople();
+  const go = useGo();
   const [chat, dispatch] = useReducer(applyChatEvent, emptyChat);
   const report = (error: unknown) => onProblem(toProblem(error));
   const summary = chats.find(({ id }) => id === chatId);
   const former = useFormer(isOngoing ? chats : [], chatId, report);
   const before = useMemo(() => [...former.messages, ...chat.before], [former.messages, chat.before]);
   /** Everything of the thread or the ongoing conversation, whoever was in charge of it */
-  const messages = useMemo(() => withLastOnly([...before, ...chat.messages]), [before, chat.messages]);
+  const messages = useMemo(() => withShownLast(withLastOnly([...before, ...chat.messages])), [before, chat.messages]);
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -241,6 +262,8 @@ export function Talk(props: TalkProps) {
   const seen = beside && typeof beside === "object" && "seen" in beside ? beside.seen : undefined;
   const conditionId = beside && typeof beside === "object" && "condition" in beside ? beside.condition : undefined;
   const openFile = beside && typeof beside === "object" && "file" in beside ? beside.file : undefined;
+  const openPage = pageIn(beside);
+  const nameOfPlace = usePlaceNames(overview);
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
   const signIn = chat.approvals.find(({ kind }) => kind === "signIn");
@@ -317,6 +340,27 @@ export function Talk(props: TalkProps) {
 
   // Shows at once that an expert has been asked or has answered.
   useEffect(() => void onChange().catch(() => {}), [chatId, chat.running, chat.activity, chat.queue]);
+
+  const show = ({ thing, others }: Shown) =>
+    setBeside((beside) => {
+      const { link, before = [] } = pageIn(beside) ?? {};
+      const isNew = link !== undefined && link !== thing.link;
+      return { page: { link: thing.link, found: [thing, ...others], before: isNew ? [...before, link] : before } };
+    });
+
+  // What was shown before stays closed, except in a conversation that the user has just begun.
+  const known = useRef<Set<string>>(null);
+  useEffect(() => {
+    if (!chatId || chat === emptyChat) return;
+    const all = chat.messages.filter(({ shown }) => shown);
+    const isBegun = begunHere.delete(chatId);
+    known.current ??= new Set(isBegun ? [] : all.map(({ id }) => id));
+    const news = all.filter(({ id }) => !known.current!.has(id));
+    for (const { id, shown } of news) {
+      known.current.add(id);
+      if (shown!.opens) show(shown!);
+    }
+  }, [chatId, chat.messages]);
 
   const conditionList = chat.conditions.find(({ conditions }) => conditions.some(({ id }) => id === conditionId));
   const condition = conditionList?.conditions.find((each) => each.id === conditionId && isWanted(each));
@@ -470,8 +514,9 @@ export function Talk(props: TalkProps) {
         chooseUsual();
       }
       if (id !== chatId) {
+        begunHere.add(id);
         onStart(id);
-        location.hash = isOngoing ? homeLink : chatLink(id);
+        go(isOngoing ? homeLink : chatLink(id));
       }
       return true;
     } catch (error) {
@@ -492,7 +537,7 @@ export function Talk(props: TalkProps) {
     try {
       const id = await changeLead(chatId!, expert);
       await onChange();
-      location.hash = chatLink(id);
+      go(chatLink(id));
     } catch (error) {
       report(error);
     }
@@ -504,10 +549,10 @@ export function Talk(props: TalkProps) {
       forget(chatId!);
       if (isOngoing) {
         forget("ongoing");
-        location.hash = homeLink;
-      } else if (project) location.hash = projectLink(project.id, inPane ? "requests" : "new");
-      else if (expertId) location.hash = expertLink(expertId, "requests");
-      else location.hash = pageLink(request?.review ? "reviews" : "requests");
+        go(homeLink);
+      } else if (project) go(projectLink(project.id, inPane ? "requests" : "new"));
+      else if (expertId) go(expertLink(expertId, "requests"));
+      else go(pageLink(request?.review ? "reviews" : "requests"));
       await onChange();
     } catch (error) {
       report(error);
@@ -914,7 +959,7 @@ export function Talk(props: TalkProps) {
   async function move(target: string | null) {
     try {
       await moveChat(chatId!, target);
-      if (target) location.hash = chatLink(chatId!);
+      if (target) go(chatLink(chatId!));
       await onChange();
     } catch (error) {
       report(error);
@@ -1107,6 +1152,17 @@ export function Talk(props: TalkProps) {
               onError={report}
             />
           )}
+          renderShown={({ shown }) => {
+            const { thing } = shown!;
+            return (
+              <ShownCard
+                thing={thing}
+                name={thing.title || nameOfPlace(readPlace(thing.link))}
+                isOpen={openPage?.link === thing.link}
+                onOpen={() => show(shown!)}
+              />
+            );
+          }}
           renderBrief={renderBrief}
           renderNotes={({ id }) => {
             const isComplete = !chat.running || id !== messages.at(-1)?.id;
@@ -1365,6 +1421,14 @@ export function Talk(props: TalkProps) {
           onClose={() => setBeside(null)}
         />
       )}
+      {openPage && (
+        <ShownPane
+          page={openPage}
+          nameOf={nameOfPlace}
+          onChange={(page) => setBeside({ page })}
+          onClose={() => setBeside(null)}
+        />
+      )}
       {beside === "checks" && (
         <ChecksPane
           chatId={chatId!}
@@ -1389,6 +1453,25 @@ function withLastOnly(messages: Message[]): Message[] {
     return role === "conditions" ? id : null;
   });
   return messages.filter((_, index) => keys[index] === null || keys.lastIndexOf(keys[index]!) === index);
+}
+
+/** Puts what tsukibito has shown below what it says about it. */
+function withShownLast(messages: Message[]): Message[] {
+  if (!messages.some(({ shown }) => shown)) return messages;
+  const sorted: Message[] = [];
+  let shown: Message[] = [];
+  for (const message of messages) {
+    if (message.shown) {
+      shown.push(message);
+      continue;
+    }
+    if (startsReply(message) || ["handover", "part"].includes(message.role)) {
+      sorted.push(...shown);
+      shown = [];
+    }
+    sorted.push(message);
+  }
+  return [...sorted, ...shown];
 }
 
 /** Finds which answer belongs to which question. The same expert can have been asked several times. */
@@ -1525,12 +1608,13 @@ const OUTSIDE = "outside";
 /** Works like a menu: choosing something moves the conversation there. */
 function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "projects" | "onMove">) {
   const texts = useTexts();
+  const go = useGo();
   const others = projects.filter(({ id, state, problem }) => {
     return id !== chat.project && state === "active" && !problem;
   });
 
   function choose(value: string) {
-    if (value === NEW) location.hash = newProjectLink(chat.id);
+    if (value === NEW) go(newProjectLink(chat.id));
     else onMove(value === OUTSIDE ? null : value.slice(1));
   }
 

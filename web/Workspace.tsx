@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import type { Models } from "../shared/chat.ts";
 import { needsUser, stateOf } from "../shared/chatState.ts";
 import { explain, type Problem } from "../shared/problems.ts";
@@ -7,14 +7,17 @@ import type { SettingsView } from "../shared/settings.ts";
 import type { PricedUsage } from "../shared/usage.ts";
 import { changeSetting, fetchModels, fetchUsage, setTaskMode, toProblem } from "./api.ts";
 import { ArchivePage } from "./ArchivePage.tsx";
+import { PageContext, type Frame } from "./beside.ts";
+import { ProjectBeside, TalkBeside } from "./BesideParts.tsx";
 import { thisMonth } from "./dates.ts";
 import { Edge } from "./Edge.tsx";
+import { ExpertNote } from "./ExpertNote.tsx";
 import { ExpertSettings } from "./ExpertSettings.tsx";
 import { KnowledgePage } from "./KnowledgePage.tsx";
 import { useTexts } from "./language.ts";
 import { NewProject } from "./NewProject.tsx";
 import { meet, PeopleContext, REVIEWER } from "./people.ts";
-import { PlanPane } from "./PlanPane.tsx";
+import { DayPage, PlanPane } from "./PlanPane.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectPage } from "./ProjectPage.tsx";
 import { ProjectSettings } from "./ProjectSettings.tsx";
@@ -136,7 +139,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
 
   function tabs(): Tab[] {
     if (!expertId) {
-      const page = isReview ? "reviews" : MANAGER_PAGES.find((page) => page === place.kind);
+      const page = isReview ? "reviews" : MANAGER_PAGES.find((page) => page === (place.kind === "day" ? "tasks" : place.kind));
       const talk = (chatId && !isReview && address) || homeLink;
       return [
         { label: texts.tabs.talk, link: talk, current: !page },
@@ -220,7 +223,11 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  function renderPage() {
+  /**
+   * Draws the pages that are no conversation and belong to no project. undefined for all others. Beside a
+   * conversation there is only room for what they are about.
+   */
+  function renderPlain(place: Place, isBeside = false): ReactNode {
     const automaticWork = {
       overview,
       models: models?.options ?? [],
@@ -248,22 +255,6 @@ export function Workspace({ settings, onSettingsChange }: Props) {
       );
     }
     if (place.kind === "standards") return <StandardsPage />;
-    // Only the chats tell whether this one stands beside another, as in a project. It would jump there.
-    if (place.kind === "chat" && !isLoaded && !problem) return null;
-    if (chat?.request?.review) {
-      return (
-        <ReviewPage
-          key={chat.id}
-          chat={chat}
-          talking={!!pane?.isOpen}
-          overview={overview}
-          models={models}
-          settings={settings?.values}
-          onStart={() => {}}
-          onChange={reload}
-        />
-      );
-    }
     if (place.kind === "tasks") {
       return (
         board && (
@@ -271,7 +262,8 @@ export function Workspace({ settings, onSettingsChange }: Props) {
             board={board}
             view={place.view}
             current={place.task}
-            paneOpen={!!pane?.isOpen}
+            paneOpen={!isBeside && !!pane?.isOpen}
+            isAlone={isBeside && !!place.task}
             experts={experts}
             projects={projects}
             onChange={reload}
@@ -280,29 +272,18 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         )
       );
     }
-    if (place.kind === "new-project") {
-      const from = chats.find(({ id }) => id === place.from);
-      // The conversation gives the project its first name.
-      return <NewProject key={from?.id} from={from} experts={experts} onChange={reload} />;
-    }
     if (place.kind === "archive") {
       return <ArchivePage projects={projects} onChange={reload} onError={report} />;
     }
-    if (project) return renderProject(project);
-    // It is still loading, or the project is gone.
-    if (place.kind === "project") {
-      return (
-        <main className="sheet">
-          {isLoaded && <p>{texts.problems["project-not-found"]()}</p>}
-        </main>
-      );
-    }
     if (place.kind === "triggers") return <TriggersPage {...automaticWork} />;
+    if (place.kind === "day") return board && <DayPage day={place.day} board={board} />;
     if (place.kind === "week") return <WeekPage day={place.day} overview={overview} onError={report} />;
     if (place.kind === "usage") {
       return <UsagePage chats={chats} experts={experts} projects={projects} onError={report} />;
     }
-    if (place.kind === "expert" && expert) {
+    const expert = place.kind === "expert" && experts.find(({ id }) => id === place.id);
+    if (expert) {
+      const { tab, file } = place;
       if (tab === "requests") {
         return (
           <RequestsPage
@@ -315,12 +296,25 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         );
       }
       if (tab === "triggers") return <TriggersPage {...automaticWork} expert={expert} />;
+      if (tab === "knowledge" && !expert.problem && file && isBeside) {
+        return (
+          <div className="scroll">
+            <ExpertNote
+              key={file}
+              note={{ expert: expert.id, file }}
+              chats={chats}
+              linkTo={(other) => expertLink(expert.id, "knowledge", other)}
+              onError={report}
+            />
+          </div>
+        );
+      }
       if (tab === "knowledge" && !expert.problem) {
         return (
           <KnowledgePage
             key={expert.id}
             expert={expert}
-            file={place.file}
+            file={file}
             paneOpen={!!pane?.isOpen}
             onError={report}
           />
@@ -342,6 +336,42 @@ export function Workspace({ settings, onSettingsChange }: Props) {
           />
         );
       }
+    }
+    return undefined;
+  }
+
+  function renderPage() {
+    const plain = renderPlain(place);
+    if (plain !== undefined) return plain;
+    // Only the chats tell whether this one stands beside another, as in a project. It would jump there.
+    if (place.kind === "chat" && !isLoaded && !problem) return null;
+    if (chat?.request?.review) {
+      return (
+        <ReviewPage
+          key={chat.id}
+          chat={chat}
+          talking={!!pane?.isOpen}
+          overview={overview}
+          models={models}
+          settings={settings?.values}
+          onStart={() => {}}
+          onChange={reload}
+        />
+      );
+    }
+    if (place.kind === "new-project") {
+      const from = chats.find(({ id }) => id === place.from);
+      // The conversation gives the project its first name.
+      return <NewProject key={from?.id} from={from} experts={experts} onChange={reload} />;
+    }
+    if (project) return renderProject(project);
+    // It is still loading, or the project is gone.
+    if (place.kind === "project") {
+      return (
+        <main className="sheet">
+          {isLoaded && <p>{texts.problems["project-not-found"]()}</p>}
+        </main>
+      );
     }
     const drafts: Partial<Record<typeof place.kind, string>> = {
       "new-expert": texts.expert.newExpertDraft,
@@ -380,22 +410,42 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     );
   }
 
-  function renderProject(project: Project) {
-    if (inProjectSettings) {
-      return (
-        <ProjectSettings
-          key={project.id}
-          project={project}
-          part={place.kind === "project" ? place.file : undefined}
-          experts={experts}
-          models={models?.options ?? []}
-          usualEffort={settings?.values?.defaultEffort ?? null}
-          chats={chats.filter((chat) => chat.project === project.id)}
-          usage={usage.filter((record) => record.project === project.id)}
-          onChange={reload}
-        />
-      );
+  function renderProjectSettings(project: Project, part: string | undefined) {
+    return (
+      <ProjectSettings
+        key={project.id}
+        project={project}
+        part={part}
+        experts={experts}
+        models={models?.options ?? []}
+        usualEffort={settings?.values?.defaultEffort ?? null}
+        chats={chats.filter((chat) => chat.project === project.id)}
+        usage={usage.filter((record) => record.project === project.id)}
+        onChange={reload}
+      />
+    );
+  }
+
+  /** Draws a page beside a conversation. */
+  function renderBeside(place: Place, frame: Frame): ReactNode {
+    const chat = place.kind === "chat" && chats.find(({ id }) => id === place.id);
+    const project = projects.find(({ id }) => id === (place.kind === "project" ? place.id : chat && chat.project));
+    const common = { board, overview, models, settings: settings?.values, onChange: reload, frame };
+    if (place.kind === "project" && project) {
+      if (place.view === "settings") return frame(undefined, renderProjectSettings(project, place.file));
+      return <ProjectBeside key={project.id} project={project} view={place.view} file={place.file} {...common} />;
     }
+    if (chat) return <TalkBeside key={chat.id} chat={chat} project={project} {...common} />;
+    const gone = isLoaded && (
+      <div className="scroll">
+        <p>{texts.shown.gone}</p>
+      </div>
+    );
+    return frame(undefined, renderPlain(place, true) ?? gone);
+  }
+
+  function renderProject(project: Project) {
+    if (place.kind === "project" && inProjectSettings) return renderProjectSettings(project, place.file);
     return (
       <ProjectPage
         key={project.id}
@@ -469,7 +519,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
               />
             )}
           </header>
-          <StatesContext value={states}>{renderPage()}</StatesContext>
+          <StatesContext value={states}>
+            <PageContext value={renderBeside}>{renderPage()}</PageContext>
+          </StatesContext>
           {showsProblem && problem && (
             <footer>
               <p className="notice error" role="alert">

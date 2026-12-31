@@ -31,12 +31,12 @@ export function useEscape(onPress: Listener | null): void {
   }, [isWaiting]);
 }
 
-/** Goes to `link` with Escape while a pane is open. A field in the pane keeps the key for itself. */
-export function useEscapeFrom(pane: RefObject<HTMLElement | null>, link: string | null): void {
-  useEscape(link === null ? null : (target) => {
+/** Leaves a pane with Escape while it is open. A field in the pane keeps the key for itself. */
+export function useEscapeFrom(pane: RefObject<HTMLElement | null>, onLeave: (() => void) | null): void {
+  useEscape(onLeave && ((target) => {
     const isInside = target instanceof Node && pane.current?.contains(target);
-    if (!isInside || !isWriting(target)) location.assign(link);
-  });
+    if (!isInside || !isWriting(target)) onLeave();
+  }));
 }
 
 /** Whether the key belongs to a field, where what the user has typed isn't saved yet */

@@ -4,6 +4,7 @@ import type { Lines } from "../shared/namedFiles.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { nameOf, type SentFile, type ShownFile as Shown } from "../shared/projects.ts";
 import { fetchProjectFile, fetchSent, keepAttached, projectCopyLink, toProblem } from "./api.ts";
+import { useGo } from "./beside.ts";
 import { formatMoment } from "./dates.ts";
 import { Content } from "./FileView.tsx";
 import { useLanguage, useTexts } from "./language.ts";
@@ -25,6 +26,7 @@ type Props = {
 export function SentView({ project, file, chats, onFiles, onError }: Props) {
   const allTexts = useTexts();
   const texts = allTexts.project;
+  const go = useGo();
   const language = useLanguage();
   const [view, setView] = useState<{ sent: SentFile | undefined; shown: Shown } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -45,7 +47,7 @@ export function SentView({ project, file, chats, onFiles, onError }: Props) {
     try {
       const kept = await keepAttached(project, chatId, name);
       await onFiles();
-      location.hash = projectLink(project, "files", kept.file);
+      go(projectLink(project, "files", kept.file));
     } catch (error) {
       onError(error);
     }

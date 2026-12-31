@@ -648,7 +648,7 @@ button.pane-toggle {
   stroke-width: 1.5;
 }
 
-:is(main, .messages) {
+:is(main, .page, .messages) {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -656,7 +656,7 @@ button.pane-toggle {
 }
 
 /* The same width as below, whether there is a scrollbar or not */
-:is(main, .messages):has(> .column:not(.wide)) {
+:is(main, .page, .messages):has(> .column:not(.wide)) {
   scrollbar-gutter: stable both-edges;
 }
 
@@ -1923,6 +1923,31 @@ blockquote > code {
   margin-top: 6px;
 }
 
+/* A page of the app, which has the room that a file has */
+.panel.beside.shown {
+  --width: var(--file-width, 50cqw);
+}
+
+.others {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 5px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--small);
+}
+
+.others button {
+  max-width: 100%;
+  min-height: 1.6rem;
+  color: var(--link);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The library has its own room around the lines. */
 .changed-files .drawn {
   padding: 0;
@@ -2871,7 +2896,7 @@ footer.sending {
   min-height: 0;
 }
 
-.with-panel > main {
+.with-panel > :is(main, .page) {
   flex: 1;
   align-self: stretch;
   margin: 0 16px;
@@ -3632,7 +3657,8 @@ diffs-container {
 }
 
 /* There is no room for both. */
-.half:has(> .beside) + .plan {
+.half:has(> .beside) + .plan,
+.half:has(> .shown) + .pane {
   display: none;
 }
 
@@ -4549,6 +4575,10 @@ a.topic-link:hover {
 
 .pane section .file-card {
   max-width: none;
+}
+
+.file-card[aria-current] {
+  border-color: var(--ink);
 }
 
 .file-card:hover {
@@ -7104,7 +7134,7 @@ i.automatic {
     min-height: max(2.3rem, var(--control));
   }
 
-  .with-panel > main {
+  .with-panel > :is(main, .page) {
     margin: 0 16px;
   }
 

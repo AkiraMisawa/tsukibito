@@ -12,6 +12,7 @@ import type { Problem } from "./problems.ts";
 import type { SavedFile } from "./projects.ts";
 import type { OnComments, PullRequest } from "./pullRequests.ts";
 import type { Check, ReviewStanding } from "./reviews.ts";
+import type { Shown } from "./shown.ts";
 import { goesOnWith, type Steps } from "./steps.ts";
 import type { TaskEdit } from "./tasks.ts";
 import type { TriggerDraft } from "./triggers.ts";
@@ -29,12 +30,13 @@ export type Message = {
    * `results`, "resume", which has the agent go on with a reply that was cut off, and "feedback", which has
    * an expert go on with what checks and people say about its pull requests. "handover" is where the user
    * has put someone else in charge. "tasks" is where tsukibito changed tasks of the user, as `edits` says,
-   * and "operations" where it changed the app, as `appEdits` and `appActions` say.
+   * and "operations" where it changed the app, as `appEdits` and `appActions` say. "shown" is where it showed
+   * something of the app beside the conversation.
    * "part" is where another part of the ongoing conversation begins. `text` is then the day, or empty if
    * only the topic is another one.
    * "brief" is what tsukibito tells at the beginning of the day. The app puts it together without a model.
    */
-  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "conditions" | "report" | "resume" | "feedback" | "handover" | "tasks" | "operations" | "part" | "brief";
+  role: "user" | "assistant" | "request" | "graph" | "change" | "access" | "webApp" | "site" | "trials" | "file" | "steps" | "conditions" | "report" | "resume" | "feedback" | "handover" | "tasks" | "operations" | "shown" | "part" | "brief";
   text: string;
   /** Who was in charge of the thread when it was written, if someone else is now, and the request to them */
   by?: { expert: string | null; request: string };
@@ -62,6 +64,7 @@ export type Message = {
   edits?: TaskEdit[];
   appEdits?: AppEdit[];
   appActions?: AppAction[];
+  shown?: Shown;
   brief?: Brief;
 };
 
