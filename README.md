@@ -102,6 +102,8 @@ Say what you want to see, such as "Show me the thing about the pears" or "What h
 
 If you can have meant something else, that stands above it, and a click changes to it at no cost. A card in the conversation keeps what was shown, to open it again. When you only ask about something, you get the answer and at most such a card, and nothing opens by itself.
 
+Then go on with "Why does this one differ?" What is open stands above the message field and goes along with your message, so that "this" means it. Select a row or some words to mean only these, or take it out with ×. Only its name and what you have selected are sent, and tsukibito reads the rest if it needs it.
+
 ### The morning brief
 
 Each day begins with a message from tsukibito: what waits for your decision, whether time is missing for your tasks, what experts have finished while you were away, and what is planned for today. The app puts it together from what it knows, so it costs no tokens.

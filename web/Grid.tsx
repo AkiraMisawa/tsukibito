@@ -25,6 +25,7 @@ import { copyCells, MOST_SELECTED, ownCopies, type CopiedColumn, type ReadCells 
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage } from "./language.ts";
 import { formatNumber, type NumberStyle } from "./table.ts";
+import { useSelect } from "./pointing.ts";
 import { pressEscape } from "./useEscape.ts";
 
 /** Of the header too, in relation to the text */
@@ -76,7 +77,8 @@ type Props<Row> = {
 };
 
 /** An ex-grid that is as wide as its parent */
-export function Grid<Row>({ label, rows, columns, maxRows, onSelect, ref }: Props<Row>) {
+export function Grid<Row>({ label, rows, columns, maxRows, onSelect: own, ref }: Props<Row>) {
+  const onSelect = useSelect(own);
   const language = useLanguage();
   const font = useGridFont();
   const fontSize = font.sizePx;

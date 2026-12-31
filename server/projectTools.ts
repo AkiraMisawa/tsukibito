@@ -181,18 +181,36 @@ export function readingTool(agent: Agent, { id }: ProjectProfile, rare = false):
         if (lines.length > 0) return lines.join("\n");
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
-      if (file.startsWith(ATTACHED)) return readAttachment(agent, file, { page, words, picture }, call);
-      const { bytes } = projects.readBytes(id, file);
-      const mimeType = binaryType(bytes);
-      if (mimeType === PDF) return readPaged(projects.locate(id, file), true, { page, words, picture }, call.signal);
-      if (mimeType && bytes.length > MAX_PICTURE_BYTES) return "This image is too large";
-      if (mimeType) return { text: file, picture: bytes };
-      const text = isSpreadsheet(file)
-        ? await readSpreadsheet(bytes, formulas, projects.sheetOrigins(id, file))
-        : projects.read(id, file);
-      if (text === null) return "This file isn't text";
-      return text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;
+      return readProjectFile(agent, id, file, { formulas, page, words, picture }, call);
     },
     rare,
   );
 }
+
+type FileWish = { formulas?: boolean; page?: number; words?: string; picture?: boolean };
+
+/** What a file of a project holds, or what was attached in one of its conversations */
+export async function readProjectFile(
+  agent: Agent,
+  id: string,
+  file: string,
+  { formulas = false, page, words = "", picture }: FileWish,
+  call: Pick<ToolCall, "chatId" | "signal">,
+): Promise<ToolOutput> {
+  const { projects } = agent;
+  if (file.startsWith(ATTACHED)) return readAttachment(agent, file, { page, words, picture }, call);
+  const { bytes } = projects.readBytes(id, file);
+  const mimeType = binaryType(bytes);
+  if (mimeType === PDF) return readPaged(projects.locate(id, file), true, { page, words, picture }, call.signal);
+  if (mimeType && bytes.length > MAX_PICTURE_BYTES) return "This image is too large";
+  if (mimeType) return { text: file, picture: bytes };
+  const text = isSpreadsheet(file)
+    ? await readSpreadsheet(bytes, formulas, projects.sheetOrigins(id, file))
+    : projects.read(id, file);
+  if (text === null) return "This file isn't text";
+  return cutText(text);
+}
+
+/** As much of a text as a model gets at once */
+export const cutText = (text: string): string =>
+  text.length > MAX_READ_LENGTH ? `${text.slice(0, MAX_READ_LENGTH)}\n(rest left out)` : text;

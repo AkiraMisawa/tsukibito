@@ -5,6 +5,7 @@ import type { Blocked, ConditionList } from "../shared/conditions.ts";
 import type { AddedPart, InquiryQuestion, Quote, Reply } from "../shared/inquiries.ts";
 import { describeStep, type Step } from "../shared/permissions.ts";
 import type { Problem } from "../shared/problems.ts";
+import { oneLine } from "../shared/plainText.ts";
 import type { SavedFile } from "../shared/projects.ts";
 import type { Steps } from "../shared/steps.ts";
 import { describeConditions } from "./conditions.ts";
@@ -23,7 +24,7 @@ const BEFORE_END = '<from-app kind="before-end">';
 const QUOTE = /^<(quote|answered-question|allowed-step)(?: from="([^"]*)")?>\n([^]*?)\n<\/\1>\n?/;
 /** What the user has added from a file */
 const PART =
-  /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page|(changed|deleted)-lines file="([^"]*)" lines="([^"]*)">\n([^]*?)\n<\/\7-lines)>(?:\n<note(?: id="(\d+)")?>\n([^]*?)\n<\/note>)?\n?/;
+  /^<(?:whole-file name="([^"]*)"\/|from-file name="([^"]*)">\n([^]*?)\n<\/from-file|from-page address="([^"]*)" at="([^"]*)">\n([^]*?)\n<\/from-page|(changed|deleted)-lines file="([^"]*)" lines="([^"]*)">\n([^]*?)\n<\/\7-lines|open-beside at="([^"]*)" title="([^"]*)"(?:\/|>\n([^]*?)\n<\/open-beside))>(?:\n<note(?: id="(\d+)")?>\n([^]*?)\n<\/note>)?\n?/;
 /** What the user has attached, at the end, so that the text of the user names the conversation in lists */
 const ATTACHED = /(?:(?:^|\n)<attached-file name="[^"\n]*"[^\n]*\/>)+$/;
 const ATTACHED_NAME = /<attached-file name="([^"\n]*)"/g;
@@ -84,6 +85,10 @@ function describeQuote({ text, from, allowed }: Quote, answers: boolean): string
 function describePart(part: AddedPart): string {
   if ("page" in part) {
     return `<from-page address="${inQuotes(part.page)}" at="${inQuotes(part.at)}">\n${escape(part.text)}\n</from-page>`;
+  }
+  if ("open" in part) {
+    const frame = `<open-beside at="${inQuotes(part.open)}" title="${inQuotes(oneLine(part.title))}"`;
+    return part.text === undefined ? `${frame}/>` : `${frame}>\n${escape(part.text)}\n</open-beside>`;
   }
   if ("change" in part) {
     const tag = part.gone ? "deleted-lines" : "changed-lines";
@@ -309,7 +314,7 @@ function describeChanges({ changed, deleted, pinned }: ProjectChanges): string[]
 }
 
 const FRAME =
-  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|attached-file|from-page|changed-lines|deleted-lines|note)\b)/g;
+  /<(?=\/?(?:answer|from-app|reply|quote|answered-question|allowed-step|from-file|whole-file|attached-file|from-page|changed-lines|deleted-lines|open-beside|note)\b)/g;
 
 /** An answer can contain anything, so it must not end its own frame. */
 function escape(text: string): string {
@@ -360,8 +365,9 @@ function toReply(sent: string): Reply {
   const parts: AddedPart[] = [];
   let text = sent.slice(frame.length);
   for (let part = PART.exec(text); part; part = PART.exec(text)) {
-    const [frame, whole, file, content, page, at, said, kind, change, lines, code, id, note] = part;
+    const [frame, whole, file, content, page, at, said, kind, change, lines, code, open, title, selected, id, note] = part;
     if (page !== undefined) parts.push({ page, at: at!, text: said! });
+    else if (open !== undefined) parts.push({ open, title: title!, ...(selected !== undefined && { text: selected }) });
     else if (change !== undefined) {
       const noted = note !== undefined && { note, ...(id && { id: Number(id) }) };
       parts.push({ change, lines: lines!, ...(kind === "deleted" && { gone: true }), text: code!, ...noted });

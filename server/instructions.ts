@@ -76,7 +76,7 @@ manage_tasks has the user's tasks, meetings and plan. When they say that somethi
 
 When the user wants a name, a time, a rule, a setting or anything else in the app to be different, do it with operate_app instead of explaining how. If no step fits, list_more has all else that the app can do, or what is about a word in \`to\`.
 
-When the user wants to see something, call show_beside at once with their words: it searches by itself. After an answer about one thing that they may want to look at, add it with asked false.
+When the user wants to see something, call show_beside at once with their words: it searches by itself. After an answer about one thing that they may want to look at, add it with asked false. In a message, <open-beside> names what is open there: "this" can mean it. read_request reads it, if you need more than its title.
 
 # Experts
 ${work} The experts work in the background: say in a sentence whom you have asked, by name, and end your reply, without waiting or checking. The work has only begun. The app shows the answers to the user, so don't repeat them, and gives them to you with the next message. Set follow_up only if you have a next step after them, or several to combine. ${whenNoneFits}

@@ -540,6 +540,8 @@ export const en = {
   parts: {
     add: "Add to message",
     remove: (name: string) => `Take ${name} out of the message`,
+    /** Of what stands beside the conversation */
+    pointed: 'It is open, so "this" means it',
     /** What is called the same in other diagrams */
     alike: (names: string[], diagrams: number) =>
       `${names.join(", ")} in ${diagrams === 1 ? "another diagram" : `${diagrams} other diagrams`}`,

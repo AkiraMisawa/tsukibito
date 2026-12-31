@@ -18,6 +18,7 @@ import type { GraphData } from "./graphStore.ts";
 import { askingTool } from "./inquiries.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
 import { lineNoteTool } from "./lineNoteTool.ts";
+import { readOpen } from "./openReading.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { keepingTool, readingTool } from "./projectTools.ts";
 import { commentsTool, pullRequestTools } from "./pullRequestTools.ts";
@@ -25,8 +26,8 @@ import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
 import { reviewTools } from "./reviewTools.ts";
 import type { Workspace } from "./sandbox.ts";
-import { wishSchema } from "./taskDesk.ts";
 import { describeShown } from "./showing.ts";
+import { wishSchema } from "./taskDesk.ts";
 import { tool } from "./tool.ts";
 import { triggerSchema } from "./triggers.ts";
 import { describeWeek } from "./weekText.ts";
@@ -452,11 +453,14 @@ function pastTools(agent: Agent, project?: ProjectProfile, expert: string | null
       "read_request",
       "Read a conversation from find_requests, for when its conclusion is not enough",
       z.strictObject({
-        id: z.string(),
+        id: expert ? z.string() : z.string().describe('Or "at" of <open-beside>'),
         page: z.int().min(1).max(999).optional().describe("1 is the end. The higher, the further back"),
       }),
-      async ({ id: given, page = 1 }, { chatId }) => {
-        const id = agent.requests.idOf(given);
+      async ({ id: given, page = 1 }, call) => {
+        const { chatId } = call;
+        const open = !expert && given.startsWith("#") && (await readOpen(agent, given, { project: project?.id, page }, call));
+        if (open) return open;
+        const id = agent.requests.idOf(given.replace(/^#/, ""));
         const isOwn = agent.requests.get(id)?.expert === expert || agent.requests.threadOf(id) === chatId;
         if (expert && !isOwn) throw new Error("No such request");
         const messages = await agent.history.read(id);

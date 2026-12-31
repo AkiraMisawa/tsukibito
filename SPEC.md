@@ -451,6 +451,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **OP-12** When the user wants to see something, tsukibito opens it beside the conversation: a file, a request, a task, a note of an expert, or a page such as the usage or a day with its meetings and plan. It finds it by words from its name or content, by its id or by its address, without a model reading what there is. Of what fits equally well, the newest comes first. A conversation with tsukibito only comes up if nothing else fits as well. In a project, it looks only among the requests and files of that project.
 - **OP-13** What the user can have meant instead, at most four, stands above what has opened, and one click changes to it without a model. If nothing fits, nothing opens, and tsukibito is told where the app has looked.
 - **OP-14** Something opens by itself only in answer to a message of the user who wants to see it, while that conversation is on the screen. Otherwise a card in the conversation opens it. The card stays and opens it again later.
+- **OP-15** With a message, tsukibito hears the name of what is open beside the conversation, so that "this" can mean it, and what is selected there. It doesn't get the content, but can read the open file, request, task or note if it needs that for its answer. In a project, it can't read the files and notes of another one that way.
 
 ## Knowledge
 
@@ -515,7 +516,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-4** Files can be attached with the button, by dropping, and by pasting.
 - **SCREEN-5** Every text is available in every language. The screen follows the browser until the user chooses a language.
 - **SCREEN-6** The browser asks before the page is closed.
-- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A short one shows all of its rows, also while cells are selected. A table without numbers or with links stays as it is.
+- **SCREEN-7** A table with numbers in a reply can be sorted, filtered, added up and copied, and keeps its numbers as written. A short one shows all of its rows, also while cells are selected. Its order and what is selected in it stay while something else happens. A table without numbers or with links stays as it is.
 - **SCREEN-8** The end of a conversation stays in view while it grows, unless the user has scrolled up. Sending a message brings the end back. A question that is longer than the screen is shown from its start.
 - **SCREEN-9** Bold text is shown as such next to Japanese punctuation too.
 - **SCREEN-10** Every page fits a narrow screen. No button or field covers what stands below it.
@@ -541,6 +542,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **SCREEN-30** When something in the app is up to the user, whoever tells them so links the page: a part of the settings, those of a project or an expert, or another page. The link opens it in the same window, at that part. A link that leads nowhere in the app is only text.
 - **SCREEN-31** A link works as soon as the user sees it, also while the app is still starting.
 - **SCREEN-32** What tsukibito shows beside the conversation can be used as on its own page, and a link in it opens there as well. Back and Escape lead to what was open before, and in the end close it. Its own page is one click away.
+- **SCREEN-33** What is open beside a conversation stands in the message field, also with the words or cells that are selected in it, and goes along with each message. The user can take it out and put it back. If it has covered the conversation, it can still be added after it is closed, until the next message is sent.
 
 ## Desktop app
 
@@ -589,3 +591,4 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **JUDGE-32** When only the user can do something in the app, the answer links the page for it (**SCREEN-30**).
 - **JUDGE-33** An expert that lacks a repository offers to add it to the project (**OP-11**), instead of asking the user to do that.
 - **JUDGE-34** When the user wants to see something and names it vaguely, tsukibito opens it at once (**OP-12**), without searching for it first. When they only ask about something, it doesn't open by itself.
+- **JUDGE-35** "This" means what is open beside the conversation (**OP-15**): tsukibito changes that task and no other one, and reads the file that is open to answer a question about it.

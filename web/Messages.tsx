@@ -499,6 +499,14 @@ function PartText({ part, chat }: { part: AddedPart; chat?: string }) {
       </>
     );
   }
+  if ("open" in part) {
+    return (
+      <>
+        <b>{part.title}</b>
+        {readable(part.text ?? "")}
+      </>
+    );
+  }
   return (
     <>
       <b>
@@ -511,6 +519,9 @@ function PartText({ part, chat }: { part: AddedPart; chat?: string }) {
   );
 }
 
+/** What was open beside the conversation is worth a line only if the user has selected something in it. */
+const isShown = (part: AddedPart) => !("open" in part) || part.text !== undefined;
+
 type OwnProps = { message: Pick<Message, "files" | "text" | "quote" | "parts" | "by">; onKeep?: Keep };
 
 export function OwnMessage({ message: { files, text, quote, parts, by }, onKeep }: OwnProps) {
@@ -522,7 +533,7 @@ export function OwnMessage({ message: { files, text, quote, parts, by }, onKeep 
           {quote.text}
         </blockquote>
       )}
-      {parts?.map((part, index) => (
+      {parts?.filter(isShown).map((part, index) => (
         <blockquote key={index}>
           <PartText part={part} chat={by?.request} />
         </blockquote>

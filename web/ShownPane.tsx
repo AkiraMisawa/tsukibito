@@ -1,10 +1,13 @@
-import { useContext, useRef, type MouseEvent } from "react";
+import { useContext, useRef, type MouseEvent, type ReactNode } from "react";
 import type { ShownThing } from "../shared/shown.ts";
 import { GoContext, PageContext } from "./beside.ts";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
+import type { Offer } from "./parts.ts";
 import { isShowable, readPlace, type Place } from "./place.ts";
+import { PointContext } from "./pointing.ts";
 import { useEscapeFrom } from "./useEscape.ts";
+import { isCovering, usePointer } from "./usePointed.ts";
 
 /** What of the app is open beside a conversation */
 export type OpenPage = {
@@ -18,12 +21,15 @@ export type OpenPage = {
 type Props = {
   page: OpenPage;
   nameOf: (place: Place) => string;
+  /** Gets what the user can call "this" */
+  offer: Offer;
   onChange: (page: OpenPage) => void;
-  onClose: () => void;
+  /** `hasCovered` is whether it stood over the conversation. */
+  onClose: (hasCovered: boolean) => void;
 };
 
 /** Any page of the app beside a conversation. What it links opens there as well. */
-export function ShownPane({ page, nameOf, onChange, onClose }: Props) {
+export function ShownPane({ page, nameOf, offer, onChange, onClose }: Props) {
   const { link, found, before } = page;
   const { shown: texts, project } = useTexts();
   const renderPage = useContext(PageContext);
@@ -31,7 +37,8 @@ export function ShownPane({ page, nameOf, onChange, onClose }: Props) {
   const place = readPlace(link);
   const last = before.at(-1);
   const goBack = last === undefined ? null : () => onChange({ ...page, link: last, before: before.slice(0, -1) });
-  useEscapeFrom(pane, goBack ?? onClose);
+  const close = () => onClose(isCovering(pane.current!));
+  useEscapeFrom(pane, goBack ?? close);
 
   function go(next: string) {
     if (!isShowable(readPlace(next))) location.hash = next;
@@ -66,7 +73,7 @@ export function ShownPane({ page, nameOf, onChange, onClose }: Props) {
               <path d="M9.5 3H13v3.5M13 3L7.5 8.5M6.5 4H3v9h9V9.5" />
             </svg>
           </a>
-          <button type="button" className="icon" aria-label={texts.close} title={`${texts.close} (Esc)`} onClick={onClose}>
+          <button type="button" className="icon" aria-label={texts.close} title={`${texts.close} (Esc)`} onClick={close}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path d="M3 3l10 10M13 3L3 13" />
             </svg>
@@ -82,8 +89,19 @@ export function ShownPane({ page, nameOf, onChange, onClose }: Props) {
             ))}
           </p>
         )}
-        <GoContext value={go}>{content}</GoContext>
+        <GoContext value={go}>
+          <Pointing offer={offer} open={link} title={name} view={pane}>
+            {content}
+          </Pointing>
+        </GoContext>
       </aside>
     );
   });
+}
+
+type PointingProps = Parameters<typeof usePointer>[0] & { children: ReactNode };
+
+/** What of the page the user can call "this" */
+function Pointing({ children, ...pointing }: PointingProps) {
+  return <PointContext value={usePointer(pointing)}>{children}</PointContext>;
 }

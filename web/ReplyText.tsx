@@ -78,7 +78,10 @@ function OuterLink({ node: _, children, ...props }: ComponentProps<"a"> & ExtraP
 /** Tables with numbers become a grid once they are complete. Others wrap long text better as they are. */
 function TableView({ node, ...props }: ComponentProps<"table"> & ExtraProps) {
   const { writing } = useContext(SourceContext);
-  const table = useMemo(() => (writing ? null : readTable(node!)), [writing, node]);
+  const read = useMemo(() => (writing ? null : readTable(node!)), [writing, node]);
+  // The node is a new one each time the text is drawn. The grid forgets its order and what is selected
+  // when it gets another table, so it keeps the one it has as long as that says the same.
+  const table = useMemo(() => read, [JSON.stringify(read)]);
   const plain = <PlainTable {...props} />;
   return table ? (
     <Suspense fallback={plain}>

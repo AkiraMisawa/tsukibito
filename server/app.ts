@@ -137,6 +137,7 @@ const saidSchema = z.strictObject({
       z.union([
         z.strictObject({ file: z.string().min(1), text: z.string().min(1).optional() }),
         z.strictObject({ page: z.string().min(1), at: z.string().min(1), text: z.string() }),
+        z.strictObject({ open: z.string().min(1), title: z.string(), text: z.string().min(1).optional() }),
         z.strictObject({
           change: z.string().min(1),
           lines: z.string().regex(/^\d+(-\d+)?$/),

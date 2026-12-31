@@ -153,7 +153,7 @@ test("the user can read everything that a card says", { tags: ["OP-8"] }, async 
   const fields = [...(await catalogue()).matchAll(/[{,(] ?(\w+)\??: |[?&](\w+)=/g)].map(([, sent, asked]) => sent ?? asked!);
   const unnamed = new Set(fields.filter((field) => !(field in en.operations.given)));
   // Only the app needs the time. The others are parts of what is attached, and of a month to look at.
-  expect([...unnamed].sort()).toEqual(["at", "change", "data", "gone", "lines", "month", "note", "page", "sheet", "updatedAt"]);
+  expect([...unnamed].sort()).toEqual(["at", "change", "data", "gone", "lines", "month", "note", "open", "page", "sheet", "title", "updatedAt"]);
   // What nothing is called by any more
   expect(Object.keys(en.operations.given).filter((name) => !fields.includes(name))).toEqual([]);
   const known = await catalogue();

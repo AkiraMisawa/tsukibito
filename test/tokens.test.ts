@@ -37,12 +37,13 @@ const lastBody = () => JSON.stringify(azure.requests.at(-1)!.body);
 // Saying how many choices to recommend, and to link such a page without looking further, added 60 for everybody.
 // Answering each note of the user on lines added 500 for an expert with repositories.
 // Showing what the user wants to see added 880 for tsukibito.
+// Knowing what is open beside the conversation added 150 for tsukibito.
 // Raise a limit only if what was added is worth sending with every message.
 test.for([
-  ["tsukibito", {}, 15_130],
+  ["tsukibito", {}, 15_280],
   // Claude has longer descriptions of the tools for files, but tsukibito doesn't have those.
   ["an expert", { expert: "stock" }, WITH_CLAUDE ? 17_700 : 15_900],
-  ["tsukibito in a project", { project: "move" }, 18_980],
+  ["tsukibito in a project", { project: "move" }, 19_130],
   ["an expert in a project", { project: "move", expert: "stock" }, WITH_CLAUDE ? 22_750 : 21_050],
   ["an expert with repositories", { expert: "dev" }, WITH_CLAUDE ? 44_050 : 30_950],
 ] as const)(
