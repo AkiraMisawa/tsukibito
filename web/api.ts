@@ -1,6 +1,6 @@
 import type { FileBeside, NamedFiles } from "../shared/namedFiles.ts";
 import type { Correction, LookChange } from "../shared/diagram.ts";
-import type { FigureData } from "../shared/figures.ts";
+import type { DiagramData, FigureData } from "../shared/figures.ts";
 import type { CalendarView } from "../shared/calendar.ts";
 import type {
   BrowserWish,
@@ -587,11 +587,19 @@ export async function fetchProjectFile(id: string, file: string, version?: numbe
   return (await request(filePath(id, "file", file, version))).json();
 }
 
-/** What a report draws. `at` is when an earlier version of the report was written */
-export async function fetchFigure(id: string, from: string, address: string, at: string | null): Promise<FigureData> {
-  const query = new URLSearchParams({ from, address, ...(at && { at }) });
-  return (await request(`${projectPath(id)}/figure?${query}`)).json();
-}
+/** Where a report shows something: its project and file, and for an earlier version of it, when that was written */
+export type FigurePlace = { project: string; file: string; at: string | null };
+
+/** The table that a report shows, or the data of a chart */
+export const fetchFigure = async (address: string, place: FigurePlace): Promise<FigureData> =>
+  (await request(figurePath(address, place))).json();
+
+/** The diagram that a report shows */
+export const fetchDrawn = async (address: string, place: FigurePlace): Promise<DiagramData> =>
+  (await request(figurePath(address, place))).json();
+
+const figurePath = (address: string, { project, file, at }: FigurePlace) =>
+  `${projectPath(project)}/figure?${new URLSearchParams({ from: file, address, ...(at && { at }) })}`;
 
 /** What a file or its sheets were taken from, and whether that has changed since */
 export async function fetchOrigins(id: string, file: string): Promise<OriginState[]> {

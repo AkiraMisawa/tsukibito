@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { ChatSummary } from "../shared/chat.ts";
 import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../shared/diagram.ts";
 import { figuresIn } from "../shared/figures.ts";
@@ -15,15 +15,17 @@ import {
   projectPageLink,
   restoreProjectFile,
 } from "./api.ts";
+import { useAppearance } from "./appearance.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { copy, copyShown, toDocument, type ReadCells } from "./copying.ts";
-import { drawDiagram, drawPictures } from "./pictures.ts";
+import { drawDiagram, drawPictures, toPng } from "./pictures.ts";
 import { DeleteButton } from "./DeleteButton.tsx";
 import type { LookKeeping, Pointing } from "./DiagramView.tsx";
 import { FigureContext } from "./figures.ts";
 import { useOrigin } from "./fileTexts.ts";
 import { HandOver, type Made } from "./HandOver.tsx";
-import { useTexts } from "./language.ts";
+import { useLanguage, useTexts } from "./language.ts";
+import { useLooks } from "./looks.ts";
 import { NoteText } from "./NoteText.tsx";
 import { Origins } from "./Origins.tsx";
 import { PageView } from "./PageView.tsx";
@@ -83,6 +85,9 @@ type Begun = { passage: Passage | "all"; loaded: Loaded };
 export function FileView(props: Props) {
   const { project, file, known, files, chats, offer, onAdd, added, onPoint, onTakeOut, onChange, onError } = props;
   const { project: texts, figure: figureTexts, memoryPart } = useTexts();
+  const language = useLanguage();
+  const appearance = useAppearance();
+  const { looks } = useLooks();
   const origin = useOrigin();
   const people = usePeople();
   const rewritten = `${project} rewritten ${file}`;
@@ -173,6 +178,21 @@ export function FileView(props: Props) {
       onError(error);
       return false;
     }
+  }
+
+  /** What others get who can't open such a file. Empty if they can, or if there is nothing to see */
+  function madeOf(text: string): Made[] {
+    if (/\.md$/i.test(file)) {
+      const makePage = async () => {
+        await drawPictures(view.current!);
+        return new Blob([toDocument(known?.title ?? file, copyShown(view.current!, ""))]);
+      };
+      const makeDocument = async () => (await import("./word.ts")).toWord(text, { project, file, at }, { language, appearance, looks });
+      return [{ kind: "asDocument", make: makeDocument }, { kind: "asPage", make: makePage }];
+    }
+    if (!isDiagram(file) || readDiagram(text).diagram.stages.length === 0) return [];
+    const make = async () => toPng(await drawDiagram(view.current!.querySelector<HTMLElement>(".diagram")!));
+    return [{ kind: "asPicture", make }];
   }
 
   function list(places: string[]): string {
@@ -321,7 +341,7 @@ export function FileView(props: Props) {
               project={project}
               file={file}
               version={version}
-              made={shown.text === null || shown.cut ? null : madeOf(file, shown.text, known?.title ?? file, view)}
+              made={shown.text === null || shown.cut ? [] : madeOf(shown.text)}
               onError={onError}
             />
           )}
@@ -470,21 +490,4 @@ export function Content(props: ContentProps) {
     );
   }
   return code;
-}
-
-/** What others get who can't open such a file. null if they can, or if there is nothing to see */
-function madeOf(file: string, text: string, title: string, view: RefObject<HTMLElement | null>): Made | null {
-  if (/\.md$/i.test(file)) {
-    const make = async () => {
-      await drawPictures(view.current!);
-      return new Blob([toDocument(title, copyShown(view.current!, ""))]);
-    };
-    return { kind: "asPage", make };
-  }
-  if (!isDiagram(file) || readDiagram(text).diagram.stages.length === 0) return null;
-  const make = async () => {
-    const canvas = await drawDiagram(view.current!.querySelector<HTMLElement>(".diagram")!);
-    return new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
-  };
-  return { kind: "asPicture", make };
 }

@@ -9,7 +9,7 @@ import {
   type DiagramProblem,
 } from "../shared/diagram.ts";
 import { toChart } from "../shared/figures.ts";
-import { tryFigures } from "./figures.ts";
+import { noteReports, tryFigures } from "./figures.ts";
 import type { Projects } from "./projects.ts";
 
 const choices = {
@@ -42,7 +42,7 @@ const REASONS: Record<DiagramProblem["reason"], (part: string) => string> = {
   "own-arrow": (part) => `it leads from ${part} to itself`,
 };
 
-/** What a model has to know after it has saved a diagram: what the app leaves out of it */
+/** What a model has to know after it has saved a diagram: what the app leaves out of it, and which reports show it */
 export async function noteDiagram(projects: Projects, id: string, file: string): Promise<string[]> {
   const { diagram, problems } = readDiagram(projects.read(id, file) ?? "");
   const parts = diagram.stages.flatMap(({ parts }) => parts);
@@ -53,6 +53,7 @@ export async function noteDiagram(projects: Projects, id: string, file: string):
     ...lines,
     ...charts.filter((address) => !toChart(address, file)).map((address) => `${address} is no CSV or Excel file of the project`),
     ...(await tryFigures(projects, id, charts.flatMap((address) => toChart(address, file) ?? []))),
+    ...noteReports(projects, id, file),
   ];
   const more = all.length - MAX_LISTED;
   return more > 0 ? [...all.slice(0, MAX_LISTED), `And ${more} more`] : all;

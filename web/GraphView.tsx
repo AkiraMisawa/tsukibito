@@ -11,6 +11,7 @@ import { ExChart } from "@ex-grid/chart-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { defineGraph, type Graph } from "../shared/graph.ts";
 import type { Language } from "../shared/locales/index.ts";
+import { formatExactly } from "./dates.ts";
 import { useLanguage, useTexts } from "./language.ts";
 
 const HEIGHT_PX = 320;
@@ -26,7 +27,7 @@ type Props = { title: string; graph: Graph };
 /** A graph that the agent drew */
 export default function GraphView({ title, graph }: Props) {
   const texts = useTexts().graph;
-  const readAt = new Intl.DateTimeFormat(useLanguage(), { dateStyle: "medium", timeStyle: "short" });
+  const language = useLanguage();
   return (
     <ChartView title={title} graph={graph}>
       <p className="dim small">
@@ -36,7 +37,7 @@ export default function GraphView({ title, graph }: Props) {
             <a href={graph.url} target="_blank" rel="noreferrer">
               {URL.parse(graph.url)?.hostname}
             </a>
-            {graph.readAt && texts.readAt(readAt.format(new Date(graph.readAt)))}
+            {graph.readAt && texts.readAt(formatExactly(graph.readAt, language))}
           </>
         ) : (
           texts.writtenByAi

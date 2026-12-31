@@ -1,23 +1,19 @@
 import { createContext } from "react";
 import type { ExtraProps } from "react-markdown";
 import { toFigure } from "../shared/figures.ts";
+import type { FigurePlace } from "./api.ts";
 import type { ReadCells } from "./copying.ts";
 
 type Element = NonNullable<ExtraProps["node"]>;
 type Root = { children: (Element["children"][number] | { type: "doctype" })[] };
 
-type Shown = {
-  project: string;
-  /** The report */
-  file: string;
-  /** For an earlier version of the report, when that was written */
-  at: string | null;
+type Shown = FigurePlace & {
   /** Changes when there is something new to read */
   stamp: string;
   onSelect: (read: ReadCells) => void;
 };
 
-/** Set where the tables and charts of a report are drawn. Elsewhere they are links */
+/** Set where the tables, charts and diagrams of a report are drawn. Elsewhere they are links */
 export const FigureContext = createContext<Shown | null>(null);
 
 /** For rehype. Takes the figures of a report out of the paragraphs that hold nothing else, where no table could be. */

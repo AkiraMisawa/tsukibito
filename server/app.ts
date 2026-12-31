@@ -7,12 +7,12 @@ import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { MAX_CONDITION } from "../shared/conditions.ts";
 import { isDay } from "../shared/days.ts";
-import type { Correction } from "../shared/diagram.ts";
+import { isDiagram, type Correction } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
 import { proposalAnswers } from "../shared/improvements.ts";
 import { languages } from "../shared/locales/index.ts";
 import { allowedKinds, askedKinds } from "../shared/permissions.ts";
-import { toFigure, type FigureData } from "../shared/figures.ts";
+import { toFigure, type DiagramData, type FigureData } from "../shared/figures.ts";
 import { LONGEST_NAME, MOST_NAMES } from "../shared/namedFiles.ts";
 import {
   ATTACHED,
@@ -51,7 +51,7 @@ import { notesIn } from "./lineNotes.ts";
 import { findNamed, openNamed, show } from "./namedFiles.ts";
 import { MAX_TITLE } from "./naming.ts";
 import { listNotes, readNote } from "./notes.ts";
-import { readFigure } from "./figures.ts";
+import { readDrawn, readFigure } from "./figures.ts";
 import { readAgain, rowsOf } from "./origins.ts";
 import { MAX_COPY_BYTES, refuseSecret } from "./outside.ts";
 import { isPage, PAGE_HEADERS, toCopy, toPage } from "./pages.ts";
@@ -634,13 +634,15 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
-  // A table or the data of a chart in a report. `address` is what the report has for it.
+  // A table, the data of a chart or a diagram in a report. `address` is what the report has for it.
   app.get("/api/projects/:id/figure", async (c) => {
     const { from = "", address = "", at } = c.req.query();
     const figure = toFigure(address, from);
     if (!figure) throw new UserError("bad-request");
     const { projects } = await host.agent;
-    return c.json((await readFigure(projects, c.req.param("id"), figure, at)) satisfies FigureData);
+    const id = c.req.param("id");
+    if (isDiagram(figure.file)) return c.json(readDrawn(projects, id, figure.file, at) satisfies DiagramData);
+    return c.json((await readFigure(projects, id, figure, at)) satisfies FigureData);
   });
 
   // The spreadsheet as the user has changed it on the screen

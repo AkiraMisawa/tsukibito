@@ -162,3 +162,48 @@ test("charts are pictures for others", { tags: ["PROJ-44", "PROJ-29", "PROJ-43"]
   }, picture!);
   expect(lightest).toEqual({ drawn: true, dark: true });
 });
+
+test("a report shows a diagram as others get it", { tags: ["PROJ-66", "PROJ-45", "PROJ-59"] }, async () => {
+  const night = `# The nightly run
+stage Input, outside
+  market Market data | Closing prices | Vendor feed
+stage Compute
+  worker Risk run | Takes the next job | Python
+market -> worker
+main market worker
+chart worker ../files/days.csv?x=Day&y=HPL
+worker -> printer
+`;
+  const report = "# Night\n\n![How it runs](../files/night.diagram)\n\nSee ![it](../files/night.diagram).\n\n![Lost](lost.diagram)\n";
+  const project = await begin(
+    ...[keep("days.csv", DAYS), keep("night.diagram", night), keep("report.md", report)],
+    keep("night.diagram", night.replace("Risk run", "Risk run x8")),
+  );
+  const heard = JSON.stringify(azure.requests.at(-1)!.body);
+  expect(heard).toContain("lost.diagram can't be shown: files/lost.diagram doesn't exist any more.");
+  expect(heard).toContain("files/report.md shows it. Check that its text still holds");
+  const { projects } = await host.agent;
+  // What the user has chosen for their work is nobody else's business.
+  projects.changeLook(project, "files/night.diagram", { use: "work", colours: "stage" });
+
+  await talk().getByRole("link", { name: /^Night/ }).click();
+  const drawing = pane().getByRole("group", { name: "How it runs" });
+  await drawing.getByText("×8").waitFor();
+  const texts = () => drawing.locator("text").allTextContents();
+  // The chart in a part is found from where the diagram is.
+  await expect.poll(texts).toEqual(expect.arrayContaining(["Closing prices", "12/1"]));
+  expect(await texts()).not.toContain("Python");
+  expect(await pane().locator(".diagram").getAttribute("data-colours")).toBe("main");
+  await pane().getByText("Line 9 is left out").waitFor();
+  await pane().getByText('Could not show "Lost": files/lost.diagram doesn\'t exist any more.').waitFor();
+  expect(await pane().getByRole("link", { name: "it", exact: true }).getAttribute("href")).toMatch(/night\.diagram$/);
+  expect(await pane().getByRole("button", { name: "For work" }).count()).toBe(0);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await button("Copy as shown").click();
+  await button("Copied").waitFor();
+  const { html } = await paste();
+  // The title stands above the picture already.
+  expect(html).toMatch(/How it runs<\/figcaption>|How it runs<\/div>/);
+  expect(html).toMatch(/<img src="data:image\/png;base64,[^"]+"/);
+});
