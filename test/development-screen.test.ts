@@ -74,7 +74,7 @@ test("the user follows a change up to the pull request", { tags: ["DEV-2", "DEV-
   await card().getByText("The price is not the job of this file.").waitFor();
   const files = card().locator(".changed-files details");
   expect(await files.locator("summary").allTextContents()).toEqual([
-    ...["Aa.txt +1 −0", "Ab.txt +1 −0", "Ac.txt +1 −0", "Mprice.txt +1 −1"],
+    ...["Aa.txt +1 −0Seen", "Ab.txt +1 −0Seen", "Ac.txt +1 −0Seen", "Mprice.txt +1 −1Seen"],
   ]);
   const start = () => card().getByRole("heading").first().boundingBox();
   expect((await start())!.y).toBeGreaterThan(0);

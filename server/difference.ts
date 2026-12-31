@@ -99,6 +99,7 @@ async function listFiles(run: Run, from: string, to: string, moves: string[]) {
       // Git gives no numbers for files that aren't text.
       added: Number(added) || 0,
       removed: Number(removed) || 0,
+      version: `${afterMode} ${after}`,
       texts: hasText ? { before: exists(before), after: exists(after) } : null,
     };
     return { file, isModified: letters === "M" || moved !== undefined };

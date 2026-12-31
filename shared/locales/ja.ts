@@ -395,6 +395,14 @@ export const ja: Texts = {
     follow: "書いた所を追う",
     split: "左右に並べる",
     ignoreSpaces: "空白を無視",
+    seen: "見た",
+    seenOf: (path) => `${path} を見た`,
+    seenCount: (count, all) => `見た ${count}/${all}`,
+    changedSince: "見たあとに変更",
+    sinceShown: "見たあとに変わった所だけを出しています。",
+    allShown: "見た所も含めて、変更をすべて出しています。",
+    showAllOfIt: "変更をすべて出す",
+    showSince: "見たあとの分だけ出す",
     openAll: "すべて開く",
     closeAll: "すべて閉じる",
     close: "閉じる",
@@ -411,7 +419,7 @@ export const ja: Texts = {
     change: "差分",
     of: (count) => `/ ${count}`,
     goTo: "移動先の差分の番号",
-    keys: { move: "行", take: "複数の行", add: "メッセージに添える", next: "次の差分", number: "番号", back: "戻る" },
+    keys: { move: "行", take: "複数の行", add: "メッセージに添える", next: "次の差分", number: "番号", seen: "見た", back: "戻る" },
   },
 
   inquiry: {

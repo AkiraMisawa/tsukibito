@@ -8,6 +8,8 @@ type Part = {
   /** How many changes there are in it, for as long as it isn't drawn */
   count: number;
   isOpen: boolean;
+  /** Whether the user has seen it as it is now */
+  isSeen: boolean;
 };
 
 type Options = {
@@ -19,6 +21,8 @@ type Options = {
   /** Called whenever the user has gone somewhere, where nothing else may take them away. */
   onStay: () => void;
   onAdd: (key: string, lines: SelectedLineRange) => void;
+  /** Marks a file as seen, which closes it, or takes the mark away. */
+  onSee: (key: string) => void;
   /** Goes to the field for the number of a change. */
   onNumber: () => void;
   /** Goes back to the message. */
@@ -38,7 +42,7 @@ const SCROLLS = ["PageUp", "PageDown", "Home", "End", " "];
 
 /** Goes through the differences of several files with the keys, and knows which change the user is at. */
 export function useWalk(options: Options) {
-  const { box, parts, split, onOpen, onStay, onAdd, onNumber, onLeave } = options;
+  const { box, parts, split, onOpen, onStay, onAdd, onSee, onNumber, onLeave } = options;
   /** What the user has marked last. It stays while they are elsewhere */
   const cursor = useRef<Cursor>(null);
   /** The same on the screen, while the user goes through the lines */
@@ -242,6 +246,19 @@ export function useWalk(options: Options) {
     if (next >= 1 && next <= countAll()) goToChange(next);
   }
 
+  /** Marks the file as seen and goes on with the next one that isn't. */
+  function see() {
+    if (!isWalking.current || !current()) return begin();
+    const { key } = cursor.current!;
+    const place = parts.findIndex((part) => part.key === key);
+    onSee(key);
+    if (parts[place]!.isSeen) return;
+    const others = [...parts.slice(place + 1), ...parts.slice(0, place)];
+    const next = others.find((part) => !part.isSeen && countOf(part) > 0);
+    if (next) goTo(next.key, ({ stops, changes }) => stops[changes[0]?.[0] ?? 0]);
+    else rest();
+  }
+
   /** Marks nothing any more, such as while the user writes the message. */
   function rest() {
     wanted.current = null;
@@ -266,6 +283,7 @@ export function useWalk(options: Options) {
       ArrowUp: () => step(-1, shiftKey),
       n: () => goToNext(shiftKey ? -1 : 1),
       g: onNumber,
+      v: see,
       Enter: () => marks && onAdd(marks.key, marks.lines),
       // Otherwise it closes the pane.
       Escape: isIn() ? onLeave : undefined,

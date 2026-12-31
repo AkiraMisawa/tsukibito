@@ -5,7 +5,9 @@ import { FileLine } from "./FileLine.tsx";
 import { Findings } from "./Findings.tsx";
 import { useTexts } from "./language.ts";
 import { ReplyText } from "./ReplyText.tsx";
+import { SeenBox } from "./SeenBox.tsx";
 import { UnseenInPatch } from "./Unseen.tsx";
+import { useSeen, type SeenState } from "./useSeen.ts";
 import { VerificationResults } from "./VerificationResults.tsx";
 
 // It comes with a large library.
@@ -30,6 +32,7 @@ export function ProposedChange({ chatId, proposal, shown, onCondition }: Propose
   const texts = useTexts().change;
   const { repository, title, description, structure, checks, verification, listed, files, base, takesIn, conflicts } = proposal;
   const isOpen = ({ path }: FileChange) => files.length <= FEW_FILES || conflicts.includes(path);
+  const seen = useSeen(chatId);
   return (
     <>
       <VerificationResults {...{ verification, shown }} onShow={onCondition} />
@@ -47,14 +50,18 @@ export function ProposedChange({ chatId, proposal, shown, onCondition }: Propose
       {takesIn && <p className="small dim">{texts.takesIn(base)}</p>}
       {conflicts.length > 0 && <p className="notice">{texts.conflicts(conflicts)}</p>}
       <div className="changed-files">
-        {files.map((file) => (
-          <ChangedFile
-            key={file.path}
-            file={file}
-            open={isOpen(file)}
-            load={(texts) => fetchTexts(chatId, repository, texts)}
-          />
-        ))}
+        {files.map((file) => {
+          const key = `${repository}/${file.path}`;
+          return (
+            <ChangedFile
+              key={file.path}
+              file={file}
+              open={isOpen(file)}
+              load={(texts) => fetchTexts(chatId, repository, texts)}
+              seen={{ state: seen.stateOf(key, file), toggle: () => seen.toggle(key, file) }}
+            />
+          );
+        })}
       </div>
     </>
   );
@@ -65,17 +72,31 @@ type FileProps = {
   open: boolean;
   /** Gets the whole texts, where the app can */
   load?: (texts: ChangedText) => Promise<Compared | null>;
+  /** Whether the user has seen it, where that is remembered. The mark closes it */
+  seen?: { state: SeenState; toggle: () => void };
 };
 
-export function ChangedFile({ file, open, load }: FileProps) {
+export function ChangedFile({ file, open, load, seen }: FileProps) {
   const { change: { tooLong }, changes: { sameText } } = useTexts();
   const { path, state, texts, content } = file;
-  const [isOpen, setIsOpen] = useState(open);
+  const isSeen = seen?.state === "seen";
+  const [isOpen, setIsOpen] = useState(open && !isSeen);
   return (
     <details open={isOpen} onToggle={({ currentTarget }) => setIsOpen(currentTarget.open)}>
       <summary>
         <span>
-          <FileLine file={file} />
+          <FileLine file={file} seen={isSeen ? null : seen?.state}>
+            {seen && (
+              <SeenBox
+                path={path}
+                isSeen={isSeen}
+                onToggle={() => {
+                  seen.toggle();
+                  setIsOpen(isSeen);
+                }}
+              />
+            )}
+          </FileLine>
         </span>
       </summary>
       {isOpen && content === null && <p className="dim">{tooLong}</p>}

@@ -2,6 +2,7 @@ import type { SelectedLineRange } from "@pierre/diffs";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import type { ChangedCopy } from "../shared/chat.ts";
 import { fetchTexts } from "./api.ts";
+import { ChangedFiles } from "./ChangedFiles.tsx";
 import { ChangeNumber } from "./ChangeNumber.tsx";
 import { firstDifference, readLines } from "./differenceLines.ts";
 import { Edge } from "./Edge.tsx";
@@ -9,9 +10,11 @@ import { FileLine, Lines } from "./FileLine.tsx";
 import { keyAlone } from "./keys.ts";
 import { useTexts } from "./language.ts";
 import { nameLines, type AddPart } from "./parts.ts";
+import { SeenBox } from "./SeenBox.tsx";
 import { useShortcutHint, useShortcuts } from "./shortcuts.ts";
 import { useEscape } from "./useEscape.ts";
 import { useHeld } from "./useHeld.ts";
+import { useSeen } from "./useSeen.ts";
 import { useShortcut } from "./useShortcut.ts";
 import { useWalk } from "./useWalk.ts";
 import { listFiles, type Written } from "./useWritten.ts";
@@ -49,38 +52,9 @@ export function ChangesButton({ changes, isOpen, onPress }: ButtonProps) {
   );
 }
 
-type ListProps = {
-  copies: ChangedCopy[];
+type PaneProps = {
   /** The path of the file that is being written */
   writing: string | undefined;
-  /** Called with the key of a file */
-  onChoose: (key: string) => void;
-};
-
-/** The files that are different, and which of them is being written */
-export function FileList({ copies, writing, onChoose }: ListProps) {
-  const written = writing?.replaceAll("\\", "/");
-  return (
-    <nav aria-label={useTexts().changes.title}>
-      {copies.map((copy) => (
-        <section key={copy.repository}>
-          {copies.length > 1 && <h3>{copy.repository}</h3>}
-          <ul>
-            {listFiles([copy]).map(({ key, file }) => (
-              <li key={key}>
-                <button type="button" onClick={() => onChoose(key)}>
-                  <FileLine file={file} isWritten={!!written?.endsWith(`/${key}`)} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </nav>
-  );
-}
-
-type PaneProps = Pick<ListProps, "writing"> & {
   chatId: string;
   /** null while the app doesn't know, such as after it has started again */
   changes: ChangedCopy[] | null;
@@ -170,22 +144,38 @@ export function ChangesPane(props: PaneProps) {
     setFollows(false);
   }
 
-  const isOpen = (key: string) => chosen[key] ?? others ?? files.length <= FEW_FILES;
+  const seen = useSeen(chatId);
+  /** The files whose whole difference the user wants to see, not only what has changed since they saw it */
+  const [whole, setWhole] = useState<string[]>([]);
+  const showWhole = (key: string, isWhole: boolean) =>
+    setWhole((whole) => [...whole.filter((other) => other !== key), ...(isWhole ? [key] : [])]);
+  const seenFiles = files.filter(({ key, file }) => seen.stateOf(key, file) === "seen").map(({ key }) => key);
+
+  const isOpen = (key: string) => chosen[key] ?? (seenFiles.includes(key) ? false : (others ?? files.length <= FEW_FILES));
   const isAnyOpen = files.some(({ key }) => isOpen(key));
 
   function toggleAll() {
     aim.current = null;
-    setChosen({});
+    setChosen(Object.fromEntries(files.map(({ key }) => [key, !isAnyOpen])));
     setOthers(!isAnyOpen);
+  }
+
+  function see(key: string) {
+    aim.current = null;
+    seen.toggle(key, files.find((each) => each.key === key)!.file);
+    // The mark closes it, and it opens again once it has changed.
+    setChosen(({ [key]: _, ...chosen }) => chosen);
+    showWhole(key, false);
   }
 
   const walk = useWalk({
     box: differences,
-    parts: files.map(({ key, file: { count } }) => ({ key, count, isOpen: isOpen(key) })),
+    parts: files.map(({ key, file: { count } }) => ({ key, count, isOpen: isOpen(key), isSeen: seenFiles.includes(key) })),
     split,
     onOpen: (key) => choose(key, true),
     onStay: stay,
     onAdd: add,
+    onSee: see,
     onNumber: () => number.current!.focus(),
     onLeave,
   });
@@ -246,6 +236,7 @@ export function ChangesPane(props: PaneProps) {
             onBack={walk.begin}
           />
         )}
+        {seenFiles.length > 0 && <span className="seen-count">{texts.seenCount(seenFiles.length, files.length)}</span>}
         <span className="choices">
           {running && (
             <button type="button" className="plain" aria-pressed={follows} onClick={follow}>
@@ -273,8 +264,9 @@ export function ChangesPane(props: PaneProps) {
         </button>
       </header>
       {changes?.length === 0 && <p className="dim">{texts.none}</p>}
-      <FileList
+      <ChangedFiles
         {...{ copies, writing }}
+        stateOf={seen.stateOf}
         onChoose={(key) => {
           stay();
           choose(key, true);
@@ -300,15 +292,32 @@ export function ChangesPane(props: PaneProps) {
       >
         <div ref={parts}>
           {files.map(({ key, repository, file }) => (
-            <details key={key} data-key={key} open={isOpen(key)} onToggle={({ currentTarget }) => choose(key, currentTarget.open)}>
+            <details
+              key={key}
+              data-key={key}
+              open={isOpen(key)}
+              onToggle={({ currentTarget: { open } }) => open !== isOpen(key) && choose(key, open)}
+            >
               <summary>
-                <FileLine file={file} />
+                <FileLine file={file}>
+                  <SeenBox path={file.path} isSeen={seenFiles.includes(key)} onToggle={() => see(key)} />
+                </FileLine>
               </summary>
+              {isOpen(key) && file.texts && seen.stateOf(key, file) === "changed" && (
+                <p className="since">
+                  {whole.includes(key) ? texts.allShown : texts.sinceShown}{" "}
+                  <button type="button" className="link" onClick={() => showWhole(key, !whole.includes(key))}>
+                    {whole.includes(key) ? texts.showSince : texts.showAllOfIt}
+                  </button>
+                </p>
+              )}
               {isOpen(key) && (
                 <Suspense>
                   <CodeDifference
                     {...{ chatId, repository, file, split, onError }}
                     withoutSpaces={ignoresSpaces && !!file.withoutSpaces}
+                    since={seen.stateOf(key, file) === "changed" && !whole.includes(key) ? seen.textOf(key) : undefined}
+                    onLost={() => showWhole(key, true)}
                     marked={walk.marks?.key === key ? walk.marks.lines : null}
                     onDrawn={(isShown) => walk.onDrawn(key, isShown)}
                     onVersion={(before, after) => onVersion(key, before, after)}
@@ -344,5 +353,6 @@ const KEYS = [
   ["add", "Enter"],
   ["next", "N"],
   ["number", "G"],
+  ["seen", "V"],
   ["back", "Esc"],
 ] as const;

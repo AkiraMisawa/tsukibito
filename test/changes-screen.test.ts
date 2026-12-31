@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { Activity, ChangedFile } from "../shared/chat.ts";
 import { en } from "../shared/locales/en.ts";
-import { FileList } from "../web/ChangesPane.tsx";
+import { ChangedFiles } from "../web/ChangedFiles.tsx";
 import { describeActivity } from "../web/requests.ts";
 import { message, open, page, person, readyToSend } from "./browser.ts";
 import { copy, edit, lines, OPEN, openCopy, opener, pane, part, show } from "./changed-copy.ts";
@@ -199,10 +199,10 @@ test("the conversation and the list name the file that is being written", { tags
   // It can be several files at once.
   expect(describe({ tool: "apply_patch" })).toBe("Writing files");
 
-  const files = ["price.py", "src/price.py"].map((path): ChangedFile => ({ path, added: 1, removed: 0, count: 1, state: "changed", texts: null }));
+  const files = ["price.py", "src/price.py"].map((path): ChangedFile => ({ path, added: 1, removed: 0, count: 1, state: "changed", version: "1", texts: null }));
   const marked = (writing: string | undefined) => {
     const copies = [{ repository: "pricer", files }];
-    const list = renderToStaticMarkup(createElement(FileList, { copies, writing, onChoose() {} }));
+    const list = renderToStaticMarkup(createElement(ChangedFiles, { copies, writing, stateOf: () => null, onChoose() {} }));
     return [...list.matchAll(/title="([^"]+)"><b>[^<]+<\/b><em>/g)].map(([, path]) => path);
   };
   expect(marked("/work/pricer/src/price.py")).toEqual(["src/price.py"]);

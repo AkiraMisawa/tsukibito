@@ -1,13 +1,19 @@
+import type { ReactNode } from "react";
 import type { FileChange } from "../shared/chat.ts";
 import { useTexts } from "./language.ts";
+import type { SeenState } from "./useSeen.ts";
 
 type Props = {
   file: Omit<FileChange, "content">;
   isWritten?: boolean;
+  /** Shown if it is given */
+  seen?: SeenState;
+  /** At the end of the line */
+  children?: ReactNode;
 };
 
 /** A file that is different: whether it is new or gone, its name, also before if it has moved, and how many lines */
-export function FileLine({ file, isWritten = false }: Props) {
+export function FileLine({ file, isWritten = false, seen, children }: Props) {
   const texts = useTexts().changes;
   const { path, from } = file;
   const [folder, name] = split(path);
@@ -22,7 +28,11 @@ export function FileLine({ file, isWritten = false }: Props) {
         {isWritten && <em> {texts.writing}</em>}
         {from && <small> ← {split(from)[0] === folder ? split(from)[1] : from}</small>} <small>{folder}</small>
       </span>
-      {file.texts && <Lines of={[file]} />}
+      <span className="line-end">
+        {seen && <small className={seen}>{seen === "seen" ? texts.seen : texts.changedSince}</small>}
+        {file.texts && <Lines of={[file]} />}
+        {children}
+      </span>
     </>
   );
 }

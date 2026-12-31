@@ -265,6 +265,8 @@ export type FileChange = {
   /** Lines */
   added: number;
   removed: number;
+  /** Stands for what the file holds now, and for its rights */
+  version: string;
   /** The hashes to get its texts with, null where the file doesn't exist. null for a file that isn't text */
   texts: ChangedText | null;
   /** The difference with its marks at the start of the lines. null if it is too long to show */

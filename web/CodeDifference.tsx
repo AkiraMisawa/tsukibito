@@ -18,6 +18,10 @@ type Props = {
   split: boolean;
   /** Whether what differs only in spaces is left out */
   withoutSpaces: boolean;
+  /** The hash of what the user has seen, to show only what has changed since. null if it had no text */
+  since?: string | null;
+  /** Called if what the user has seen is no longer there. */
+  onLost: () => void;
   /** The lines that the keys have marked */
   marked: SelectedLineRange | null;
   /** Called after the lines were drawn, also again, such as with their colours. false if the file can't be shown */
@@ -30,12 +34,13 @@ type Props = {
 
 /** What is different in a file. Stays as it is until the next version has loaded */
 export default function CodeDifference(props: Props) {
-  const { chatId, repository, file, split, withoutSpaces, onError } = props;
+  const { chatId, repository, file, split, withoutSpaces, since, onError } = props;
   const latest = useRef(props);
   latest.current = props;
   const { changes: texts, parts } = useTexts();
   const { path } = file;
-  const { before = null, after = null } = file.texts ?? {};
+  const { before: first = null, after = null } = file.texts ?? {};
+  const before = since === undefined ? first : since;
   const [shown, setShown] = useState<{ id: string; texts: Compared | null } | null>(null);
 
   useLibraryTexts();
@@ -44,7 +49,11 @@ export default function CodeDifference(props: Props) {
     if (!file.texts) return;
     let current = true;
     const id = `${before} ${after} ${withoutSpaces}`;
-    fetchTexts(chatId, repository, { before, after }, withoutSpaces).then((texts) => current && setShown({ id, texts }), onError);
+    const show = (texts: Compared | null) => current && setShown({ id, texts });
+    fetchTexts(chatId, repository, { before, after }, withoutSpaces).then(show, (error) => {
+      if (since === undefined) onError(error);
+      else if (current) latest.current.onLost();
+    });
     return () => {
       current = false;
     };
@@ -104,7 +113,7 @@ export default function CodeDifference(props: Props) {
 
   if (!file.texts || shown?.texts === null) return <p className="dim">{texts.noText}</p>;
   if (!shown) return null;
-  const isOnlySpaces = file.withoutSpaces?.count === 0;
+  const isOnlySpaces = since === undefined ? file.withoutSpaces?.count === 0 : withoutSpaces && !difference;
   return (
     <>
       {(isOnlySpaces || !difference) && <p className="dim">{isOnlySpaces ? texts.onlySpaces : texts.sameText}</p>}

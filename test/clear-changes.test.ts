@@ -100,8 +100,8 @@ test("the pane shows what matters in a change", { tags: ["DEV-31", "DEV-50", "DE
   await opener().click();
   const summary = async (name: string) => (await part(name).locator("summary").innerText()).replace(/\s+/g, " ").trim();
   await part("prices.py").getByText("third").waitFor();
-  expect(await summary("prices.py")).toBe("R prices.py ← price.py src +1 −1");
-  expect(await summary("same.py")).toBe("R same.py ← src/same.py lib +0 −0");
+  expect(await summary("prices.py")).toBe("R prices.py ← price.py src +1 −1 Seen");
+  expect(await summary("same.py")).toBe("R same.py ← src/same.py lib +0 −0 Seen");
   await part("same.py").getByText("What the file says is the same.").waitFor();
   await part("user.py").getByText("⟨U+202E⟩no").waitFor();
   // The other one was there before.
@@ -155,7 +155,7 @@ test("the card about a change shows what has moved, and what nobody would see", 
   const file = (name: string) => card().locator(".changed-files details").filter({ has: page.locator(`b:text-is("${name}")`) });
   await file("price.md").getByText("⟨U+202E⟩third").waitFor();
   await file("price.md").getByText(/^Characters that nobody sees .+: U\+202E$/).waitFor();
-  expect((await file("price.md").locator("summary").innerText()).replace(/\s+/g, " ").trim()).toBe("R price.md ← price.py +1 −1");
+  expect((await file("price.md").locator("summary").innerText()).replace(/\s+/g, " ").trim()).toBe("R price.md ← price.py +1 −1 Seen");
   await file("same.md").getByText("What the file says is the same.").waitFor();
   // Texts need no conditions, but what was code before does.
   await card().getByText("Not verified", { exact: true }).waitFor();
