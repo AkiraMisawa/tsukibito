@@ -141,7 +141,7 @@ test("a Word file has the figures of a report, to go on with", { tags: ["PROJ-67
   expect(points).toContain("<c:scatterChart>");
   const data = openOffice(parts["word/embeddings/chart2.xlsx"]!).xml("xl/worksheets/sheet1.xml");
   expect(data).toMatch(/Rates<\/t><\/is><\/c><c r="B2" s="0"><v>5<\/v>/);
-  expect(Buffer.from(parts["word/media/picture4.png"]!).subarray(1, 4).toString()).toBe("PNG");
+  expect(Buffer.from(parts["word/media/picture1.png"]!).subarray(1, 4).toString()).toBe("PNG");
 
   await versions().selectOption("1");
   await pane().getByText("More", { exact: true }).waitFor({ state: "detached" });

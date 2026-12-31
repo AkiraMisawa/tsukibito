@@ -3,7 +3,7 @@ import { widthOf } from "../../shared/columns.ts";
 import type { DiagramLook, DiagramPart } from "../../shared/diagram.ts";
 import type { Box } from "../../shared/slidePlaces.ts";
 import { STACK, type Layout, type PlacedPart, type Point } from "../diagramLayout.ts";
-import { colour, emu, faint, hundredths, NO_LINE, placeOf } from "./drawing.ts";
+import { colour, faint, NO_LINE, pale, type Units } from "./drawing.ts";
 import { escape } from "./file.ts";
 import { LINES } from "./slideParts.ts";
 import { FREE_LIST, languageOf } from "./slideTexts.ts";
@@ -14,11 +14,15 @@ const HUES = 4;
 const accentOf = (stage: number) => stage % HUES;
 /** How much higher a line of text is than its letters */
 const LINE = 1.4;
+/** On the ground of the slide */
 const INK = colour("tx1");
 const DIM = faint(65);
+/** On the light ground of a part, also where the slides of a template are dark */
+const PART_INK = colour("dk1");
+const PART_DIM = pale(65);
 const FLOW = colour("accent1");
 /** Lighter by nine tenths */
-const PALE = `<a:lumMod val="10000"/><a:lumOff val="90000"/>`;
+const LIGHT = `<a:lumMod val="10000"/><a:lumOff val="90000"/>`;
 const NO_FILL = "<a:noFill/>";
 const RECTANGLE = `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`;
 /** Of the corners, where the stages have colours */
@@ -34,10 +38,12 @@ export type Drawn = {
   chartIn: (part: DiagramPart, box: Box, accent: number) => string;
   /** Each thing on a slide has a number of its own. */
   nextId: () => number;
+  units: Units;
 };
 
 /** Draws it in the middle of a box, as one group. */
-export function shapesOf({ layout, look, title, zoom, chartIn, nextId }: Drawn, box: Box): string {
+export function shapesOf({ layout, look, title, zoom, chartIn, nextId, units }: Drawn, box: Box): string {
+  const { emu, hundredths, placeOf } = units;
   const [width, height] = [layout.width * zoom, layout.height * zoom];
   const [left, top] = [box.x + (box.width - width) / 2, box.y + (box.height - height) / 2];
   const at = ({ x, y }: Point) => ({ x: left + x * zoom, y: top + y * zoom });
@@ -72,11 +78,11 @@ export function shapesOf({ layout, look, title, zoom, chartIn, nextId }: Drawn, 
       const hue = `accent${accentOf(stage) + 1}`;
       const corner = Math.round((RADIUS / Math.min(width, height)) * 100_000);
       const form = `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${corner}"/></a:avLst></a:prstGeom>`;
-      return form + (outside ? faint(7) + stroke(1.5, DIM) : colour(hue, PALE) + stroke(1.5, colour(hue)));
+      return form + (outside ? pale(7) + stroke(1.5, DIM) : colour(hue, LIGHT) + stroke(1.5, colour(hue)));
     }
     // Who isn't part of the system has no line around it.
-    if (outside) return RECTANGLE + colour("bg2") + NO_LINE;
-    return RECTANGLE + colour("bg1") + (isMain && isMainShown ? stroke(1.8, FLOW) : stroke(1.1, INK));
+    if (outside) return RECTANGLE + pale(5) + NO_LINE;
+    return RECTANGLE + colour("lt1") + (isMain && isMainShown ? stroke(1.8, FLOW) : stroke(1.1, INK));
   }
 
   const stages = layout.stages.flatMap(({ stage: { name }, label: { x, y, size }, band }) => [
@@ -102,9 +108,9 @@ export function shapesOf({ layout, look, title, zoom, chartIn, nextId }: Drawn, 
     const sizeOf = (kind: string) => lines.find((line) => line.kind === kind)?.size;
     const [name, note, tech] = [sizeOf("name"), sizeOf("note"), sizeOf("tech")];
     const texts = [
-      (name ? run(part.name, name, INK, true) : "") + (many ? run(` \u00D7${part.many}`, many.size, DIM) : ""),
-      note ? run(part.note, note, DIM) : "",
-      tech ? run(part.tech, tech, DIM) : "",
+      (name ? run(part.name, name, PART_INK, true) : "") + (many ? run(` \u00D7${part.many}`, many.size, PART_DIM) : ""),
+      note ? run(part.note, note, PART_DIM) : "",
+      tech ? run(part.tech, tech, PART_DIM) : "",
     ];
     const place = `<a:pPr algn="${isCentred ? "ctr" : "l"}"><a:lnSpc><a:spcPct val="${LINES}"/></a:lnSpc></a:pPr>`;
     const paragraphs = texts.filter(Boolean).map((text) => `<a:p>${place}${text}</a:p>`);

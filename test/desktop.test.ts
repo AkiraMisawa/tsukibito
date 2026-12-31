@@ -23,6 +23,7 @@ import { azure, freePort, home, restartWith } from "./harness.ts";
 import { pagesIn } from "./office.ts";
 import { PATIENCE_MS } from "./patience.ts";
 import { QUICK_BACKEND, recording, voice } from "./speech.ts";
+import { reportTemplate } from "./templates.ts";
 import { startForge } from "./web-app/start.ts";
 import { startSite } from "./web-site.ts";
 
@@ -370,6 +371,19 @@ test("slides become a PDF with one on each page", { tags: ["PROJ-71", "PROJ-43"]
   expect(pagesIn(readFileSync(join(folder, "deck.pdf")))).toEqual(["0 0 960 540", "0 0 960 540", "0 0 960 540"]);
   // Nothing of the paper stays on the screen.
   expect(await window.locator(".pages").count()).toBe(0);
+});
+
+test("a template is chosen instead of typed", { tags: ["PROJ-72"] }, async () => {
+  const path = join(home, "company.dotx");
+  writeFileSync(path, reportTemplate());
+  const { window } = await openDesktop();
+  await window.evaluate(() => (location.hash = "#settings/templates.word"));
+  const setting = window.getByRole("region", { name: "Template for Word", exact: true });
+  const choosing = window.waitForEvent("filechooser");
+  await setting.getByRole("button", { name: "Choose" }).click();
+  await (await choosing).setFiles(path);
+  await setting.getByText("This template can be used.").waitFor();
+  expect(await setting.getByRole("textbox").inputValue()).toBe(path);
 });
 
 test("an expert tries a web app whose page reaches nothing else", { tags: ["WEB-1", "WEB-4"] }, async () => {

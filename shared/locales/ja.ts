@@ -127,6 +127,10 @@ export const ja: Texts = {
     "hand-over-folder-missing": (folder) =>
       `フォルダー ${folder} が見つかりません。つなぎ直すか、設定で別の場所を指定してください`,
     "hand-over-failed": (reason) => `ファイルを置けませんでした: ${reason}`,
+    "template-missing": (path) =>
+      `ひな形 ${path} を読めません。読めないあいだは、ファイルを作りません。フォルダーに接続するか、設定で別のひな形を指定してください。`,
+    "template-invalid": (program) =>
+      `${program}のひな形を使えません。使えないあいだは、ファイルを作りません。暗号化されているか、壊れているか、見出しと本文の場所がないようです。設定で別のひな形を指定してください。`,
     "trigger-folder-missing": (folder) => `フォルダー ${folder} を読めません`,
     "trigger-folder-silent": (folder) =>
       `フォルダー ${folder} が応答しません。ネットワーク上にある場合は、接続を確かめてください`,
@@ -2415,6 +2419,14 @@ export const ja: Texts = {
         title: "成果物の共有フォルダー",
         help: "プロジェクトの成果物を「渡す」で置く場所です。ネットワーク上の、同僚も読めるフォルダーなどを指定します。専門家はここに書き込みません。",
       },
+      "templates.powerpoint": {
+        title: "PowerPointのひな形",
+        help: "会社のひな形など、`.pptx`か`.potx`のファイルです。人に渡すスライドが、そのレイアウト、色、フォントになります。指定しなければ、アプリで見える形のままです。",
+      },
+      "templates.word": {
+        title: "Wordのひな形",
+        help: "`.docx`か`.dotx`のファイルです。人に渡す報告書が、そのスタイル、ヘッダー、フッターになります。",
+      },
       gitPath: {
         title: "Gitのパス",
         help: "Gitが自動で見つからないときだけ指定します。リポジトリを使うのに必要です。",
@@ -2434,6 +2446,8 @@ export const ja: Texts = {
     defaultModelAuto: "おまかせ",
     judgeModelAuto: "Claude Haiku（使えなければ会話と同じモデル）",
     notSet: "未設定",
+    chooseFile: "選ぶ",
+    templateWorks: "このひな形を使えます。",
     missingFonts: (names) => `このPCにないフォントです: ${names}。代わりに次の候補で表示しています。`,
     azureModelsHint:
       "1行に1つ。デプロイ名が違うときは、等号の後ろに書きます: gpt-5 = my-deployment",

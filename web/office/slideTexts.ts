@@ -1,13 +1,19 @@
 import type { List, ListItem } from "mdast";
 import { INDENT, PARAGRAPH, SIZES } from "../../shared/slidePlaces.ts";
 import { isText, type SlideText } from "../../shared/slides.ts";
-import { emu, hundredths } from "./drawing.ts";
+import { Units } from "./drawing.ts";
 import { escape, type OfficeFile } from "./file.ts";
 import { markOf, runsOf, type Run } from "./runs.ts";
 import { LEVELS, LINES } from "./slideParts.ts";
 
-/** Without a size, it is that of the layout. In points */
-type Look = { size?: number; isBold?: boolean; fill?: string };
+export type Look = {
+  /** In points. Without one, it is that of the layout */
+  size?: number;
+  isBold?: boolean;
+  fill?: string;
+  /** For each level of a list, whether the layout has a bullet for it */
+  bullets?: boolean[];
+};
 
 /** Texts outside of the layout of a slide have to name the fonts of the theme themselves. */
 export const FREE_LIST = `<a:lstStyle>${LEVELS.map(
@@ -21,15 +27,19 @@ const BULLET = `<a:buFont typeface="Arial"/><a:buChar char="\u2022"/>`;
 export class SlideTexts {
   readonly #file: OfficeFile;
   readonly #part: string;
+  readonly #units: Units;
 
-  constructor(file: OfficeFile, part: string) {
+  constructor(file: OfficeFile, part: string, units = new Units()) {
     this.#file = file;
     this.#part = part;
+    this.#units = units;
   }
 
-  /** With a size, they bring the bullets and the space around them, too. Otherwise, all of that comes from the layout. */
+  /** With a size, they bring the space around them, too, and the bullets that the layout doesn't have. */
   paragraphs(nodes: SlideText[], look: Look = {}, level = 0): string {
+    const { emu, hundredths } = this.#units;
     const isFree = look.size !== undefined;
+    const hasBullet = !isFree || look.bullets?.[level];
     const size = look.size ?? SIZES[0];
     const step = emu(INDENT * size);
     const spaced = `<a:lnSpc><a:spcPct val="${LINES}"/></a:lnSpc><a:spcBef><a:spcPts val="${hundredths(PARAGRAPH * size)}"/></a:spcBef>`;
@@ -45,7 +55,7 @@ export class SlideTexts {
         if (child.type === "list") return this.paragraphs([child], look, level + 1);
         const runs = runsOf(child.children);
         if (index === 0 && checked == null) {
-          return ordered ? write(runs, numberFrom(start ?? 1), emu(NUMBER * size)) : isFree ? write(runs, BULLET, step) : write(runs, "");
+          return ordered ? write(runs, numberFrom(start ?? 1), emu(NUMBER * size)) : hasBullet ? write(runs, "") : write(runs, BULLET, step);
         }
         return write(index === 0 ? [{ text: markOf(checked) }, ...runs] : runs, null);
       });
@@ -62,7 +72,7 @@ export class SlideTexts {
     if (text === "\n") return "<a:br/>";
     const marks = [
       ` lang="${languageOf(text)}"`,
-      size ? ` sz="${hundredths(size)}"` : "",
+      size ? ` sz="${this.#units.hundredths(size)}"` : "",
       isBold || bold ? ' b="1"' : "",
       italic ? ' i="1"' : "",
       struck ? ' strike="sngStrike"' : "",

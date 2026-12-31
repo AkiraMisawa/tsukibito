@@ -2,23 +2,25 @@
 import type { ChartDefinition } from "@ex-grid/chart";
 import type { Image } from "mdast";
 import { columnWidths, widthOf } from "../../shared/columns.ts";
-import { CAPTION, CELL_EDGE, placeSlide, rowHeights, SIZES, type Box, type Placed } from "../../shared/slidePlaces.ts";
+import { BODY, CAPTION, CELL_EDGE, LINE, linesOf, placeSlide, rowHeights, SIZES, textHeight, type Box, type Placed, type Tables } from "../../shared/slidePlaces.ts";
 import { blocksOf, isText, type Slide } from "../../shared/slides.ts";
 import { CHART_TEXT, commonRange, toSlideChart } from "../slideCharts.ts";
 import { fitDiagram } from "../slideDiagrams.ts";
 import { tablesOf, type SlideFigure, type SlideFigures } from "../slideFigures.ts";
 import { toTable } from "../table.ts";
 import { addChart, chartFrame, type ChartOptions } from "./chart.ts";
-import { emu, faint, hundredths, placeOf } from "./drawing.ts";
-import { escape, OfficeFile } from "./file.ts";
+import { emu, faint, pale, Units } from "./drawing.ts";
+import { escape, type OfficeFile } from "./file.ts";
 import { plainText, runsOf, type Run } from "./runs.ts";
 import { shapesOf, type Drawn } from "./shapes.ts";
-import { addSlideParts, COLOURED, holder, LAYOUTS, MAIN, NAMES, NO_EDGES, NOTES_MASTER, PAGE_NUMBER, PLACES, treeOf, TYPE } from "./slideParts.ts";
-import { FREE_LIST, SlideTexts } from "./slideTexts.ts";
+import { COLOURED, holder, NAMES, NO_EDGES, PLACES, treeOf, TYPE, type DeckFrame, type SlideLayout, type TextRoom } from "./slideParts.ts";
+import { FREE_LIST, SlideTexts, type Look } from "./slideTexts.ts";
 
 export type Shown = Exclude<SlideFigure, { kind: "none" }>;
 
 type Options = {
+  /** What the slides are written into */
+  frame: DeckFrame;
   slides: Slide[];
   figures: SlideFigures;
   /** Says for the notes where the numbers of a slide are from */
@@ -37,74 +39,89 @@ const MISSING_TEXT = 14;
 const CAPTION_TEXT = 12;
 /** Of a chart in a part of a diagram */
 const SMALL_TEXT = 9;
+/** Of a title, for the size of its text. Templates set it closer than a text */
+const TITLE_LINE = 1.2;
+/** Of the usual size. A smaller title wouldn't look like one any more */
+const SMALLEST = 0.6;
 /** A little wider than others, because nobody knows the font in which a name is drawn at last */
 const measure = (text: string, size: number) => widthOf(text, size) * 1.04;
 
-export function writeDeck({ slides, ...options }: Options): Uint8Array<ArrayBuffer> {
-  const file = new OfficeFile();
-  const { before, after } = addSlideParts(file);
-  const charts = { count: 0 };
+export function writeDeck({ frame, slides, ...options }: Options): Uint8Array<ArrayBuffer> {
+  const { file, main, layouts, finish } = frame;
+  const { titleRoom } = layouts.content;
+  // Titles have the same size on all slides, as small as the longest one needs it.
+  const contents = slides.filter(({ kind }) => kind === "content");
+  const titleSize = titleRoom && Math.min(titleRoom.size, ...contents.map((slide) => titleSizeOf(slide, titleRoom)));
   const list = slides.map((slide, index) => {
-    const path = `ppt/slides/slide${index + 1}.xml`;
-    new SlideWriter(file, path, slide, options, charts).write();
-    return `<p:sldId id="${FIRST_ID + index}" r:id="${file.relate(MAIN, "slide", path)}"/>`;
+    const path = file.free("ppt/slides/slide#.xml");
+    new SlideWriter(frame, path, slide, options).write(slide.kind === "content" ? titleSize : undefined);
+    return `<p:sldId id="${FIRST_ID + index}" r:id="${file.relate(main, "slide", path)}"/>`;
   });
-  file.add(
-    MAIN,
-    `${TYPE}.presentation.main+xml`,
-    `<p:presentation ${NAMES}>${before}<p:sldIdLst>${list.join("")}</p:sldIdLst>${after}</p:presentation>`,
-  );
+  finish(`<p:sldIdLst>${list.join("")}</p:sldIdLst>`);
   return file.save();
 }
 
 type Cell = { text: string; runs: Run[] };
 
 class SlideWriter {
+  readonly #frame: DeckFrame;
   readonly #file: OfficeFile;
   readonly #path: string;
   readonly #slide: Slide;
-  readonly #options: Omit<Options, "slides">;
-  /** So far, in the whole file */
-  readonly #charts: { count: number };
+  readonly #options: Omit<Options, "frame" | "slides">;
+  readonly #layout: SlideLayout;
+  readonly #placed: Placed[];
+  readonly #units: Units;
   readonly #texts: SlideTexts;
+  /** For what is as large as the layout has it */
+  readonly #layoutTexts: SlideTexts;
   #lastId = 1;
 
-  constructor(file: OfficeFile, path: string, slide: Slide, options: Omit<Options, "slides">, charts: { count: number }) {
-    this.#file = file;
+  constructor(frame: DeckFrame, path: string, slide: Slide, options: Omit<Options, "frame" | "slides">) {
+    this.#frame = frame;
+    this.#file = frame.file;
     this.#path = path;
     this.#slide = slide;
     this.#options = options;
-    this.#charts = charts;
-    this.#texts = new SlideTexts(file, path);
+    const { layouts } = frame;
+    const [placed, shrunk] = placeIn(slide, tablesOf(options.figures), layouts[slide.kind].room);
+    this.#placed = placed;
+    this.#units = new Units(frame.zoom * shrunk);
+    // The first text belongs into the layout, so that PowerPoint shows it in its outline.
+    this.#layout = slide.kind === "content" && !placed.some(({ kind }) => kind === "text") ? layouts.titleOnly : layouts[slide.kind];
+    this.#texts = new SlideTexts(this.#file, path, this.#units);
+    this.#layoutTexts = new SlideTexts(this.#file, path, new Units(frame.zoom));
   }
 
-  write(): void {
-    const isContent = this.#slide.kind === "content";
-    const { placed } = placeSlide(this.#slide, tablesOf(this.#options.figures));
-    // The first text belongs into the layout, so that PowerPoint shows it in its outline.
-    const first = placed.find((each) => each.kind === "text");
-    const layout = isContent ? (first ? LAYOUTS.content : LAYOUTS.titleOnly) : LAYOUTS.cover;
-    this.#file.relate(this.#path, "slideLayout", layout);
-
-    const title = `<a:bodyPr/><a:lstStyle/>${this.#texts.line(runsOf(this.#slide.title.children))}`;
+  /** Without a size, its title is as large as the layout has it, or smaller if it needs that. */
+  write(titleSize?: number): void {
+    const { path, title, titleRoom, text, repeated, colours } = this.#layout;
+    this.#file.relate(this.#path, "slideLayout", path);
+    const look = titleRoom && smallerThan(titleRoom, titleSize ?? titleSizeOf(this.#slide, titleRoom));
+    const first = text === null ? undefined : this.#placed.find((each) => each.kind === "text");
     const shapes = [
-      holder(this.#nextId(), "Title", isContent ? PLACES.title : PLACES.coverTitle, "", title),
-      ...placed.map((each) => (each === first ? this.#mainText(each) : this.#shape(each))),
-      ...(isContent ? [holder(this.#nextId(), "Slide number", PLACES.number, "", `<a:bodyPr/><a:lstStyle/>${PAGE_NUMBER}`)] : []),
+      holder(this.#nextId(), "Title", title, "", `<a:bodyPr/><a:lstStyle/>${this.#layoutTexts.line(runsOf(this.#slide.title.children), look)}`),
+      ...this.#placed.map((each) => (each === first ? this.#mainText(each, text!) : this.#shape(each))),
+      ...repeated.map(({ name, place, body }) => holder(this.#nextId(), name, place, "", body)),
     ];
-    this.#file.add(this.#path, `${TYPE}.slide+xml`, `<p:sld ${NAMES}>${treeOf(shapes.join(""))}${COLOURED}</p:sld>`);
+    this.#file.add(this.#path, `${TYPE}.slide+xml`, `<p:sld ${NAMES}>${treeOf(shapes.join(""))}${colours}</p:sld>`);
     this.#addNotes();
   }
 
   #nextId = () => ++this.#lastId;
 
-  #mainText({ nodes, size, ...box }: Placed & { kind: "text" }): string {
-    const isCover = this.#slide.kind !== "content";
-    const text = this.#texts.paragraphs(nodes, size === SIZES[0] ? {} : { size });
-    const body = `<a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>${text}`;
-    return isCover
-      ? holder(this.#nextId(), "Subtitle", PLACES.subtitle, "", body)
-      : holder(this.#nextId(), "Text", PLACES.body, placeOf(box), body);
+  #mainText({ nodes, size, ...box }: Placed & { kind: "text" }, place: string): string {
+    const { textRoom, bullets } = this.#layout;
+    const fit = "<a:normAutofit/>";
+    if (this.#slide.kind === "content") {
+      // In a template, a text is as large as the app has placed it, whatever the layout says.
+      const text = this.#texts.paragraphs(nodes, size === SIZES[0] && !textRoom ? {} : { size, bullets });
+      const body = `<a:bodyPr ${NO_EDGES} anchor="t">${fit}</a:bodyPr><a:lstStyle/>${text}`;
+      return holder(this.#nextId(), "Text", place, this.#units.placeOf(box), body);
+    }
+    const look = textRoom && smallerThan(textRoom, shrink(textRoom, (size) => textHeight(nodes, size, textRoom.width)));
+    const text = this.#layoutTexts.paragraphs(nodes, { ...look, bullets });
+    return holder(this.#nextId(), "Subtitle", place, "", `<a:bodyPr>${fit}</a:bodyPr><a:lstStyle/>${text}`);
   }
 
   #shape(placed: Placed): string {
@@ -144,35 +161,36 @@ class SlideWriter {
       case "chart": {
         const range = commonRange(this.#slide, this.#options.figures, figure.file);
         const options = { size: CHART_TEXT, range };
-        return this.#frame(title || "Chart", room, this.#chart(toSlideChart(figure.definition, room), options));
+        return this.#graphic(title || "Chart", room, this.#chart(toSlideChart(figure.definition, room), options));
       }
       case "diagram": {
         const { look, layout, zoom } = fitDiagram(figure.diagram, figure.look, measure, room);
         const name = title || figure.diagram.title || "Diagram";
         const chartIn: Drawn["chartIn"] = ({ name, chart }, box, accent) => {
           const definition = figure.charts.get(chart!);
-          return definition ? this.#frame(name, box, this.#chart(definition, { size: SMALL_TEXT * zoom, isSmall: true, accent })) : "";
+          return definition ? this.#graphic(name, box, this.#chart(definition, { size: SMALL_TEXT * zoom, isSmall: true, accent })) : "";
         };
-        return shapesOf({ layout, look, title: name, zoom, chartIn, nextId: this.#nextId }, room);
+        return shapesOf({ layout, look, title: name, zoom, chartIn, nextId: this.#nextId, units: this.#units }, room);
       }
     }
   }
 
   #chart(definition: ChartDefinition, options: ChartOptions): string {
-    const path = addChart(this.#file, "ppt", ++this.#charts.count, definition, options);
+    const path = addChart(this.#file, "ppt", definition, { ...options, size: options.size * this.#units.zoom });
     return chartFrame(this.#file.relate(this.#path, "chart", path));
   }
 
   /** What holds a table or a chart. The title is for whoever can't see it, too. */
-  #frame(title: string, box: Box, graphic: string): string {
+  #graphic(title: string, box: Box, content: string): string {
     const about = `<p:cNvPr id="${this.#nextId()}" name="${escape(title)}" descr="${escape(title)}"/><p:cNvGraphicFramePr/><p:nvPr/>`;
-    return `<p:graphicFrame><p:nvGraphicFramePr>${about}</p:nvGraphicFramePr>${placeOf(box, "p:xfrm")}${graphic}</p:graphicFrame>`;
+    return `<p:graphicFrame><p:nvGraphicFramePr>${about}</p:nvGraphicFramePr>${this.#units.placeOf(box, "p:xfrm")}${content}</p:graphicFrame>`;
   }
 
   #table(title: string, box: Box, rows: Cell[][], size: number): string {
     const texts = rows.map((row) => row.map(({ text }) => text));
     const [head = [], ...others] = texts;
     if (head.length === 0) return "";
+    const { emu, hundredths } = this.#units;
     const { columns } = toTable(head, others);
     const widths = columnWidths(texts, { size, width: box.width, edges: 2 * CELL_EDGE });
     const heights = rowHeights(texts, size, box.width);
@@ -192,12 +210,12 @@ class SlideWriter {
     const grid = widths.map((width) => `<a:gridCol w="${emu(width)}"/>`).join("");
     const table = `<a:tbl><a:tblPr firstRow="1"><a:tableStyleId>${BARE_TABLE}</a:tableStyleId></a:tblPr><a:tblGrid>${grid}</a:tblGrid>${written.join("")}</a:tbl>`;
     const graphic = `<a:graphic><a:graphicData uri="${TABLE}">${table}</a:graphicData></a:graphic>`;
-    return this.#frame(title || "Table", { ...box, width: sum(widths), height: sum(heights) }, graphic);
+    return this.#graphic(title || "Table", { ...box, width: sum(widths), height: sum(heights) }, graphic);
   }
 
   #textBox(box: Box, paragraphs: string): string {
     const about = `<p:cNvPr id="${this.#nextId()}" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/>`;
-    const looks = `${placeOf(box)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>`;
+    const looks = `${this.#units.placeOf(box)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/>`;
     const body = `<a:bodyPr wrap="square" ${NO_EDGES}><a:noAutofit/></a:bodyPr>${FREE_LIST}${paragraphs}`;
     return `<p:sp><p:nvSpPr>${about}</p:nvSpPr><p:spPr>${looks}</p:spPr><p:txBody>${body}</p:txBody></p:sp>`;
   }
@@ -211,7 +229,7 @@ class SlideWriter {
     if (said.length + sources.size === 0) return;
 
     const path = this.#path.replace("slides/slide", "notesSlides/notesSlide");
-    this.#file.relate(path, "notesMaster", NOTES_MASTER);
+    this.#file.relate(path, "notesMaster", this.#frame.notesMaster);
     this.#file.relate(path, "slide", this.#path);
     this.#file.relate(this.#path, "notesSlide", path);
     const below = [...sources].map((text) => this.#texts.line([{ text }]));
@@ -223,11 +241,35 @@ class SlideWriter {
   }
 }
 
+/**
+ * Places what is on a slide in the room of its layout. That of a template can be smaller than in the app. If something
+ * doesn't fit then, all of the slide gets as much smaller. The second value says how much
+ */
+function placeIn(slide: Slide, tables: Tables, room: Box): [placed: Placed[], shrunk: number] {
+  const { placed, isTooMuch } = placeSlide(slide, tables, room);
+  const share = Math.min(room.width / BODY.width, room.height / BODY.height);
+  if (!isTooMuch || slide.kind !== "content" || share >= 1) return [placed, 1];
+  const larger = { x: room.x / share, y: room.y / share, width: room.width / share, height: room.height / share };
+  return [placeSlide(slide, tables, larger).placed, share];
+}
+
+/** The size for a text that may have more lines than its place in a template is high. One line always fits */
+function shrink({ height, size }: TextRoom, heightOf: (size: number) => number): number {
+  let smaller = size;
+  while (smaller > size * SMALLEST && heightOf(smaller) > Math.max(height, smaller * LINE)) smaller -= 1;
+  return smaller;
+}
+
+const titleSizeOf = ({ title }: Slide, room: TextRoom) =>
+  shrink(room, (size) => linesOf(title.children, size, room.width) * size * TITLE_LINE);
+
+const smallerThan = (room: TextRoom, size: number): Look => (size < room.size ? { size } : {});
+
 const sum = (numbers: number[]) => numbers.reduce((sum, each) => sum + each, 0);
 
 /** The line at one side of a cell. Without a width, there is none */
 const edge = (side: "L" | "R" | "T" | "B", width = 0) =>
-  `<a:ln${side} w="${emu(width)}">${width > 0 ? faint(width < 1 ? 25 : 100) : "<a:noFill/>"}</a:ln${side}>`;
+  `<a:ln${side} w="${emu(width)}">${width > 0 ? pale(width < 1 ? 25 : 100, "tx1") : "<a:noFill/>"}</a:ln${side}>`;
 
 /** The one below the head is stronger. */
 const lineBelow = (row: number) => (row < 0 ? 0 : row === 0 ? 1 : 0.5);

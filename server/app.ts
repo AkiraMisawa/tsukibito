@@ -6,6 +6,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { approvalDecisions, type BrowserWish, type ChatEvent } from "../shared/chat.ts";
 import { MAX_CONDITION } from "../shared/conditions.ts";
+import { templatePrograms } from "../shared/config.ts";
 import { isDay } from "../shared/days.ts";
 import { isDiagram, type Correction } from "../shared/diagram.ts";
 import { efforts } from "../shared/effort.ts";
@@ -44,7 +45,7 @@ import { toProblem, UserError } from "./errors.ts";
 import { sharedFolders } from "./experts.ts";
 import { decodeText, resolvePath } from "./files.ts";
 import { pickHints, putRight, termSchema, wordsIn } from "./glossary.ts";
-import { handOver } from "./handOver.ts";
+import { handOver, readTemplate } from "./handOver.ts";
 import type { Host } from "./host.ts";
 import { readBody } from "./jsonBody.ts";
 import { notesIn } from "./lineNotes.ts";
@@ -697,6 +698,16 @@ export function createApp(host: Host, webRoot: string): Hono {
   });
 
   app.get("/api/hand-over", (c) => c.json({ folder: host.config.handOverFolder ?? null }));
+
+  // What the file gets that the browser makes for others
+  app.get("/api/templates/:program", async (c) => {
+    const program = templatePrograms.find((program) => program === c.req.param("program"));
+    if (!program) throw new UserError("bad-request");
+    const path = host.config.templates[program];
+    if (!path) return c.body(null, 204);
+    c.header("content-type", "application/octet-stream");
+    return c.body(await readTemplate(resolvePath(path, host.home)));
+  });
 
   app.put("/api/hand-over", async (c) => {
     const { name = "", replace } = c.req.query();

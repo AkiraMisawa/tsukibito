@@ -36,12 +36,11 @@ export type ChartOptions = {
 export function addChart(
   file: OfficeFile,
   folder: string,
-  number: number,
   definition: ChartDefinition,
   { size, range, isSmall = false, accent = 0 }: ChartOptions,
 ): string {
-  const path = `${folder}/charts/chart${number}.xml`;
-  const workbook = `${folder}/embeddings/chart${number}.xlsx`;
+  const path = file.free(`${folder}/charts/chart#.xml`);
+  const workbook = file.free(`${folder}/embeddings/chart#.xlsx`);
   const { series, axis } = definition;
   const hasBars = series[0]!.kind === "amount";
   const hasDays = axis.values === "dates";
@@ -53,7 +52,9 @@ export function addChart(
   const rows = across.map((cell, row) => [cell, ...values.map((column) => column[row]!)]);
   file.addMedia(workbook, WORKBOOK_TYPE, toWorkbook([head, ...rows], hasDays));
 
-  const text = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${hundredths(size)}">${fill("tx1")}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  // A part of a diagram has a light ground, whatever that of the slide is.
+  const ink = fill(isSmall ? "dk1" : "tx1");
+  const text = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${hundredths(size)}">${ink}</a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
   const isLabelled = hasBars && !isSmall && places.length * series.length <= MOST_LABELLED;
   const names = axis.values === "labels" ? stringsAt(0, across.map(String)) : numbersAt(0, across as number[], hasDays ? "yyyy/m/d" : "General");
   /** A line goes on over a place that only others have, and ends where its own value is missing. */

@@ -383,6 +383,7 @@ Every other section holds for Claude as well, unless a line names another suppli
 - **PROJ-69** The user presents the slides on the whole screen. They go on with the keys or by pressing the slide, and can have what they want to say shown below it.
 - **PROJ-70** Handed over as a PowerPoint file, slides look as they do in the app, with everything in the same place. Titles and texts are in layouts of PowerPoint, tables and charts are its own with their data, and a diagram is made of shapes, so that others can change all of it. The notes have what the speaker says, then the name of each file shown and the time when it was saved. What can't be drawn says why on its slide. No model has to do anything for that.
 - **PROJ-71** Slides also become a PDF with one slide on each page. The desktop app saves it. In a browser, the user does so where it prints: only the slides are on the paper.
+- **PROJ-72** The settings can name a template for PowerPoint and one for Word, such as those of a company. PowerPoint and Word files that the user hands over (**PROJ-67**, **PROJ-70**) are then made from it: they have its layouts, colours and fonts, its headers and footers, and none of the pages that came with it. What fits on a slide in the app also fits on one of the template. The settings say whether a template can be used. If it can't be read, the user gets no file and the app says why, so that nobody takes a plain one for the real one.
 
 ## Threads
 

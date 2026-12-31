@@ -4,6 +4,7 @@ import { defineGraph } from "../shared/graph.ts";
 import { placeSlide } from "../shared/slidePlaces.ts";
 import { readSlides } from "../shared/slides.ts";
 import { writeDeck } from "../web/office/deck.ts";
+import { plainDeck } from "../web/office/slideParts.ts";
 import { tablesOf, type SlideFigure } from "../web/slideFigures.ts";
 import { openOffice, shapesIn } from "./office.ts";
 
@@ -28,7 +29,7 @@ function write(text: string, figures: Record<string, SlideFigure> = {}) {
   const { slides } = readSlides(text);
   const known = new Map(Object.entries(figures));
   const sourceOf = ({ file }: { file: string }) => `From ${file}`;
-  const bytes = writeDeck({ slides, figures: known, sourceOf, missing: ({ url }, reason) => `No ${url}: ${reason}` });
+  const bytes = writeDeck({ frame: plainDeck(), slides, figures: known, sourceOf, missing: ({ url }, reason) => `No ${url}: ${reason}` });
   const { parts, xml } = openOffice(bytes);
   const layoutOf = (number: number) => /slideLayout(\d)/.exec(xml(`ppt/slides/_rels/slide${number}.xml.rels`))![1];
   const placed = slides.map((slide) => placeSlide(slide, tablesOf(known)));

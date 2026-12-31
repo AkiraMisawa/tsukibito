@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Models } from "../shared/chat.ts";
-import type { SettingGroup, SettingKey } from "../shared/config.ts";
+import { templatePrograms, type SettingGroup, type SettingKey } from "../shared/config.ts";
 import { diagramUses, type DiagramUse } from "../shared/diagram.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import { listSettings, type Setting, type SettingsView } from "../shared/settings.ts";
@@ -26,6 +26,7 @@ import { SecretSettings } from "./SecretSettings.tsx";
 import { SettingItem } from "./SettingItem.tsx";
 import { SettingsNotice } from "./SettingsNotice.tsx";
 import { Chip } from "./State.tsx";
+import { TemplateState } from "./TemplateSetting.tsx";
 import { useAim } from "./useAim.ts";
 import { VoiceSettings } from "./VoiceSettings.tsx";
 
@@ -119,6 +120,13 @@ export function SettingsPage({ view, setting: aim, onChange }: Props) {
         onUpdated={() => void fetchSettings().then(onChange, report)}
         onError={report}
       />
+    ),
+    // The path is the key, so that another file is tried anew.
+    ...Object.fromEntries(
+      templatePrograms.map((program) => {
+        const path = values.templates?.[program];
+        return [`templates.${program}`, path && <TemplateState key={path} program={program} />];
+      }),
     ),
     "claude.enabled": values.claude?.enabled && models && <ClaudeState models={models} />,
   };

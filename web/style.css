@@ -6837,6 +6837,13 @@ i.automatic {
   max-width: 36rem;
 }
 
+.setting .with-choice {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  max-width: 42rem;
+}
+
 .setting + .setting {
   border-top: 1px solid var(--rule);
 }
