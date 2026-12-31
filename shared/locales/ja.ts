@@ -1740,6 +1740,7 @@ export const ja: Texts = {
     handOver: {
       title: "渡す",
       save: (name) => `${name} を保存`,
+      asDocument: "Word用。文章、表、グラフは、Wordでそのまま直せます",
       asPage: "どのブラウザでも、表ごと開けます",
       asWorkbook: "Excel用。数値は正確なまま入ります",
       asPicture: "ここで見えているとおりの絵です。背景は明るくなります",
@@ -1877,6 +1878,7 @@ export const ja: Texts = {
   figure: {
     failed: (title, reason) => `「${title}」を表示できません: ${reason}`,
     savedAt: (time) => `、${time}`,
+    firstRows: (shown, all) => `。全${all}行のうち、はじめの${shown}行`,
     newer: (files) => `文章は、${files} の今の内容より前に書かれています。`,
     renew: "文章も直してもらう",
     request: (files) => `${files} の数字が変わりました。文書の文章も、今の数字に合わせてください。`,

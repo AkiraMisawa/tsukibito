@@ -1,6 +1,7 @@
-import { figuresIn, toGraph, type Figure, type FigureData } from "../shared/figures.ts";
+import { isDiagram } from "../shared/diagram.ts";
+import { figuresIn, toGraph, type DiagramData, type Figure, type FigureData } from "../shared/figures.ts";
 import { defineGraph } from "../shared/graph.ts";
-import { nameOf } from "../shared/projects.ts";
+import { nameOf, type FileVersion } from "../shared/projects.ts";
 import { rowsOf } from "./origins.ts";
 import type { Projects } from "./projects.ts";
 import { isSpreadsheet, readSheet } from "./spreadsheets.ts";
@@ -8,18 +9,29 @@ import { isSpreadsheet, readSheet } from "./spreadsheets.ts";
 const isReport = (file: string) => /\.md$/i.test(file);
 
 /**
- * Reads what a report draws. For an earlier version of it, `at` is when that was written: then it is
- * what the file held at that time, or the first that is known of it.
+ * Finds the version of a file that a report draws. For an earlier version of the report, `at` is when that
+ * was written: then it is what the file held at that time, or the first that is known of it.
  */
+function versionFor(projects: Projects, id: string, file: string, at?: string): FileVersion {
+  const versions = projects.versions(id, file);
+  return (at === undefined ? versions[0] : versions.find((each) => each.updatedAt <= at)) ?? versions.at(-1)!;
+}
+
+/** Reads the diagram in a report. */
+export function readDrawn(projects: Projects, id: string, file: string, at?: string): DiagramData {
+  const { version, updatedAt } = versionFor(projects, id, file, at);
+  const { look } = projects.files(id).find((each) => each.file === file)!;
+  return { text: projects.read(id, file, version) ?? "", look, updatedAt };
+}
+
+/** Reads the table in a report, or the data of a chart. */
 export async function readFigure(
   projects: Projects,
   id: string,
   { file, sheet, chart }: Figure,
   at?: string,
 ): Promise<FigureData> {
-  const versions = projects.versions(id, file);
-  const { version, updatedAt } =
-    (at === undefined ? versions[0] : versions.find((each) => each.updatedAt <= at)) ?? versions.at(-1)!;
+  const { version, updatedAt } = versionFor(projects, id, file, at);
   const { bytes } = projects.readBytes(id, file, version);
   const table = isSpreadsheet(file)
     ? await readSheet(bytes, sheet, chart !== undefined)
@@ -38,6 +50,11 @@ export async function noteFigures(projects: Projects, id: string, file: string):
 export async function tryFigures(projects: Projects, id: string, figures: Figure[]): Promise<string[]> {
   const problems = figures.map(async (figure) => {
     try {
+      if (isDiagram(figure.file)) {
+        // Whoever has saved it has heard what is wrong in it.
+        readDrawn(projects, id, figure.file);
+        return [];
+      }
       const data = await readFigure(projects, id, figure);
       if (figure.chart) await defineGraph(toGraph(data, figure.chart));
       return [];
@@ -48,7 +65,8 @@ export async function tryFigures(projects: Projects, id: string, figures: Figure
   return (await Promise.all(problems)).flat();
 }
 
-function noteReports(projects: Projects, id: string, file: string): string[] {
+/** Which reports show a file */
+export function noteReports(projects: Projects, id: string, file: string): string[] {
   const reports = projects
     .files(id)
     .filter((each) => isReport(each.file))
