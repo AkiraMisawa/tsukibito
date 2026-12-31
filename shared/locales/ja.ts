@@ -220,6 +220,8 @@ export const ja: Texts = {
     show_beside: "見せるものを探しています",
     save_to_project: "プロジェクトに書き残しています",
     read_from_project: "プロジェクトの資料を読んでいます",
+    save_result: "成果物を保存しています",
+    read_results: "これまでの成果物を見ています",
     find_requests: "過去の依頼を調べています",
     read_request: "過去の依頼を調べています",
     finish_request: "結論をまとめています",
@@ -954,6 +956,7 @@ export const ja: Texts = {
     talk: "会話",
     tasks: "タスク",
     allRequests: "すべての依頼",
+    results: "成果物",
     week: "振り返り",
     reviews: "レビュー",
     requests: "依頼",
@@ -961,6 +964,25 @@ export const ja: Texts = {
     usage: "使用量",
     knowledge: "覚えていること",
     settings: "設定",
+  },
+
+  results: {
+    search: "名前、会話、専門家で探す",
+    place: "場所",
+    everywhere: "すべての場所",
+    outside: "プロジェクトの外",
+    kind: "種類",
+    kinds: {
+      all: "すべて",
+      report: "文書",
+      table: "表",
+      slides: "スライド",
+      diagram: "図",
+      page: "ページ",
+      other: "その他",
+    },
+    none: "まだ成果物はありません。付き人や専門家が作った報告書、表、スライドなどが、ここに並びます。",
+    notFound: "見つかりませんでした。",
   },
 
   shown: {

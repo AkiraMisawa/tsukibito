@@ -2967,6 +2967,11 @@ footer.sending {
   position: relative;
 }
 
+/* The same beside a list, which is no conversation */
+.with-panel:has(> .beside) {
+  container: talk / inline-size;
+}
+
 :has(> .beside) > header {
   grid-area: 1 / 1 / auto / -1;
 }
@@ -4605,6 +4610,92 @@ a.topic-link:hover {
 
 .file-card b {
   overflow-wrap: anywhere;
+}
+
+/* The results of all conversations */
+
+.results > .find {
+  max-width: 32rem;
+  margin-bottom: 6px;
+}
+
+.results h2 {
+  margin-top: 16px;
+  color: var(--dim);
+  font-size: var(--small);
+  font-weight: 400;
+}
+
+.results li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.results li a {
+  display: grid;
+  grid-template-columns: 1.7rem minmax(0, 1fr) minmax(0, 13rem) 7rem 3rem;
+  align-items: center;
+  gap: 0 12px;
+  padding: 7px 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.results li a:hover {
+  background: var(--side);
+}
+
+.results li a[aria-current] {
+  background: var(--work-back);
+}
+
+.results li :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.results .file-picture {
+  width: 1.5rem;
+  height: 1.7rem;
+}
+
+.results li .where {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.results .where svg {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.results .where span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.results time {
+  color: var(--dim);
+  font-size: var(--small);
+  text-align: end;
+}
+
+/* Beside an open one, and on a narrow screen, there is room for the name and the time only. */
+.results {
+  container-type: inline-size;
+}
+
+@container (max-width: 40rem) {
+  .results li a {
+    grid-template-columns: 1.7rem minmax(0, 1fr) 3rem;
+  }
+
+  .results li a > :is(small, .where) {
+    display: none;
+  }
 }
 
 /* The files of a project, with what the user has added to them */

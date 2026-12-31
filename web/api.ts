@@ -42,6 +42,7 @@ import type {
   ProjectRoom,
   ProjectShare,
   ProjectState,
+  Result,
   SavedFile,
   ShownFile,
 } from "../shared/projects.ts";
@@ -511,6 +512,11 @@ export async function moveChat(id: string, project: string | null): Promise<void
 
 export async function deleteProject(id: string): Promise<void> {
   await request(projectPath(id), { method: "DELETE" });
+}
+
+/** The results of all projects, and those that belong to none */
+export async function fetchResults(): Promise<Result[]> {
+  return (await request("/api/results")).json();
 }
 
 export async function fetchProjectFiles(id: string): Promise<ProjectFile[]> {

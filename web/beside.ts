@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, type MouseEvent, type ReactNode } from "react";
 import type { Place } from "./place.ts";
 
 /** Draws what stands around a page beside a conversation. `title` is what its own page calls it, once that is known */
@@ -13,6 +13,19 @@ export const GoContext = createContext<((link: string) => void) | null>(null);
 const goInWindow = (link: string) => {
   location.hash = link;
 };
+
+/**
+ * The link that the user has pressed, which then opens here. null if they have pressed none, or with a key
+ * with which the browser opens it elsewhere
+ */
+export function takePressed(event: MouseEvent, links: string): string | null {
+  const { target, defaultPrevented, ctrlKey, metaKey, shiftKey, altKey } = event;
+  if (defaultPrevented || ctrlKey || metaKey || shiftKey || altKey) return null;
+  const link = target instanceof Element ? target.closest(links)?.getAttribute("href") : null;
+  if (!link) return null;
+  event.preventDefault();
+  return link;
+}
 
 /** Goes to a link of the app where the page is: in the window, or beside a conversation */
 export const useGo = () => useContext(GoContext) ?? goInWindow;

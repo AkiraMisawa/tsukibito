@@ -1471,6 +1471,7 @@ export class Agent {
       {
         chats: (await this.chats()).filter((chat) => chat.id !== chatId && isHere(chat.project)),
         projects: this.projects.list().filter(({ id, state }) => isHere(id) && (project !== undefined || state !== "archived")),
+        outside: project === undefined ? this.projects.outside : null,
         filesOf: (id) => this.projects.files(id),
         sentTo: (id) => this.sentTo(id),
         tasks: this.#tasks.all,
@@ -2455,7 +2456,7 @@ export class Agent {
     const directory = expert?.directory ?? project?.directory ?? null;
     const writable = expert ? KNOWLEDGE_FOLDERS : [];
     const repositories = repositoriesOf(expert, project);
-    const folders = readableFolders(expert, project);
+    const folders = this.#foldersOf(chatId, expert, project);
     const attached = this.attachments.foldersOf(chatId);
     const { hidden, open, closed } = this.#homeFolder;
     const { workspace: id, trigger } = request;
@@ -2736,12 +2737,20 @@ export class Agent {
     return closing;
   }
 
+  /** What a request may read besides the folder that it works in */
+  #foldersOf(chatId: string, expert?: ExpertProfile, project?: ProjectProfile): string[] {
+    // The review agent works on the pull request only.
+    if (this.reviews.has(chatId)) return [];
+    const own = expert?.folders.flatMap(({ path }) => path ?? []) ?? [];
+    return [...own, ...(project ? [project.directory, ...project.folders] : [this.projects.outside])];
+  }
+
   /** Whether the user has changed what a conversation may use since it was opened, or taken back what was opened in it */
   #isOutdated(id: string, chat: Chat, withOpened: boolean): boolean {
     try {
       const request = this.requests.get(id);
       const { expert, project } = this.#basisOf(id, request);
-      const folders = request && { folders: readableFolders(expert, project) };
+      const folders = request && { folders: this.#foldersOf(id, expert, project) };
       const opened = request ? this.#openedFor(id, this.#copiesOf(id, request)) : [];
       if (withOpened && chat.opened.some((one) => !opened.some((other) => isSameTarget(one, other)))) return true;
       return !isDeepStrictEqual(chat.basis, { ...folders, project });
@@ -2769,10 +2778,4 @@ function repositoriesOf(expert?: ExpertProfile, project?: ProjectProfile): Repos
   const names = new Set(chosen.map(({ name }) => name.toLowerCase()));
   const own = expert?.repositories ?? [];
   return [...chosen, ...own.filter(({ name }) => !names.has(name.toLowerCase()))];
-}
-
-/** What a request may read besides the folder that it works in */
-function readableFolders(expert?: ExpertProfile, project?: ProjectProfile): string[] {
-  const own = expert?.folders.flatMap(({ path }) => path ?? []) ?? [];
-  return project ? [...own, project.directory, ...project.folders] : own;
 }

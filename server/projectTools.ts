@@ -2,7 +2,8 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { localDay } from "../shared/days.ts";
 import { isDiagram } from "../shared/diagram.ts";
-import { ATTACHED } from "../shared/projects.ts";
+import { oneLine } from "../shared/plainText.ts";
+import { ATTACHED, nameOf, OUTSIDE, type ProjectFile } from "../shared/projects.ts";
 import { isDeck } from "../shared/slides.ts";
 import { normalize, wordsOf } from "../shared/words.ts";
 import type { Agent } from "./agent.ts";
@@ -32,6 +33,7 @@ const MAX_READ_LENGTH = 20_000;
 const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 const MAX_LISTED = { memory: 60, files: 30 };
 const MAX_ATTACHED = 30;
+const MAX_OUTSIDE = 60;
 
 const keepSchema = z.strictObject({
   kind: z.enum(["memory", "files"]),
@@ -55,6 +57,8 @@ const copySchema = keepSchema.extend({
     ),
 });
 
+type Change = Omit<z.infer<typeof copySchema>, "kind"> & Pick<Keeping, "kind">;
+
 type Keeper = {
   /** Expert id, or null for tsukibito */
   expert: string | null;
@@ -66,7 +70,39 @@ type Keeper = {
  * Lets everybody who works on a project keep something in it. The user isn't asked: it reaches only
  * later work on the same project, which needs permission for everything else, and the user sees it.
  */
-export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, directory }: Keeper): Tool {
+export function keepingTool(agent: Agent, { id }: ProjectProfile, keeper: Keeper): Tool {
+  const keep = keeperOf(agent, id, keeper);
+  const name = "save_to_project";
+  const description = `Keep something in the memory or files of this project${wishesOf(agent)}`;
+  return keeper.directory
+    ? tool(name, description, copySchema, keep)
+    : tool(name, description, keepSchema, keep);
+}
+
+/** The same for the results that belong to no project. They have no memory. */
+function keepingOutside(agent: Agent, keeper: Keeper): Tool {
+  const keep = keeperOf(agent, OUTSIDE, keeper);
+  const run = (input: Omit<Change, "kind">, call: ToolCall) => keep({ ...input, kind: "files" }, call);
+  const name = "save_result";
+  const description = `Keep a result for the user as a file: a report, table, spreadsheet, slides, diagram or page${wishesOf(agent)}`;
+  return keeper.directory
+    ? tool(name, description, copySchema.omit({ kind: true }), run, true)
+    : tool(name, description, keepSchema.omit({ kind: true }), run, true);
+}
+
+/** What a conversation outside of projects has to keep results, and to go on with those of others */
+export const outsideTools = (agent: Agent, keeper: Keeper): Tool[] => [
+  keepingOutside(agent, keeper),
+  readingOutside(agent, keeper),
+];
+
+function wishesOf(agent: Agent): string {
+  const { wishes } = agent.diagrams();
+  return wishes && `. In diagrams, the user wants: ${wishes}`;
+}
+
+/** What changes a file for whoever has the tool */
+function keeperOf(agent: Agent, id: string, { expert, directory }: Keeper) {
   const { projects } = agent;
 
   async function save(keeping: Keeping, notes: string[] = []): Promise<ToolOutput> {
@@ -101,7 +137,7 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
     return save({ ...keeping, content: { bytes }, origins, replace: true, updatedAt }, notes);
   }
 
-  async function change(input: z.infer<typeof copySchema>, chatId: string): Promise<ToolOutput> {
+  async function change(input: Change, chatId: string): Promise<ToolOutput> {
     const { kind, name, content, copy, part, replace = false } = input;
     const keeping = { kind, name, replace, chatId, expert };
     const find = async (place: string) => {
@@ -129,18 +165,20 @@ export function keepingTool(agent: Agent, { id }: ProjectProfile, { expert, dire
     return "Deleted";
   }
 
-  async function keep(input: z.infer<typeof copySchema>, { chatId }: ToolCall): Promise<ToolOutput> {
+  return async (input: Change, { chatId }: ToolCall): Promise<ToolOutput> => {
     const answer = await change(input, chatId);
     agent.noteOwnChange(chatId, `${input.kind}/${input.name}`);
     return answer;
-  }
-
-  const { wishes } = agent.diagrams();
-  const description = `Keep something in the memory or files of this project${wishes && `. In diagrams, the user wants: ${wishes}`}`;
-  return directory
-    ? tool("save_to_project", description, copySchema, keep)
-    : tool("save_to_project", description, keepSchema, keep);
+  };
 }
+
+const readSchema = z.strictObject({
+  file: z.string().optional().describe("Such as memory/tolerance.md"),
+  words: z.string().optional().describe("Only files, or pages of a PDF, with all of these words"),
+  formulas: z.boolean().optional().describe("Of a spreadsheet, instead of their results. Needed to change it"),
+  page: pageSchema.describe("Of a PDF"),
+  picture: pictureSchema.describe("Shows that page as it looks"),
+});
 
 /**
  * For tsukibito, which can't open files. Experts can, but not spreadsheets and PDFs, so for them it is `rare`.
@@ -165,14 +203,8 @@ export function readingTool(agent: Agent, { id }: ProjectProfile, rare = false):
   return tool(
     "read_from_project",
     "Read the memory, files and attachments of this project, also spreadsheets, PDFs, images. Without a file, lists them",
-    z.strictObject({
-      file: z.string().optional().describe("Such as memory/tolerance.md"),
-      words: z.string().optional().describe("Only files, or pages of a PDF, with all of these words"),
-      formulas: z.boolean().optional().describe("Of a spreadsheet, instead of their results. Needed to change it"),
-      page: pageSchema.describe("Of a PDF"),
-      picture: pictureSchema.describe("Shows that page as it looks"),
-    }),
-    async ({ file, words = "", formulas = false, page, picture }, call) => {
+    readSchema,
+    async ({ file, words = "", ...wish }, call) => {
       if (!file) {
         const wanted = wordsOf(words);
         const found = projects.files(id).filter(({ file, kind }) => {
@@ -183,10 +215,45 @@ export function readingTool(agent: Agent, { id }: ProjectProfile, rare = false):
         if (lines.length > 0) return lines.join("\n");
         return wanted.length > 0 ? "Nothing found" : "Nothing yet";
       }
-      return readProjectFile(agent, id, file, { formulas, page, words, picture }, call);
+      return readProjectFile(agent, id, file, { words, ...wish }, call);
     },
     rare,
   );
+}
+
+/** The same for the results that belong to no project. What was attached stays with its conversation. */
+function readingOutside(agent: Agent, { directory }: Keeper): Tool {
+  const { projects } = agent;
+
+  function list(words: string): string {
+    const wanted = wordsOf(words);
+    const found = projects.files(OUTSIDE).filter(({ file, title }) => {
+      const text = normalize(`${file}\n${title}`);
+      return wanted.every((word) => text.includes(word));
+    });
+    if (found.length === 0) return wanted.length > 0 ? "Nothing found" : "Nothing yet";
+    const more = found.length - MAX_OUTSIDE;
+    return [
+      // Whoever has a folder can open files, too.
+      ...(directory ? [`In ${projects.outside}, newest first:`] : []),
+      ...found.slice(0, MAX_OUTSIDE).map(describeResult),
+      ...(more > 0 ? [`- and ${more} older ones. Search them with words`] : []),
+    ].join("\n");
+  }
+
+  return tool(
+    "read_results",
+    "Read a result that was kept with save_result, also in another conversation, or list them all",
+    readSchema.extend({ file: z.string().optional().describe("Such as files/gaps.csv. None to list them") }),
+    ({ file, words = "", ...wish }, call) =>
+      file ? readProjectFile(agent, OUTSIDE, file, { words, ...wish }, call) : list(words),
+    true,
+  );
+}
+
+function describeResult({ file, title, updatedAt }: ProjectFile): string {
+  const about = [title !== nameOf(file) && oneLine(title), localDay(new Date(updatedAt))];
+  return `- ${file}: ${about.filter(Boolean).join(", ")}`;
 }
 
 type FileWish = { formulas?: boolean; page?: number; words?: string; picture?: boolean };

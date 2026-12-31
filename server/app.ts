@@ -516,6 +516,8 @@ export function createApp(host: Host, webRoot: string): Hono {
     return c.body(null, 204);
   });
 
+  app.get("/api/results", async (c) => c.json((await host.agent).projects.results()));
+
   app.get("/api/projects/:id/files", forReading("The files and notes of a project"), async (c) =>
     c.json((await host.agent).projects.files(c.req.param("id"))),
   );

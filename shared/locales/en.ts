@@ -245,6 +245,8 @@ export const en = {
     show_beside: "Looking for what to show",
     save_to_project: "Keeping something in the project",
     read_from_project: "Reading what the project keeps",
+    save_result: "Keeping a result",
+    read_results: "Looking through what was made before",
     find_requests: "Looking through past requests",
     read_request: "Looking through past requests",
     finish_request: "Summing up",
@@ -1046,6 +1048,7 @@ export const en = {
     talk: "Conversation",
     tasks: "Tasks",
     allRequests: "All requests",
+    results: "Results",
     week: "Look back",
     reviews: "Reviews",
     requests: "Requests",
@@ -1053,6 +1056,26 @@ export const en = {
     usage: "Usage",
     knowledge: "What it knows",
     settings: "Settings",
+  },
+
+  /** What the conversations have made, in all projects and outside of them */
+  results: {
+    search: "Search by name, conversation or expert",
+    place: "Place",
+    everywhere: "Everywhere",
+    outside: "Outside of projects",
+    kind: "Kind",
+    kinds: {
+      all: "All",
+      report: "Reports",
+      table: "Tables",
+      slides: "Slides",
+      diagram: "Diagrams",
+      page: "Pages",
+      other: "Others",
+    },
+    none: "There are no results yet. What tsukibito and the experts make, such as reports, tables and slides, comes here.",
+    notFound: "Nothing found",
   },
 
   /** What tsukibito shows of the app beside a conversation */

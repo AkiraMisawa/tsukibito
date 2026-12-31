@@ -10,6 +10,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import { addDays, localDay, mondayOf, toDate } from "../shared/days.ts";
 import { lookOf, readDiagram, usualLooks } from "../shared/diagram.ts";
 import { projectLink } from "../shared/places.ts";
+import { OUTSIDE } from "../shared/projects.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, talkWith, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
@@ -152,6 +153,22 @@ describe("tsukibito", () => {
     agent.projects.keep(project, { kind: "files", name: "pears.md", content: { text: file.text }, replace: false });
     const { reply } = await talkIn(project, undefined, about(projectLink(project, "files", "files/pears.md"), file.title, ask));
     expect(reply).toContain(shelf);
+    expect(asked).toEqual([]);
+  });
+
+  test("keeps what it has made, and goes on with it on another day", { tags: ["JUDGE-36"] }, async () => {
+    const { make, change, ask, weights } = messages.results;
+    const kept = () => agent.projects.files(OUTSIDE);
+    await talk(undefined, make);
+    expect(kept()).toHaveLength(1);
+    await talk(undefined, change);
+    expect(kept()).toMatchObject([{ version: 2 }]);
+    const path = agent.projects.locate(OUTSIDE, kept()[0]!.file);
+    const bytes = readFileSync(path);
+    const table = path.endsWith(".xlsx") ? await readSpreadsheet(bytes, false) : bytes.toString();
+    for (const weight of weights) expect(table).toMatch(weight);
+    await talk(undefined, ask);
+    expect(kept()).toHaveLength(1);
     expect(asked).toEqual([]);
   });
 

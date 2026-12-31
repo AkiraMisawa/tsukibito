@@ -28,6 +28,7 @@ import {
   pageLink,
   settingsFileLink,
   settingsLink,
+  resultsLink,
   tasksLink,
   usePlace,
   weekLink,
@@ -37,6 +38,7 @@ import {
 import { StatesContext, statesOf } from "./PullRequestIcon.tsx";
 import { RequestsPage } from "./RequestsPage.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
+import { ResultBeside, ResultsPage } from "./ResultsPage.tsx";
 import { ReviewsPage } from "./ReviewsPage.tsx";
 import { linkToExpert, Roster } from "./Roster.tsx";
 import { SettingsFile } from "./SettingsFile.tsx";
@@ -65,7 +67,7 @@ type Props = {
   onSettingsChange: (settings: SettingsView) => void;
 };
 
-const MANAGER_PAGES = ["tasks", "requests", "week", "reviews", "triggers", "usage"] as const;
+const MANAGER_PAGES = ["tasks", "requests", "results", "week", "reviews", "triggers", "usage"] as const;
 const EXPERT_PAGES = ["requests", "triggers", "knowledge", "settings"] as const;
 
 export function Workspace({ settings, onSettingsChange }: Props) {
@@ -145,7 +147,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
         { label: texts.tabs.talk, link: talk, current: !page },
         ...MANAGER_PAGES.map((each) => ({
           label: texts.tabs[each === "requests" ? "allRequests" : each],
-          link: each === "tasks" ? tasksLink() : each === "week" ? weekLink() : pageLink(each),
+          link: each === "tasks" ? tasksLink() : each === "week" ? weekLink() : each === "results" ? resultsLink : pageLink(each),
           current: each === page,
         })),
       ];
@@ -243,6 +245,7 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "requests") {
       return <RequestsPage chats={chats} projects={projects} onError={report} />;
     }
+    if (place.kind === "results") return <ResultsPage key={place.file ?? ""} file={place.file} overview={overview} />;
     if (place.kind === "reviews") {
       return (
         <ReviewsPage
@@ -434,6 +437,9 @@ export function Workspace({ settings, onSettingsChange }: Props) {
     if (place.kind === "project" && project) {
       if (place.view === "settings") return frame(undefined, renderProjectSettings(project, place.file));
       return <ProjectBeside key={project.id} project={project} view={place.view} file={place.file} {...common} />;
+    }
+    if (place.kind === "results" && place.file) {
+      return <ResultBeside key={place.file} file={place.file} overview={overview} frame={frame} />;
     }
     if (chat) return <TalkBeside key={chat.id} chat={chat} project={project} {...common} />;
     const gone = isLoaded && (

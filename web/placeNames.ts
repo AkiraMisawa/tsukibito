@@ -29,6 +29,8 @@ export function usePlaceNames({ chats, projects, tasks }: Overview): (place: Pla
         return tasks?.tasks.find(({ id }) => id === place.task)?.title ?? tabs.tasks;
       case "day":
         return shown.day(nameDay(place.day ?? today));
+      case "results":
+        return place.file ? nameFile(place.file) : tabs.results;
       case "requests":
         return tabs.allRequests;
       case "settings":

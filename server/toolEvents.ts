@@ -32,7 +32,7 @@ export class ToolEvents {
   readonly #starts = new Set<string>();
   /** The running calls of show_trials */
   readonly #trials = new Set<string>();
-  /** The running calls of save_to_project */
+  /** The running calls of save_to_project and save_result */
   readonly #savings = new Set<string>();
   /** The running calls of manage_tasks */
   readonly #tasks = new Set<string>();
@@ -70,7 +70,7 @@ export class ToolEvents {
     if (tool === "open_repository" || tool === "ask_for_access") this.#openings.add(id);
     if (tool === "start_web_app" || tool === "use_browser") this.#starts.add(id);
     if (tool === "show_trials") this.#trials.add(id);
-    if (tool === "save_to_project") this.#savings.add(id);
+    if (tool === "save_to_project" || tool === "save_result") this.#savings.add(id);
     if (tool === "manage_tasks") this.#tasks.add(id);
     if (tool === "operate_app") this.#operations.add(id);
     if (tool === "show_beside") this.#showings.add(id);

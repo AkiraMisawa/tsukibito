@@ -286,15 +286,17 @@ function describeRecall({ ids, day, said, answered, files }: Recall): string[] {
 /** No name of a file contains one of these. */
 const BETWEEN_FILES = "|";
 const BEFORE_VERSION = ":";
+/** Stands after the version of what belongs to no project */
+const IS_OUTSIDE = ":outside";
 
 function listSaved(files: SavedFile[]): string {
-  return files.map(({ file, version }) => file + BEFORE_VERSION + version).join(BETWEEN_FILES);
+  return files.map(({ file, version, outside }) => file + BEFORE_VERSION + version + (outside ? IS_OUTSIDE : "")).join(BETWEEN_FILES);
 }
 
 function readSaved(list: string): SavedFile[] {
   return list.split(BETWEEN_FILES).map((each) => {
     const [file = "", version] = each.split(BEFORE_VERSION);
-    return { file, version: Number(version) };
+    return { file, version: Number(version), ...(each.endsWith(IS_OUTSIDE) && { outside: true }) };
   });
 }
 

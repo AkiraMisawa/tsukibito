@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import type { Brief } from "../shared/brief.ts";
@@ -56,6 +57,8 @@ type Props = {
   activity: string | null;
   /** Who wrote the first message, if not the user. For work that started by itself, what started it */
   opening: Person | { event: string } | null;
+  /** Called when the user presses something, before a link leads them away. */
+  onFollow: (event: MouseEvent) => void;
   /** Shows a request to an expert */
   renderRequest: (message: Message) => ReactNode;
   /** Shows what an expert has answered */
@@ -110,7 +113,7 @@ export type Placed = {
 };
 
 export function Messages(props: Props) {
-  const { place, named, inPane, person, running, activity, opening, questions, children } = props;
+  const { place, named, onFollow, inPane, person, running, activity, opening, questions, children } = props;
   const { renderRequest, renderResult, renderFile, renderOpened, renderTrials } = props;
   const { renderSteps, renderConditions, renderEdits, renderAppEdits, renderShown, renderBrief, renderNotes } = props;
   const { queue, queueNote, onTakeBack, onKeep, sent, placed, onEarlier } = props;
@@ -327,7 +330,7 @@ export function Messages(props: Props) {
   return (
     <NamedFilesContext value={named}>
       <Frame ref={scroller} className="messages" onScroll={noticeScroll}>
-        <div className="column" aria-live="polite" ref={content}>
+        <div className="column" aria-live="polite" ref={content} onClickCapture={onFollow}>
           {onEarlier && (
             <p className="earlier">
               <button type="button" className="plain" onClick={showEarlier}>

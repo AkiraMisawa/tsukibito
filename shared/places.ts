@@ -2,6 +2,7 @@
 import type { ChatSummary } from "./chat.ts";
 import { isDay } from "./days.ts";
 import type { NoteRef } from "./notes.ts";
+import { OUTSIDE } from "./projects.ts";
 
 const PAGES = [
   "requests",
@@ -33,6 +34,8 @@ export type Place =
   | { kind: "expert"; id: string; tab: ExpertTab; file?: string }
   /** `file` is the open one of what the project keeps, the open part of its settings, or see `givenLink` and `noteLink` */
   | { kind: "project"; id: string; view: ProjectView; file?: string }
+  /** The results of all conversations, or `file`, one that belongs to no project */
+  | { kind: "results"; file?: string }
   /** `task` is the id of the open one */
   | { kind: "tasks"; view: TasksView; task?: string }
   /** `day` is one of the week. This week without it */
@@ -46,6 +49,7 @@ export type Place =
 const EXPERT = "expert";
 const PROJECT = "project";
 const NEW_PROJECT = "new-project";
+const RESULTS = "results";
 const TASKS = "tasks";
 const WEEK = "week";
 const DAY = "day";
@@ -76,12 +80,19 @@ export const weekLink = (day?: string) => `#${[WEEK, ...(day ? [day] : [])].join
 export const dayLink = (day?: string) => `#${[DAY, ...(day ? [day] : [])].join("/")}`;
 export const chatLink = (id: string) => `#${id}`;
 
+/** What belongs to no project has only its name in the address. */
+const RESULT = "files/";
+export const resultsLink = `#${RESULTS}`;
+export const resultLink = (file: string) => `${resultsLink}/${encodeURIComponent(file.slice(RESULT.length))}`;
+
 /** Without a tab, a new request to the expert */
 export function expertLink(id: string, tab: ExpertTab = "talk", file?: string): string {
   return linkTo(EXPERT, id, tab, file);
 }
 
+/** Also for what belongs to no project, with `OUTSIDE` as the id */
 export function projectLink(id: string, view: ProjectView = "talk", file?: string): string {
+  if (id === OUTSIDE) return file ? resultLink(file) : resultsLink;
   return linkTo(PROJECT, id, view, file);
 }
 
@@ -111,7 +122,7 @@ export function isPageLink(link: string): boolean {
   if (!link.startsWith("#")) return false;
   const [kind = "", id] = link.slice(1).split("/");
   if (kind === EXPERT || kind === PROJECT) return !!id;
-  return [...PAGES, SETTINGS, TASKS, WEEK, DAY, NEW_PROJECT].some((page) => page === kind);
+  return [...PAGES, SETTINGS, TASKS, WEEK, DAY, NEW_PROJECT, RESULTS].some((page) => page === kind);
 }
 
 /** Whether a page can stand beside a conversation. Those to begin something new are conversations themselves */
@@ -136,6 +147,11 @@ export function readPlace(address: string): Place {
     return { kind, json, setting: parts[json ? 1 : 0] };
   }
   if (kind === NEW_PROJECT) return { kind, from: parts[0] };
+  if (kind === RESULTS) {
+    // Models know it by its whole path.
+    const name = parts.map(decodeURIComponent).join("/").replace(RESULT, "");
+    return { kind, file: name ? RESULT + name : undefined };
+  }
   if (kind === TASKS) {
     return { kind, view: TASK_VIEWS.find((each) => each === parts[0]) ?? "list", task: parts[1] };
   }

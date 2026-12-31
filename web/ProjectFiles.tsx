@@ -33,7 +33,7 @@ const OUTSIDE_INTERVAL_MS = 5000;
 const ORDERS = ["newest", "name", "largest"] as const;
 
 /** Loads something now and then, and again when asked to. undefined while it loads */
-function useFresh<T>(fetch: () => Promise<T>, interval: number) {
+export function useFresh<T>(fetch: () => Promise<T>, interval: number) {
   const [found, setFound] = useState<T>();
   const asked = useRef(0);
   const answered = useRef(0);
@@ -58,12 +58,10 @@ function useFresh<T>(fetch: () => Promise<T>, interval: number) {
   return [found, reload] as const;
 }
 
-/** What a project keeps, and a way to look again at once. undefined while it loads. */
-export function useProjectFiles(project: string) {
-  return useFresh<ProjectFile[]>(
-    useCallback(() => fetchProjectFiles(project), [project]),
-    REFRESH_INTERVAL_MS,
-  );
+/** What a project keeps, and a way to look again at once. undefined while it loads, or without a project. */
+export function useProjectFiles(project: string | null) {
+  const fetch = useCallback(async () => (project === null ? undefined : fetchProjectFiles(project)), [project]);
+  return useFresh<ProjectFile[] | undefined>(fetch, REFRESH_INTERVAL_MS);
 }
 
 /** How the user looks at the files. It stays while they read one of them. */

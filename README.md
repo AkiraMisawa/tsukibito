@@ -96,6 +96,14 @@ You don't have to look for the right project first. tsukibito knows which ones t
 
 What experts answer overnight is waiting for you where the conversation is now. In the "…" menu you can move a day or a topic to a project, or delete it.
 
+### Results
+
+Ask for a report, a table, slides, a diagram or a page, and it is kept as a file, also outside of projects. A card in the conversation opens it beside, where you read it, rewrite it, bring back an earlier version or hand it over, as [in a project](#projects). In a later conversation you go on with it: "add a column to the table of yesterday". It stays when you delete the conversation.
+
+**Results** lists what all conversations have made, in your projects and outside of them, newest first. Choose a kind or a project, or search by name, conversation or expert.
+
+Outside of projects, tsukibito and all experts can read these results. Those of a project stay with the project.
+
 ### See something without looking for it
 
 Say what you want to see, such as "Show me the thing about the pears" or "What have I spent this month? Show me". It opens beside the conversation: a file, a request, a task, a note of an expert, or a page of the app such as the usage, the week or the plan of a day. You can work there as on its own page, go back, and close it with Esc.
@@ -197,7 +205,7 @@ For small questions tsukibito looks into the knowledge of all experts and past c
 
 An expert writes down what took work to find out and what only people know, such as which file holds which figure. What one look into a file shows stays out. The index of the knowledge is sent with every request, so before it gets too long, the expert is told to make room in it.
 
-An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code and what a project keeps.
+An expert can write only to its own `knowledge/` and `skills/`, and asks before it does. The exceptions are code, what a project keeps, and [results](#results).
 
 Below a reply you see which knowledge and skills were read for it, with the face of the expert they belong to. If an expert has written something down, it says so there, and you can undo it. Both come from what the app has seen the model do, so they use no tokens. Whether what was read mattered for the answer, the app can't know.
 
@@ -273,7 +281,7 @@ Ask for slides when you have to convince others. The expert writes only what the
 
 To give a result to somebody who doesn't have the app, press **Hand over**. A text in Markdown becomes a Word file, in which others can go on with its texts, tables and charts, or a page that every browser opens, with its charts as pictures. Slides become a PowerPoint file, in which they look as they do here and everything can be changed, or a PDF. A CSV becomes an Excel file with the same values, and a diagram a picture. None of this costs tokens. Save it, or put it into a shared folder. The settings name that folder (`handOverFolder`). They can also name a template for PowerPoint and one for Word, such as those of your company (`templates`): the files then have its layouts, colours, fonts, headers and footers.
 
-The experts write to a project without asking you, because the others go on with it. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
+The experts write to a project, and results outside of projects, without asking you, because others go on with them. Nothing else is written without a question, and the page says who wrote what, and in which request. Look into the memory from time to time, as you would with the notes of a colleague: a wrong one misleads everybody who works on the project. Under **Memory** in the settings of a project you rewrite or delete a note, which spends no tokens, or tell tsukibito in words what is wrong. There you also see about how many tokens the project adds to each conversation and request.
 
 A project is a folder in `~/.tsukibito/projects`, which you can also edit by hand:
 
@@ -675,7 +683,7 @@ Behind a proxy, set `HTTPS_PROXY`, and `NO_PROXY` for the servers that are reach
 
 ### Where things are kept
 
-Settings, conversations, attached files, requests, projects, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once. An attached file is there once, however many conversations have it, and goes away with the last of them.
+Settings, conversations, attached files, requests, projects, results outside of them, tasks, addresses of calendars and part of the sign-in are in `~/.tsukibito`. Set the environment variable `TSUKIBITO_HOME` to another folder to switch all of them at once. An attached file is there once, however many conversations have it, and goes away with the last of them.
 
 What you have typed but not sent or saved stays while you look at another page. What is new, such as a message or a project, also stays over a restart, in the browser and without attached files.
 

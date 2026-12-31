@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canBeFile, splitLines, type FileBeside, type NamedFile, type NamedFiles } from "../shared/namedFiles.ts";
-import { nameOf } from "../shared/projects.ts";
+import { nameOf, OUTSIDE } from "../shared/projects.ts";
 import type { Agent } from "./agent.ts";
 import { binaryType, PDF, type Attachment } from "./attachments.ts";
 import { UserError } from "./errors.ts";
@@ -53,8 +53,10 @@ export function show({ bytes, ...facts }: Opened): FileBeside {
 function finder(agent: Agent, outside: Outside, chatId: string) {
   const { attachments, experts, projects, requests } = agent;
   const project = projects.of(chatId);
-  const directory = project === undefined ? undefined : projects.get(project).directory;
-  const files = project === undefined ? [] : projects.files(project);
+  /** Where its results are kept */
+  const place = project ?? OUTSIDE;
+  const directory = project === undefined ? projects.outside : projects.get(project).directory;
+  const files = projects.files(place);
   const attached = attachments.of(chatId);
   const sent = project === undefined ? [] : agent.sentTo(project);
   const own = project === undefined ? [] : attachments.among([chatId]);
@@ -68,7 +70,7 @@ function finder(agent: Agent, outside: Outside, chatId: string) {
   const copies = agent.copiesNear(chatId);
 
   function findKept(name: string, path: string | null): Found | null {
-    const inProject = (file: string): Found => ({ kind: "project", project: project!, file });
+    const inProject = (file: string): Found => ({ kind: "project", project: place, file });
     const same = sent.find(({ file }) => file === name) ?? own.find(({ file }) => nameOf(file) === name);
     if (same) return inProject(same.file);
     const upload = attached.find((file) => file.name === name || attachments.pathOf(file) === path);
@@ -76,10 +78,8 @@ function finder(agent: Agent, outside: Outside, chatId: string) {
       const shared = own.find(({ file }) => nameOf(file) === upload.name);
       return shared ? inProject(shared.file) : { kind: "beside", from: upload };
     }
-    if (directory !== undefined) {
-      const route = path === null ? name.replaceAll("\\", "/").replace(/^\.\//, "") : toRoute(directory, path);
-      if (files.some(({ file }) => file === route)) return inProject(route!);
-    }
+    const route = path === null ? name.replaceAll("\\", "/").replace(/^\.\//, "") : toRoute(directory, path);
+    if (files.some(({ file }) => file === route)) return inProject(route!);
     const note = expert && noteAt(expert.directory, path ?? name);
     if (note && statSync(join(expert.directory, note), { throwIfNoEntry: false })?.isFile()) {
       return { kind: "note", expert: expert.id, file: note };
