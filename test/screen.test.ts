@@ -892,6 +892,21 @@ test(
   },
 );
 
+test("a link works as soon as it is on the screen", { tags: ["SCREEN-31"] }, async () => {
+  // It is pressed in the moment in which the app has drawn it.
+  await page.addInitScript(() => {
+    const press = () => {
+      const link = document.querySelector<HTMLAnchorElement>('nav a[href="#settings"]');
+      if (link) observer.disconnect();
+      link?.click();
+    };
+    const observer = new MutationObserver(press);
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await open();
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+});
+
 test("a number opens an entry of the list", { tags: ["SCREEN-12"] }, async () => {
   for (const [id, name] of [["stock", "Stock"], ["sales", "Sales"]] as const) addExpert(id, name);
   await post("/api/projects", { name: "Move the stock" });

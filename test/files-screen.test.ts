@@ -2,7 +2,8 @@ import { rmSync, utimesSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, test } from "vitest";
 import type { Project, ProjectDraft, ProjectFile } from "../shared/projects.ts";
-import { message, open, page, person, readyToSend } from "./browser.ts";
+import { givenLink } from "../web/place.ts";
+import { message, open, page, paste, person, readyToSend } from "./browser.ts";
 import { dragFiles } from "./dragging.ts";
 import { addExpert, addGivenFolder, write } from "./folders.ts";
 import { get, host, post } from "./harness.ts";
@@ -23,6 +24,15 @@ const search = () => pane().getByRole("searchbox", { name: "Find a file" });
 const readProject = async () => (await get<Project[]>("/api/projects"))[0]!;
 const readFiles = async (id: string) =>
   (await get<ProjectFile[]>(`/api/projects/${id}/files`)).map(({ file, version }) => `${file} ${version}`);
+
+const parts = () => pane().locator("[data-line] span[style]");
+/** What has a colour of its own in the code that is open */
+const coloured = () =>
+  parts().evaluateAll((all) =>
+    all
+      .filter((part) => getComputedStyle(part).color !== getComputedStyle(part.closest("[data-line]")!).color)
+      .map((part) => part.textContent!.trim()),
+  );
 
 /** Picks something from the menu of a row. */
 async function pick(name: string, ...items: string[]) {
@@ -240,6 +250,83 @@ test("the user looks into a folder that the project uses in place", { tags: ["PR
   await pane().getByRole("alert").getByText("isn't there now").waitFor();
   await page.evaluate(() => dispatchEvent(new Event("focus")));
   await pane().locator(".notice:not(.error)").getByText("isn't there now").waitFor();
+});
+
+test("code has numbers and colours wherever the project has it", { tags: ["PROJ-65", "PROJ-49"] }, async () => {
+  const CODE = "def count(boxes):\n    # All of them\n\n    return sum(boxes)\n";
+  const given = addGivenFolder();
+  const id = await begin({ folders: [dirname(given("count.py", CODE))] });
+  const { projects } = await host.agent;
+  projects.keep(id, { kind: "files", name: "add.py", content: { text: CODE.replaceAll("count", "add") }, replace: false });
+  const numbers = () => pane().locator("[data-column-number]").allInnerTexts();
+  const back = () => pane().getByRole("link", { name: "Back" }).click();
+
+  await rows().getByRole("link", { name: /^given-/ }).click();
+  await row("count.py").getByRole("link").click();
+  await expect.poll(coloured).toEqual(expect.arrayContaining(["def", "count", "# All of them", "return", "sum"]));
+  expect((await numbers()).slice(0, 4)).toEqual(["1", "2", "3", "4"]);
+  await back();
+
+  await page.locator(".composer input[type=file]").setInputFiles({ name: "sent.py", mimeType: "", buffer: Buffer.from(CODE) });
+  await message().fill("Is it right?");
+  await readyToSend();
+  await message().press("Enter");
+  // Until then, the page still goes to the new conversation.
+  await page.getByRole("main").getByText("Certainly", { exact: true }).waitFor();
+  await page.evaluate((to) => void (location.hash = to), `project/${id}/files`);
+  await search().fill("sent.py");
+  await row("sent.py").getByRole("link").click();
+  await expect.poll(coloured).toEqual(expect.arrayContaining(["def", "return"]));
+  await back();
+  await search().fill("");
+
+  await row("add.py").getByRole("link").click();
+  await expect.poll(coloured).toEqual(expect.arrayContaining(["def", "return"]));
+  await parts().getByText("add", { exact: true }).dblclick();
+  const offer = page.getByTitle("Add to message");
+  await expect.poll(() => offer.innerText()).toContain("add.py: add");
+  await message().click();
+  // The browser forgets what was marked, but the user still sees it.
+  const marked = () => page.evaluate(() => [...(CSS.highlights.get("offered") ?? [])].map(String));
+  expect(await marked()).toEqual(["add"]);
+  await offer.click();
+  await expect.poll(() => page.locator(".composer .file").allInnerTexts()).toEqual([expect.stringContaining("add.py: add")]);
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await button("Copy as shown").click();
+  await button("Copied").waitFor();
+  const { html, text } = await paste();
+  expect(text).toBe(CODE.replaceAll("count", "add"));
+  expect(html).toMatch(/<pre [^>]*>def add\(boxes\):\n {4}# All of them\n\n {4}return sum\(boxes\)\n<\/pre>/);
+});
+
+test("code has the colours that fit the name of its file", { tags: ["PROJ-65"] }, async () => {
+  const given = addGivenFolder();
+  const solution = `# Visual Studio Version 17
+VisualStudioVersion = 17.8.1
+Project("{9A19}") = "Stock", "Stock.csproj", "{0B5E}"
+EndProject
+Global
+\tGlobalSection(SolutionProperties) = preSolution
+\t\tHideSolutionNode = FALSE
+\tEndGlobalSection
+EndGlobal
+`;
+  /** What each has, and which parts of it stand out there. The library takes some of the names for another language. */
+  const files: [name: string, text: string, parts: string[]][] = [
+    ["Stock.csproj", "<Project>\n  <!-- Newest -->\n</Project>\n", ["Project", "<!-- Newest -->"]],
+    ["Stock.sln", solution, ["# Visual Studio Version 17", "17.8.1", "Project", '"Stock"', "SolutionProperties", "FALSE", "EndGlobal"]],
+    ["Page.razor", "@code {\n  private int boxes;\n}\n", ["private", "int"]],
+    ["count.m", "function n = count(boxes)\n  % All of them\n  n = sum(boxes);\nend\n", ["function", "% All of them"]],
+    ["Boxes.cls", "Private Sub Count()\n  ' All of them\nEnd Sub\n", ["Private Sub", "' All of them"]],
+    ["count.ipynb", '{ "cells": [], "nbformat": 4 }\n', ["4"]],
+  ];
+  const paths = files.map(([name, text]) => given(name, text));
+  const id = await begin({ folders: [dirname(paths[0]!)] });
+  for (const [index, [name, , parts]] of files.entries()) {
+    await page.evaluate((to) => void (location.hash = to), givenLink(id, paths[index]!));
+    await expect.poll(coloured, { message: name }).toEqual(expect.arrayContaining(parts));
+  }
 });
 
 test("the user pins files by a button or by dragging them", { tags: ["PROJ-51"] }, async () => {
