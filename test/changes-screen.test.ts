@@ -142,33 +142,40 @@ test("the user adds lines to a message", { tags: ["DEV-34", "PROJ-41"] }, async 
   await page.route("**/assets/python-*.js", (route) => hasColours.promise.then(() => route.continue()));
   await show(id);
   await opener().click();
-  const add = pane().getByRole("button", { name: "Add to message" });
+  const begin = pane().getByRole("button", { name: "Write about this line" });
+  /** Adds the lines of the button without a note */
+  const add = async () => {
+    await begin.click();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => message().evaluate((field) => field === document.activeElement)).toBe(true);
+  };
   const row = (text: string) => part("price.py").getByText(text, { exact: true });
   const marked = () => part("price.py").locator("[data-line][data-selected-line]");
   /** Pulls the button of a line to another one */
   const pull = async (from: Locator, to: Locator) => {
     await from.hover();
-    await add.hover();
+    await begin.hover();
     await page.mouse.down();
     await to.hover();
     await expect.poll(() => marked().count()).toBeGreaterThan(1);
     await page.mouse.up();
+    await page.keyboard.press("Enter");
     await expect.poll(() => marked().count()).toBe(0);
   };
   await row("line six").hover();
   // It stays under a pointer that rests when the lines are drawn again, here with their colours.
-  await add.waitFor();
+  await begin.waitFor();
   hasColours.resolve();
   await expect.poll(() => part("price.py").locator("[data-line] span[style]").count()).toBeGreaterThan(0);
-  await add.click();
+  await add();
   const added = () => page.locator("footer .part-name").allInnerTexts();
   await expect.poll(added).toEqual(["price.py 7: line six"]);
   // The same doesn't come twice.
-  await add.click();
+  await add();
   await pull(row("line 7"), row("added"));
   await expect.poll(added).toEqual(["price.py 7: line six", "price.py 6–8: added line 6 line six line 7"]);
   await row("line 6").hover();
-  await add.click();
+  await add();
   await pane().getByRole("button", { name: "Side by side" }).click();
   await expect.poll(() => part("price.py").locator("[data-code]").count()).toBe(2);
   // From what there is now to what was there before

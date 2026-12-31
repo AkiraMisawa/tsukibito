@@ -763,6 +763,11 @@ export async function dropCondition(chatId: string, condition: string): Promise<
   await send("DELETE", `/api/chats/${chatId}/conditions/${condition}`);
 }
 
+/** Takes a note on lines away, with its answer. */
+export async function putAwayNote(chatId: string, note: string): Promise<void> {
+  await send("DELETE", `/api/chats/${chatId}/line-notes/${note}`);
+}
+
 export async function finishRequest(chatId: string): Promise<void> {
   await send("POST", `/api/chats/${chatId}/finish`);
 }

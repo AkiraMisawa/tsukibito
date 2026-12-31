@@ -67,6 +67,10 @@ export type LinesPart = {
   gone?: true;
   /** The lines, each behind a "+" if it is new, a "-" if it is gone, or a space */
   text: string;
+  /** What the user says about just these lines */
+  note?: string;
+  /** The number of that note once it is sent. See `LineNote` */
+  id?: number;
 };
 
 export type AddedPart = FilePart | PagePart | LinesPart;

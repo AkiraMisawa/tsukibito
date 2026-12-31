@@ -216,6 +216,7 @@ export const en = {
     use_browser: "Using the browser",
     show_trials: "Listing what it has tried",
     verify_condition: "Showing what it has verified",
+    answer_note: "Answering your notes",
     ask_about_conditions: "Asking how to verify the rest",
     propose_change: "Preparing the pull request",
     read_feedback: "Reading what others say about the pull request",
@@ -478,7 +479,32 @@ export const en = {
     of: (count: number) => `of ${count}`,
     goTo: "Number of a change to go to",
     /** What the keys do in the differences */
-    keys: { move: "Line", take: "Several", add: "Add to message", next: "Next change", number: "Number", seen: "Seen", back: "Back" },
+    keys: { move: "Line", take: "Several", note: "Write a note", next: "Next change", number: "Number", seen: "Seen", back: "Back" },
+  },
+
+  /** What the user says about lines of a change */
+  notes: {
+    /** `lines` is such as "price.py 8–13" */
+    on: (lines: string) => `Note on ${lines}`,
+    /** On the button of a line */
+    begin: "Write about this line",
+    placeholder: "What to change there, or what you want to know",
+    keep: "Keep",
+    cancel: "Cancel",
+    hint: (keys: string) => `Enter keeps it, ${keys} sends it`,
+    more: "Anything else? You can also send only the notes",
+    unsent: "Not sent yet",
+    edit: "Edit",
+    delete: "Delete",
+    working: "Being looked at",
+    open: "No answer yet",
+    yours: "Your note",
+    changed: "Changed.",
+    unchanged: "Not changed.",
+    reply: "Write again",
+    putAway: "Put away",
+    lost: "It was about these lines:",
+    count: (count: number) => (count === 1 ? "1 note" : `${count} notes`),
   },
 
   /** Questions with choices */

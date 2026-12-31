@@ -17,6 +17,7 @@ import { describeGraph, downloadCsv, graphSchema } from "./graphs.ts";
 import type { GraphData } from "./graphStore.ts";
 import { askingTool } from "./inquiries.ts";
 import { findKnowledge, readKnowledge } from "./knowledge.ts";
+import { lineNoteTool } from "./lineNoteTool.ts";
 import type { ProjectProfile } from "./projects.ts";
 import { keepingTool, readingTool } from "./projectTools.ts";
 import { commentsTool, pullRequestTools } from "./pullRequestTools.ts";
@@ -284,6 +285,7 @@ export function requestTools(
     ...(workspace
       ? [
           ...conditionTools(agent, id, others.map((other) => other.id), asker === undefined),
+          lineNoteTool(agent),
           ...repositoryTools(agent, repositories, workspace.id),
           ...webAppTools(agent, repositories, workspace),
           ...pullRequestTools(agent),

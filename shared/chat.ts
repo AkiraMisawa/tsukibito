@@ -4,6 +4,7 @@ import type { ConditionList, Verification } from "./conditions.ts";
 import type { Effort } from "./effort.ts";
 import type { Graph } from "./graph.ts";
 import type { AddedPart, Inquiry, Quote, Reply } from "./inquiries.ts";
+import type { LineNote } from "./lineNotes.ts";
 import type { JudgedHere, StoppedStep, Target } from "./permissions.ts";
 import type { ReplyNotes } from "./notes.ts";
 import type { AppAction, AppEdit } from "./operations.ts";
@@ -407,6 +408,8 @@ export type ChatState = {
   judged: JudgedHere;
   /** What has to hold before the work of a request counts as done, also of work that is over */
   conditions: ConditionList[];
+  /** What the user has said about lines of its changes, until they put it away */
+  lineNotes: LineNote[];
   /** null if nothing is open there */
   browser: BrowserView | null;
   /**
@@ -437,6 +440,7 @@ export type ChatEvent =
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
   | { type: "conditions"; conditions: ConditionList[] }
+  | { type: "lineNotes"; lineNotes: LineNote[] }
   | { type: "browser"; browser: BrowserView | null }
   | { type: "changes"; changes: ChangedCopy[] }
   | { type: "finished" };
@@ -632,6 +636,7 @@ export const emptyChat: ChatState = {
   kept: 0,
   judged: { passed: 0, stopped: 0, open: [] },
   conditions: [],
+  lineNotes: [],
   browser: null,
   changes: null,
   resumesAt: null,
@@ -681,6 +686,8 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
       return { ...state, judged: event.judged };
     case "conditions":
       return { ...state, conditions: event.conditions };
+    case "lineNotes":
+      return { ...state, lineNotes: event.lineNotes };
     case "browser":
       return { ...state, browser: event.browser };
     case "changes":

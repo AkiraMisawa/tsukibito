@@ -87,6 +87,7 @@ const CLOSED = {
     "POST /api/chats/:id/conditions",
     "PUT /api/chats/:id/conditions/:condition",
     "DELETE /api/chats/:id/conditions/:condition",
+    "DELETE /api/chats/:id/line-notes/:note",
   ],
   "Changes nothing, and only the screen needs it": ["POST /api/chats/:id/named-files"],
   "Would break off the reply that does it": ["POST /api/projects/:id/restart"],
@@ -152,7 +153,7 @@ test("the user can read everything that a card says", { tags: ["OP-8"] }, async 
   const fields = [...(await catalogue()).matchAll(/[{,(] ?(\w+)\??: |[?&](\w+)=/g)].map(([, sent, asked]) => sent ?? asked!);
   const unnamed = new Set(fields.filter((field) => !(field in en.operations.given)));
   // Only the app needs the time. The others are parts of what is attached, and of a month to look at.
-  expect([...unnamed].sort()).toEqual(["at", "change", "data", "gone", "lines", "month", "page", "sheet", "updatedAt"]);
+  expect([...unnamed].sort()).toEqual(["at", "change", "data", "gone", "lines", "month", "note", "page", "sheet", "updatedAt"]);
   // What nothing is called by any more
   expect(Object.keys(en.operations.given).filter((name) => !fields.includes(name))).toEqual([]);
   const known = await catalogue();

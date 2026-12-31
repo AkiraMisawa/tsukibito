@@ -16,6 +16,7 @@ import { Chat } from "../server/chat.ts";
 import type { Session } from "../server/engine.ts";
 import type { Judge, Judgement } from "../server/judge.ts";
 import { Conditions } from "../server/conditions.ts";
+import { LineNotes } from "../server/lineNotes.ts";
 import { JudgedSteps } from "../server/judgedSteps.ts";
 import { Offers } from "../server/offers.ts";
 import type { Verdict } from "../server/permissions.ts";
@@ -266,6 +267,7 @@ function openStub(change: Partial<Session> = {}, options: Partial<ChatOptions> =
     judged,
     offers: new Offers(join(home, "offers.json"), judged, permissions),
     conditions: new Conditions(new Requests(join(home, "requests.json")), () => {}),
+    lineNotes: new LineNotes(new Requests(join(home, "requests.json")), () => {}),
     onOpened: () => {},
     // Only the user decides.
     judge: { active: false } as Judge,

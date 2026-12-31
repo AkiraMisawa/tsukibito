@@ -1,13 +1,14 @@
 import { parseDiffFromFile, processFile, type SelectedLineRange } from "@pierre/diffs";
 import { FileDiff, type FileDiffProps } from "@pierre/diffs/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ChangedFile, ChangedText, Compared } from "../shared/chat.ts";
 import { showUnseen } from "../shared/unseen.ts";
 import { fetchTexts } from "./api.ts";
-import { rootOf } from "./differenceLines.ts";
+import { findLines, isShown, rootOf } from "./differenceLines.ts";
 import { LOOK, useLibraryTexts } from "./differenceLook.ts";
 import { useTexts } from "./language.ts";
 import { Unseen } from "./Unseen.tsx";
+import type { ShownNote } from "./useNotes.ts";
 
 type Props = {
   chatId: string;
@@ -29,15 +30,21 @@ type Props = {
   /** Called with each new version, once it is on the screen, and with the one before */
   onVersion: (before: string | undefined, after: string) => void;
   onAdd: (lines: SelectedLineRange) => void;
+  /** What the user says about lines of this file */
+  notes: ShownNote[];
+  /** Which of them is being written, so that its lines are marked */
+  writing: string | undefined;
+  /** `isLost` means that its lines aren't there any more, or that nobody sees them. */
+  renderNote: (note: ShownNote, isLost: boolean) => ReactNode;
   onError: (error: unknown) => void;
 };
 
 /** What is different in a file. Stays as it is until the next version has loaded */
 export default function CodeDifference(props: Props) {
-  const { chatId, repository, file, split, withoutSpaces, since, onError } = props;
+  const { chatId, repository, file, split, withoutSpaces, since, notes, renderNote, onError } = props;
   const latest = useRef(props);
   latest.current = props;
-  const { changes: texts, parts } = useTexts();
+  const { changes: texts, notes: noteTexts } = useTexts();
   const { path } = file;
   const { before: first = null, after = null } = file.texts ?? {};
   const before = since === undefined ? first : since;
@@ -90,8 +97,25 @@ export default function CodeDifference(props: Props) {
     return { ...processFile(`--- a\n+++ b\n${texts!.hunks}`, { cacheKey, oldFile, newFile })!, name: path, prevName: undefined };
   }, [shown, path]);
 
+  const places = new Map(notes.map(({ id, lines }) => [id, shown?.texts && difference ? findLines(lines, shown.texts) : null]));
+  const at = places.get(props.writing ?? "");
+  const written = useMemo(() => at ?? null, [at?.side, at?.start, at?.end]);
+  const placed = notes.filter(({ id }) => places.get(id));
+  const annotations = placed.map(({ id }) => ({ side: places.get(id)!.side, lineNumber: places.get(id)!.end, metadata: id }));
+  /** The library draws everything again when they are new. */
+  const lineAnnotations = useMemo(() => annotations, [JSON.stringify(annotations)]);
+  /** Notes on lines that the library hides */
+  const [hidden, setHidden] = useState("");
+  const findHidden = useRef<() => void>(null!);
+  findHidden.current = () => {
+    const away = placed.filter(({ id }) => !isShown(box.current, places.get(id)!));
+    if (box.current) setHidden(away.map(({ id }) => id).join(" "));
+  };
+  useLayoutEffect(() => findHidden.current());
+  const lost = notes.filter(({ id }) => !places.get(id) || hidden.split(" ").includes(id));
+
   // The library draws everything again when one of these is new.
-  const options = useMemo<FileDiffProps<undefined, undefined>["options"]>(
+  const options = useMemo<FileDiffProps<string, undefined>["options"]>(
     () => ({
       ...LOOK,
       diffStyle: split ? "split" : "unified",
@@ -104,6 +128,7 @@ export default function CodeDifference(props: Props) {
       onGutterUtilityClick: (range) => latest.current.onAdd(range),
       onPostRender: (_, __, phase) => {
         if (phase === "unmount") return;
+        findHidden.current();
         latest.current.onDrawn(true);
         if (pointer.current && !buttonIn(box.current)) moveAgain(box.current, pointer.current);
       },
@@ -118,6 +143,9 @@ export default function CodeDifference(props: Props) {
     <>
       {(isOnlySpaces || !difference) && <p className="dim">{isOnlySpaces ? texts.onlySpaces : texts.sameText}</p>}
       <Unseen before={shown.texts.before ?? ""} after={shown.texts.after ?? ""} />
+      {lost.map((note) => (
+        <Fragment key={note.id}>{renderNote(note, true)}</Fragment>
+      ))}
       {difference && (
         <div
           ref={box}
@@ -125,11 +153,20 @@ export default function CodeDifference(props: Props) {
             pointer.current = nativeEvent;
             // The library gives it no name.
             const button = buttonIn(box.current);
-            if (button) button.title = parts.add;
+            if (button) button.title = noteTexts.begin;
           }}
           onPointerLeave={() => (pointer.current = null)}
         >
-          <FileDiff fileDiff={difference} selectedLines={pulled ?? props.marked} options={options} />
+          <FileDiff
+            fileDiff={difference}
+            selectedLines={pulled ?? props.marked ?? written}
+            options={options}
+            lineAnnotations={lineAnnotations}
+            renderAnnotation={({ metadata: id }) => {
+              const note = notes.find((note) => note.id === id);
+              return note && !lost.includes(note) && <Fragment key={id}>{renderNote(note, places.get(id)?.isOther === true)}</Fragment>;
+            }}
+          />
         </div>
       )}
     </>

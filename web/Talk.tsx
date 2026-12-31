@@ -229,7 +229,8 @@ export function Talk(props: TalkProps) {
    */
   const place =
     isOngoing && !draft ? "ongoing" : (chatId ?? project?.id ?? ["new", expertId, draft].filter(Boolean).join(" "));
-  const { about, change, add, takeOut, drop } = useAbout(place);
+  const aboutIt = useAbout(place);
+  const { about, change, add, takeOut, drop } = aboutIt;
   // The answer of an expert needs a conversation to come to.
   const receiver = chatId ? receiverOf(about) : null;
   /** What stands beside the conversation. Undefined until the user has chosen */
@@ -246,6 +247,10 @@ export function Talk(props: TalkProps) {
   useEffect(() => {
     if (signIn && hasBrowser) setBeside("browser");
   }, [signIn?.id]);
+  /** The same whenever they send it from the note that they have just written */
+  const [sendOn, setSendOn] = useState<object | null>(null);
+  /** The note that the user wants to see among the changes */
+  const [sought, setSought] = useState<{ note: string } | null>(null);
   /** Set anew whenever the user has said what the message is about, and goes on in the text */
   const [aim, setAim] = useState<{ proposal?: string } | null>(null);
 
@@ -269,6 +274,7 @@ export function Talk(props: TalkProps) {
   useEffect(() => () => correcting.current?.abort(), []);
   /** Whether the app tries first to do itself what the message says */
   const corrects = project !== undefined && !about.said && diagramPartsOf(about) !== null;
+  const hasNotes = about.parts.some(({ note }) => note);
   const alike = useAlike(project?.id, files, chats, about.parts);
   /** What stood beside the conversation last */
   const [lastBeside, setLastBeside] = useState<Beside>("changes");
@@ -852,6 +858,7 @@ export function Talk(props: TalkProps) {
   const made = (threads.get(chatId ?? "")?.request ?? request)?.pullRequests ?? [];
 
   function placeholder() {
+    if (hasNotes) return texts.notes.more;
     if (about.said) {
       const { name, isFormer } = about.said;
       return texts.replies.replyTo(isFormer ? person.name : about.direct ? name : people().name);
@@ -1248,6 +1255,8 @@ export function Talk(props: TalkProps) {
             onSend={submit}
             focusOn={aim}
             proposal={aim?.proposal}
+            sendOn={sendOn}
+            saysMore={hasNotes}
             about={
               <PartList
                 parts={about.parts}
@@ -1258,6 +1267,10 @@ export function Talk(props: TalkProps) {
                   setAim({});
                 }}
                 onRemove={takeOut}
+                onOpen={({ note }) => {
+                  openChanges(false);
+                  setSought({ note: note!.id });
+                }}
               >
                 {!about.said && (receiverLine ?? (corrects && <p className="receiver dim small">{texts.replies.corrects(null)}</p>))}
               </PartList>
@@ -1313,7 +1326,11 @@ export function Talk(props: TalkProps) {
           running={chat.running}
           written={written}
           entersAtOnce={entersAtOnce}
+          message={aboutIt}
+          lineNotes={chat.lineNotes}
+          sought={sought}
           onAdd={addPart}
+          onSend={() => setSendOn({})}
           onLeave={() => setAim({})}
           onClose={() => setBeside(null)}
           onError={report}

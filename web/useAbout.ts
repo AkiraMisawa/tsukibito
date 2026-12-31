@@ -25,6 +25,15 @@ export function useAbout(place: string) {
     add(...parts: Part[]) {
       set((now) => ({ ...now, parts: parts.reduce((all, part) => (isIn(all, part) ? all : [...all, part]), now.parts) }));
     },
+    /** Adds a note on lines, or puts it in the place of the one before. Without a text, there is none. */
+    write(part: Part) {
+      const isOther = ({ note }: Part) => note?.id !== part.note!.id;
+      set((now) => {
+        const index = now.parts.findIndex((other) => !isOther(other));
+        if (!part.note!.text.trim()) return { ...now, parts: now.parts.filter(isOther) };
+        return { ...now, parts: index === -1 ? [...now.parts, part] : now.parts.with(index, part) };
+      });
+    },
     /** The user begins with who gets it again, once there is nothing left to be about. */
     takeOut(part: Part) {
       set(({ said, parts, direct }) => {
