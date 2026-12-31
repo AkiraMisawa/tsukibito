@@ -1893,6 +1893,7 @@ export const en = {
     handOver: {
       title: "Hand over",
       save: (name: string) => `Save ${name}`,
+      asDocument: "For Word. Texts, tables and charts can be changed there",
       asPage: "Opens in every browser, with its tables",
       asWorkbook: "For Excel, with the exact numbers",
       asPicture: "Looks as it does here, on a light ground",
@@ -2044,6 +2045,7 @@ export const en = {
   figure: {
     failed: (title: string, reason: string) => `Could not show "${title}": ${reason}`,
     savedAt: (time: string) => `, ${time}`,
+    firstRows: (shown: number, all: number) => `. The first ${shown} of ${all} rows`,
     newer: (files: string) => `The text is older than what it shows from ${files}.`,
     renew: "Have the text updated",
     request: (files: string) => `The numbers in ${files} have changed. Bring the text of the report in line with them.`,

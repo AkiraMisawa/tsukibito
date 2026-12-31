@@ -8,7 +8,7 @@ const LOOKS = [
 /** The light colours of the style sheet. Whoever gets the picture reads it on a light ground */
 const ON_LIGHT = "color-scheme:light;--ex-chart-text:#17191c;--ex-chart-colour-0:#257de0;--ex-chart-colour-1:#00b894";
 /** Pixels of the picture for one on the screen, so that it is sharp in print, too */
-const SCALE = 2;
+export const SCALE = 2;
 /** Around the title of a diagram, and its size */
 const TITLE = { edge: 8, size: 16 };
 const ANCHORS: Record<string, CanvasTextAlign> = { start: "left", middle: "center", end: "right" };
@@ -30,7 +30,7 @@ async function drawChart(chart: Element): Promise<void> {
   keep(chart, canvas);
 }
 
-/** The whole diagram with its title, also what the user has to scroll to */
+/** The whole diagram, also what the user has to scroll to, with its title if that stands nowhere else */
 export async function drawDiagram(diagram: HTMLElement): Promise<HTMLCanvasElement> {
   const drawing = takeOut(diagram, "svg");
   const { x, y, width, height } = drawing.viewBox.baseVal;
@@ -39,19 +39,22 @@ export async function drawDiagram(diagram: HTMLElement): Promise<HTMLCanvasEleme
   for (const text of texts) text.remove();
   const image = await toImage(drawing, width, height);
 
-  const title = diagram.dataset.title!;
+  const { title } = diagram.dataset;
   const { edge, size } = TITLE;
   const font = `600 ${size}px ${getComputedStyle(diagram).fontFamily}`;
   const ruler = document.createElement("canvas").getContext("2d")!;
   ruler.font = font;
-  const head = size + 2 * edge;
-  const { canvas, pen } = begin(Math.max(width, Math.ceil(ruler.measureText(title).width) + 2 * edge), head + height);
+  const head = title ? size + 2 * edge : 0;
+  const titled = title ? Math.ceil(ruler.measureText(title).width) + 2 * edge : 0;
+  const { canvas, pen } = begin(Math.max(width, titled), head + height);
   pen.fillStyle = "#fff";
   pen.fillRect(0, 0, canvas.width, canvas.height);
   pen.drawImage(image, 0, head, width, height);
-  pen.font = font;
-  pen.fillStyle = "#17191c";
-  pen.fillText(title, -x, edge + size * 0.85);
+  if (title) {
+    pen.font = font;
+    pen.fillStyle = "#17191c";
+    pen.fillText(title, -x, edge + size * 0.85);
+  }
   pen.translate(-x, head - y);
   for (const text of texts) {
     const { style } = text;
@@ -62,6 +65,9 @@ export async function drawDiagram(diagram: HTMLElement): Promise<HTMLCanvasEleme
   }
   return canvas;
 }
+
+export const toPng = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), "image/png"));
 
 function begin(width: number, height: number) {
   const canvas = document.createElement("canvas");

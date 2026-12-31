@@ -2,8 +2,9 @@ import type { ChartDefinition } from "@ex-grid/chart";
 import { useContext, useEffect, useState } from "react";
 import { toChart, toGraph } from "../shared/figures.ts";
 import { defineGraph } from "../shared/graph.ts";
+import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
-import { fetchFigure, toProblem } from "./api.ts";
+import { fetchFigure, toProblem, type FigurePlace } from "./api.ts";
 import { FigureContext } from "./figures.ts";
 import { useTexts } from "./language.ts";
 
@@ -14,36 +15,37 @@ type Loaded = {
   failures: string[];
 };
 
-/** Reads the charts in the parts of a diagram. Where the app shows no figures, there are none. */
+/** The charts in the parts of a diagram. Where the app shows no figures, there are none. */
 export function usePartCharts(addresses: string[]): Loaded {
-  const allTexts = useTexts();
+  const texts = useTexts();
   const shown = useContext(FigureContext);
   const [loaded, setLoaded] = useState<Loaded>({ charts: new Map(), failures: [] });
-  const wanted = [...new Set(addresses)];
 
   useEffect(() => {
     if (!shown) return;
     let current = true;
-    const { project, file, at } = shown;
-    const failures: string[] = [];
-    const load = async (address: string): Promise<[string, ChartDefinition][]> => {
-      const figure = toChart(address, file);
-      try {
-        if (!figure) throw new Error(allTexts.project.diagram.noTable);
-        const data = await fetchFigure(project, file, address, at);
-        return [[address, await defineGraph(toGraph(data, figure.chart))]];
-      } catch (error) {
-        failures.push(allTexts.figure.failed(address, explain(allTexts, toProblem(error))));
-        return [];
-      }
-    };
-    void Promise.all(wanted.map(load)).then((charts) => {
-      if (current) setLoaded({ charts: new Map(charts.flat()), failures });
-    });
+    void readPartCharts(addresses, shown, texts).then((loaded) => current && setLoaded(loaded));
     return () => {
       current = false;
     };
-  }, [shown?.project, shown?.file, shown?.at, shown?.stamp, wanted.join("\n")]);
+  }, [shown?.project, shown?.file, shown?.at, shown?.stamp, addresses.join("\n")]);
 
   return loaded;
+}
+
+/** Reads the charts in the parts of a diagram. `place` is that of the diagram */
+export async function readPartCharts(addresses: string[], place: FigurePlace, texts: Texts): Promise<Loaded> {
+  const failures: string[] = [];
+  const read = async (address: string): Promise<[string, ChartDefinition][]> => {
+    const figure = toChart(address, place.file);
+    try {
+      if (!figure) throw new Error(texts.project.diagram.noTable);
+      return [[address, await defineGraph(toGraph(await fetchFigure(address, place), figure.chart))]];
+    } catch (error) {
+      failures.push(texts.figure.failed(address, explain(texts, toProblem(error))));
+      return [];
+    }
+  };
+  const charts = await Promise.all([...new Set(addresses)].map(read));
+  return { charts: new Map(charts.flat()), failures };
 }

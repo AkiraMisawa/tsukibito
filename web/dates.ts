@@ -8,6 +8,10 @@ export function formatMoment(iso: string, language: string): string {
   return date.toLocaleString(language, { ...DAY, ...time });
 }
 
+/** With the day and the year, for what others may read later */
+export const formatExactly = (iso: string, language: string) =>
+  new Date(iso).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
+
 /** For example 12/25, with the year if it is another one */
 export function formatDay(iso: string, language: string): string {
   const date = new Date(iso);

@@ -103,9 +103,10 @@ To decide differently, write a new decision that says in its context what has ch
 | [The app keeps attached files, and conversations share them](0040-the-app-keeps-attached-files-and-conversations-share-them.md) | server/attachments.ts, server/attachmentTool.ts, FILE-3, FILE-4, FILE-5 |
 | [A pause also begins a new part of the conversation with tsukibito](0042-a-pause-also-begins-a-new-part-of-the-conversation-with-tsukibito.md) | server/ongoing.ts, CHAT-15, CHAT-16, CHAT-17, CHAT-20 |
 | [On Linux, a script unpacks the app for one user](0043-on-linux-a-script-unpacks-the-app-for-one-user.md) | desktop/install.sh, desktop/entries.ts, desktop/pack.ts, APP-1 |
-| [A diagram is a text that the app draws](0045-a-diagram-is-a-text-that-the-app-draws.md) | shared/diagram.ts, web/diagramLayout.ts, web/DiagramView.tsx, server/diagrams.ts, PROJ-55, PROJ-57 |
+| [A diagram is a text that the app draws](0045-a-diagram-is-a-text-that-the-app-draws.md) | shared/diagram.ts, web/diagramLayout.ts, web/DiagramDrawing.tsx, web/DiagramView.tsx, server/diagrams.ts, PROJ-55, PROJ-57 |
 | [Work counts as done only with evidence that the app has kept](0046-work-counts-as-done-only-with-evidence-that-the-app-has-kept.md) | server/conditions.ts, server/evidence.ts, server/conditionTools.ts, DEV-39, DEV-41, DEV-44, DEV-49 |
 | [Whoever works on a request can offer a change of the app](0047-whoever-works-on-a-request-can-offer-a-change-of-the-app.md) | server/appDesk.ts, server/appActions.ts, shared/operations.ts, OP-1, OP-2, OP-3, OP-4, OP-5, OP-8, OP-11 |
+| [The app writes files for Office itself](0048-the-app-writes-files-for-office-itself.md) | web/office/, PROJ-67 |
 
 ## Replaced
 

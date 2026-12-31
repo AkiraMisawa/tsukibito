@@ -1,6 +1,6 @@
 ---
 date: 2026-12-30
-governs: [shared/diagram.ts, web/diagramLayout.ts, web/DiagramView.tsx, server/diagrams.ts, PROJ-55, PROJ-57]
+governs: [shared/diagram.ts, web/diagramLayout.ts, web/DiagramDrawing.tsx, web/DiagramView.tsx, server/diagrams.ts, PROJ-55, PROJ-57]
 ---
 
 # A diagram is a text that the app draws
