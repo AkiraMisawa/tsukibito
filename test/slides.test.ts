@@ -4,6 +4,7 @@ import { placeSlide, wordsIn, type Placed } from "../shared/slidePlaces.ts";
 import { readSlides } from "../shared/slides.ts";
 import { commonRange, toSlideChart } from "../web/slideCharts.ts";
 import type { SlideFigure } from "../web/slideFigures.ts";
+import { JAPANESE_HEADINGS } from "./multilingual.ts";
 
 const DECK = `# The desk is green again
 For risk management
@@ -64,6 +65,20 @@ test("each heading begins a slide, and everything has its place on it", { tags: 
     ["table"],
   ]);
   expect(slides.some(({ isTooMuch }) => isTooMuch)).toBe(false);
+});
+
+test.each([
+  ["between two words", ["Before the change goes live, both sides", "have to use the same market data every day"], " "],
+  ["at a comma in Japanese", JAPANESE_HEADINGS.comma, ""],
+  ["after a particle in Japanese", JAPANESE_HEADINGS.particle, ""],
+])("a heading that needs two lines breaks %s", { tags: ["PROJ-68"] }, (_, lines, between) => {
+  expect(read(`## ${lines.join(between)}\n\nText`).map(({ slide }) => wordsIn(slide.title.children))).toEqual([lines.join("\n")]);
+});
+
+test("a heading stays as it is where nothing is gained by breaking it", { tags: ["PROJ-68"] }, () => {
+  const headings = ["Short", "Threelines ".repeat(20).trim(), "Oneword".repeat(10)];
+  const titles = read(headings.map((heading) => `## ${heading}`).join("\n\n")).map(({ slide }) => wordsIn(slide.title.children));
+  expect(titles).toEqual(headings);
 });
 
 const LISTS = "- One thing\n- Another one\n  - with something below it\n- And a last one";
