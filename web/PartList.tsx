@@ -1,12 +1,15 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useTexts } from "./language.ts";
 import { isIn, Offer, readable, type Part } from "./parts.ts";
+import type { Pointed } from "./usePointed.ts";
 
 const NOTHING = new Offer();
 
 type Props = {
   parts: Part[];
   offer?: Offer;
+  /** What stands beside the conversation */
+  pointed: Pointed;
   /** What is called like one of the parts elsewhere, for the user to add all of it at once */
   alike: Part[];
   onAdd: (...parts: Part[]) => void;
@@ -18,11 +21,12 @@ type Props = {
 };
 
 /** What the user has added to the message from files of the project, and what they could add */
-export function PartList({ parts, offer = NOTHING, alike, onAdd, onRemove, onOpen, children }: Props) {
+export function PartList({ parts, offer = NOTHING, pointed, alike, onAdd, onRemove, onOpen, children }: Props) {
   const texts = useTexts().parts;
   const offered = useSyncExternalStore(offer.subscribe, offer.get)?.();
   return (
     <>
+      <PointedPart pointed={pointed} />
       {parts.map((part, index) => (
         <li key={index} className="file part" title={part.lines ? part.text : readable(part.text)}>
           {part.note ? (
@@ -59,6 +63,32 @@ export function PartList({ parts, offer = NOTHING, alike, onAdd, onRemove, onOpe
       )}
       {children && <li>{children}</li>}
     </>
+  );
+}
+
+/** Shows what the user can call "this", and lets them take it out or put it back. */
+function PointedPart({ pointed: { offer, read, isAdded, add, takeOut } }: { pointed: Pointed }) {
+  const texts = useTexts().parts;
+  useSyncExternalStore(offer.subscribe, offer.get);
+  const part = read();
+  if (!part) return null;
+  if (!isAdded(part)) {
+    return (
+      <li>
+        <button type="button" className="file part offer" title={texts.add} onClick={add}>
+          <span aria-hidden="true">＋</span>
+          <PartName part={part} />
+        </button>
+      </li>
+    );
+  }
+  return (
+    <li className="file part pointed" title={texts.pointed}>
+      <PartName part={part} />
+      <button type="button" aria-label={texts.remove(part.file.title)} onClick={takeOut}>
+        ×
+      </button>
+    </li>
   );
 }
 

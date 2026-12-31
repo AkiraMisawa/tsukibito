@@ -147,6 +147,7 @@ import { useCaughtUp } from "./useCaughtUp.ts";
 import { emptyOverview, type Overview } from "./useOverview.ts";
 import { useFormer } from "./useFormer.ts";
 import { useShortcut } from "./useShortcut.ts";
+import { usePointed } from "./usePointed.ts";
 import { useKeptState } from "./useWayBack.ts";
 import { useWritten } from "./useWritten.ts";
 import { VerifiedCount } from "./VerifiedCount.tsx";
@@ -263,6 +264,12 @@ export function Talk(props: TalkProps) {
   const conditionId = beside && typeof beside === "object" && "condition" in beside ? beside.condition : undefined;
   const openFile = beside && typeof beside === "object" && "file" in beside ? beside.file : undefined;
   const openPage = pageIn(beside);
+  const pointed = usePointed(!!(openFile || openPage));
+  /** `hasCovered` is whether it stood over the conversation. */
+  function closeOpen(hasCovered: boolean) {
+    pointed.close(hasCovered);
+    setBeside(null);
+  }
   const nameOfPlace = usePlaceNames(overview);
   // Where there is room, whoever hasn't closed it sees at once what the agent opens.
   if (beside === undefined && !inPane && hasBrowser && browser?.tabs.some(({ page }) => page)) setBeside("browser");
@@ -451,16 +458,21 @@ export function Talk(props: TalkProps) {
   async function pass(text: string, files: File[], about: About): Promise<boolean> {
     const { said, parts, direct } = about;
     const receiver = chatId ? receiverOf(about) : null;
+    const isStraight = receiver !== null && direct;
+    // An expert who gets an answer straight doesn't know what is open here.
+    const all = [...(isStraight ? [] : pointed.added), ...parts.map(toAddedPart)];
     const message = {
       text,
       quote: said ? toQuote(said, direct) : undefined,
-      parts: parts.length > 0 ? parts.map(toAddedPart) : undefined,
+      parts: all.length > 0 ? all : undefined,
     };
-    const isSent =
-      receiver && direct
-        ? await act(() => replyTo(receiver.request, chatId!, message, files))
-        : await send(message, files);
-    if (isSent) drop(about);
+    const isSent = isStraight
+      ? await act(() => replyTo(receiver.request, chatId!, message, files))
+      : await send(message, files);
+    if (isSent) {
+      drop(about);
+      pointed.drop();
+    }
     return isSent;
   }
 
@@ -1316,7 +1328,9 @@ export function Talk(props: TalkProps) {
             about={
               <PartList
                 parts={about.parts}
-                offer={props.offer}
+                // It covers what the page has open there.
+                offer={openPage ? undefined : props.offer}
+                pointed={pointed}
                 alike={alike}
                 onAdd={(...parts) => {
                   add(...parts);
@@ -1418,15 +1432,17 @@ export function Talk(props: TalkProps) {
           key={`${openFile.chat} ${openFile.name}`}
           file={openFile}
           stamp={named.stamp}
-          onClose={() => setBeside(null)}
+          offer={pointed.offer}
+          onClose={closeOpen}
         />
       )}
       {openPage && (
         <ShownPane
           page={openPage}
           nameOf={nameOfPlace}
+          offer={pointed.offer}
           onChange={(page) => setBeside({ page })}
-          onClose={() => setBeside(null)}
+          onClose={closeOpen}
         />
       )}
       {beside === "checks" && (

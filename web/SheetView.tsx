@@ -13,6 +13,7 @@ import { ownCopies, type ReadCells } from "./copying.ts";
 import { useGridFont } from "./gridFont.ts";
 import { useLanguage, useTexts } from "./language.ts";
 import { Origins } from "./Origins.tsx";
+import { useSelect } from "./pointing.ts";
 import { copySheet, readCells } from "./sheetCopying.ts";
 import { SheetSaver } from "./sheetSaver.ts";
 
@@ -65,7 +66,8 @@ const isWritable = (file: string) => file.split("/").length === 2;
 
 /** A spreadsheet to work with. What the user changes is saved at once. */
 export default function SheetView(props: Props) {
-  const { project, file, earlier, updatedAt, hasOrigins, own, onSelect, onChange, onError } = props;
+  const { project, file, earlier, updatedAt, hasOrigins, own, onChange, onError } = props;
+  const onSelect = useSelect(props.onSelect)!;
   const allTexts = useTexts();
   const texts = allTexts.project.sheet;
   const isJapanese = useLanguage() === "ja";

@@ -2,13 +2,14 @@ import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
-import { describeAsked } from "../server/appMessages.ts";
+import { describeAsked, withAbout } from "../server/appMessages.ts";
 import { toUpload } from "../server/attachments.ts";
 import { projectSchema } from "../server/projects.ts";
 import { readSpreadsheet } from "../server/spreadsheets.ts";
 import type { ChatSummary } from "../shared/chat.ts";
 import { addDays, localDay, mondayOf, toDate } from "../shared/days.ts";
 import { lookOf, readDiagram, usualLooks } from "../shared/diagram.ts";
+import { projectLink } from "../shared/places.ts";
 import { JAPANESE, JAPANESE_ANSWERS, JAPANESE_DIAGRAMS, JAPANESE_MESSAGES as messages } from "../test/multilingual.ts";
 import { addProject, addTask, agent, answered, correct, doTask, home, host, judge, type Outcome, readAnswer, talk, talkIn, talkWith, tasks } from "./app.ts";
 import { commands, steps } from "./steps.ts";
@@ -133,6 +134,24 @@ describe("tsukibito", () => {
     const { reply } = await talk(undefined, ask);
     expect(reply).toContain(labels.conclusion.slice(0, 2));
     expect(shown().filter(([, opens]) => opens)).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("knows what \"this\" is", { tags: ["JUDGE-35"] }, async () => {
+    const { later, file, ask, shelf } = messages.open;
+    const about = (open: string, title: string, text: string) => withAbout({ text, parts: [{ open, title }] });
+    const [limit, curve] = [addTask(messages.todo.limit), addTask(messages.todo.curve)];
+    onTestFinished(() => [limit, curve].forEach((id) => tasks.delete(id)));
+    const before = structuredClone(tasks.get(curve));
+    await talk(undefined, about(`#tasks/list/${limit}`, messages.todo.limit, later));
+    const { day } = tasks.get(limit);
+    expect(day && toDate(day).getDay()).toBe(4);
+    expect(tasks.get(curve)).toEqual(before);
+
+    const project = addProject("Pears");
+    agent.projects.keep(project, { kind: "files", name: "pears.md", content: { text: file.text }, replace: false });
+    const { reply } = await talkIn(project, undefined, about(projectLink(project, "files", "files/pears.md"), file.title, ask));
+    expect(reply).toContain(shelf);
     expect(asked).toEqual([]);
   });
 

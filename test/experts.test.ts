@@ -5,7 +5,7 @@ import { expect, test, vi } from "vitest";
 import type { ChatState, ChatSummary, Expert } from "../shared/chat.ts";
 import type { Note } from "../shared/notes.ts";
 import { write } from "./folders.ts";
-import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, settle, watchUntil } from "./harness.ts";
+import { app, azure, changeSetting, createChat, FIRST, get, home, ORIGIN, post, restartWith, settle, toolResults, watchUntil } from "./harness.ts";
 
 const MANAGER = JSON.stringify(`You are "tsukibito"`).slice(1, -1);
 const EXPERT = JSON.stringify(`You are "Stock keeper"`).slice(1, -1);
@@ -37,12 +37,6 @@ async function requestThat(matches: (chat: ChatSummary) => boolean): Promise<Cha
     if (found) return found;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-}
-
-/** What the tools returned to the model in the latest conversation */
-function toolResults(): string[] {
-  const input = azure.requests.at(-1)!.body.input as { type?: string; output?: string }[];
-  return input.filter(({ type }) => type === "function_call_output").map(({ output }) => output!);
 }
 
 const sentTo = (who: string) => azure.requests.filter(({ body }) => JSON.stringify(body).includes(who));

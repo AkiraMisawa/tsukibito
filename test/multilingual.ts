@@ -112,6 +112,13 @@ export const JAPANESE_MESSAGES = {
     later: "うーん、やっぱそれ今日じゃなくていいや。金曜とかで。",
     done: "差がどうこうってほうは、もう片付いた。",
   },
+  /** What the user says while `todo.limit` is open, and then a file */
+  open: {
+    later: "これ、木曜に回しといて。",
+    file: { title: "西倉庫の梨", text: "# 西倉庫の梨\n\n24箱が棚B7に置かれたまま、登録されていない。" },
+    ask: "これ、結局どの棚の話？",
+    shelf: "B7",
+  },
   code: {
     round: "価格の端数処理を直して。0.5は切り上げで。テストも通しておいて。",
     question: "端数処理は、どのファイルでやっている?",

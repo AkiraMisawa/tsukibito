@@ -476,6 +476,7 @@ export const ja: Texts = {
   parts: {
     add: "メッセージに添える",
     remove: (name) => `${name} をメッセージから外す`,
+    pointed: "開いているので、「これ」で通じます",
     alike: (names, diagrams) => `ほかの${diagrams}つの図の ${names.join("、")}`,
     count: (count) => `${count}つをメッセージに添えました`,
     write: "直したいことを書く",

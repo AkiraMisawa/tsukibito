@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { PageNews } from "../shared/pages.ts";
 import type { ReadCells } from "./copying.ts";
 import { useTexts } from "./language.ts";
+import { useSelect } from "./pointing.ts";
 
 const MAX_PROBLEMS = 3;
 const MAX_PROBLEM_LENGTH = 200;
@@ -14,7 +15,8 @@ type Props = {
 };
 
 /** A web page that an expert has written. It runs in a frame from which it reaches nothing */
-export function PageView({ address, title, onSelect }: Props) {
+export function PageView({ address, title, onSelect: own }: Props) {
+  const onSelect = useSelect(own)!;
   const texts = useTexts().project.page;
   const frame = useRef<HTMLIFrameElement>(null);
   const [problems, setProblems] = useState<string[]>([]);

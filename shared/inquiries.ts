@@ -73,7 +73,16 @@ export type LinesPart = {
   id?: number;
 };
 
-export type AddedPart = FilePart | PagePart | LinesPart;
+/** What stands beside the conversation while the user writes, which they can call "this" */
+export type OpenPart = {
+  /** Its address in the app, such as "#usage", or the name of a file */
+  open: string;
+  title: string;
+  /** What is selected in it. Not set if nothing is */
+  text?: string;
+};
+
+export type AddedPart = FilePart | PagePart | LinesPart | OpenPart;
 
 /** What the user has said to an expert in a conversation of tsukibito */
 export type Reply = { text: string; quote?: Quote; parts?: AddedPart[] };

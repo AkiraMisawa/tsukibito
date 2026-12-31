@@ -7,7 +7,7 @@ const OFFERED = "offered";
 
 type Options = {
   offer: Offer;
-  /** The file. null if nothing in it can be added now */
+  /** The file, or a page of the app. null if nothing in it can be added now */
   place: Pick<Part, "file" | "writer"> | null;
   /** The text in which the user can mark words */
   text: string | null | undefined;

@@ -69,6 +69,13 @@ export class TaskDesk {
     ].join("\n");
   }
 
+  /** All that is known about a task, also what was written about it */
+  read(id: string): string {
+    const { title, asker, due, dueTime, minutes, day, doneAt, source } = this.#from.tasks.get(id);
+    const known = { id: shortId(id), title, asker, due, dueTime, minutes, day, doneAt, source };
+    return JSON.stringify(known, (_, value: unknown) => (value === null || value === "" ? undefined : value));
+  }
+
   /** Changes everything or nothing. `project` is where new tasks belong. */
   async change(wishes: Wish[], project: string | null): Promise<{ text: string; edits: TaskEdit[] }> {
     const { tasks, leave } = this.#from;
@@ -116,7 +123,7 @@ export class TaskDesk {
 
   /** Throws if it isn't clear which one is meant, because only the user can say that. */
   #find(name: string): Task {
-    const byId = this.#from.tasks.list().tasks.filter(({ id }) => shortId(id) === name);
+    const byId = this.#from.tasks.list().tasks.filter(({ id }) => shortId(id) === name || id === name);
     if (byId.length === 1) return byId[0]!;
     const words = wordsOf(name);
     const found = this.#open().filter(({ title, asker }) => {

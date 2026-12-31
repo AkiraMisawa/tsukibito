@@ -30,7 +30,7 @@ export type AddPart = (part: Part | null, proposal?: string) => void;
 export type Writer = { name: string; request: string };
 
 /** Enough to find the place. The expert can read the rest in the file */
-const PART_LENGTH = 300;
+export const PART_LENGTH = 300;
 
 /** Whoever corrects a file has to find the place, so the marks of Markdown stay. */
 export function toAddedPart({ file, at, lines, gone, note, text }: Part): AddedPart {

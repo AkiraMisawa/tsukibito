@@ -159,3 +159,9 @@ export async function watchUntil(id: string, done: (state: ChatState) => boolean
     }
   }
 }
+
+/** What the tools returned to the model in the latest conversation */
+export function toolResults(): string[] {
+  const input = azure.requests.at(-1)!.body.input as { type?: string; output?: string }[];
+  return input.filter(({ type }) => type === "function_call_output").map(({ output }) => output!);
+}
