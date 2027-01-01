@@ -44,8 +44,8 @@ export function isBeforeEnd(sent: string): boolean {
 }
 
 /**
- * Has the model go on with a reply that was cut off by the end of the app, a pause of the project, or
- * a usage limit. `again` means that it has had this message already and hasn't answered.
+ * Has the model go on with a reply that was cut off by the end of the app, a pause of the project, a
+ * usage limit, or an outage. `again` means that it has had this message already and hasn't answered.
  */
 export function resume(sent: string, again: boolean): string {
   if (again) return '<from-app kind="resume">\nGo on.\n</from-app>';

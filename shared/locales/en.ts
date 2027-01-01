@@ -1133,7 +1133,7 @@ export const en = {
       forget_solution: "Forget what has helped with a stopped command",
       forget_known_way: "Forget how a condition was verified",
       correct_file: "Correct a file or a note of a project",
-      retry_request: "Go on with a request without waiting for the limit to end",
+      retry_request: "Go on with a request without waiting for its next try",
       pass_comments: "Have an expert begin with new comments and checks",
       change_review: "Change the summary of a review",
       add_comment: "Add a comment to a review",
@@ -1178,7 +1178,7 @@ export const en = {
       project: "Project",
       quote: "Reply to",
       repositories: "Repositories",
-      resumeAfterLimit: "Goes on after a limit",
+      resumeAfterLimit: "Goes on after a limit or an outage",
       side: "Side",
       size: "Size of the text",
       starts: "Begins at once",
@@ -1541,7 +1541,9 @@ export const en = {
     queued: (expert: string) => `${expert} begins as soon as another request has ended.`,
     paused: (expert: string) => `${expert} goes on when the project does.`,
     limited: (expert: string) => `${expert} waits for the end of a usage limit, and then goes on.`,
+    cutOff: (expert: string) => `${expert} gets no answer from the model, and goes on once it does.`,
     resumesAt: (time: string) => `A usage limit is reached. The next try is at ${time}.`,
+    triesAgainAt: (time: string) => `The model doesn't answer. The next try is at ${time}.`,
     retry: "Try now",
     giveUp: "Give up",
     noExperts: "There are no experts yet. They take care of one kind of work and remember what they learn.",
@@ -1680,6 +1682,7 @@ export const en = {
       stopped: "Stopped. It goes on when you write to it.",
       queued: "Begins as soon as another thread has ended",
       limited: "Goes on once a usage limit is over",
+      cutOff: "Goes on once the model answers again",
       paused: "Goes on when the project does",
       tidy: (title: string) => `Put "${title}" away`,
       reopen: (title: string) => `Get "${title}" back`,
@@ -1985,8 +1988,8 @@ export const en = {
       effortLabel: "Effort of tsukibito",
     },
     resumeAfterLimit: {
-      name: "Go on when a usage limit is over",
-      hint: "A reply that a limit breaks off then goes on by itself. Your Claude plan says when that is. Otherwise the app tries again after a minute, and then less and less often.",
+      name: "Go on by itself after a limit or an outage",
+      hint: "That is when a usage limit breaks off a reply, or the model doesn't answer. Your Claude plan says when its limit is over. Otherwise the app tries again after a minute, and then less and less often.",
     },
     requestModel: {
       name: "Requests",
@@ -2617,6 +2620,10 @@ export const en = {
       startAtLogin: {
         title: "Start at login",
         help: "Whether the desktop app starts without its window when you log in. Applies after a restart.",
+      },
+      keepAwake: {
+        title: "Stay awake during work",
+        help: "While experts are at work, the desktop app keeps the computer from going to sleep by itself. The screen still turns off, and closing the lid still puts it to sleep.",
       },
     },
 

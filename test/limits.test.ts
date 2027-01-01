@@ -5,7 +5,7 @@ import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Chat } from "../server/chat.ts";
 import { ClaudeEvents } from "../server/claude/events.ts";
 import { eventTranslator } from "../server/copilot/events.ts";
-import { Dispatcher } from "../server/dispatcher.ts";
+import { Dispatcher, type Ending } from "../server/dispatcher.ts";
 import { Outbox } from "../server/outbox.ts";
 import { ToolEvents } from "../server/toolEvents.ts";
 import { type ChatState, type ChatSummary, emptyChat, type UsageLimit } from "../shared/chat.ts";
@@ -122,27 +122,86 @@ test("a project can leave it to the user to go on after a limit", { tags: ["CHAT
   expect(request!.resumesAt).toBeUndefined();
 });
 
-/** Sends "Go" to a conversation that a limit refuses once. Returns the texts that arrived there. */
-async function sendOnce(limit: UsageLimit) {
+test("a reply that the service of the model breaks off goes on, also after a restart", { tags: ["CHAT-21"] }, async () => {
+  let isDown = true;
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"], down: () => isDown });
+  const id = await createChat({ expert: "stock" });
+  await say(id, "Count the stock");
+  const first = await held(id);
+  expect(first.outage).toContain("Out of service");
+  expect(minutesUntil(first)).toBeGreaterThan(0.8);
+  expect(minutesUntil(first)).toBeLessThanOrEqual(1);
+  expect((await chats())[0]).toMatchObject({ outage: first.outage, request: { state: "queued" } });
+  expect((await host.agent).isAtWork).toBe(true);
+
+  await host.stop();
+  await start();
+  const { resumesAt, outage } = first;
+  expect(await see(id)).toMatchObject({ resumesAt, outage, running: false });
+  isDown = false;
+  await post(`/api/chats/${id}/retry`, {});
+  const state = await answered(id);
+  expect(rolesOf(state)).toEqual(["user", "resume", "assistant"]);
+  expect(state).toMatchObject({ resumesAt: null, outage: null, error: null });
+  await settle();
+  expect((await host.agent).isAtWork).toBe(false);
+});
+
+test("a project can leave it to the user to go on after an outage", { tags: ["CHAT-21"] }, async () => {
+  addExpert("stock", "Stock");
+  await restartWith({ words: ["ok"], down: () => true });
+  const draft = { name: "Move the stock", resumeAfterLimit: false };
+  const { id: project } = await (await post("/api/projects", draft)).json();
+  const id = await createChat({ expert: "stock", project });
+  await say(id, "Count the stock");
+  await settle();
+  expect((await see(id)).error).toContain("Out of service");
+  expect((await chats())[0]).toMatchObject({ request: { state: "waiting", problem: { code: "unexpected" } } });
+});
+
+test("what waits for the user keeps the computer awake no longer", { tags: ["APP-10"] }, async () => {
+  const calls = [{ name: "web_fetch", args: { url: "https://a.invalid/" } }];
+  await restartWith({ words: ["ok"], calls });
+  const id = await createChat();
+  await say(id, "Read the page");
+  const { approvals } = await watchUntil(id, ({ approvals }) => approvals.length > 0);
+  const { isAtWork, busy } = await host.agent;
+  expect({ isAtWork, busy }).toEqual({ isAtWork: false, busy: true });
+  await post(`/api/chats/${id}/approvals/${approvals[0]!.id}`, { decision: "deny" });
+  await answered(id);
+});
+
+type Failure = { limit: UsageLimit } | { outage: true };
+
+/**
+ * Sends "Go" to a conversation that fails as the list says, one time after the other. Returns the texts
+ * that arrived there, and why the dispatcher has given up.
+ */
+async function sendOnce(...failures: Failure[]) {
   const sent: string[] = [];
+  const ends: Ending[] = [];
   const state: ChatState = { ...emptyChat, model: FIRST };
   const chat = {
     id: "a",
     state,
     async send(text: string) {
       sent.push(text);
-      if (sent.length > 1) return;
+      const failure = failures.shift();
+      if (!failure) return;
       dispatcher.notice(chat, { type: "message", message: { id: "1", role: "user", text } });
-      dispatcher.notice(chat, { type: "failed", error: "Limit reached", limit });
+      state.error = "No answer";
+      dispatcher.notice(chat, { type: "failed", error: "No answer", ...failure });
     },
   } as unknown as Chat;
   const dispatcher = new Dispatcher(new Outbox(join(home, "own-outbox")), {
     ...{ limit: () => 1, counts: () => false, paused: () => false, resumes: () => true },
-    ...{ open: async () => chat, compose: async ({ text }) => ({ text, files: [] }), onQueue: () => {}, onEnd: () => {} },
+    ...{ open: async () => chat, compose: async ({ text }) => ({ text, files: [] }), onQueue: () => {} },
+    onEnd: (_, ending) => void ends.push(ending),
   });
   onTestFinished(() => dispatcher.stop());
   await dispatcher.add({ chatId: "a", text: "Go" });
-  return { sent, dispatcher };
+  return { sent, dispatcher, ends };
 }
 
 /** Stands still until a test moves it on. */
@@ -153,17 +212,17 @@ function stopClock(): number {
 
 test("it goes on by itself at the time that the provider names", { tags: ["CHAT-12"] }, async () => {
   const now = stopClock();
-  const { sent, dispatcher } = await sendOnce({ until: new Date(now + 90_000).toISOString() });
+  const { sent, dispatcher } = await sendOnce({ limit: { until: new Date(now + 90_000).toISOString() } });
   await vi.advanceTimersByTimeAsync(89_999);
   expect(sent).toEqual(["Go"]);
   await vi.advanceTimersByTimeAsync(1);
   expect(sent).toEqual(["Go", expect.stringContaining("You were interrupted")]);
-  expect(dispatcher.resumesAt("a")).toBeUndefined();
+  expect(dispatcher.pause("a")).toEqual({});
 });
 
 test("it goes on even if the time comes while the app looks at the clock", { tags: ["CHAT-12"] }, async () => {
   const until = stopClock() + 90_000;
-  const { sent, dispatcher } = await sendOnce({ until: new Date(until).toISOString() });
+  const { sent, dispatcher } = await sendOnce({ limit: { until: new Date(until).toISOString() } });
   vi.setSystemTime(until);
   vi.spyOn(Date, "now").mockReturnValueOnce(until - 1);
   dispatcher.next();
@@ -172,8 +231,72 @@ test("it goes on even if the time comes while the app looks at the clock", { tag
 });
 
 test("a time that is over already counts like none", { tags: ["CHAT-12"] }, async () => {
-  const { dispatcher } = await sendOnce({ until: new Date(0).toISOString() });
-  expect(Date.parse(dispatcher.resumesAt("a")!)).toBeGreaterThan(Date.now() + 50_000);
+  const { dispatcher } = await sendOnce({ limit: { until: new Date(0).toISOString() } });
+  expect(Date.parse(dispatcher.pause("a").resumesAt!)).toBeGreaterThan(Date.now() + 50_000);
+});
+
+const OUTAGE = { outage: true } as const;
+
+test("an outage is tried ten times in a row, and then ends the reply", { tags: ["CHAT-21"] }, async () => {
+  const began = stopClock();
+  const { sent, dispatcher, ends } = await sendOnce(...Array<Failure>(20).fill(OUTAGE));
+  const waits: number[] = [];
+  for (let { resumesAt } = dispatcher.pause("a"); resumesAt; { resumesAt } = dispatcher.pause("a")) {
+    const wait = Date.parse(resumesAt) - Date.now();
+    waits.push(wait / MINUTE_MS);
+    await vi.advanceTimersByTimeAsync(wait);
+  }
+  expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60, 60]);
+  expect(Date.now() - began).toBe(303 * MINUTE_MS);
+  expect(sent).toHaveLength(11);
+  expect(ends).toEqual([{ problem: { code: "unexpected", detail: "No answer" }, stopped: false }]);
+});
+
+test("a limit after an outage begins to count anew", { tags: ["CHAT-12", "CHAT-21"] }, async () => {
+  stopClock();
+  const { dispatcher } = await sendOnce(...Array<Failure>(3).fill(OUTAGE), { limit: {} });
+  await vi.advanceTimersByTimeAsync(3 * MINUTE_MS);
+  expect(dispatcher.pause("a").outage).toBe("No answer");
+  await vi.advanceTimersByTimeAsync(4 * MINUTE_MS);
+  const { resumesAt, outage } = dispatcher.pause("a");
+  expect({ outage, wait: Date.parse(resumesAt!) - Date.now() }).toEqual({ outage: undefined, wait: MINUTE_MS });
+});
+
+test("only what goes on within an hour counts as work", { tags: ["APP-10"] }, async () => {
+  const now = stopClock();
+  const { dispatcher } = await sendOnce({ limit: { until: new Date(now + 90 * MINUTE_MS).toISOString() } });
+  expect(dispatcher.isAtWork).toBe(false);
+  await vi.advanceTimersByTimeAsync(30 * MINUTE_MS);
+  expect(dispatcher.isAtWork).toBe(true);
+});
+
+test("tells an outage from other errors of Copilot", { tags: ["CHAT-21"] }, () => {
+  const translate = eventTranslator(() => null);
+  const happen = (type: string, data: object) => translate({ type, data } as SessionEvent);
+  const failed = (data: object) => happen("session.error", { message: "No", errorType: "query", ...data })[0];
+  for (const statusCode of [408, 500, 503, 529]) expect(failed({ statusCode })).toMatchObject(OUTAGE);
+  for (const statusCode of [400, 401, 404]) expect(failed({ statusCode })).not.toHaveProperty("outage");
+  // Without a connection there is no status.
+  expect(failed({})).not.toHaveProperty("outage");
+  happen("model.call_failure", { failureKind: "transport" });
+  expect(failed({})).toMatchObject(OUTAGE);
+  happen("model.call_failure", { failureKind: "api", statusCode: 400 });
+  expect(failed({})).not.toHaveProperty("outage");
+});
+
+test("tells an outage from other errors of Claude", { tags: ["CHAT-21"] }, () => {
+  const events = new ClaudeEvents({ tools: new ToolEvents(() => null), servers: [], logs: new Map(), before: [] });
+  const failed = (error: string) => {
+    const messages = [
+      { type: "assistant", error, message: { id: "1", content: [{ type: "text", text: "No" }] } },
+      { type: "result", subtype: "success", is_error: true, result: "No", modelUsage: {} },
+    ] as unknown as SDKMessage[];
+    return messages.flatMap((message) => events.translate(message))[0];
+  };
+  for (const error of ["server_error", "overloaded"]) expect(failed(error)).toMatchObject(OUTAGE);
+  for (const error of ["unknown", "authentication_failed", "model_not_found"]) {
+    expect(failed(error)).not.toHaveProperty("outage");
+  }
 });
 
 test("tells a limit from other errors of Copilot", { tags: ["CHAT-12"] }, () => {

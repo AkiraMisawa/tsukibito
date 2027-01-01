@@ -1,4 +1,4 @@
-import type { Activity, Approval, ChatSummary, ExpertRequest } from "../shared/chat.ts";
+import type { Activity, Approval, ChatState, ChatSummary, ExpertRequest } from "../shared/chat.ts";
 import { stateOf } from "../shared/chatState.ts";
 import type { Texts } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
@@ -38,15 +38,16 @@ export function approvalsOf({ approvals, parts = [] }: ExpertRequest): Approval[
   return [...approvals, ...parts.flatMap(({ approvals }) => approvals)];
 }
 
-/** Why a request hasn't begun yet, or doesn't go on. `limited` means that a usage limit holds it back. */
+/** Why a request hasn't begun yet, or doesn't go on. `pause` says whether a usage limit or an outage holds it back. */
 export function describeWait(
   name: string,
   project: Project | undefined,
-  limited: boolean,
+  pause: Partial<Pick<ChatState, "resumesAt" | "outage">>,
   { home }: Texts,
 ): string {
   if (project && project.state !== "active") return home.paused(name);
-  return limited ? home.limited(name) : home.queued(name);
+  if (!pause.resumesAt) return home.queued(name);
+  return pause.outage ? home.cutOff(name) : home.limited(name);
 }
 
 /** How a request stands, in one sentence */
@@ -71,7 +72,7 @@ export function describeProgress(
   }
   if (state === "queued") {
     const project = projects.find(({ id }) => id === chat.project);
-    return describeWait(name, project, chat.resumesAt !== undefined, texts);
+    return describeWait(name, project, chat, texts);
   }
   if (state === "done") return review ?? conclusion;
   const [approval] = approvalsOf(request);
@@ -98,7 +99,8 @@ export function describeStep(chat: ChatSummary, project: Project | undefined, te
   }
   if (state === "queued") {
     if (project && project.state !== "active") return list.paused;
-    return chat.resumesAt ? list.limited : list.queued;
+    if (!chat.resumesAt) return list.queued;
+    return chat.outage ? list.cutOff : list.limited;
   }
   const review = describeReview(request, texts);
   if (review) return review;

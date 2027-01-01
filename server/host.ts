@@ -331,7 +331,7 @@ function needsNewAgent(current: Config, next: Config): boolean {
     const { $schema, language, appearance, shortcuts, voice, port, prices, experts, ...others } = config;
     const { parallelRequests, personalRepository, sharing, permissions, ...more } = others;
     const { workday, brief, taskTokensPerDay, reviewTokensPerDay, commentTokensPerDay, ...further } = more;
-    const { diagramsForWork, diagramsToShow, diagramWishes, ...rest } = further;
+    const { diagramsForWork, diagramsToShow, diagramWishes, keepAwake, ...rest } = further;
     return { ...rest, repository: sharing.repository };
   };
   return !isDeepStrictEqual(used(current), used(next));

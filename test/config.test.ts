@@ -16,6 +16,7 @@ describe("config", () => {
     expect(config).toEqual({
       port: 4321,
       startAtLogin: true,
+      keepAwake: true,
       appearance: { fontSize: 14, replyUsage: false },
       voice: { azureDeployment: "gpt-transcribe" },
       instructions: "",

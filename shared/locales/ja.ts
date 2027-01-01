@@ -1034,7 +1034,7 @@ export const ja: Texts = {
       forget_solution: "止められたコマンドへの対処を忘れる",
       forget_known_way: "覚えた検証のやり方を忘れる",
       correct_file: "プロジェクトのファイルやメモを直す",
-      retry_request: "上限が明けるのを待たずに依頼を続ける",
+      retry_request: "次に試す時刻を待たずに依頼を続ける",
       pass_comments: "専門家に新しいコメントとチェックの対応を始めさせる",
       change_review: "レビューのまとめを変える",
       add_comment: "レビューにコメントを追加する",
@@ -1078,7 +1078,7 @@ export const ja: Texts = {
       project: "プロジェクト",
       quote: "返信先",
       repositories: "リポジトリ",
-      resumeAfterLimit: "上限のあとに再開する",
+      resumeAfterLimit: "途切れたあとに再開する",
       side: "側",
       size: "文字の大きさ",
       starts: "すぐに始める",
@@ -1416,7 +1416,9 @@ export const ja: Texts = {
     queued: (expert) => `ほかの依頼が終わりしだい、${expert}が始めます。`,
     paused: (expert) => `プロジェクトを再開すると、${expert}が続きを始めます。`,
     limited: (expert) => `${expert}は、使用量の上限が戻るのを待っています。戻ったら続けます。`,
+    cutOff: (expert) => `${expert}は、モデルの応答が戻るのを待っています。戻ったら続けます。`,
     resumesAt: (time) => `使用量の上限に達しました。${time}にもう一度試します。`,
+    triesAgainAt: (time) => `モデルから応答がありません。${time}にもう一度試します。`,
     retry: "今すぐ試す",
     giveUp: "やめる",
     noExperts: "まだ専門家がいません。専門家は1つの分野を受け持ち、学んだことを覚えていきます。",
@@ -1534,6 +1536,7 @@ export const ja: Texts = {
       stopped: "止めました。続きを頼むと再開します",
       queued: "ほかのスレッドが終わりしだい始めます",
       limited: "使用量の上限が戻りしだい続けます",
+      cutOff: "モデルの応答が戻りしだい続けます",
       paused: "プロジェクトを再開すると続きを始めます",
       tidy: (title) => `「${title}」を片付ける`,
       reopen: (title) => `「${title}」を開き直す`,
@@ -1826,8 +1829,8 @@ export const ja: Texts = {
       effortLabel: "付き人のエフォート",
     },
     resumeAfterLimit: {
-      name: "上限が戻ったら自動で続ける",
-      hint: "使用量の上限で途切れた返事の続きを、自動で進めます。Claudeのプランは、戻る時刻が分かります。ほかは1分後にもう一度試し、だんだん間を空けます。",
+      name: "途切れた返事を自動で続ける",
+      hint: "使用量の上限に達したときや、モデルから応答がないときに、返事の続きを自動で進めます。Claudeのプランは、上限が戻る時刻が分かります。ほかは1分後にもう一度試し、だんだん間を空けます。",
     },
     requestModel: {
       name: "依頼",
@@ -2439,6 +2442,10 @@ export const ja: Texts = {
       startAtLogin: {
         title: "ログイン時に起動",
         help: "デスクトップアプリを、ログインした時に窓を開かずに起動します。変更は次の起動から有効です。",
+      },
+      keepAwake: {
+        title: "作業中はスリープしない",
+        help: "専門家が作業している間、デスクトップアプリがPCの自動スリープを止めます。画面は消えます。ふたを閉じるとスリープします。",
       },
     },
 

@@ -118,6 +118,37 @@ test("ends without a question, and goes on with a reply at the next start", { ta
   await expect.poll(() => JSON.stringify(azure.requests)).toContain("A long story");
 });
 
+test("keeps the computer awake during work, unless the settings say no", { tags: ["APP-10"] }, async () => {
+  const written = Promise.withResolvers<void>();
+  await restartWith({ words: ["The end"], until: written.promise });
+  const { electron, window } = await openDesktop({ keepAwake: true });
+  await electron.evaluate(({ powerSaveBlocker }) => {
+    const start = powerSaveBlocker.start.bind(powerSaveBlocker);
+    powerSaveBlocker.start = (type) => Object.assign(globalThis, { awake: { type, id: start(type) } }).awake.id;
+  });
+  /** What keeps the computer awake now */
+  const awake = () =>
+    electron.evaluate(({ powerSaveBlocker }) => {
+      const { type, id } = (globalThis as { awake?: { type: string; id: number } }).awake ?? {};
+      return id !== undefined && powerSaveBlocker.isStarted(id) ? type : null;
+    });
+  const message = window.getByRole("textbox", { name: "Message" });
+  await message.fill("A long story");
+  await window.getByRole("button", { name: "Send", disabled: false }).waitFor();
+  await message.press("Enter");
+  await expect.poll(awake).toBe("prevent-app-suspension");
+
+  const path = join(home, "desktop", "config.json");
+  const settings = readFileSync(path, "utf8");
+  writeFileSync(path, settings.replace('"keepAwake":true', '"keepAwake":false'));
+  await expect.poll(awake).toBeNull();
+  writeFileSync(path, settings);
+  await expect.poll(awake).toBe("prevent-app-suspension");
+  written.resolve();
+  await window.locator(".message.assistant").getByText("The end").waitFor();
+  await expect.poll(awake).toBeNull();
+});
+
 test("ends at once when the computer shuts down", { tags: ["APP-2"] }, async () => {
   const { electron, ended } = await openDesktop();
   await electron.evaluate(({ app, powerMonitor }) => {

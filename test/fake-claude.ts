@@ -70,6 +70,12 @@ export async function startFakeClaude(options: FakeOptions): Promise<FakeModel> 
       });
     }
 
+    if (isReply && options.down?.(content)) {
+      res.setHeader("x-should-retry", "false");
+      const error = { type: "api_error", message: "Out of service" };
+      return answer(503, { type: "error", error });
+    }
+
     if (isReply && options.limited?.(content)) {
       // Otherwise Claude Code tries ten times by itself, for some minutes.
       res.setHeader("x-should-retry", "false");

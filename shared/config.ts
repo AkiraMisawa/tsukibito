@@ -286,6 +286,8 @@ export const configSchema = z.strictObject({
   port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),
   /** Only for the desktop app */
   startAtLogin: z.boolean().default(true).meta(shownIn("app")),
+  /** Only for the desktop app. Whether the computer stays awake while there is work */
+  keepAwake: z.boolean().default(true).meta(shownIn("app")),
 });
 
 export type Config = z.infer<typeof configSchema>;

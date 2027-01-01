@@ -529,6 +529,11 @@ export class Agent {
     return this.#creating > 0 || this.#opening.size > 0 || this.#dispatcher.busy;
   }
 
+  /** Whether somebody is at work and doesn't wait for the user, or goes on by itself soon */
+  get isAtWork(): boolean {
+    return this.#dispatcher.isAtWork;
+  }
+
   /** Begins what waits, as far as the settings allow it. */
   goOn(): void {
     this.#dispatcher.next();
@@ -587,14 +592,14 @@ export class Agent {
       }))
       .map((chat) => {
         const record = this.requests.get(chat.id);
-        const resumesAt = this.#dispatcher.resumesAt(chat.id);
+        const pause = this.#dispatcher.pause(chat.id);
         if (!record) {
           const { approvals = [] } = this.#chats.get(chat.id)?.state ?? {};
           const questions = approvals.length > 0 ? approvals : undefined;
-          return { ...chat, questions, resumesAt, wentOn: this.#wentOn.get(chat.id) };
+          return { ...chat, questions, ...pause, wentOn: this.#wentOn.get(chat.id) };
         }
         const request = this.#progress(chat.id, record);
-        return { ...chat, title: record.title ?? chat.title, resumesAt, request };
+        return { ...chat, title: record.title ?? chat.title, ...pause, request };
       });
   }
 
@@ -1313,7 +1318,7 @@ export class Agent {
     else await this.#dispatch({ chatId, ...message, direct: true });
   }
 
-  /** Ends the reply in progress, or one that a usage limit holds back. Messages that wait for it go next. */
+  /** Ends the reply in progress, or one that a usage limit or an outage holds back. Messages that wait for it go next. */
   async stopReply(chatId: string): Promise<void> {
     const held = this.#dispatcher.waiting(chatId).find(({ resumesAt }) => resumesAt);
     if (held) this.takeBack(chatId, held.id);
@@ -1330,7 +1335,7 @@ export class Agent {
     if (isWaiting) this.#settle(chatId, { stopped: true });
   }
 
-  /** Goes on with a reply although the usage limit may not be over. */
+  /** Goes on with a reply although the usage limit or the outage may not be over. */
   retry(chatId: string): void {
     this.#dispatcher.retry(chatId);
   }
@@ -1344,7 +1349,7 @@ export class Agent {
   takeBack(chatId: string, messageId?: string): boolean {
     const taken = this.#dispatcher.waiting(chatId).filter(({ id }) => !messageId || id === messageId);
     const found = this.#dispatcher.cancel(chatId, messageId);
-    // It may have asked experts before a usage limit broke it off.
+    // It may have asked experts before a usage limit or an outage broke it off.
     for (const { id, parts } of taken) {
       this.#dropFollowUp(id);
       this.lineNotes.takeBack(chatId, parts);
@@ -2304,7 +2309,7 @@ export class Agent {
           : []),
       ];
     });
-    this.#chats.get(chatId)?.showQueue(queue, this.#dispatcher.resumesAt(chatId) ?? null);
+    this.#chats.get(chatId)?.showQueue(queue, this.#dispatcher.pause(chatId));
   }
 
   async #resume(id: string): Promise<Chat | undefined> {

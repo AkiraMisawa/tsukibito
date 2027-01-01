@@ -23,6 +23,7 @@ import type { Host } from "../server/host.ts";
 import { serveApp } from "../server/serve.ts";
 import { locales, pickLanguage } from "../shared/locales/index.ts";
 import { explain } from "../shared/problems.ts";
+import { stayAwakeDuring } from "./awake.ts";
 import { writeEntries } from "./entries.ts";
 import { useShellPath } from "./environment.ts";
 import { barsPicture, picture } from "./picture.ts";
@@ -73,6 +74,9 @@ async function start(): Promise<void> {
   if (app.isPackaged) integrate(started.config.startAtLogin);
   window = createWindow(address);
   tray = createTray(started);
+  // An agent that can't start is at no work.
+  const isAtWork = () => started.agent.then((agent) => agent.isAtWork, () => false);
+  stayAwakeDuring(isAtWork, () => started.config.keepAwake);
 
   app.on("activate", show);
   app.on("before-quit", (event) => {
