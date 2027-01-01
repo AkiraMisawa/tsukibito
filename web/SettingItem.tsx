@@ -14,6 +14,7 @@ import { useTexts } from "./language.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { settingsFileLink } from "./place.ts";
 import { ShortcutControl } from "./ShortcutControl.tsx";
+import { TemplateField } from "./TemplateSetting.tsx";
 import { asText, TextControl, type Format, type TextProps } from "./TextControl.tsx";
 import { useAim } from "./useAim.ts";
 import { Weekdays } from "./Weekdays.tsx";
@@ -133,6 +134,15 @@ export function SettingItem({ setting, value, view, models, isAim, note, onChang
         return text(asText, {
           placeholder: view.defaultSharedRepository ?? "https://github.com/my-company/experts",
         });
+      case "templates.powerpoint":
+      case "templates.word": {
+        const isWord = key === "templates.word";
+        return (
+          <TemplateField program={isWord ? "word" : "powerpoint"} label={title} onChoose={(path) => void change(path)}>
+            {text(asText, { placeholder: `~/templates/company.${isWord ? "dotx" : "potx"}` })}
+          </TemplateField>
+        );
+      }
       case "personalRepository":
         return text(asText, { placeholder: "https://github.com/my-name/tsukibito-settings" });
       case "workday.start":

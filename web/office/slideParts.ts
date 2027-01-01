@@ -2,16 +2,51 @@
 import { BODY, INDENT, PARAGRAPH, SIZES, SUBTITLE, TITLES, type Box } from "../../shared/slidePlaces.ts";
 import { SLIDE, TITLE_SIZES } from "../../shared/slides.ts";
 import { colour, DRAWING, emu, faint, hundredths, NO_LINE, placeOf } from "./drawing.ts";
-import type { OfficeFile } from "./file.ts";
+import { OfficeFile } from "./file.ts";
 import { theme, THEME_TYPE } from "./theme.ts";
 
 export const TYPE = "application/vnd.openxmlformats-officedocument.presentationml";
-const PRESENTATION = "http://schemas.openxmlformats.org/presentationml/2006/main";
-const RELATIONS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+export const MAIN_TYPE = `${TYPE}.presentation.main+xml`;
+export const PRESENTATION = "http://schemas.openxmlformats.org/presentationml/2006/main";
+export const RELATIONS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 export const NAMES = `xmlns:a="${DRAWING}" xmlns:r="${RELATIONS}" xmlns:p="${PRESENTATION}"`;
-export const MAIN = "ppt/presentation.xml";
-export const NOTES_MASTER = "ppt/notesMasters/notesMaster1.xml";
+const MAIN = "ppt/presentation.xml";
 const MASTER = "ppt/slideMasters/slideMaster1.xml";
+
+/** What a text in a template has room for, in points. `size` is the one that it has there */
+export type TextRoom = { width: number; height: number; size: number };
+
+/** A layout, and how slides fill it. Everything is measured in points of the slides in the app */
+export type SlideLayout = {
+  path: string;
+  /** How a slide names the places for its title and its first text. null if it has none for a text */
+  title: string;
+  text: string | null;
+  /** Where everything but the title stands */
+  room: Box;
+  /** What the texts of a template have room for. Not set where they are as in the app */
+  titleRoom?: TextRoom;
+  textRoom?: TextRoom;
+  /** For each level of a list, whether it has a bullet */
+  bullets?: boolean[];
+  /** What each slide repeats from it, such as its number */
+  repeated: { name: string; place: string; body: string }[];
+  /** Which colours of the theme are the ground and the text */
+  colours: string;
+};
+
+/** A file of PowerPoint that only needs its slides: the plain one of the app, or a template */
+export type DeckFrame = {
+  file: OfficeFile;
+  /** The part that lists the slides */
+  main: string;
+  /** What a point of the app is there */
+  zoom: number;
+  layouts: Record<"cover" | "section" | "content" | "titleOnly", SlideLayout>;
+  notesMaster: string;
+  /** Writes the list of the slides, and with it the last part of the file. */
+  finish: (slides: string) => void;
+};
 
 /** Comes with Windows and with Office on Macs. As wide as the guess for the texts takes it to be */
 const FONT = "Meiryo UI";
@@ -51,7 +86,7 @@ const standing = (box: Box) => placeOf(box) + RECTANGLE;
 /** Texts begin where their place does, as on the screen. */
 export const NO_EDGES = `lIns="0" tIns="0" rIns="0" bIns="0"`;
 const say = (text: string) => `<a:p><a:r><a:rPr lang="en-US"/><a:t>${text}</a:t></a:r></a:p>`;
-export const PAGE_NUMBER = `<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>\u2039#\u203A</a:t></a:fld></a:p>`;
+const PAGE_NUMBER = `<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>\u2039#\u203A</a:t></a:fld></a:p>`;
 
 /** Not every program takes the fonts from the master. */
 const fontsOf = (kind: "mn" | "mj") => `<a:latin typeface="+${kind}-lt"/><a:ea typeface="+${kind}-ea"/><a:cs typeface="+${kind}-cs"/>`;
@@ -84,14 +119,11 @@ const layouts = () => {
 };
 const numberBody = `<a:bodyPr ${NO_EDGES} anchor="b"/><a:lstStyle><a:lvl1pPr algn="r">${looks(10, "", DIM)}</a:lvl1pPr></a:lstStyle>${PAGE_NUMBER}`;
 
-/** The layout for a slide */
-export const LAYOUTS = { cover: layoutPath(0), content: layoutPath(1), titleOnly: layoutPath(2) };
-function layoutPath(index: number): string {
-  return `ppt/slideLayouts/slideLayout${index + 1}.xml`;
-}
+const layoutPath = (index: number) => `ppt/slideLayouts/slideLayout${index + 1}.xml`;
 
-/** Adds everything but the slides. Returns what the presentation says about it, between which their list belongs */
-export function addSlideParts(file: OfficeFile): { before: string; after: string } {
+/** A file that looks like the slides in the app */
+export function plainDeck(): DeckFrame {
+  const file = new OfficeFile();
   file.relate("", "officeDocument", MAIN);
   file.add("ppt/theme/theme1.xml", THEME_TYPE, theme(FONT));
   file.relate(MAIN, "theme", "ppt/theme/theme1.xml");
@@ -105,13 +137,24 @@ export function addSlideParts(file: OfficeFile): { before: string; after: string
   });
   file.relate(MASTER, "theme", "ppt/theme/theme1.xml");
   addMaster(file, ids);
-  const notes = addNotesMaster(file);
+  const { path: notesMaster, id: notes } = addNotesMaster(file, MAIN);
   const [size, page] = [SLIDE, NOTES.page].map(({ width, height }) => `cx="${emu(width)}" cy="${emu(height)}"`);
+  const masters = `<p:sldMasterIdLst><p:sldMasterId id="${FIRST_ID}" r:id="${master}"/></p:sldMasterIdLst>${notesMasters(notes)}`;
+  const cover = { path: layoutPath(0), title: PLACES.coverTitle, text: PLACES.subtitle, room: SUBTITLE, repeated: [], colours: COLOURED };
+  const number = { name: "Slide number", place: PLACES.number, body: `<a:bodyPr/><a:lstStyle/>${PAGE_NUMBER}` };
+  const content = { path: layoutPath(1), title: PLACES.title, text: PLACES.body, room: BODY, repeated: [number], colours: COLOURED };
   return {
-    before: `<p:sldMasterIdLst><p:sldMasterId id="${FIRST_ID}" r:id="${master}"/></p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="${notes}"/></p:notesMasterIdLst>`,
-    after: `<p:sldSz ${size}/><p:notesSz ${page}/>`,
+    file,
+    main: MAIN,
+    zoom: 1,
+    layouts: { cover, section: cover, content, titleOnly: { ...content, path: layoutPath(2) } },
+    notesMaster,
+    finish: (slides) =>
+      file.add(MAIN, MAIN_TYPE, `<p:presentation ${NAMES}>${masters}${slides}<p:sldSz ${size}/><p:notesSz ${page}/></p:presentation>`),
   };
 }
+
+export const notesMasters = (id: string) => `<p:notesMasterIdLst><p:notesMasterId r:id="${id}"/></p:notesMasterIdLst>`;
 
 function addMaster(file: OfficeFile, layouts: string[]): void {
   const title = holder(2, "Title", PLACES.title, standing(TITLES.content), `<a:bodyPr ${NO_EDGES} anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>${say("Title")}`);
@@ -133,16 +176,18 @@ function addMaster(file: OfficeFile, layouts: string[]): void {
   );
 }
 
-/** The page with the slide and what the speaker says. Returns the id of its relation */
-function addNotesMaster(file: OfficeFile): string {
+/** The page with the slide and what the speaker says. Returns its path, and the id under which `main` names it */
+export function addNotesMaster(file: OfficeFile, main: string): { path: string; id: string } {
+  const path = "ppt/notesMasters/notesMaster1.xml";
   // Each master needs a theme of its own.
-  file.add("ppt/theme/theme2.xml", THEME_TYPE, theme(FONT));
-  file.relate(NOTES_MASTER, "theme", "ppt/theme/theme2.xml");
+  const ownTheme = file.free("ppt/theme/theme#.xml");
+  file.add(ownTheme, THEME_TYPE, theme(FONT));
+  file.relate(path, "theme", ownTheme);
   const locks = `<a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/>`;
   const picture = holder(2, "Slide", PLACES.picture, `${standing(NOTES.picture)}<a:noFill/>${NO_LINE}`, "", locks);
   const text = holder(3, "Notes", PLACES.notes, standing(NOTES.text), `<a:bodyPr/><a:lstStyle/>${say("Notes")}`);
   const tree = treeOf(picture + text).replace("<p:cSld>", `<p:cSld>${GROUND}`);
   const style = `<p:notesStyle><a:lvl1pPr>${looks(12)}</a:lvl1pPr></p:notesStyle>`;
-  file.add(NOTES_MASTER, `${TYPE}.notesMaster+xml`, `<p:notesMaster ${NAMES}>${tree}${COLOURS}${style}</p:notesMaster>`);
-  return file.relate(MAIN, "notesMaster", NOTES_MASTER);
+  file.add(path, `${TYPE}.notesMaster+xml`, `<p:notesMaster ${NAMES}>${tree}${COLOURS}${style}</p:notesMaster>`);
+  return { path, id: file.relate(main, "notesMaster", path) };
 }

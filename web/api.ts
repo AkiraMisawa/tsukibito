@@ -15,6 +15,7 @@ import type {
   UploadedFile,
   Usage,
 } from "../shared/chat.ts";
+import type { TemplateProgram } from "../shared/config.ts";
 import type { Effort } from "../shared/effort.ts";
 import type { Term, TermDraft } from "../shared/glossary.ts";
 import type { Checkup } from "../shared/checkups.ts";
@@ -58,7 +59,7 @@ import type { UsageReport } from "../shared/usage.ts";
 import type { Week } from "../shared/week.ts";
 import type { Consent } from "../shared/yesNo.ts";
 
-class RequestError extends Error {
+export class RequestError extends Error {
   readonly problem: Problem;
 
   constructor(problem: Problem) {
@@ -653,6 +654,12 @@ export async function fetchProjectBytes(
 /** null if the settings name none */
 export async function fetchHandOverFolder(): Promise<string | null> {
   return (await (await request("/api/hand-over")).json()).folder;
+}
+
+/** The bytes of the template that the settings name for this program. null if they name none */
+export async function fetchTemplate(program: TemplateProgram): Promise<Uint8Array | null> {
+  const response = await request(`/api/templates/${program}`);
+  return response.status === 204 ? null : new Uint8Array(await response.arrayBuffer());
 }
 
 /** Puts a file there and returns its path. null if there is one of this name already */

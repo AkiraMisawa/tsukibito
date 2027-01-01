@@ -34,6 +34,7 @@ describe("config", () => {
       diagramsToShow: { notes: true, tech: false, charts: true, colours: "main", direction: "fit", size: "medium" },
       diagramWishes: "",
       taskTokensPerDay: 300_000,
+      templates: {},
       reviewTokensPerDay: 500_000,
       commentTokensPerDay: 2_000_000,
       permissions: { mode: "auto" },

@@ -1,4 +1,4 @@
-import { rename, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isMissingFile, UserError } from "./errors.ts";
 
@@ -30,6 +30,15 @@ export async function handOver(
     await rm(temporary, { force: true });
   }
   return path;
+}
+
+/** Without it, a plain file would look like the real one, so that nobody gets any. */
+export async function readTemplate(path: string): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return new Uint8Array(await readFile(path));
+  } catch {
+    throw new UserError("template-missing", path);
+  }
 }
 
 async function look(path: string) {

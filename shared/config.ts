@@ -57,6 +57,13 @@ const shortcut = (usual: string) =>
 /** A whole path. "~" is the home folder of the user */
 const place = z.string().regex(/^(~$|~?[\\/]|[A-Za-z]:[\\/])/, "Write the whole path, such as ~/data");
 
+const template = (...endings: string[]) =>
+  place.refine((path) => endings.some((ending) => path.toLowerCase().endsWith(`.${ending}`)), `It has to be a .${endings.join(" or .")} file`);
+
+/** The programs whose files can have a template */
+export const templatePrograms = ["powerpoint", "word"] as const;
+export type TemplateProgram = (typeof templatePrograms)[number];
+
 const mcpServerSchema = z.union([
   z.strictObject({
     type: z.enum(["stdio", "local"]).default("stdio"),
@@ -269,6 +276,11 @@ export const configSchema = z.strictObject({
     .meta(shownIn("tools")),
   /** Where the user puts results for others, such as a shared folder */
   handOverFolder: z.string().min(1).optional().meta(shownIn("app")),
+  /** Files of Office whose look the user's results get when others receive them */
+  templates: z
+    .strictObject({ powerpoint: template("pptx", "potx").optional(), word: template("docx", "dotx").optional() })
+    .prefault({})
+    .meta(shownIn("app")),
   /** When omitted, the one on the PATH */
   gitPath: z.string().min(1).optional().meta(shownIn("app")),
   port: z.int().min(1).max(65535).default(4321).meta(shownIn("app")),

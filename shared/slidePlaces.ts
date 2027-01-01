@@ -59,12 +59,13 @@ const BESIDE = 0.34;
 /** The size of the text in a table that stands in a text of this size */
 const inTable = (size: number) => size - 2;
 
-export function placeSlide(slide: Slide, tables: Tables, room: Box = BODY): PlacedSlide {
+/** `room` is where everything but the title stands. The templates of PowerPoint have others than the app */
+export function placeSlide(slide: Slide, tables: Tables, room: Box = slide.kind === "content" ? BODY : SUBTITLE): PlacedSlide {
   const title = { ...TITLES[slide.kind], size: TITLE_SIZES[slide.kind] };
   const hasLongTitle = linesOf(slide.title.children, title.size, title.width) > 2;
   if (slide.kind !== "content") {
     const layer = new Layer(SIZES[0]!, tables);
-    layer.stack(slide.blocks, SUBTITLE);
+    layer.stack(slide.blocks, room);
     return { title, placed: layer.placed, isTooMuch: hasLongTitle || layer.isTooMuch };
   }
   let layer: Layer;
@@ -170,7 +171,7 @@ function beside(count: number, box: Box): Box[] {
   return Array.from({ length: count }, (_, index) => ({ ...box, x: box.x + index * (width + COLUMN_GAP), width }));
 }
 
-function textHeight(nodes: SlideText[], size: number, width: number): number {
+export function textHeight(nodes: SlideText[], size: number, width: number): number {
   const heights = nodes.flatMap((node) => {
     if (node.type === "paragraph") return [linesOf(node.children, size, width) * size * LINE];
     return node.children.map(({ children }) => textHeight(children.filter(isText), size, width - INDENT * size));
@@ -203,7 +204,7 @@ export const wordsIn = (nodes: PhrasingContent[]): string =>
     })
     .join("");
 
-const linesOf = (nodes: PhrasingContent[], size: number, width: number) => linesIn(wordsIn(nodes), size, width);
+export const linesOf = (nodes: PhrasingContent[], size: number, width: number) => linesIn(wordsIn(nodes), size, width);
 
 /** Half a letter is no more than rounding: a column can be exactly as wide as its longest text. */
 const linesIn = (text: string, size: number, width: number) =>

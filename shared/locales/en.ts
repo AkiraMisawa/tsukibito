@@ -150,6 +150,10 @@ export const en = {
     "hand-over-folder-missing": (folder: string) =>
       `The folder ${folder} isn't there. Connect it, or name another one in the settings.`,
     "hand-over-failed": (reason: string) => `The file could not be put there: ${reason}`,
+    "template-missing": (path: string) =>
+      `The template ${path} can't be read, and no file is made without it. Connect its folder, or name another one in the settings.`,
+    "template-invalid": (program: string) =>
+      `The template for ${program} can't be used, and no file is made without it. It may be encrypted or damaged, or have no place for a title and a text. Name another one in the settings.`,
     "trigger-folder-missing": (folder: string) => `The folder ${folder} can't be read.`,
     "trigger-folder-silent": (folder: string) =>
       `The folder ${folder} doesn't answer. If it is on a network, check the connection.`,
@@ -2597,6 +2601,14 @@ export const en = {
         title: "Shared folder for results",
         help: "Where `Hand over` puts the result of a project, such as a folder in the network that your colleagues can read. The experts don't write there.",
       },
+      "templates.powerpoint": {
+        title: "Template for PowerPoint",
+        help: "A `.pptx` or `.potx`, such as the one of your company. Slides that you hand over get its layouts, colours and fonts. Without one, they look as they do in the app.",
+      },
+      "templates.word": {
+        title: "Template for Word",
+        help: "A `.docx` or `.dotx`. Reports that you hand over get its styles, header and footer.",
+      },
       gitPath: {
         title: "Path of Git",
         help: "Only if the app doesn't find Git by itself. It needs it for the repositories.",
@@ -2614,6 +2626,9 @@ export const en = {
     judgeModelAuto: "Claude Haiku, or else the one of the conversation",
     /** For a setting whose default has no name */
     notSet: "Not set",
+    /** For the path of a file, in the desktop app */
+    chooseFile: "Choose",
+    templateWorks: "This template can be used.",
     missingFonts: (names: string) => `Not on this computer: ${names}. The app shows the next font instead.`,
     azureModelsHint:
       "One per line. If the deployment has a different name, write it after an equals sign: gpt-5 = my-deployment",

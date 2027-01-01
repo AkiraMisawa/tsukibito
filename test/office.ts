@@ -28,7 +28,7 @@ export function shapesIn(slide: string): { name: string; place?: string; says: s
     if (kind === "grpSpPr") return [];
     const place = /<p:ph ([^>]*)\/>/.exec(shape)?.[1];
     const box = /<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(shape)?.slice(1).map((length) => Math.round(Number(length) / 12_700));
-    const says = [...shape.matchAll(/<a:p>.*?<\/a:p>/gs)].map(([paragraph]) =>
+    const says = [...shape.matchAll(/<a:p(?: [^>]*)?>.*?<\/a:p>/gs)].map(([paragraph]) =>
       unescape([...paragraph.matchAll(/<a:t>([^<]*)|<a:br\/>/g)].map(([, text]) => text ?? "\n").join("")),
     );
     return [{ name: unescape(/ name="([^"]*)"/.exec(shape)![1]!), ...(place && { place }), says, ...(box && { box }) }];
