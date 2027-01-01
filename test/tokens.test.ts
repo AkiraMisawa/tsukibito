@@ -67,9 +67,9 @@ test.for([
     const more = input.filter(({ role }) => role === "system");
     // The folder of the tests has a longer path on a Mac, and some time zones have longer names.
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-    const same = instructions.replaceAll(home, "~").replaceAll(timeZone, "UTC");
-    const size = same.length + JSON.stringify([tools, more]).length;
-    expect(size).toBeLessThan(limit);
+    const sent = `${instructions}${JSON.stringify([tools, more])}`;
+    const same = [home, JSON.stringify(home).slice(1, -1)].reduce((text, path) => text.replaceAll(path, "~"), sent);
+    expect(same.replaceAll(timeZone, "UTC").length).toBeLessThan(limit);
   },
 );
 
