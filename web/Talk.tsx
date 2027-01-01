@@ -1191,7 +1191,7 @@ export function Talk(props: TalkProps) {
           queueNote={
             chat.running
               ? texts.chats.afterReply
-              : describeWait(person.name, project, chat.resumesAt !== null, texts)
+              : describeWait(person.name, project, chat, texts)
           }
           onKeep={project && chatId ? keep : undefined}
           onTakeBack={({ id }) => void takeBackMessage(chatId!, id).then(onChange).catch(report)}
@@ -1269,7 +1269,11 @@ export function Talk(props: TalkProps) {
         )}
         {chatId && chat.resumesAt && project?.state !== "paused" && (
           <p className="notice choice">
-            <span>{texts.home.resumesAt(formatMoment(chat.resumesAt, language))}</span>
+            <span>
+              {chat.outage
+                ? `${texts.home.triesAgainAt(formatMoment(chat.resumesAt, language))}\n${chat.outage}`
+                : texts.home.resumesAt(formatMoment(chat.resumesAt, language))}
+            </span>
             <span>
               <button type="button" className="plain" onClick={() => void retryChat(chatId).catch(report)}>
                 {texts.home.retry}

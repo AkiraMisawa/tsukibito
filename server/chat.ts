@@ -231,11 +231,12 @@ export class Chat {
     }
   }
 
-  /** Shows the messages that wait for their turn, and when a usage limit lets the reply go on. */
-  showQueue(messages: Message[], resumesAt: string | null): void {
+  /** Shows the messages that wait for their turn, and when and why a reply that was broken off goes on. */
+  showQueue(messages: Message[], pause: { resumesAt?: string; outage?: string }): void {
+    const { resumesAt = null, outage = null } = pause;
     const { queue, resumesAt: shown } = this.#state;
     if (resumesAt === shown && isDeepStrictEqual(messages, queue)) return;
-    this.#publish({ type: "queue", messages, resumesAt });
+    this.#publish({ type: "queue", messages, resumesAt, outage });
   }
 
   /** Called when a secret was kept from the model, or from others. */

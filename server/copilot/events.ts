@@ -16,6 +16,8 @@ import { ToolEvents } from "../toolEvents.ts";
 
 /** AI credits arrive in billionths. */
 const NANO = 1e9;
+/** The status with which a server gives up waiting for a request */
+const TIMED_OUT = 408;
 
 /** Translates an SDK event. Events the UI has no use for become an empty list. */
 export type EventTranslator = (event: SessionEvent) => ChatEvent[];
@@ -27,8 +29,12 @@ export type EventTranslator = (event: SessionEvent) => ChatEvent[];
  */
 export function eventTranslator(readGraph: (id: string) => GraphData | null, hasCredits = true): EventTranslator {
   const tools = new ToolEvents(readGraph);
+  /** Whether the last call of the model got no complete answer, because there was no connection */
+  let isCutOff = false;
 
   return (event) => {
+    if (event.type === "model.call_failure") isCutOff = event.data.failureKind === "transport";
+    if (event.type === "assistant.usage") isCutOff = false;
     if (event.type === "tool.execution_start") {
       const { toolName, toolCallId, mcpServerName, mcpToolName } = event.data;
       return tools.started({
@@ -44,13 +50,13 @@ export function eventTranslator(readGraph: (id: string) => GraphData | null, has
       const log = result?.detailedContent;
       return tools.finished(toolCallId, log === result?.content ? undefined : log);
     }
-    const chatEvent = toChatEvent(event, hasCredits);
+    const chatEvent = toChatEvent(event, hasCredits, isCutOff);
     if (chatEvent?.type === "model") hasCredits = providerOf(chatEvent.model) === "copilot";
     return chatEvent ? [chatEvent] : [];
   };
 }
 
-function toChatEvent(event: SessionEvent, hasCredits: boolean): ChatEvent | null {
+function toChatEvent(event: SessionEvent, hasCredits: boolean, isCutOff: boolean): ChatEvent | null {
   switch (event.type) {
     case "session.start":
       return event.data.selectedModel
@@ -101,10 +107,11 @@ function toChatEvent(event: SessionEvent, hasCredits: boolean): ChatEvent | null
       return { type: "used", usage };
     }
     case "session.error": {
-      const { errorType, errorCode, message } = event.data;
+      const { errorType, errorCode, message, statusCode } = event.data;
       // Other codes of a quota mean that the account can't be charged at all.
       const isLimit = errorType === "rate_limit" || errorCode?.endsWith("quota_exceeded");
-      return { type: "failed", error: message, ...(isLimit && { limit: {} }) };
+      const isOutage = !isLimit && (statusCode === undefined ? isCutOff : statusCode >= 500 || statusCode === TIMED_OUT);
+      return { type: "failed", error: message, ...(isLimit && { limit: {} }), ...(isOutage && { outage: true }) };
     }
     case "session.idle":
       return { type: "finished" };

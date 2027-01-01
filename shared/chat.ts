@@ -420,8 +420,10 @@ export type ChatState = {
    * looks. null until the app has compared them
    */
   changes: ChangedCopy[] | null;
-  /** When the reply goes on that a usage limit has broken off (ISO 8601) */
+  /** When the reply goes on that a usage limit or an outage has broken off (ISO 8601) */
   resumesAt: string | null;
+  /** Why the model couldn't be reached. null if that isn't what the reply waits for */
+  outage: string | null;
 };
 
 export type ChatEvent =
@@ -431,7 +433,7 @@ export type ChatEvent =
   | { type: "delta"; id: string; text: string }
   | { type: "message"; message: Message }
   | { type: "steps"; id: string; steps: Steps }
-  | { type: "queue"; messages: Message[]; resumesAt: string | null }
+  | { type: "queue"; messages: Message[]; resumesAt: string | null; outage: string | null }
   | { type: "asked"; approval: Approval }
   | { type: "answered"; id: string }
   /** `wrote` is set at the end of a tool that can have changed files */
@@ -439,7 +441,8 @@ export type ChatEvent =
   | { type: "server"; name: string; problem: Problem | null }
   /** `plan` means that a Claude plan covers it, so that nothing is charged for it */
   | { type: "used"; usage: Usage; plan?: boolean }
-  | { type: "failed"; error: string; limit?: UsageLimit }
+  /** `outage` means that the model couldn't be reached or its service failed, so that it can work later */
+  | { type: "failed"; error: string; limit?: UsageLimit; outage?: true }
   | { type: "kept"; count: number }
   | { type: "judged"; judged: JudgedHere }
   | { type: "conditions"; conditions: ConditionList[] }
@@ -595,8 +598,10 @@ export type ChatSummary = {
   questions?: Approval[];
   /** When tsukibito last ended a reply that no message of the user had begun (ISO 8601) */
   wentOn?: { at: string; problem?: Problem };
-  /** When the reply goes on that a usage limit has broken off (ISO 8601) */
+  /** When the reply goes on that a usage limit or an outage has broken off (ISO 8601) */
   resumesAt?: string;
+  /** Why the model couldn't be reached, if the reply waits for that */
+  outage?: string;
   /** What the user has to decide for it */
   inquiry?: Inquiry;
   /** What its replies have read and changed of the knowledge of experts. Not set if there is nothing */
@@ -643,6 +648,7 @@ export const emptyChat: ChatState = {
   browser: null,
   changes: null,
   resumesAt: null,
+  outage: null,
 };
 
 /** Whether a message gets a reply of its own. One that was cut off and goes on is still the same. */
@@ -667,7 +673,7 @@ export function applyChatEvent(state: ChatState, event: ChatEvent): ChatState {
     case "steps":
       return withSteps(state, event);
     case "queue":
-      return { ...state, queue: event.messages, resumesAt: event.resumesAt };
+      return { ...state, queue: event.messages, resumesAt: event.resumesAt, outage: event.outage };
     case "asked":
       return { ...state, approvals: [...state.approvals, event.approval] };
     case "answered":

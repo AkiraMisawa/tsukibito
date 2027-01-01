@@ -9,8 +9,10 @@ import { isAutomatic, type Outbox, type Outgoing } from "./outbox.ts";
 /** Gives up after this, in case the message itself brings the app down. */
 const MAX_ATTEMPTS = 5;
 const MINUTE_MS = 60_000;
-/** How long it waits at most before it tries again, where nobody says when a usage limit is over */
+/** How long it waits at most before it tries again, where nobody says when */
 const LONGEST_WAIT_MS = 60 * MINUTE_MS;
+/** How often in a row it tries again during an outage, which takes about five hours. It may be a mistake in the settings */
+const MAX_TRIES_IN_OUTAGE = 10;
 
 export type Ending = {
   /** Why there is no complete reply */
@@ -26,7 +28,7 @@ type Hooks = {
   counts: (chatId: string) => boolean;
   /** Whether a message has to wait, however much room there is */
   paused: (message: Outgoing) => boolean;
-  /** Whether a message goes on by itself once a usage limit is over */
+  /** Whether a message goes on by itself once a usage limit or an outage is over */
   resumes: (message: Outgoing) => boolean;
   open: (message: Outgoing) => Promise<Chat>;
   /** Writes the text of a message at the last moment, and loads the files that go along with it. */
@@ -52,9 +54,14 @@ type Active = {
   problem?: Problem;
   /** Set if a usage limit has broken off the reply */
   limit?: UsageLimit;
+  /** Why the model couldn't be reached, if that has broken off the reply */
+  outage?: string;
   /** Whether the model has answered anything this time */
   answered?: boolean;
 };
+
+/** Whether it doesn't wait for the user */
+const isMoving = ({ chat }: Active) => !chat?.state.approvals.length;
 
 /**
  * Sends messages to conversations: one after another in each of them, and to no more experts at once
@@ -66,7 +73,7 @@ export class Dispatcher {
   /** By the id of the conversation */
   readonly #active = new Map<string, Active>();
   #stopped = false;
-  /** Runs until the next message may go on that a usage limit holds back */
+  /** Runs until the next message may go on that a usage limit or an outage holds back */
   #timer?: NodeJS.Timeout;
 
   constructor(outbox: Outbox, hooks: Hooks) {
@@ -154,12 +161,22 @@ export class Dispatcher {
     return waiting.length > 0;
   }
 
-  /** When a conversation goes on that a usage limit holds back */
-  resumesAt(chatId: string): string | undefined {
-    return this.waiting(chatId).find(({ resumesAt }) => resumesAt)?.resumesAt;
+  /** When a conversation goes on that a usage limit or an outage holds back, and why the model couldn't be reached */
+  pause(chatId: string): Pick<Outgoing, "resumesAt" | "outage"> {
+    const { resumesAt, outage } = this.waiting(chatId).find(({ resumesAt }) => resumesAt) ?? {};
+    return { resumesAt, outage };
   }
 
-  /** Doesn't wait any longer for the end of a usage limit. */
+  /** Whether a reply is in progress that doesn't wait for the user, or goes on after the longest pause at the latest */
+  get isAtWork(): boolean {
+    const soon = Date.now() + LONGEST_WAIT_MS;
+    return (
+      [...this.#active.values()].some(isMoving) ||
+      this.#outbox.all.some((message) => Date.parse(message.resumesAt ?? "") <= soon && !this.#hooks.paused(message))
+    );
+  }
+
+  /** Doesn't wait any longer for the end of a usage limit or an outage. */
   retry(chatId: string): void {
     this.#lift(chatId);
     this.next();
@@ -213,7 +230,10 @@ export class Dispatcher {
       this.#hooks.onQueue(chat.id);
     }
     if (event.type === "used") active.answered = true;
-    if (event.type === "failed") active.limit = event.limit;
+    if (event.type === "failed") {
+      active.limit = event.limit;
+      active.outage = event.outage && event.error;
+    }
     if (event.type === "finished" && active.sent) this.#end(active);
     // Who waits for the user makes room for another.
     if (event.type === "asked") this.next();
@@ -260,9 +280,7 @@ export class Dispatcher {
   }
 
   get #working(): number {
-    return [...this.#active].filter(
-      ([chatId, { chat }]) => this.#hooks.counts(chatId) && !chat?.state.approvals.length,
-    ).length;
+    return [...this.#active].filter(([chatId, active]) => this.#hooks.counts(chatId) && isMoving(active)).length;
   }
 
   async #deliver(active: Active): Promise<void> {
@@ -308,9 +326,8 @@ export class Dispatcher {
     // The app may be closing, or the conversation may be gone.
     if (this.#stopped || this.#active.get(message.chatId) !== active) return;
     this.#active.delete(message.chatId);
-    if (active.limit && !stopped && !active.problem && this.#hooks.resumes(message)) {
-      return this.#postpone(active, active.limit);
-    }
+    const canWait = !stopped && !active.problem && this.#hooks.resumes(message);
+    if (canWait && (active.limit || active.outage !== undefined) && this.#postpone(active)) return;
     this.#outbox.delete(message.id);
     active.arrival.resolve();
     const error = sent ? chat!.state.error : null;
@@ -320,15 +337,19 @@ export class Dispatcher {
     this.next();
   }
 
-  /** The reply goes on once the usage limit is over. */
-  #postpone({ message, answered, arrival }: Active, { until = "" }: UsageLimit): void {
-    const refusals = answered ? 1 : (message.refusals ?? 0) + 1;
+  /** Has the reply go on once the usage limit or the outage is over. Returns false if that has lasted too long. */
+  #postpone({ message, answered, arrival, limit, outage }: Active): boolean {
+    const isSameReason = (message.outage === undefined) === (outage === undefined);
+    const refusals = answered || !isSameReason ? 1 : (message.refusals ?? 0) + 1;
+    if (outage !== undefined && refusals > MAX_TRIES_IN_OUTAGE) return false;
+    const { until = "" } = limit ?? {};
     const wait = Math.min(LONGEST_WAIT_MS, MINUTE_MS * 2 ** (refusals - 1));
     const time = Date.parse(until) > Date.now() ? Date.parse(until) : Date.now() + wait;
     // A refusal says nothing against the message.
-    this.#outbox.save({ ...message, attempts: 1, refusals, resumesAt: new Date(time).toISOString() });
+    this.#outbox.save({ ...message, attempts: 1, refusals, outage, resumesAt: new Date(time).toISOString() });
     arrival.resolve();
     this.#hooks.onQueue(message.chatId);
     this.next();
+    return true;
   }
 }

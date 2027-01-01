@@ -121,7 +121,9 @@ export class ClaudeEvents {
     if (result.is_error && !stopped) {
       const until = this.#resetsAt && new Date(this.#resetsAt * 1000).toISOString();
       const limit = this.#failure === "rate_limit" ? { limit: { ...(until && { until }) } } : {};
-      events.push({ type: "failed", error: this.#reason(result), ...limit });
+      // A connection that can't be made or is lost counts as a mistake of the server, too.
+      const isOutage = this.#failure === "server_error" || this.#failure === "overloaded";
+      events.push({ type: "failed", error: this.#reason(result), ...limit, ...(isOutage && { outage: true }) });
     }
     this.#failure = undefined;
     return [...events, { type: "finished" }];

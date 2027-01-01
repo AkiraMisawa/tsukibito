@@ -61,6 +61,7 @@ export const SETTINGS: Partial<Record<SettingKey, "undo" | "ask">> = {
   "brief.time": "undo",
   "brief.parts": "undo",
   startAtLogin: "undo",
+  keepAwake: "undo",
   "diagramsForWork.notes": "undo",
   "diagramsForWork.tech": "undo",
   "diagramsForWork.charts": "undo",

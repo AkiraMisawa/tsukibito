@@ -805,10 +805,32 @@ test("the conversation says when it goes on after a usage limit", { tags: ["CHAT
   await pane().getByRole("alert").getByText(/limit reached/i).waitFor();
 
   await page.locator(".stage > header").getByRole("link", { name: "Settings" }).click();
-  const goesOn = page.getByRole("switch", { name: "Go on when a usage limit is over" });
+  const goesOn = page.getByRole("switch", { name: "Go on by itself after a limit or an outage" });
   expect(await goesOn.getAttribute("aria-checked")).toBe("true");
   await goesOn.click();
   await expect.poll(async () => (await readProject()).resumeAfterLimit).toBe(false);
+});
+
+test("the conversation says when it tries again after an outage, and why", { tags: ["CHAT-21", "PROJ-25"] }, async () => {
+  addExpert("stock", "Stock");
+  let isDown = true;
+  // Only the expert meets it.
+  const down = (content: string) => isDown && content.includes(STOCK);
+  await restartWith({ words: ["Certainly"], calls: [ask("Count")], down });
+  await addProject();
+  await open();
+  await goTo("Move the stock");
+  await send("Count the stock");
+  await pane().getByText("Goes on once the model answers again").waitFor();
+  await pane().getByRole("link", { name: "Count" }).click();
+  const notice = pane().getByText(/The model doesn't answer. The next try is at \d\d:\d\d/);
+  await notice.waitFor();
+  expect(await notice.textContent()).toContain("Out of service");
+  expect(await page.getByRole("alert").count()).toBe(0);
+  isDown = false;
+  await pane().getByRole("button", { name: "Try now" }).click();
+  await pane().getByText("Certainly").waitFor();
+  expect(await notice.count()).toBe(0);
 });
 
 // Copilot dates the requests that ended in this month.

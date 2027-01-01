@@ -47,6 +47,8 @@ export type FakeOptions = {
   judgeUntil?: Promise<void>;
   /** Whether a usage limit refuses a request, by its content */
   limited?: (content: string) => boolean;
+  /** Whether the service fails for a request, by its content */
+  down?: (content: string) => boolean;
 };
 
 /** Whether a request is a question to the judge, for a title, what an answer means, or how to correct a diagram */
@@ -100,6 +102,13 @@ export async function startFakeAzure(options: FakeOptions): Promise<FakeModel> {
     if (options.refuse && whole.includes(options.refuse)) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { code: "bad_request", message: "out of order" } }));
+      return;
+    }
+
+    if (isReply && options.down?.(whole)) {
+      // The SDK tries five more times by itself.
+      res.writeHead(503, { "content-type": "application/json", "retry-after": "0" });
+      res.end(JSON.stringify({ error: { code: "unavailable", message: "Out of service" } }));
       return;
     }
 

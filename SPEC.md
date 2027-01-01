@@ -34,6 +34,7 @@ code. Give new lines new ids, and never reuse the id of a deleted line.
 - **CHAT-18** What experts answer and ask is told where the conversation with tsukibito is now, on whatever day it was asked for.
 - **CHAT-19** The user can delete a day or a topic of the conversation, or move it to a project. What was asked for there goes along to the project. The rest of the conversation stays.
 - **CHAT-20** When the user writes after a pause of 30 minutes or more, and the last reply took more than 20,000 tokens, the model gets an extract of the day or the topic instead of all of it, as on the next day. For the user it stays one conversation. No line shows it, and what they allow, delete or move counts for all of it. It gets everything while a page is open in the browser beside it, or while it waits for the answer of an expert to go on.
+- **CHAT-21** When the model can't be reached, or its service fails, a reply goes on by itself as in **CHAT-12**, with the same pauses, and the same setting of a project turns it off. The conversation shows the time of the next try and the reason. After ten tries in a row without an answer, which takes about five hours, the reply ends with that reason. A refusal that waiting doesn't change, such as a wrong key or a model that isn't there, ends it at once.
 
 ## The morning brief
 
@@ -561,6 +562,7 @@ What the user can do with buttons, they can also have tsukibito do. For tasks, s
 - **APP-7** The app runs only once. Opening it again or clicking on a notification brings its window back.
 - **APP-8** The window shows nothing but the app. Links lead to the usual browser.
 - **APP-9** On a Mac and on Linux, the app finds the programs of MCP servers where the terminal of the user finds them.
+- **APP-10** While tsukibito or an expert is at work, or goes on by itself within the next hour, the computer doesn't go to sleep for lack of use. The screen may still turn off. Work that waits for the user keeps nothing awake. The settings can turn this off.
 
 ## Judgment
 

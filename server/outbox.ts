@@ -40,9 +40,11 @@ export type Outgoing = {
   attempts: number;
   /** Whether the conversation has it */
   arrived?: boolean;
-  /** Set while a usage limit holds it back (ISO 8601) */
+  /** Set while a usage limit or an outage holds it back (ISO 8601) */
   resumesAt?: string;
-  /** How often in a row a usage limit has refused it */
+  /** Why the model couldn't be reached the last time. Not set if it was a usage limit */
+  outage?: string;
+  /** How often in a row the model hasn't answered for the same one of these reasons */
   refusals?: number;
 };
 
