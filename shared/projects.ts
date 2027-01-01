@@ -156,8 +156,14 @@ export type ProjectRoom = {
 
 export const nameOf = (file: string): string => file.slice(file.lastIndexOf("/") + 1);
 
-/** What a conversation has saved in its project */
-export type SavedFile = Pick<ProjectFile, "file" | "version">;
+/** Stands where a project has its id, for the results that belong to none. No project can have it */
+export const OUTSIDE = "~";
+
+/** One of the results of all conversations. `project` is `OUTSIDE` if it belongs to none */
+export type Result = ProjectFile & { project: string };
+
+/** What a conversation has saved in its project, or outside of projects */
+export type SavedFile = Pick<ProjectFile, "file" | "version"> & { outside?: true };
 
 /** What became of a file that the user has added. `isNew` is false if the project had the same content already */
 export type AddedFile = SavedFile & { isNew: boolean };

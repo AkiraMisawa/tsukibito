@@ -1,6 +1,6 @@
 import { useContext, useRef, type MouseEvent, type ReactNode } from "react";
 import type { ShownThing } from "../shared/shown.ts";
-import { GoContext, PageContext } from "./beside.ts";
+import { GoContext, PageContext, takePressed } from "./beside.ts";
 import { Edge } from "./Edge.tsx";
 import { useTexts } from "./language.ts";
 import type { Offer } from "./parts.ts";
@@ -46,11 +46,8 @@ export function ShownPane({ page, nameOf, offer, onChange, onClose }: Props) {
   }
 
   function onClick(event: MouseEvent) {
-    const next = event.target instanceof Element && event.target.closest('a[href^="#"]:not(.own-page)');
-    // With these keys, the browser opens it elsewhere.
-    if (!next || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    go(next.getAttribute("href")!);
+    const next = takePressed(event, 'a[href^="#"]:not(.own-page)');
+    if (next !== null) go(next);
   }
 
   const nameThing = ({ link, title }: ShownThing) => title || nameOf(readPlace(link));

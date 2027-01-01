@@ -119,6 +119,13 @@ export const JAPANESE_MESSAGES = {
     ask: "これ、結局どの棚の話？",
     shelf: "B7",
   },
+  /** Outside of projects: something to keep, a change of it on another day, and a question with a short answer */
+  results: {
+    make: "東倉庫の棚は A1が96箱、A2が120箱、A3が88箱。これを表にしておいて。",
+    change: "昨日作った東倉庫の棚の表に、1箱12kgとして重さの列を足して。",
+    ask: "120箱で1箱12kgだと、全部で何kg?",
+    weights: [/1,?152/, /1,?440/, /1,?056/],
+  },
   code: {
     round: "価格の端数処理を直して。0.5は切り上げで。テストも通しておいて。",
     question: "端数処理は、どのファイルでやっている?",

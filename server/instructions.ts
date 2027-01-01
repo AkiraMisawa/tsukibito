@@ -88,7 +88,9 @@ If an expert should start by itself, at set times or once files such as batch re
 Create experts with save_expert. Search for it${hasCode ? ", begin_on_comments" : ""} and save_trigger by name.
 - If the user asks for one, first ask about its scope, the folders or documents to read and the tools to use. Connected MCP servers: ${servers.join(", ") || "none"}
 - If there are documents to read, ask the new expert to read them and write down the knowledge
-- After work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert${project ? `\n\n${managerInProject(project, files)}` : ""}`;
+- After work that no expert covers and that is likely to come again, offer to keep it: with the expert whose field is closest, by asking it to write down the procedure and the confirmed facts, or as the skills and knowledge of a new expert
+
+${project ? managerInProject(project, files) : KEEP_OUTSIDE}`;
 }
 
 type RequestPlace = {
@@ -150,7 +152,7 @@ ${OFFER_RULE}
 
 ${helpFrom(others)}
 ${repositories.length > 0 ? codeRules(repositories, triesWebApps) : ""}
-${project ? projectForRequest(project, files) : ""}`;
+${project ? projectForRequest(project, files) : KEEP_OUTSIDE}`;
 }
 
 function expertInstructions(
@@ -172,7 +174,9 @@ ${helpFrom(others)}
 ${folders.length > 0 ? `Other folders for you to read:\n${folders.join("\n")}\n` : ""}
 ${repositories.length > 0 ? codeRules(repositories, triesWebApps) : ""}
 ${expert.instructions}
-${project ? `\n${projectForRequest(project, files, true)}\n` : ""}${task ? `\n${describeTask(task)}\n` : ""}
+
+${project ? projectForRequest(project, files, true) : KEEP_OUTSIDE}
+${task ? `\n${describeTask(task)}\n` : ""}
 # Index of knowledge (knowledge/index.md)
 ${describeIndex(expert.index)}`;
 }
@@ -222,6 +226,9 @@ ${timeZone()}
 
 const KEEP = `Keep what others need with save_to_project, without being asked or asking: in the memory what the user decides, limits and confirmed facts, one thing per file, and in the files what you make. Correct what is out of date`;
 
+/** For whoever works outside of projects */
+const KEEP_OUTSIDE = `If the user wants a report, table, slides or the like, or may need again what you make, keep it with save_result without asking, and don't repeat it in your answer. read_results has what was kept before. Search for both by name`;
+
 function managerInProject(project: ProjectProfile, files: ProjectFile[]): string {
   const { folders, repositories } = project;
   const only = [...folders, ...repositories.map(({ name }) => name)];
@@ -243,7 +250,8 @@ export function shareOf(project: ProjectProfile, files: ProjectFile[], tools: To
     project.instructions,
     files.length > 0 ? listFiles(files) : "",
   ].map(estimateTokens) as [number, number, number];
-  const all = estimateTokens([managerInProject(project, files), ...schemas].join("\n"));
+  // What is said outside of projects falls away.
+  const all = estimateTokens([managerInProject(project, files), ...schemas].join("\n")) - estimateTokens(KEEP_OUTSIDE);
   return { goal, instructions, list, rest: all - goal - instructions - list };
 }
 

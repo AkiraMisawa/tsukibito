@@ -3,7 +3,7 @@ import type { ChatSummary } from "../shared/chat.ts";
 import { isDiagram, readDiagram, type ChosenLook, type LookChange } from "../shared/diagram.ts";
 import { figuresIn } from "../shared/figures.ts";
 import type { Lines } from "../shared/namedFiles.ts";
-import { nameOf, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
+import { nameOf, OUTSIDE, type FileVersion, type ProjectFile, type ShownFile } from "../shared/projects.ts";
 import { isDeck, readSlides } from "../shared/slides.ts";
 import {
   changeLook,
@@ -335,7 +335,7 @@ export function FileView(props: Props) {
               {memoryPart.rewrite}
             </button>
           )}
-          {known?.kind === "files" && (
+          {known?.kind === "files" && project !== OUTSIDE && (
             <button type="button" className="plain" onClick={() => void pin()}>
               {known.pinned ? texts.adding.unpin : texts.adding.pin}
             </button>

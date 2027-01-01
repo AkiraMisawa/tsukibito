@@ -2,9 +2,19 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ChatSummary } from "../shared/chat.ts";
 import { localDay } from "../shared/days.ts";
-import { chatLink, expertLink, isShowable, projectLink, readPlace, tasksLink, type Place } from "../shared/places.ts";
+import {
+  chatLink,
+  expertLink,
+  isShowable,
+  projectLink,
+  readPlace,
+  resultLink,
+  resultsLink,
+  tasksLink,
+  type Place,
+} from "../shared/places.ts";
 import { oneLine } from "../shared/plainText.ts";
-import { nameOf, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
+import { nameOf, OUTSIDE, type Project, type ProjectFile, type SentFile } from "../shared/projects.ts";
 import { isMeant } from "../shared/requestId.ts";
 import type { Shown, ShownThing } from "../shared/shown.ts";
 import type { Task } from "../shared/tasks.ts";
@@ -32,6 +42,8 @@ export type ShowingSources = {
   chats: ChatSummary[];
   /** Those whose things can be shown */
   projects: Project[];
+  /** The folder of the results that belong to no project. null if they can't be shown */
+  outside: string | null;
   filesOf: (project: string) => ProjectFile[];
   /** What was attached in the conversations of a project */
   sentTo: (project: string) => SentFile[];
@@ -88,7 +100,7 @@ export function describeShown({ thing, others, opens }: Shown): string {
   ].join("\n");
 }
 
-async function listAll({ chats, projects, filesOf, sentTo, tasks, experts }: ShowingSources): Promise<Candidate[]> {
+async function listAll({ chats, projects, outside, filesOf, sentTo, tasks, experts }: ShowingSources): Promise<Candidate[]> {
   const names = new Map(projects.map(({ id, name }) => [id, name]));
   const known = experts.list();
   const nameOfExpert = (id: string | null | undefined) => known.find((expert) => expert.id === id)?.name ?? "";
@@ -100,7 +112,8 @@ async function listAll({ chats, projects, filesOf, sentTo, tasks, experts }: Sho
     by: request?.expert ?? undefined,
     text: [request?.conclusion, nameOfExpert(request?.expert), projectName(project)].join("\n"),
   }));
-  const files = projects.flatMap(({ id, name, directory }) =>
+  const places = [...projects, ...(outside === null ? [] : [{ id: OUTSIDE, name: "", directory: outside }])];
+  const files = places.flatMap(({ id, name, directory }) =>
     filesOf(id).map(async ({ file, title, updatedAt, expert }): Promise<Candidate> => ({
       ...{ link: projectLink(id, "files", file), kind: "file", title, at: updatedAt },
       by: expert ?? undefined,
@@ -201,6 +214,7 @@ function readLink(link: string): Place {
 /** Models write the path of a file as it is, but in an address its / is another character. */
 function linkTo(place: Place, link: string): string {
   if (place.kind === "chat") return link;
+  if (place.kind === "results") return place.file ? resultLink(place.file) : resultsLink;
   if (place.kind !== "project" && place.kind !== "expert") return link;
   const file = link.split("/").slice(3).map(decodeURIComponent).join("/");
   if (place.kind === "project") return projectLink(place.id, place.view, file || undefined);
@@ -214,6 +228,8 @@ function checkPlace(place: Place, { projects, experts, tasks }: ShowingSources):
     place.kind === "chat" ? "conversation"
     : place.kind === "project" && !has(projects, place.id) ? "project"
     : place.kind === "expert" && !has(experts.list(), place.id) ? "expert"
+    // Those that are there have been found already.
+    : place.kind === "results" && place.file ? "result"
     : place.kind === "tasks" && place.task && !has(tasks, place.task) ? "task"
     : null;
   if (missing) throw new Error(`Nothing was opened. There is no such ${missing}. Give words from its name instead of a link`);

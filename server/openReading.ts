@@ -1,5 +1,6 @@
 import { relative } from "node:path";
 import { readGivenPlace, readNotePlace, readPlace } from "../shared/places.ts";
+import { OUTSIDE } from "../shared/projects.ts";
 import type { Agent } from "./agent.ts";
 import type { ToolCall, ToolOutput } from "./engine.ts";
 import { readNote } from "./notes.ts";
@@ -31,6 +32,10 @@ export async function readOpen(
   if (place.kind === "tasks" && place.task) return agent.desk.read(place.task);
   if (place.kind === "expert" && place.tab === "knowledge" && place.file) {
     return readNoteOf(place.id, place.file);
+  }
+  if (place.kind === "results" && place.file) {
+    if (project !== undefined) throw new Error("It belongs to no project, so nobody can read it in one");
+    return readProjectFile(agent, OUTSIDE, place.file, { page }, call);
   }
   if (place.kind === "project" && place.file) {
     if (project !== undefined && place.id !== project) throw new Error("It belongs to another project");

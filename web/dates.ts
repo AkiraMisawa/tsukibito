@@ -1,11 +1,10 @@
 /** For example 12/25 08:05. Today shows only the time. */
 export function formatMoment(iso: string, language: string): string {
   const date = new Date(iso);
-  const time = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
   const today = date.toDateString() === new Date().toDateString();
-  if (today) return date.toLocaleTimeString(language, time);
+  if (today) return formatTime(iso, language);
   if (!isThisYear(date)) return formatDay(iso, language);
-  return date.toLocaleString(language, { ...DAY, ...time });
+  return date.toLocaleString(language, { ...DAY, ...TIME });
 }
 
 /** With the day and the year, for what others may read later */
@@ -18,7 +17,18 @@ export function formatDay(iso: string, language: string): string {
   return date.toLocaleDateString(language, { ...(!isThisYear(date) && { year: "numeric" }), ...DAY });
 }
 
+/** For example "Fri, Dec 25", with the year if it is another one */
+export function nameDate(iso: string, language: string): string {
+  const date = new Date(iso);
+  const year = isThisYear(date) ? {} : ({ year: "numeric" } as const);
+  return date.toLocaleDateString(language, { ...year, month: "short", day: "numeric", weekday: "short" });
+}
+
+/** For example 08:05 */
+export const formatTime = (iso: string, language: string) => new Date(iso).toLocaleTimeString(language, TIME);
+
 const DAY = { month: "2-digit", day: "2-digit" } as const;
+const TIME = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
 const isThisYear = (date: Date) => date.getFullYear() === new Date().getFullYear();
 
 /** A time for a grid, which lists every value to filter by. Without the seconds, no text comes twice. */

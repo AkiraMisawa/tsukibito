@@ -40,6 +40,7 @@ const SHARED_TESTS = [
   "ongoing-pause",
   "projects",
   "requests",
+  "results-outside",
   "review-requests",
   "reviews",
   "safety",

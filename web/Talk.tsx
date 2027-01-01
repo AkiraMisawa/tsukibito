@@ -6,6 +6,7 @@ import {
   useReducer,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
@@ -31,7 +32,7 @@ import { findReplies, type ReplyKey } from "../shared/notes.ts";
 import { explain, type Problem } from "../shared/problems.ts";
 import type { ConfigFile } from "../shared/config.ts";
 import type { StoppedStep } from "../shared/permissions.ts";
-import type { Project, ProjectFile, SavedFile } from "../shared/projects.ts";
+import { OUTSIDE, type Project, type ProjectFile, type SavedFile } from "../shared/projects.ts";
 import type { PullRequest } from "../shared/pullRequests.ts";
 import { isMeant } from "../shared/requestId.ts";
 import { saidIn } from "../shared/said.ts";
@@ -72,7 +73,7 @@ import {
 } from "./api.ts";
 import { AppEdits } from "./AppEdits.tsx";
 import { ApprovalCard, offersAll } from "./ApprovalCard.tsx";
-import { useGo } from "./beside.ts";
+import { takePressed, useGo } from "./beside.ts";
 import { BlockedCard } from "./BlockedCard.tsx";
 import { asksInBrief, briefOf, BriefView } from "./BriefView.tsx";
 import { BrowserLine } from "./BrowserLine.tsx";
@@ -88,7 +89,7 @@ import { CorrectedLine, type Corrected } from "./Corrected.tsx";
 import { Crew } from "./Crew.tsx";
 import { formatMoment } from "./dates.ts";
 import { EffortPicker } from "./EffortPicker.tsx";
-import { GoneFile } from "./FileCard.tsx";
+import { GoneFile, SavedCard } from "./FileCard.tsx";
 import { FilePane } from "./FilePane.tsx";
 import { FixCard } from "./FixCard.tsx";
 import { ImprovementCard } from "./ImprovementCard.tsx";
@@ -115,11 +116,13 @@ import {
   pageLink,
   projectLink,
   readPlace,
+  resultsLink,
   secretsLink,
   settingsLink,
   tasksLink,
 } from "./place.ts";
 import { usePlaceNames } from "./placeNames.ts";
+import { useProjectFiles } from "./ProjectFiles.tsx";
 import { ProjectPause } from "./ProjectPause.tsx";
 import { ReplyContext, type Said } from "./replies.ts";
 import { Receiver, ReplyBar, toQuote } from "./ReplyBar.tsx";
@@ -188,7 +191,7 @@ export type TalkProps = {
   isTopic?: boolean;
   /** The project that it belongs to */
   project?: Project;
-  /** Shows a result that was saved in the project. Not set outside of a project */
+  /** Shows a result that was saved in the project. Not set outside of projects, whose results are the same everywhere */
   renderFile?: (saved: SavedFile) => ReactNode;
   /** Whether it is a request in the pane beside another conversation, which names it already */
   inPane?: boolean;
@@ -220,8 +223,6 @@ export type TalkProps = {
 export function Talk(props: TalkProps) {
   const { chatId, expertId, hasPane = true, draft, board = null, isOngoing = false, isTopic, project } = props;
   const { inPane = false, besideId, files, heading } = props;
-  // The conversation can have left its project.
-  const renderFile = props.renderFile ?? (({ file }) => <GoneFile key={file} file={file} />);
   const { overview, models, settings, problem, onProblem, onStart, onChange } = props;
   const { chats, experts, triggers } = overview;
   const texts = useTexts();
@@ -235,6 +236,18 @@ export function Talk(props: TalkProps) {
   const before = useMemo(() => [...former.messages, ...chat.before], [former.messages, chat.before]);
   /** Everything of the thread or the ongoing conversation, whoever was in charge of it */
   const messages = useMemo(() => withShownLast(withLastOnly([...before, ...chat.messages])), [before, chat.messages]);
+  const isOutside = ({ outside }: SavedFile) => outside === true;
+  const namesResults = [...messages, ...chat.queue].some(
+    ({ saved, results = [] }) => (saved && isOutside(saved)) || results.some(({ files }) => files?.some(isOutside)),
+  );
+  /** What belongs to no project, if the conversation has any of it */
+  const [results, reloadResults] = useProjectFiles(namesResults ? OUTSIDE : null);
+  function renderFile(saved: SavedFile): ReactNode {
+    const key = `${saved.file}:${saved.version}`;
+    if (isOutside(saved)) return <SavedCard key={key} project={OUTSIDE} saved={saved} files={results} onMissing={reloadResults} />;
+    // The conversation can have left its project.
+    return props.renderFile?.(saved) ?? <GoneFile key={key} file={saved.file} />;
+  }
   /** The last of the steps, which the work is at */
   const current = messages.findLast(({ steps }) => steps);
   const [stepList, setStepList] = useState<HTMLElement | null>(null);
@@ -354,6 +367,13 @@ export function Talk(props: TalkProps) {
       const isNew = link !== undefined && link !== thing.link;
       return { page: { link: thing.link, found: [thing, ...others], before: isNew ? [...before, link] : before } };
     });
+
+  /** What belongs to no project opens beside the conversation that names it. */
+  function follow(event: MouseEvent) {
+    // What is itself beside another conversation opens there.
+    const link = inPane ? null : takePressed(event, `a[href^="${resultsLink}/"]`);
+    if (link !== null) show({ thing: { link, kind: "file", title: "" }, others: [], opens: true });
+  }
 
   // What was shown before stays closed, except in a conversation that the user has just begun.
   const known = useRef<Set<string>>(null);
@@ -619,7 +639,7 @@ export function Talk(props: TalkProps) {
   const named = useNamedFiles({
     chat: chatId ?? "",
     // Somebody can have written them since.
-    stamp: `${chat.running} ${files?.map(({ file, version }) => `${file} ${version}`).join("\n") ?? ""}`,
+    stamp: `${chat.running} ${(files ?? results)?.map(({ file, version }) => `${file} ${version}`).join("\n") ?? ""}`,
     linkTo: linkToNamed,
     open: openFile,
     onOpen: useCallback((file) => setBeside({ file }), []),
@@ -1108,6 +1128,7 @@ export function Talk(props: TalkProps) {
         <Messages
           place={place}
           named={named}
+          onFollow={follow}
           inPane={inPane}
           messages={messages}
           person={person}
@@ -1619,7 +1640,7 @@ function TopicLine(props: TopicProps) {
 }
 
 const NEW = "new";
-const OUTSIDE = "outside";
+const NO_PROJECT = "outside";
 
 /** Works like a menu: choosing something moves the conversation there. */
 function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "projects" | "onMove">) {
@@ -1631,7 +1652,7 @@ function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "proje
 
   function choose(value: string) {
     if (value === NEW) go(newProjectLink(chat.id));
-    else onMove(value === OUTSIDE ? null : value.slice(1));
+    else onMove(value === NO_PROJECT ? null : value.slice(1));
   }
 
   return (
@@ -1648,7 +1669,7 @@ function MovePicker({ chat, projects, onMove }: Pick<TopicProps, "chat" | "proje
           {name}
         </option>
       ))}
-      {chat.project && <option value={OUTSIDE}>{texts.project.outside}</option>}
+      {chat.project && <option value={NO_PROJECT}>{texts.project.outside}</option>}
       <option value={NEW}>{texts.sidebar.newProject}</option>
     </select>
   );

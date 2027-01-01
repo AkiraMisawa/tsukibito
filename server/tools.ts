@@ -20,7 +20,7 @@ import { findKnowledge, readKnowledge } from "./knowledge.ts";
 import { lineNoteTool } from "./lineNoteTool.ts";
 import { readOpen } from "./openReading.ts";
 import type { ProjectProfile } from "./projects.ts";
-import { keepingTool, readingTool } from "./projectTools.ts";
+import { keepingTool, outsideTools, readingTool } from "./projectTools.ts";
 import { commentsTool, pullRequestTools } from "./pullRequestTools.ts";
 import type { Repository } from "./repositoryAddress.ts";
 import { repositoryTools } from "./repositoryTools.ts";
@@ -150,7 +150,7 @@ export function managerTools(agent: Agent, hasCode: boolean, project?: ProjectPr
     operatingTool(agent),
     showingTool(agent),
     ...knowledgeTools(agent),
-    ...(project ? projectTools(agent, project) : []),
+    ...(project ? projectTools(agent, project) : outsideTools(agent, { expert: null })),
     graphTool(agent),
     ...browserTools(agent),
     ...pastTools(agent, project),
@@ -319,7 +319,7 @@ export function requestTools(
     ...(expert ? [] : knowledgeTools(agent)),
     ...(project
       ? [keepingTool(agent, project, { expert: id, directory }), readingTool(agent, project, true)]
-      : []),
+      : outsideTools(agent, { expert: id, directory })),
     graphTool(agent),
     ...browserTools(agent),
     ...pastTools(agent, project, id),

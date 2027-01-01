@@ -10,6 +10,7 @@ import {
   statSync,
   utimesSync,
   writeFileSync,
+  type Stats,
 } from "node:fs";
 import { extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -20,6 +21,7 @@ import { efforts } from "../shared/effort.ts";
 import {
   nameOf,
   notifyRequests,
+  OUTSIDE,
   type AddedFile,
   type FileRoom,
   type FileVersion,
@@ -29,6 +31,7 @@ import {
   type ProjectDraft,
   type ProjectFile,
   type ProjectState,
+  type Result,
   type SavedFile,
 } from "../shared/projects.ts";
 import { isDeck } from "../shared/slides.ts";
@@ -143,9 +146,16 @@ export class Projects {
   readonly #chatsPath: string;
   /** The id of the project by the id of the conversation */
   readonly #chats: Map<string, string>;
+  /** The folder of the results that belong to no project */
+  readonly outside: string;
+  /** By path. `stamp` tells whether the file is still the same */
+  readonly #titles = new Map<string, { stamp: string; title: string | undefined }>();
 
   constructor(home: string) {
     this.#home = home;
+    this.outside = join(home, "outside");
+    // Commands may read it, also before there is anything in it.
+    mkdirSync(this.outside, { recursive: true });
     this.#directory = join(home, "projects");
     this.#chatsPath = join(home, "project-chats.json");
     this.#chats = new Map(Object.entries(JSON.parse(readIfExists(this.#chatsPath) ?? "{}")));
@@ -264,9 +274,9 @@ export class Projects {
     if (this.#chats.delete(chatId)) this.#saveChats();
   }
 
-  /** What is kept in a project, newest first */
+  /** What is kept in a project, or outside of projects, newest first */
   files(id: string): ProjectFile[] {
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const files = KINDS.flatMap((kind) => {
       const folder = join(directory, kind);
@@ -277,18 +287,24 @@ export class Projects {
           const stat = statSync(path, { throwIfNoEntry: false });
           if (!stat?.isFile()) return [];
           const file = `${kind}/${name}`;
-          const hasHeading = /\.md$/i.test(name) || isDiagram(name) || isDeck(name);
-          const readTitle = hasHeading ? titleOf : isPage(name) ? titleOfPage : undefined;
-          const title = readTitle?.(file, readFileSync(path, "utf8")) ?? name;
-          return [{ file, kind, title, ...newest(stat.mtime, sources[file]), ...choicesOf(sources[file]) }];
+          return [{ file, kind, title: this.#titleIn(path, file, stat) ?? name, ...newest(stat.mtime, sources[file]), ...choicesOf(sources[file]) }];
         });
     });
     return files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
+  /** What was made anywhere, newest first, but for what is in the archive */
+  results(): Result[] {
+    const inUse = this.list().flatMap(({ id, state }) => (state === "archived" ? [] : [id]));
+    const all = [OUTSIDE, ...inUse].flatMap((project) =>
+      this.files(project).flatMap((file) => (file.kind === "files" ? [{ ...file, project }] : [])),
+    );
+    return all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
   /** The place of one of the files above, or of one of its versions */
   locate(id: string, file: string, version?: number): string {
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const place = join(directory, file);
     const isKept = KINDS.some((kind) => isInside(place, join(directory, kind)));
     if (!isKept || !statSync(place, { throwIfNoEntry: false })?.isFile()) {
@@ -326,7 +342,7 @@ export class Projects {
   /** All versions of a file that are still there, newest first */
   versions(id: string, file: string): FileVersion[] {
     const { mtime } = statSync(this.locate(id, file));
-    const note = this.#sources(this.#folder(id))[file];
+    const note = this.#sources(this.#place(id))[file];
     const earlier = (note?.earlier ?? [])
       .map((each, index) => ({ ...each, version: index + 1 }))
       .filter(({ gone }) => !gone);
@@ -348,10 +364,11 @@ export class Projects {
   /** Keeps something for everybody who works on the project. What it replaces stays as a version. */
   keep(id: string, { kind, name, content, replace, updatedAt, goesOn, origins, ...others }: Keeping): SavedFile {
     checkName(name, kind);
+    if (id === OUTSIDE && kind === "memory") throw new Error("Only a project has a memory");
     // What an expert has in a folder of its own is not a file of the user, and may soon be gone.
     const lasting = origins?.filter(({ path }) => !isInside(path, this.#home)) ?? [];
     const source: Source = { ...others, ...(lasting.length > 0 && { origins: lasting }) };
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const file = `${kind}/${name}`;
     const target = join(directory, kind, name);
     const former = statSync(target, { throwIfNoEntry: false });
@@ -382,7 +399,7 @@ export class Projects {
     const note = { ...source, ...choicesOf(sources[file]), ...(earlier.length > 0 && { earlier }) };
     this.#saveSources(directory, { ...sources, [file]: note });
     renameSync(next, target);
-    return { file, version: earlier.length + 1 };
+    return { file, version: earlier.length + 1, ...(id === OUTSIDE && { outside: true }) };
   }
 
   /**
@@ -411,7 +428,7 @@ export class Projects {
   /** Undoes `addCopy`, unless somebody has saved something else there since. */
   takeBack(id: string, { file, version }: SavedFile): void {
     const target = this.locate(id, file);
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const { earlier: all = [] } = sources[file] ?? {};
     const earlier = [...all];
@@ -431,7 +448,7 @@ export class Projects {
 
   /** How much room each file takes */
   rooms(id: string): FileRoom[] {
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const sizeOf = (path: string) => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
     return this.files(id).map(({ file }) => {
@@ -445,7 +462,7 @@ export class Projects {
 
   /** Deletes all earlier versions. The newest ones keep their numbers, which conversations name. */
   clean(id: string): void {
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const notes = Object.entries(this.#sources(directory)).map(([file, { earlier, ...note }]) => {
       const gone = earlier?.map((each) => ({ ...each, gone: true as const }));
       return [file, { ...note, ...(gone && { earlier: gone }) }] as const;
@@ -457,7 +474,7 @@ export class Projects {
   /** Whether every conversation knows of a file from the beginning, also when it is old */
   pin(id: string, file: string, pinned: boolean): void {
     this.locate(id, file);
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const { pinned: _, ...note } = sources[file] ?? {};
     this.#saveSources(directory, { ...sources, [file]: { ...note, ...(pinned && { pinned }) } });
@@ -466,7 +483,7 @@ export class Projects {
   /** How the user wants to see a diagram */
   changeLook(id: string, file: string, change: LookChange): ChosenLook {
     this.locate(id, file);
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const look = changeLook(sources[file]?.look, change);
     this.#saveSources(directory, { ...sources, [file]: { ...sources[file], look } });
@@ -476,7 +493,7 @@ export class Projects {
   /** `look` is null for the usual one. */
   putLookBack(id: string, file: string, look: ChosenLook | null): void {
     this.locate(id, file);
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     const { look: _, ...note } = sources[file] ?? {};
     this.#saveSources(directory, { ...sources, [file]: { ...note, ...(look && { look }) } });
@@ -492,7 +509,7 @@ export class Projects {
 
   /** The files that the sheets of a spreadsheet were filled from */
   sheetOrigins(id: string, file: string): Origin[] {
-    const { origins = [] } = this.#sources(this.#folder(id))[file] ?? {};
+    const { origins = [] } = this.#sources(this.#place(id))[file] ?? {};
     return origins.filter(({ sheet }) => sheet !== undefined);
   }
 
@@ -500,17 +517,35 @@ export class Projects {
   noteOrigins(id: string, file: string, origins: Origin[], updatedAt: string): void {
     const { mtime } = statSync(this.locate(id, file));
     if (mtime.toISOString() !== updatedAt) throw new UserError("note-changed", file, 409);
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     const sources = this.#sources(directory);
     this.#saveSources(directory, { ...sources, [file]: { ...sources[file], origins } });
   }
 
   remove(id: string, file: string): void {
     rmSync(this.locate(id, file));
-    const directory = this.#folder(id);
+    const directory = this.#place(id);
     rmSync(join(directory, VERSIONS, file), { recursive: true, force: true });
     const { [file]: _, ...others } = this.#sources(directory);
     this.#saveSources(directory, others);
+  }
+
+  /** What a file calls itself. The list is asked for all the time, so a file is read again only after a change. */
+  #titleIn(path: string, file: string, { mtimeMs, size }: Stats): string | undefined {
+    const hasHeading = /\.md$/i.test(file) || isDiagram(file) || isDeck(file);
+    const read = hasHeading ? titleOf : isPage(file) ? titleOfPage : undefined;
+    if (!read) return undefined;
+    const known = this.#titles.get(path);
+    const stamp = `${mtimeMs} ${size}`;
+    if (known?.stamp === stamp) return known.title;
+    const title = read(file, readFileSync(path, "utf8"));
+    this.#titles.set(path, { stamp, title });
+    return title;
+  }
+
+  /** Where something is kept. Unlike a project, the place for what belongs to none is always there */
+  #place(id: string): string {
+    return id === OUTSIDE ? this.outside : this.#folder(id);
   }
 
   #ids(): string[] {

@@ -108,6 +108,7 @@ To decide differently, write a new decision that says in its context what has ch
 | [Whoever works on a request can offer a change of the app](0047-whoever-works-on-a-request-can-offer-a-change-of-the-app.md) | server/appDesk.ts, server/appActions.ts, shared/operations.ts, OP-1, OP-2, OP-3, OP-4, OP-5, OP-8, OP-11 |
 | [The app writes files for Office itself](0048-the-app-writes-files-for-office-itself.md) | web/office/, PROJ-67 |
 | [Slides are a text that the app places](0049-slides-are-a-text-that-the-app-places.md) | shared/slides.ts, shared/slidePlaces.ts, server/slides.ts, PROJ-68 |
+| [Results outside of projects share one place](0050-results-outside-of-projects-share-one-place.md) | server/projects.ts, server/projectTools.ts, shared/places.ts, PROJ-73, PROJ-74, PROJ-75 |
 
 ## Replaced
 
